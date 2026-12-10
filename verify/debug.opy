@@ -51,6 +51,8 @@ rule "Inputs":
 
 rule "Lists":
     wait(1)
+    # D10 read 0 on 2026-12-11: Host Player may still be Null a second in.
+    waitUntil(hostPlayer != null, 99)
     host = hostPlayer
     hudText(getAllPlayers(), "D1", "arrayToString of [1, 2, 3]   <[1, 2, 3]>", "game <{}>".format(arrayToString(three)), HudPosition.RIGHT, 1, Color.WHITE, Color.YELLOW, Color.WHITE, HudReeval.VISIBILITY_AND_STRING)
     hudText(getAllPlayers(), "D2", "of an empty array   <[]>", "game <{}>".format(arrayToString(empty)), HudPosition.RIGHT, 2, Color.WHITE, Color.YELLOW, Color.WHITE, HudReeval.VISIBILITY_AND_STRING)

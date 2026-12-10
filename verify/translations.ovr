@@ -42,9 +42,12 @@ global stored: String = "";
 rule "Rows" {
     stored = tr!("L5 stored: as written");
     wait(1.0);
+    // L3 was not seen on 2026-12-11: drawn at the host's own eye. It now
+    // waits for the host and stays 4 m in front of where the host looks.
+    wait_until(host_player() != null, 99);
     create_hud_text(visible_to: all_players(), header: tr!("L1 hud: as written"), location: HudLocation::Left, sort_order: 1);
     create_hud_text(visible_to: all_players(), header: tr!("L2 local: {} as written", local_player()), location: HudLocation::Left, sort_order: 2);
-    create_in_world_text(visible_to: all_players(), header: tr!("L3 world: as written"), position: eye_position(host_player()) + vector(0, 0.6, 0));
+    create_in_world_text(visible_to: all_players(), header: tr!("L3 world: as written"), position: eye_position(host_player()) + facing_direction_of(host_player()) * 4);
     create_hud_text(visible_to: all_players(), header: format!("L5 shows: {}", stored), location: HudLocation::Left, sort_order: 5);
     create_hud_text(visible_to: all_players(), header: format!("L6 lengths: {} {} {} {}", string_length(string("Hello")), string_length(string("Goodbye")), string_length(string("Victory")), string_length(string("Defeat"))), location: HudLocation::Left, sort_order: 6);
     create_hud_text(visible_to: all_players(), header: format!("L7 viewer: {}", local_player()), location: HudLocation::Left, sort_order: 7);

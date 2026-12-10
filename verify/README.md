@@ -22,7 +22,7 @@ know anything about the Workshop.
 | `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions (E0977 until read). Nothing passes or fails; `widths/analyse.py` reads the screenshots. See [Font width readings](#font-width-readings-widthsow). Pending: never run in game. |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
-| `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Pending: never run in game. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
+| `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); two clients at once and L3 still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by`, `max_by`, `sum` and `sum_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -600,14 +600,22 @@ promoted.
 
 ## Per-player translation readings (`translations.ow`)
 
-Not yet run. `--per-player-language` writes each `tr!` text as a choice
+**Read 2026-12-11, one client** (`translations-observed.txt`): in English
+and then in French, L1, L2, L4 and L5 each named the client's language.
+Two clients of different languages at once remain unread, and L3 was
+not seen (it was drawn at the host's own eye; it now stays 4 m in front
+of where the host looks), so `--per-player-language` stays opt-in.
+A French client does not offer the English paste for import: compile the
+same program with `--workshop-language fr-FR` for it.
+
+Before 2026-12-11: `--per-player-language` writes each `tr!` text as a choice
 made from the viewer's text language, read from the lengths of the
 game's own strings (`String Length(String("Defeat")) == 6` is en-US).
 Row 2j measured those lengths in all 15 languages, one player at a time;
 this paste checks the choice itself, and with several players.
 
-Paste it, start it and read rows L1 to L7 on the left (L3 floats above
-the host). Best: two clients in different text languages (for example
+Paste it, start it and read rows L1 to L7 on the left (L3 floats 4 m in
+front of the host). Best: two clients in different text languages (for example
 English and French) in one Invite Only lobby, each noting what they see;
 otherwise run it once in English and once in one other language. Rows
 L1 to L4 name the languages that see each table (`fr-FR`,
@@ -731,11 +739,17 @@ that its rows match the layout.
 
 ## OverPy debugging helper checks (`debug.ow`)
 
-**Pending: not yet run in game.** `debug.ow` is `debug.opy` (OverPy
+**Read 2026-12-11** (`debug-observed.txt`): every row as predicted but
+D10, which read `0` because the paste took Host Player a second after the
+start, when it can still be Null; the paste now waits for the host, and
+D10 is read again in the follow-up check. The game draws Primary Fire's
+`[LMB]` as the mouse glyph (D11), and D9 showed more than 128 characters.
+
+`debug.ow` is `debug.opy` (OverPy
 source) as `overrust compile` writes it: OverRust's `arrayToString`,
 `buttonToString` and `debug`, built from the readings of `render.ow`.
 Nothing passes or fails. Start the paste and wait about 2 seconds: rows
-D1 to D11 appear on the right, each with the simulator's prediction
+D1 to D11 appear in the middle of the screen (the game centres them), each with the simulator's prediction
 between `<` and `>` in its title and the game's result after `game`
 below it; on the left, three texts of `debug`: `three = [1, 2, 3]`,
 `seven = 7` and `empty = []`. Take screenshots that show every row and
