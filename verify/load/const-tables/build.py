@@ -25,9 +25,13 @@ manifest says, because the game offers the import only for a paste with
 one.
 
 `decode` reads the screen lines of a sitting (`U3 load v2 build A | ...`,
-in the order they ran, units in any order), splits them by tag and runs
-decode.py's wrap analysis on each unit: B - A with a t-interval over the
-unit's own pairs.
+in the order they ran, units in any order; a rerun's lines after the
+first 8 of its unit, so they pool), splits them by tag and writes one
+table row per unit: B - A with the 95% t-interval over the unit's own
+pairs, its class (`classify`) against delta = 1% of the unit's A load,
+and the start-up check: B's mean warm-up peak may exceed A's by no more
+than the spread of A's, and a server the game closed with B fails the
+unit. A paste the game closed is transcribed `U3 load v2 build B | closed`.
 """
 
 from __future__ import annotations
@@ -45,6 +49,8 @@ LOAD = HERE.parent
 sys.path.insert(0, str(LOAD))
 
 import decode  # noqa: E402
+import stats  # noqa: E402
+from parse import entry  # noqa: E402
 import wrap  # noqa: E402
 from wtext import settings  # noqa: E402
 
@@ -169,13 +175,110 @@ def cmd_pastes(args) -> int:
     return 0
 
 
+STATUS = re.compile(r"peak\s+(\S+)\s+start\s+(\S+)")
+LABEL = re.compile(r"build\s+([AB])$")
+
+
+@dataclass
+class Result:
+    tag: str
+    pairs: int
+    a_level: float
+    delta: float
+    diff: stats.Interval | None
+    a_start: list[float]
+    b_start: list[float]
+    a_peak: list[float]
+    b_peak: list[float]
+    closures: list[str]
+    startup_ok: bool
+    cls: str
+
+
+def classify(low: float, high: float, delta: float, pairs: int) -> str:
+    """The user's classes (2026-12-10), delta 1% of the unit's A load, on
+    the 95% t-interval of B - A."""
+    if -delta <= low and high <= delta:
+        return "neutral"
+    if low > 0:
+        return "rise"
+    if high <= delta:
+        return "no rise"
+    return "inconclusive after rerun: not demonstrated" if pairs >= 8 else "inconclusive: rerun 4 pairs"
+
+
+def analyse(tag: str, text: str) -> Result:
+    """One unit's pastes in the order they ran (A B B A ..., 8 or, after a
+    rerun, 16). A paste the game closed is written `... build B | closed`."""
+    runs: list[tuple[str, float | None, float | None, float | None]] = []
+    closures: list[str] = []
+    for raw in text.splitlines():
+        parts = [s.strip() for s in raw.split("|")]
+        m = LABEL.search(parts[0])
+        if not m:
+            continue
+        label = m.group(1)
+        if any("closed" in s.lower() for s in parts[1:]):
+            closures.append(label)
+            runs.append((label, None, None, None))
+            continue
+        vals, peak, start = [], None, None
+        for seg in parts[1:]:
+            if seg.lower().startswith("block"):
+                s = STATUS.search(seg)
+                if s:
+                    peak, start = float(s.group(1)), float(s.group(2))
+                continue
+            vals += [v for v, _ in map(entry, seg.split()) if v is not None]
+        runs.append((label, stats.mean(vals) if vals else None, peak, start))
+    diffs = []
+    for i in range(0, len(runs) - 1, 2):
+        (k1, m1, _, _), (k2, m2, _, _) = runs[i], runs[i + 1]
+        if {k1, k2} == {"A", "B"} and m1 is not None and m2 is not None:
+            diffs.append(m2 - m1 if k1 == "A" else m1 - m2)
+    a_means = [m for k, m, _, _ in runs if k == "A" and m is not None]
+    a_level = stats.mean(a_means) if a_means else 0.0
+    delta = 0.01 * a_level
+    of = lambda k, i: [r[i] for r in runs if r[0] == k and r[i] is not None]  # noqa: E731
+    a_start, b_start = of("A", 3), of("B", 3)
+    startup_ok = "B" not in closures and bool(a_start) and bool(b_start) and (
+        stats.mean(b_start) - stats.mean(a_start) <= max(a_start) - min(a_start))
+    diff = None
+    if len(diffs) >= 2:
+        diff = stats.Interval(stats.mean(diffs), (stats.sd(diffs) or 0.0) / len(diffs) ** 0.5, len(diffs) - 1,
+                              "own s", len(diffs))
+    if "B" in closures:
+        cls = "fails: B closed the server"
+    elif diff is None:
+        cls = "not enough pairs"
+    else:
+        cls = classify(diff.low, diff.high, delta, len(diffs))
+    return Result(tag, len(diffs), a_level, delta, diff, a_start, b_start, of("A", 2), of("B", 2), closures,
+                  startup_ok, cls)
+
+
+def report(results: list[Result]) -> str:
+    def nums(xs: list[float]) -> str:
+        return " ".join(f"{x:.1f}" for x in xs) or "-"
+
+    rows = ["| unit | pairs | A level | delta | B - A | 95% interval | class | A start | B start | startup | "
+            "A peak | B peak |", "|" + "---|" * 12]
+    for r in results:
+        d = r.diff
+        est = f"{d.mean:+.2f}" if d else "-"
+        ci = f"[{d.low:+.2f}, {d.high:+.2f}] (df {d.df:g})" if d else "-"
+        start = "ok" if r.startup_ok else "fails"
+        rows.append(f"| {r.tag} | {r.pairs} | {r.a_level:.2f} | {r.delta:.2f} | {est} | {ci} | {r.cls} | "
+                    f"{nums(r.a_start)} | {nums(r.b_start)} | {start} | {nums(r.a_peak)} | {nums(r.b_peak)} |")
+    return "\n".join(rows) + "\n"
+
+
 def cmd_decode(args) -> int:
     series = split_by_tag(Path(args.results).read_text(encoding="utf-8"))
     if not series:
         raise SystemExit("build.py: no `U<n> load v2 build` lines")
-    for tag in sorted(series, key=lambda t: int(t[1:])):
-        print(f"== {tag}")
-        print(decode.decode_wrap(series[tag]), end="")
+    tags = sorted(series, key=lambda t: int(t[1:]))
+    print(report([analyse(t, series[t]) for t in tags]), end="")
     return 0
 
 

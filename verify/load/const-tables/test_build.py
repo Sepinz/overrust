@@ -66,6 +66,56 @@ class Settings(unittest.TestCase):
         self.assertEqual(build.with_settings(own), (own, False))
 
 
+def series(tag, a, b, a_start=(50, 52, 51, 53), b_start=(51, 52, 52, 53), closed=""):
+    """8 pastes A B B A A B B A with constant block means a and b."""
+    out, ia, ib = [], iter(a_start * 2), iter(b_start * 2)
+    for k in "ABBAABBA":
+        if closed == k:
+            out.append(f"{tag} load v2 build {k} | closed")
+            closed = ""
+            continue
+        m = a if k == "A" else b
+        s = next(ia) if k == "A" else next(ib)
+        out.append(f"{tag} load v2 build {k} | {m:.1f} {m + 0.2:.1f} {m - 0.2:.1f} | {m:.1f} | "
+                   f"block 4 of 4, players 8, peak {m + 5:.1f} start {s:.1f}")
+    return out
+
+
+class Classify(unittest.TestCase):
+    def test_the_classes(self):
+        d = 1.0  # delta for an A level of 100
+        self.assertEqual(build.classify(-0.5, 0.5, d, 4), "neutral")
+        self.assertEqual(build.classify(-3.0, 0.8, d, 4), "no rise")
+        self.assertEqual(build.classify(0.2, 3.0, d, 4), "rise")
+        self.assertEqual(build.classify(-3.0, 3.0, d, 4), "inconclusive: rerun 4 pairs")
+        self.assertEqual(build.classify(-3.0, 3.0, d, 8), "inconclusive after rerun: not demonstrated")
+        # Within [-d, +d] is neutral even when the whole interval is above 0.
+        self.assertEqual(build.classify(0.1, 0.9, d, 4), "neutral")
+
+    def test_a_unit_from_its_lines(self):
+        r = build.analyse("U3", "\n".join(series("U3", 100.0, 100.0)))
+        self.assertEqual(r.pairs, 4)
+        self.assertAlmostEqual(r.a_level, 100.0, places=6)
+        self.assertAlmostEqual(r.delta, 1.0, places=6)
+        self.assertEqual(r.a_start, [50, 52, 51, 53])
+        self.assertTrue(r.startup_ok)
+        self.assertEqual(r.closures, [])
+
+    def test_startup_fails_when_b_rises_past_a_spread(self):
+        r = build.analyse("U1", "\n".join(series("U1", 100, 100, b_start=(60, 61, 60, 62))))
+        self.assertFalse(r.startup_ok)
+
+    def test_a_closure_with_b_fails_the_unit(self):
+        r = build.analyse("U1", "\n".join(series("U1", 100, 100, closed="B")))
+        self.assertEqual(r.closures, ["B"])
+        self.assertIn("fails", build.report([r]))
+
+    def test_report_table(self):
+        text = build.report([build.analyse("U8", "\n".join(series("U8", 40.0, 40.1)))])
+        self.assertIn("| U8 | 4 |", text)
+        self.assertIn("| class |", text)
+
+
 class Decode(unittest.TestCase):
     def test_lines_are_split_by_tag_in_their_order(self):
         text = ("U2 load v2 build A | 30 | block 4 of 4, players 5\n"

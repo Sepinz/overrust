@@ -79,18 +79,32 @@ all its state in one array variable.
 
 ## Reading
 
-Each unit gives B - A in load units with a t-interval (df 3). Read it
-against the unit's own load level (its A means): an interval whose upper
-end stays under about 1% of that level shows no meaningful rise, even if
-it does not exclude 0. A unit gets 4 more pairs only if its interval
-reaches a rise of more than about 1%.
+`build.py decode results.txt` writes one row per unit with the raw
+numbers (A level, B - A, the 95% t-interval, every paste's warm-up and
+block peaks) and its class. The classes are the user's criteria
+(2026-12-10), with delta = 1% of the unit's A load:
 
-The status shows two peaks: `peak P start S`. `S` is the highest Server
-Load Peak in the first 30 s (start-up, read every quarter second) and
-`P` is the highest after it. Compare B's `S` with A's for each unit: the
-game closes servers on single-tick bursts, and that is where the tables'
-one-time cost falls.
+| Class | Interval of B - A |
+|---|---|
+| neutral | the whole interval within [-delta, +delta] |
+| no rise | upper bound <= +delta, lower bound < -delta |
+| rise | lower bound > 0 (and not within [-delta, +delta]) |
+| inconclusive | upper bound > +delta, lower bound <= 0: one rerun of 4 more pairs, pooled (df 7); still inconclusive is "not demonstrated" |
 
+The class is computed in that order, so an interval that is both above
+0 and inside [-delta, +delta] counts as neutral. A rerun's 8 lines go
+after the unit's first 8 in the transcription, and decode pools them.
+
+Start-up: the status ends with `peak P start S`. `S` is the highest
+Server Load Peak in the first 30 s (read every quarter second), and `P`
+is the highest after it. B passes when the mean of its `S` exceeds the
+mean of A's by no more than the spread (max - min) of A's own `S`. The
+game closes servers on single-tick bursts, and the tables' one-time
+cost falls there. A server closed or overloaded with B fails the unit.
+Transcribe a closed paste as `U3 load v2 build B | closed`.
+
+const-tables stays experimental if the size units' uncertainty stays too
+large.
 ## Run length
 
 One paste: import and start about 45 s, warm-up 30 s, 4 blocks of 20 s,
