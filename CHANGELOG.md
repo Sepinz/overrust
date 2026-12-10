@@ -9,6 +9,10 @@ version may change the language.
 
 ### Added
 
+* `verify/widths.ow`: font width readings for the next sitting (Phase II
+  D4). 368 characters are drawn in magenta rows, and
+  `verify/widths/analyse.py` measures their widths off screenshots, in
+  the unit of OverPy's width functions.
 * VS Code Test Explorer: the extension's test controller lists the
   `#[test]` functions of the workspace's `.ovr` files by file, runs each
   with `overrust test`, and shows passed, failed (message and the assert's

@@ -372,7 +372,9 @@ and checks of the language detection.
    OverPy's id table cannot be copied and no table of our own has been
    read from the game; a tag can be written in a string with
    `#!setupTags`. `\&name;` entities are read only for the names OverPy's
-   documentation gives. Needs a sitting that reads the texture ids.
+   documentation gives. Deferred (decision of 2026-12-10): only OverPy's
+   own table says which id each of its names means, and it may not be
+   copied, nor reproduced by running OverPy over every name.
 2. `debug()`, `arrayToString`, `buttonToString`, designed afresh.
 
    _Status (2026-12-04):_ waits on the sitting. OverPy's output for them
@@ -421,6 +423,10 @@ and checks of the language detection.
    decompressions write the plain array (W0906): same values, more
    elements. The string-width functions are refused (E0977) until a
    width table of the game font is measured in game.
+   The width readings are ready for the next sitting (`verify/widths.ow`,
+   row 2r of `verify/GUIDE.md`): 368 characters in the HUD's text font,
+   measured off screenshots by `verify/widths/analyse.py`, in 1/512 of the
+   font's em space, the unit OverPy's width functions use.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
 
