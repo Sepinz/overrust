@@ -50,44 +50,97 @@ impl<'a> Lowerer<'a> {
     /// `tr!("text", args...)`: `format!` with the text translated by the
     /// table given (`Options::translation`). Without a table, or where the
     /// table has no translation of the text (W0436) or one that shows
-    /// other arguments (W0437), the text is written as it is.
+    /// other arguments (W0437), the text is written as it is. With tables
+    /// to choose among per player (`Options::per_player`), each viewer
+    /// sees the text in their table (`crate::viewer`).
     pub fn tr_macro(&mut self, args: &[Arg], span: Span) -> ExprId {
         let Some((source, fmt_span)) = self.format_string(args, span, "tr") else {
             return self.b.null();
         };
+        if let Some(pp) = self.per_player {
+            return self.tr_per_player(pp, &source, fmt_span, args);
+        }
         let text = match self.translation {
             None => source,
-            Some(t) => match t.get(&source) {
-                Some(e) if crate::po::same_placeholders(&e.text, &source) => e.text.clone(),
-                Some(e) => {
-                    let line = e.line;
-                    self.warn(
-                        "W0437",
-                        format!(
-                            "the `{}` translation of this text (line {line}) shows other \
-                             arguments than the text: written untranslated",
-                            t.language
-                        ),
-                        fmt_span,
-                    )
-                    .help
-                    .push("a translation shows each `{}`, `{n}` and `{name}` of its source".into());
-                    source
-                }
-                None => {
-                    self.warn(
-                        "W0436",
-                        format!(
-                            "no `{}` translation of this text: written untranslated",
-                            t.language
-                        ),
-                        fmt_span,
-                    );
-                    source
-                }
-            },
+            Some(t) => self.translated(t, &source, fmt_span).unwrap_or(source),
         };
         self.format_text(&text, fmt_span, args)
+    }
+
+    /// `source`'s translation in `t`, or `None` (W0436 where `t` has none,
+    /// W0437 where it shows other arguments).
+    fn translated(
+        &mut self,
+        t: &crate::po::Translation,
+        source: &str,
+        fmt_span: Span,
+    ) -> Option<String> {
+        match t.get(source) {
+            Some(e) if crate::po::same_placeholders(&e.text, source) => Some(e.text.clone()),
+            Some(e) => {
+                let line = e.line;
+                self.warn(
+                    "W0437",
+                    format!(
+                        "the `{}` translation of this text (line {line}) shows other \
+                         arguments than the text: written untranslated",
+                        t.language
+                    ),
+                    fmt_span,
+                )
+                .help
+                .push("a translation shows each `{}`, `{n}` and `{name}` of its source".into());
+                None
+            }
+            None => {
+                self.warn(
+                    "W0436",
+                    format!(
+                        "no `{}` translation of this text: written untranslated",
+                        t.language
+                    ),
+                    fmt_span,
+                );
+                None
+            }
+        }
+    }
+
+    /// `tr!` chosen per player: the text in each table, with the arguments
+    /// evaluated once, chosen by the viewer's language.
+    fn tr_per_player(
+        &mut self,
+        pp: &'static crate::viewer::PerPlayer,
+        source: &str,
+        fmt_span: Span,
+        args: &[Arg],
+    ) -> ExprId {
+        if !self.per_player_noted {
+            self.per_player_noted = true;
+            for n in &pp.notes {
+                self.warn("W0438", n.clone(), fmt_span);
+            }
+        }
+        let translations: Vec<Option<String>> = pp
+            .choices
+            .iter()
+            .map(|c| self.translated(c.table, source, fmt_span))
+            .collect();
+        let (parts, fa) = self.format_source(source, fmt_span, args);
+        let mut texts = vec![parts];
+        let mut which = Vec::new();
+        for t in &translations {
+            match t.as_deref().and_then(|t| translation_parts(t, &fa)) {
+                Some(p) => {
+                    which.push(Some(texts.len()));
+                    texts.push(p);
+                }
+                None => which.push(None),
+            }
+        }
+        let built = self.format_build(texts, &fa);
+        let per: Vec<Option<ExprId>> = which.iter().map(|w| w.map(|i| built[i])).collect();
+        crate::viewer::select(&mut self.b, &pp.choices, &per, built[0])
     }
 
     /// The literal text a `format!` or `tr!` starts with, and its span;
@@ -113,6 +166,18 @@ impl<'a> Lowerer<'a> {
     /// `fmt_span` is the literal's: a text that is not the literal's
     /// (a translation) is located at the whole literal.
     fn format_text(&mut self, text: &str, fmt_span: Span, args: &[Arg]) -> ExprId {
+        let (parts, fa) = self.format_source(text, fmt_span, args);
+        self.format_build(vec![parts], &fa)[0]
+    }
+
+    /// `text` read as a format string, its arguments `args[1..]` lowered
+    /// (each once) and its errors reported.
+    fn format_source(
+        &mut self,
+        text: &str,
+        fmt_span: Span,
+        args: &[Arg],
+    ) -> (Vec<Part>, FormatArgs) {
         let fmt: Vec<char> = text.chars().collect();
         let at = SpansIn::new(self.sm.snippet(fmt_span), &fmt, fmt_span);
         let mut done: Vec<(ExprId, Type)> = Vec::new();
@@ -125,9 +190,8 @@ impl<'a> Lowerer<'a> {
         let tys: Vec<Type> = done.iter().map(|d| d.1).collect();
         let lowered: Vec<Option<ExprId>> = done.into_iter().map(|d| Some(d.0)).collect();
         let mut used = vec![false; lowered.len()];
-        // Which argument each `Piece::Arg` shows, to evaluate it once.
-        let mut shows: Vec<(usize, usize)> = Vec::new();
-        let mut pieces = Vec::new();
+        let mut named: Vec<(String, ExprId)> = Vec::new();
+        let mut parts = Vec::new();
         let mut buf = String::new();
         let mut next = 0usize;
         // E0433 once per format string.
@@ -155,7 +219,7 @@ impl<'a> Lowerer<'a> {
                     };
                     i = close + 1;
                     if !buf.is_empty() {
-                        pieces.push(Piece::Text(std::mem::take(&mut buf)));
+                        parts.push(Part::Text(std::mem::take(&mut buf)));
                     }
                     // The name or index between the braces, without spaces.
                     let (mut lo, mut hi) = (open + 1, close);
@@ -178,15 +242,15 @@ impl<'a> Lowerer<'a> {
                         // characters so that the editor renames only them.
                         let sym = self.int.intern(&inner);
                         let (e, _) = self.expr_name_in_format(sym, at.span(lo, hi));
-                        pieces.push(Piece::Arg(e));
+                        named.push((inner, e));
+                        parts.push(Part::Named(e));
                         None
                     };
                     if let Some(i) = arg {
                         match lowered.get(i).copied().flatten() {
-                            Some(e) => {
+                            Some(_) => {
                                 used[i] = true;
-                                shows.push((pieces.len(), i));
-                                pieces.push(Piece::Arg(e));
+                                parts.push(Part::Arg(i));
                             }
                             // An argument that failed to lower was reported.
                             None if i < lowered.len() => {}
@@ -223,7 +287,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         if !buf.is_empty() {
-            pieces.push(Piece::Text(buf));
+            parts.push(Part::Text(buf));
         }
         for (i, u) in used.iter().enumerate() {
             if !u {
@@ -231,36 +295,128 @@ impl<'a> Lowerer<'a> {
                 self.err("E0435", "argument never used in format string", sp);
             }
         }
+        let fa = FormatArgs {
+            lowered,
+            tys,
+            named,
+        };
+        (parts, fa)
+    }
+
+    /// The strings `texts` show, their arguments those of `fa`.
+    fn format_build(&mut self, texts: Vec<Vec<Part>>, fa: &FormatArgs) -> Vec<ExprId> {
         // An argument shown twice (`{0} {0}`) is one evaluation: a random
         // one is drawn once, into a temporary, as Rust evaluates it once.
+        let mut lowered = fa.lowered.clone();
         for i in 0..lowered.len() {
-            let at: Vec<usize> = shows.iter().filter(|s| s.1 == i).map(|s| s.0).collect();
-            if at.len() > 1
+            let twice = texts.iter().any(|t| {
+                t.iter()
+                    .filter(|p| matches!(p, Part::Arg(k) if *k == i))
+                    .count()
+                    > 1
+            });
+            if twice
                 && let Some(e) = lowered[i]
                 && crate::opt::nondeterministic(&self.b, e)
             {
                 let n = self.int.intern("_arg");
-                let l = self.new_local(n, tys[i]);
+                let l = self.new_local(n, fa.tys[i]);
                 self.write_local(l, e);
-                let t = self.read_local(l);
-                for k in at {
-                    pieces[k] = Piece::Arg(t);
+                lowered[i] = Some(self.read_local(l));
+            }
+        }
+        texts
+            .into_iter()
+            .map(|parts| {
+                let mut flat = Vec::new();
+                for p in parts {
+                    match p {
+                        Part::Text(t) => flat.push(Piece::Text(t)),
+                        Part::Arg(i) => {
+                            if let Some(e) = lowered[i] {
+                                self.pieces_of(e, &mut flat, 0);
+                            }
+                        }
+                        Part::Named(e) => self.pieces_of(e, &mut flat, 0),
+                    }
                 }
-            }
-        }
-        let mut flat = Vec::new();
-        for p in pieces {
-            match p {
-                Piece::Arg(e) => self.pieces_of(e, &mut flat, 0),
-                t => flat.push(t),
-            }
-        }
-        self.build_string(flat)
+                self.build_string(flat)
+            })
+            .collect()
     }
 
     fn expr_name_in_format(&mut self, sym: Sym, span: Span) -> (ExprId, Type) {
         self.name_expr(Ident { sym, span }, None)
     }
+}
+
+/// A part of a format string: text, the n-th argument, or a variable
+/// named in it (`{score}`), already read.
+#[derive(Clone, Debug)]
+enum Part {
+    Text(String),
+    Arg(usize),
+    Named(ExprId),
+}
+
+/// A format string's arguments, lowered once for every text it is shown
+/// in: positional (`None` for one that failed to lower), and named.
+struct FormatArgs {
+    lowered: Vec<Option<ExprId>>,
+    tys: Vec<Type>,
+    named: Vec<(String, ExprId)>,
+}
+
+/// The parts of a translation whose placeholders are its source's
+/// (`po::same_placeholders`), with the source's arguments; `None` where
+/// it names one the source does not lower (it is then not used).
+fn translation_parts(text: &str, fa: &FormatArgs) -> Option<Vec<Part>> {
+    let fmt: Vec<char> = text.chars().collect();
+    let mut parts = Vec::new();
+    let mut buf = String::new();
+    let mut next = 0usize;
+    let mut i = 0;
+    while i < fmt.len() {
+        let c = fmt[i];
+        i += 1;
+        match c {
+            '{' if fmt.get(i) == Some(&'{') => {
+                i += 1;
+                buf.push('{');
+            }
+            '}' if fmt.get(i) == Some(&'}') => {
+                i += 1;
+                buf.push('}');
+            }
+            '{' => {
+                let close = fmt[i..].iter().position(|&c| c == '}')? + i;
+                let inner: String = fmt[i..close].iter().collect();
+                let inner = inner.trim();
+                i = close + 1;
+                if !buf.is_empty() {
+                    parts.push(Part::Text(std::mem::take(&mut buf)));
+                }
+                let k = if inner.is_empty() {
+                    next += 1;
+                    next - 1
+                } else if let Ok(k) = inner.parse::<usize>() {
+                    k
+                } else {
+                    let e = fa.named.iter().find(|(n, _)| n == inner)?.1;
+                    parts.push(Part::Named(e));
+                    continue;
+                };
+                fa.lowered.get(k).copied().flatten()?;
+                parts.push(Part::Arg(k));
+            }
+            '}' => return None,
+            c => buf.push(c),
+        }
+    }
+    if !buf.is_empty() {
+        parts.push(Part::Text(buf));
+    }
+    Some(parts)
 }
 
 /// Where the characters of a decoded string literal were written in the

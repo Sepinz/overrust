@@ -80,6 +80,12 @@ struct Ids {
     /// no variable can hold them, so no pass may move one out of the
     /// action that reads it.
     local: Vec<ValueId>,
+    /// The game's own strings (`String("Hello")`), written in the
+    /// language of whoever the text is evaluated for (row 2j of the locale
+    /// sitting): an expression reading one stays where it is evaluated, so
+    /// a text chosen per player (`crate::viewer`) is not computed once,
+    /// on the server, for everyone.
+    viewer: Vec<ValueId>,
     var_reads: Vec<ValueId>,
     /// Actions that keep re-evaluating their arguments (HUDs, effects,
     /// chases, ...): a temporary read there would be read again later,
@@ -167,6 +173,7 @@ fn ids() -> &'static Ids {
             .map(v)
             .to_vec(),
             local: ["local_player"].map(v).to_vec(),
+            viewer: ["string"].map(v).to_vec(),
             var_reads: ["global_var", "player_var"].map(v).to_vec(),
             reevaluate: c
                 .actions
@@ -248,6 +255,8 @@ struct Shape {
     random: bool,
     /// Reads a local value (see `Ids::local`).
     local: bool,
+    /// Reads a game string (see `Ids::viewer`).
+    viewer: bool,
     world: bool,
 }
 
@@ -271,6 +280,7 @@ impl Facts {
                     free_ctx: ids.lambda_ctx.contains(&v),
                     random: ids.random.contains(&v),
                     local: ids.local.contains(&v),
+                    viewer: ids.viewer.contains(&v),
                     world: !f.tags.has(Tags::CONST)
                         && !f.tags.has(Tags::CTX)
                         && !ids.var_reads.contains(&v),
@@ -283,6 +293,7 @@ impl Facts {
                     s.free_ctx |= k.free_ctx && !(lambda && i > 0);
                     s.random |= k.random;
                     s.local |= k.local;
+                    s.viewer |= k.viewer;
                     s.world |= k.world;
                 }
                 s
@@ -797,7 +808,7 @@ impl Pass {
                 continue;
             }
             let sh = self.facts.shape(p, e);
-            if sh.values < 2 || sh.free_ctx || sh.random || sh.local {
+            if sh.values < 2 || sh.free_ctx || sh.random || sh.local || sh.viewer {
                 continue;
             }
             let c = counter.expr(e);

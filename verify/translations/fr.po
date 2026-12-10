@@ -1,0 +1,21 @@
+# Phase II C4: one table per language the run-time test tells apart.
+# For verify/translations.ovr: each text names the languages that see this table.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "L1 hud: as written"
+msgstr "L1 hud: fr-FR"
+
+msgid "L2 local: {} as written"
+msgstr "L2 local: {} fr-FR"
+
+msgid "L3 world: as written"
+msgstr "L3 world: fr-FR"
+
+msgid "L4 message: as written"
+msgstr "L4 message: fr-FR"
+
+msgid "L5 stored: as written"
+msgstr "L5 stored: fr-FR"

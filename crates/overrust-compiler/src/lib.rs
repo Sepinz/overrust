@@ -30,6 +30,7 @@ mod substitute;
 mod tables;
 pub mod types;
 mod unnest;
+pub mod viewer;
 
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
@@ -87,6 +88,9 @@ pub struct Options {
     /// The table `tr!` translates with (`--translation FILE.po`); `None`:
     /// every `tr!` writes its source text, as `format!` does.
     pub translation: Option<&'static po::Translation>,
+    /// The tables `tr!` chooses among for each player at run time
+    /// (`--per-player-language`); `translation` is then `None`.
+    pub per_player: Option<&'static viewer::PerPlayer>,
     /// OverPy's `__script__` macros run, with Node.js
     /// (`--allow-scripts`); otherwise they are refused.
     pub allow_scripts: bool,
@@ -114,6 +118,7 @@ impl Default for Options {
             isolate_locals: false,
             prices: None,
             translation: None,
+            per_player: None,
             allow_scripts: false,
             allow_hooks: false,
         }
@@ -425,6 +430,7 @@ pub fn compile(
             debug_info: opts.debug_info,
             packed_all: opts.experimental.packed_structs,
             translation: opts.translation,
+            per_player: opts.per_player,
         },
     );
     timings.lower = t.elapsed();

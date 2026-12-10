@@ -304,7 +304,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0912 | a lobby setting, value, map, hero or extension OverRust's table of OverPy settings lacks: written as given |
 | W0913 | a value before `not` with no operator between them: ignored, as OverPy ignores it |
 | W0914 | a HUD with no text (each text null or `""`): left out, as OverPy leaves it out |
-| W0915 | `#!translations`: the translated strings are written in one language, the first listed or the `--translation` table's when `#!translations` lists it; OverPy shows each player their own language |
+| W0915 | `#!translations` without `--per-player-language`: the translated strings are written in one language, the first listed or the `--translation` table's when `#!translations` lists it; OverPy shows each player their own language |
+| W0916 | `#!translations` with `--per-player-language`: a table whose language it does not list is not used, or a language it lists has no table (its players see the first language listed) |
 
 ## Warnings
 
@@ -324,6 +325,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
+| W0438 | `--per-player-language`: what the run-time choice of a table cannot do as the tables say, said once per program: a ko-KR table is never chosen (ko-KR writes the game's strings in English, so nothing measured tells its players from en-US players; they see the `en` table, else the text as written), and a table is shown to players of a language it does not name that the test cannot tell from its own (ko-KR with `en`, es-MX with `es_ES`, zh-TW with `zh_CN`) |
 
 ## Static analysis
 

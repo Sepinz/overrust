@@ -358,8 +358,18 @@ counter, and it keeps its last value after the loop.
   gettext file (`msgid` the text, `msgstr` its translation, which shows
   the same arguments, in any order: `{1} … {0}`). Without a table, or
   for a text the table lacks (W0436), the text is written as it is.
-  One build is in one language; showing each player their own waits for
-  an in-game probe.
+  With `--per-player-language` and one or more `--translation` tables,
+  each player sees the table of their own text language: the text is a
+  choice made where it is shown, from the viewer's game strings
+  (`String Length(String("Defeat")) == 6` is en-US; the lengths of all 15
+  languages were measured in game, row 2j). Write `tr!` in the HUD or
+  in-world text itself: a text stored in a variable first, or shown in
+  a message, is chosen where the game evaluates it, which is not yet
+  measured with players of different languages. ko-KR writes the game's
+  strings in English, so its players see the `en` table, never a `ko`
+  one; es-ES and es-MX, and zh-CN and zh-TW, take one table each
+  (W0438). Not yet checked in game with several languages in one lobby
+  (`verify/translations.ow`).
 * `element_count!()` is the element count of the compiled program (a
   number), handy for on-screen diagnostics.
   Long strings and strings with more than 3 arguments are split into nested

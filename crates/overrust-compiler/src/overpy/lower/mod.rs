@@ -78,6 +78,13 @@ pub struct Lower<'a> {
     scripts: bool,
     /// The table they are written with, when its language is listed.
     translation: Option<&'a crate::po::Translation>,
+    /// The tables they are chosen among for each player, those whose
+    /// languages are listed (`--per-player-language`).
+    per_player: Option<crate::viewer::PerPlayer>,
+    /// The choice of `per_player` being built (`Lower::per_viewer`).
+    lang: Option<usize>,
+    /// W0438 was reported.
+    per_player_noted: bool,
     /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
     /// HUD it positions gets OverPy's padding (see `push_action`).
     actually_left: bool,
@@ -100,14 +107,24 @@ pub(crate) fn default_index(name: &str) -> Option<u16> {
 pub fn lower<'a>(
     items: &[Item],
     options: &PreOptions,
-    translation: Option<&'a crate::po::Translation>,
+    tables: crate::viewer::Tables<'a>,
     sm: &SourceMap,
     diags: &'a mut Diagnostics,
 ) -> Program {
-    let translation = options
-        .translations
-        .as_ref()
-        .and_then(|(langs, span)| translations::choose(langs, *span, translation, diags));
+    use crate::viewer::Tables;
+    let (translation, per_player) = match (options.translations.as_ref(), tables) {
+        (None, _) => (None, None),
+        (Some((langs, span)), Tables::PerPlayer(pp)) => (
+            None,
+            Some(translations::per_player(langs, *span, pp, diags)),
+        ),
+        (Some((langs, span)), Tables::One(t)) => {
+            (translations::choose(langs, *span, Some(t), diags), None)
+        }
+        (Some((langs, span)), Tables::None) => {
+            (translations::choose(langs, *span, None, diags), None)
+        }
+    };
     let mut l = Lower {
         b: Builder::new(),
         diags,
@@ -131,6 +148,9 @@ pub fn lower<'a>(
         translating: options.translations.is_some(),
         scripts: options.scripts,
         translation,
+        per_player,
+        lang: None,
+        per_player_noted: false,
         actually_left: false,
     };
     l.declarations(items, options);

@@ -153,8 +153,8 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 
 | Feature | Projects | Status | Notes | Snippets |
 |---|---|---|---|---|
-| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Partial | Written in one language (W0915): the source's, or a `--translation FILE.po` table's; OverPy shows each player their own. `_` of a run-time value, `__()` and `___()` are refused. | `translations` |
-| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Partial | `#!translateWithPlayerVar` (a language per player) is refused (E0973); the other two change only OverPy's own output. | `translate with player variable` |
+| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Partial | Written in one language (W0915): the source's, or a `--translation FILE.po` table's; OverPy shows each player their own, as `--per-player-language` does (pending an in-game check; ko-KR sees English). `_` of a run-time value, `__()` and `___()` are refused. | `translations` |
+| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Partial | `#!translateWithPlayerVar` (a language held in a player variable) is refused (E0973); the other two change only OverPy's own output. | `translate with player variable` |
 
 ## Not compared
 

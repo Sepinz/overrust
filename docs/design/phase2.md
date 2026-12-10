@@ -348,6 +348,18 @@ spilled frames (the format is proposed before it is built).
    one language. Choosing one per player waits for the language probe in
    the sitting.
 
+   _Per player (2026-12-10, pending an in-game check):_
+   `--per-player-language` with one or more `--translation` tables writes
+   each translated text as a choice made where it is shown, from the
+   viewer's game strings, whose lengths row 2j measured in all 15
+   languages ([qualification](../qualification/phase2-C4.md#per-player-at-run-time)).
+   ko-KR writes those strings in English, so nothing measured tells its
+   players from en-US ones: they see the `en` table, never a `ko` one
+   (W0438). es-ES/es-MX and zh-CN/zh-TW are one choice each. Opt-in until
+   row 2p (`verify/translations.ow`) shows two clients of different
+   languages in one lobby each reading their own; texts shown outside a
+   HUD or in-world text (messages, stored values) are read there too.
+
 Needs from the game: the probe sitting (about 15 copy-and-paste rounds),
 and checks of the language detection.
 
@@ -368,7 +380,8 @@ and checks of the language detection.
    (`verify/render.ow`, V1 to V22) shows each of these; a design of our
    own may need fewer of them. Until then they stay refused (E0971); the
    only corpus program that uses them is OverPy's own
-   `tests/translations.opy`, which is refused for C4 translations too.
+   `tests/translations.opy`, which is refused for `_` of run-time values
+   too (C4 chooses among literal texts only).
 3. `#!postCompileHook`: hooks that only reformat are accepted with a
    warning, and others run only with `--allow-hooks`, as an external
    command the user names (no JavaScript engine in the binary).
@@ -398,8 +411,9 @@ and checks of the language detection.
    _Status (2026-12-04):_ re-run ([qualification](../qualification/phase2-D6.md)).
    OverPy's light colours and continued defines used inside brackets are
    done. What OverRust still refuses that OverPy compiles waits on other
-   items: `Texture` (D1), `debug()` (D2), the choice of language per
-   player (C4), and `compressed` (D4), without which one program is over
+   items: `Texture` (D1), `debug()` (D2), `_` of a run-time value
+   (C4 chooses per player among literal texts only, since 2026-12-10),
+   and `compressed` (D4), without which one program is over
    the element limit. Filling strings to 128 characters as OverPy does
    (`long-strings`, check A15 passed) is a default since
    [the promotion](../qualification/phase2-long-strings.md).

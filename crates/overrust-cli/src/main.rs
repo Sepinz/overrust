@@ -286,7 +286,10 @@ fn compile_overpy(
         root,
         path,
         &mut load,
-        opts.translation,
+        match opts.per_player {
+            Some(pp) => overrust_compiler::viewer::Tables::PerPlayer(pp),
+            None => opts.translation.into(),
+        },
         scripting,
         &mut diags,
     );
@@ -702,7 +705,13 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>, scripts: b
         hooks: false,
     };
     let prog = overrust_compiler::overpy::compile_with(
-        &mut sm, root, input, &mut load, None, scripting, &mut diags,
+        &mut sm,
+        root,
+        input,
+        &mut load,
+        overrust_compiler::viewer::Tables::None,
+        scripting,
+        &mut diags,
     )
     .program;
     let color = auto_color();
