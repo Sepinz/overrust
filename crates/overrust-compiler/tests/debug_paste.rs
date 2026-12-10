@@ -99,7 +99,7 @@ fn each_row_shows_its_prediction_in_the_simulator() {
     // D9: twelve vectors, longer than a Custom String's own text may be.
     let [_, _, text] = row("D9");
     let up = "(0.00, 1.00, 0.00)";
-    assert_eq!(text, format!("game <[{}]>", vec![up; 12].join(", ")));
+    assert_eq!(text, format!("game <[{}]>", [up; 12].join(", ")));
     // D10 and D11 show what the simulator does not model (a player's name,
     // the viewer's bindings), but they show.
     row("D10");
