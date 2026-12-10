@@ -647,8 +647,9 @@ formed.
 Not a pass/fail mode. OverPy's `debug()`, `arrayToString` and
 `buttonToString` compile to Workshop code that relies on how the game
 writes values into a Custom String, and on elements given values they
-were not made for; OverRust refuses the three (E0971) until that is
-known (D2 in `docs/design/phase2.md`). Start the paste and, after about
+were not made for. It was read on 2026-12-05 (`render-observed.txt`), and
+OverRust's own versions of the three are built on it (D2 in
+`docs/design/phase2.md`; see `debug.ow` below). Start the paste and, after about
 2 seconds, 22 rows appear: V1 to V9 on the left, V10 to V16 on the right
 and V17 to V22, evaluated for the viewer, below them (V17 to V19 on the left,
 V20 to V22 on the right). Each has a title
@@ -669,12 +670,41 @@ screenshots that show every row; nothing passes or fails.
 | V17 to V21 | `Input Binding String` of four buttons, in the viewer's HUD; its `String Length`, and that of seven copies after a backslash; `Mapped Array` over it; splitting a text that starts with the private-use character U+EC47 on `First Of(Null)`, and where the binding is in the pieces; the binding written into `{0}(0.00, 1.00, 0.00)[{0}]` and split on `First Of(Up)` | what `buttonToString` builds on, in the shape it builds |
 | V22 | the viewer and the host as text | what `debug()` shows for a player |
 
-The simulator writes arrays as `{1, 2, 3}` and does not model `Input
-Binding String`, a `String Replace` by an array or a `String Split` on a
-vector (stand-ins); none of that is relied on. Not read here: the length
+Since D2 the simulator writes values into a Custom String as the game
+did here (an array as its first element, a vector with two decimals),
+splits and replaces by a vector or an array as by its text, holds an
+empty array unequal to a number or Null, and gives an operand from `And`
+and `Or` (ledger `text.array`, `text.vector`, `text.pattern`,
+`compare.empty-array`, `logic.operand`); `tests/render_paste.rs` checks
+V1 to V16 against the game's answers. It does not model `Input Binding
+String` (a player's own bindings) or player names (V17 to V22). Not read here: the length
 limit of a Custom String (check A15 passed at 128 characters) and the
 layout `debug()` gives its text, which only looks different. `tests/render_paste.rs` checks that the paste is the
 compiled source.
+
+## OverPy debugging helper checks (`debug.ow`)
+
+**Pending: not yet run in game.** `debug.ow` is `debug.opy` (OverPy
+source) as `overrust compile` writes it: OverRust's `arrayToString`,
+`buttonToString` and `debug`, built from the readings of `render.ow`.
+Nothing passes or fails. Start the paste and wait about 2 seconds: rows
+D1 to D11 appear on the right, each with the simulator's prediction
+between `<` and `>` in its title and the game's result after `game`
+below it; on the left, three texts of `debug`: `three = [1, 2, 3]`,
+`seven = 7` and `empty = []`. Take screenshots that show every row and
+copy the results into `debug-observed.txt`, one line per row.
+
+| Rows | Show | Why |
+|---|---|---|
+| D1 to D6 | `arrayToString` of `[1, 2, 3]`, an empty array, `[5]`, 7 and Null, `[[1, 2], [3]]`, and 1 to 14 | the list as the readings predict it; the empty array told from 0 by `== Empty Array` (V8 read only numbers and Null against it) |
+| D7, D10 | of a vector, a text, True and the host, each in a variable | `Count Of` of these and their comparison with `Empty Array` are not measured: each should show as itself |
+| D8 | of `sorted(...)`, computed once through `Mapped Array` | the result is an array of one text, shown as its element |
+| D9 | twelve vectors, 240 characters | whether a Custom String longer than 128 characters is shown whole (check A15 measured the text of one, not what it shows) |
+| D11 | `buttonToString` of Primary Fire, Jump, Crouch and Interact, for the viewer | `[[LMB]]`, `[SPACE]`, `[LCONTROL]`, `[F]` with the default PC bindings |
+| left | `debug` of three variables | the one-line layout |
+
+`tests/debug_paste.rs` checks that the paste is the compiled source and
+that the simulator shows each prediction.
 
 ## Null readings (`nulls.ow`)
 

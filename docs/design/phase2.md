@@ -382,6 +382,19 @@ and checks of the language detection.
    only corpus program that uses them is OverPy's own
    `tests/translations.opy`, which is refused for `_` of run-time values
    too (C4 chooses among literal texts only).
+
+   _Status (2026-12-10):_ done, on `p2/d2-debug`
+   ([qualification](../qualification/phase2-D2.md)), from the readings of
+   2026-12-05: the three compile, built only on `Count Of`, `Value In
+   Array` within the array, `If-Then-Else`, `== Empty Array` and Custom
+   Strings at most five deep. They rest on none of `And`/`Or` as values,
+   `String Split`/`Replace` by a vector or an array, `Mapped Array` of a
+   text or a binding's length. E0971 is retired. The differences from
+   OverPy are listed in `docs/overpy.md`. No OverRust surface: `format!`
+   already writes values, and no Phase II item asks for one. The
+   simulator now writes values into a Custom String as the game did. Not
+   yet read in game: `verify/debug.ow` (pending). `translations.opy`
+   is still refused, for C4's run-time `_()` (E0973) only.
 3. `#!postCompileHook`: hooks that only reformat are accepted with a
    warning, and others run only with `--allow-hooks`, as an external
    command the user names (no JavaScript engine in the binary).

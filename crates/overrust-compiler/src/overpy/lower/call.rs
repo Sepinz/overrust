@@ -238,8 +238,7 @@ impl Lower<'_> {
         Some(out)
     }
 
-    /// E0954, E0971 for an OverPy helper OverRust refuses, or E0973 for a
-    /// translated string.
+    /// E0954, or E0973 for a translated string.
     fn unknown_function(&mut self, n: &str, span: Span) {
         if n == "_" && self.translating {
             self.err(
@@ -255,19 +254,7 @@ impl Lower<'_> {
             self.err("E0973", TRANSLATION, span);
             return;
         }
-        match super::super::prelude::UNSUPPORTED
-            .iter()
-            .find(|(u, _)| *u == n)
-        {
-            Some((_, hint)) => self.err(
-                "E0971",
-                format!(
-                    "OverPy's debugging helper `{n}` is not supported by OverRust; instead, {hint}"
-                ),
-                span,
-            ),
-            None => self.err("E0954", format!("unknown function `{n}`"), span),
-        }
+        self.err("E0954", format!("unknown function `{n}`"), span);
     }
 
     pub(super) fn expand_macro_expr(
@@ -489,6 +476,10 @@ impl Lower<'_> {
         match n {
             "hudHeader" | "hudSubheader" | "hudSubtext" => {
                 self.hud(n, args, span, out);
+                true
+            }
+            "debug" => {
+                self.debug_stmt(args, span, out);
                 true
             }
             "chase" | "chaseAtRate" | "chaseOverTime" => {
@@ -933,6 +924,16 @@ impl Lower<'_> {
                 return self.lambda_call(f, arr, args.get(1), span);
             }
             "createWorkshopSetting" => return self.workshop_setting(args, span),
+            "arrayToString" => return self.array_to_string(args, span),
+            "buttonToString" => return self.button_to_string(args, span),
+            "debug" => {
+                self.err(
+                    "E0957",
+                    "`debug` is an action: it shows a HUD text and has no value",
+                    span,
+                );
+                return self.b.null();
+            }
             // OverPy packs the array into strings to save elements; the
             // values are the same written plainly.
             "compressed" if args.len() == 1 => {

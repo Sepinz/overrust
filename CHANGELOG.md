@@ -61,6 +61,32 @@ version may change the language.
   compile time: nothing is left at run time and a program with no
   generics compiles as before. `dyn Trait` and `impl Trait` as a type are
   refused (E0545, E0546). New errors E0538 to E0547.
+* OverPy's `debug(value)`, `arrayToString(array)` and
+  `buttonToString(button)` compile (they were refused, E0971, now
+  retired). They are designed from what the game showed on 2026-12-05
+  (`verify/render.ow`, rows V1 to V22), not from OverPy's output: an
+  array in a Custom String shows only its first element, so a list is
+  written element by element, each shown only when `Count Of` says it is
+  there (a read past the end is 0). `arrayToString` gives `[1, 2, 3]`,
+  12 elements then `, ...+n`, `[]` for an empty array and a value that is
+  not an array as itself; `debug` adds a HUD text on the left showing
+  `source = value`; `buttonToString` gives the binding between brackets
+  (`[SPACE]`, `[[LMB]]` for the mouse icon). Where this differs from
+  OverPy (a nested array shows its first element, a mouse icon is
+  bracketed, modifier keys keep the game's names, `debug` is one line) is
+  listed in `docs/overpy.md`. The in-game check `verify/debug.ow` is
+  pending.
+* The simulator writes a value into a Custom String as the game does (an
+  array as its first element or nothing, a vector as
+  `(0.00, 1.00, 0.00)`), splits and replaces by a vector or an array as
+  by its text, holds an empty array unequal to a number or Null, and
+  gives an operand from `And` and `Or` (`Or(0, 5)` is 5): the readings of
+  `render.ow` V1 to V16, which it now matches (ledger `text.array`,
+  `text.vector`, `text.pattern`, `compare.empty-array`,
+  `logic.operand`). Before, it wrote arrays as `{1, 2, 3}`, vectors as
+  `(0, 1, 0)`, held `0 == Empty Array` true and gave True or False from
+  `And` and `Or`.
+
 * `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
   sitting of 2026-12-09, row 2g, where the hero list read him with 275
   health, no armour and no shields). English writes him. No copy of the

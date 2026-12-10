@@ -112,7 +112,8 @@ impl Value {
     /// boolean (seen in game, check A11: `7 == True` and `2 == True`, `0 ==
     /// False`); numbers and null compare by number, within the band of
     /// [`num_eq`]; vectors by component; arrays element by element; an array
-    /// against a number by its number (an empty array is 0).
+    /// against a number by its first element, but an empty array equals no
+    /// number nor Null (render.ow V8).
     pub fn loose_eq(&self, other: &Value) -> bool {
         self.eq_banded(other).0
     }
@@ -130,6 +131,14 @@ impl Value {
                 (*b == x.truthy(), false)
             }
             (a, b) if a.is_numeric() && b.is_numeric() => num_eq(a.to_num(), b.to_num()),
+            // A number or Null is not equal to an empty array (render.ow
+            // V8, `compare.empty-array`).
+            (Value::Array(a), Value::Num(_) | Value::Null)
+            | (Value::Num(_) | Value::Null, Value::Array(a))
+                if a.is_empty() =>
+            {
+                (false, false)
+            }
             (Value::Array(a), b) | (b, Value::Array(a)) if b.is_numeric() => {
                 num_eq(a.first().map_or(0.0, Value::to_num), b.to_num())
             }
@@ -252,6 +261,29 @@ fn write_num_to<W: Write>(out: &mut W, n: f64) -> fmt::Result {
     }
 }
 
+/// Writes a value as the game writes it into a Custom String: an array as
+/// its first element, or nothing when it is empty (render.ow V1 to V4,
+/// `text.array`), Null as 0 (check Q4, V5), a vector with two decimals
+/// in each component (V6, `text.vector`), anything else as [`Display`]
+/// writes it.
+pub fn write_text(out: &mut String, v: &Value) {
+    use fmt::Write as _;
+    match v {
+        Value::Array(a) => {
+            if let Some(x) = a.first() {
+                write_text(out, x);
+            }
+        }
+        Value::Null => out.push('0'),
+        Value::Vector(c) => {
+            let _ = write!(out, "({:.2}, {:.2}, {:.2})", c[0], c[1], c[2]);
+        }
+        v => {
+            let _ = write!(out, "{v}");
+        }
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Written piece by piece, as `write_str` would write the whole: no
@@ -314,7 +346,11 @@ mod tests {
     fn coercions() {
         assert_eq!(Value::Null.to_num(), 0.0);
         assert!(Value::Null.loose_eq(&Value::ZERO));
-        assert!(Value::array(vec![]).loose_eq(&Value::ZERO));
+        // An empty array equals no number nor Null (render.ow V8); a
+        // non-empty one compares by its first element.
+        assert!(!Value::array(vec![]).loose_eq(&Value::ZERO));
+        assert!(!Value::Null.loose_eq(&Value::array(vec![])));
+        assert!(Value::array(vec![Value::ZERO]).loose_eq(&Value::ZERO));
         assert!(Value::Bool(true).loose_eq(&Value::Num(1.0)));
         assert!(!Value::Bool(true).same(&Value::Num(1.0)));
         assert!(Value::Num(0.1 + 0.2).same(&Value::Num(0.3)));

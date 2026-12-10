@@ -476,17 +476,17 @@ x = lineIntersectsSphere(y, z, x, 3)
 ## helper print
 print(x)
 
-## helper debug !reject
+## helper debug !differs
 debug(x + 2)
 debug(x)
 
 ## helper timeToString
 x = timeToString(y)
 
-## helper arrayToString !reject
+## helper arrayToString !differs
 x = arrayToString(y)
 
-## helper buttonToString !reject
+## helper buttonToString !differs
 x = buttonToString(Button.JUMP)
 
 ## helper hsl

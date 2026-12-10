@@ -146,7 +146,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `Math.PI`, `Math.E`, `Math.INFINITY`, `Math.FUCKTON_OF_NEWLINES` | some | Supported | | `math`; `helper newlines` |
 | `getOppositeTeam`, `getEffectiveHero`, `getSign`, `lineIntersectsSphere` | 0 | Supported | (`player.getOppositeTeam()` fails in OverPy 9.7 itself.) | `helper getOppositeTeam as a member`; `helper getEffectiveHero`; `helper getSign`; `helper lineIntersectsSphere` |
 | `print`, `timeToString`, `hsl`, `log`, `.reverse()`, `.unique()` | 1 | Supported | | `helper print`; `helper timeToString`; `helper hsl`; `helper log`; `arrays` |
-| `debug`, `arrayToString`, `buttonToString` | 1 | Unsupported | Debugging aids built from long element chains of OverPy's own design (E0971); the message names a replacement. | `helper debug`; `helper arrayToString`; `helper buttonToString` |
+| `debug`, `arrayToString`, `buttonToString` | 1 | Partial | Designed from the measured text rendering (render.ow, 2026-12-05), not from OverPy's chains; the same meaning, with the differences listed in [overpy.md](overpy.md#partial) (a mouse button's icon is bracketed, modifier keys keep the game's names, `debug` writes one line). Not yet run in game: `verify/debug.ow`. | `helper debug`; `helper arrayToString`; `helper buttonToString` |
 | `chase`, `async`, `raycast`, `createWorkshopSetting`, real-player helpers | 7 | Supported | | `chase`; `chase player`; `raycast`; `workshop settings`; `helper real players` |
 
 ## Translations

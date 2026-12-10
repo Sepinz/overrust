@@ -63,11 +63,11 @@ fn every_row_passes_in_the_simulator() {
 }
 
 /// Where the game (2026-12-09) disagreed: kept visible, with the
-/// simulator's detail pinned, until the simulator is corrected.
-const CONTRADICTIONS: &[observed::Contradiction] = &[(
-    "Q2",
-    "order {1, 100, 100, 100, 100, 2} (1, then 100 per player, then 2)   players 4",
-)];
+/// simulator's detail pinned, until the simulator is corrected. The
+/// `order` array shows as its first element, as the game writes an array
+/// into text (render.ow V1).
+const CONTRADICTIONS: &[observed::Contradiction] =
+    &[("Q2", "order 1 (1, then 100 per player, then 2)   players 4")];
 
 #[test]
 fn the_game_agrees_once_observed() {
