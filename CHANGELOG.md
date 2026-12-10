@@ -356,11 +356,11 @@ version may change the language.
   move (it reads the outer element or index, draws a random value, or
   stands in a rule, `while` or `Wait Until` condition, a `for` range or a
   HUD or effect, or the rule skips by counting actions) is the new error
-  E0535. **Whether the game then imports `struct-arrays.ow` is not yet
-  checked**: the other lines of that paste hold a function in the array
-  argument of another (`Filtered Array(Mapped Array(..), ..)`), which this
-  pass leaves alone and no imported paste has had; `verify/nesting.ow` and
-  the probes in `verify/nesting/` (`c1`, `c2` first) decide
+  E0535. The game imported the compiled `struct-arrays.ow` and `verify/nesting.ow` on
+  2026-12-10, and refused every probe with an array function inside the
+  per-element argument of another, wherever it stands, including inside
+  another function's array argument (`a1`, `a2`), which the pass moves
+  too; a function in an array argument alone is fine (`c1`, `c2`)
   ([qualification](docs/qualification/phase2-nesting.md)).
 
 * `Statistic::MeleeFinalBlows` is removed. The game's editor does not

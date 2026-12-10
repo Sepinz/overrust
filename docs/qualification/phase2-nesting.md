@@ -4,11 +4,11 @@ _2026-12-09, branch `p2/lambda-nesting` on `phase2/main` `5918007`._
 
 ## Status
 
-**Unverified in game.** The compiler no longer writes the nesting the game
-named, but whether `struct-arrays.ow` then imports is not known: lines
-495, 543 and 544 of the refused paste hold only the array-argument form,
-which this pass leaves alone. `verify/nesting/c1` and `c2` decide whether
-that is enough; `verify/nesting.ow` and the other probes follow.
+Checked in game on 2026-12-10 (`verify/nesting/observed.txt`): the paste
+the compiler writes for `struct_arrays.ovr` imports and passes (checks 53,
+failures 0), and `verify/nesting.ow` imports with all rows passing. The
+rule the game showed is in "What is not known" below; the compiler's
+enforcement stands as written.
 
 ## The finding
 
@@ -88,8 +88,12 @@ input), takes each such inner part:
   action moves where the skip lands). A program that runs out of global
   slots gets E0500.
 
-One in a function's array argument is left alone, as are all functions
-side by side.
+A function in the array argument of another (`Filtered Array(Mapped
+Array(a, ..), ..)`) and functions side by side are left alone: the game
+imported them (`c1` to `c3`). A *nest* in an array argument is not: a1 and
+a2 (below) were refused, so the pass moves a nest wherever it stands,
+including inside another function's array argument, and
+`nested_lambdas_in_rule` counts it there.
 
 The final check (`overrust_workshop::check::nested_lambdas_in_rule`)
 runs after the pass in every build: a debug build asserts, and a release
@@ -98,23 +102,35 @@ build reports E0535 as an internal error, so no refused paste is written.
 in six modes (default, unoptimised, `--experimental all`, portable, speed
 and size) and reads every committed paste, and counts none nested.
 
+## What the game showed
+
+The batch of 2026-12-10 (`verify/nesting/observed.txt`):
+
+* `c0` to `c3` imported: a function in the array argument of another
+  (`c1`, `c2`) and two side by side (`c3`) are fine.
+* Refused with "Cannot nest more than 1 level": every case with an array
+  function inside the per-element argument of another, one level (`s1` to
+  `s10`), two (`d1` to `d3`), reading the outer element or not (`r1`,
+  `r2`), in a rule condition, `If`, `Else If`, `While`, `Wait Until` and a
+  HUD text (`p1` to `p6`), **and** a nest inside the array argument of
+  another function (`a1`, `a2`).
+
+So the rule is the conservative one the compiler enforces: no array
+function with a per-element argument may stand anywhere inside the
+per-element argument of another, at any depth, in any place, whether or not
+it reads the outer element. Nothing the pass moves was shown to be
+allowed, and E0535's cases (an inner function that reads the outer element
+or index, one that draws a random value, and the places no action can come
+before) stand: those programs would be refused by the game as well.
+
 ## What is not known
 
-* **Whether a function in the array argument of another is accepted.**
-  If `nesting/c1` is refused, this change is not enough: every
-  `Filtered Array(Mapped Array(..), ..)` the struct-array lowering writes
-  (and `max_by`, `find`, `sort_by` on any array) is refused, and the
-  indices array would have to be kept in a temporary. That would be a
-  larger change, and is not made here.
-* The exact rule. "More than 1 level" could mean: any per-element
-  argument inside another (what is enforced); depth 2 or more only
-  (then one level is fine, and the compiler moves more than it needs);
-  or any array function inside a per-element argument counted through the
-  array argument too. Whether an inner function whose array argument
-  reads the outer element is allowed is also open (E0535 now).
-* Whether the fix itself imports: `nesting.ow` is the first check.
-* Where a conditions-only place, as `p1` to `p6`, is refused for the
-  same reason.
+* Which other array functions with a per-element argument the rule covers:
+  the five in the catalog (`Filtered Array`, `Mapped Array`, `Sorted
+  Array`, `Is True For Any/All`) are all that were tried.
+* Whether a nest inside a *non*-array function's argument (a value the
+  catalog gives per-element behaviour to) is refused: none exists in the
+  catalog.
 
 ## The probes
 
@@ -122,18 +138,13 @@ and size) and reads every committed paste, and counts none nested.
 check of the fix: it writes eight operations inside closures of others,
 and every row must read PASS in game.
 
-`verify/nesting/*.ow` (27 pastes, `verify/nesting/gen.py`) are the
-cases that would decide the rule; the compiler cannot write them. One
+`verify/nesting/*.ow` (38 pastes, `verify/nesting/gen.py`) were the
+cases that decided the rule; the compiler cannot write them. One
 paste each, because the game refuses a whole paste on the first bad
 value; each shows `probe <id>   reads <v>   expected <v>`. The simulator
 agrees with every expected value (`tests/nesting_probes.rs`). The table in
 [verify/README.md](../../verify/README.md#nesting-checks-nestingow-and-probes-nesting)
-says what each id decides, and in which order to read them. Not yet run.
-
-If the results show depth 1 is allowed, the pass would move only from
-depth 2 on, and E0535 for `r1` and `r2` could go if they import. If a
-case in the array argument (`a1`, `a2`) is refused, the pass must move
-those as well. Both are small changes to `unnest.rs`.
+says what each id decides. Run on 2026-12-10.
 
 ## Effect
 

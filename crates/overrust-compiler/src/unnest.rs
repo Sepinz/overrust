@@ -4,10 +4,11 @@
 //! `Sorted Array`, `Is True For All` or `Is True For Any` stands inside the
 //! per-element argument (the condition, mapping or rank) of another, at any
 //! depth: "Cannot nest more than 1 level for some of the values in this
-//! script" (sitting of 2026-12-09, `verify/struct-arrays.ow`). One in the
-//! array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is believed
-//! fine and is left alone. The exact rule is not known; see
-//! `docs/qualification/phase2-nesting.md`.
+//! script" (sitting of 2026-12-09, `verify/struct-arrays.ow`). A function in
+//! the array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is fine
+//! and is left alone, but a nest inside an array argument is refused too
+//! (probes a1, a2 of 2026-12-10), so a nest is moved wherever it stands;
+//! see `docs/qualification/phase2-nesting.md`.
 //!
 //! This pass runs last, on the final IR, whatever put the nesting there
 //! (user code such as `a.any(|x| b.max_by(..) == x)`, struct-array
