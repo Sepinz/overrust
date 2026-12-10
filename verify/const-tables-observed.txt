@@ -20,3 +20,9 @@ PASS | T2  a global rule's first pass reads a table | prices over 50: 3 (3)
 PASS | T4  an action reads a table by index | 60 (60)   10 (10)
 PASS | T5  a lambda reads a table | count 6 (6)
 PASS | T6  a table of strings | gold (gold)   3 (3)
+#
+# Batch of 2026-12-10 (Overwatch 2.26.0.0 - 155905, English client, Invite Only lobby; pastes from phase2/main 5bd6247; evidence in C:\OverRust-durable\evidence\batch-2026-12-09b, NOTES.md and shots/).
+# Run again with the corrected check: 7 passed 0 failed, report code 0, stage 8.
+# T1, T2, T4 to T6 read as on 2026-12-09.
+PASS | T3  a player's joined rule reads a table | 29 (29)
+PASS | T7  an Each Player rule's condition reads a table | 44 (44)   early 0 (0)
