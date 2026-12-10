@@ -224,8 +224,89 @@ rule \"R\" {{
     assert!(copies_src(&rule(
         "let Some(x) = target else { return; }; let s = S { a: 1 }; s.pause(); n = health(x);"
     )));
-    // A method that does nothing of the sort is still not looked into.
-    assert!(copies_src(&rule(
+    // Every method of that name does nothing of the sort: read in place.
+    assert!(!copies_src(&rule(
         "if let Some(x) = target { let s = S { a: 1 }; n = s.quiet(); n = health(x); }"
     )));
+}
+
+#[test]
+fn catalog_actions_in_method_syntax_are_seen() {
+    let player = |body: &str| {
+        let src = format!(
+            "player mark: Option<Player> = None;\nplayer pn: Number = 0;\n\
+             rule \"P\" on each_player {{\n{body}\n}}\n"
+        );
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("does not compile:\n{src}\n{:?}", c.diags.list));
+        out.lines()
+            .any(|l| l.trim_end().ends_with("= Event Player.mark;"))
+    };
+    // Writes the variable it is given by name.
+    assert!(player(
+        "if let Some(x) = mark { event_player().set_player_var(mark, null); pn = health(x); }"
+    ));
+    assert!(player(
+        "if let Some(x) = mark { all_players().set_player_var(mark, null); pn = health(x); }"
+    ));
+    // Keeps reading its arguments after the scope.
+    assert!(player(
+        "if let Some(x) = mark { event_player().start_facing(direction_towards(eye_position(event_player()), x), 100); }"
+    ));
+    // Nothing of the kind: read in place.
+    assert!(!player("if let Some(x) = mark { pn = health(x); }"));
+}
+
+#[test]
+fn a_for_loop_reads_an_array_live_only_where_a_method_form_action_cannot_write_it() {
+    let uses_copy = |body: &str| {
+        let src = format!(
+            "player parr: [Number] = [];\nglobal n: Number = 0;\n\
+             rule \"F\" on each_player {{\n{body}\n}}\n"
+        );
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("does not compile:\n{src}\n{:?}", c.diags.list));
+        out.lines()
+            .any(|l| l.trim_end().ends_with("= Event Player.parr;"))
+    };
+    assert!(uses_copy(
+        "for v in parr { all_players().set_player_var(parr, []); n += v; }"
+    ));
+    assert!(uses_copy(
+        "for v in parr { set_player_var(all_players(), parr, []); n += v; }"
+    ));
+    assert!(!uses_copy("for v in parr { n += v; }"));
+}
+
+#[test]
+fn a_method_name_of_any_struct_counts_whatever_the_receiver_is() {
+    let head = "
+global target: Option<Player> = None;
+global n: Number = 0;
+global m: Number = 0;
+struct A { a: Number }
+struct B { b: Number }
+impl A { fn go(&self) -> Number { self.a } }
+impl B { fn go(&self) -> Number { target = None; self.b } }
+fn helper(p: B) -> Number { let k = p.go(); k + 1 }
+";
+    // A struct local shadowed in the scope by another type.
+    let shadow = format!(
+        "{head}rule \"R\" {{ let s = A {{ a: 1 }}; m = s.go();
+         if let Some(x) = target {{ let s = B {{ b: 2 }}; m = s.go(); n = health(x); }} }}"
+    );
+    assert!(copies_src(&shadow));
+    // A parameter named like a local of the caller, of another type.
+    let leak = format!(
+        "{head}rule \"R\" {{ let p = A {{ a: 1 }}; m = p.go();
+         if let Some(x) = target {{ m = helper(B {{ b: 2 }}); n = health(x); }} }}"
+    );
+    assert!(copies_src(&leak));
+    // No method of that name anywhere: read in place.
+    let none = format!("{head}rule \"R\" {{ if let Some(x) = target {{ n = health(x); }} }}");
+    assert!(!copies_src(&none));
 }

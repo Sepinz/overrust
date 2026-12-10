@@ -16,11 +16,13 @@ global mw: Option<Player> = None;
 global n: Number = 0;
 global sub_n: Number = 0;
 
-const EXPECTED: Number = 23;
+const EXPECTED: Number = 26;
 
 player seen: Option<Player> = None;
 global seen_ok: Number = 0;
 global seen_cleared: Number = 0;
+player marked: Option<Player> = None;
+global marked_ok: Number = 0;
 
 struct Probe {
     a: Number,
@@ -34,6 +36,33 @@ impl Probe {
     fn pause(&self) {
         wait(0.4);
     }
+}
+
+struct ShA {
+    a: Number,
+}
+
+struct ShB {
+    b: Number,
+}
+
+impl ShA {
+    fn go(&self) -> Number {
+        self.a
+    }
+}
+
+impl ShB {
+    fn go(&self) -> Number {
+        target = None;
+        self.b
+    }
+}
+
+/// Calls `go` on a parameter of a type that no `go` call of the caller has.
+fn call_go(p: ShB) -> Number {
+    let k = p.go();
+    k + 1
 }
 
 fn check(ok: Bool, name: String) {
@@ -92,6 +121,18 @@ rule "Seen" on each_player(all, all) {
         seen = None;
         if t == who && seen.is_none() {
             seen_cleared += 1;
+        }
+    }
+}
+
+// A catalog action written as a method clears the player variable.
+rule "Marked" on each_player(all, all) {
+    wait(0.032);
+    marked = Some(who);
+    if let Some(x) = marked {
+        event_player().set_player_var(marked, null);
+        if x == who {
+            marked_ok += 1;
         }
     }
 }
@@ -221,6 +262,27 @@ rule "Direct" {
     }
     target = Some(who);
 
+    // A struct local shadowed in the scope by another struct type: the
+    // method called is the inner one's.
+    let s = ShA { a: 1 };
+    n = s.go();
+    if let Some(p) = target {
+        let s = ShB { b: 2 };
+        let r = s.go();
+        check(p == who && r == 2 && target.is_none(), "if let keeps the value over a shadowed struct's method");
+    }
+    target = Some(who);
+
+    // A method called in a function whose parameter name is a struct of
+    // another type in the caller.
+    let pa = ShA { a: 1 };
+    n = pa.go();
+    if let Some(q) = target {
+        let r = call_go(ShB { b: 2 });
+        check(q == who && r == 3 && target.is_none(), "if let keeps the value over a method in a called function");
+    }
+    target = Some(who);
+
     // The parameter of an inlined function stands for the caller's variable.
     check(param_kept(target) && target.is_none(), "a parameter keeps the value over a write");
     target = Some(who);
@@ -265,6 +327,7 @@ rule "Report" {
     wait(1.0);
     check(seen_ok == count_of(all_players()), "if let on a player variable");
     check(seen_cleared == count_of(all_players()), "if let on a player variable, cleared in the body");
+    check(marked_ok == count_of(all_players()), "if let keeps the value over set_player_var as a method");
     if checks == EXPECTED && failures == 0 {
         small_message(all_players(), "DONE ok");
     } else {

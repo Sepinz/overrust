@@ -44,11 +44,11 @@ of the expression it stands in, which the check below does not cover.
 * It calls no catalog action that writes a variable it is given by name
   (`set_global_var`, `modify_player_var`, `chase_*_var_*`, the `For`
   forms). `stmts_write` now counts one that names the variable.
-* It has no method call that cannot be resolved where the scope is
-  analysed and whose name is a method of some struct. The analysis runs
-  before the scope's own `let`s are bound, so `s.m()` on a struct made in
-  the scope (or in a called function) is not known; it counts as writing,
-  waiting and looping.
+* A method call is never resolved to one method. It stands for every
+  method of its name, of every struct (and a free function of that name),
+  and writes, waits or loops if any of them does. A catalog action called
+  as a method (`a.set_player_var(v, x)`) is analysed as the call form,
+  with the receiver as its first argument.
 * It is a statement or value that the game evaluates once: not a rule or
   `while` condition, an `else if` condition, a closure, or an argument
   the game keeps evaluating.
@@ -66,12 +66,12 @@ copy stays.
 
 ## Tests
 
-* `tests/option_direct.rs`: 13 tests that compile small rules and look for
+* `tests/option_direct.rs`: 16 tests that compile small rules and look for
   the copy: where it must be gone (each form), and where it must stay (a
   write, a write through a call, a function, a subroutine, a wait, a
   loop, an `if` that holds a wait, a parameter, and the rest of a block
   for `let .. else`).
-* `tests/behaviour/option_direct.ovr`: 23 checks, run by
+* `tests/behaviour/option_direct.ovr`: 26 checks, run by
   `tests/simulate.rs` in every optimisation mode. The cases where the copy
   must stay: a write to the source, a function and a subroutine that clear
   it, a wait during which another rule clears it (`if let` and `let ..
@@ -113,6 +113,39 @@ shows the difference, a check in `tests/behaviour/option_direct.ovr`).
   their writes and waits were missed (`n` was 1, not 2). Fixed by being
   cautious, as above. `method_wait` crossed a wait the same way.
 
+## Review findings, round 2 (2026-12-10), fixed
+
+The re-review of `d5879d3` confirmed the three fixes and found three more
+breaks, all from how a call is resolved before the scope is lowered.
+
+* **N1**, a catalog `Var`-writing action in method syntax was not seen
+  (`event_player().set_player_var(mark, null)`); it also hid the write from
+  the live `for x in arr` read (probe `for1.ovr`, rule F5).
+* **N2**, a re-evaluating catalog action in method syntax was not seen
+  (`event_player().start_facing(.., x, ..)`).
+* **N3**, the receiver's struct type was looked up in the analysing scope,
+  before the scope is lowered. A struct local shadowed in the scope by
+  another type resolved to the outer type, and a called function's
+  parameter was looked up among the caller's names, so a write or wait in
+  the real method was missed.
+
+The fix is not to resolve. A method call is the union of every method of
+its name (in `user_callees`, used by the write, wait and loop checks, in
+the scope and in the bodies of the functions it calls), and a catalog
+action in method syntax is analysed like the call form. Where no method
+of that name writes, waits or loops, the direct read stays. The first
+form of the fix, treating every such call as fully opaque, made
+`behaviour/payload_enums.ovr` gain 4 elements and 0.25 work over the base
+(`for s in states { sum += s.left(); }` copied `states`); the union keeps
+it as it was. Probes and tests: `m1`, `msyntax`, `shadowstruct`,
+`leakscope`, `for1` F5 in `tests/option_direct.rs`; three more checks in
+`tests/behaviour/option_direct.ovr` (a shadowed struct's method, a method
+in a called function, `set_player_var` in method syntax).
+
+Output changed for existing programs by the write fix on `for` reads
+(`measure4.txt`, 142 programs, both goals, against `5bd6247`): none; the
+only programs that differ are the six that use an option test.
+
 ## Measured saving
 
 Evidence: `C:\OverRust-durable\qual\p2-b2-nocopy-2026-12-09`
@@ -131,9 +164,9 @@ as actions + 0.25 * values, in the three scenarios).
 | `behaviour/option_try.ovr` | both | 0 | 0 (temporaries renumbered) |
 | `behaviour/payload_enums.ovr` | both | 0 | 0 (two slots swapped) |
 | `cases/option_direct.ovr` (new) | both | -10 (192 to 182) | -0.62 in each scenario |
-| `behaviour/option_direct.ovr` (new) | both | -34 (of 899) | -1.60, -3.00, -3.00 |
+| `behaviour/option_direct.ovr` (new) | both | -34 (of 1019) | -1.60, -3.00, -3.00 |
 
-Over the repository, with the review fixes (`measure2.txt`): 6 programs
+Over the repository, with the review fixes (`measure4.txt`): 6 programs
 differ, -101 elements in the default goal (-99 in speed), work per second
 -4.57, -7.38, -7.38 (-4.62, -7.42, -7.42 in speed); the first draft
 saved -57 and -2.35, -3.75, -3.75 on the four programs then tracked, which
@@ -178,4 +211,4 @@ are unaffected.
 |---|---|
 | `cargo fmt --all -- --check` | ok |
 | `cargo clippy --workspace --all-targets -- -D warnings` | ok |
-| `cargo test --release --workspace --locked` | 113 suites, 1283 tests passed, 0 failed, 5 ignored (`-j 2`; log: `C:/OverRust-durable/evidence/b2-nocopy-tests-2026-12-09.log`) |
+| `cargo test --release --workspace --locked` | 113 suites, 1286 tests passed, 0 failed, 5 ignored (`-j 2`; log: `C:/OverRust-durable/evidence/b2-nocopy-tests-2026-12-09.log`) |

@@ -154,16 +154,19 @@ impl Lowerer<'_> {
     }
 
     fn expr_waits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
-        if let Some(fi) = self.callee_of(e) {
-            if seen.contains(&fi) {
-                return false;
-            }
-            seen.push(fi);
-            return self.fns[fi].sub.is_some()
-                || self.calls_own_closure(fi)
-                || self
-                    .decl_of(fi)
-                    .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)));
+        let fis = self.user_callees(e);
+        if !fis.is_empty() {
+            return fis.into_iter().any(|fi| {
+                if seen.contains(&fi) {
+                    return false;
+                }
+                seen.push(fi);
+                self.fns[fi].sub.is_some()
+                    || self.calls_own_closure(fi)
+                    || self
+                        .decl_of(fi)
+                        .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)))
+            });
         }
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } => {
@@ -253,7 +256,7 @@ impl Lowerer<'_> {
         self.expr_any(e, &mut |l, x| {
             l.is_closure_call(x)
                 || l.var_action_names(x, sym)
-                || l.callee_of(x).is_some_and(|fi| {
+                || l.user_callees(x).into_iter().any(|fi| {
                     if seen.contains(&fi) {
                         return false;
                     }
@@ -270,29 +273,49 @@ impl Lowerer<'_> {
     /// given by name (`set_global_var`, `modify_player_var`, `chase_*_var_*`,
     /// the `For` forms) and names `sym` in its arguments.
     fn var_action_names(&self, e: AstExpr, sym: Sym) -> bool {
-        let ExprKind::Call { callee, args } = &self.ast.expr(e).kind else {
+        // A catalog action is the same called as `f(a, b)` or as
+        // `a.f(b)`: the receiver is its first argument.
+        let (name, recv, args) = match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, args } => {
+                let ExprKind::Name(i) = &self.ast.expr(*callee).kind else {
+                    return false;
+                };
+                if self.callee_of(e).is_some() {
+                    return false;
+                }
+                (i.sym, None, args)
+            }
+            ExprKind::MethodCall { recv, method, args } => (method.sym, Some(*recv), args),
+            _ => return false,
+        };
+        let Some(a) = self.cat.action_by_ident(self.name(name)) else {
             return false;
         };
-        let ExprKind::Name(i) = &self.ast.expr(*callee).kind else {
-            return false;
-        };
-        if self.callee_of(e).is_some() {
-            return false;
-        }
-        let Some(a) = self.cat.action_by_ident(self.name(i.sym)) else {
-            return false;
+        let names = |x: AstExpr| {
+            self.expr_any(
+                x,
+                &mut |l, y| matches!(&l.ast.expr(y).kind, ExprKind::Name(n) if n.sym == sym),
+            )
         };
         self.cat
             .action(a)
             .params
             .iter()
             .any(|p| p.ty.base == overrust_catalog::BaseTy::Var)
-            && args.iter().any(|a| {
-                self.expr_any(
-                    a.value,
-                    &mut |l, x| matches!(&l.ast.expr(x).kind, ExprKind::Name(n) if n.sym == sym),
-                )
-            })
+            && (recv.is_some_and(names) || args.iter().any(|a| names(a.value)))
+    }
+
+    /// The functions of the program `e` may call. A method call may call
+    /// any method of its name, of any struct: which struct the receiver
+    /// has depends on names the analysis (which runs before the scope is
+    /// lowered) cannot bind exactly, a local shadowed by another type or a
+    /// parameter of a called function. So the answer is the union of them
+    /// all, and the call writes, waits or loops if any of them does.
+    fn user_callees(&self, e: AstExpr) -> Vec<usize> {
+        match &self.ast.expr(e).kind {
+            ExprKind::MethodCall { .. } => self.callees_of(e),
+            _ => self.callee_of(e).into_iter().collect(),
+        }
     }
 
     /// Whether method call `e` calls a `&mut self` method.
@@ -443,7 +466,7 @@ impl Lowerer<'_> {
     /// the program or closure, waits for nothing and changes no array.
     pub(crate) fn expr_keeps_variable(&self, e: AstExpr) -> bool {
         !self.expr_any(e, &mut |l, x| {
-            l.callee_of(x).is_some()
+            !l.user_callees(x).is_empty()
                 || l.opaque_call(x)
                 || l.is_closure_call(x)
                 || l.expr_waits(x, &mut Vec::new())
@@ -476,22 +499,36 @@ impl Lowerer<'_> {
                                 .any(|p| p.ty.base == overrust_catalog::BaseTy::Var)
                     })
             }
-            ExprKind::MethodCall { method, .. } => {
-                self.callee_of(e).is_none()
-                    && self
-                        .structs
-                        .iter()
-                        .any(|s| s.methods.iter().any(|&(m, _)| m == method.sym))
-            }
+            ExprKind::MethodCall { method, .. } => self
+                .cat
+                .action_by_ident(self.name(method.sym))
+                .is_some_and(|a| {
+                    let f = self.cat.action(a);
+                    f.reevaluates()
+                        || f.params
+                            .iter()
+                            .any(|p| p.ty.base == overrust_catalog::BaseTy::Var)
+                        || matches!(
+                            f.ident,
+                            "wait" | "wait_until" | "start_rule" | "call_subroutine"
+                        )
+                }),
             _ => false,
         }
     }
 
     /// Whether `e` is a call that starts a rule or calls a subroutine.
     fn expr_runs_rules(&self, e: AstExpr) -> bool {
-        matches!(&self.ast.expr(e).kind, ExprKind::Call { callee, .. }
-            if matches!(&self.ast.expr(*callee).kind, ExprKind::Name(i)
-                if matches!(self.name(i.sym), "start_rule" | "call_subroutine")))
+        match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => {
+                matches!(&self.ast.expr(*callee).kind, ExprKind::Name(i)
+                    if matches!(self.name(i.sym), "start_rule" | "call_subroutine"))
+            }
+            ExprKind::MethodCall { method, .. } => {
+                matches!(self.name(method.sym), "start_rule" | "call_subroutine")
+            }
+            _ => false,
+        }
     }
 
     /// Whether `stmts` hold a loop or an opaque call (see [`Self::opaque_call`]),
@@ -519,7 +556,7 @@ impl Lowerer<'_> {
         });
         own || self.stmts_any(stmts, &mut |l, e| {
             l.opaque_call(e)
-                || l.callee_of(e).is_some_and(|fi| {
+                || l.user_callees(e).into_iter().any(|fi| {
                     if seen.contains(&fi) {
                         return false;
                     }
