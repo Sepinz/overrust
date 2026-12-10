@@ -205,7 +205,7 @@ version may change the language.
   visual or HUD action and refused a migrated OverPy program (2026-12-10)
   with "Local values may only be used in visual or HUD actions" over
   `Global._hoist15 = Local Player.x;`. Such an expression stays where it is
-  written (hoisting), or is the new error E0538 where the nesting or type fix would have
+  written (hoisting), or is the new error E0548 where the nesting or type fix would have
   had to move it. Of the 92 migrated corpus programs 2 change (`65.m.ovr`,
   `81.m.ovr`, +1 element each); no committed `.ovr` program does.
 * A `Number` literal where a `String` goes (`string_replace(.., (2 + 0) as Any)`,

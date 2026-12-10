@@ -65,7 +65,7 @@ const TYPE_NOTE: &str = "the game checks the declared type of a value against th
 /// The diagnostic code of a nesting that cannot be moved out.
 pub const CODE: &str = "E0535";
 /// A part that reads `Local Player` would have to move into a temporary.
-pub const LOCAL_CODE: &str = "E0538";
+pub const LOCAL_CODE: &str = "E0548";
 
 /// What an expression holds, for the pass.
 #[derive(Clone, Copy, Default)]
