@@ -352,13 +352,15 @@ impl Parser<'_> {
     }
 }
 
-/// An array's element; out of range or not an array: null, as the
-/// Workshop's `Value In Array` gives 0.
+/// An array's element; out of range: null, as the Workshop's `Value In
+/// Array` gives 0. A value that is not an array is indexed as the
+/// simulator does (`array.index-non-array`, arrays.ow R6): 0 and null as
+/// the empty array, any other value as an array of itself, so `7[0]` is 7.
 pub fn index(v: &Value, k: f64) -> Value {
-    match v {
-        Value::Array(a) if k >= 0.0 => a.get(k as usize).cloned().unwrap_or(Value::Null),
-        _ => Value::Null,
+    if k < 0.0 {
+        return Value::Null;
     }
+    v.items().get(k as usize).cloned().unwrap_or(Value::Null)
 }
 
 fn equal(a: &Value, b: &Value) -> bool {
@@ -404,6 +406,12 @@ mod tests {
         assert_eq!(ev("a[1]").unwrap(), "20");
         assert_eq!(ev("a[x - 2]").unwrap(), "20");
         assert_eq!(ev("a[5]").unwrap(), Value::Null.to_string());
+        // As the game (arrays.ow R6) and the simulator: a value that is
+        // not an array is an array of itself, 0 the empty array.
+        assert_eq!(ev("x[0]").unwrap(), "3");
+        assert_eq!(ev("x[1]").unwrap(), Value::Null.to_string());
+        assert_eq!(ev("(x - 3)[0]").unwrap(), Value::Null.to_string());
+        assert_eq!(ev("a[-1]").unwrap(), Value::Null.to_string());
         assert_eq!(ev("zone.radius > 5 && x == 3").unwrap(), "True");
         assert_eq!(ev("!(x != 3) || false").unwrap(), "True");
         assert_eq!(ev("x / 0").unwrap(), "0");
