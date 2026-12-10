@@ -713,7 +713,7 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or(v);
-            Lang::from_table(code, &text).map_err(|problems| {
+            Lang::from_custom_table(code, &text).map_err(|problems| {
                 let shown: Vec<_> = problems.iter().take(10).map(|p| format!("  {p}")).collect();
                 let more = problems.len().saturating_sub(shown.len());
                 format!(

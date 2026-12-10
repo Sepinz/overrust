@@ -98,6 +98,10 @@ impl Reader {
                 // The game's strings are read from quotes, whole.
                 let quoted = en.name == "LocalizedString";
                 for v in 0..en.variants.len() {
+                    // A name the table does not give yet reads as nothing.
+                    if lang.not_yet_named(id, v as u16).is_some() {
+                        continue;
+                    }
                     let name = lang.variant(id, v as u16);
                     let key = if quoted {
                         name.to_lowercase()
@@ -228,6 +232,18 @@ impl Reader {
                 held.wname,
             );
             refused.insert((2, e, v), why);
+        }
+        // A variant the table does not name yet cannot be written.
+        for (e, en) in c.enums.iter().enumerate() {
+            let id = overrust_catalog::EnumId(e as u16);
+            for (v, var) in en.variants.iter().enumerate() {
+                if let Some(why) = lang.not_yet_named(id, v as u16) {
+                    refused.insert(
+                        (2, e as u16, v as u16),
+                        format!("{} has no {code} name yet: {why}", var.wname),
+                    );
+                }
+            }
         }
         for (k, name, held, why) in read_as {
             let en = match k {

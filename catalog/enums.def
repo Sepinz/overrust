@@ -3,7 +3,7 @@
 # Names are the exact English (en-US) strings the Workshop writes in pasted
 # text, including punctuation and diacritics. Variant idents are PascalCase
 # ASCII. Written by hand in our own format; facts cross-checked against:
-#   - overwatch.blizzard.com/en-us/heroes  (official hero roster, 54 heroes)
+#   - overwatch.blizzard.com/en-us/heroes  (official hero roster, 54 heroes; Hudson, the 55th, from the game, sitting 2026-12-09)
 #   - workshop.codes/wiki  (Color, Button, Icon Reference Sheet, Map,
 #     Game Mode, OW2 Workshop Changes/Bugs articles)
 #   - Blizzard / press coverage of seasons 2025-2026 (Wuyang S18, Vendetta S20,
@@ -14,7 +14,7 @@
 # Compiled: 2026-11-28.
 
 # ---------------------------------------------------------------------------
-# Heroes (54, as of 2026-11-28)
+# Heroes (55; 54 as of 2026-11-28, Hudson added from the sitting of 2026-12-09)
 # ---------------------------------------------------------------------------
 enum Hero {
   | Ana "Ana"
@@ -35,6 +35,7 @@ enum Hero {
   | Genji "Genji"
   | Hanzo "Hanzo"
   | Hazard "Hazard"
+  | Hudson "Hudson"  # the game's hero list, sitting 2026-12-09 row 2g (version 2.26.0.0 - 135905.1)
   | Illari "Illari"
   | JetpackCat "Jetpack Cat"
   | JunkerQueen "Junker Queen"
@@ -72,8 +73,9 @@ enum Hero {
   | Zarya "Zarya"
   | Zenyatta "Zenyatta"
 }
-# Not yet released: "Hudson" (announced for Season 6, 2026-12-08). Add once
-# live and its Workshop spelling is confirmed.
+# Hudson: live in 2.26.0.0 (sitting 2026-12-09, row 2g, 55 heroes). The English
+# spelling is the hero list's; no copy in another language has shown his name
+# yet (see `NOT_YET_NAMED` in overrust-catalog locale.rs).
 
 # ---------------------------------------------------------------------------
 # Maps (Map value constant). Event / seasonal variants are separate entries.

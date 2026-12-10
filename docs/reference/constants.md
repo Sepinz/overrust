@@ -370,6 +370,7 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `Genji` | Genji |  |
 | `Hanzo` | Hanzo |  |
 | `Hazard` | Hazard |  |
+| `Hudson` | Hudson |  |
 | `Illari` | Illari |  |
 | `JetpackCat` | Jetpack Cat |  |
 | `JunkerQueen` | Junker Queen |  |

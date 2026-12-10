@@ -9,6 +9,21 @@ version may change the language.
 
 ### Added
 
+* `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
+  sitting of 2026-12-09, row 2g, where the hero list read him with 275
+  health, no armour and no shields). English writes him. No copy of the
+  game in another language has shown his name (the language lists were
+  taken with 54 heroes), so none is guessed: the 14 tables leave
+  `c:Hero:Hudson` out, as `NOT_YET_NAMED` in the catalog's `locale.rs`
+  allows (any other missing key is still a problem), and writing him in
+  those languages is refused (E0520: "Hudson has no de-DE name yet: ...").
+  Nothing reads as him there. An entry is to be removed when a copy shows
+  the name. A table of your own (`--workshop-language x.tsv`) is not held
+  to that list: it may leave him out (he is then refused when written) or
+  name him, whatever its file name. The simulator's `All Heroes` and role
+  lists now hold him (55 heroes); everything it draws or hashes from a
+  hero keys on the hero's place among the older heroes, so a program that
+  never names Hudson draws what it drew before.
 * Text languages, from the sitting of 2026-12-09: the names of 54
   heroes and 70 maps and the map-list headers in all 14 languages; a
   switch `On` or `Off` written in the copied word in all 14 (it was

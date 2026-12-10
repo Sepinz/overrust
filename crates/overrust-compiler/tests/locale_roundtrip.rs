@@ -663,3 +663,202 @@ fn a_name_the_game_reads_as_one_element_is_that_one() {
         c.diags.list
     );
 }
+
+/// Hudson (sitting 2026-12-09, row 2g) is in the game's hero list, but no
+/// copy in another language has shown his name: English writes him, every
+/// other language refuses (E0520) rather than guess, and nothing reads as him.
+#[test]
+fn hudson_is_written_in_english_and_refused_where_no_name_is_known() {
+    let src = "global h: Hero = Hero::Hudson;\nrule \"r\" on each_player(team: All, player: All) {\n    h = Hero::Hudson;\n}\n";
+    let c = compile_str("h.ovr", src, Options::default()).0;
+    assert!(
+        c.diags.list.iter().all(|d| d.code != "E0520"),
+        "{:?}",
+        c.diags.list
+    );
+    assert!(c.output.expect("English output").contains("Hero(Hudson)"));
+    for code in LANGS {
+        let opts = Options {
+            emit: emit_options(code),
+            ..Options::default()
+        };
+        let c = compile_str("h.ovr", src, opts).0;
+        let want = format!(
+            "Hudson has no {code} name yet: no copy of the game in that language has shown it"
+        );
+        assert!(
+            c.diags
+                .list
+                .iter()
+                .any(|d| d.code == "E0520" && d.message.contains(&want)),
+            "{code}: {:?}",
+            c.diags.list
+        );
+        assert!(c.output.is_none(), "{code}");
+        // The table names him nowhere, so no non-English name reads as him.
+        let cat = overrust_catalog::catalog();
+        let e = cat.enum_by_name("Hero").unwrap();
+        let v = cat.enum_(e).variant("Hudson").unwrap();
+        assert!(lang(code).not_yet_named(e, v).is_some(), "{code}");
+        assert_eq!(lang(code).variant(e, v), "", "{code}");
+        let r = Reader::of(lang(code));
+        assert!(
+            r.variant_of(e, &overrust_workshop::read::key("Hudson"))
+                .is_none(),
+            "{code}"
+        );
+        assert!(
+            r.variant_of(e, &overrust_workshop::read::key("")).is_none(),
+            "{code}"
+        );
+    }
+}
+
+/// A hero filter on an event is written in the language too: Hudson is
+/// refused there, through the filter path of the emitter.
+#[test]
+fn hudson_in_an_event_filter_is_refused_where_no_name_is_known() {
+    let src = "rule \"r\" on final_blow(team: All, player: Hero::Hudson) { wait(1); }
+";
+    let c = compile_str("f.ovr", src, Options::default()).0;
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    for code in ["de-DE", "ja-JP"] {
+        let opts = Options {
+            emit: emit_options(code),
+            ..Options::default()
+        };
+        let c = compile_str("f.ovr", src, opts).0;
+        let want = format!("Hudson has no {code} name yet");
+        assert!(
+            c.diags
+                .list
+                .iter()
+                .any(|d| d.code == "E0520" && d.message.contains(&want)),
+            "{code}: {:?}",
+            c.diags.list
+        );
+        assert!(c.output.is_none(), "{code}");
+    }
+}
+
+/// A settings block listing Hudson (`disabled heroes`) is refused in a
+/// language that has no name for him, and nothing is written.
+#[test]
+fn a_settings_block_listing_hudson_is_refused_where_no_name_is_known() {
+    let src = "settings {
+	heroes {
+		General {
+			disabled heroes {
+				Hudson
+			}
+		}
+	}
+}
+rule \"a\" { wait(1); }
+";
+    let c = compile_str("s.ovr", src, Options::default()).0;
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let opts = Options {
+        emit: emit_options("de-DE"),
+        ..Options::default()
+    };
+    let c = compile_str("s.ovr", src, opts).0;
+    assert!(
+        c.diags.list.iter().any(|d| d.code == "E0520"),
+        "{:?}",
+        c.diags.list
+    );
+    assert!(c.output.is_none());
+}
+
+/// A user's own table (`--workshop-language x.tsv`) is not a built-in one:
+/// it may leave Hudson out (he is then refused when written) or name him
+/// (the user's own copy), whatever its code; every other key is needed.
+#[test]
+fn a_custom_table_may_omit_or_name_hudson() {
+    let de = std::fs::read_to_string(root().join("catalog/locales/de-DE.tsv")).unwrap();
+    let key = "c:Hero:Hudson";
+    assert!(!de.contains(key));
+    let named = format!(
+        "{de}{key}	Hudson-DE
+"
+    );
+    let cat = overrust_catalog::catalog();
+    let e = cat.enum_by_name("Hero").unwrap();
+    let v = cat.enum_(e).variant("Hudson").unwrap();
+    // A custom code omitting him: fine, and he is refused.
+    let omitted = Lang::from_custom_table("mein-de", &de).unwrap();
+    assert!(omitted.not_yet_named(e, v).is_some());
+    // The built-in code naming him: fine as a custom table.
+    let own = Lang::from_custom_table("de-DE", &named).unwrap();
+    assert!(own.not_yet_named(e, v).is_none());
+    assert_eq!(own.variant(e, v), "Hudson-DE");
+    // ... and a complete table (every key) under any other file name.
+    assert!(Lang::from_custom_table("mein-de", &named).is_ok());
+    // The built-in reading stays strict both ways.
+    assert!(Lang::from_table("de-DE", &named).is_err());
+    assert!(Lang::from_table("mein-de", &de).is_err());
+    // Any other missing key is still a problem.
+    let broken = de.replace("c:Hero:Ana	", "c:Hero:Ana-gone	");
+    assert!(Lang::from_custom_table("mein-de", &broken).is_err());
+    // Writing: refused where omitted, written where named.
+    let src = "global h: Hero = Hero::Hudson;
+rule \"r\" on each_player(team: All, player: All) {
+    h = Hero::Hudson;
+}
+";
+    let run = |l: &'static Lang| {
+        let opts = Options {
+            emit: EmitOptions {
+                lang: Some(l),
+                ..EmitOptions::default()
+            },
+            ..Options::default()
+        };
+        compile_str("h.ovr", src, opts).0
+    };
+    let c = run(Box::leak(Box::new(omitted)));
+    assert!(c.output.is_none());
+    assert!(
+        c.diags
+            .list
+            .iter()
+            .any(|d| d.code == "E0520" && d.message.contains("Hudson has no mein-de name yet")),
+        "{:?}",
+        c.diags.list
+    );
+    let c = run(Box::leak(Box::new(own)));
+    assert!(c.output.expect("written").contains("Hudson-DE"));
+}
+
+/// English reads his name.
+#[test]
+fn hudson_reads_in_english() {
+    let text = "rule(\"a\")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Hero(Hudson);
+	}
+}
+";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let cat = overrust_catalog::catalog();
+    let e = cat.enum_by_name("Hero").unwrap();
+    let v = cat.enum_(e).variant("Hudson").unwrap();
+    assert!(
+        prog.exprs.iter().any(|x| matches!(
+            x,
+            overrust_workshop::ir::Expr::Literal(le, lv) if *le == e && *lv == v
+        )),
+        "the program holds Hero::Hudson"
+    );
+    assert!(emit(&prog, EmitOptions::default()).contains("Hero(Hudson)"));
+}

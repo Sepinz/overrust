@@ -276,7 +276,7 @@ where
                 };
                 let mut h = base;
                 Value::Player(p).hash_into(&mut h);
-                Value::Num(f64::from(pl.hero)).hash_into(&mut h);
+                Value::Num(self.hero_hash_key(pl.hero)).hash_into(&mut h);
                 split(pl.max_health, finish(h), *k).map(Value::num)
             }
             Source::Derived if v == ids.entity_exists => {
@@ -357,12 +357,14 @@ where
                     return Some(Value::Null);
                 }
                 let h = self.group_hash(Group::Duplicate, &[&me, &Value::Null], u32::from(p), true);
-                let n = catalog().enum_(self.sp.hero_enum).variants.len() as u64;
-                let k = (h % n.saturating_sub(1).max(1)) as u16;
-                Some(Value::Enum(
-                    self.sp.hero_enum,
-                    if k >= echo { k + 1 } else { k },
-                ))
+                // The older heroes but Echo, in order (see `oracle`).
+                let others: Vec<u16> = super::oracle::older_heroes(self.sp.hero_enum)
+                    .iter()
+                    .copied()
+                    .filter(|&k| k != echo)
+                    .collect();
+                let k = (h % (others.len() as u64).max(1)) as usize;
+                Some(Value::Enum(self.sp.hero_enum, others[k]))
             }
             _ => None,
         }

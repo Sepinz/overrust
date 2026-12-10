@@ -207,7 +207,10 @@ impl Value {
                 s.bytes().for_each(|b| mix(h, u64::from(b)));
             }
             Value::Player(p) => mix(h, 0x100 + u64::from(*p)),
-            Value::Enum(e, v) => mix(h, (u64::from(e.0) << 20) | u64::from(*v) | 1 << 40),
+            Value::Enum(e, v) => mix(
+                h,
+                (u64::from(e.0) << 20) | super::oracle::enum_key(*e, *v) | 1 << 40,
+            ),
             Value::Array(a) => {
                 mix(h, 6 + a.len() as u64);
                 a.iter().for_each(|x| x.hash_into(h));
