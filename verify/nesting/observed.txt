@@ -1,2 +1,57 @@
 # What the game showed for the nesting probes (verify/nesting/*.ow), one line per id:
 # <id> | refused (<message>) / agrees / differs (<reads>) | note
+#
+# Batch of 2026-12-10 (Overwatch 2.26.0.0 - 155905, English client, Invite Only lobby; pastes from phase2/main 5bd6247;
+# evidence in C:\OverRust-durable\evidence\batch-2026-12-09b, NOTES.md and shots/03-*.jpg).
+# Every refusal left the lobby's settings as they were (c3's); c0 pasted again after p6 imported, so the
+# refusals are per paste. The rule shown: no array function with a per-element argument may stand anywhere
+# inside the per-element argument of another, at any depth, in any place (rule condition, If, Else If,
+# While, Wait Until, HUD text) and whether or not it reads the outer element. A function in the array
+# argument of another (c1, c2) and two side by side (c3) are fine, but a1 and a2 show that a nest inside
+# an array argument is still refused.
+c0 | agrees (reads 5 expected 5) | imported
+c1 | agrees (reads 3 expected 3) | imported: a function in the array argument of another is allowed
+c2 | agrees (reads 3 expected 3) | imported: three chained through array arguments
+c3 | agrees (reads 5 expected 5) | imported
+s1 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s2 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s3 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s4 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s5 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s6 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s7 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s8 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s9 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+s10 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+d1 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+d2 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+d3 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+a1 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+a2 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+r1 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+r2 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p1 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p2 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p3 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p4 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p5 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+p6 | refused (Error: Cannot nest more than 1 level for some of the values in this script.) | not imported
+#
+# nesting.ow (the compiler's fix, 5bd6247): imported; 8 passed 0 failed, report code 0, stage 99.
+#   N1 TRUE (TRUE); N3 1 (1); N4 max_by TRUE (TRUE) find 1 (1); N5 5 (5); N6 2 (2); N7 2 (2);
+#   N8 first 5 (5) last 9 (9); N2 PASS, its detail behind the report title.
+# struct-arrays.ow (refused on 2026-12-09), compiled at 5bd6247 with a Skirmish settings block added for
+#   import: imported; checks 53, failures 0, Small Message DONE ok (Workshop Inspector entries 319-320).
+#
+# Cast-spill probes t1 to t11 (verify/nesting/t*.ow on p2/cast-spill, a430572; not yet on phase2/main), same batch:
+#   t1  | refused (Error: Encountered a value of an incompatible type after 'Value(' on line 55) | Absolute Value(Vector(5, 0, 0)), as on 2026-12-09
+#   t2  | agrees (reads 1 expected 1) | a Bool where a Number goes
+#   t3  | agrees (reads 0 expected 0) | an array where a Number goes
+#   t4  | refused (Error: Encountered a value of an incompatible type after 'Value(' on line 55) | Absolute Value(Custom String("5"))
+#   t5  | agrees (reads 5 expected 5) | a Vector through Multiply
+#   t6  | agrees (reads 5 expected 5) | a Vector through Value In Array
+#   t7  | agrees (reads 5 expected 5) | a Number where an array goes
+#   t8  | agrees (reads True expected True) | a Bool where an array goes
+#   t9  | differs (reads 0 expected 1) | Count Of(Host Player): a Player where an array goes is not a one-element array
+#   t10 | agrees (reads 1 expected 1) | a Number as an If condition
+#   t11 | agrees (reads 1 expected 1) | a Number as a While condition
