@@ -104,7 +104,7 @@ OPTIONS:
 ";
 
 const TEST: &str = "\
-overrust test <FILE> [--filter TEXT] [--seconds N] [--seed N] [OPTIONS]
+overrust test <FILE> [--filter TEXT [--exact]] [--seconds N] [--seed N] [OPTIONS]
 
 Runs each `#[test] fn name() { ... }` of the program: the test is compiled
 with the whole program into one more rule, and the Workshop text is run in
@@ -125,6 +125,8 @@ asked for by name or with `--ignored`.
 OPTIONS:
     --filter <TEXT>       Run only the tests whose names contain TEXT
                           (an error if none does)
+    --exact               With --filter: run only the test named exactly
+                          TEXT, not every name that contains it
     --seconds <N>         Fail a test that has not ended after N seconds,
                           unless it sets its own `seconds:` (default 10)
     --seed <N>            Run every test with random seed N

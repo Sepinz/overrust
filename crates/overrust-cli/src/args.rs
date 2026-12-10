@@ -55,6 +55,8 @@ pub(crate) struct Args {
     pub(crate) cost_json: bool,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
+    /// `--exact`: the filter is a whole test name.
+    pub(crate) exact: bool,
     /// `--test NAME`: build with that test compiled in.
     pub(crate) test: Option<String>,
     /// `--seed N`: the random seed of every test.
@@ -333,6 +335,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut prices = None;
     let mut cost_json = false;
     let mut filter = None;
+    let mut exact = false;
     let mut test = None;
     let mut seed = None;
     let mut ignored = false;
@@ -459,6 +462,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
                 only.push(("--filter", &[Command::Test]));
+            }
+            "--exact" => {
+                exact = true;
+                only.push(("--exact", &[Command::Test]));
             }
             "--seed" => {
                 let v = it.next().ok_or("`--seed` needs a whole number")?;
@@ -639,6 +646,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         prices,
         cost_json,
         filter,
+        exact,
         test,
         seed,
         ignored,

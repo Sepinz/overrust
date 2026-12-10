@@ -483,6 +483,7 @@ fn run(args: &Args) -> ExitCode {
             }
             let o = testing::RunOptions {
                 filter: args.filter.as_deref(),
+                exact: args.exact,
                 seconds: args.seconds,
                 seed: args.seed,
                 ignored: args.ignored,
@@ -493,7 +494,11 @@ fn run(args: &Args) -> ExitCode {
             });
             if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
                 // A misspelt filter must not pass a CI job.
-                eprintln!("error: no test name contains `{f}`");
+                if o.exact {
+                    eprintln!("error: no test is named `{f}`");
+                } else {
+                    eprintln!("error: no test name contains `{f}`");
+                }
                 return ExitCode::from(2);
             }
             if args.json {
@@ -1188,6 +1193,11 @@ mod tests {
         assert!(args("compile a.ovr --experimental nope").is_err());
         assert!(args("compile a.ovr --experimental").is_err());
         assert!(args("compile a.ovr --message-format xml").is_err());
+        match args("test a.ovr --filter add --exact") {
+            Ok(Parsed::Run(a)) => assert!(a.exact && a.filter.as_deref() == Some("add")),
+            other => panic!("{other:?}"),
+        }
+        assert!(args("compile a.ovr --exact").is_err());
     }
 
     #[test]

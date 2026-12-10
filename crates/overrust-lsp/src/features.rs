@@ -74,6 +74,7 @@ pub fn request<W: Write>(s: &Server<W>, method: &str, p: &Json) -> Option<Result
         "textDocument/semanticTokens/full" => crate::semantic::tokens(s, p),
         "textDocument/foldingRange" => crate::outline::folding(s, p),
         "textDocument/codeLens" => crate::outline::lenses(s, p),
+        "overrust/tests" => crate::outline::tests(s, p),
         "workspace/symbol" => crate::outline::workspace_symbols(s, p),
         "textDocument/prepareCallHierarchy" => crate::calls::prepare(s, p),
         "callHierarchy/incomingCalls" => crate::calls::incoming(s, p),

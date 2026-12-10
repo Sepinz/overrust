@@ -347,6 +347,65 @@ fn a_run_test_lens_stands_on_each_test() {
     assert_eq!(args[1].as_str(), Some("bumps"));
 }
 
+/// `overrust/tests`: the tests of a file the editor has not opened, with
+/// their program's root file, as the test explorer asks for them.
+#[test]
+fn the_tests_of_a_file_name_their_root_and_ignore() {
+    let d = scratch("tests-request");
+    let main = d.join("main.ovr");
+    let util = d.join("util.ovr");
+    std::fs::write(
+        &main,
+        "mod util;
+#[test]
+fn in_main() {}
+rule \"R\" { wait(1); }
+",
+    )
+    .unwrap();
+    let util_src = "#[test]
+fn adds() {
+    assert_eq(1 + 1, 2);
+}
+        #[test]
+#[ignore]
+fn adds_slowly() {}
+pub fn helper() {}
+";
+    std::fs::write(&util, util_src).unwrap();
+    let u = uri(&d, "util.ovr");
+    let mut s = Session::new(false);
+    let id = s.on_doc("overrust/tests", &u);
+    let missing = s.on_doc("overrust/tests", &uri(&d, "absent.ovr"));
+    let (msgs, _) = s.finish();
+    let r = response(&msgs, id);
+    let root = overrust_lsp::text::path_of_uri(&uri(&d, "main.ovr")).unwrap();
+    assert_eq!(r.get("root").as_str(), root.to_str(), "{r:?}");
+    let tests = r.get("tests").as_arr();
+    let names: Vec<_> = tests
+        .iter()
+        .map(|t| t.get("name").as_str().unwrap())
+        .collect();
+    // Only this file's tests: `in_main` is the root's.
+    assert_eq!(names, ["adds", "adds_slowly"]);
+    let ignored: Vec<_> = tests.iter().map(|t| t.get("ignored").as_bool()).collect();
+    assert_eq!(ignored, [Some(false), Some(true)]);
+    let range = tests[1].get("range");
+    let at = |p: &Json| {
+        offset(
+            util_src,
+            p.get("line").as_u32().unwrap(),
+            p.get("character").as_u32().unwrap(),
+            Encoding::Utf16,
+        )
+    };
+    assert_eq!(
+        &util_src[at(range.get("start"))..at(range.get("end"))],
+        "adds_slowly"
+    );
+    assert!(response(&msgs, missing).is_null(), "{msgs:?}");
+}
+
 /// The code actions the server offers for the diagnostics of `src`, with
 /// the text each would produce.
 fn fixes_for(name: &str, src: &str) -> Vec<(String, bool, String)> {

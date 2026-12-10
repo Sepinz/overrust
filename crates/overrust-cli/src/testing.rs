@@ -59,6 +59,8 @@ pub enum Verdict {
 pub struct RunOptions<'a> {
     /// Run the tests whose names contain this.
     pub filter: Option<&'a str>,
+    /// `--exact`: the filter is the whole name, not a part of it.
+    pub exact: bool,
     /// The time limit of a test that sets none.
     pub seconds: f64,
     /// The seed of every test, over its own.
@@ -317,13 +319,21 @@ fn verdict(
 }
 
 /// The tests to run, by index into `tests`: those whose names contain the
-/// filter. An `#[ignore]` test runs only with `--ignored`, or when the
-/// filter is its exact name.
+/// filter, or with `--exact` those named it. An `#[ignore]` test runs only
+/// with `--ignored`, or when the filter is its exact name.
 fn chosen<'t>(tests: &'t [TestInfo], o: &RunOptions) -> Vec<(usize, &'t TestInfo, bool)> {
     tests
         .iter()
         .enumerate()
-        .filter(|(_, t)| o.filter.is_none_or(|f| t.name.contains(f)))
+        .filter(|(_, t)| {
+            o.filter.is_none_or(|f| {
+                if o.exact {
+                    t.name == f
+                } else {
+                    t.name.contains(f)
+                }
+            })
+        })
         .map(|(i, t)| {
             let run = !t.ignore || o.ignored || o.filter == Some(t.name.as_str());
             (i, t, run)

@@ -3,6 +3,7 @@ use overrust_compiler::compile_str;
 
 const RUN: RunOptions = RunOptions {
     filter: None,
+    exact: false,
     seconds: 10.0,
     seed: None,
     ignored: false,
@@ -86,6 +87,45 @@ fn a_filter_picks_tests_by_name() {
     let (r, ok) = report(GAME, Some("add"));
     assert!(ok, "{r}");
     assert!(r.contains("1 passed; 0 failed; 2 filtered out"), "{r}");
+}
+
+#[test]
+fn an_exact_filter_picks_one_name_only() {
+    let src = "#[test]
+fn add() {}
+#[test]
+fn add_more() {
+    assert(false);
+}
+";
+    // A substring filter runs both: `add` is part of `add_more`.
+    let (r, ok) = report(src, Some("add"));
+    assert!(!ok && r.contains("1 passed; 1 failed"), "{r}");
+    let exact = |f| {
+        results(
+            src,
+            RunOptions {
+                filter: Some(f),
+                exact: true,
+                ..RUN
+            },
+        )
+    };
+    let (r, json, ok) = exact("add");
+    assert!(ok, "{r}");
+    assert!(r.contains("1 passed; 0 failed; 1 filtered out"), "{r}");
+    assert!(
+        json.contains("\"name\":\"add\"") && !json.contains("add_more"),
+        "{json}"
+    );
+    let (r, _, ok) = exact("add_more");
+    assert!(
+        !ok && r.contains("0 passed; 1 failed; 1 filtered out"),
+        "{r}"
+    );
+    // A part of a name matches nothing.
+    let (r, _, _) = exact("ad");
+    assert!(r.contains("0 passed; 0 failed; 2 filtered out"), "{r}");
 }
 
 #[test]
