@@ -16,6 +16,12 @@ A A B B A (at least 8 pastes, 4 pairs), with the same bots and the same
 map, then give the lines in that order to `decode.py --wrap`. It reports
 a t-interval on the pairs' own spread (df = pairs - 1).
 
+`--tag U3` puts a series name before the line, so several series can be
+transcribed into one file (const-tables/build.py splits them), and
+`--bots N` makes N dummy bots before the warm-up (`--bot-team teams`:
+Team 1 and Team 2 in turn; `ffa`: All Teams); the line then ends with
+the player count.
+
 Each paste runs on a new server, so the noise between pastes includes
 server-to-server variation, much larger than the noise within one paste
 of the harness: expect inconclusive results unless the saving is large.
@@ -111,7 +117,24 @@ def with_variables(text: str, slots: list[tuple[int, str]]) -> str:
     return text[:m.start(1)] + body + text[m.end(1):]
 
 
-def sampler(label: str, blocks: int, block: int, warmup: int, drop: int = 2) -> str:
+BOT_TEAMS = ("teams", "ffa")
+
+
+def bot_actions(bots: int, bot_team: str) -> list[str]:
+    """Dummy bots made before the warm-up, the same in A and B: alternately
+    in Team 1 and Team 2, or all in All Teams for a free-for-all mode."""
+    if bot_team not in BOT_TEAMS:
+        raise ValueError(f"bot team is one of {', '.join(BOT_TEAMS)}")
+    out = []
+    for i in range(bots):
+        team = "All Teams" if bot_team == "ffa" else f"Team {1 + i % 2}"
+        out.append(f"Create Dummy Bot(Hero(Zenyatta), {team}, -1, Nearest Walkable Position(Vector(0, 0, 0)), "
+                   "Vector(0, 0, 1));")
+    return out
+
+
+def sampler(label: str, blocks: int, block: int, warmup: int, drop: int = 2, tag: str = "", bots: int = 0,
+            bot_team: str = "teams") -> str:
     g = {n: f"Global.{PREFIX}{n}" for n in NAMES}
 
     def v(j: int) -> str:
@@ -121,10 +144,13 @@ def sampler(label: str, blocks: int, block: int, warmup: int, drop: int = 2) -> 
 
     first = cstr("| {0} {1} {2}", v(0), v(1), v(2))
     second = cstr("| {0} {1} {2}", v(3), v(4), v(5))
-    status = cstr("| block {0} of {1}", f"{g['k']} + 1", str(blocks))
-    line = cstr("{0} {1} {2}", cstr(f"load v2 build {label}"), first, cstr("{0} {1}", second, status))
+    if bots:
+        status = cstr("| block {0} of {1}, players {2}", f"{g['k']} + 1", str(blocks), "Number Of Players(All Teams)")
+    else:
+        status = cstr("| block {0} of {1}", f"{g['k']} + 1", str(blocks))
+    line = cstr("{0} {1} {2}", cstr(f"{tag + ' ' if tag else ''}load v2 build {label}"), first, cstr("{0} {1}", second, status))
     actions = [
-        f"{g['m']} = Empty Array;", f"{g['id']} = -1;",
+        f"{g['m']} = Empty Array;", f"{g['id']} = -1;", *bot_actions(bots, bot_team),
         f"Wait({warmup}, Ignore Condition);",
         f"For Global Variable({PREFIX}k, 0, {blocks}, 1);",
         f"{g['sum']} = 0;", f"{g['cnt']} = 0;",
@@ -144,13 +170,14 @@ def sampler(label: str, blocks: int, block: int, warmup: int, drop: int = 2) -> 
     return rule("OverRust load sampler (verify/load/wrap.py)", GLOBAL, [], actions)
 
 
-def wrap(text: str, label: str, blocks: int = 6, block: int = 20, warmup: int = 30) -> str:
+def wrap(text: str, label: str, blocks: int = 6, block: int = 20, warmup: int = 30, tag: str = "", bots: int = 0,
+         bot_team: str = "teams") -> str:
     if blocks > 6:
         raise ValueError("the line shows at most 6 blocks")
     text = text.replace("\r\n", "\n")
     slots = free_slots(text, len(NAMES))
     out = with_variables(text, slots)
-    return out.rstrip("\n") + "\n\n" + sampler(label, blocks, block, warmup)
+    return out.rstrip("\n") + "\n\n" + sampler(label, blocks, block, warmup, tag=tag, bots=bots, bot_team=bot_team)
 
 
 def main(argv: list[str]) -> int:
@@ -161,10 +188,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--blocks", type=int, default=6)
     ap.add_argument("--block", type=int, default=20)
     ap.add_argument("--warmup", type=int, default=30, help="seconds before the first block")
+    ap.add_argument("--tag", default="", help="shown before the line, to tell series apart (letters and digits)")
+    ap.add_argument("--bots", type=int, default=0, help="dummy bots made before the warm-up")
+    ap.add_argument("--bot-team", default="teams", choices=BOT_TEAMS)
     args = ap.parse_args(argv)
     text = Path(args.program).read_text(encoding="utf-8")
     try:
-        out = wrap(text, args.label, args.blocks, args.block, args.warmup)
+        out = wrap(text, args.label, args.blocks, args.block, args.warmup, args.tag, args.bots, args.bot_team)
     except ValueError as e:
         sys.exit(f"wrap.py: {e}")
     Path(args.output).write_text(out, encoding="utf-8", newline="\n")

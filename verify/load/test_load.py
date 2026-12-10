@@ -585,6 +585,27 @@ rule("game")
         self.assertIn("\t\t3: olh_m", out)
         self.assertNotIn("Subroutine", out)
 
+    def test_wrap_tag_and_bots(self):
+        out = wrap.wrap(self.PROGRAM, "A", tag="U3", bots=4, bot_team="teams")
+        self.assertIn("U3 load v2 build A", out)
+        self.assertEqual(out.count("Create Dummy Bot("), 4)
+        self.assertEqual(out.count("Team 1, -1"), 2)
+        self.assertEqual(out.count("Team 2, -1"), 2)
+        self.assertIn("players", out)
+        ffa = wrap.wrap(self.PROGRAM, "B", bots=3, bot_team="ffa")
+        self.assertEqual(ffa.count("All Teams, -1"), 3)
+        # The bots exist before the warm-up, so every block sees them.
+        self.assertLess(ffa.index("Create Dummy Bot("), ffa.index("Wait(30"))
+        # Without bots or a tag the sampler is as before.
+        plain = wrap.wrap(self.PROGRAM, "A")
+        self.assertNotIn("Create Dummy Bot", plain)
+        self.assertIn('Custom String("load v2 build A")', plain)
+
+    def test_decode_wrap_reads_tagged_lines_and_skips_the_status(self):
+        line = "U3 load v2 build {} | 30 31 30 | 30 31 30 | block 6 of 6, players 5\n"
+        eight = "".join(line.format(k) for k in "ABBAABBA")
+        self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap(eight))
+
     def test_decode_wrap_needs_eight_pastes(self):
         four = "A | 30 31 30\nB | 26 27 26\nB | 26 26 27\nA | 31 30 30\n"
         self.assertIn("not enough pastes", decode.decode_wrap(four))
