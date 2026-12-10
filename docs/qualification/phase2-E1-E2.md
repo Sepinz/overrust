@@ -225,15 +225,13 @@ _Branch `p2/test-explorer`, from phase2/main `8f01c10`._
 | The other extension tests | `npm test` runs `node --check extension.js`, grammar, server, debug, report and explorer | ok |
 | `npm ci` | Node 24.19.0, npm 12.0.2; the lockfile installs (11 packages, 0 vulnerabilities) | ok |
 
-**Not verified.** No VS Code was run (an integration suite was written
-since; see [In a real VS Code](#in-a-real-vs-code-2026-12-10-written-not-yet-executed)
-for why it has not executed), so the Testing view itself, the gutter
-icons and how VS Code shows the messages were not seen. What the controller does
-with VS Code's API is checked against the stand-in, which follows the
-documented API (`vscode.tests.createTestController`, `TestItem`,
-`TestRun`, `TestRunProfileKind`), not against VS Code. The extension was
-not packaged (`vsce`). `extension.js` itself is syntax-checked only
-(`node --check`): its activation, and the inlay middleware of E2, ran in no VS Code.
+**Not verified at first.** These checks ran against the stand-in only.
+The controller has since run in a real VS Code extension host; see
+[In a real VS Code](#in-a-real-vs-code-2026-12-10), which found a bug the
+stand-in missed. Still not seen by eye: the Testing view itself, the
+gutter icons and how VS Code draws the messages. The extension was not
+packaged (`vsce`). The inlay middleware of E2 is not exercised by any
+suite.
 
 **After review (2026-12-10).**
 
@@ -267,7 +265,7 @@ not packaged (`vsce`). `extension.js` itself is syntax-checked only
 | `cargo test --release --workspace --locked` | 114 suites, 1,336 passed, 0 failed, 5 ignored |
 | `npm test` (editors/vscode) | ok |
 
-## In a real VS Code (2026-12-10): written, not yet executed
+## In a real VS Code (2026-12-10)
 
 `npm run test:vscode` (`editors/vscode/test/vscode.js`) starts the
 installed VS Code (`%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`;
@@ -286,13 +284,49 @@ failed with its message at `util.ovr:10`, `slow` skipped), then runs the
 long test (about a minute in the simulator) and cancels it after it
 starts (skipped, ended within 20 s). It exits non-zero on any failure.
 
-**Result here: it did not run.** VS Code 1.148.0 refused to start, twice,
-11:01 and 11:13 UTC: "Code is currently being updated. Please wait for
-the update to complete before launching." A background update
-(`CodeSetup-stable-c1c08d4bc3`, started 11:48 local time) holds the
-installer's lock until the VS Code that is open closes; waiting ten
-minutes did not release it, and the open VS Code and the updater were not
-touched. So nothing in this suite has executed, and the controller is
-still verified only against the stand-in (`test/explorer.js`). The suite
-is to be run once VS Code has finished updating: `cd editors/vscode &&
-npm run test:vscode` (the launcher warns when an update is pending).
+**First attempts: it did not start.** VS Code 1.148.0 refused to start,
+twice: "Code is currently being updated. Please wait for the update to
+complete before launching." A background update held the installer's
+lock until the open VS Code closed (the launcher now warns when an update
+is pending).
+
+**First real run (VS Code 1.150.0, after the update), by Session 1:**
+the extension loaded, `activate()` returned the handles, `adds` passed,
+`adds_wrongly` failed at `util.ovr:10` with a duration, and the ignored
+test was skipped. **Discovery failed:** the suite waited its full 60 s and
+every tree check failed; the cancellation step then crashed in VS Code's
+`createTestRun` (`Cannot read properties of undefined (reading
+'parent')`).
+
+*Cause.* The file items were labelled with
+`workspace.asRelativePath(uri, true)`. With `true`, VS Code puts the
+workspace folder's name first even when there is a single folder, so the
+labels were `workspace/main.ovr`, not `main.ovr`. The suite finds files
+by label, so it found none: the tests were discovered, but the suite's
+wait never saw them. Its request for the long test then held `undefined`
+in place of an item, which is what VS Code's `createTestRun` failed on.
+The stand-in's `asRelativePath` ignored that argument, so it could not
+see this.
+
+*Fix.* `asRelativePath(uri)`: VS Code's default, which names the folder
+only when the workspace has several. The stand-in now treats the argument
+as VS Code does; with the old call, `test/explorer.js` fails ("one item
+per file with tests"). The suite now stops with a clear error, not a
+crash, if the long test is not found.
+
+**Second real run (VS Code 1.150.0), after the fix: all 17 checks ok,
+exit status 0.** Discovery took 249 ms. The labels are `main.ovr` and
+`util.ovr`, in order, with the ignored test marked and the name's range.
+The run of all items but the long one recorded these calls on the real
+TestRun:
+
+* `adds` passed;
+* `adds_wrongly` failed with "arithmetic" at the temporary workspace's
+  `util.ovr:10`, with a duration;
+* `slow` was skipped;
+* `long_wait` was not run.
+
+The long test, cancelled one second after it started, was skipped, and
+the run ended 1,052 ms after it began (uncancelled, the test takes about a
+minute). The profile and the workspace were temporary; the user's profile
+was not opened.

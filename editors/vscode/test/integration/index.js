@@ -98,6 +98,7 @@ async function run() {
     check(!last('long_wait'), 'the excluded test did not run');
 
     // The long test, cancelled once it runs.
+    if (!long) throw new Error('long_wait was not discovered: the cancellation check cannot run');
     calls.length = 0;
     const cts = new vscode.CancellationTokenSource();
     const c0 = Date.now();

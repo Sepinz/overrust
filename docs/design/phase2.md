@@ -429,8 +429,8 @@ and checks of the language detection.
    hierarchy, a Run test lens, VS Code Test Explorer (on
    `p2/test-explorer`: a test controller fed by the server's
    `overrust/tests` request, one `overrust test --filter NAME --exact`
-   per test; checked by node tests with a stand-in for VS Code, not in a
-   running VS Code), and fixes for
+   per test; checked by node tests with a stand-in for VS Code and by an
+   integration suite in a real VS Code 1.150.0 extension host), and fixes for
    E0100 (a missing `;`, `=` in a condition) and, as guesses, E0301,
    E0320, E0410, E0420 and E0443. The server shows no Workshop text, and a
    project has no language setting of its own (`--workshop-language` is a

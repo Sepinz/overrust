@@ -77,7 +77,7 @@ function activateTests(context, deps) {
     known.set(id, sig);
     let file = ctrl.items.get(id);
     if (!file) {
-      file = ctrl.createTestItem(id, vscode.workspace.asRelativePath(uri, true), uri);
+      file = ctrl.createTestItem(id, vscode.workspace.asRelativePath(uri), uri);
       ctrl.items.add(file);
     }
     const before = new Map();

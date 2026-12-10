@@ -154,7 +154,11 @@ const fake = {
   },
   workspace: {
     findFiles: async () => files,
-    asRelativePath: (u) => path.basename(u.fsPath),
+    // As VS Code does for one workspace folder: `includeWorkspaceFolder`
+    // left out, the path within the folder; `true` puts the folder's name
+    // first (the cause of wrong labels found in the real VS Code run).
+    asRelativePath: (u, includeWorkspaceFolder) =>
+      (includeWorkspaceFolder === true ? path.basename(path.dirname(u.fsPath)) + '/' : '') + path.basename(u.fsPath),
     textDocuments: [],
     getWorkspaceFolder: () => undefined,
     createFileSystemWatcher(glob) {
