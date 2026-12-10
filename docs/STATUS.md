@@ -330,6 +330,14 @@ counter live across a recursive call in the loop is now E0464
   `Max Health`, `Normalized Health`, `Position Of`, `Is Alive` and the
   player lists. Before it, an optimisation that moved a `Health` read
   across a `Damage` passed every test; now it fails (planted and caught).
+* From the sitting of 2026-12-09 and the batch of 2026-12-10, the
+  simulator gives each hero its measured health, armour and shields
+  (55 heroes); keeps at most 128 effects, beams and icons (taken to be shared);
+  removes a bot's own entities when it leaves; and resumes the waits that
+  end in a tick before it checks the global and then the player rules'
+  conditions (schedule.ow Q2). How armour reduces damage, the movement
+  actions (ignored), and the server-load prices stay out of Phase II;
+  `docs/fidelity.md` lists what each rests on.
 * Numbers are 32-bit in the simulator, and text shows non-integers with
   two decimals, as measured in game (checks I2, I4).
 * The simulator is checked against the game: `verify/observed.txt` holds
