@@ -642,10 +642,10 @@ where
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         let at = self.here();
+        self.live.maker = ev;
         let made = self.world_effects(id, &vals, at);
-        if made.is_some_and(|k| super::entities::KINDS[k].counts == super::entities::Counts::Entity)
-            && self.live.count(super::entities::Counts::Entity) > super::entities::ENTITY_FLAG
-        {
+        self.live.maker = None;
+        if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
             self.rely(super::fidelity::ENTITY_CAP.dep());
         }
         if super::recurring::ongoing(id, &vals) {
@@ -788,7 +788,7 @@ where
                     }
                     let i = super::eval::fractional_index(raw);
                     if i < 0.0 {
-                        self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
+                        self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE.dep());
                         continue;
                     }
                     let i = i as usize;

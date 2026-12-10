@@ -103,8 +103,8 @@ registry! {
     ORDER_TOLERANCE = "num.order-tolerance", Derived,
         "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked",
         "`<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`)";
-    MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Unknown,
-        "check I1 measured `-7 % 3` (-1, truncated); a negative divisor is not checked",
+    MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Measured,
+        "check I1 measured `-7 % 3` (-1, truncated); numerics.ow N1 (2026-12-09, again 2026-12-10): `7 % -3` showed 1 and `-7 % -3` -1",
         "a modulo by a negative number took the sign of the dividend (truncated)";
     ZERO_TO_ZERO = "num.zero-to-zero", Measured,
         "numerics.ow N2 (2026-12-09): `Raise To Power(0, 0)` showed 0",
@@ -121,20 +121,23 @@ registry! {
     NUM_COERCION = "num.coercion", Unknown,
         "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
         "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
-    ARRAY_SET_PAST_END = "array.set-past-end", Unknown,
-        "not checked in game",
+    ARRAY_SET_PAST_END = "array.set-past-end", Measured,
+        "numerics.ow N13 (2026-12-09, again 2026-12-10): a write at index 3 of an empty array gave length 4, `arr[1]` 0; arrays.ow R7: a write at index 2 of 0 gave 0, 0, 5",
         "a write past an array's end filled the gap with 0";
-    ARRAY_NEGATIVE_INDEX = "array.negative-index", Unknown,
-        "not checked in game (reads out of range are 0: check A6)",
-        "a negative index read 0, or a write at a negative index did nothing";
+    ARRAY_NEGATIVE_INDEX = "array.negative-index", Measured,
+        "numerics.ow N12 (2026-12-09, again 2026-12-10): `arr[-1]` read 0 (reads out of range are 0: check A6)",
+        "a negative index read 0";
+    ARRAY_NEGATIVE_WRITE = "array.negative-write", Unknown,
+        "not checked in game (a read at a negative index is 0: numerics.ow N12)",
+        "a write at a negative index did nothing";
     ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Derived,
         "numerics.ow N12 (2026-12-09): index 1.5 read index 2; arrays.ow R5: a slice from 1.5 began at index 2; rounding to the nearest, halves away from zero as `Round To Integer` (check X8), fits both; other fractions are not checked",
         "a fractional index was read rounded to the nearest, halves away from zero";
     ARRAY_FRACTIONAL_WRITE = "array.fractional-write", Unknown,
         "not checked in game (reads: numerics.ow N12)",
         "a write at a fractional index was rounded as a read is, to the nearest";
-    ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Unknown,
-        "the launch article: a single value where an array is expected is an array of one; that 0 is the empty array is assumed (A7); indexing either is not checked in game (behaviour sitting 1, arrays.ow R6, R7)",
+    ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Derived,
+        "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked",
         "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
     COUNT_NON_ARRAY = "array.count-non-array", Derived,
         "nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked",
@@ -190,8 +193,8 @@ registry! {
     JOIN_SLOT_TICK = "sched.join-slot-tick", Assumed,
         "evidence/join-tick-2026-12-07 (O5, O6): the bot leaves 1 tick (16 ms, the host) to 2 ticks (31 ms, lobby AI) after the player joins, so for that time both are present; the simulator removes it in the join's own tick, and what the game shows in between is not measured",
         "a dummy bot gave way to a joining player in the tick the player joined, where the game removes it a tick or two later";
-    ORDER_MIXED = "sched.order-mixed", Contradicted,
-        "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09): three rules listed global, each player, global, whose condition a global rule's write (after a wait) made true, ran 1, 2, then the player rule; list order gives 1, player, 2, and every global rule before every player rule gives the player rule first (it sees the write in the same tick): the game's order needs a model of when a resumed wait runs, not checked",
+    ORDER_MIXED = "sched.order-mixed", Derived,
+        "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09, again 2026-12-10): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
     COND_SAMPLED = "cond.sampled", Contradicted,
         "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
@@ -208,8 +211,8 @@ registry! {
     SYNTHETIC_DEATH = "event.synthetic-death", Assumed,
         "stand-in world",
         "a player died on the default world's random schedule";
-    KILL_DEATH = "event.kill-death", Unknown,
-        "check A1: the death event from `Kill` has not fired in three runs (F6)",
+    KILL_DEATH = "event.kill-death", Measured,
+        "verify.ow A1 (2026-12-09): the death event from `Kill` fired (Kill PASS; it had not in the three earlier runs, F6); events.ow T4 to T6 measured its Attacker and credit",
         "`Kill` fired `Player Died`";
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
@@ -217,8 +220,8 @@ registry! {
     BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
         "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled",
         "a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules";
-    BOT_ENTITY = "world.bot-entity", Unknown,
-        "not checked in game (events.ow row T18 checks it); the corpus's programs store their bots this way",
+    BOT_ENTITY = "world.bot-entity", Measured,
+        "events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406)",
         "`Last Created Entity` after `Create Dummy Bot` was the new bot";
     DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
         "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
@@ -226,39 +229,51 @@ registry! {
     RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
         "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
         "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
+    HEAL_AMOUNT = "world.heal-amount", Contradicted,
+        "events.ow T3 (2026-12-01 and 2026-12-09): `Heal(bot, host, 20)` with 30 missing healed 14, as both healing events reported, with no modifier set (a factor of 0.7); the cause (the mode, the healer, the hero, a cap) is not established",
+        "a `Heal` restored its whole amount (up to the maximum), where the game healed 0.7 of it in T3";
+    SCORE_ACTIONS = "world.score-actions", Contradicted,
+        "events.ow T14 (2026-12-09, Team Deathmatch): `Set Player Score` 5 then `Modify Player Score` +2 read back 1 (`Modify Team Score` worked); Score Of before the actions was not read, so the rule is not established",
+        "`Set Player Score` and `Modify Player Score` set and added to `Score Of` as written";
     SET_HEALTH = "world.set-health", Unknown,
         "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
         "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
-    HERO_HEALTH = "world.hero-health", Unknown,
-        "per-hero health pools unmeasured (behaviour sitting 1 asks Max Health per hero)",
-        "a player's health came from one 200-point pool, whatever the hero";
+    HERO_HEALTH = "world.hero-health", Measured,
+        "heroes.ow (2026-12-09, build 2.26.0.0 - 135905.1, row 2g): `Max Health` and the health, armour and shield pools of all 55 heroes, each Max Health the sum of its pools (verify/heroes-observed.txt)",
+        "a player's maximum health, and `Max Health Of Type`, were their hero's measured pools";
+    HEALTH_POOLS = "world.health-pools", Assumed,
+        "the pools' sizes are measured (heroes.ow); armour's damage reduction, the order in which damage and healing take the pools, and the health after a hero change are not",
+        "`Damage` or `Heal` on a hero with armour or shields was taken from the total, without armour's reduction, or a hero change gave the new hero's pools full";
     ENTITY_REEVAL = "entity.reevaluation", Assumed,
-        "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; not checked in game (entities.ow rows N1 to N3 ask)",
+        "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; entities.ow N1 (2026-12-09, two runs): a text re-evaluating its string showed the time counting on, the same text with None kept its creation time, as assumed; that it is every tick, the context (N2's reading was missed) and the cost are not measured",
         "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context without the event's values, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown";
-    ENTITY_AFTER_LEAVE = "entity.after-leave", Assumed,
-        "check L6 measured that a leaving player's text stays, not that it goes on re-evaluating",
-        "an entity made for a player who had left the match went on re-evaluating, counted to the rule that made it";
+    ENTITY_AFTER_LEAVE = "entity.after-leave", Derived,
+        "entities.ow N3 (2026-12-09, run 2): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; effects, beams, icons and in-world texts are taken to go the same way, not checked",
+        "a player left the match, and the texts, effects and icons their own rules had made went with them";
     CHASE_REEVAL = "chase.reevaluation", Assumed,
         "not checked in game: when a chase re-evaluates its destination and rate, and whether it ends on arrival",
         "a re-evaluating chase evaluated its destination and rate every tick, before the rules, from the tick after it started (the game may reuse the start's evaluation for its first step) until a stop: it never ends on arrival; counted as `reevaluation` work for the rule that started it";
     ONGOING_REEVAL = "entity.ongoing-reevaluation", Assumed,
         "the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled",
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";
-    ENTITY_CAP = "entity.cap", Unknown,
-        "check L1 measured the limit of 128 texts; how many effects, beam effects and icons the game keeps is not checked (F19; entities.ow rows N4 to N6 ask)",
-        "more than 128 effects, beam effects and icons were alive at once: the simulator kept every one";
-    GEOM_ZERO_VECTOR = "geom.zero-vector", Unknown,
-        "Angle Between Vectors is documented in degrees, of vectors that need not be normalized (workshop.codes wiki); a zero vector is not documented (geometry.ow row G1 asks)",
+    EXISTS_DESTROYED = "entity.exists-destroyed", Derived,
+        "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); icons, beams and other entities made by actions are taken the same way, not checked",
+        "`Entity Exists` of a destroyed effect, icon or other entity an action made was True";
+    ENTITY_CAP = "entity.cap", Derived,
+        "entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); that the three kinds share the 128, as texts share theirs (L1), and that the refused value is null, are taken, not checked",
+        "an effect, beam effect or icon was refused over the 128 alive at once, counting all three kinds together, and `Last Created Entity` read null";
+    GEOM_ZERO_VECTOR = "geom.zero-vector", Measured,
+        "geometry.ow G1 (2026-12-09, again 2026-12-10): `Angle Between Vectors` of a zero vector and forward showed 90",
         "`Angle Between Vectors` of a zero vector was taken as of normalized vectors, the zero vector staying zero (as `Normalize`): 90";
-    GEOM_HALF_TURN = "geom.half-turn", Unknown,
-        "Angle Difference is documented as wrapped to within 180 either way, positive if the second angle is greater (workshop.codes wiki); which sign a half turn takes is not (geometry.ow row G2 asks)",
+    GEOM_HALF_TURN = "geom.half-turn", Measured,
+        "geometry.ow G2 (2026-12-09, again 2026-12-10): `Angle Difference(0, 180)` and `(0, -180)` showed 180",
         "`Angle Difference` of a half turn was +180 (the result lies in (-180, 180])";
     NEAREST_PLAYER = "world.nearest-player", Unknown,
-        "Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); dead players, ties and an empty team are not (geometry.ow rows G6 and G7 ask about dead players and an empty team; a tie needs two players)",
-        "`Closest Player To` or `Farthest Player From` chose a dead player (dead players count), chose among players at the same distance (the first in player order), found no player (null), or met a distance that is not a number";
+        "Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); geometry.ow (2026-12-09, again 2026-12-10) measured that a dead player counts (G6) and that an empty team gives null (G7; `Farthest Player From` is taken the same way); a tie (it needs two players) is not checked",
+        "`Closest Player To` or `Farthest Player From` chose among players at the same distance (the first in player order), or met a distance that is not a number";
     WITHIN_RADIUS = "world.within-radius", Unknown,
-        "Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); a player exactly at the radius does not count (geometry.ow G5, 2026-12-09: the distance taken as the radius left the host out, 0.01 more took them in); within float noise of it, whether a dead player counts (G6 asks) and a negative radius are not checked; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured)",
-        "`Players Within Radius` without a line-of-sight check met a player near the radius but not at it (within 0.1% of the larger, at least 0.001; counted only if strictly inside) or a dead player (counted), had a negative radius (nobody), or met a radius or distance that is not a number";
+        "Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); a player exactly at the radius does not count (geometry.ow G5, 2026-12-09: the distance taken as the radius left the host out, 0.01 more took them in); a dead player counts (G6); within float noise of the radius and a negative radius are not checked; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured)",
+        "`Players Within Radius` without a line-of-sight check met a player near the radius but not at it (within 0.1% of the larger, at least 0.001; counted only if strictly inside) had a negative radius (nobody), or met a radius or distance that is not a number";
 }
 
 /// Something a run relied on.
@@ -722,10 +737,10 @@ pub fn reference() -> String {
     }
     lines(&mut s, LIMITS);
     for k in super::entities::KINDS {
-        let shared = if k.counts == super::entities::Counts::Text {
-            ", with the other texts"
-        } else {
-            ""
+        let shared = match k.counts {
+            super::entities::Counts::Text => ", with the other texts",
+            super::entities::Counts::Entity => ", with effects, beams and icons (shared: taken)",
+            _ => "",
         };
         let (limit, basis) = match (k.limit, k.limit_check, k.duration) {
             (_, _, Some(_)) => (

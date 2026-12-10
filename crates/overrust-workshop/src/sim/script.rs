@@ -455,6 +455,15 @@ where
                 for k in present(self, players(&arg(0))) {
                     if self.world[k].hero != hero {
                         self.held.hero_changed(k);
+                        // The new hero's pools, full, at the same share of
+                        // the hero's maximum (`world.health-pools`).
+                        let pl = &mut self.world[k];
+                        let pct = pl.max_health / super::heroes::max_health(pl.hero);
+                        pl.max_health = super::heroes::max_health(hero) * pct;
+                        if pl.alive {
+                            pl.health = pl.max_health;
+                        }
+                        self.rely(super::fidelity::HEALTH_POOLS.dep());
                     }
                     self.world[k].hero = hero;
                     self.world_changed(super::memo::Fault::Hero);
@@ -468,6 +477,7 @@ where
                 }
             }
             Act::SetScore | Act::AddScore => {
+                self.rely(super::fidelity::SCORE_ACTIONS.dep());
                 let n = arg(1).to_num();
                 for k in present(self, players(&arg(0))) {
                     let s = &mut self.script.score[k];
@@ -554,15 +564,7 @@ where
         if k >= 255 {
             return;
         }
-        self.world.push(SimPlayer {
-            slot,
-            team,
-            hero,
-            alive: true,
-            health: super::world::BASE_MAX_HEALTH,
-            max_health: super::world::BASE_MAX_HEALTH,
-            position: pos,
-        });
+        self.world.push(SimPlayer::new(slot, team, hero, pos));
         self.respawn_at.push(None);
         self.respawning.push(super::world::Respawning::default());
         self.modifiers.push(super::world::Modifiers::default());
@@ -593,6 +595,9 @@ where
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
         self.script.gone[k] = true;
+        if self.live.leave(k as u8) > 0 {
+            self.rely(super::fidelity::ENTITY_AFTER_LEAVE.dep());
+        }
         self.world_changed(super::memo::Fault::Leave);
         if self.script.on {
             self.fire("player_left_match", k, None, 0.0);

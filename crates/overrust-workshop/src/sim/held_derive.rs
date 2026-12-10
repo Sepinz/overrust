@@ -7,22 +7,6 @@ use super::value::Value;
 use overrust_catalog::{BaseTy, EnumId, ValueId, catalog};
 use std::sync::OnceLock;
 
-/// A split of a player's maximum health between health, armour and
-/// shields (variants 0, 1, 2 of the health type), from a draw `h`: at
-/// least half is health (an assumption), and the three add up to `max`.
-pub(crate) fn split(max: f64, h: u64, variant: u16) -> Option<f64> {
-    let u = |s: u32| ((h >> s) % 1001) as f64 / 1000.0;
-    let health_share = 0.5 + 0.5 * u(0);
-    let armour = (max * (1.0 - health_share) * u(20)).round();
-    let shields = (max * (1.0 - health_share)).round() - armour;
-    match variant {
-        0 => Some(max - armour - shields),
-        1 => Some(armour),
-        2 => Some(shields),
-        _ => None,
-    }
-}
-
 /// The three counts drawn for a player at the start, from `h`: deaths and
 /// final blows 0 to 20, eliminations no fewer than final blows.
 pub(crate) fn start_counts(h: u64) -> [u32; 3] {
@@ -156,7 +140,7 @@ where
     pub(crate) fn held_settled(&self, v: ValueId, s: &Spec, args: &[Value]) -> Option<Value> {
         if s.scope == Scope::Entity {
             return match args.first()? {
-                Value::Opaque(h) => self.live.exists(*h).map(Value::Bool),
+                Value::Opaque(h) => self.live.exists(*h).map(|(e, _)| Value::Bool(e)),
                 Value::Player(p) => {
                     let k = usize::from(*p);
                     Some(Value::Bool(k < self.world.len() && !self.is_gone(k)))
@@ -271,13 +255,19 @@ where
         };
         match s.source {
             Source::Derived if v == ids.max_health_of_type => {
-                let ((p, pl), Some(Value::Enum(_, k))) = (player?, args.get(1)) else {
+                let ((_, pl), Some(Value::Enum(_, k))) = (player?, args.get(1)) else {
                     return None;
                 };
-                let mut h = base;
-                Value::Player(p).hash_into(&mut h);
-                Value::Num(self.hero_hash_key(pl.hero)).hash_into(&mut h);
-                split(pl.max_health, finish(h), *k).map(Value::num)
+                // The hero's pool (heroes.rs), scaled as `Set Max Health`
+                // scales the whole.
+                let (pools, _) = super::heroes::pools(pl.hero);
+                let total: f64 = pools.iter().sum();
+                let pool = pools.get(usize::from(*k))?;
+                Some(Value::num(if total > 0.0 {
+                    pool * pl.max_health / total
+                } else {
+                    0.0
+                }))
             }
             Source::Derived if v == ids.entity_exists => {
                 // An entity the simulator does not track: one draw for the
@@ -374,46 +364,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_split_adds_up_and_is_mostly_health() {
-        for h in [0, 1, u64::MAX, 0x1234_5678_9abc_def0] {
-            for max in [0.0, 1.0, 200.0, 650.0] {
-                let parts: Vec<f64> = (0..3).map(|k| split(max, h, k).unwrap()).collect();
-                assert_eq!(parts.iter().sum::<f64>(), max);
-                assert!(parts.iter().all(|&x| x >= 0.0), "{parts:?}");
-                assert!(parts[0] >= max / 2.0 - 1.0, "{parts:?}");
-            }
-        }
-        assert_eq!(split(100.0, 0, 3), None);
-    }
-
-    /// With a fractional maximum the parts may miss the maximum by a
-    /// rounding step, but never by enough for the game's `==` to fail.
-    /// The simulator never adds the parts itself; a program may add them
-    /// in any order, so every order is checked.
-    #[test]
-    fn a_fractional_split_still_compares_equal() {
-        let orders = [
-            [0, 1, 2],
-            [0, 2, 1],
-            [1, 0, 2],
-            [1, 2, 0],
-            [2, 0, 1],
-            [2, 1, 0],
-        ];
-        for h in [0, 1, u64::MAX, 0x1234_5678_9abc_def0, 0xdead_beef_cafe_f00d] {
-            for max in [0.1, 0.3, 1.7, 199.99, 333.333_333, 650.05, 1e7 + 0.1] {
-                let parts: Vec<f64> = (0..3).map(|k| split(max, h, k).unwrap()).collect();
-                for o in orders {
-                    let sum = parts[o[0]] + parts[o[1]] + parts[o[2]];
-                    let what = format!("{max} {o:?}: {parts:?}");
-                    assert!(super::super::value::num_eq(sum, max).0, "{what}");
-                    assert!((sum - max).abs() <= 1e-9 * max.max(1.0), "{what}");
-                }
-            }
-        }
-    }
 
     #[test]
     fn start_counts_are_whole_and_final_blows_are_eliminations() {

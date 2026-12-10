@@ -33,6 +33,7 @@ mod filter;
 mod held;
 mod held_audit;
 mod held_derive;
+mod heroes;
 mod memo;
 mod onchange;
 mod oracle;
@@ -108,6 +109,23 @@ pub struct SimPlayer {
     pub position: [f64; 3],
 }
 
+impl SimPlayer {
+    /// A living player of `hero` at full health: the hero's maximum, as
+    /// measured (`verify/heroes-observed.txt`, `world.hero-health`).
+    pub fn new(slot: u8, team: u8, hero: u16, position: [f64; 3]) -> SimPlayer {
+        let max = heroes::max_health(hero);
+        SimPlayer {
+            slot,
+            team,
+            hero,
+            alive: true,
+            health: max,
+            max_health: max,
+            position,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub ticks: u32,
@@ -156,12 +174,11 @@ pub struct Config {
 /// own; the alternatives show whether an outcome depends on the choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Schedule {
-    /// Each tick, every player rule runs before every global rule (each
-    /// kind in list order), instead of all in list order
-    /// (`sched.order-mixed`, check A23). The first tick is not affected:
-    /// there the global rules' first pass runs before any player is
-    /// present (`s1-init-order`).
-    pub players_first: bool,
+    /// The order rules run in within a tick after the first
+    /// (`sched.order-mixed`). The first tick is not affected: there the
+    /// global rules' first pass runs before any player is present
+    /// (`s1-init-order`).
+    pub order: Order,
     /// Conditions reading a value the game samples, or one whose sampling
     /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked
     /// only every this many ticks, each rule instance at its own phase,
@@ -169,6 +186,27 @@ pub struct Schedule {
     pub sample_every: u32,
     /// When the players present at the start join (`sched.join-tick`).
     pub join: Join,
+}
+
+/// The order rules run in within a tick (`sched.order-mixed`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    /// The rules whose timed wait ends in the tick resume first, in list
+    /// order; then every global rule's conditions are checked before
+    /// every player rule's (each kind in list order). The order
+    /// schedule.ow Q2 showed (2026-12-09, again 2026-12-10): a write
+    /// after a wait started two global rules and a player rule, listed
+    /// global, player, global, and they ran global, global, player. With
+    /// one player in game; more players, and whether a wait with Abort
+    /// When False checks its condition before it resumes, not checked.
+    #[default]
+    ResumedFirst,
+    /// All rules in list order, a resumed wait in its rule's place (the
+    /// simulator's order before Q2; an alternative).
+    Listed,
+    /// Every player rule before every global rule, each kind in list
+    /// order (an alternative).
+    PlayersFirst,
 }
 
 /// When the players present at the start of a run join the match. The game
@@ -265,18 +303,17 @@ pub const LATE_SAMPLING_TICKS: u32 = 4;
 impl Default for Config {
     /// Ten seconds with two players in each team.
     fn default() -> Config {
-        let p = |slot: u8, team: u8, hero| SimPlayer {
-            slot,
-            team,
-            hero,
-            alive: true,
-            health: 200.0,
-            max_health: 200.0,
-            position: [
-                10.0 * f64::from(team) + 3.0 * f64::from(slot),
-                0.0,
-                5.0 * f64::from(slot) - 7.0,
-            ],
+        let p = |slot: u8, team: u8, hero| {
+            SimPlayer::new(
+                slot,
+                team,
+                hero,
+                [
+                    10.0 * f64::from(team) + 3.0 * f64::from(slot),
+                    0.0,
+                    5.0 * f64::from(slot) - 7.0,
+                ],
+            )
         };
         Config {
             ticks: 625,
@@ -1071,17 +1108,23 @@ where
             if due > sim.seated {
                 sim.seat(due);
             }
-            // List order, or (the alternative) player rules first. In the
-            // first tick the global rules' first pass runs with no player
+            // The waits that end resume, then the global rules and then the
+            // player rules (the default); or, the alternatives, all in list
+            // order, or player rules first. In the first tick the global rules' first pass runs with no player
             // present; with `Join::SameTick` the players join right after
             // it and their rules run.
             let first = tick == 0 && sim.seated < sim.present;
-            let passes: &[Option<bool>] = if first {
-                &[Some(false), Some(true)]
-            } else if sim.sched.players_first {
-                &[Some(true), Some(false)]
-            } else {
-                &[None]
+            if sim.sched.order == Order::ResumedFirst && !first {
+                sim.resume_waits(&mut instances, &mut started);
+                if sim.stop.is_some() {
+                    break;
+                }
+            }
+            let passes: &[Option<bool>] = match sim.sched.order {
+                _ if first => &[Some(false), Some(true)],
+                Order::ResumedFirst => &[Some(false), Some(true)],
+                Order::PlayersFirst => &[Some(true), Some(false)],
+                Order::Listed => &[None],
             };
             'rules: for &pass in passes {
                 if pass == Some(true) && first && sim.sched.join == Join::SameTick {
@@ -1616,6 +1659,38 @@ where
     /// A rule's team and player filters.
     fn filter(&self, team: &str, player: &str) -> filter::Filter {
         filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
+    }
+
+    /// Resumes, in list order, every rule instance whose timed wait ends
+    /// this tick, before any condition is checked ([`Order::ResumedFirst`]).
+    fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
+        for inst in instances.iter_mut() {
+            if inst
+                .ev
+                .is_some_and(|k| self.unseated(usize::from(k)) || self.is_gone(usize::from(k)))
+            {
+                continue;
+            }
+            let Some(mut t) = inst.thread.take() else {
+                continue;
+            };
+            if t.wake <= self.tick
+                && matches!(
+                    t.wait,
+                    Wait::None | Wait::AbortWhenFalse | Wait::RestartWhenTrue
+                )
+            {
+                if self.resume(&mut t) != Turn::Done {
+                    inst.thread = Some(t);
+                }
+                self.start_threads(started);
+            } else {
+                inst.thread = Some(t);
+            }
+            if self.stop.is_some() {
+                return;
+            }
+        }
     }
 
     /// Starts, aborts, restarts and resumes one rule instance.

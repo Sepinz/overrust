@@ -155,19 +155,16 @@ impl Scenario {
         for (team, n) in [(1u8, self.teams.0), (2, self.teams.1)] {
             for slot in 0..n {
                 let k = players.len() as u16;
-                players.push(SimPlayer {
+                players.push(SimPlayer::new(
                     slot,
                     team,
-                    hero: k % HEROES,
-                    alive: true,
-                    health: 200.0,
-                    max_health: 200.0,
-                    position: [
+                    k % HEROES,
+                    [
                         10.0 * f64::from(team) + 3.0 * f64::from(slot),
                         0.0,
                         5.0 * f64::from(slot) - 7.0,
                     ],
-                });
+                ));
             }
         }
         Config {

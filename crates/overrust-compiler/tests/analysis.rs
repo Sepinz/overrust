@@ -296,6 +296,13 @@ fn more_texts_at_the_start_than_the_game_shows() {
         "rule \"r\" on each_player(team: All, player: All) { for i in 0..12 { create_hud_text(event_player(), \"hi\"); } }",
     );
     assert!(has(&each, "W0606", "possible"), "{:?}", findings(&each));
+    // Effects have their own limit, also 128 (N4 to N6): not texts.
+    quiet(
+        &prog(
+            "rule \"r\" { for i in 0..200 { create_effect(all_players(), Effect::Sphere, Color::Red, vector(0, 0, 0), 1); } }",
+        ),
+        "W0606",
+    );
 }
 
 #[test]

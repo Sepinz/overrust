@@ -54,20 +54,23 @@ fn rows() -> Vec<(String, String, String)> {
 }
 
 #[test]
-fn every_row_passes_in_the_simulator() {
+fn the_rows_show_what_the_simulator_predicts() {
     let rows = rows();
     let labels: Vec<&str> = rows.iter().map(|r| &r.1[..3]).collect();
     assert_eq!(labels, ["Q1 ", "Q2 ", "Q3 "]);
-    let failed: Vec<_> = rows.iter().filter(|r| r.0 != "PASS").collect();
-    assert!(failed.is_empty(), "{failed:?}");
+    let status: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    // Q2 asks whether the rules run as listed; like the game (2026-12-09,
+    // 2026-12-10), the simulator runs the two global rules first
+    // (`Order::ResumedFirst`).
+    assert_eq!(status, ["PASS", "FAIL", "PASS"], "{rows:?}");
+    assert_eq!(
+        rows[1].2,
+        "order 1 (1, then 100 per player, then 2)   players 4"
+    );
 }
 
-/// Where the game (2026-12-09) disagreed: kept visible, with the
-/// simulator's detail pinned, until the simulator is corrected. The
-/// `order` array shows as its first element, as the game writes an array
-/// into text (render.ow V1).
-const CONTRADICTIONS: &[observed::Contradiction] =
-    &[("Q2", "order 1 (1, then 100 per player, then 2)   players 4")];
+/// Where the game disagreed: none since the simulator resumes waits first.
+const CONTRADICTIONS: &[observed::Contradiction] = &[];
 
 #[test]
 fn the_game_agrees_once_observed() {

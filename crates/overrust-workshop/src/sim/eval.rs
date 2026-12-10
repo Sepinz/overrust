@@ -673,6 +673,11 @@ where
             Op::Last(k) => {
                 // Handle n of kind k; 0 before the first creation.
                 let n = self.live.made(usize::from(k));
+                if self.live.refused(usize::from(k)) {
+                    // An effect, beam or icon refused over the limit
+                    // (entities.ow N4 to N6).
+                    return Value::Null;
+                }
                 if n == 0 {
                     return Value::ZERO;
                 }
@@ -843,9 +848,9 @@ where
 
     /// `Closest Player To` or, `far`, `Farthest Player From`: of the
     /// players of team `team` (0: all), by distance to `c`. Dead players
-    /// count, a tie goes to the first in player order, and no player gives
-    /// null (`world.nearest-player`, recorded when one of them decides, or
-    /// when a distance is not a number).
+    /// count (geometry.ow G6) and no player gives null (G7); a tie goes to
+    /// the first in player order (`world.nearest-player`, recorded when a
+    /// tie decides, or when a distance is not a number).
     fn nearest(&mut self, c: [f64; 3], team: u8, far: bool) -> Value {
         let mut best: Option<(usize, f64)> = None;
         let (mut tie, mut nan) = (false, false);
@@ -862,10 +867,9 @@ where
             }
         }
         let Some((i, _)) = best else {
-            self.rely(fidelity::NEAREST_PLAYER.dep());
             return Value::Null;
         };
-        if tie || nan || !self.world[i].alive {
+        if tie || nan {
             self.rely(fidelity::NEAREST_PLAYER.dep());
         }
         Value::Player(i as u8)
@@ -873,10 +877,10 @@ where
 
     /// `Players Within Radius`: without a line-of-sight check, the players
     /// of the team (0: all) within the radius of the centre, in player
-    /// order; a player at the radius (within `fidelity::near_equal`) and a
-    /// dead player count, a negative radius holds nobody
-    /// (`world.within-radius`, recorded when one of them decides, for any
-    /// negative radius, or when the radius or a distance is not a number).
+    /// order; a dead player counts (geometry.ow G6), a player at the radius
+    /// does not (G5); near it (within `fidelity::near_equal`), a negative
+    /// radius (nobody), or a radius or distance that is not a number
+    /// record `world.within-radius`.
     /// The order is player (slot) order, not recorded (see the entry).
     /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -913,7 +917,6 @@ where
             let edge = r >= 0.0 && fidelity::near_equal(d, r);
             doubt |= d.is_nan() || edge;
             if r >= 0.0 && d < r {
-                doubt |= !pl.alive;
                 out.push(p);
             }
         }
@@ -1413,6 +1416,11 @@ where
         };
         if spec.is_some_and(|s| s.scope == Scope::Entity) {
             self.live.catch_up();
+            if let Some(Value::Opaque(h)) = args.first()
+                && self.live.exists(*h).is_some_and(|(_, destroyed)| destroyed)
+            {
+                self.rely(super::fidelity::EXISTS_DESTROYED.dep());
+            }
         }
         // What modelled state or an action settles (`held.rs`): not a draw.
         if let Some(x) = spec.and_then(|s| self.held_settled(v, s, args)) {

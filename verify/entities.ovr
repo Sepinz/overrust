@@ -5,7 +5,8 @@
 //! recurring.rs, entities.rs). Rows N1 to N3 are watched: what a text the
 //! game keeps re-evaluating shows can be seen, not read by a rule. Rows N4
 //! to N6 are INFO rows, like L1: how many effects, icons and beams the
-//! game keeps of 200 (check F19); the simulator keeps them all. See
+//! game keeps of 200 (check F19; 128 each, 2026-12-09, which the simulator
+//! now applies). See
 //! verify/README.md and verify/GUIDE.md.
 //!
 //! Each row's id is `N*`. Counts are differences, not absolute counts:
@@ -77,7 +78,7 @@ rule "probe: N3 bot text" on each_player(team: All, player: All) when is_dummy_b
     create_hud_text(
         visible_to: all_players(),
         header: format!("N3  made by the bot, time {}", total_time_elapsed()),
-        subheader: "watch: the time after the bot leaves (simulator: the text stays and its time keeps counting)",
+        subheader: "watch: the time after the bot leaves (the game, 2026-12-09, and the simulator: the text goes with the bot)",
         location: HudLocation::Left,
         sort_order: 3,
         reevaluation: HudReevaluation::String,
@@ -206,10 +207,10 @@ rule "entities" {
         reevaluation: HudReevaluation::None,
     );
     info(4, format!("N4  effects that exist after creating 200: {}", effects_after_200),
-        format!("new ids {} of 200   (the simulator keeps 200: no limit measured)", effects_fresh));
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", effects_fresh));
     info(5, format!("N5  icons that exist after creating 200: {}", icons_after_200),
-        format!("new ids {} of 200   (the simulator keeps 200)", icons_fresh));
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", icons_fresh));
     info(6, format!("N6  beam effects that exist after creating 200: {}", beams_after_200),
-        format!("new ids {} of 200   (the simulator keeps 200)", beams_fresh));
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", beams_fresh));
     stage = 99;
 }

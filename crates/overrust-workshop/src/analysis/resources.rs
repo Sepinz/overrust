@@ -7,7 +7,7 @@ use super::flow::Graph;
 use super::loops::{bounded_fors, decisions, region};
 use super::{ARRAY_LIMIT, Confidence, Ctx, Finding, TEXT_LIMIT};
 use crate::ir::{EventHeader, Expr, ExprId};
-use crate::sim::entities::KINDS;
+use crate::sim::entities::{Counts, KINDS};
 use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, catalog};
 
@@ -419,12 +419,19 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
                 ),
             )
             .note(format!("{why}, so they pile up"));
-            f = match k.limit {
-                Some(l) => f.note(format!(
+            f = match (k.limit, k.counts) {
+                (Some(l), Counts::Text) => f.note(format!(
                     "the game shows at most {l} HUD and in-world texts at once (check L1, 2026-12-01); \
                      after that, new ones do not appear"
                 )),
-                None => f.note("the game's limit on these is not known; each one also costs server work"),
+                (Some(l), _) => f.note(format!(
+                    "the game keeps at most {l} effects, beam effects and icons at once, taken to be shared (check {}); \
+                     after that, new ones are not created",
+                    k.limit_check.unwrap_or("not recorded")
+                )),
+                (None, _) => f.note(
+                    "the game's limit on these is not known; each one also costs server work",
+                ),
             };
             out.push(f.help(format!(
                 "keep the id this creates and remove the {} when it is no longer needed, or create it once",
@@ -456,7 +463,7 @@ pub(super) fn certain(cx: &Ctx<'_>, r: usize, pc: usize) -> bool {
 fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     let creates: Vec<ActionId> = KINDS
         .iter()
-        .filter(|k| k.limit == Some(TEXT_LIMIT))
+        .filter(|k| k.counts == Counts::Text)
         .flat_map(|k| ids(k.creates))
         .collect();
     let (mut sure, mut once, mut each) = (0.0, 0.0, 0.0);
@@ -491,7 +498,7 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     // Texts destroyed in between need not all exist at once.
     let destroys: Vec<ActionId> = KINDS
         .iter()
-        .filter(|k| k.limit == Some(TEXT_LIMIT))
+        .filter(|k| k.counts == Counts::Text)
         .flat_map(|k| ids(k.destroys))
         .collect();
     let destroyed =

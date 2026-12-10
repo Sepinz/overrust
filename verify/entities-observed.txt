@@ -1,0 +1,20 @@
+# What the game showed for entities.ow (rows N1 to N6).
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client;
+# evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and
+# shots 2i-*). Two runs. The simulator follows every row since p2s/finish.
+#
+# Watched rows (read from the screen, not by a rule):
+# N1: the re-evaluated text's time counted on (37.02, 39.22, 47.39,
+#     74.70 ...); the same text with None kept its creation time. As the
+#     simulator assumes (entity.reevaluation).
+# N2: run 1 showed "N2 made for Ana damage 30" at 32.00 and was gone with
+#     the bot by 37.02; the reading one second after the damage was missed.
+#     Run 2: N2 never appeared. Open.
+# N3: the bot's own text counted with the clock while the bot was present
+#     and disappeared when the bot left (gone at 39.04). The simulator now
+#     removes it (entity.after-leave).
+#
+# INFO rows, one per line: INFO | row | exist after 200 | new ids of 200
+INFO | N4 | 128 | 129
+INFO | N5 | 128 | 129
+INFO | N6 | 128 | 129

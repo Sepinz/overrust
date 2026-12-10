@@ -110,7 +110,7 @@ examples/zone/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 verify/arrays.ovr	e6fdcbc63e85dba0:9548	e6fdcbc63e85dba0:9548
 verify/audit.ovr	e5ee5f18569f72c4:10090	e5ee5f18569f72c4:10090
 verify/calls.ovr	644a843c91efa013:7786	644a843c91efa013:7786
-verify/entities.ovr	04ecfd05e13d265d:6295	04ecfd05e13d265d:6295
+verify/entities.ovr	932056c2cd6108d4:6371	932056c2cd6108d4:6371
 verify/events.ovr	caf44eac5c14f89f:21294	caf44eac5c14f89f:21294
 verify/geometry.ovr	1dcc0c7d1d7fa9eb:9400	1dcc0c7d1d7fa9eb:9400
 verify/heroes.ovr	2cf0581887e8e81b:2825	2cf0581887e8e81b:2825

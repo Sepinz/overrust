@@ -249,8 +249,9 @@ fn actions_change_the_world() {
             Global.e = Normalized Health(Value In Array(All Players(All Teams), 1));
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "200");
-    assert_eq!(global(&o, "b"), "170");
+    // Player 1 is Anran: 250 (heroes.ow, 2026-12-09).
+    assert_eq!(global(&o, "a"), "250");
+    assert_eq!(global(&o, "b"), "220");
     assert_eq!(global(&o, "c"), "5");
     assert_eq!(global(&o, "d"), "3");
     assert_eq!(global(&o, "e"), "1");
@@ -679,6 +680,7 @@ fn unchecked_array_indices_are_reported() {
         [
             "array.fractional-index",
             "array.negative-index",
+            "array.negative-write",
             "array.set-past-end"
         ]
     );
@@ -688,7 +690,8 @@ fn unchecked_array_indices_are_reported() {
         .iter()
         .find(|r| r.id() == "array.negative-index")
         .unwrap();
-    assert_eq!(neg.count, 2);
+    // One read (measured: numerics.ow N12); the write has its own entry.
+    assert_eq!(neg.count, 1);
 }
 
 #[test]
@@ -925,13 +928,49 @@ fn the_alternative_rule_order_runs_player_rules_first() {
         &Config {
             ticks: 200,
             schedule: Schedule {
-                players_first: true,
+                order: Order::PlayersFirst,
                 ..Schedule::from_start()
             },
             ..Config::from_start()
         },
     );
     assert_eq!(global(&o, "b"), "5");
+}
+
+#[test]
+fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
+    // schedule.ow Q2 (2026-12-09, 2026-12-10): the main rule, listed last,
+    // writes after a wait; the rules it starts, listed global, player,
+    // global, ran global, global, player. Listed order runs them as listed,
+    // the tick after the write.
+    let src = prog(
+        r#"rule("g1") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 1);
+        } }
+        rule("p") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 100);
+        } }
+        rule("g2") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 2);
+        } }
+        rule("main") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+        } }"#,
+    );
+    assert_eq!(global(&run(&src), "c"), "{1, 2, 100, 100, 100, 100}");
+    let listed = Config {
+        ticks: 200,
+        schedule: Schedule {
+            order: Order::Listed,
+            ..Schedule::from_start()
+        },
+        ..Config::from_start()
+    };
+    assert_eq!(
+        global(&run_cfg(&src, &listed), "c"),
+        "{1, 100, 100, 100, 100, 2}"
+    );
 }
 
 #[test]
@@ -1148,7 +1187,7 @@ fn set_player_health_sets_health_within_the_pool() {
         } }"#,
     ));
     assert_eq!(global(&o, "a"), "50");
-    assert_eq!(global(&o, "b"), "200");
+    assert_eq!(global(&o, "b"), "250");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.set-health"), "{ids:?}");
     assert!(ids.iter().any(|i| i == "world.hero-health"), "{ids:?}");
@@ -1215,9 +1254,10 @@ fn damage_and_healing_follow_the_modifiers() {
             Global.c = Health(Value In Array(All Players(All Teams), 0));
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "170");
-    assert_eq!(global(&o, "b"), "190");
-    assert_eq!(global(&o, "c"), "170");
+    // Every default player's hero has 250 (heroes.ow).
+    assert_eq!(global(&o, "a"), "220");
+    assert_eq!(global(&o, "b"), "240");
+    assert_eq!(global(&o, "c"), "220");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
 }
