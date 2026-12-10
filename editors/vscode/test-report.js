@@ -46,13 +46,91 @@ function parseDiscovery(answer) {
 
 /**
  * The arguments that run exactly one test of the program rooted at `root`:
- * `--exact`, so that `add` does not also run `add_more`.
+ * `--exact`, so that `add` does not also run `add_more`. Without `exact`
+ * (an overrust older than `--exact`), `--filter` alone: the run may hold
+ * other tests whose names contain `name`, and only `name`'s line is read.
  * @param {string} root
  * @param {string} name
+ * @param {boolean} [exact]
  * @returns {string[]}
  */
-function testArgs(root, name) {
-  return ['test', root, '--color', 'never', '--filter', name, '--exact', '--message-format', 'json'];
+function testArgs(root, name, exact = true) {
+  return ['test', root, '--color', 'never', '--filter', name, ...(exact ? ['--exact'] : []), '--message-format', 'json'];
+}
+
+/**
+ * Whether overrust refused `--exact` as an option it does not know: a
+ * binary older than the option. Then the run is made again without it.
+ * @param {string} stderr
+ * @returns {boolean}
+ */
+function rejectsExact(stderr) {
+  return /(unknown|unexpected|unrecognized)[^\n]*--exact/i.test(String(stderr || ''));
+}
+
+/**
+ * Why a run of overrust gave no report, from the error `execFile` passed
+ * its callback, or undefined when it ended by itself.
+ * @param {any} err
+ * @param {string} command the executable, for a missing one
+ * @returns {string | undefined}
+ */
+function exitProblem(err, command) {
+  if (!err) return undefined;
+  if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'overrust wrote more output than the extension reads (64 MB) and was stopped.';
+  if (err.code === 'ENOENT') return `Could not run ${command}: install overrust or set "overrust.path".`;
+  if (err.killed) return 'overrust did not finish within two minutes and was stopped.';
+  return undefined;
+}
+
+/**
+ * The tests a run request asks for, once each, in tree order: the test
+ * items under `include` (every root when it is undefined), less those
+ * under `exclude`. An excluded item excludes its children even when one of
+ * them is included itself, as VS Code's API says. `named` is whether the
+ * test was included itself, not through its file.
+ * Items need `children.forEach` and `parent`; `metaOf` gives a test
+ * item's data, or undefined for a file item.
+ * @template T
+ * @param {any[] | undefined} include
+ * @param {any[] | undefined} exclude
+ * @param {any[]} roots
+ * @param {(item: any) => T | undefined} metaOf
+ * @returns {{ item: any, m: T, named: boolean }[]}
+ */
+function collect(include, exclude, roots, metaOf) {
+  const excluded = new Set(exclude || []);
+  const isExcluded = (item) => {
+    for (let i = item; i; i = i.parent) if (excluded.has(i)) return true;
+    return false;
+  };
+  const out = new Map();
+  const add = (item, named) => {
+    if (isExcluded(item)) return;
+    const m = metaOf(item);
+    if (m === undefined) {
+      item.children.forEach((c) => add(c, false));
+      return;
+    }
+    const had = out.get(item);
+    if (had) had.named = had.named || named;
+    else out.set(item, { item, m, named });
+  };
+  (include || roots).forEach((i) => add(i, include !== undefined));
+  return [...out.values()];
+}
+
+/**
+ * The files discovery lists: the workspace search's, and the open
+ * documents' even when the search stopped at its cap, each once.
+ * @param {string[]} found the search's files (as URI strings)
+ * @param {string[]} open the open `.ovr` documents (as URI strings)
+ * @param {number} cap the most files the search returns
+ * @returns {{ files: string[], truncated: boolean }}
+ */
+function filesToList(found, open, cap) {
+  const files = [...new Set([...found, ...open])];
+  return { files, truncated: found.length >= cap };
 }
 
 /**
@@ -128,4 +206,4 @@ function outcome(name, report, run) {
   }
 }
 
-module.exports = { parseDiscovery, testArgs, parseReport, outcome };
+module.exports = { parseDiscovery, testArgs, rejectsExact, exitProblem, collect, filesToList, parseReport, outcome };

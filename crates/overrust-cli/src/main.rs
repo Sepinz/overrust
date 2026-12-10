@@ -1198,6 +1198,10 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(args("compile a.ovr --exact").is_err());
+        match args("test a.ovr --exact") {
+            Err(e) => assert_eq!(e, "`--exact` needs `--filter`"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

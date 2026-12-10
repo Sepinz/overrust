@@ -617,6 +617,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
+    if exact && filter.is_none() {
+        return Err("`--exact` needs `--filter`".into());
+    }
     // Without a file: the project around the current folder.
     let input = input.unwrap_or_else(|| PathBuf::from("."));
     if cmd == Command::Analyze {

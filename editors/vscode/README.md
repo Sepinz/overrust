@@ -37,8 +37,14 @@ for the Overwatch Workshop.
   file) and shows it passed, failed (with the assert's message, its line,
   and the last actions on the game) or skipped; an `#[ignore]` test is
   skipped unless it is run by itself. Stopping a run stops the test that
-  is running. *Debug* starts the debugger on one test (its verdict shows
-  in the debug session, not in the Testing view).
+  is running (it and the rest show as skipped). *Debug* starts the
+  debugger on one test (its verdict shows in the debug session, not in
+  the Testing view).
+
+  The lens and the Test Explorer need `overrust test --exact`, new after
+  1.0.0-rc.3. With an older `overrust` they fall back to `--filter` alone
+  (noted in the *OverRust* output), which also runs the tests whose names
+  contain the name; only that test's result is shown.
 * **Quick fixes** come from the compiler: a missing `;`, `=` in a
   condition, and the nearest name for a misspelt one (see
   [diagnostics](../../docs/diagnostics.md#fixes)).

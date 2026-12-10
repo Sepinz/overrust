@@ -9,7 +9,7 @@ const cp = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { parseDiscovery, testArgs, parseReport, outcome } = require('../test-report');
+const { parseDiscovery, testArgs, rejectsExact, exitProblem, collect, filesToList, parseReport, outcome } = require('../test-report');
 
 let failed = 0;
 function check(cond, what) {
@@ -47,6 +47,43 @@ check(d.tests[0].range.start.line === 1 && d.tests[0].range.end.character === 7,
 const args = testArgs('/p/main.ovr', 'add');
 check(args.includes('--exact') && args[args.indexOf('--filter') + 1] === 'add', 'one test, by its exact name');
 check(args.join(' ').includes('--message-format json'), 'the JSON report');
+check(!testArgs('/p/main.ovr', 'add', false).includes('--exact'), 'without --exact for an older overrust');
+check(rejectsExact('error: unknown option `--exact`\n'), 'an older overrust refusing --exact is recognised');
+check(!rejectsExact('error: no test is named `x`\n') && !rejectsExact('') && !rejectsExact(undefined), 'other errors are not');
+
+// Why a run gave no report.
+check(exitProblem(null, 'o') === undefined && exitProblem({ code: 1 }, 'o') === undefined, 'an ordinary exit is no problem');
+check(/output/.test(exitProblem({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', killed: true }, 'o')), 'the output limit is told apart from the time limit');
+check(/two minutes/.test(exitProblem({ killed: true, signal: 'SIGKILL' }, 'o')), 'the time limit');
+check(/Could not run o/.test(exitProblem({ code: 'ENOENT' }, 'o')), 'a missing binary');
+
+// Choosing the tests of a request.
+function tree() {
+  const mk = (id, parent, meta) => {
+    const item = { id, parent, meta, kids: [], children: { forEach: (f) => item.kids.forEach(f) } };
+    if (parent) parent.kids.push(item);
+    return item;
+  };
+  const f1 = mk('f1');
+  const a = mk('a', f1, { name: 'a' });
+  const b = mk('b', f1, { name: 'b' });
+  const f2 = mk('f2');
+  const c = mk('c', f2, { name: 'c' });
+  return { f1, a, b, f2, c, roots: [f1, f2], metaOf: (i) => i.meta };
+}
+const T = tree();
+const names = (list) => list.map((x) => x.m.name + (x.named ? '!' : '')).join(',');
+check(names(collect(undefined, undefined, T.roots, T.metaOf)) === 'a,b,c', 'everything when nothing is included');
+check(names(collect([T.f1, T.a], [], T.roots, T.metaOf)) === 'a!,b', 'a file and one of its own tests: each test once, named when included itself');
+check(names(collect([T.a, T.f1], [], T.roots, T.metaOf)) === 'a!,b', 'in either order');
+check(names(collect([T.a, T.c], [T.f1], T.roots, T.metaOf)) === 'c!', 'an excluded file excludes its included test');
+check(names(collect(undefined, [T.b], T.roots, T.metaOf)) === 'a,c', 'an excluded test');
+
+// The files discovery lists.
+let l = filesToList(['u1', 'u2'], ['u2', 'u3'], 1000);
+check(l.files.join() === 'u1,u2,u3' && !l.truncated, 'open documents are listed with the search, once');
+l = filesToList(['u1', 'u2'], ['u9'], 2);
+check(l.files.includes('u9') && l.truncated, 'an open document past the cap is kept, and the cap is told');
 
 // The report.
 const stdout = [
@@ -102,6 +139,8 @@ x = real('slow');
 check(outcome('slow', x.rep, { cwd: dir }).state === 'passed', 'an ignored test asked for by name runs');
 x = real('ad');
 check(x.r.status === 2 && outcome('ad', x.rep, { cwd: dir, stderr: x.r.stderr }).message.includes('no test is named'), 'a part of a name runs nothing and says so');
+const noFilter = cp.spawnSync(exe, ['test', root, '--exact'], { cwd: dir, encoding: 'utf8' });
+check(noFilter.status === 2 && noFilter.stderr.includes('`--exact` needs `--filter`'), '--exact without --filter is an error');
 fs.rmSync(dir, { recursive: true, force: true });
 
 if (failed) {

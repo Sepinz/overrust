@@ -208,8 +208,8 @@ _Branch `p2/test-explorer`, from phase2/main `8f01c10`._
   missing, the two-minute limit) is errored with what overrust wrote to
   standard error. An `#[ignore]` test is skipped when its file or the
   workspace runs, and runs when it is chosen by itself, as on the command
-  line. Cancelling kills the running process; the tests after it are
-  skipped.
+  line. Cancelling kills the running process; that test and the ones
+  after it are skipped.
 * **Debug.** A Debug profile starts the existing debugger (`program`:
   the root, `test`: the name) on the first chosen test. Its verdict is in
   the debug session; it is not mapped back to the Testing view.
@@ -220,8 +220,8 @@ _Branch `p2/test-explorer`, from phase2/main `8f01c10`._
 |---|---|---|
 | `--exact` | `an_exact_filter_picks_one_name_only` (CLI unit test: `add` alone, `add_more` alone, a part of a name matches nothing) and an argument test (`test --filter add --exact`; `compile --exact` refused) | ok |
 | `overrust/tests` | `the_tests_of_a_file_name_their_root_and_ignore` (LSP, through the real transport): a module on disk names its root, lists only its own tests in order, the ignored flag, the name's range; an absent file answers `null`. The lens test is unchanged and passes | ok |
-| Report and discovery parsing | `editors/vscode/test/report.js` (`npm run test:report`): malformed and repeated entries, every result kind, relative and absolute files, the trace, a missing test; then the release binary on a two-file program (`add` runs alone, `add_more` fails at `util.ovr:3`, an ignored test runs by name, `--exact ad` is exit 2) | 25 checks ok |
-| The controller | `editors/vscode/test/explorer.js` (`npm run test:explorer`): `test-explorer.js` loaded with a stand-in for the `vscode` module, talking to the real `overrust lsp` over `vscode-jsonrpc` and running the real `overrust test`. File items only for files with tests; order; ranges; ignored marked; a failure with message, duration and location; ignored skipped with its file and run by itself; `add` does not run `add_more`; exclusions; cancelling kills a running process (node stands in for overrust, waiting 60 s; the run ended in about 0.5 s) and skips the rest; Debug launches with the root and the name; a file whose tests are removed leaves the tree | 20 checks ok |
+| Report and discovery parsing | `editors/vscode/test/report.js` (`npm run test:report`): malformed and repeated entries, every result kind, relative and absolute files, the trace, a missing test; then the release binary on a two-file program (`add` runs alone, `add_more` fails at `util.ovr:3`, an ignored test runs by name, `--exact ad` is exit 2, `--exact` alone is exit 2); after review also the fallback arguments and the recognition of an overrust without `--exact`, the output-limit and time-limit messages, choosing tests (each once; an excluded file wins over its included test) and the files discovery lists past its cap | 40 checks ok |
+| The controller | `editors/vscode/test/explorer.js` (`npm run test:explorer`): `test-explorer.js` loaded with a stand-in for the `vscode` module, talking to the real `overrust lsp` over `vscode-jsonrpc` and running the real `overrust test`. File items only for files with tests; order; ranges; ignored marked; a failure with message, duration and location; ignored skipped with its file and run by itself; `add` does not run `add_more`; exclusions; cancelling kills a running process (node stands in for overrust, waiting 60 s; the run ended in about 0.5 s) and skips it and the rest; Debug launches with the root and the name; a file whose tests are removed leaves the tree. After review also: a deleted folder (reported alone) takes its files' items away; a refresh keeps the items of unchanged tests; a test included with its file runs once; an excluded file wins; a file that cannot be saved errors its tests; a run uses the root after a `mod` line added on disk; an overrust refusing `--exact` (node standing in) is run again without it, and that is logged | 31 checks ok |
 | The other extension tests | `npm test` runs `node --check extension.js`, grammar, server, debug, report and explorer | ok |
 | `npm ci` | Node 24.19.0, npm 12.0.2; the lockfile installs (11 packages, 0 vulnerabilities) | ok |
 
@@ -233,6 +233,32 @@ documented API (`vscode.tests.createTestController`, `TestItem`,
 `TestRun`, `TestRunProfileKind`), not against VS Code. The extension was
 not packaged (`vsce`). `extension.js` itself is syntax-checked only
 (`node --check`): its activation, and the inlay middleware of E2, ran in no VS Code.
+
+**After review (2026-12-10).**
+
+* A folder deleted or renamed is reported as the folder alone: a second
+  watcher sees every deletion and drops the items of the files under it;
+  a rename inside VS Code lists the workspace again.
+* Before a run, the chosen tests' files are listed again, so the root is
+  current; when a file's root or tests change on an event, the other
+  listed files of its folder are listed again. A refresh keeps the items
+  of tests that stay (a run request holds items). The language client
+  passes `.ovr` changes on disk to the server (`synchronize.fileEvents`),
+  which forgets the roots it knew; without that, a `mod` line added
+  outside the editor went unseen.
+* A test stopped by cancelling is skipped, not errored.
+* With an overrust older than `--exact` (it reports an unknown option),
+  the explorer runs again with `--filter` alone and says so once in the
+  *OverRust* output; the lens does the same. The README and changelog
+  give the version (newer than 1.0.0-rc.3).
+* `--exact` without `--filter` is an error. The list follows a document
+  closing too. The output limit has its own message. Open documents are
+  listed past the 1000-file cap, which is logged when reached. A test
+  chosen twice runs once, and an excluded file excludes its included
+  tests. A document that cannot be saved errors its tests ("Could not
+  save").
+* Left as they were: the Debug handler, and discovery that may overlap
+  with an event's refresh (the later answer wins).
 
 | Workspace check | Result |
 |---|---|

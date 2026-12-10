@@ -62,19 +62,23 @@ class TestMessage {
   }
 }
 class Collection {
-  constructor() {
+  // VS Code sets an item's parent when it is added under another.
+  constructor(owner) {
+    this.owner = owner;
     this.map = new Map();
   }
   get(id) {
     return this.map.get(id);
   }
   add(item) {
+    item.parent = this.owner;
     this.map.set(item.id, item);
   }
   delete(id) {
     this.map.delete(id);
   }
   replace(items) {
+    items.forEach((i) => (i.parent = this.owner));
     this.map = new Map(items.map((i) => [i.id, i]));
   }
   forEach(f) {
@@ -104,6 +108,11 @@ const profiles = [];
 let controller;
 let files = [];
 const noEvent = () => ({ dispose() {} });
+const watchers = [];
+const on = (w, name) => (f) => {
+  w[name + 'Handler'] = f;
+  return { dispose() {} };
+};
 const fake = {
   Uri,
   Position,
@@ -116,9 +125,11 @@ const fake = {
       controller = {
         id,
         label,
-        items: new Collection(),
+        items: new Collection(undefined),
         createTestItem(id, label, uri) {
-          return { id, label, uri, children: new Collection() };
+          const item = { id, label, uri };
+          item.children = new Collection(item);
+          return item;
         },
         createRunProfile(label, kind, handler, isDefault) {
           profiles.push({ label, kind, handler, isDefault });
@@ -146,8 +157,17 @@ const fake = {
     asRelativePath: (u) => path.basename(u.fsPath),
     textDocuments: [],
     getWorkspaceFolder: () => undefined,
-    createFileSystemWatcher: () => ({ onDidCreate: noEvent, onDidChange: noEvent, onDidDelete: noEvent, dispose() {} }),
+    createFileSystemWatcher(glob) {
+      const w = { glob, dispose() {} };
+      w.onDidCreate = on(w, 'create');
+      w.onDidChange = on(w, 'change');
+      w.onDidDelete = on(w, 'delete');
+      watchers.push(w);
+      return w;
+    },
+    onDidRenameFiles: noEvent,
     onDidOpenTextDocument: noEvent,
+    onDidCloseTextDocument: noEvent,
     onDidChangeTextDocument: noEvent,
     onDidSaveTextDocument: noEvent,
   },
@@ -177,7 +197,15 @@ fs.writeFileSync(
   util,
   '#[test]\nfn add_more() {\n    assert(1 == 2, "nope");\n}\n#[test]\n#[ignore]\nfn slow() {\n    assert(false);\n}\n');
 fs.writeFileSync(lone, 'rule "R" { wait(1); }\n');
-files = [main, util, lone].map((f) => Uri.file(f));
+// A program of its own in a folder, deleted later; and a file that is its
+// own program until main.ovr takes it in with `mod extra;`.
+const sub = path.join(dir, 'sub');
+fs.mkdirSync(sub);
+const inSub = path.join(sub, 'x.ovr');
+fs.writeFileSync(inSub, '#[test]\nfn in_sub() {}\n');
+const extra = path.join(dir, 'extra.ovr');
+fs.writeFileSync(extra, '#[test]\nfn in_extra() {}\n');
+files = [main, util, lone, inSub, extra].map((f) => Uri.file(f));
 
 (async () => {
   if (!fs.existsSync(exe)) {
@@ -191,13 +219,29 @@ files = [main, util, lone].map((f) => Uri.file(f));
   conn.sendNotification('initialized', {});
   const client = { sendRequest: (m, p) => conn.sendRequest(m, p) };
   const context = { subscriptions: [] };
-  // Cancellation needs a run that lasts: for it, `node` stands in for
-  // overrust and runs the script `test` in the program's folder (`test` is
-  // the first argument a run passes, and the run starts in that folder),
-  // which only waits.
+  // Some checks need overrust to behave otherwise: `node` stands in for it
+  // and runs the script `test` in the program's folder (`test` is the
+  // first argument a run passes, and the run starts in that folder). The
+  // file `mode` says what it does: `wait` (60 s), `old` (an overrust
+  // without --exact) or `echo` (fails, naming the root it was given).
   let cmd = exe;
-  fs.writeFileSync(path.join(dir, 'test'), 'setTimeout(() => {}, 60000);\n');
-  const api = activateTests(context, { client: () => client, command: () => cmd });
+  const mode = (m) => fs.writeFileSync(path.join(dir, 'mode'), m);
+  fs.writeFileSync(
+    path.join(dir, 'test'),
+    [
+      "const fs = require('fs'), path = require('path');",
+      "const mode = fs.readFileSync(path.join(__dirname, 'mode'), 'utf8');",
+      'const a = process.argv.slice(2);',
+      "const name = a[a.indexOf('--filter') + 1];",
+      "const fail = (message) => { console.log(JSON.stringify({ type: 'test', name, result: 'failed', message, trace: [] })); process.exit(1); };",
+      "if (mode === 'wait') setTimeout(() => {}, 60000);",
+      "else if (mode === 'old' && a.includes('--exact')) { process.stderr.write('error: unknown option `--exact`\\n'); process.exit(2); }",
+      "else if (mode === 'old') fail('ran without --exact');",
+      "else fail('root ' + path.basename(a[0]));",
+    ].join('\n')
+  );
+  const logged = [];
+  const api = activateTests(context, { client: () => client, command: () => cmd, log: (l) => logged.push(l) });
 
   check(profiles.length === 2 && profiles[0].kind === 1 && profiles[1].kind === 2, 'a Run and a Debug profile');
 
@@ -205,7 +249,7 @@ files = [main, util, lone].map((f) => Uri.file(f));
   await api.discoverAll();
   const ids = [];
   controller.items.forEach((i) => ids.push(i.label));
-  check(JSON.stringify(ids.sort()) === '["main.ovr","util.ovr"]', 'one item per file with tests; a file without tests is left out');
+  check(JSON.stringify(ids.sort()) === '["extra.ovr","main.ovr","util.ovr","x.ovr"]', 'one item per file with tests; a file without tests is left out');
   const file = (name) => controller.items.get(Uri.file(path.join(dir, name)).toString());
   const kids = (name) => {
     const out = [];
@@ -216,6 +260,19 @@ files = [main, util, lone].map((f) => Uri.file(f));
   const slow = kids('util.ovr')[1];
   check(slow.description === 'ignored', 'an ignored test is marked');
   check(kids('util.ovr')[0].range.start.line === 1 && kids('util.ovr')[0].range.start.character === 3, 'the range is the name');
+  check(kids('util.ovr')[0].parent === file('util.ovr'), 'a test sits under its file');
+
+  // Deleting a folder (reported as the folder alone) removes the items of its files.
+  const deletions = watchers.find((w) => w.glob === '**/*' && w.deleteHandler);
+  fs.rmSync(sub, { recursive: true, force: true });
+  deletions.deleteHandler(Uri.file(sub));
+  check(!controller.items.get(Uri.file(inSub).toString()), 'a deleted folder takes its files out of the tree');
+  check(!!file('main.ovr') && !!file('util.ovr'), 'and only them');
+
+  // A refresh keeps the items of the tests that stay.
+  const before = kids('util.ovr')[0];
+  await api.refresh(Uri.file(util));
+  check(kids('util.ovr')[0] === before, 'a refresh keeps the items of unchanged tests');
 
   // Running the module's file: add_more fails, slow is skipped (not named).
   const pick = (id) => events.filter((e) => e.id === id && e.state !== 'enqueued' && e.state !== 'started');
@@ -230,9 +287,10 @@ files = [main, util, lone].map((f) => Uri.file(f));
   check(pick('slow')[0] && pick('slow')[0].state === 'skipped', 'an ignored test is skipped when its file runs');
   check(events[events.length - 1].state === 'end', 'the run is ended');
 
-  // Cancelling while a test runs kills its process; the tests after it are skipped.
+  // Cancelling while a test runs kills its process; it and the tests after it are skipped.
   events.length = 0;
   cmd = process.execPath;
+  mode('wait');
   const tok = new Token();
   const watch = setInterval(() => {
     if (events.some((e) => e.state === 'started')) {
@@ -246,7 +304,7 @@ files = [main, util, lone].map((f) => Uri.file(f));
   cmd = exe;
   const ms = Date.now() - t0;
   const stopped = pick('add')[0];
-  check(stopped && stopped.state === 'errored' && /cancelled/.test(stopped.rest[0].message), 'cancelling kills the running test');
+  check(stopped && stopped.state === 'skipped', 'cancelling kills the running test, which is skipped, not errored');
   check(ms < 20000, `and the run ends promptly (${ms} ms; the stand-in waits 60 s)`);
   check(pick('add_more')[0] && pick('add_more')[0].state === 'skipped', 'the tests after it are skipped');
 
@@ -257,10 +315,47 @@ files = [main, util, lone].map((f) => Uri.file(f));
   check(!events.some((e) => e.id === 'add_more'), '`add` does not run `add_more`');
   check(pick('slow')[0] && pick('slow')[0].state === 'failed', 'an ignored test asked for by itself runs');
 
+  // A file and one of its own tests: each test once. An excluded file wins over its included test.
+  events.length = 0;
+  await profiles[0].handler({ include: [file('util.ovr'), slow], exclude: [] }, new Token());
+  check(events.filter((e) => e.id === 'add_more' && e.state === 'started').length === 1, 'a test included twice runs once');
+  check(pick('slow')[0] && pick('slow')[0].state === 'failed', 'and an ignored one included itself still runs');
+  events.length = 0;
+  await profiles[0].handler({ include: [slow], exclude: [file('util.ovr')] }, new Token());
+  check(!events.some((e) => e.id === 'slow' && e.state !== 'end'), 'an excluded file excludes its included test');
+
+  // A document that cannot be saved: its tests are not run.
+  events.length = 0;
+  fake.workspace.textDocuments = [{ uri: Uri.file(main), isDirty: true, save: async () => false }];
+  await profiles[0].handler({ include: [file('main.ovr')], exclude: [] }, new Token());
+  fake.workspace.textDocuments = [];
+  check(pick('add')[0] && pick('add')[0].state === 'errored' && /Could not save/.test(pick('add')[0].rest[0].message), 'a test whose file could not be saved is errored');
+
+  // The root is listed again before a run: main.ovr takes extra.ovr in.
+  const inExtra = kids('extra.ovr')[0];
+  fs.writeFileSync(main, 'mod util;\nmod extra;\n#[test]\nfn add() {\n    assert_eq(1 + 1, 2);\n}\n');
+  // The language client tells the server of a change on disk (`synchronize.fileEvents` in extension.js).
+  conn.sendNotification('workspace/didChangeWatchedFiles', { changes: [{ uri: Uri.file(main).toString(), type: 2 }] });
+  events.length = 0;
+  cmd = process.execPath;
+  mode('echo');
+  await profiles[0].handler({ include: [inExtra], exclude: [] }, new Token());
+  const echoed = pick('in_extra')[0];
+  check(echoed && /root main\.ovr/.test(echoed.rest[0].message), `a run uses the root as it is now (${echoed && echoed.rest[0].message})`);
+
+  // An overrust without --exact: the run is made again with --filter alone, and noted.
+  events.length = 0;
+  mode('old');
+  await profiles[0].handler({ include: [kids('main.ovr')[0]], exclude: [] }, new Token());
+  const old = pick('add')[0];
+  check(old && old.state === 'failed' && /ran without --exact/.test(old.rest[0].message), 'an overrust that refuses --exact is run without it');
+  check(logged.some((l) => /no `--exact`/.test(l)), 'and the fallback is logged');
+  cmd = exe;
+
   // Everything, excluding the module's file.
   events.length = 0;
   await profiles[0].handler({ include: undefined, exclude: [file('util.ovr')] }, new Token());
-  check(JSON.stringify(events.filter((e) => e.state === 'passed').map((e) => e.id)) === '["add"]', 'a run of everything honours exclusions');
+  check(JSON.stringify(events.filter((e) => e.state === 'passed').map((e) => e.id)) === '["add","in_extra"]', 'a run of everything honours exclusions');
 
   // The Debug profile starts the debugger on the test, in its program.
   await profiles[1].handler({ include: [kids('util.ovr')[0]], exclude: [] }, new Token());
