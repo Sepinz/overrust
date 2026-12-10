@@ -78,9 +78,24 @@ The fix has two parts:
   program as lowered. This is the estimate.
 * `optimize_ir` then guarantees it: when `share` made at least one table,
   the program is finished with and without the tables (the later passes
-  run twice) and the smaller by element count after nesting is kept; the
-  one without tables on a tie. The flag therefore never makes the output
-  larger. When no table is made nothing runs twice.
+  run twice) and the one with fewer elements after nesting is kept
+  (`keep_tables`). The one without tables is kept on a tie, and whenever
+  the table variant's nesting pass reports an error (for example E0500,
+  no global left for a temporary): nesting runs with real diagnostics,
+  and a variant that fails is ineligible, since it would keep its nest
+  and count smaller. The plain program is kept even if it fails too,
+  unless only it fails. The flag therefore never gives a program more
+  elements. When no table is made nothing runs twice.
+* The reserve of eight free globals in `share` equals what hoisting may
+  take, so after the last table hoisting can use every slot left and
+  starve nesting. The reserve is not enlarged: that case is caught by
+  the eligibility check above (the table variant is dropped, the plain
+  program compiles as without the flag).
+
+This is a bound on elements only. The winner is chosen on elements
+whatever the goal, and the server cost of reading a variable instead of
+rebuilding the array is not measured, so the flag is not shown to be
+no slower under `--goal speed`.
 
 Without the flag the output is byte-identical to the base for all 103
 committed programs that compile (`overrust compile`). Compile time, where
@@ -90,9 +105,28 @@ runs): corpus 29 (31023 to 31005 elements) 128-135 ms to 246-262 ms, 31
 163-167 ms, 28 (28611 to 28586) 89-96 ms to 154-156 ms. Where none is made
 (the largest programs, 62, 78, 33: 80-100 ms) the time is unchanged.
 
-Test: `a_table_hoisting_would_share_anyway_is_not_made` (a constant array
-read three times in one rule, in a program with no initialiser rule: the
-output with the flag equals the output without).
+The bound on compile time, with the flag: `share` tries at most 32
+tables, each a clone, a hoist and a count (plus one for the starting
+point); when it makes one, the passes after it run twice. If a goal
+that spends elements puts a large program over the Workshop limit,
+`optimize_within_limit` runs `optimize_ir` again for size, so that path
+takes up to four runs of the passes (two variants, twice). Under `--goal
+speed` each run also profiles the program (and `balanced` again, from
+the start, when a move out of a loop wants a profile), so the profiling
+doubles as well. Without the flag none of this applies.
+
+Tests: `a_table_hoisting_would_share_anyway_is_not_made` (a constant
+array read three times in one rule, no initialiser rule: the output with
+the flag equals the output without); in `src/lib.rs`,
+`tables_are_kept_only_when_smaller` (smaller kept, larger dropped, a tie
+dropped) and `a_variant_that_cannot_be_finished_is_not_kept` (128
+globals, nesting fails with E0500, the variant counts smaller and is
+still dropped); `near_the_global_limit_the_flag_never_breaks_a_program`
+(100 to 127 declared globals, a nest, two uses of an array and a repeated
+expression: where the plain program compiles, so does the flagged one,
+with no more elements); and
+`without_the_flag_the_output_is_the_base_output` (FNV hashes of three
+programs' output, taken from the `5bd6247` build).
 
 ## Tests
 
