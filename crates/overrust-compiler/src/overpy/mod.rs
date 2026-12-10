@@ -145,17 +145,18 @@ pub fn compile(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> overrust_workshop::Program {
-    compile_in(sm, root, path, load, None, diags)
+    compile_in(sm, root, path, load, crate::viewer::Tables::None, diags)
 }
 
 /// [`compile`], writing translated strings (`_("...")`, `t"..."`) with
-/// `translation` when `#!translations` lists its language.
+/// the tables whose languages `#!translations` lists: in one language, or
+/// chosen for each player.
 pub fn compile_in(
     sm: &mut SourceMap,
     root: FileId,
     path: &Path,
     load: &mut Loader<'_>,
-    translation: Option<&crate::po::Translation>,
+    translation: crate::viewer::Tables<'_>,
     diags: &mut Diagnostics,
 ) -> overrust_workshop::Program {
     let scripting = Scripting::default();
@@ -178,7 +179,7 @@ pub fn compile_with(
     root: FileId,
     path: &Path,
     load: &mut Loader<'_>,
-    translation: Option<&crate::po::Translation>,
+    translation: crate::viewer::Tables<'_>,
     scripting: Scripting<'_>,
     diags: &mut Diagnostics,
 ) -> Compiled {

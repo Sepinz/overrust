@@ -1,7 +1,8 @@
 //! Translated strings (Phase II C4): `tr!` with a gettext table
 //! (`--translation FILE.po`), and OverPy's `#!translations`, `_("...")`
 //! and `t"..."` written with the same table. The program is written in
-//! one language; choosing one per player waits for an in-game probe.
+//! one language; choosing one per player (`--per-player-language`) is
+//! tested in `translations_per_player.rs`.
 
 use overrust_compiler::po::Translation;
 use overrust_compiler::{Options, compile_str, overpy};
@@ -196,7 +197,14 @@ fn opy(src: &str, t: Option<&'static Translation>) -> (String, Diagnostics) {
     let root = sm.add("main.opy", src);
     let mut d = Diagnostics::new();
     let mut load = |_: &Path| Err::<String, String>("not found".into());
-    let prog = overpy::compile_in(&mut sm, root, Path::new("main.opy"), &mut load, t, &mut d);
+    let prog = overpy::compile_in(
+        &mut sm,
+        root,
+        Path::new("main.opy"),
+        &mut load,
+        t.into(),
+        &mut d,
+    );
     let text = emit(
         &prog,
         EmitOptions {

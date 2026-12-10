@@ -20,7 +20,13 @@ impl Lower<'_> {
             E::Name(n) => self.name(n, e.span),
             E::Member(obj, name) => self.member(obj, name, e.span),
             E::Call(callee, args) => match self.underscore_string(e) {
-                Some(u) => self.string(&u.prefix, &u.text, &u.fargs, e.span),
+                Some(u) => {
+                    let written = self.string(&u.prefix, &u.text, &u.fargs, e.span);
+                    self.per_viewer(written, |l| match l.underscore_string(e) {
+                        Some(u) => l.string(&u.prefix, &u.text, &u.fargs, e.span),
+                        None => written,
+                    })
+                }
                 None => self.call_value(callee, args, e.span),
             },
             E::Index(a, i) => {
@@ -583,6 +589,15 @@ impl Lower<'_> {
     }
 
     fn string(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
+        let written = self.string_in(prefix, text, fargs, span);
+        if prefix.contains('t') && !prefix.contains('l') {
+            return self.per_viewer(written, |l| l.string_in(prefix, text, fargs, span));
+        }
+        written
+    }
+
+    /// [`Self::string`] in the language being built (`Lower::per_viewer`).
+    fn string_in(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
         if prefix.contains('l') {
             // The game's own (localized) strings.
             let t = self.b.text(text);

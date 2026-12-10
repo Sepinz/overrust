@@ -260,6 +260,10 @@ pub struct Lowerer<'a> {
     pub(crate) packed_all: bool,
     /// The table `tr!` reads (`Options::translation`).
     pub(crate) translation: Option<&'static crate::po::Translation>,
+    /// The tables `tr!` chooses among per player (`Options::per_player`).
+    pub(crate) per_player: Option<&'static crate::viewer::PerPlayer>,
+    /// W0438 was reported (once per program).
+    pub(crate) per_player_noted: bool,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
@@ -501,6 +505,7 @@ pub fn lower_with_test(
         debug_info: with.debug_info,
         packed_all: with.packed_all,
         translation: with.translation,
+        per_player: with.per_player,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
@@ -517,6 +522,8 @@ pub struct With {
     pub packed_all: bool,
     /// The table `tr!` translates with.
     pub translation: Option<&'static crate::po::Translation>,
+    /// The tables `tr!` chooses among per player.
+    pub per_player: Option<&'static crate::viewer::PerPlayer>,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -543,6 +550,7 @@ struct Mode {
     debug_info: bool,
     packed_all: bool,
     translation: Option<&'static crate::po::Translation>,
+    per_player: Option<&'static crate::viewer::PerPlayer>,
 }
 
 fn lower_impl(
@@ -558,6 +566,7 @@ fn lower_impl(
         debug_info,
         packed_all,
         translation,
+        per_player,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -619,6 +628,8 @@ fn lower_impl(
         debug_info,
         packed_all,
         translation,
+        per_player,
+        per_player_noted: false,
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),

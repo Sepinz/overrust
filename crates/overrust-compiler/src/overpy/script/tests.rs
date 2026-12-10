@@ -73,7 +73,7 @@ fn build(files: &[(&str, &str)], scripts: Option<&mut Fake>, hooks: bool) -> Out
         root,
         Path::new(&main),
         &mut load,
-        None,
+        crate::viewer::Tables::None,
         scripting,
         &mut diags,
     );

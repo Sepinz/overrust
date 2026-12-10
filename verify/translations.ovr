@@ -1,0 +1,59 @@
+//! Translations chosen per player (Phase II C4), compiled with a table for
+//! each language the run-time test tells apart:
+//!
+//!     overrust compile verify/translations.ovr --per-player-language \
+//!         --translation verify/translations/en.po ... (all 12 tables) \
+//!         -o verify/translations.ow
+//!
+//! (the test `the_per_player_paste_is_the_compiled_program` gives the
+//! whole command). Each `tr!` is written as a choice made from the
+//! viewer's text language: `String Length(String("Defeat")) == 6` and the
+//! like, from row 2j of the locale sitting. Each translated text names the
+//! languages that see its table (`fr-FR`, `es-ES/es-MX`); a text that
+//! reads `as written` is the source's, which no table was chosen for.
+//!
+//! What a viewer should see, in every text language, on rows L1 to L3:
+//! their own language (ko-KR: `en-US`, since ko-KR writes the game's
+//! strings in English). L4 (a message to everyone) and L5 (a text stored
+//! on the server, then shown) are information: which language a text
+//! evaluated outside a HUD is chosen in has not been measured. L6 is
+//! row 2j's D2, for reference; L7 names the viewer.
+//!
+//! With two clients in different text languages in one lobby, each reads
+//! L1 to L3 in their own language: that is what per-player translation
+//! needs, and what row 2j (one player at a time) could not show.
+
+settings {
+    main {
+        Description: "OverRust per-player translations. Read rows L1 to L7 on the left, in each client."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+/// L5: chosen once, on the server.
+global stored: String = "";
+
+rule "Rows" {
+    stored = tr!("L5 stored: as written");
+    wait(1.0);
+    create_hud_text(visible_to: all_players(), header: tr!("L1 hud: as written"), location: HudLocation::Left, sort_order: 1);
+    create_hud_text(visible_to: all_players(), header: tr!("L2 local: {} as written", local_player()), location: HudLocation::Left, sort_order: 2);
+    create_in_world_text(visible_to: all_players(), header: tr!("L3 world: as written"), position: eye_position(host_player()) + vector(0, 0.6, 0));
+    create_hud_text(visible_to: all_players(), header: format!("L5 shows: {}", stored), location: HudLocation::Left, sort_order: 5);
+    create_hud_text(visible_to: all_players(), header: format!("L6 lengths: {} {} {} {}", string_length(string("Hello")), string_length(string("Goodbye")), string_length(string("Victory")), string_length(string("Defeat"))), location: HudLocation::Left, sort_order: 6);
+    create_hud_text(visible_to: all_players(), header: format!("L7 viewer: {}", local_player()), location: HudLocation::Left, sort_order: 7);
+}
+
+rule "L4 message" {
+    wait(2.0);
+    loop {
+        small_message(all_players(), tr!("L4 message: as written"));
+        wait(3.0);
+    }
+}

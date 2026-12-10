@@ -1074,7 +1074,14 @@ impl Lower<'_> {
         {
             let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
             let t = self.prefixed_text(prefix, text, span);
-            return self.template(&t, &xs, span);
+            let written = self.template(&t, &xs, span);
+            if !prefix.contains('t') {
+                return written;
+            }
+            return self.per_viewer(written, |l| {
+                let t = l.prefixed_text(prefix, text, span);
+                l.template(&t, &xs, span)
+            });
         }
         // `_("...").format(...)`: the translation, formatted.
         if name == "format"
@@ -1085,7 +1092,14 @@ impl Lower<'_> {
         {
             let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
             let t = self.prefixed_text(&u.prefix, &u.text, span);
-            return self.template(&t, &xs, span);
+            let written = self.template(&t, &xs, span);
+            return self.per_viewer(written, |l| match l.underscore_string(obj) {
+                Some(u) => {
+                    let t = l.prefixed_text(&u.prefix, &u.text, span);
+                    l.template(&t, &xs, span)
+                }
+                None => written,
+            });
         }
         // `l"{0}: {1}".format(a, b)`: the game's string with its arguments.
         if name == "format"

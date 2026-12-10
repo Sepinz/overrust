@@ -347,6 +347,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
+    let mut tables: Vec<&'static overrust_compiler::po::Translation> = Vec::new();
+    let mut per_player = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
     while let Some(a) = it.next() {
@@ -567,8 +569,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 let v = it
                     .next()
                     .ok_or("`--translation` needs a gettext file (.po)")?;
-                opts.translation = Some(translation(&v)?);
+                tables.push(translation(&v)?);
             }
+            "--per-player-language" => per_player = true,
             "--portable" => {
                 opts.portable = true;
                 opts.emit.portable = true;
@@ -610,6 +613,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     if help {
         return Ok(cmd_help(cmd.name()));
     }
+    translations(&mut opts, tables, per_player)?;
     if let Some((opt, _)) = only.iter().find(|(_, cmds)| !cmds.contains(&cmd)) {
         return Err(format!(
             "`{}` does not take `{opt}` (see `overrust help {}`)",
@@ -696,6 +700,42 @@ fn seconds_arg(v: &str) -> Result<f64, String> {
         ));
     }
     Ok(n)
+}
+
+/// The tables of `--translation`: one writes the build in its language;
+/// with `--per-player-language`, the tables are chosen among for each
+/// player (`overrust_compiler::viewer`).
+fn translations(
+    opts: &mut Options,
+    tables: Vec<&'static overrust_compiler::po::Translation>,
+    per_player: bool,
+) -> Result<(), String> {
+    if per_player {
+        if tables.is_empty() {
+            return Err("`--per-player-language` chooses among the tables of \
+                        `--translation FILE.po`, and none was given"
+                .into());
+        }
+        let plan = overrust_compiler::viewer::PerPlayer::plan(&tables)
+            .map_err(|e| format!("`--per-player-language`: {e}"))?;
+        opts.per_player = Some(Box::leak(Box::new(plan)));
+        return Ok(());
+    }
+    match tables.as_slice() {
+        [] => {}
+        [t] => opts.translation = Some(t),
+        [a, b, ..] => {
+            return Err(format!(
+                "`--translation` was given {} times (`{}`, `{}`...): a build is in one \
+                 language; add `--per-player-language` to choose among the tables for each \
+                 player",
+                tables.len(),
+                a.language,
+                b.language
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The table of `--translation FILE.po`, kept for the whole run. Its

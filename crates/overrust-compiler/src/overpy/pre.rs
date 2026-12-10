@@ -126,8 +126,9 @@ const OUTPUT_ONLY: &[&str] = &[
 /// honour: compiling without them would silently change the program.
 const UNSUPPORTED: &[(&str, &str)] = &[(
     "translateWithPlayerVar",
-    "OverRust writes translated strings in one language and does not yet \
-         choose one per player",
+    "OverRust keeps no player variable for the language: it writes translated \
+         strings in one language, or chooses each player's table where a text is \
+         shown, from the game's own strings (`--per-player-language`)",
 )];
 
 struct Pre<'a, 'l, 's> {

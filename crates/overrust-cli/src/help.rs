@@ -69,6 +69,10 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           tr-TR, zh-CN, zh-TW, or a language table (.tsv)
     --translation <FILE>  Write `tr!` texts (and OverPy's translated
                           strings) with a gettext table (.po)
+    --per-player-language Show each player the `--translation` table of
+                          their text language, chosen at run time (give
+                          one or more tables); the text as written for
+                          other languages. Pending an in-game check
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
     --allow-scripts       Run an OverPy program's `__script__` macros
