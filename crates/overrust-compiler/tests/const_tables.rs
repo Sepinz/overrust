@@ -455,5 +455,15 @@ fn near_the_global_limit_the_flag_never_breaks_a_program() {
             on.counts.elements,
             off.counts.elements
         );
+        // With room to spare a table is made and kept (77 to 66 elements
+        // when this was written), so the test does not pass by the flag
+        // doing nothing.
+        if n <= 110 {
+            assert!(
+                on.counts.elements < off.counts.elements,
+                "{n} globals: no table was kept ({} elements both ways)",
+                on.counts.elements
+            );
+        }
     }
 }
