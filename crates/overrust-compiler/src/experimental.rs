@@ -137,7 +137,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "const-tables",
         "tables T1",
-        "set each constant array written more than once in one global at the start, where that saves elements",
+        "set each constant array written more than once in one global at the start, where that saves elements and at most 112 globals are declared (on by default under `--goal size`)",
     ),
 ];
 
@@ -211,7 +211,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "const-tables",
-        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). Not yet checked with tables in game (verify/const-tables.ovr, T1). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
+        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). Not yet checked with tables in game (verify/const-tables.ovr, T1). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured. A table is kept only if the finished program declares at most 112 of the 128 global variables, hoisting and nesting temporaries counted. Under `--goal size` it runs without the flag (`--no-opt=const-tables` turns it off); under every other goal it needs the flag, and the W0502 fallback to size does not turn it on.",
     ),
 ];
 

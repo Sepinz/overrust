@@ -839,24 +839,70 @@ fn sized(prog: &overrust_workshop::Program, types: bool) -> u32 {
 /// [`sized`], and whether the nesting pass reported an error (E0500, no
 /// global variable left for a temporary, say).
 fn sized_checked(prog: &overrust_workshop::Program, types: bool) -> (u32, bool) {
+    let f = finished(prog, types);
+    (f.elements, f.failed)
+}
+
+/// What a program counts once [`unnest`] has finished it.
+struct Finished {
+    elements: u32,
+    /// The nesting pass reported an error.
+    failed: bool,
+    /// Global variables the finished program declares: the user's, and the
+    /// compiler's own (`_hoistN`, `_nestN`, `_tableN`).
+    globals: usize,
+}
+
+fn finished(prog: &overrust_workshop::Program, types: bool) -> Finished {
     let mut p = prog.clone();
     let mut d = Diagnostics::new();
     unnest::unnest(&mut p, &mut d, types);
-    (count(&p).elements, d.has_errors())
+    Finished {
+        elements: count(&p).elements,
+        failed: d.has_errors(),
+        globals: p.global_names.iter().flatten().count(),
+    }
+}
+
+/// The most global variables a finished program may declare for a
+/// constant table to be kept (of the 128 the Workshop allows).
+///
+/// Sixteen stay free. Across the 191 programs of the const-tables sweep
+/// that compile, hoisting and nesting took at most 9 global temporaries
+/// (`docs/qualification/phase2-B6-promotion.md`); sixteen covers those nine
+/// and leaves room for what the user adds later, so that a later edit does
+/// not meet the variable limit because of a table. The sweep without this
+/// cap took two programs (corpus 65 and 81) from 119 to 126 declared
+/// globals; under it they get no table.
+///
+/// The count is of the finished program, the compiler's temporaries
+/// included: it is judged in [`keep_tables`], after hoisting and nesting.
+pub const TABLE_GLOBALS_CAP: usize = 112;
+
+/// Whether constant tables run: with `--experimental const-tables`, or by
+/// default under `--goal size` unless `--no-opt=const-tables`. Judged on
+/// the goal the user chose, not the one a W0502 fallback re-optimises for
+/// (that fallback must not turn tables on).
+fn tables_on(opts: &Options) -> bool {
+    opts.experimental.const_tables
+        || (opts.optimize && opts.goal == goal::Goal::Size && opts.passes.const_tables())
 }
 
 /// Whether the variant with constant tables is the one to keep: it must
-/// finish without error and have fewer elements than the plain one. A tie,
-/// or an error in the variant, keeps the plain program. (Where the plain
-/// program itself fails and the variant does not, the variant is kept.)
+/// finish without error, declare at most [`TABLE_GLOBALS_CAP`] global
+/// variables (as must the plain program: one already over it gets no
+/// table), and have fewer elements than the plain one. A tie, or a variant
+/// that does not meet these, keeps the plain program.
 fn keep_tables(
     with: &overrust_workshop::Program,
     plain: &overrust_workshop::Program,
     types: bool,
 ) -> bool {
-    let (n_with, bad_with) = sized_checked(with, types);
-    let (n_plain, bad_plain) = sized_checked(plain, types);
-    !bad_with && (bad_plain || n_with < n_plain)
+    let (with, plain) = (finished(with, types), finished(plain, types));
+    !with.failed
+        && with.globals <= TABLE_GLOBALS_CAP
+        && plain.globals <= TABLE_GLOBALS_CAP
+        && with.elements < plain.elements
 }
 
 fn optimize_within_limit(
@@ -867,7 +913,10 @@ fn optimize_within_limit(
 ) {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    optimize_ir(prog, opts, types);
+    // Decided once, on the goal as chosen: the fallback below runs for
+    // size but does not turn tables on.
+    let tables = tables_on(opts);
+    optimize_ir(prog, opts, types, tables);
     let Some(before) = before else { return };
     let n = sized(prog, types);
     if n <= ELEMENT_LIMIT {
@@ -881,6 +930,7 @@ fn optimize_within_limit(
             ..*opts
         },
         types,
+        tables,
     );
     diags.push(Diagnostic::warning(
         "W0502",
@@ -947,7 +997,7 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
-fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: bool) {
+fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: bool, tables: bool) {
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -957,9 +1007,10 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: boo
     // only estimates: the program is finished both ways and the smaller
     // kept (the one without tables on a tie or if the tables' variant
     // cannot be finished: `keep_tables`), so the flag never gives the
-    // output more elements. That leaves the reserve in `tables` a hint
-    // only: a variant that hoisting leaves no slot for nesting is dropped.
-    if opts.experimental.const_tables {
+    // output more elements. That leaves the limit in `tables::share` a
+    // hint only: a variant that is over the variable cap or that hoisting
+    // leaves no slot for nesting is dropped.
+    if tables {
         let mut with = prog.clone();
         if tables::share(&mut with) > 0 {
             optimize_passes(&mut with, opts);
@@ -1129,8 +1180,34 @@ rule(\"r\")
             !keep_tables(&full, &roomy, true),
             "an error makes it ineligible"
         );
-        // Where the plain program is the one that fails, the variant is kept.
-        assert!(keep_tables(&roomy, &full, true));
+        // Where the plain program is the one that fails it declares 128
+        // globals, over the cap: the variant is not kept either (the flag
+        // does not rescue a program, it only shrinks one that compiles).
+        assert!(!keep_tables(&roomy, &full, true));
+    }
+
+    /// The cap is on the finished program's declared globals, temporaries
+    /// counted, for the variant and for the plain program.
+    #[test]
+    fn tables_are_kept_only_within_the_variable_cap() {
+        let cap = TABLE_GLOBALS_CAP;
+        let one = "		Global.v0 = 1;
+";
+        let two = "		Global.v0 = 1;
+		Global.v1 = 2;
+";
+        // The variant is smaller; the nest adds one temporary to each.
+        let small = |n| workshop(n, &format!("{one}{NEST}"));
+        let big = |n| workshop(n, &format!("{two}{NEST}"));
+        let g = |p: &overrust_workshop::Program| finished(p, true).globals;
+        assert_eq!(g(&small(cap - 1)), cap, "the nest adds one");
+        assert!(
+            keep_tables(&small(cap - 1), &big(cap - 1), true),
+            "at the cap"
+        );
+        assert!(!keep_tables(&small(cap), &big(cap), true), "one over");
+        // The plain program over the cap blocks a variant that is under it.
+        assert!(!keep_tables(&small(cap - 1), &big(cap), true));
     }
 
     /// The element limit is judged on the program with the temporaries

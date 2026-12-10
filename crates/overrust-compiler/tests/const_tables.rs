@@ -6,6 +6,8 @@
 //! them); these tests pin the shape and the decision.
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::goal::Goal;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 
 fn compile(src: &str, tables: bool) -> overrust_compiler::Compilation {
@@ -373,6 +375,92 @@ const PIN_TABLES: u64 = 0x2b51b764963eb5a9;
 const PIN_PLACES: u64 = 0xb53b58317cc465a1;
 const PIN_EVAL_ORDER: u64 = 0x2cfe8b56fff78aeb;
 
+const NEST: &str = "Count Of(Filtered Array(Global.v0, Count Of(Filtered Array(Global.v1, Current Array Element > 2)) > 0))";
+const ARR: &str = "Array(10, 25, 40, 60, 85, 120)";
+
+/// A Workshop program declaring `n` globals, one `Ongoing - Global` rule
+/// per entry of `rules` (their actions).
+fn workshop_rules(n: usize, rules: &[String]) -> overrust_workshop::Program {
+    let names: String = (0..n).map(|i| format!("\t\t{i}: v{i}\n")).collect();
+    let mut text = format!("variables\n{{\n\tglobal:\n{names}}}\n");
+    for (i, actions) in rules.iter().enumerate() {
+        text.push_str(&format!(
+            "\nrule(\"r{i}\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{actions}\t}}\n}}\n"
+        ));
+    }
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    p
+}
+
+/// A nest (two `Filtered Array`s in one another), a constant array read
+/// three times and a repeated expression, in two rules: the hoisting and
+/// nesting temporaries and a table compete for the free slots. Hoisting
+/// shares the array in the first rule anyway, so a table takes the slot
+/// that hoisting would have used and the count of globals is the same
+/// either way.
+fn near_limit(n: usize) -> overrust_workshop::Program {
+    workshop_rules(
+        n,
+        &[
+            format!(
+                "\t\tGlobal.v2 = {NEST};
+\t\tGlobal.v3 = Array Contains({ARR}, Global.v0);
+\t\tGlobal.v4 = Array Contains({ARR}, Global.v1 + 1);
+\t\tGlobal.v5 = Global.v0 * Global.v1 + 7;
+\t\tGlobal.v6 = Global.v0 * Global.v1 + 7;
+"
+            ),
+            format!("\t\tGlobal.v7 = Index Of Array Value({ARR}, Global.v2);\n"),
+        ],
+    )
+}
+
+/// The same array read once in each of three rules (hoisting shares
+/// nothing across rules), and one nest: a table is one global more than
+/// the plain program declares.
+fn spread(n: usize) -> overrust_workshop::Program {
+    workshop_rules(
+        n,
+        &[
+            format!("\t\tGlobal.v2 = {NEST};\n\t\tGlobal.v3 = Array Contains({ARR}, Global.v0);\n"),
+            format!("\t\tGlobal.v4 = Array Contains({ARR}, Global.v1 + 1);\n"),
+            format!("\t\tGlobal.v7 = Index Of Array Value({ARR}, Global.v2);\n"),
+        ],
+    )
+}
+
+fn failed(c: &overrust_compiler::Compilation) -> bool {
+    c.diags.list.iter().any(|d| d.code.starts_with('E'))
+}
+
+/// Compiles `near_limit(n)` with the given options.
+fn near(n: usize, opts: Options) -> overrust_compiler::Compilation {
+    overrust_compiler::compile_program(near_limit(n), opts)
+}
+
+fn spread_at(n: usize, opts: Options) -> overrust_compiler::Compilation {
+    overrust_compiler::compile_program(spread(n), opts)
+}
+
+fn flag() -> Options {
+    Options {
+        experimental: Experimental::only("const-tables"),
+        ..Options::default()
+    }
+}
+
+/// The most globals `near_limit` can declare and still get a table: it
+/// finishes with three more (hoisting and nesting temporaries), 112 in
+/// all, the cap.
+const LAST_WITH_TABLE: usize = overrust_compiler::TABLE_GLOBALS_CAP - 3;
+
+/// The global variables the output declares.
+fn declared(c: &overrust_compiler::Compilation) -> usize {
+    global_names(c.output.as_deref().expect("output")).len()
+}
+
 /// Near the 128-global limit hoisting and the nesting pass compete for the
 /// free slots, and a table takes one. For every count of declared globals,
 /// the flag must not turn a program that compiles into one that does not,
@@ -380,71 +468,7 @@ const PIN_EVAL_ORDER: u64 = 0x2cfe8b56fff78aeb;
 #[test]
 fn near_the_global_limit_the_flag_never_breaks_a_program() {
     for n in 100..=127 {
-        let names: String = (0..n)
-            .map(|i| {
-                format!(
-                    "		{i}: v{i}
-"
-                )
-            })
-            .collect();
-        let nest = "Count Of(Filtered Array(Global.v0, Count Of(Filtered Array(Global.v1, Current Array Element > 2)) > 0))";
-        let arr = "Array(10, 25, 40, 60, 85, 120)";
-        let text = format!(
-            "variables
-{{
-	global:
-{names}}}
-
-             rule(\"a\")
-{{
-	event
-	{{
-		Ongoing - Global;
-	}}
-
-	actions
-	{{
-             		Global.v2 = {nest};
-             		Global.v3 = Array Contains({arr}, Global.v0);
-             		Global.v4 = Array Contains({arr}, Global.v1 + 1);
-             		Global.v5 = Global.v0 * Global.v1 + 7;
-             		Global.v6 = Global.v0 * Global.v1 + 7;
-             	}}
-}}
-
-             rule(\"b\")
-{{
-	event
-	{{
-		Ongoing - Global;
-	}}
-
-	actions
-	{{
-             		Global.v7 = Index Of Array Value({arr}, Global.v2);
-             	}}
-}}
-"
-        );
-        let run = |tables: bool| {
-            let mut d = overrust_syntax::Diagnostics::new();
-            let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
-            assert!(!d.has_errors(), "{:?}", d.list);
-            let opts = Options {
-                experimental: if tables {
-                    Experimental::only("const-tables")
-                } else {
-                    Experimental::default()
-                },
-                ..Options::default()
-            };
-            overrust_compiler::compile_program(p, opts)
-        };
-        let (off, on) = (run(false), run(true));
-        let failed = |c: &overrust_compiler::Compilation| {
-            c.diags.list.iter().any(|d| d.code.starts_with('E'))
-        };
+        let (off, on) = (near(n, Options::default()), near(n, flag()));
         if failed(&off) {
             continue;
         }
@@ -457,8 +481,9 @@ fn near_the_global_limit_the_flag_never_breaks_a_program() {
         );
         // With room to spare a table is made and kept (77 to 66 elements
         // when this was written), so the test does not pass by the flag
-        // doing nothing.
-        if n <= 110 {
+        // doing nothing. The room is what the cap leaves (see
+        // `the_variable_cap_stops_a_table_near_the_limit`).
+        if n <= LAST_WITH_TABLE {
             assert!(
                 on.counts.elements < off.counts.elements,
                 "{n} globals: no table was kept ({} elements both ways)",
@@ -466,4 +491,231 @@ fn near_the_global_limit_the_flag_never_breaks_a_program() {
             );
         }
     }
+}
+
+/// The cap on declared globals (`TABLE_GLOBALS_CAP`, 112) is judged on the
+/// finished program, hoisting and nesting temporaries counted.
+#[test]
+fn the_variable_cap_stops_a_table_near_the_limit() {
+    use overrust_compiler::TABLE_GLOBALS_CAP;
+    assert_eq!(TABLE_GLOBALS_CAP, 112);
+    // About 100 globals: the table is made, whatever the goal (the plain
+    // program is compiled with the pass off, as goal size has it on).
+    for goal in [Goal::Size, Goal::Balanced, Goal::Speed] {
+        let (off, on) = (
+            spread_at(
+                100,
+                Options {
+                    goal,
+                    passes: Passes::default().without("const-tables"),
+                    ..Options::default()
+                },
+            ),
+            spread_at(100, Options { goal, ..flag() }),
+        );
+        assert!(on.counts.elements < off.counts.elements, "{goal:?}");
+        assert_eq!(declared(&on), declared(&off) + 1, "{goal:?}");
+    }
+    // The table that takes the finished program to exactly 112 is kept...
+    let (off, on) = (spread_at(110, Options::default()), spread_at(110, flag()));
+    assert_eq!(declared(&off), TABLE_GLOBALS_CAP - 1);
+    assert_eq!(declared(&on), TABLE_GLOBALS_CAP);
+    assert!(on.counts.elements < off.counts.elements);
+    // ...and one more global (about 110 declared, a table would pass 112)
+    // gets none: the output is the plain program's.
+    let (off, on) = (spread_at(111, Options::default()), spread_at(111, flag()));
+    assert_eq!(declared(&off), TABLE_GLOBALS_CAP);
+    assert!(off.output.is_some() && !failed(&on));
+    assert_eq!(on.output, off.output);
+}
+
+/// A plain program that already declares more than the cap gets no table,
+/// even where the table would take no global of its own (it replaces a
+/// hoisting temporary).
+#[test]
+fn a_program_already_over_the_cap_gets_no_table() {
+    let (off, on) = (near(109, Options::default()), near(109, flag()));
+    assert_eq!(declared(&off), 112);
+    assert!(on.counts.elements < off.counts.elements, "109: a table");
+    for n in 110..=125 {
+        let (off, on) = (near(n, Options::default()), near(n, flag()));
+        assert!(declared(&off) > 112, "{n}");
+        assert_eq!(on.output, off.output, "{n}");
+    }
+}
+
+/// Under `--goal size` tables are on without the flag; `--no-opt=const-tables`
+/// (the pass off) restores the plain output.
+#[test]
+fn goal_size_makes_a_table_by_default() {
+    let size = |passes: Passes, x: Experimental| Options {
+        goal: Goal::Size,
+        passes,
+        experimental: x,
+        ..Options::default()
+    };
+    let go = |o: Options| {
+        let (c, _) = compile_str("tables.ovr", PRICES, o);
+        assert!(!failed(&c), "{:?}", c.diags.list);
+        c
+    };
+    let plain = go(size(
+        Passes::default().without("const-tables"),
+        Experimental::default(),
+    ));
+    assert!(!plain.output.as_deref().unwrap().contains("_table"));
+    assert_eq!(
+        plain.output.as_deref().map(fnv),
+        Some(fnv(&output(PRICES, false))),
+        "same as the base output"
+    );
+    let by_default = go(size(Passes::default(), Experimental::default()));
+    let out = by_default.output.as_deref().unwrap();
+    assert!(out.contains("_table"), "{out}");
+    assert!(by_default.counts.elements < plain.counts.elements);
+    // With the flag as well it is simply on; the flag wins over --no-opt=const-tables.
+    let flagged = go(size(Passes::default(), Experimental::only("const-tables")));
+    assert_eq!(flagged.output, by_default.output);
+    let both = go(size(
+        Passes::default().without("const-tables"),
+        Experimental::only("const-tables"),
+    ));
+    assert_eq!(both.output, by_default.output);
+    // The same under the same pass list for the other goals: off.
+    for goal in [Goal::Balanced, Goal::Speed, Goal::Rate(0.5)] {
+        let c = go(Options {
+            goal,
+            ..Options::default()
+        });
+        assert!(!c.output.as_deref().unwrap().contains("_table"), "{goal:?}");
+        let c = go(Options { goal, ..flag() });
+        assert!(c.output.as_deref().unwrap().contains("_table"), "{goal:?}");
+    }
+}
+
+/// `--no-opt` (no list) turns every pass off, tables too.
+#[test]
+fn no_opt_turns_tables_off_under_size() {
+    let (c, _) = compile_str(
+        "tables.ovr",
+        PRICES,
+        Options {
+            goal: Goal::Size,
+            optimize: false,
+            ..Options::default()
+        },
+    );
+    assert!(!c.output.unwrap().contains("_table"));
+}
+
+/// Hashes taken from phase2/main `d2dd90d` with `--goal size`: with the
+/// pass off, goal size is the base output.
+#[test]
+fn goal_size_without_tables_is_the_base_output() {
+    let pins = [
+        (include_str!("behaviour/const_tables.ovr"), PIN_TABLES),
+        (include_str!("behaviour/places.ovr"), PIN_PLACES),
+        (include_str!("behaviour/eval_order.ovr"), PIN_EVAL_ORDER),
+    ];
+    for (src, pin) in pins {
+        let opts = Options {
+            goal: Goal::Size,
+            passes: Passes::default().without("const-tables"),
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", src, opts);
+        assert_eq!(fnv(&c.output.unwrap()), pin);
+    }
+}
+
+/// `n` rules, each with a loop that reads a 40-element constant array and
+/// a loop-invariant value. Under `speed` hoisting moves the invariant out
+/// of the loop and spends elements: about 110 a rule against 26 for size
+/// with the table (106 without).
+fn loops(n: usize) -> String {
+    let big: Vec<String> = (0..40).map(|i| (i * 7 + 1).to_string()).collect();
+    let mut src = format!(
+        "const BIG: [Number] = [{}];\nglobal t: Number = 0;\nglobal k: Number = 0;\nglobal m: Number = 0;\n",
+        big.join(", ")
+    );
+    for i in 0..n {
+        let m = i + 2;
+        src.push_str(&format!(
+            "rule \"r{i}\" {{ for j in 0..4 {{ t = t + (k * 3 + m * {m}) + BIG[j]; }} }}\n"
+        ));
+    }
+    src
+}
+
+fn has_w0502(c: &overrust_compiler::Compilation) -> bool {
+    c.diags.list.iter().any(|d| d.code == "W0502")
+}
+
+/// A balanced or speed compile over the element limit is re-optimised for
+/// size (W0502). That fallback does not turn tables on; with the flag it
+/// uses them; `--goal size` itself makes them.
+#[test]
+fn the_w0502_fallback_does_not_turn_tables_on() {
+    // 300 rules: speed spends the program over the limit (33000 elements),
+    // and the size fallback fits (31800) only without help from tables.
+    let src = loops(300);
+    for goal in [Goal::Speed, Goal::Rate(1e6)] {
+        let (c, _) = compile_str(
+            "loops.ovr",
+            &src,
+            Options {
+                goal,
+                ..Options::default()
+            },
+        );
+        assert!(has_w0502(&c), "{goal:?}: {:?}", c.diags.list);
+        assert!(!failed(&c), "{goal:?}: {:?}", c.diags.list);
+        let out = c.output.as_deref().unwrap();
+        assert!(
+            !out.contains("_table"),
+            "{goal:?}: the fallback made a table"
+        );
+        assert_eq!(c.counts.elements, 31800, "{goal:?}");
+    }
+    // The goal size itself makes the table: a quarter of the elements.
+    let (c, _) = compile_str(
+        "loops.ovr",
+        &src,
+        Options {
+            goal: Goal::Size,
+            ..Options::default()
+        },
+    );
+    assert!(!has_w0502(&c) && !failed(&c));
+    assert!(c.output.as_deref().unwrap().contains("_table"));
+    assert!(c.counts.elements < 8000, "{}", c.counts.elements);
+}
+
+#[test]
+fn the_w0502_fallback_uses_tables_when_the_flag_was_given() {
+    // 1250 rules: speed with tables is still over the limit (35083), the
+    // fallback for size fits with them (32500) and not without.
+    let src = loops(1250);
+    let (c, _) = compile_str(
+        "loops.ovr",
+        &src,
+        Options {
+            goal: Goal::Speed,
+            ..flag()
+        },
+    );
+    assert!(has_w0502(&c), "{:?}", c.diags.list);
+    assert!(!failed(&c), "{:?}", c.diags.list);
+    assert!(c.output.as_deref().unwrap().contains("_table"));
+    assert!(c.counts.elements <= 32768);
+    // Without the flag the fallback has no table and the program is too big.
+    let (c, _) = compile_str(
+        "loops.ovr",
+        &src,
+        Options {
+            goal: Goal::Speed,
+            ..Options::default()
+        },
+    );
+    assert!(has_w0502(&c) && failed(&c));
 }

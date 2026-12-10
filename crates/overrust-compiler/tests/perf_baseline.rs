@@ -12,6 +12,7 @@
 //! has no hidden randomness.
 
 use overrust_compiler::goal::Goal;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::count::count;
@@ -93,8 +94,13 @@ fn measure() -> BTreeMap<String, f64> {
             .to_string_lossy()
             .into_owned();
         for &(gname, goal) in GOALS {
+            // Const-tables is a default under `size` on branch
+            // p2/ct-size-default, pending in-game load results: it saves
+            // elements and costs a little setup work. This baseline keeps
+            // the figures without it (the d2dd90d figures); with it, bless.
             let opts = Options {
                 goal,
+                passes: Passes::default().without("const-tables"),
                 ..Options::default()
             };
             let (c, _) = compile_str(file, &src, opts);

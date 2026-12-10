@@ -32,9 +32,14 @@ use overrust_workshop::{Expr, ExprId, Special, Stmt, VarIdx, VarScope};
 /// Name of the rule `lower` writes the globals' initialisers into.
 pub const INIT_RULE: &str = "OverRust: initialize globals";
 
-/// Global variables left free for the temporaries of later passes
-/// (hoisting takes up to eight).
-const RESERVE: usize = 8;
+/// The decision on global variables is [`crate::TABLE_GLOBALS_CAP`], made
+/// in `keep_tables` on the finished program, temporaries counted. Here,
+/// before hoisting and nesting have run, it is only a hint that stops the
+/// tries early: no pass removes a declared variable, so a program that
+/// already declares that many before one more table cannot finish under the
+/// cap. (It replaces the former reserve of eight free slots, which hoisting
+/// alone could use up; the cap leaves sixteen.)
+const DECLARED_LIMIT: usize = crate::TABLE_GLOBALS_CAP;
 
 /// At most this many tables are tried, the largest candidates first; each
 /// try counts the whole program.
@@ -325,7 +330,8 @@ pub fn share(p: &mut Program) -> u32 {
     let mut made = 0;
     let mut elements = after_hoisting(p);
     for (_, table) in candidates {
-        if free.len() <= RESERVE {
+        // `free` has the undeclared slots: this table would be one more.
+        if crate::lower::MAX_VARS - free.len() + 1 > DECLARED_LIMIT {
             break;
         }
         let slot = free[0];

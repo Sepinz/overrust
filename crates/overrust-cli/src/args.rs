@@ -660,6 +660,10 @@ fn passes_help() -> String {
     s.push_str(
         "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
          `overrust explain` shows what each one saves.\n\
+         \nconst-tables runs by default under `--goal size` only; under the other goals it \
+         needs `--experimental const-tables`, and a compile that is re-optimised for size \
+         because of the element limit (W0502) does not turn it on. It keeps a table only \
+         if the finished program declares at most 112 of the 128 global variables.\n\
          \nliving-players (O9) and loop-builtins (O6) became defaults in v0.9 after an \
          in-game audit. Their saving is measured on synthetic workloads only; \
          what they save in a real mode is not measured. The default loop-builtins \

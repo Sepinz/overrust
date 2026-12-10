@@ -114,7 +114,9 @@ fn real_main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Parsed::ExperimentalHelp) => {
-            println!("Experimental optimisations (off by default):\n");
+            println!(
+                "Experimental optimisations (off by default; const-tables is also on by default under `--goal size`, `--no-opt=const-tables` turns that off):\n"
+            );
             for ((name, check, what), (_, limit)) in FLAGS.iter().zip(LIMITS) {
                 println!("    {name:<15} {what} [verification check {check}]");
                 println!(
@@ -1110,8 +1112,10 @@ fn explain_without(
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
+    let size = opts.goal == overrust_compiler::goal::Goal::Size;
     for p in overrust_compiler::passes::PASSES {
-        if opts.passes.is_on(p.name) {
+        // const-tables is a default under `size` only.
+        if opts.passes.is_on(p.name) && (p.name != "const-tables" || size) {
             let mut x = opts.experimental;
             x.disable(p.name);
             let o = Options {
@@ -1127,7 +1131,9 @@ fn explain_without(
         }
     }
     for (name, _, what) in overrust_compiler::experimental::FLAGS {
-        if opts.experimental.enabled().contains(name) {
+        // Under `size` the pass line above covers const-tables.
+        let by_pass = *name == "const-tables" && size && opts.passes.const_tables();
+        if opts.experimental.enabled().contains(name) && !by_pass {
             let mut x = opts.experimental;
             x.disable(name);
             let o = Options {
@@ -1304,6 +1310,31 @@ mod tests {
         ] {
             assert!(args(other).is_err(), "{other}");
         }
+    }
+
+    #[test]
+    fn no_opt_names_const_tables_and_goal_size_has_it_on() {
+        let Ok(Parsed::Run(a)) = args("compile a.ovr --goal size") else {
+            panic!()
+        };
+        assert!(a.opts.passes.const_tables(), "on unless turned off");
+        let Ok(Parsed::Run(b)) = args("compile a.ovr --goal size --no-opt=const-tables") else {
+            panic!()
+        };
+        assert!(!b.opts.passes.const_tables());
+        assert!(b.opts.passes.fold(), "only that pass");
+        let Ok(Parsed::Run(c)) = args("compile a.ovr --goal size --experimental const-tables")
+        else {
+            panic!()
+        };
+        assert!(c.opts.experimental.const_tables && c.opts.passes.const_tables());
+        let Ok(Parsed::Help(h)) = args("compile a.ovr --no-opt=help") else {
+            panic!()
+        };
+        assert!(
+            h.contains("const-tables") && h.contains("--goal size"),
+            "{h}"
+        );
     }
 
     #[test]

@@ -50,12 +50,13 @@ GLOBAL OPTIONS:
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
                           inline-locals, living-players, loop-builtins,
-                          hoist
+                          hoist, const-tables (on only under --goal size)
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
-                          simulated action per second is worth
+                          simulated action per second is worth;
+                          size also turns on const-tables
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
                           (comma-separated; default skirmish,full,brawl),

@@ -13,6 +13,12 @@
 //!
 //! `long-strings` (A15) became a default pass in Phase II, after the game
 //! kept custom strings of 128 characters (check A15, 2026-12-01).
+//!
+//! `const-tables` (B6) is listed here as the opt-out of its default under
+//! `--goal size` alone. That default is prepared and not yet enabled for
+//! release: it waits for the in-game load results
+//! (`docs/qualification/phase2-B6-promotion.md`). Under every other goal it
+//! stays `--experimental const-tables`.
 
 /// One default pass.
 pub struct Pass {
@@ -46,6 +52,10 @@ pub const PASSES: &[Pass] = &[
     Pass {
         name: "hoist",
         what: "evaluates loop-invariant and repeated values once, into a temporary, when the goal says it pays",
+    },
+    Pass {
+        name: "const-tables",
+        what: "under `--goal size` only: sets each constant array written more than once in one global at the start, where that saves elements and the program keeps 16 global variables free (B6); under the other goals it is on only with `--experimental const-tables`",
     },
 ];
 
@@ -107,6 +117,13 @@ impl Passes {
         self.is_on("long-strings")
     }
 
+    /// Whether `--no-opt=const-tables` was not given. This is only the
+    /// opt-out: the pass runs by default under `--goal size` alone (see
+    /// `crate::tables_on`).
+    pub fn const_tables(&self) -> bool {
+        self.is_on("const-tables")
+    }
+
     /// The names of the passes that run.
     pub fn on(&self) -> Vec<&'static str> {
         PASSES
@@ -141,7 +158,8 @@ mod tests {
                 "inline-locals",
                 "living-players",
                 "loop-builtins",
-                "hoist"
+                "hoist",
+                "const-tables"
             ]
         );
         assert!(p.disable("hoist"));
@@ -150,6 +168,7 @@ mod tests {
         assert!(p.living_players() && p.loop_builtins() && p.long_strings());
         assert!(!p.without("long-strings").long_strings());
         assert_eq!(p.without("fold").off(), ["fold", "hoist"]);
+        assert!(p.const_tables() && !p.without("const-tables").const_tables());
         assert_eq!(p.off(), ["hoist"]);
         assert!(p.disable("living-players") && p.disable("loop-builtins"));
         assert!(!p.living_players() && !p.loop_builtins());
