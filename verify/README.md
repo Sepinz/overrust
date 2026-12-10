@@ -21,6 +21,7 @@ know anything about the Workshop.
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
+| `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Pending: never run in game. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by`, `max_by`, `sum` and `sum_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -594,6 +595,36 @@ the game.
 
 A FAIL in any row means `--experimental const-tables` must not be
 promoted.
+
+## Per-player translation readings (`translations.ow`)
+
+Not yet run. `--per-player-language` writes each `tr!` text as a choice
+made from the viewer's text language, read from the lengths of the
+game's own strings (`String Length(String("Defeat")) == 6` is en-US).
+Row 2j measured those lengths in all 15 languages, one player at a time;
+this paste checks the choice itself, and with several players.
+
+Paste it, start it and read rows L1 to L7 on the left (L3 floats above
+the host). Best: two clients in different text languages (for example
+English and French) in one Invite Only lobby, each noting what they see;
+otherwise run it once in English and once in one other language. Rows
+L1 to L4 name the languages that see each table (`fr-FR`,
+`es-ES/es-MX`); `as written` means no table was chosen.
+
+| Row | What it shows | Expected |
+|---|---|---|
+| L1 | a HUD header, `tr!` in the HUD | the viewer's language (ko-KR: `en-US`) |
+| L2 | the same with `Local Player` as an argument | the viewer's language, then their name |
+| L3 | an in-world text above the host | the viewer's language |
+| L4 | a Small Message to everyone, every 3 s | information: which language each viewer gets (not measured) |
+| L5 | a text chosen once on the server, stored, then shown | information: which language the server chose in (not measured) |
+| L6 | row 2j's D2, the four lengths, for reference | as in row 2j for the language |
+| L7 | `Local Player` | the viewer's name |
+
+If L1 to L3 show another language than the viewer's, or `as written` in
+one of the 13 languages with a table, the choice is wrong for that
+language: note it with L6. L4 and L5 decide whether `tr!` may be used
+outside a HUD or in-world text.
 
 ## Hero health readings (`heroes.ow`)
 

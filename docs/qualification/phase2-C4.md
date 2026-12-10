@@ -29,11 +29,12 @@ _2026-12-04, branch `p2/translations` from `phase2/main` `3016f21`._
   value, `#!translateWithPlayerVar`, and, as OverPy refuses them, a
   translated string without `#!translations`. `#!translations` with no
   language is E0978.
-* **The viewer's language** is not chosen at run time yet. The probe
+* **The viewer's language** was not chosen at run time then. The probe
   `verify/language-detect.ow` (C4b) measures whether a HUD text computes
   from the viewer's text language (lengths and comparisons of the game's
   own strings), which per-viewer translation would rely on. It is added
-  to the locale sitting (row 2h).
+  to the locale sitting (row 2h). Done since: see
+  [Per player at run time](#per-player-at-run-time).
 
 ## Checks
 
@@ -103,9 +104,158 @@ An independent review found one high point, four medium and several low.
 
 ## Open
 
-* Showing each player their own language waits for the probe's results.
+* Per player: pending row 2p (below).
 * `__()` and `___()` (OverPy) are not designed yet; `migrate` writes
   translated strings as plain text in the source language.
 * The language server and the playground compile without a table.
 
 Evidence: `C:\OverRust-durable\qual\translations-c4-2026-12-04\`.
+
+## Per player at run time
+
+_2026-12-10, branch `p2/tr-runtime` from `phase2/main` `070f431`.
+Pending the in-game check (row 2p): nothing below has run in game._
+
+### What was measured, and what it decides
+
+Row 2j of the locale sitting (2026-12-07, game 2.25.1.0.155284, all 15
+text languages, host alone; `C:\OverRust-durable\evidence\sitting-2026-12-05\observed\2j`):
+
+* `String("Hello")`, `"Goodbye"`, `"Victory"` and `"Defeat"` are written
+  in the viewer's text language, and `String Length` of each, computed in
+  a HUD text (D2), gives these lengths (UTF-16 code units):
+
+  | language | Hello | Goodbye | Victory | Defeat |
+  |---|---|---|---|---|
+  | en-US, ko-KR | 5 | 7 | 7 | 6 |
+  | de-DE | 5 | 7 | 4 | 10 |
+  | fr-FR | 7 | 9 | 8 | 7 |
+  | es-ES, es-MX | 4 | 5 | 8 | 7 |
+  | it-IT | 4 | 11 | 8 | 9 |
+  | ru-RU | 6 | 11 | 6 | 9 |
+  | pl-PL | 5 | 8 | 10 | 9 |
+  | pt-BR | 3 | 5 | 7 | 7 |
+  | tr-TR | 7 | 9 | 5 | 7 |
+  | ja-JP | 5 | 5 | 2 | 2 |
+  | th-TH | 5 | 6 | 6 | 3 |
+  | zh-TW, zh-CN | 2 | 2 | 2 | 2 |
+
+* A choice made in the HUD from such a value (D6, `If-Then-Else` on
+  `String Contains`) follows the language; with `Local Player` in the same
+  text the length is still the viewer's (D7).
+* **ko-KR writes these strings in English**: every row reads as in en-US
+  (D1, D6). The Workshop copy of row 2h translates heroes, maps and modes
+  in ko-KR, but that is the editor's text, not a value measured at run
+  time. Nothing measured tells a ko-KR viewer from an en-US one, so none
+  is guessed: a ko-KR table is never chosen, and ko-KR players see what
+  en-US players see (the `en` table, else the text as written), which
+  W0438 says. (OverPy, run as a black box, chooses its language from
+  `Color(White)` written as text; how a colour is written in ko-KR at run
+  time has not been measured either.)
+* es-ES and es-MX write the same strings; zh-CN and zh-TW the same lengths
+  (their characters differ, but nothing compared characters there). Each
+  pair is one choice: one table serves both (W0438 says who else sees
+  it), and two tables for one pair are refused.
+* The server's copy (D3) agreed with the HUD for one viewer; with players
+  of different languages it has not been read. A value computed when the
+  player joins (D4) is the server's too, and was 0 0 0 0 because the join
+  rule runs before the initialisation rule
+  (`evidence/join-tick-2026-12-07`). The choice therefore computes nothing
+  per player at join, and stores nothing: it is made where the text is
+  evaluated.
+
+### Design
+
+`--per-player-language` with one or more `--translation` tables
+(`overrust_compiler::viewer`). Each translated text becomes
+
+```
+If-Then-Else(<fr test>, <French text>, If-Then-Else(<de test>, <German text>, <text as written>))
+```
+
+where a language's test is the fewest of the four lengths that tell its
+row of the table from every other row (`String Length(String("Defeat"))
+== 6` for en-US; `Hello == 7 && Victory == 8` for fr-FR; at most two for
+any language). The tests exclude every measured language, not only those
+with tables, so a viewer whose language has no table sees the text as
+written. The arguments are evaluated once for all the texts (one shown
+twice by a translation and random is drawn once, as before); a branch
+whose text is the source's is left out.
+
+Opt-in, not automatic for several tables, because: it rests on game
+behaviour not yet seen with two languages in one lobby; it costs a test
+per table at each text (about 6 to 11 elements a table); and one
+`--translation` must keep meaning "this build in this language"
+(unchanged output), so the number of tables cannot be what switches it.
+Two `--translation` without the flag are refused, with the flag named.
+The C4 design's intent (one table per language, chosen at run time)
+becomes the default once row 2p passes.
+
+The choice is written wherever the text is. In a HUD or in-world text it
+is evaluated for each viewer (row 2j). In a message, or stored in a
+variable first, which language it is chosen in has not been measured
+(rows L4 and L5 of row 2p read it); the language documentation says to
+write `tr!` in the HUD text itself. The `hoist` pass no longer moves an
+expression that reads a game string into a temporary: the server would
+evaluate it once for everyone. No program in the repository changed
+(below).
+
+OverPy: with `#!translations`, the tables of the listed languages are
+chosen among, the first listed language's text for the others (W0916
+for a table not listed and a listed language without a table; W0915 is
+not said). `_` of a run-time value and `#!translateWithPlayerVar` stay
+refused (E0973): the choice is among literal texts, and OverRust keeps no
+language variable.
+
+### Checks
+
+* `viewer.rs`, 6 unit tests: language codes (`fr`, `fr_FR`, `es`,
+  `zh`, `en_GB`, unknown), and, evaluating the tests against the measured
+  lengths of all 15 languages, that every language sees its own table
+  (ko-KR the `en` one), a language without a table the text as written,
+  a ko table never, one table for each regional pair, two refused, and
+  the fewest words per test.
+* `tests/translations_per_player.rs`, 10 tests: the HUD text's exact
+  choice; arguments in each translation's order and an inline `{name}`;
+  a random argument drawn once; no branch for a translation equal to the
+  text; W0438 once per program and not without translated texts; the
+  game strings of a choice not hoisted; the option changing nothing in
+  the examples, `verify/` and the behaviour programs without `tr!`;
+  OverPy's `_()`, `t"...".format()`, unlisted tables and listed languages
+  without a table (W0916), the refusals kept; the paste
+  `verify/translations.ow` is the compiled program, its rows L1 to L4 a
+  choice among 12 tables.
+* `overrust-cli/tests/translations.rs`, 3 tests: the simulator, which
+  writes the game's strings in English (it models no other language),
+  sees the `en` table, else the text as written, through `overrust test`;
+  the refusals from the command line (two tables without the flag, the
+  flag without a table, `nl`, two tables for one language), a ko table
+  never chosen, one table unchanged; `--explain W0438` and `W0916`.
+  The simulator cannot show another language: that is checked on the
+  compiled text and by row 2p.
+* OverPy's `tests/translations.opy` (corpus, black box, not committed),
+  with its `fr`, `es` and `zh_cn` tables and `--per-player-language`:
+  still refused, by the same errors as at `070f431`: `_` of a run-time
+  value (E0973, 5), `debug()` (E0971, 3), `bigMessage(text=...)` with one
+  argument (E0955, 16) and the bare name `getAllPlayers` (E0942, 2); its
+  literal translated strings compile, chosen per player. Its
+  `translations2.opy` (12 tables) is refused by `#!translateWithPlayerVar`,
+  `_` of a run-time value and `debug()`.
+* **Against `070f431`**: all 146 `.ovr` and `.opy` of the repository in
+  the default, `--goal speed`, `--portable` and `--verbose-syntax` modes
+  (584 compilations): output, findings and exit code identical.
+* `cargo fmt --check` and `cargo test --release --workspace --locked`
+  pass (1363 tests, 5 ignored, none failed). `cargo clippy --workspace
+  --all-targets -- -D warnings` (clippy 0.1.100) reports only a
+  one-element `for` in an `unnest.rs` test, present at `070f431`; it is
+  fixed on `phase2/main` by `p2/clippy-loop`, and this branch is rebased
+  onto it.
+
+### In game (pending)
+
+Row 2p, `verify/translations.ow` (README "Per-player translation
+readings"): rows L1 to L3 (HUD, HUD with `Local Player`, in-world text)
+should name the viewer's language in every client, two clients of
+different languages in one lobby at best; L4 (a message) and L5 (a
+stored text) read which language a text evaluated elsewhere gets. Until
+then the feature is opt-in and documented as pending.

@@ -25,6 +25,27 @@ version may change the language.
   `add_more` too. The lens and the Test Explorer need an overrust newer
   than 1.0.0-rc.3 for it; with an older one they fall back to `--filter`
   alone.
+* `--per-player-language`: each player sees the `--translation` table of
+  their own text language (Phase II C4). Give one or more tables; each
+  `tr!` text (and OverPy's `_("...")` and `t"..."`) is written as a choice
+  made where the text is shown, from the viewer's game strings
+  (`String Length(String("Defeat")) == 6` is en-US), with the text as
+  written for languages without a table. The lengths are those measured
+  in all 15 text languages (row 2j of the locale sitting, 2026-12-07).
+  What nothing measured tells apart is said (W0438), not guessed: ko-KR
+  writes the game's strings in English, so a ko-KR table is never chosen
+  and ko-KR players see the `en` table (else the text as written);
+  es-ES/es-MX and zh-CN/zh-TW take one table each. Opt-in, because it is
+  not yet checked in game with players of different languages in one
+  lobby (`verify/translations.ow`, row 2p) and costs a test per table at
+  each text; one `--translation` still writes the whole build in its
+  language, unchanged. Two `--translation` without the flag are refused.
+  With OverPy's `#!translations`, the tables of the listed languages are
+  chosen among (W0916 for a table not listed or a listed language without
+  one); `_` of a run-time value and `#!translateWithPlayerVar` stay
+  refused (E0973). An expression that reads a game string is no longer
+  hoisted into a temporary (the server would evaluate it once for
+  everyone); no program in the repository changes.
 * `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
   sitting of 2026-12-09, row 2g, where the hero list read him with 275
   health, no armour and no shields). English writes him. No copy of the
