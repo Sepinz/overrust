@@ -80,6 +80,8 @@ impl<'a> Lowerer<'a> {
         if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
             && let Some(fi) = self.path_fn(segs)
         {
+            self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -91,6 +93,8 @@ impl<'a> Lowerer<'a> {
             && let Some(ItemRef::Fn(fi)) = self.item(&name).copied()
         {
             self.note_item(name.span, ItemRef::Fn(fi));
+            self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -112,6 +116,7 @@ impl<'a> Lowerer<'a> {
         match &self.ast.expr(callee).kind {
             ExprKind::Path(segs) => {
                 if let Some(fi) = self.path_fn(segs) {
+                    self.set_targs(callee);
                     return self.user_call_val(fi, None, args, span, false);
                 }
                 let n: Vec<&str> = segs.iter().map(|s| self.name(s.sym)).collect();
@@ -123,6 +128,7 @@ impl<'a> Lowerer<'a> {
                 match self.item(name).copied() {
                     Some(ItemRef::Fn(fi)) => {
                         self.note_item(name.span, ItemRef::Fn(fi));
+                        self.set_targs(callee);
                         self.user_call_val(fi as usize, None, args, span, false)
                     }
                     _ => self
@@ -143,6 +149,18 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
+        if self.ast.turbofish.contains_key(&callee) {
+            let n = match &self.ast.expr(callee).kind {
+                ExprKind::Name(id) => self.name(id.sym).to_string(),
+                _ => "this function".to_string(),
+            };
+            self.err(
+                "E0538",
+                format!("`{n}` takes no type arguments"),
+                self.span_of(callee),
+            )
+            .with_note("only a function declared with type parameters (`fn f<T>(..)`) takes them");
+        }
         let ExprKind::Name(name) = self.ast.expr(callee).kind else {
             // `kit::f()` with no package `kit`: the paths that name a
             // package were resolved before lowering.
@@ -352,6 +370,11 @@ impl<'a> Lowerer<'a> {
             let v = self.method_call_val(recv, method, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
+        if self.is_plain_method(method.sym)
+            && let Some(r) = self.plain_method_call(recv, method, args, span, stmt)
+        {
+            return r;
+        }
         let m = self.name(method.sym).to_string();
         if matches!(m.as_str(), "is_some" | "is_none" | "unwrap_or") && self.item(&method).is_none()
         {
@@ -369,7 +392,7 @@ impl<'a> Lowerer<'a> {
             && self.fns[fi as usize].sub.is_none()
         {
             self.note_item(method.span, ItemRef::Fn(fi));
-            let r = self.expr(recv, None);
+            let r = self.recv_expr(recv, None);
             let v = self.user_call_val(
                 fi as usize,
                 Some(Recv::Val(Val::S(r.0, r.1))),
@@ -406,7 +429,7 @@ impl<'a> Lowerer<'a> {
                 }
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
-                let r = self.expr(recv, Some(expected));
+                let r = self.recv_expr(recv, Some(expected));
                 let arr_ty = r.1;
                 let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
                 if matches!(m.as_str(), "with" | "without") {
@@ -415,7 +438,7 @@ impl<'a> Lowerer<'a> {
                 return out;
             }
         }
-        let (_, rt) = self.expr(recv, None);
+        let (_, rt) = self.recv_expr(recv, None);
         let ts = self.ty_str(rt);
         let mut cands: Vec<&str> = METHOD_ALIASES.iter().map(|(a, _)| *a).collect();
         cands.extend(
@@ -1234,7 +1257,14 @@ impl<'a> Lowerer<'a> {
         stmt: bool,
     ) -> Option<Val> {
         let f = self.fn_decl(fi);
+        let targs = self.pending_targs.take();
+        let struct_targs = self.pending_struct_targs.take();
+        let expected = self.call_expected.take();
         if self.fns[fi].sub.is_some() {
+            if targs.is_some() {
+                let n = self.name(f.name.sym).to_string();
+                self.err("E0538", format!("`{n}` takes no type arguments"), span);
+            }
             let recv = match recv {
                 Some(Recv::Val(v)) => Some(v),
                 Some(Recv::Place(e)) => Some(self.val(e, None)),
@@ -1317,6 +1347,11 @@ impl<'a> Lowerer<'a> {
             Some(Recv::Val(v)) => Some(v),
             None => None,
         };
+        let recv_ty = match (&recv_places, &recv_val) {
+            (Some((t, _)), _) => Some(*t),
+            (None, Some(v)) => Some(v.ty()),
+            _ => None,
+        };
         // Evaluate arguments in the caller's scope. A `&mut self` receiver
         // holds the first parameter: a placeholder stands for it.
         let recv_val = match (&recv_places, recv_val) {
@@ -1326,7 +1361,20 @@ impl<'a> Lowerer<'a> {
         let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
             .as_ref()
             .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
-        let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
+        let (mut vals, closure_args) = self.call_args(
+            fi,
+            recv_val,
+            args,
+            span,
+            super::generics::CallTypes {
+                targs,
+                struct_targs,
+                recv_ty,
+                expected,
+            },
+        );
+        let env = self.inferred_env.take();
+        let inst = self.inferred_self.take();
         if !recv_bases.is_empty() {
             let guard = self.receiver_vars(&recv_bases);
             for &ci in closure_args.iter().flatten() {
@@ -1362,6 +1410,9 @@ impl<'a> Lowerer<'a> {
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         // The caller's scopes are kept where a closure passed to this call
         // can find them.
+        // A generic function is lowered with its type parameters bound; it
+        // does not see the caller's.
+        let saved_tenv = std::mem::replace(&mut self.tenv, env.unwrap_or_default());
         let caller_scopes = self.take_scopes();
         self.closure_scopes.push(caller_scopes);
         // The budget is per call that takes a closure and is not inside
@@ -1376,7 +1427,8 @@ impl<'a> Lowerer<'a> {
         }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
-        let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
+
+        let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
             if let Some(t) = p.ty.as_ref()
@@ -1395,7 +1447,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             let declared = match p.receiver {
-                Some(_) => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+                Some(_) => self.self_type(),
                 None => p.ty.as_ref().map(|t| self.resolve_type(t)),
             };
             if i == 0
@@ -1410,7 +1462,14 @@ impl<'a> Lowerer<'a> {
                 Some(v) => v,
                 None => match p.default {
                     // Defaults are evaluated without caller locals.
-                    Some(d) => (self.val(d, declared), span),
+                    // The function is on the stack meanwhile: a default that calls
+                    // it (`fn f(x = f())`) is a recursive call, not an endless one.
+                    Some(d) => {
+                        self.inline_stack.push(fi);
+                        let v = self.val(d, declared);
+                        self.inline_stack.pop();
+                        (v, span)
+                    }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
@@ -1578,6 +1637,7 @@ impl<'a> Lowerer<'a> {
             self.closure_active -= 1;
         }
         self.cur_impl = saved_impl;
+        self.tenv = saved_tenv;
         Some(result)
     }
 

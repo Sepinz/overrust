@@ -321,12 +321,7 @@ impl Lowerer<'_> {
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
                 ExprKind::Path(segs) if segs.len() == 2 && !self.is_struct_name(&segs[0]) => {
                     let m = segs[1].sym;
-                    self.structs
-                        .iter()
-                        .flat_map(|st| st.methods.iter())
-                        .filter(|(n, _)| *n == m)
-                        .map(|&(_, f)| f)
-                        .collect()
+                    self.all_methods_named(m)
                 }
                 _ => self.callee_of(e).into_iter().collect(),
             },

@@ -60,7 +60,7 @@ pub fn all_items(ast: &Ast) -> Vec<&Item> {
     let mut out = Vec::new();
     for it in &ast.items {
         out.push(it);
-        if let ItemKind::Impl { items, .. } = &it.kind {
+        if let ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } = &it.kind {
             out.extend(items.iter());
         }
     }

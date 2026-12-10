@@ -31,6 +31,7 @@ pub enum RefKind {
     Function,
     Subroutine,
     Struct,
+    Trait,
     Local,
     Param,
     Event,
@@ -205,7 +206,28 @@ impl Lowerer<'_> {
                     .map(|t| format!(" -> {}", self.sm.snippet(t.span)))
                     .unwrap_or_default();
                 let attr = if sub { "#[subroutine]\n" } else { "" };
-                let detail = format!("{attr}fn {}({}){ret}", self.name(d.name.sym), ps.join(", "));
+                let gens = if d.generics.is_empty() {
+                    String::new()
+                } else {
+                    let gs: Vec<String> = d
+                        .generics
+                        .iter()
+                        .map(|g| {
+                            let bs: Vec<&str> = g.bounds.iter().map(|b| self.name(b.sym)).collect();
+                            if bs.is_empty() {
+                                self.name(g.name.sym).to_string()
+                            } else {
+                                format!("{}: {}", self.name(g.name.sym), bs.join(" + "))
+                            }
+                        })
+                        .collect();
+                    format!("<{}>", gs.join(", "))
+                };
+                let detail = format!(
+                    "{attr}fn {}{gens}({}){ret}",
+                    self.name(d.name.sym),
+                    ps.join(", ")
+                );
                 let kind = if sub {
                     RefKind::Subroutine
                 } else {
@@ -223,6 +245,22 @@ impl Lowerer<'_> {
                     .collect();
                 let detail = format!("struct {} {{ {} }}", self.name(sd.name), fs.join(", "));
                 (RefKind::Struct, sd.span, detail, item.doc.clone())
+            }
+            ItemRef::Trait(t) => {
+                let td = &self.traits[t as usize];
+                let item = &self.ast.items[td.item];
+                let ItemKind::Trait { name, items } = &item.kind else {
+                    return;
+                };
+                let sigs: Vec<String> = items
+                    .iter()
+                    .filter_map(|m| match &m.kind {
+                        ItemKind::Fn(f) => Some(format!("fn {}", self.name(f.name.sym))),
+                        _ => None,
+                    })
+                    .collect();
+                let detail = format!("trait {} {{ {} }}", self.name(td.name), sigs.join("; "));
+                (RefKind::Trait, name.span, detail, item.doc.clone())
             }
             ItemRef::StructVar(k) => {
                 let v = &self.struct_vars[k as usize];

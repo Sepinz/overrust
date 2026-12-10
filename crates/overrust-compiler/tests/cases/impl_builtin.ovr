@@ -1,0 +1,48 @@
+// `impl` on built-in types and plain enums.
+global out: Number = 0;
+global pos: Vector = vector(0, 0, 0);
+global ph: Phase = Phase::Lobby;
+global pl: Player;
+
+enum Phase { Lobby, Playing, Ended }
+
+impl Phase {
+    fn next(self) -> Phase {
+        match self {
+            Phase::Lobby => Phase::Playing,
+            Phase::Playing => Phase::Ended,
+            Phase::Ended => Phase::Ended,
+        }
+    }
+    fn is_done(&self) -> Bool { self == Phase::Ended }
+}
+
+impl Vector {
+    fn flat(self) -> Self { vector(self.x, 0, self.z) }
+    fn len2(&self) -> Number { self.x * self.x + self.z * self.z }
+    fn origin() -> Self { vector(0, 0, 0) }
+    fn plus_x(self, dx: Number) -> Self { vector(self.x + dx, self.y, self.z) }
+}
+
+impl Number {
+    fn squared(self) -> Number { self * self }
+    fn clamp01(self) -> Self { if self < 0 { 0 } else if self > 1 { 1 } else { self } }
+}
+
+impl Player {
+    fn boss(self) -> Bool { health(self) > 500 }
+    fn home(self) -> Vector { Vector::origin().plus_x(2) }
+}
+
+rule "R" on each_player(team: All, player: All) {
+    pos = vector(3, 4, 5).flat();
+    out = pos.len2();
+    out = 4.squared() + out.squared().clamp01();
+    ph = ph.next().next();
+    out = ph.is_done() as Number;
+    pos = Vector::origin().plus_x(1).flat();
+    out = Number::squared(3);
+    if event_player().boss() { pl = event_player(); }
+    pos = event_player().home();
+    out = event_player().position().flat().len2();
+}

@@ -448,6 +448,8 @@ impl Cx<'_> {
             },
             ItemKind::Fn(f) => ItemKind::Fn(FnDecl {
                 name: self.ident(f.name),
+                generics: f.generics.clone(),
+                required: f.required,
                 params: f
                     .params
                     .iter()
@@ -633,6 +635,10 @@ impl Cx<'_> {
             TypeKind::Named(i) => TypeKind::Named(self.ident(*i)),
             TypeKind::Array(x) => TypeKind::Array(Box::new(self.ty(x))),
             TypeKind::Option(x) => TypeKind::Option(Box::new(self.ty(x))),
+            TypeKind::Generic { name, args } => TypeKind::Generic {
+                name: self.ident(*name),
+                args: args.iter().map(|a| self.ty(a)).collect(),
+            },
             TypeKind::Fn { params, ret } => TypeKind::Fn {
                 params: params.iter().map(|p| self.ty(p)).collect(),
                 ret: ret.as_ref().map(|r| Box::new(self.ty(r))),
@@ -849,7 +855,14 @@ impl Cx<'_> {
             | ExprKind::Null
             | ExprKind::Error) => k,
         };
-        self.ast.alloc(kind, e.span)
+        let new = self.ast.alloc(kind, e.span);
+        if let Some(tf) = self.ast.turbofish.get(&id).cloned() {
+            let args = tf.args.iter().map(|t| self.ty(t)).collect();
+            self.ast
+                .turbofish
+                .insert(new, Turbofish { seg: tf.seg, args });
+        }
+        new
     }
 
     fn block(&mut self, b: &Block) -> Block {

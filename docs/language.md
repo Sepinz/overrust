@@ -469,6 +469,160 @@ method `arr.sum_by(|x| ..)` is built in and needs no import; where
 `std::array::sum_by` (or a function of your own with that name) is in
 scope, the function wins over the method, as for every method.
 
+## Generics
+
+A function can take type parameters, and the call says which types they
+are by what it passes:
+
+```rust
+fn largest<T>(a: T, b: T) -> T { if a > b { a } else { b } }
+fn first_of<T>(xs: [T]) -> T { xs[0] }
+
+let n = largest(3, 9);              // T is Number
+let p = first_of(players);          // T is Player
+let m = largest::<Number>(3, 9);    // or write it (turbofish)
+```
+
+* **Monomorphised.** A generic function is inlined like any `fn`, with its
+  type parameters bound to the types of that call: the body is lowered as
+  if `T` were written `Number` there. Nothing of the generic is left at
+  run time, and a program with no generics compiles as before.
+* **Inference.** Each parameter takes the type of the first argument that
+  names it (`a: T`, `xs: [T]`, `o: Option<T>`); a later argument of
+  another type is the usual mismatch (E0313). A parameter no argument
+  gives is E0540: write it with `::<..>`. An argument of type `Any`
+  (`[]`, a cast) gives none and makes the parameter `Any`. The wrong
+  number of type arguments is E0538.
+* **Inside.** The function sees its own type parameters, not its
+  caller's, and a type error in the body says which instantiation it
+  was lowered with (`in the instantiation with T = Vector`). A generic
+  function calls others, generic or not, with its types.
+* **Not supported.** A generic `#[subroutine]` (E0544: one shared copy
+  cannot have a copy per type), and a closure type that names a type
+  parameter (`g: fn(T) -> Bool`, E0544; write the types or `Any`).
+
+## Traits
+
+A trait names methods that several types provide, so one function can be
+written for all of them:
+
+```rust
+trait Scored {
+    fn score(self) -> Number;                       // required
+    fn double(self) -> Number { self.score() * 2 }  // provided
+    fn none() -> Number { 0 }                       // an associated function
+}
+
+impl Scored for Zone { fn score(self) -> Number { self.radius } }
+impl Scored for Number { fn score(self) -> Number { self } }
+
+fn best<T: Scored>(a: T, b: T) -> T { if a.score() > b.score() { a } else { b } }
+fn total<T: Scored + Weighted>(x: T) -> Number { x.score() + T::none() }
+
+let z = best(zone_a, zone_b);   // T is Zone
+let n = best(3, 9);             // T is Number
+```
+
+* **Static.** A method call on a `T` is the call of the method of the type
+  `T` is in that instantiation, found when the function is lowered:
+  nothing is looked up at run time and no element is added. There is no
+  `dyn Trait` (E0545), and `impl Trait` as a parameter's type is E0546:
+  write the type parameter, `fn f<T: Trait>(x: T)`.
+* **Bounds.** `T: A + B` is checked at the call: every type argument must
+  implement each trait (E0541, with the `impl` that would fix it). A type
+  of `Any` has no impl to pick (E0540). The bound states what the caller must provide;
+  the body is checked with the types it is given, as a template would, so
+  it can call a method of `T` that the bound does not list if the type has
+  it.
+* **Impls.** `impl Trait for Type { .. }` gives every required method,
+  none the trait lacks, and the same shape (the same `self` and number of
+  parameters): E0543 otherwise. A provided method the impl does not write
+  is the trait's, lowered for that type, with `Self` the type; one the
+  impl writes replaces it. A type implements a trait once (E0543), and an
+  unknown trait is E0542. `T::none()` calls an associated function of
+  the type `T` stands for.
+* **Not here.** Associated types and constants, `where` clauses, traits
+  with type parameters, `#[subroutine]` methods in a trait (E0544), and
+  a trait method returning a different type per implementer (every type
+  of its own is written in each impl).
+
+## Methods on built-in types
+
+An `impl` block takes a struct, but also an enum or any built-in type
+(`Number`, `Bool`, `String`, `Vector`, `Player`, `Team`, `Hero`, ...):
+
+```rust
+impl Vector {
+    fn flat(self) -> Self { vector(self.x, 0, self.z) }
+    fn len2(&self) -> Number { self.x * self.x + self.z * self.z }
+    fn origin() -> Self { vector(0, 0, 0) }
+}
+impl Player { fn is_boss(self) -> Bool { health(self) > 500 } }
+
+let d = position_of(p).flat().len2();
+let c = event_player().is_boss();
+let o = Vector::origin();
+```
+
+The method is an inlined function with `Self` the type. A user method is
+looked up before the Workshop's own function of that name, and `p.f()`
+and `Player::f(p)` are the same call. `&self` is `self` (a value is not
+a place); `&mut self` needs a struct (E0544), as does `#[subroutine]`,
+and the names of the compiler's array and option methods (`push`,
+`sum`, `find`, `is_some`, ...) are taken (E0544). `impl Any` is E0544.
+The receiver's type decides: where it is not known from the expression
+(`Any`) the call is E0444.
+
+## Generic structs
+
+A struct can take type parameters; each use names the types, and the
+compiler makes a struct of its own for each:
+
+```rust
+struct Pool<T> { items: [T], cap: Number }
+
+impl<T> Pool<T> {
+    fn new(cap: Number) -> Self { Pool { items: [], cap } }
+    fn full(&self) -> Bool { self.items.len() >= self.cap }
+    fn add(&mut self, x: T) { if !self.full() { self.items.push(x); } }
+}
+
+global ps: Pool<Player> = Pool::<Player>::new(8);   // ps_items, ps_cap
+let q: Pool<Number> = Pool::new(3);                 // from the let's type
+ps.add(event_player());
+```
+
+* **Specialised per use.** `Pool<Player>` and `Pool<Number>` are two
+  structs, stored like any struct (one variable per field, `ps_items`,
+  `ps_cap`); a program that never names a generic struct is unchanged.
+  Methods are lowered for the instance they are called on, with `T` and
+  `Self` bound to it.
+* **Where types come from.** In a type, write them: `Pool<Number>`,
+  `Pair<A, B>`. In a call of an associated function they come from the
+  path (`Pool::<Number>::new(3)`), from an argument (`Wrapper::of(x)`
+  with `of(v: T)`), or from the type the result is expected to have (a
+  `let` with a type, a typed parameter or field). A struct literal takes
+  them from the type it is expected to have, from the `impl` it is
+  written in, or from its fields' values when the source says what they
+  are (a local, a global, a literal); `[]` and the result of a Workshop
+  call say nothing. When no source gives them it is E0540, with the
+  fix. A method's own receiver gives them to the method.
+  Inside the `impl`, `Self::f(..)` and `Self { .. }` are the same
+  instance.
+* **`impl<T> Pool<T>`** names the struct's parameters once each, in
+  order, and declares no others (E0539 otherwise: `impl Pool { .. }`
+  and `impl Pool<Number> { .. }`, an `impl` for one instance, are not
+  supported). A method may have type parameters of its own
+  (`fn map_with<U>(self, o: U) -> Pair<T, U>`). A trait is implemented
+  for the struct for every type argument (`impl<T: Scored> Scored for
+  Wrapper<T>`).
+* **Bounds** on a struct (`struct Box1<T: Scored>`) are checked where an
+  instance is named (E0541). The number of type arguments is E0539.
+* **Not supported.** `#[subroutine]` methods (E0544), closure types
+  naming a type parameter (E0544), and a struct value that is an array
+  of a generic struct with an array field (an array of structs cannot
+  hold arrays, E0335, as for any struct).
+
 ## Subroutines
 
 ```rust

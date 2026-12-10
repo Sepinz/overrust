@@ -81,7 +81,7 @@ pub fn tokens<W: Write>(s: &Server<W>, p: &Json) -> Json {
             RefKind::Const => (VARIABLE, READONLY),
             RefKind::Enum => (ENUM, 0),
             RefKind::Variant => (ENUM_MEMBER, if r.decl.is_none() { LIBRARY } else { 0 }),
-            RefKind::Struct => (STRUCT, 0),
+            RefKind::Struct | RefKind::Trait => (STRUCT, 0),
             RefKind::Local => (VARIABLE, 0),
             RefKind::Param => (PARAMETER, 0),
             RefKind::Event => (EVENT, LIBRARY),
@@ -95,7 +95,7 @@ pub fn tokens<W: Write>(s: &Server<W>, p: &Json) -> Json {
     for it in all_items(&pr.analysis.ast) {
         match &it.kind {
             ItemKind::Fn(d) => add(d.name.span.lo, d.name.span.hi, FUNCTION, DECLARATION),
-            ItemKind::Struct { name, fields } => {
+            ItemKind::Struct { name, fields, .. } => {
                 add(name.span.lo, name.span.hi, STRUCT, DECLARATION);
                 for fl in fields {
                     add(fl.name.span.lo, fl.name.span.hi, PROPERTY, DECLARATION);

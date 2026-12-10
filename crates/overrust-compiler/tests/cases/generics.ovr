@@ -1,0 +1,22 @@
+// Generic functions are lowered at each call with the types it gives.
+global out: Number = 0;
+global pos: Vector = vector(0, 0, 0);
+
+fn largest<T>(a: T, b: T) -> T {
+    if a > b { a } else { b }
+}
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c { a } else { b }
+}
+
+fn first_of<T>(xs: [T]) -> T {
+    xs[0]
+}
+
+rule "Generics" {
+    out = largest(3, 9);
+    out = largest::<Number>(out, 2);
+    pos = pick(out > 4, vector(1, 2, 3), vector(4, 5, 6));
+    out = first_of([5, 6, 7]);
+}

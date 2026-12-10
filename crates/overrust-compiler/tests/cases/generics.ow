@@ -1,0 +1,35 @@
+variables
+{
+	global:
+		0: out
+		1: pos
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.pos = Vector(0, 0, 0);
+	}
+}
+
+rule("Generics")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = 9;
+		Global.out = (Global.out > 2) ? Global.out : 2;
+		Global.pos = (Global.out > 4) ? Vector(1, 2, 3) : Vector(4, 5, 6);
+		Global.out = 5;
+	}
+}

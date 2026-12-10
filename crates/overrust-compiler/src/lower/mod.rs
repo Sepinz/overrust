@@ -14,6 +14,7 @@ mod cont;
 mod effects;
 mod exhaust;
 mod expr;
+mod generics;
 mod option;
 mod order;
 mod payload;
@@ -65,6 +66,8 @@ pub enum ItemRef {
     /// A `global` or `player` variable of a struct type (or an array of
     /// one): one Workshop variable per leaf field.
     StructVar(u16),
+    /// A trait.
+    Trait(u16),
 }
 
 pub struct VarInfo {
@@ -100,6 +103,12 @@ pub struct FnInfo {
     pub inner: Option<usize>,
     /// The struct whose `impl` declares it.
     pub of_struct: Option<u16>,
+    /// The built-in type (or plain enum) whose `impl` declares it: what
+    /// `Self` names there.
+    pub self_ty: Option<Type>,
+    /// The `impl` item it belongs to (a method, a provided method too):
+    /// its type parameters and their bounds.
+    pub impl_at: Option<usize>,
     pub sub: Option<SubIdx>,
     /// Storage context of a subroutine's locals.
     pub ctx: Context,
@@ -245,6 +254,39 @@ pub struct Lowerer<'a> {
     pub(crate) cur_sub: Option<usize>,
     /// The struct whose method is being lowered (what `Self` names).
     pub(crate) cur_impl: Option<u16>,
+    /// The types the type parameters of the function being lowered (and
+    /// `Self`, in an `impl` of a built-in type) stand for.
+    pub(crate) tenv: Vec<(Sym, Type)>,
+    /// The traits of the program.
+    pub(crate) traits: Vec<generics::TraitDef>,
+    /// The traits each type implements: (trait, the type or, for an
+    /// instance of a generic struct, the struct it is an instance of).
+    pub(crate) trait_impls: std::collections::HashSet<(u16, Type)>,
+    /// The methods of `impl` blocks of types that are not structs (built-in
+    /// types and plain enums), by type.
+    pub(crate) plain_methods: FxHashMap<Type, Vec<(Sym, usize)>>,
+    /// The receiver of the method call being lowered, when it was lowered
+    /// already to find its type: (the expression, its lowering).
+    pub(crate) pre_recv: Option<(overrust_syntax::ast::ExprId, ExprId, Type)>,
+    /// Instances of generic structs made so far, by template and type
+    /// arguments.
+    pub(crate) inst_cache: FxHashMap<(u16, Vec<Type>), u16>,
+    /// Instances made before every `impl` was collected: their bounds are
+    /// checked once it was.
+    pub(crate) inst_pending: Vec<(u16, Vec<Type>, Span)>,
+    pub(crate) impls_ready: bool,
+    /// Instances being laid out inside one another (see [`MAX_INSTANCE_DEPTH`]).
+    pub(crate) inst_depth: u32,
+    /// Type arguments written on a struct in a path (`Pool::<Number>::new`).
+    pub(crate) pending_struct_targs: Option<Vec<Type>>,
+    /// The type the call being lowered is expected to give.
+    pub(crate) call_expected: Option<Type>,
+    /// The instance of a generic struct the callee is a method of.
+    pub(crate) inferred_self: Option<u16>,
+    /// Type arguments written at the call being lowered (`f::<Number>`).
+    pub(crate) pending_targs: Option<Vec<Type>>,
+    /// What a call's arguments gave its callee's type parameters.
+    pub(crate) inferred_env: Option<Vec<(Sym, Type)>>,
     /// Inside an inlined function returning a struct early: the locals of
     /// its result's leaves.
     pub(crate) fn_exit_agg: Option<(Type, Vec<u32>)>,
@@ -409,6 +451,7 @@ pub struct Syms {
     pub player: Sym,
     pub format: Sym,
     pub self_: Sym,
+    pub self_ty: Sym,
     pub underscore: Sym,
     pub global: Sym,
     pub test: Sym,
@@ -577,6 +620,7 @@ fn lower_impl(
         player: int.intern("player"),
         format: int.intern("format"),
         self_: int.intern("self"),
+        self_ty: int.intern("Self"),
         underscore: int.intern("_"),
         global: int.intern("global"),
         test: int.intern("test"),
@@ -620,6 +664,20 @@ fn lower_impl(
         fn_calls_sub: Vec::new(),
         cur_sub: None,
         cur_impl: None,
+        tenv: Vec::new(),
+        traits: Vec::new(),
+        trait_impls: Default::default(),
+        plain_methods: FxHashMap::default(),
+        pre_recv: None,
+        inst_cache: FxHashMap::default(),
+        inst_pending: Vec::new(),
+        impls_ready: false,
+        inst_depth: 0,
+        pending_struct_targs: None,
+        call_expected: None,
+        inferred_self: None,
+        pending_targs: None,
+        inferred_env: None,
         fn_exit_agg: None,
         locals: Vec::new(),
         scopes: Vec::new(),
@@ -766,8 +824,24 @@ impl<'a> Lowerer<'a> {
             .cur_item
             .and_then(|i| self.ast.expanded.get(&i))
             .map(|e| format!("in the copy made with {}", e.label));
+        // Inside a generic function: which types it was lowered with.
+        let with: Vec<String> = self
+            .tenv
+            .iter()
+            .filter(|(n, _)| *n != self.sym.self_ty)
+            .map(|(n, t)| {
+                let mut s = self.ty_str(*t);
+                if s.chars().count() > 60 {
+                    s = s.chars().take(57).collect::<String>() + "...";
+                }
+                format!("{} = {}", self.name(*n), s)
+            })
+            .collect();
+        let inst =
+            (!with.is_empty()).then(|| format!("in the instantiation with {}", with.join(", ")));
         let d = self.diags.list.last_mut().unwrap();
         d.notes.extend(note);
+        d.notes.extend(inst);
         d
     }
 
@@ -778,7 +852,7 @@ impl<'a> Lowerer<'a> {
         let info = &self.fns[fi];
         let it = &ast.items[info.item];
         match (info.inner, &it.kind) {
-            (Some(j), ItemKind::Impl { items, .. }) => &items[j],
+            (Some(j), ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. }) => &items[j],
             _ => it,
         }
     }
@@ -807,6 +881,7 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Array(inner) => self.resolve_array(inner),
             TypeKind::Option(inner) => self.resolve_option(inner),
+            TypeKind::Generic { name, args } => self.resolve_generic(t, *name, args),
             TypeKind::Fn { .. } => {
                 self.err(
                     "E0532",
@@ -819,6 +894,9 @@ impl<'a> Lowerer<'a> {
             }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();
+                if let Some(t) = self.tenv_get(id.sym) {
+                    return t;
+                }
                 if let Some(t) = builtin_type(&n) {
                     return t;
                 }
@@ -828,12 +906,15 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Some(ItemRef::Struct(si)) = self.item(id).copied() {
                     self.note_item(id.span, ItemRef::Struct(si));
+                    if !self.structs[si as usize].generics.is_empty() {
+                        return self.needs_type_args(id, si);
+                    }
                     return Type::of(Base::Struct(si));
                 }
                 if n == "Self"
-                    && let Some(si) = self.cur_impl
+                    && let Some(t) = self.self_type()
                 {
-                    return Type::of(Base::Struct(si));
+                    return t;
                 }
                 let cands = [
                     "Any",
@@ -857,7 +938,13 @@ impl<'a> Lowerer<'a> {
                     "HealthPoolId",
                 ];
                 let s = suggest(&n, cands);
+                let is_trait = matches!(self.item(id), Some(ItemRef::Trait(_)));
                 let d = self.err("E0301", format!("unknown type `{n}`"), id.span);
+                if is_trait {
+                    d.help.push(format!(
+                        "`{n}` is a trait, not a type: write a type parameter, `fn f<T: {n}>(x: T)`"
+                    ));
+                }
                 if let Some(s) = s {
                     d.did_you_mean(s);
                 }
@@ -1438,7 +1525,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
                 ItemKind::Const { name, .. } | ItemKind::Enum { name, .. } => Some(*name),
                 ItemKind::Fn(f) => Some(f.name),
-                ItemKind::Struct { name, .. } => Some(*name),
+                ItemKind::Struct { name, .. } | ItemKind::Trait { name, .. } => Some(*name),
                 _ => None,
             })
             .filter_map(|n| self.item(&n).map(|r| (n, *r)))
@@ -1717,7 +1804,7 @@ impl<'a> Lowerer<'a> {
     fn check_attrs(&mut self) {
         let ast = self.ast;
         let methods = ast.items.iter().flat_map(|it| match &it.kind {
-            ItemKind::Impl { items, .. } => items.as_slice(),
+            ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } => items.as_slice(),
             _ => &[],
         });
         let all: Vec<(&Item, bool)> = (ast.items.iter().map(|it| (it, false)))
@@ -1733,6 +1820,7 @@ impl<'a> Lowerer<'a> {
                 ),
                 ItemKind::Struct { .. } => ("a struct", &["packed"]),
                 ItemKind::Impl { .. } => ("an `impl` block", &[]),
+                ItemKind::Trait { .. } => ("a trait", &[]),
                 ItemKind::Rule(_) => ("a rule", &["disabled", "allow"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
@@ -1949,7 +2037,7 @@ impl<'a> Lowerer<'a> {
                     }
                 }
                 ItemKind::Fn(f) => {
-                    let sub = if item.attr(self.sym.subroutine).is_some() {
+                    let sub = if item.attr(self.sym.subroutine).is_some() && f.generics.is_empty() {
                         self.check_ident_name(f.name, "subroutine");
                         if self.subroutine_names.len() >= MAX_SUBROUTINES {
                             self.err(
@@ -1969,22 +2057,28 @@ impl<'a> Lowerer<'a> {
                         None
                     };
                     self.check_closure_decl(f, sub.is_some());
+                    self.check_generic_decl(f, item.attr(self.sym.subroutine).is_some());
                     self.fns.push(FnInfo {
                         item: i,
                         inner: None,
                         of_struct: None,
+                        self_ty: None,
+                        impl_at: None,
                         sub,
                         ctx: Context::Global,
                         mixed: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
+                ItemKind::Trait { name, items } => self.collect_trait(i, *name, items),
                 _ => {}
             }
         }
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.check_declared_bounds();
+        self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
         // Resolve deferred global/player types now that enums are known.
         for g in 0..self.globals.len() {

@@ -748,7 +748,7 @@ fn symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                 };
                 sym(&label, SYM_EVENT, it.span, sel, Vec::new())
             }
-            ItemKind::Struct { name, fields } => {
+            ItemKind::Struct { name, fields, .. } => {
                 let ch = fields
                     .iter()
                     .map(|f| {
@@ -763,7 +763,7 @@ fn symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                     .collect();
                 sym(int.resolve(name.sym), SYM_STRUCT, it.span, name.span, ch)
             }
-            ItemKind::Impl { ty, items } => {
+            ItemKind::Trait { name, items } => {
                 let ch = items
                     .iter()
                     .filter_map(|m| match &m.kind {
@@ -777,7 +777,29 @@ fn symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                         _ => None,
                     })
                     .collect();
-                let label = format!("impl {}", int.resolve(ty.sym));
+                let label = format!("trait {}", int.resolve(name.sym));
+                sym(&label, SYM_STRUCT, it.span, name.span, ch)
+            }
+            ItemKind::Impl {
+                ty, trait_, items, ..
+            } => {
+                let ch = items
+                    .iter()
+                    .filter_map(|m| match &m.kind {
+                        ItemKind::Fn(d) => Some(sym(
+                            int.resolve(d.name.sym),
+                            SYM_METHOD,
+                            m.span,
+                            d.name.span,
+                            Vec::new(),
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+                let label = match trait_ {
+                    Some(t) => format!("impl {} for {}", int.resolve(t.sym), int.resolve(ty.sym)),
+                    None => format!("impl {}", int.resolve(ty.sym)),
+                };
                 sym(&label, SYM_STRUCT, it.span, ty.span, ch)
             }
             ItemKind::Settings { .. } => continue,

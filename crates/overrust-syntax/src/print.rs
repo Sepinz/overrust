@@ -270,6 +270,7 @@ impl<'a> Printer<'a> {
                 ItemKind::Settings { raw } => vec![*raw],
                 // `impl_doc` places the comments between its functions.
                 ItemKind::Impl { ty, .. } => vec![Span::new(ty.span.hi, it.span.hi)],
+                ItemKind::Trait { name, .. } => vec![Span::new(name.span.hi, it.span.hi)],
                 _ => Vec::new(),
             };
             if self.has_orphans(sp, &handled) {
@@ -344,14 +345,73 @@ impl<'a> Printer<'a> {
             ItemKind::Settings { raw } => self.settings(*raw),
             ItemKind::Mod { name } => text(format!("mod {};", self.name(*name))),
             ItemKind::Use(u) => text(self.use_text(u)),
-            ItemKind::Struct { name, fields } => self.struct_doc(*name, fields),
-            ItemKind::Impl { ty, items } => self.impl_doc(*ty, items, it.span),
+            ItemKind::Struct {
+                name,
+                generics,
+                fields,
+            } => self.struct_doc(*name, generics, fields),
+            ItemKind::Impl {
+                ty,
+                generics,
+                targs,
+                trait_,
+                items,
+            } => {
+                let mut head = format!("impl{} ", self.generics_text(generics));
+                if let Some(t) = trait_ {
+                    head.push_str(&format!("{} for ", self.name(*t)));
+                }
+                head.push_str(&self.name(*ty));
+                head.push_str(&self.args_text(targs));
+                self.block_items_doc(head, ty.span.hi, items, it.span)
+            }
+            ItemKind::Trait { name, items } => {
+                let head = format!("trait {}", self.name(*name));
+                self.block_items_doc(head, name.span.hi, items, it.span)
+            }
         });
         concat(v)
     }
 
-    fn struct_doc(&mut self, name: Ident, fields: &[StructField]) -> Doc {
-        let head = format!("struct {} {{", self.name(name));
+    /// `<T, U: Trait + Other>`, or nothing.
+    fn generics_text(&self, g: &[GenericParam]) -> String {
+        if g.is_empty() {
+            return String::new();
+        }
+        let ps: Vec<String> = g
+            .iter()
+            .map(|p| {
+                let b: Vec<_> = p.bounds.iter().map(|b| self.name(*b)).collect();
+                if b.is_empty() {
+                    self.name(p.name).to_string()
+                } else {
+                    format!("{}: {}", self.name(p.name), b.join(" + "))
+                }
+            })
+            .collect();
+        format!("<{}>", ps.join(", "))
+    }
+
+    /// `<Number, [Player]>`, or nothing.
+    fn args_text(&self, a: &[Type]) -> String {
+        if a.is_empty() {
+            return String::new();
+        }
+        let ps: Vec<String> = a.iter().map(|t| self.ty(t)).collect();
+        format!("<{}>", ps.join(", "))
+    }
+
+    fn struct_doc(
+        &mut self,
+        name: Ident,
+        generics: &[GenericParam],
+        fields: &[StructField],
+    ) -> Doc {
+        let head = format!(
+            "struct {}{} {{",
+            self.name(name),
+            self.generics_text(generics)
+        );
         if fields.is_empty() {
             return text(head + "}");
         }
@@ -377,10 +437,10 @@ impl<'a> Printer<'a> {
 
     /// `impl Name { ... }`: its functions like a file's items, comments
     /// between them kept.
-    fn impl_doc(&mut self, ty: Ident, items: &[Item], span: Span) -> Doc {
-        let head = format!("impl {} {{", self.name(ty));
+    fn block_items_doc(&mut self, head: String, after: u32, items: &[Item], span: Span) -> Doc {
+        let head = format!("{head} {{");
         let mut pieces = Vec::new();
-        let mut prev = ty.span.hi;
+        let mut prev = after;
         for it in items {
             let lo = item_lo(it);
             self.comments_before(lo, &mut prev, &mut pieces);
@@ -473,11 +533,19 @@ impl<'a> Printer<'a> {
             params.push(concat(c));
         }
         let mut head = vec![
-            text(format!("fn {}", self.name(f.name))),
+            text(format!(
+                "fn {}{}",
+                self.name(f.name),
+                self.generics_text(&f.generics)
+            )),
             list("(", params, ")"),
         ];
         if let Some(t) = &f.ret {
             head.push(text(format!(" -> {}", self.ty(t))));
+        }
+        if f.required {
+            head.push(text(";"));
+            return group(concat(head));
         }
         head.push(text(" "));
         let body = self.block(&f.body);
@@ -520,6 +588,25 @@ impl<'a> Printer<'a> {
         concat(vec![text("settings "), self.verbatim(raw)])
     }
 
+    /// A name or path, with the type arguments written after a segment.
+    fn path_text(&self, e: ExprId, segs: &[Ident]) -> String {
+        let tf = self.ast.turbofish.get(&e);
+        let mut out = String::new();
+        for (i, id) in segs.iter().enumerate() {
+            if i > 0 {
+                out.push_str("::");
+            }
+            out.push_str(&self.name(*id));
+            if let Some(tf) = tf
+                && tf.seg == i
+            {
+                let a: Vec<String> = tf.args.iter().map(|t| self.ty(t)).collect();
+                out.push_str(&format!("::<{}>", a.join(", ")));
+            }
+        }
+        out
+    }
+
     fn ty(&self, t: &Type) -> String {
         // Keep the source spelling (`[T]` or `Array<T>`).
         if self.trivia()
@@ -532,6 +619,10 @@ impl<'a> Printer<'a> {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
             TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
+            TypeKind::Generic { name, args } => {
+                let a: Vec<String> = args.iter().map(|t| self.ty(t)).collect();
+                format!("{}<{}>", self.name(*name), a.join(", "))
+            }
             TypeKind::Fn { params, ret } => {
                 let ps: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
                 match ret {
@@ -932,11 +1023,8 @@ impl<'a> Printer<'a> {
             ExprKind::Str(s) => text(self.str_lit(*s, ex.span)),
             ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
             ExprKind::Null => text("null"),
-            ExprKind::Name(id) => text(self.name(*id)),
-            ExprKind::Path(segs) => {
-                let s: Vec<_> = segs.iter().map(|id| self.name(*id)).collect();
-                text(s.join("::"))
-            }
+            ExprKind::Name(id) => text(self.path_text(e, std::slice::from_ref(id))),
+            ExprKind::Path(segs) => text(self.path_text(e, segs)),
             ExprKind::Call { callee, args } => {
                 let c = self.expr_at(*callee, POSTFIX);
                 concat(vec![c, self.args(args)])

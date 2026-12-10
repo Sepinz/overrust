@@ -236,7 +236,10 @@ impl<'a> Lowerer<'a> {
                 let t = self.struct_vars[k as usize].ty;
                 return self.not_scalar(t, ident.span);
             }
-            Some(ItemRef::Enum(_)) | Some(ItemRef::Fn(_)) | Some(ItemRef::Struct(_)) => {
+            Some(ItemRef::Enum(_))
+            | Some(ItemRef::Fn(_))
+            | Some(ItemRef::Struct(_))
+            | Some(ItemRef::Trait(_)) => {
                 let n = self.name(ident.sym).to_string();
                 self.err("E0408", format!("`{n}` is not a value"), ident.span);
                 return (self.b.null(), Type::ERROR);

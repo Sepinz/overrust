@@ -210,6 +210,11 @@ pub enum TypeKind {
     Array(Box<Type>),
     /// `Option<T>`: a `T` or nothing (Null in the game).
     Option(Box<Type>),
+    /// `Pool<Number>`: a generic struct with its type arguments.
+    Generic {
+        name: Ident,
+        args: Vec<Type>,
+    },
     /// `fn(A, B) -> R`: a closure parameter's type (inline functions
     /// only). `ret` is `None` when the closure gives no value.
     Fn {
@@ -380,12 +385,32 @@ pub struct StructField {
     pub doc: Option<String>,
 }
 
+/// A type parameter, `T` or `T: Scored + Other`.
+#[derive(Clone, Debug)]
+pub struct GenericParam {
+    pub name: Ident,
+    /// The traits the type must implement.
+    pub bounds: Vec<Ident>,
+}
+
+/// Explicit type arguments written in an expression (`f::<Number>`,
+/// `Pool::<Number>::new`).
+#[derive(Clone, Debug)]
+pub struct Turbofish {
+    /// The path segment they follow (0 for a plain name).
+    pub seg: usize,
+    pub args: Vec<Type>,
+}
+
 #[derive(Clone, Debug)]
 pub struct FnDecl {
     pub name: Ident,
+    pub generics: Vec<GenericParam>,
     pub params: Vec<Param>,
     pub ret: Option<Type>,
     pub body: Block,
+    /// A method a `trait` requires: written with `;` instead of a body.
+    pub required: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -458,12 +483,24 @@ pub enum ItemKind {
     /// `struct Name { field: Type, ... }`
     Struct {
         name: Ident,
+        generics: Vec<GenericParam>,
         fields: Vec<StructField>,
     },
     /// `impl Name { fn ... }`: methods and associated functions of a
-    /// struct. Every item inside is a `Fn`.
+    /// struct or a built-in type, or `impl<T> Trait for Name<T> { .. }`.
+    /// Every item inside is a `Fn`.
     Impl {
         ty: Ident,
+        generics: Vec<GenericParam>,
+        /// The arguments written after the type's name: `impl<T> Pool<T>`.
+        targs: Vec<Type>,
+        /// `impl Trait for Type`.
+        trait_: Option<Ident>,
+        items: Vec<Item>,
+    },
+    /// `trait Name { fn required(self) -> Number; fn provided(self) { .. } }`
+    Trait {
+        name: Ident,
         items: Vec<Item>,
     },
     /// `use kit::countdown;`, `use kit::{a, b as c};`, `use kit::*;` or
@@ -520,6 +557,9 @@ pub struct Ast {
     /// The items `#[each]` made, by index in `items`: which alternatives
     /// each copy was made with.
     pub expanded: FxHashMap<usize, Expansion>,
+    /// Type arguments written in expressions, by the name or path they
+    /// follow.
+    pub turbofish: FxHashMap<ExprId, Turbofish>,
 }
 
 /// How one item made by `#[each]` differs from the one it was written as.

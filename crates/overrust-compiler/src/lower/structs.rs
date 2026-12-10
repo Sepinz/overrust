@@ -36,7 +36,7 @@ pub struct LeafDef {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Layout {
+pub(super) enum Layout {
     Pending,
     InProgress,
     Done,
@@ -50,7 +50,7 @@ pub struct StructDef {
     pub leaves: Vec<LeafDef>,
     /// Functions of its `impl` blocks, by name.
     pub methods: Vec<(Sym, usize)>,
-    layout: Layout,
+    pub(super) layout: Layout,
     /// `#[packed]`: a variable of this type keeps its leaves in one array
     /// variable (Phase II A5).
     pub packed: bool,
@@ -61,6 +61,13 @@ pub struct StructDef {
     pub enum_idx: Option<u16>,
     /// The variants of an enum, once laid out.
     pub variants: Vec<super::payload::VariantDef>,
+    /// The type parameters of a generic struct: it is a template, laid out
+    /// only as the instances that name it.
+    pub generics: Vec<Sym>,
+    /// For an instance (`Pool<Number>`): the template it was made from.
+    pub template: Option<u16>,
+    /// For an instance: what each type parameter stands for.
+    pub env: Vec<(Sym, Type)>,
 }
 
 impl StructDef {
@@ -150,13 +157,21 @@ impl<'a> Lowerer<'a> {
                     is_enum: true,
                     enum_idx: None,
                     variants: Vec::new(),
+                    generics: Vec::new(),
+                    template: None,
+                    env: Vec::new(),
                 });
                 // Declared as the struct type it is stored as: its name is
                 // a type like a struct's (`ItemRef::Struct`).
                 self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
                 continue;
             }
-            let ItemKind::Struct { name, fields } = &item.kind else {
+            let ItemKind::Struct {
+                name,
+                fields,
+                generics,
+            } = &item.kind
+            else {
                 continue;
             };
             let mut seen: Vec<Sym> = Vec::new();
@@ -178,11 +193,18 @@ impl<'a> Lowerer<'a> {
                 fields: Vec::new(),
                 leaves: Vec::new(),
                 methods: Vec::new(),
-                layout: Layout::Pending,
+                layout: if generics.is_empty() {
+                    Layout::Pending
+                } else {
+                    Layout::Done
+                },
                 packed: item.attr(self.sym.packed).is_some(),
                 is_enum: false,
                 enum_idx: None,
                 variants: Vec::new(),
+                generics: generics.iter().map(|g| g.name.sym).collect(),
+                template: None,
+                env: Vec::new(),
             });
             self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
         }
@@ -193,6 +215,9 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
+            TypeKind::Generic { name, .. } => {
+                matches!(self.item(name), Some(ItemRef::Struct(_)))
+            }
             // An option of a struct is refused (E0490).
             TypeKind::Option(_) => false,
             TypeKind::Fn { .. } => false,
@@ -241,6 +266,9 @@ impl<'a> Lowerer<'a> {
         };
         let mut defs = Vec::new();
         let mut leaves = Vec::new();
+        // An instance of a generic struct reads its fields with its type
+        // parameters bound.
+        let saved_env = std::mem::replace(&mut self.tenv, self.structs[si].env.clone());
         for f in fields {
             let ty = self.resolve_type(&f.ty);
             let first = leaves.len();
@@ -278,91 +306,11 @@ impl<'a> Lowerer<'a> {
                 span: f.name.span,
             });
         }
+        self.tenv = saved_env;
         let s = &mut self.structs[si];
         s.fields = defs;
         s.leaves = leaves;
         s.layout = Layout::Done;
-    }
-
-    /// Registers the functions of `impl` blocks as methods.
-    pub(crate) fn collect_impls(&mut self) {
-        let ast = self.ast;
-        for (i, item) in ast.items.iter().enumerate() {
-            let ItemKind::Impl { ty, items } = &item.kind else {
-                continue;
-            };
-            let si = match self.item(ty).copied() {
-                Some(ItemRef::Struct(si)) => si,
-                other => {
-                    let n = self.name(ty.sym).to_string();
-                    let msg = if other.is_some() {
-                        format!("`{n}` is not a struct")
-                    } else {
-                        format!("cannot find struct `{n}`")
-                    };
-                    self.err("E0330", msg, ty.span)
-                        .with_help("`impl` blocks add methods to a `struct`");
-                    continue;
-                }
-            };
-            self.note_item(ty.span, ItemRef::Struct(si));
-            for (j, m) in items.iter().enumerate() {
-                let ItemKind::Fn(f) = &m.kind else { continue };
-                if self.structs[si as usize]
-                    .methods
-                    .iter()
-                    .any(|(s, _)| *s == f.name.sym)
-                {
-                    let n = self.name(f.name.sym).to_string();
-                    self.err(
-                        "E0303",
-                        format!("`{n}` is defined more than once"),
-                        f.name.span,
-                    );
-                    continue;
-                }
-                let sub = if m.attr(self.sym.subroutine).is_some() {
-                    let full = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
-                    if full.len() > MAX_NAME_LEN {
-                        self.err(
-                            "E0302",
-                            format!("subroutine name `{full}` is not a valid Workshop name"),
-                            f.name.span,
-                        )
-                        .with_note(format!("a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"));
-                    }
-                    if self.subroutine_names.len() >= MAX_SUBROUTINES {
-                        self.err(
-                            "E0309",
-                            format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
-                            f.name.span,
-                        );
-                        None
-                    } else {
-                        self.subroutine_names.push(Some(full));
-                        Some(SubIdx(self.subroutine_names.len() as u8 - 1))
-                    }
-                } else {
-                    None
-                };
-                for p in f.params.iter().skip(1) {
-                    if p.receiver.is_some() {
-                        self.err("E0115", "`self` must be the first parameter", p.name.span);
-                    }
-                }
-                self.check_closure_decl(f, sub.is_some());
-                self.fns.push(FnInfo {
-                    item: i,
-                    inner: Some(j),
-                    of_struct: Some(si),
-                    sub,
-                    ctx: Context::Global,
-                    mixed: false,
-                });
-                let fi = self.fns.len() - 1;
-                self.structs[si as usize].methods.push((f.name.sym, fi));
-            }
-        }
     }
 
     /// Gives the leaves of struct-typed `global`/`player` variables their
@@ -543,23 +491,50 @@ impl<'a> Lowerer<'a> {
 
     /// A type written in the source, resolved without reporting errors
     /// (`None` if it names nothing). `Self` is the struct `self_ty`.
-    fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<u16>) -> Option<Type> {
+    pub(crate) fn quiet_type(
+        &self,
+        t: &overrust_syntax::ast::Type,
+        self_ty: Option<Type>,
+        env: &[(Sym, Type)],
+    ) -> Option<Type> {
         match &t.kind {
-            TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Array(inner) => self.quiet_type(inner, self_ty, env).map(Type::array),
             TypeKind::Option(inner) => {
-                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
+                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty, env)?)?;
                 Some(Type::of(Base::Option(o)))
             }
             TypeKind::Fn { .. } => None,
+            TypeKind::Generic { name, args } => match self.item(name) {
+                Some(ItemRef::Struct(s)) => {
+                    // The instance, if it was made; else the generic struct,
+                    // which is as much as the source says (it is a struct).
+                    let tys: Option<Vec<Type>> = args
+                        .iter()
+                        .map(|a| self.quiet_type(a, self_ty, env))
+                        .collect();
+                    let inst = tys.and_then(|t| self.inst_cache.get(&(*s, t)).copied());
+                    Some(Type::of(Base::Struct(inst.unwrap_or(*s))))
+                }
+                _ => None,
+            },
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
+                if n == "Self" && self_ty.is_some() {
+                    return self_ty;
+                }
+                if let Some((_, t)) = env.iter().rev().find(|(s, _)| *s == id.sym) {
+                    return Some(*t);
+                }
+                if let Some(t) = self.tenv_get(id.sym) {
+                    return Some(t);
+                }
                 if let Some(t) = builtin_type(n) {
                     return Some(t);
                 }
                 match self.item(id) {
                     Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
                     Some(ItemRef::Enum(e)) => Some(Type::of(Base::Enum(*e))),
-                    _ if n == "Self" => self_ty.map(|s| Type::of(Base::Struct(s))),
+                    _ if n == "Self" => self_ty,
                     _ => None,
                 }
             }
@@ -567,9 +542,21 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The declared result type of function `fi`.
-    fn fn_ret_type(&self, fi: usize) -> Option<Type> {
+    pub(crate) fn fn_ret_type(&self, fi: usize) -> Option<Type> {
         let f = self.fn_decl(fi);
-        self.quiet_type(f.ret.as_ref()?, self.fns[fi].of_struct)
+        let r = f.ret.as_ref()?;
+        // A result that names the function's own type parameters is the
+        // type its call gives them, which is not known from the source.
+        let mut names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
+        names.extend(self.impl_params(fi));
+        if self.type_mentions(r, &names) {
+            return None;
+        }
+        let info = &self.fns[fi];
+        let own = info
+            .self_ty
+            .or_else(|| info.of_struct.map(|s| Type::of(Base::Struct(s))));
+        self.quiet_type(r, own, &[])
     }
 
     /// The struct type of `e` if it is a struct value, found from the
@@ -588,7 +575,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Struct { name, .. } => self.struct_named(*name),
             ExprKind::Path(segs) => self.enum_of_path(segs),
             ExprKind::Paren(x) => self.peek_type(*x),
-            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
+            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.self_type(), &[]),
             ExprKind::Name(id) => match self.lookup(id.sym) {
                 Some(b) => Some(self.binding_type(b)),
                 None => match self.item(id) {
@@ -614,22 +601,22 @@ impl<'a> Lowerer<'a> {
                 let bt = self.peek_type(*base)?;
                 (bt.depth > 0).then(|| bt.elem())
             }
-            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+            ExprKind::Call { callee, args } => match &self.ast.expr(*callee).kind {
                 ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, *callee, None, args),
                     _ => None,
                 },
                 ExprKind::Path(segs) => match self.enum_of_path(segs) {
                     Some(t) => Some(t),
-                    None => self.fn_ret_type(self.path_fn(segs)?),
+                    None => self.fn_ret_peek(self.path_fn(segs)?, *callee, None, args),
                 },
                 _ => None,
             },
-            ExprKind::MethodCall { recv, method, .. } => {
+            ExprKind::MethodCall { recv, method, args } => {
                 if let Some(rt) = self.peek_struct(*recv) {
                     if rt.depth == 0 {
                         let fi = self.method_of(rt, method.sym)?;
-                        return self.fn_ret_type(fi);
+                        return self.fn_ret_peek(fi, e, Some(*recv), args);
                     }
                     // Array-of-structs methods that give structs.
                     return match self.name(method.sym) {
@@ -641,7 +628,7 @@ impl<'a> Lowerer<'a> {
                     };
                 }
                 match self.item(method) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, e, Some(*recv), args),
                     _ => None,
                 }
             }
@@ -657,15 +644,14 @@ impl<'a> Lowerer<'a> {
     fn struct_named(&self, id: Ident) -> Option<Type> {
         match self.item(&id) {
             Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
-            _ if self.name(id.sym) == "Self" => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+            _ if self.name(id.sym) == "Self" => self.self_type(),
             _ => None,
         }
     }
 
     /// The method `name` of the struct `t`.
     pub fn method_of(&self, t: Type, name: Sym) -> Option<usize> {
-        self.struct_of(t)?
-            .methods
+        self.methods_of_type(t)?
             .iter()
             .find(|(m, _)| *m == name)
             .map(|(_, f)| *f)
@@ -730,6 +716,14 @@ impl<'a> Lowerer<'a> {
                 "a struct is stored as its fields; the Workshop has no value holding them all",
             )
             .with_help("use one of its fields, or pass it to a function or variable of its type");
+            if self.instance_args(t).is_some() {
+                let s = self.ty_str(t);
+                if let Some(d) = self.diags.list.last_mut() {
+                    d.help.push(format!(
+                        "if this is the result of a generic function or method, annotate the `let` with its type: `let x: {s} = ..`"
+                    ));
+                }
+            }
         }
         (self.b.null(), Type::ERROR)
     }
@@ -863,7 +857,7 @@ impl<'a> Lowerer<'a> {
             } => self.variant_literal(*owner, *name, fields, span),
             ExprKind::Struct {
                 name, fields, base, ..
-            } => self.struct_literal(*name, fields, *base, span),
+            } => self.struct_literal(*name, fields, *base, span, expected),
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
                 if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
@@ -912,6 +906,7 @@ impl<'a> Lowerer<'a> {
                 self.variant_value(e).map(|(t, l, _)| (t, l))
             }
             ExprKind::Call { callee, args } => {
+                self.call_expected = expected;
                 let v = self.call_val(*callee, args, span)?;
                 self.expect_agg(v, expected, span)
             }
@@ -1173,6 +1168,7 @@ impl<'a> Lowerer<'a> {
         fields: &[FieldInit],
         base: Option<AstExpr>,
         span: Span,
+        expected: Option<Type>,
     ) -> Option<(Type, Vec<Leaf>)> {
         let Some(ty) = self.struct_named(name) else {
             let n = self.name(name.sym).to_string();
@@ -1194,6 +1190,7 @@ impl<'a> Lowerer<'a> {
         if let Base::Struct(si) = ty.base {
             self.note_item(name.span, ItemRef::Struct(si));
         }
+        let ty = self.literal_instance(ty, name, fields, expected, span)?;
         let n = self.struct_of(ty).map_or(0, |s| s.leaves.len());
         let mut out: Vec<Option<Leaf>> = vec![None; n];
         let mut given: Vec<Sym> = Vec::new();

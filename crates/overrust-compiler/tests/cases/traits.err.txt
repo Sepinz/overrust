@@ -1,0 +1,112 @@
+error[E0543]: `extra` is not a method of the trait `Scored`
+  --> traits.err.ovr:15:8
+   |
+15 |     fn extra(self) -> Number { 0 }
+   |        ^^^^^
+   |
+   = help: put it in a plain `impl` block
+
+error[E0543]: `impl Scored for Number` is missing `score`
+  --> traits.err.ovr:18:6
+   |
+18 | impl Scored for Number { }
+   |      ^^^^^^
+   |
+   = help: write each method the trait requires
+
+error[E0544]: `&mut self` needs a struct: a built-in value is not a place the method can change
+  --> traits.err.ovr:22:20
+   |
+22 |     fn double(&mut self) -> Number { 1 }
+   |                    ^^^^
+   |
+   = help: take `self` and return the new value
+
+error[E0543]: `double` does not have the shape the trait `Scored` gives it
+  --> traits.err.ovr:22:8
+   |
+22 |     fn double(&mut self) -> Number { 1 }
+   |        ^^^^^^
+   |
+   = note: the trait declares 1 parameter, the first `self`
+
+error[E0303]: `score` is defined more than once
+  --> traits.err.ovr:25:27
+   |
+25 | impl Scored for Zone { fn score(self) -> Number { 1 } }
+   |                           ^^^^^
+   |
+   = note: the type already has `score`: written in `impl Scored for Zone`
+
+error[E0543]: `Scored` is implemented for `Zone` more than once
+  --> traits.err.ovr:25:6
+   |
+25 | impl Scored for Zone { fn score(self) -> Number { 1 } }
+   |      ^^^^^^
+
+error[E0542]: cannot find trait `Missing`
+  --> traits.err.ovr:26:6
+   |
+26 | impl Missing for Zone { }
+   |      ^^^^^^^
+   |
+   = help: declare it: `trait Name { fn method(self) -> Number; }`
+
+error[E0544]: `push` is a method the compiler gives arrays and options
+  --> traits.err.ovr:31:18
+   |
+31 | impl Player { fn push(self) -> Number { 0 } fn bump(&mut self) {} }
+   |                  ^^^^
+   |
+   = help: pick another name
+
+error[E0544]: `&mut self` needs a struct: a built-in value is not a place the method can change
+  --> traits.err.ovr:31:58
+   |
+31 | impl Player { fn push(self) -> Number { 0 } fn bump(&mut self) {} }
+   |                                                          ^^^^
+   |
+   = help: take `self` and return the new value
+
+error[E0544]: `impl Any` is not supported
+  --> traits.err.ovr:32:6
+   |
+32 | impl Any { }
+   |      ^^^
+   |
+   = note: `Any` is every type, so a method on it would be on none in particular
+
+error[E0542]: cannot find trait `Unknown`
+  --> traits.err.ovr:29:13
+   |
+29 | fn other<T: Unknown>(a: T) -> T { a }
+   |             ^^^^^^^
+   |
+   = help: declare it: `trait Name { fn method(self) -> Number; }`
+
+error[E0541]: the trait bound `Bool: Scored` is not satisfied
+  --> traits.err.ovr:36:11
+   |
+36 |     out = best(true, false).len();
+   |           ^^^^^^^^^^^^^^^^^
+   |
+   = note: `best` needs `T: Scored`, and `T` is `Bool` here
+   = help: implement it: `impl Scored for Bool { .. }`
+
+warning[W0108]: unused variable `b`
+  --> traits.err.ovr:28:26
+   |
+28 | fn best<T: Scored>(a: T, b: T) -> T { a }
+   |                          ^
+   |
+   = note: in the instantiation with T = Bool
+   = help: it is never read; remove it, or name it `_b` if that is deliberate
+
+error[E0444]: no method `nothing` on type `Zone`
+  --> traits.err.ovr:37:13
+   |
+37 |     out = z.nothing();
+   |             ^^^^^^^
+   |
+   = help: declare it in `impl Zone { fn nothing(&self) { ... } }`
+

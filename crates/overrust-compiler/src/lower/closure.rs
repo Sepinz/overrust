@@ -65,6 +65,8 @@ pub(crate) struct ClosureInfo {
     /// The variables of the receiver of the `&mut self` method this closure
     /// was given to (see [`Lowerer::check_receiver_unread`]).
     pub guard: Vec<(bool, VarIdx)>,
+    /// The type parameters where it was written.
+    tenv: Vec<(overrust_syntax::Sym, Type)>,
 }
 
 /// Whether a written type is a closure type.
@@ -153,6 +155,7 @@ impl Lowerer<'_> {
             body_closure: false,
             may_emit: true,
             guard: Vec::new(),
+            tenv: Vec::new(),
         });
         self.closures.len() as u32 - 1
     }
@@ -207,6 +210,7 @@ impl Lowerer<'_> {
                     body_closure,
                     may_emit,
                     guard: Vec::new(),
+                    tenv: self.tenv.clone(),
                 });
                 self.closures.len() as u32 - 1
             }
@@ -295,10 +299,12 @@ impl Lowerer<'_> {
             .inline_stack
             .split_off(info.inline_len.min(self.inline_stack.len()));
         let saved_impl = std::mem::replace(&mut self.cur_impl, info.cur_impl);
+        let saved_tenv = std::mem::replace(&mut self.tenv, info.tenv.clone());
         self.closure_body += 1;
         let r = f(self);
         self.closure_body -= 1;
         self.cur_impl = saved_impl;
+        self.tenv = saved_tenv;
         self.inline_stack.extend(tail);
         self.swap_scopes(info.frame);
         r

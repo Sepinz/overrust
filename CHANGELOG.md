@@ -46,6 +46,21 @@ version may change the language.
   refused (E0973). An expression that reads a game string is no longer
   hoisted into a temporary (the server would evaluate it once for
   everyone); no program in the repository changes.
+* Generics and traits (Phase II F, [qualification](docs/qualification/phase2-F-generics.md)).
+  Functions take type parameters (`fn largest<T>(a: T, b: T) -> T`),
+  inferred from the arguments, from the type the result is expected to
+  have, or written (`largest::<Number>(a, b)`). Structs take them too
+  (`struct Pool<T> { .. }`, `impl<T> Pool<T> { .. }`, `Pool<Player>`,
+  `Pool::<Player>::new(8)`): each instance is a struct of its own.
+  Traits (`trait Scored { fn score(self) -> Number; fn double(self) ->
+  Number { self.score() * 2 } }`, `impl Scored for Zone`) have required
+  and provided methods, and bounds (`T: Scored + Weighted`) are checked
+  at the call. `impl` takes built-in types and enums too (`impl Vector {
+  fn flat(self) -> Self { .. } }`, `impl Player { .. }`). Everything is
+  monomorphised where functions are already inlined and resolved at
+  compile time: nothing is left at run time and a program with no
+  generics compiles as before. `dyn Trait` and `impl Trait` as a type are
+  refused (E0545, E0546). New errors E0538 to E0547.
 * `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
   sitting of 2026-12-09, row 2g, where the hero list read him with 275
   health, no armour and no shields). English writes him. No copy of the
