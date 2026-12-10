@@ -280,14 +280,14 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0952 | a block macro used as a value |
 | E0953 | an expression whose value is unused |
 | E0954 | unknown function or member function |
-| E0955 | wrong arguments to an OverPy built-in |
+| E0955 | wrong arguments to an OverPy built-in (`debug`, `arrayToString` and `buttonToString` take one value) |
 | E0956 | `range` outside a `for` loop |
-| E0957 | an action or subroutine used as a value |
+| E0957 | an action or subroutine used as a value (also `debug(...)`, which shows a HUD text) |
 | E0958 | a lambda without a parameter |
 | E0959 | unknown workshop setting type |
 | E0960 | an argument that must be a variable |
 | E0970 | `__script__` without `--allow-scripts` (it runs JavaScript while compiling), or with it but not as the whole body of a `#!define` (OverPy runs it only there) |
-| E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
+| E0971 | (retired in Phase II D2: `debug`, `arrayToString` and `buttonToString` compile, built from the measured text rendering; `print` already did) |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
 | E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` without `--allow-hooks` (it runs JavaScript on the output), `#!translateWithPlayerVar` (a language per player), a translated string (`_("...")`, `t"..."`) without `#!translations` (OverPy refuses it too), `_` of a value that is not a string literal or a macro that is one (translated at run time) |
 | E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |

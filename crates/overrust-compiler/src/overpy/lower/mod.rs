@@ -11,6 +11,7 @@
 //! (`Special::counted_jumps`).
 
 mod call;
+mod debug;
 mod expr;
 mod jumps;
 mod rule_names;
