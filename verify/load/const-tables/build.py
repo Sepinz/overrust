@@ -133,8 +133,18 @@ def split_by_tag(text: str) -> dict[str, str]:
     return {t: "\n".join(lines) + "\n" for t, lines in out.items()}
 
 
-def compile_one(exe: str, program: Path, goal: str, flag: bool) -> str:
-    args = [exe, "compile", str(program), "--goal", goal, *(FLAG if flag else []), "-o", "-"]
+# How A (flag off) and B (flag on) are compiled. "experimental": const-tables
+# is opt-in, so B adds the flag. "default": const-tables is on by default
+# under goal size, so A turns it off and B is the plain build.
+MODES = {
+    "experimental": ([], FLAG),
+    "default": (["--no-opt=const-tables"], []),
+}
+
+
+def compile_one(exe: str, program: Path, goal: str, flag: bool, mode: str = "experimental") -> str:
+    extra = MODES[mode][1 if flag else 0]
+    args = [exe, "compile", str(program), "--goal", goal, *extra, "-o", "-"]
     r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         # The diagnostics name lines and rules, not the program's text.
@@ -151,9 +161,11 @@ def cmd_pastes(args) -> int:
     rows = ["unit\tsource_sha256\tgoals\ta_sha256\tb_sha256\ta_bytes\tb_bytes\tbots\tsettings"]
     for program in programs:
         source = hashlib.sha256(program.read_bytes()).hexdigest()
-        outputs = {g: (compile_one(args.exe, program, g, False), compile_one(args.exe, program, g, True))
-                   for g in GOALS}
-        found = units_of(source, outputs, len(units) + 1)
+        goals = [g for g in GOALS if g in args.goals.split(",")]
+        outputs = {g: (compile_one(args.exe, program, g, False, args.mode),
+                       compile_one(args.exe, program, g, True, args.mode))
+                   for g in goals}
+        found = units_of(source, outputs, args.start + len(units))
         if not found:
             print(f"{source[:12]}: the flag changes no goal's output; no unit")
         units += found
@@ -296,6 +308,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--warmup", type=int, default=30)
     p.add_argument("--bots", type=int, default=4)
     p.add_argument("--first-goal", default="size", choices=GOALS)
+    p.add_argument("--goals", default=",".join(GOALS), help="comma-separated goals to compile")
+    p.add_argument("--mode", default="experimental", choices=sorted(MODES),
+                   help="experimental: B adds --experimental const-tables; "
+                        "default: A adds --no-opt=const-tables, B is plain")
+    p.add_argument("--start", type=int, default=1, help="number of the first unit tag")
     p.add_argument("--overhead", type=int, default=75, help="seconds to import, start and leave a paste")
     d = sub.add_parser("decode")
     d.add_argument("results")

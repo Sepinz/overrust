@@ -127,5 +127,23 @@ class Decode(unittest.TestCase):
         self.assertEqual(series["U2"].splitlines()[1][:18], "U2 load v2 build B")
 
 
+class Modes(unittest.TestCase):
+    def args_of(self, mode, flag):
+        from unittest import mock
+        done = mock.Mock(returncode=0, stdout="x")
+        with mock.patch.object(build.subprocess, "run", return_value=done) as run:
+            build.compile_one("exe", Path("p.ovr"), "size", flag, mode)
+        return run.call_args.args[0]
+
+    def test_experimental_mode_adds_the_flag_to_b_only(self):
+        self.assertNotIn("--experimental", self.args_of("experimental", False))
+        self.assertEqual(self.args_of("experimental", True)[-4:-2], ["--experimental", "const-tables"])
+
+    def test_default_mode_turns_the_pass_off_in_a_only(self):
+        self.assertIn("--no-opt=const-tables", self.args_of("default", False))
+        b = self.args_of("default", True)
+        self.assertFalse(any(a.startswith("--no-opt") or a == "--experimental" for a in b))
+
+
 if __name__ == "__main__":
     unittest.main()
