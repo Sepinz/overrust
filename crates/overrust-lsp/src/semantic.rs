@@ -81,7 +81,7 @@ pub fn tokens<W: Write>(s: &Server<W>, p: &Json) -> Json {
             RefKind::Const => (VARIABLE, READONLY),
             RefKind::Enum => (ENUM, 0),
             RefKind::Variant => (ENUM_MEMBER, if r.decl.is_none() { LIBRARY } else { 0 }),
-            RefKind::Struct => (STRUCT, 0),
+            RefKind::Struct | RefKind::Trait => (STRUCT, 0),
             RefKind::Local => (VARIABLE, 0),
             RefKind::Param => (PARAMETER, 0),
             RefKind::Event => (EVENT, LIBRARY),

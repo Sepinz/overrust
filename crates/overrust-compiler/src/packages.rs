@@ -312,7 +312,8 @@ fn declared_name(it: &Item) -> Option<Ident> {
         ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
         ItemKind::Const { name, .. }
         | ItemKind::Enum { name, .. }
-        | ItemKind::Struct { name, .. } => Some(*name),
+        | ItemKind::Struct { name, .. }
+        | ItemKind::Trait { name, .. } => Some(*name),
         ItemKind::Fn(f) => Some(f.name),
         _ => None,
     }

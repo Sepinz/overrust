@@ -19,7 +19,7 @@ error[E0330]: cannot find struct `Nowhere`
 34 | impl Nowhere {
    |      ^^^^^^^
    |
-   = help: `impl` blocks add methods to a `struct`
+   = help: `impl` blocks add methods to a struct, an enum or a built-in type
 
 error[E0336]: `#[index]` cannot place a struct variable
   --> structs.err.ovr:39:1

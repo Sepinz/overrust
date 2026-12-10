@@ -356,6 +356,11 @@ impl<'a> Lowerer<'a> {
             let v = self.method_call_val(recv, method, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
+        if self.is_plain_method(method.sym)
+            && let Some(r) = self.plain_method_call(recv, method, args, span, stmt)
+        {
+            return r;
+        }
         let m = self.name(method.sym).to_string();
         if matches!(m.as_str(), "is_some" | "is_none" | "unwrap_or") && self.item(&method).is_none()
         {
@@ -373,7 +378,7 @@ impl<'a> Lowerer<'a> {
             && self.fns[fi as usize].sub.is_none()
         {
             self.note_item(method.span, ItemRef::Fn(fi));
-            let r = self.expr(recv, None);
+            let r = self.recv_expr(recv, None);
             let v = self.user_call_val(
                 fi as usize,
                 Some(Recv::Val(Val::S(r.0, r.1))),
@@ -410,7 +415,7 @@ impl<'a> Lowerer<'a> {
                 }
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
-                let r = self.expr(recv, Some(expected));
+                let r = self.recv_expr(recv, Some(expected));
                 let arr_ty = r.1;
                 let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
                 if matches!(m.as_str(), "with" | "without") {
@@ -419,7 +424,7 @@ impl<'a> Lowerer<'a> {
                 return out;
             }
         }
-        let (_, rt) = self.expr(recv, None);
+        let (_, rt) = self.recv_expr(recv, None);
         let ts = self.ty_str(rt);
         let mut cands: Vec<&str> = METHOD_ALIASES.iter().map(|(a, _)| *a).collect();
         cands.extend(

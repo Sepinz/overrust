@@ -320,12 +320,8 @@ impl<'a> Lowerer<'a> {
     }
 
     fn is_mut_method(&self, name: Sym) -> bool {
-        self.structs.iter().any(|s| {
-            s.methods.iter().any(|&(m, fi)| {
-                m == name
-                    && self.fn_decl(fi).params.first().and_then(|p| p.receiver)
-                        == Some(Receiver::RefMut)
-            })
+        self.all_methods_named(name).into_iter().any(|fi| {
+            self.fn_decl(fi).params.first().and_then(|p| p.receiver) == Some(Receiver::RefMut)
         })
     }
 
@@ -382,14 +378,7 @@ impl<'a> Lowerer<'a> {
                 if let Some(ItemRef::Fn(fi)) = self.item(method) {
                     v.push(*fi as usize);
                 }
-                for s in &self.structs {
-                    v.extend(
-                        s.methods
-                            .iter()
-                            .filter(|(m, _)| *m == method.sym)
-                            .map(|(_, f)| *f),
-                    );
-                }
+                v.extend(self.all_methods_named(method.sym));
                 v
             }
             _ => Vec::new(),
@@ -399,16 +388,29 @@ impl<'a> Lowerer<'a> {
     /// `Struct::method` (or `Self::method` inside an `impl`).
     pub(crate) fn path_fn(&self, segs: &[Ident]) -> Option<usize> {
         let [ty, m] = segs else { return None };
-        let si = match self.item(ty) {
-            Some(ItemRef::Struct(si)) => *si,
-            _ if self.name(ty.sym) == "Self" => self.cur_impl?,
-            _ => return None,
-        };
-        self.structs[si as usize]
-            .methods
+        let t = self.path_head_type(ty)?;
+        self.methods_of_type(t)?
             .iter()
             .find(|(n, _)| *n == m.sym)
             .map(|(_, f)| *f)
+    }
+
+    /// The type the first segment of `Type::name` names: a struct or enum,
+    /// a built-in type, `Self`, or a type parameter.
+    pub(crate) fn path_head_type(&self, ty: &Ident) -> Option<Type> {
+        match self.item(ty) {
+            Some(ItemRef::Struct(si)) => return Some(Type::of(Base::Struct(*si))),
+            Some(ItemRef::Enum(e)) => return Some(Type::of(Base::Enum(*e))),
+            Some(_) => return None,
+            None => {}
+        }
+        if let Some(t) = self.tenv_get(ty.sym) {
+            return Some(t);
+        }
+        if self.name(ty.sym) == "Self" {
+            return self.self_type();
+        }
+        builtin_type(self.name(ty.sym))
     }
 
     /// Whether evaluating `e` may call a subroutine (directly or through

@@ -12,7 +12,7 @@ global data: [Number] = [];
 global v1: Vector = vector(0, 0, 0);
 global v2: Vector = vector(0, 0, 0);
 
-const EXPECTED: Number = 14;
+const EXPECTED: Number = 33;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -21,6 +21,123 @@ fn check(ok: Bool, name: String) {
         small_message(all_players(), format!("FAIL {}", name));
     }
 }
+
+// ---- traits
+
+struct Zone {
+    radius: Number,
+    tag: Number,
+}
+
+trait Scored {
+    fn score(self) -> Number;
+    fn double(self) -> Number {
+        self.score() * 2
+    }
+    fn nothing() -> Number {
+        0
+    }
+}
+
+impl Scored for Zone {
+    fn score(self) -> Number {
+        self.radius + self.tag
+    }
+}
+
+impl Scored for Number {
+    fn score(self) -> Number {
+        self
+    }
+    fn double(self) -> Number {
+        self * 3
+    }
+}
+
+impl Scored for Vector {
+    fn score(self) -> Number {
+        self.x
+    }
+}
+
+fn best<T: Scored>(x: T, y: T) -> T {
+    if x.score() > y.score() { x } else { y }
+}
+
+fn total<T: Scored>(x: T) -> Number {
+    x.score() + x.double() + T::nothing()
+}
+
+/// A second bound, and a trait method used through two levels.
+trait Weighted {
+    fn weight(self) -> Number;
+}
+
+impl Weighted for Zone {
+    fn weight(self) -> Number {
+        self.radius * 10
+    }
+}
+
+impl Weighted for Number {
+    fn weight(self) -> Number {
+        self + 1
+    }
+}
+
+fn heavy<T: Scored + Weighted>(x: T) -> Number {
+    total(x) + x.weight()
+}
+
+// ---- impl on built-in types
+
+enum Phase {
+    Lobby,
+    Playing,
+    Ended,
+}
+
+impl Phase {
+    fn next(self) -> Phase {
+        match self {
+            Phase::Lobby => Phase::Playing,
+            Phase::Playing => Phase::Ended,
+            Phase::Ended => Phase::Ended,
+        }
+    }
+}
+
+impl Vector {
+    fn flat(self) -> Self {
+        vector(self.x, 0, self.z)
+    }
+    fn len2(&self) -> Number {
+        self.x * self.x + self.z * self.z
+    }
+    fn origin() -> Self {
+        vector(0, 0, 0)
+    }
+    fn plus_x(self, dx: Number) -> Self {
+        vector(self.x + dx, self.y, self.z)
+    }
+}
+
+impl Number {
+    fn squared(self) -> Number {
+        self * self
+    }
+    fn clamp01(self) -> Self {
+        if self < 0 { 0 } else if self > 1 { 1 } else { self }
+    }
+}
+
+impl Bool {
+    fn as_number(self) -> Number {
+        if self { 1 } else { 0 }
+    }
+}
+
+global phase: Phase = Phase::Lobby;
 
 // ---- generic functions
 
@@ -97,6 +214,37 @@ rule "Generic functions" {
     check(clamp_to(a, 1, 5) == 5, "an early return (high)");
     check(clamp_to(b, 4, 9) == 4, "an early return (low)");
     check(clamp_to(a, 1, 9) == 7, "an early return (inside)");
+}
+
+rule "Traits" {
+    wait(0.2);
+
+    let z1 = Zone { radius: 3, tag: 1 };
+    let z2 = Zone { radius: 5, tag: 0 };
+    check(best(z1, z2).radius == 5, "a trait bound picks a struct");
+    check(best(a, b) == 7, "a trait implemented for Number");
+    check(best(v1, v2).x == 4, "a trait implemented for Vector");
+    check(total(z1) == 12, "a provided method on a struct");
+    check(total(a) == 28, "a provided method the impl overrides");
+    check(total(v1) == 3, "a provided method on Vector");
+    check(heavy(z2) == 5 + 10 + 0 + 50, "two bounds");
+    check(heavy(a) == 7 + 21 + 0 + 8, "two bounds on a number");
+    check(a.score() == 7, "a trait method called directly on a number");
+    check(z1.double() == 8, "a provided method called directly");
+}
+
+rule "Impl on built-in types" {
+    wait(0.3);
+
+    check(phase.next().next() == Phase::Ended, "a method of an enum");
+    check(vector(3, 4, 5).flat() == vector(3, 0, 5), "a method of Vector");
+    check(vector(3, 4, 5).len2() == 34, "a &self method of Vector");
+    check(Vector::origin().plus_x(2).x == 2, "an associated function, chained");
+    check(a.squared() == 49, "a method of Number");
+    check(Number::squared(b) == 9, "a method called by its path");
+    check(a.squared().clamp01() == 1, "a chain of Number methods");
+    check(flag.as_number() == 1, "a method of Bool");
+    check(v1.flat().len2() == 10, "a method on a global");
 }
 
 rule "Report" {

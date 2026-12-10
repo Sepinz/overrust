@@ -31,6 +31,7 @@ pub enum RefKind {
     Function,
     Subroutine,
     Struct,
+    Trait,
     Local,
     Param,
     Event,
@@ -223,6 +224,22 @@ impl Lowerer<'_> {
                     .collect();
                 let detail = format!("struct {} {{ {} }}", self.name(sd.name), fs.join(", "));
                 (RefKind::Struct, sd.span, detail, item.doc.clone())
+            }
+            ItemRef::Trait(t) => {
+                let td = &self.traits[t as usize];
+                let item = &self.ast.items[td.item];
+                let ItemKind::Trait { name, items } = &item.kind else {
+                    return;
+                };
+                let sigs: Vec<String> = items
+                    .iter()
+                    .filter_map(|m| match &m.kind {
+                        ItemKind::Fn(f) => Some(format!("fn {}", self.name(f.name.sym))),
+                        _ => None,
+                    })
+                    .collect();
+                let detail = format!("trait {} {{ {} }}", self.name(td.name), sigs.join("; "));
+                (RefKind::Trait, name.span, detail, item.doc.clone())
             }
             ItemRef::StructVar(k) => {
                 let v = &self.struct_vars[k as usize];

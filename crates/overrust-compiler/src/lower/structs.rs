@@ -287,89 +287,6 @@ impl<'a> Lowerer<'a> {
         s.layout = Layout::Done;
     }
 
-    /// Registers the functions of `impl` blocks as methods.
-    pub(crate) fn collect_impls(&mut self) {
-        let ast = self.ast;
-        for (i, item) in ast.items.iter().enumerate() {
-            let ItemKind::Impl { ty, items, .. } = &item.kind else {
-                continue;
-            };
-            let si = match self.item(ty).copied() {
-                Some(ItemRef::Struct(si)) => si,
-                other => {
-                    let n = self.name(ty.sym).to_string();
-                    let msg = if other.is_some() {
-                        format!("`{n}` is not a struct")
-                    } else {
-                        format!("cannot find struct `{n}`")
-                    };
-                    self.err("E0330", msg, ty.span)
-                        .with_help("`impl` blocks add methods to a `struct`");
-                    continue;
-                }
-            };
-            self.note_item(ty.span, ItemRef::Struct(si));
-            for (j, m) in items.iter().enumerate() {
-                let ItemKind::Fn(f) = &m.kind else { continue };
-                if self.structs[si as usize]
-                    .methods
-                    .iter()
-                    .any(|(s, _)| *s == f.name.sym)
-                {
-                    let n = self.name(f.name.sym).to_string();
-                    self.err(
-                        "E0303",
-                        format!("`{n}` is defined more than once"),
-                        f.name.span,
-                    );
-                    continue;
-                }
-                let sub = if m.attr(self.sym.subroutine).is_some() && f.generics.is_empty() {
-                    let full = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
-                    if full.len() > MAX_NAME_LEN {
-                        self.err(
-                            "E0302",
-                            format!("subroutine name `{full}` is not a valid Workshop name"),
-                            f.name.span,
-                        )
-                        .with_note(format!("a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"));
-                    }
-                    if self.subroutine_names.len() >= MAX_SUBROUTINES {
-                        self.err(
-                            "E0309",
-                            format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
-                            f.name.span,
-                        );
-                        None
-                    } else {
-                        self.subroutine_names.push(Some(full));
-                        Some(SubIdx(self.subroutine_names.len() as u8 - 1))
-                    }
-                } else {
-                    None
-                };
-                for p in f.params.iter().skip(1) {
-                    if p.receiver.is_some() {
-                        self.err("E0115", "`self` must be the first parameter", p.name.span);
-                    }
-                }
-                self.check_closure_decl(f, sub.is_some());
-                self.check_generic_decl(f, m.attr(self.sym.subroutine).is_some());
-                self.fns.push(FnInfo {
-                    item: i,
-                    inner: Some(j),
-                    of_struct: Some(si),
-                    self_ty: None,
-                    sub,
-                    ctx: Context::Global,
-                    mixed: false,
-                });
-                let fi = self.fns.len() - 1;
-                self.structs[si as usize].methods.push((f.name.sym, fi));
-            }
-        }
-    }
-
     /// Gives the leaves of struct-typed `global`/`player` variables their
     /// Workshop variables, after every other variable.
     pub(crate) fn collect_struct_vars(
@@ -548,11 +465,16 @@ impl<'a> Lowerer<'a> {
 
     /// A type written in the source, resolved without reporting errors
     /// (`None` if it names nothing). `Self` is the struct `self_ty`.
-    fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<Type>) -> Option<Type> {
+    pub(crate) fn quiet_type(
+        &self,
+        t: &overrust_syntax::ast::Type,
+        self_ty: Option<Type>,
+        env: &[(Sym, Type)],
+    ) -> Option<Type> {
         match &t.kind {
-            TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Array(inner) => self.quiet_type(inner, self_ty, env).map(Type::array),
             TypeKind::Option(inner) => {
-                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
+                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty, env)?)?;
                 Some(Type::of(Base::Option(o)))
             }
             TypeKind::Fn { .. } => None,
@@ -564,6 +486,9 @@ impl<'a> Lowerer<'a> {
                 let n = self.name(id.sym);
                 if n == "Self" && self_ty.is_some() {
                     return self_ty;
+                }
+                if let Some((_, t)) = env.iter().rev().find(|(s, _)| *s == id.sym) {
+                    return Some(*t);
                 }
                 if let Some(t) = self.tenv_get(id.sym) {
                     return Some(t);
@@ -582,7 +507,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The declared result type of function `fi`.
-    fn fn_ret_type(&self, fi: usize) -> Option<Type> {
+    pub(crate) fn fn_ret_type(&self, fi: usize) -> Option<Type> {
         let f = self.fn_decl(fi);
         let r = f.ret.as_ref()?;
         // A result that names the function's own type parameters is the
@@ -595,7 +520,7 @@ impl<'a> Lowerer<'a> {
         let own = info
             .self_ty
             .or_else(|| info.of_struct.map(|s| Type::of(Base::Struct(s))));
-        self.quiet_type(r, own)
+        self.quiet_type(r, own, &[])
     }
 
     /// The struct type of `e` if it is a struct value, found from the
@@ -614,7 +539,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Struct { name, .. } => self.struct_named(*name),
             ExprKind::Path(segs) => self.enum_of_path(segs),
             ExprKind::Paren(x) => self.peek_type(*x),
-            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.self_type()),
+            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.self_type(), &[]),
             ExprKind::Name(id) => match self.lookup(id.sym) {
                 Some(b) => Some(self.binding_type(b)),
                 None => match self.item(id) {
@@ -640,22 +565,22 @@ impl<'a> Lowerer<'a> {
                 let bt = self.peek_type(*base)?;
                 (bt.depth > 0).then(|| bt.elem())
             }
-            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+            ExprKind::Call { callee, args } => match &self.ast.expr(*callee).kind {
                 ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, *callee, None, args),
                     _ => None,
                 },
                 ExprKind::Path(segs) => match self.enum_of_path(segs) {
                     Some(t) => Some(t),
-                    None => self.fn_ret_type(self.path_fn(segs)?),
+                    None => self.fn_ret_peek(self.path_fn(segs)?, *callee, None, args),
                 },
                 _ => None,
             },
-            ExprKind::MethodCall { recv, method, .. } => {
+            ExprKind::MethodCall { recv, method, args } => {
                 if let Some(rt) = self.peek_struct(*recv) {
                     if rt.depth == 0 {
                         let fi = self.method_of(rt, method.sym)?;
-                        return self.fn_ret_type(fi);
+                        return self.fn_ret_peek(fi, e, Some(*recv), args);
                     }
                     // Array-of-structs methods that give structs.
                     return match self.name(method.sym) {
@@ -667,7 +592,7 @@ impl<'a> Lowerer<'a> {
                     };
                 }
                 match self.item(method) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, e, Some(*recv), args),
                     _ => None,
                 }
             }
@@ -690,8 +615,7 @@ impl<'a> Lowerer<'a> {
 
     /// The method `name` of the struct `t`.
     pub fn method_of(&self, t: Type, name: Sym) -> Option<usize> {
-        self.struct_of(t)?
-            .methods
+        self.methods_of_type(t)?
             .iter()
             .find(|(m, _)| *m == name)
             .map(|(_, f)| *f)

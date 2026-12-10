@@ -66,6 +66,8 @@ pub enum ItemRef {
     /// A `global` or `player` variable of a struct type (or an array of
     /// one): one Workshop variable per leaf field.
     StructVar(u16),
+    /// A trait.
+    Trait(u16),
 }
 
 pub struct VarInfo {
@@ -252,6 +254,17 @@ pub struct Lowerer<'a> {
     /// The types the type parameters of the function being lowered (and
     /// `Self`, in an `impl` of a built-in type) stand for.
     pub(crate) tenv: Vec<(Sym, Type)>,
+    /// The traits of the program.
+    pub(crate) traits: Vec<generics::TraitDef>,
+    /// The traits each type implements: (trait, the type or, for an
+    /// instance of a generic struct, the struct it is an instance of).
+    pub(crate) trait_impls: std::collections::HashSet<(u16, Type)>,
+    /// The methods of `impl` blocks of types that are not structs (built-in
+    /// types and plain enums), by type.
+    pub(crate) plain_methods: FxHashMap<Type, Vec<(Sym, usize)>>,
+    /// The receiver of the method call being lowered, when it was lowered
+    /// already to find its type: (the expression, its lowering).
+    pub(crate) pre_recv: Option<(overrust_syntax::ast::ExprId, ExprId, Type)>,
     /// Type arguments written at the call being lowered (`f::<Number>`).
     pub(crate) pending_targs: Option<Vec<Type>>,
     /// What a call's arguments gave its callee's type parameters.
@@ -634,6 +647,10 @@ fn lower_impl(
         cur_sub: None,
         cur_impl: None,
         tenv: Vec::new(),
+        traits: Vec::new(),
+        trait_impls: Default::default(),
+        plain_methods: FxHashMap::default(),
+        pre_recv: None,
         pending_targs: None,
         inferred_env: None,
         fn_exit_agg: None,
@@ -804,7 +821,7 @@ impl<'a> Lowerer<'a> {
         let info = &self.fns[fi];
         let it = &ast.items[info.item];
         match (info.inner, &it.kind) {
-            (Some(j), ItemKind::Impl { items, .. }) => &items[j],
+            (Some(j), ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. }) => &items[j],
             _ => it,
         }
     }
@@ -1468,7 +1485,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
                 ItemKind::Const { name, .. } | ItemKind::Enum { name, .. } => Some(*name),
                 ItemKind::Fn(f) => Some(f.name),
-                ItemKind::Struct { name, .. } => Some(*name),
+                ItemKind::Struct { name, .. } | ItemKind::Trait { name, .. } => Some(*name),
                 _ => None,
             })
             .filter_map(|n| self.item(&n).map(|r| (n, *r)))
@@ -1747,7 +1764,7 @@ impl<'a> Lowerer<'a> {
     fn check_attrs(&mut self) {
         let ast = self.ast;
         let methods = ast.items.iter().flat_map(|it| match &it.kind {
-            ItemKind::Impl { items, .. } => items.as_slice(),
+            ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } => items.as_slice(),
             _ => &[],
         });
         let all: Vec<(&Item, bool)> = (ast.items.iter().map(|it| (it, false)))
@@ -1763,6 +1780,7 @@ impl<'a> Lowerer<'a> {
                 ),
                 ItemKind::Struct { .. } => ("a struct", &["packed"]),
                 ItemKind::Impl { .. } => ("an `impl` block", &[]),
+                ItemKind::Trait { .. } => ("a trait", &[]),
                 ItemKind::Rule(_) => ("a rule", &["disabled", "allow"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
@@ -2011,12 +2029,14 @@ impl<'a> Lowerer<'a> {
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
+                ItemKind::Trait { name, items } => self.collect_trait(i, *name, items),
                 _ => {}
             }
         }
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.check_declared_bounds();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
         // Resolve deferred global/player types now that enums are known.
         for g in 0..self.globals.len() {

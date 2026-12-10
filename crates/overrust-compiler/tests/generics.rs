@@ -97,3 +97,80 @@ fn the_formatter_keeps_generics() {
     let formatted = format(src).expect("formats");
     assert_eq!(formatted, src);
 }
+
+const TRAITS: &str = "global out: Number = 0;\nstruct Zone { radius: Number }\n\
+trait Scored { fn score(self) -> Number; fn double(self) -> Number { self.score() * 2 } }\n\
+impl Scored for Zone { fn score(self) -> Number { self.radius } }\n\
+impl Scored for Number { fn score(self) -> Number { self } }\n\
+fn best<T: Scored>(a: T, b: T) -> T { if a.score() > b.score() { a } else { b } }\n";
+
+#[test]
+fn a_trait_method_is_the_method_of_the_type_it_is_called_on() {
+    let generic = format!(
+        "{TRAITS}rule \"R\" {{ let z = Zone {{ radius: 3 }}; out = best(z, z).double() + best(out, 4).double(); }}"
+    );
+    let direct = "global out: Number = 0;\nstruct Zone { radius: Number }\n\
+        impl Zone { fn score(self) -> Number { self.radius } fn double(self) -> Number { self.score() * 2 } }\n\
+        fn best(a: Zone, b: Zone) -> Zone { if a.score() > b.score() { a } else { b } }\n\
+        fn bestn(a: Number, b: Number) -> Number { if a > b { a } else { b } }\n\
+        rule \"R\" { let z = Zone { radius: 3 }; out = best(z, z).double() + bestn(out, 4) * 2; }";
+    assert_eq!(output(&generic), output(direct));
+}
+
+#[test]
+fn an_unmet_bound_is_e0541() {
+    let src = format!("{TRAITS}rule \"R\" {{ out = best(true, false).len(); }}");
+    assert_eq!(codes(&src), ["E0541"]);
+}
+
+#[test]
+fn an_unknown_trait_is_e0542() {
+    let src = "fn f<T: Missing>(a: T) -> T { a }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0542"]);
+    let src = "struct Z { r: Number }\nimpl Missing for Z { }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0542"]);
+}
+
+#[test]
+fn an_impl_must_fit_its_trait_e0543() {
+    // A required method left out.
+    let src = "trait T { fn a(self) -> Number; }\nimpl T for Number { }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0543"]);
+    // A method the trait does not have.
+    let src = "trait T { fn a(self) -> Number; }\nimpl T for Number { fn a(self) -> Number { 1 } fn b(self) -> Number { 2 } }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0543"]);
+    // Another shape.
+    let src = "trait T { fn a(self) -> Number; }\nimpl T for Number { fn a(self, k: Number) -> Number { k } }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0543"]);
+    // Twice.
+    let src = "trait T { fn a(self) -> Number { 1 } }\nimpl T for Number { }\nimpl T for Number { }\nrule \"R\" { wait(1); }";
+    assert!(codes(src).contains(&"E0543"));
+}
+
+#[test]
+fn a_provided_method_needs_no_body_in_the_impl() {
+    let src = "trait T { fn a(self) -> Number { 4 } }\nimpl T for Number { }\nglobal out: Number = 0;\nrule \"R\" { out = out.a(); }";
+    assert!(codes(src).is_empty());
+}
+
+#[test]
+fn what_an_impl_of_a_built_in_type_may_not_be() {
+    for body in [
+        "fn push(self) -> Number { 0 }",
+        "fn bump(&mut self) { }",
+        "#[subroutine] fn sub(self) -> Number { 0 }",
+    ] {
+        let src = format!("impl Number {{ {body} }}\nrule \"R\" {{ wait(1); }}");
+        assert_eq!(codes(&src), ["E0544"], "{body}");
+    }
+    assert_eq!(codes("impl Any { }\nrule \"R\" { wait(1); }"), ["E0544"]);
+}
+
+#[test]
+fn a_method_of_a_built_in_type_is_found_by_the_value_or_the_path() {
+    let src = "impl Number { fn sq(self) -> Number { self * self } }\nglobal out: Number = 3;\nrule \"R\" { out = out.sq(); }";
+    let path = "impl Number { fn sq(self) -> Number { self * self } }\nglobal out: Number = 3;\nrule \"R\" { out = Number::sq(out); }";
+    assert_eq!(output(src), output(path));
+    let missing = "impl Number { fn sq(self) -> Number { self * self } }\nglobal out: Number = 3;\nrule \"R\" { out = out.cube(); }";
+    assert!(codes(missing).contains(&"E0444"));
+}

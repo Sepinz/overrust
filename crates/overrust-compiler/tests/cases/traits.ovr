@@ -1,0 +1,48 @@
+// Traits: required and provided methods, bounds on type parameters, `T::f()`.
+global out: Number = 0;
+global flag: Bool = false;
+global v1: Vector = vector(1, 2, 3);
+
+struct Zone { radius: Number, tag: Number }
+
+trait Scored {
+    fn score(self) -> Number;
+    fn double(self) -> Number { self.score() * 2 }
+    fn zero() -> Number { 0 }
+}
+
+impl Scored for Zone {
+    fn score(self) -> Number { self.radius + self.tag }
+}
+
+impl Scored for Number {
+    fn score(self) -> Number { self }
+    fn double(self) -> Number { self * 3 }
+}
+
+impl Scored for Vector {
+    fn score(self) -> Number { self.x }
+}
+
+fn best<T: Scored>(a: T, b: T) -> T {
+    if a.score() > b.score() { a } else { b }
+}
+
+fn total<T: Scored>(a: T) -> Number {
+    a.score() + a.double() + T::zero()
+}
+
+impl Player {
+    fn is_far(self) -> Bool { distance_between(position_of(self), vector(0, 0, 0)) > 10 }
+}
+
+rule "R" on each_player(team: All, player: All) {
+    let z1 = Zone { radius: 3, tag: 1 };
+    let z2 = Zone { radius: 5, tag: 0 };
+    let b = best(z1, z2);
+    out = b.radius;
+    out = best(4, 9);
+    out = total(z1) + total(7) + total(v1);
+    flag = event_player().is_far();
+    out = 5.score();
+}
