@@ -136,6 +136,9 @@ registry! {
     ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Unknown,
         "the launch article: a single value where an array is expected is an array of one; that 0 is the empty array is assumed (A7); indexing either is not checked in game (behaviour sitting 1, arrays.ow R6, R7)",
         "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
+    COUNT_NON_ARRAY = "array.count-non-array", Derived,
+        "nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked",
+        "`Count Of` of a value that is not an array and not a player, number or null gave 0";
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
         "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
         "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";

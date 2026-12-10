@@ -79,7 +79,8 @@ impl Value {
     /// The elements of the value used as an array: an array's own, none
     /// for null and for 0 (a variable's initial value, so that appending to
     /// a fresh variable gives a one-element array: unverified in game), and
-    /// the value itself otherwise.
+    /// the value itself otherwise. `Count Of` does not count through this:
+    /// in the game any value that is not an array counts 0 (nesting/t9).
     ///
     /// Null and 0 give one empty array shared by the thread. Sharing is
     /// safe because nothing in the workspace mutates an array through its

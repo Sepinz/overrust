@@ -989,7 +989,16 @@ where
                 let e = end.clamp(0.0, n) as usize;
                 Value::array(a[s..e.max(s)].to_vec())
             }
-            Op::CountOf => Value::num(self.arg(args, 0, ev).items().len() as f64),
+            // Only an array has a count: any other value counts 0, not 1 as
+            // an array of one would (nesting/t9, render.ow V7).
+            Op::CountOf => match self.arg(args, 0, ev) {
+                Value::Array(a) => Value::num(a.len() as f64),
+                Value::Null | Value::Num(_) | Value::Player(_) => Value::ZERO,
+                _ => {
+                    self.rely(super::fidelity::COUNT_NON_ARRAY.dep());
+                    Value::ZERO
+                }
+            },
             // Like indexing: 0 for an empty array (check A4).
             Op::FirstOf => self
                 .arg(args, 0, ev)
