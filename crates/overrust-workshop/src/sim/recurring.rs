@@ -32,9 +32,9 @@
 //! a surcharge inside (a `Custom String`, a ray cast in an effect's
 //! position) counts in its own class too, as in an action.
 //!
-//! A player leaving does not remove what was made for it (check L6
-//! measured that the text stays); that its entities keep re-evaluating
-//! is inferred, not measured (`fidelity::ENTITY_AFTER_LEAVE`). A
+//! A player leaving takes the entities their own rules made (entities.ow
+//! N3; `fidelity::ENTITY_AFTER_LEAVE`), so those stop re-evaluating; what
+//! another rule made for them stays and goes on (check L6). A
 //! resource-limit stop inside a re-evaluation ends the run, as one in a
 //! rule does. `Start ...` actions and health pools
 //! with a re-evaluating option are not modelled
@@ -450,7 +450,6 @@ where
         let mut list = std::mem::take(&mut self.recurring);
         list.retain(|x| self.live.alive(usize::from(x.kind), x.handle));
         let mut first: Option<Src> = None;
-        let mut orphan: Option<Src> = None;
         let tick = self.tick;
         let roster = self.roster();
         for x in list.iter_mut().filter(|x| x.made < tick) {
@@ -486,17 +485,10 @@ where
                 }
             }
             first.get_or_insert(x.at);
-            if x.ev.is_some_and(|k| self.is_gone(usize::from(k))) {
-                orphan.get_or_insert(x.at);
-            }
         }
         if let Some(at) = first {
             self.ledger
                 .record(super::fidelity::ENTITY_REEVAL.dep(), self.tick, at);
-        }
-        if let Some(at) = orphan {
-            self.ledger
-                .record(super::fidelity::ENTITY_AFTER_LEAVE.dep(), self.tick, at);
         }
         // Entities made while re-evaluating (none: no action runs here).
         list.append(&mut self.recurring);

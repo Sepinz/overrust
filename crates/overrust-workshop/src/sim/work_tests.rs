@@ -159,9 +159,26 @@ rule("set p of player 0") {{ event {{ Ongoing - Global; }} actions {{
     // (the first pass saw nobody, so no living player).
     assert_eq!(oc("event-driven"), (2, 2));
     // Four instances; only player 0's variable is written, each tick from
-    // tick 1 (the writer's first pass saw no player), after the check.
+    // tick 1 (the writer's first pass saw no player). Its wait resumes
+    // before the check (`Order::ResumedFirst`); in list order the write
+    // comes after the check, and one check fewer sees it changed.
     assert_eq!(r("mine").condition_checks, 4 * t);
-    assert_eq!(oc("mine"), (t + 2, t + 2));
+    assert_eq!(oc("mine"), (t + 3, t + 3));
+    let listed = Config {
+        schedule: Schedule {
+            order: Order::Listed,
+            ..cfg.schedule
+        },
+        ..cfg.clone()
+    };
+    let l = simulate_on_change(&p, &listed).rules[rule_named(&p, "mine")];
+    assert_eq!(
+        (
+            l.on_change.unwrap().checks,
+            l.on_change_strict.unwrap().checks
+        ),
+        (t + 2, t + 2)
+    );
     // Values follow the checks counted.
     let n = r("volatile");
     assert_eq!(n.on_change.unwrap().values, n.condition_values);

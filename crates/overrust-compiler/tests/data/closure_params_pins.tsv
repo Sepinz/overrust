@@ -18,7 +18,7 @@ crates/overrust-compiler/std/tests/zone.ovr	eef3349056f1291f:819	eef3349056f1291
 crates/overrust-compiler/std/timer.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/vec.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
-crates/overrust-compiler/tests/behaviour/checks.ovr	ccea62264965f162:23305	c96ad748b486cc58:23437
+crates/overrust-compiler/tests/behaviour/checks.ovr	388dd11d2510157e:23373	0603ae4962895924:23505
 crates/overrust-compiler/tests/behaviour/closure_params.ovr	d33b9294cf1a60e0:8276	1b10ff6b9ac284da:8290
 crates/overrust-compiler/tests/behaviour/control.ovr	fd86828cab56f7c6:2532	5a6bbe0baee28468:2546
 crates/overrust-compiler/tests/behaviour/eval_order.ovr	2cfe8b56fff78aeb:15830	84a7ef4c078dec4f:15872
@@ -110,7 +110,7 @@ examples/zone/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 verify/arrays.ovr	e6fdcbc63e85dba0:9548	e6fdcbc63e85dba0:9548
 verify/audit.ovr	e5ee5f18569f72c4:10090	e5ee5f18569f72c4:10090
 verify/calls.ovr	644a843c91efa013:7786	644a843c91efa013:7786
-verify/entities.ovr	04ecfd05e13d265d:6295	04ecfd05e13d265d:6295
+verify/entities.ovr	932056c2cd6108d4:6371	932056c2cd6108d4:6371
 verify/events.ovr	caf44eac5c14f89f:21294	caf44eac5c14f89f:21294
 verify/geometry.ovr	1dcc0c7d1d7fa9eb:9400	1dcc0c7d1d7fa9eb:9400
 verify/heroes.ovr	2cf0581887e8e81b:2825	2cf0581887e8e81b:2825

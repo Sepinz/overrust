@@ -109,9 +109,11 @@ rule "Q1 second global" {
 
 // The same three rules, started together by one write of `go` (the
 // bound only keeps the array short if `go` ever flickered). The game ran
-// both global rules before the player rule (sitting of 2026-12-09); the
-// simulator runs them as listed, and neither it nor running global rules
-// first explains the game's order (`sched.order-mixed`).
+// both global rules before the player rule (sitting of 2026-12-09, again
+// 2026-12-10). The simulator now does too: the main rule's wait resumes
+// first in the tick, then the global rules' conditions are checked, then
+// the player rules' (`sched.order-mixed`). The row asks for list order, so
+// it shows FAIL in both.
 rule "Q2 first global" when go == 1 {
     if later.len() < 50 {
         later.push(1);

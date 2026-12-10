@@ -91,17 +91,18 @@ fn closest_and_farthest_players_by_distance() {
 }
 
 #[test]
-fn a_tie_a_dead_player_or_no_player_is_recorded() {
+fn a_tie_is_recorded_a_dead_player_or_no_player_is_measured() {
     // Halfway between the second and third players: a tie, to the first.
     let (g, o) = run(
         "Global.a = Closest Player To(Vector(16.5, 0, -4.5), All Teams) == Value In Array(All Players(All Teams), 1);",
     );
     assert_eq!(g[0], "True");
     assert_eq!(relied(&o), ["world.nearest-player"]);
+    // A dead player counts (geometry.ow G6): measured, not recorded.
     let (g, o) = run("Kill(Value In Array(All Players(All Teams), 1), Null);
         Global.a = Closest Player To(Vector(13, 0, -2), All Teams) == Value In Array(All Players(All Teams), 1);");
     assert_eq!(g[0], "True");
-    assert_eq!(relied(&o), ["world.nearest-player"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
     let mut cfg = Config {
         ticks: 10,
         ..Config::from_start()
@@ -111,8 +112,9 @@ fn a_tie_a_dead_player_or_no_player_is_recorded() {
         "Global.a = Closest Player To(Vector(0, 0, 0), Team 2) == Null;",
         &cfg,
     );
+    // An empty team gives null (G7): measured.
     assert_eq!(g[0], "True");
-    assert_eq!(relied(&o), ["world.nearest-player"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
 }
 
 #[test]
@@ -127,7 +129,7 @@ fn players_within_radius_without_a_line_of_sight_check() {
 }
 
 #[test]
-fn the_radius_and_dead_players_are_recorded() {
+fn the_radius_band_is_recorded_a_dead_player_is_measured() {
     // A player exactly at the radius is not within it (geometry.ow G5,
     // 2026-12-09); one within the band of it is recorded.
     let (g, o) =
@@ -142,8 +144,9 @@ fn the_radius_and_dead_players_are_recorded() {
     assert_eq!(relied(&o), ["world.within-radius"]);
     let (g, o) = run("Kill(Value In Array(All Players(All Teams), 0), Null);
         Global.a = Count Of(Players Within Radius(Vector(10, 0, -7), 1, All Teams, Off));");
+    // A dead player counts (geometry.ow G6).
     assert_eq!(g[0], "1");
-    assert_eq!(relied(&o), ["world.within-radius"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
 }
 
 #[test]
@@ -215,7 +218,7 @@ fn a_team_filter_with_a_dead_player_and_an_empty_farthest() {
         Global.a = Closest Player To(Vector(13, 0, -2), Team 1) == Value In Array(All Players(All Teams), 1);
         Global.b = Closest Player To(Vector(13, 0, -2), Team 2) == Value In Array(All Players(All Teams), 2);");
     assert_eq!(&g[..2], ["True", "True"]);
-    assert_eq!(relied(&o), ["world.nearest-player"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
     let mut cfg = Config {
         ticks: 10,
         ..Config::from_start()
@@ -225,8 +228,9 @@ fn a_team_filter_with_a_dead_player_and_an_empty_farthest() {
         "Global.a = Farthest Player From(Vector(0, 0, 0), Team 2) == Null;",
         &cfg,
     );
+    // As Closest Player To of an empty team (G7).
     assert_eq!(g[0], "True");
-    assert_eq!(relied(&o), ["world.nearest-player"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
 }
 
 #[test]

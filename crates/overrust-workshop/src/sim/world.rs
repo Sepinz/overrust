@@ -126,9 +126,6 @@ fn players(v: &Value) -> Vec<usize> {
     }
 }
 
-/// Max health before any `Set Max Health`.
-pub(crate) const BASE_MAX_HEALTH: f64 = 200.0;
-
 impl<const OBS: bool> Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
@@ -169,9 +166,30 @@ where
         }
         // Who deals the damage or healing, for its modifier.
         let dealer = self.source(&arg(1));
+        // T3: the game healed 0.7 of the amount (`world.heal-amount`).
+        if act == Act::Heal
+            && arg(2).to_num() > 0.0
+            && players(&arg(0)).into_iter().any(|p| {
+                !self.is_gone(p)
+                    && self
+                        .world
+                        .get(p)
+                        .is_some_and(|pl| pl.alive && pl.health < pl.max_health)
+            })
+        {
+            self.rely(super::fidelity::HEAL_AMOUNT.dep());
+        }
         for p in players(&arg(0)) {
             if self.is_gone(p) {
                 continue;
+            }
+            if matches!(act, Act::Damage | Act::Heal)
+                && self.world.get(p).is_some_and(|pl| {
+                    let (pools, _) = super::heroes::pools(pl.hero);
+                    pl.alive && (pools[1] > 0.0 || pools[2] > 0.0)
+                })
+            {
+                self.rely(super::fidelity::HEALTH_POOLS.dep());
             }
             let scale = match act {
                 Act::Damage => self.scale(dealer, p, false),
@@ -226,7 +244,7 @@ where
                 }
                 Act::SetMaxHealth => {
                     let pct = arg(1).to_num().max(0.0);
-                    pl.max_health = BASE_MAX_HEALTH * pct / 100.0;
+                    pl.max_health = super::heroes::max_health(pl.hero) * pct / 100.0;
                     pl.health = pl.health.min(pl.max_health);
                 }
                 Act::Damage

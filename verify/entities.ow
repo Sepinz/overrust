@@ -90,7 +90,7 @@ rule("probe: N3 bot text")
 
 	actions
 	{
-		Create HUD Text(All Players(All Teams), Custom String("N3  made by the bot, time {0}", Total Time Elapsed), Custom String("watch: the time after the bot leaves (simulator: the text stays and its time keeps counting)"), Null, Left, 3, Color(White), Color(White), Color(White), String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("N3  made by the bot, time {0}", Total Time Elapsed), Custom String("watch: the time after the bot leaves (the game, 2026-12-09, and the simulator: the text goes with the bot)"), Null, Left, 3, Color(White), Color(White), Color(White), String, Default Visibility);
 	}
 }
 
@@ -186,13 +186,13 @@ rule("entities")
 		Global.stage = 6;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust entity verification"), Custom String("stage {0}   watch N1 to N3 on the left; INFO rows on the right", Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), None, Default Visibility);
 		Global.label = Custom String("N4  effects that exist after creating 200: {0}", Global.effects_after_200);
-		Global.detail = Custom String("new ids {0} of 200   (the simulator keeps 200: no limit measured)", Global.effects_fresh);
+		Global.detail = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.effects_fresh);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.label_2 = Custom String("N5  icons that exist after creating 200: {0}", Global.icons_after_200);
-		Global.detail_2 = Custom String("new ids {0} of 200   (the simulator keeps 200)", Global.icons_fresh);
+		Global.detail_2 = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.icons_fresh);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Global.detail_2, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.label_3 = Custom String("N6  beam effects that exist after creating 200: {0}", Global.beams_after_200);
-		Global.detail_3 = Custom String("new ids {0} of 200   (the simulator keeps 200)", Global.beams_fresh);
+		Global.detail_3 = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.beams_fresh);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Global.detail_3, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}

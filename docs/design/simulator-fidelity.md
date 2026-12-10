@@ -549,8 +549,8 @@ Done so far:
 * `Set Player Health` sets a living player's health within 0 and the
   maximum (`world.set-health`, unknown: pools, dead players and 0 are
   unchecked; at 0 the player stays alive). Health reads record
-  `world.hero-health` (unknown): one 200-point pool whatever the hero,
-  until hero data is measured.
+  `world.hero-health` (measured, heroes.ow): each hero's own pools; how
+  damage takes them is `world.health-pools` (assumed).
 * `Set Respawn Max Time` shortens the respawn to the shorter of it and
   the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
   player dead (a pending respawn is dropped) until respawning is enabled
@@ -1205,28 +1205,31 @@ The compiler line's data layout package (packed structs, spill stacks)
 relies on array behaviours not yet measured. Behaviour sitting 1 measures
 them, and until then S1 flags runs that rest on them.
 
-## Where each package stands (2026-12-04)
+## Where each package stands (2026-12-10)
 
-The audit at the end of the independent work, against `phase2/main`
-dd3b65a. *Done* means merged and qualified. *Provisional* means merged,
-but resting on an assumption a sitting replaces. *Waits* means only an
-in-game row, or a package that needs one, can move it. *Deferred* means
-left out on purpose, with the reason.
+The audit at the end of Phase II, against `phase2/main` 734ef73 plus
+`p2s/finish`, after the sitting of 2026-12-09 and the batch of
+2026-12-10. *Done* means merged and qualified. *Provisional* means
+merged, but resting on an assumption the ledger names. *Open* means the
+game contradicts the simulator and the row stays pinned. *Deferred*
+means left out of Phase II on purpose, with the reason. The ledger
+(`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 13
+assumed, 11 derived and 12 measured entries.
 
 This covers the simulation and runtime line (S1 to S8) only. The
 compiler line's packages (A to F) keep their status in the dated
 *Status* lines of [phase2.md](phase2.md); they are not restated here.
 
-| Package | Done | Provisional | Waits on | Deferred or not started |
+| Package | Done | Provisional | Open | Deferred |
 |---|---|---|---|---|
-| S1 ledger | registry, ledger, `test` "rests on" line, `--fidelity strict`, `cost`/`compare`/`simulate` lines, JSON `assumptions`, generated `fidelity.md`; stale documents fixed (2026-12-04) | - | - | W0800-W0899 (the "rests on" lines say it per test); `explain --fidelity` (generated `fidelity.md` instead); ledger in the debugger; a report of the assumptions the differential generators exercise |
-| S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle and held state, list shapes; rows N1-N13, R1-R7, G1-G10 written | `==` band (X9), the `num.*`, `array.*`, `geom.*` and nearest/within entries | sitting 1: rows 2, 2b, 2c, 2l (G8-G10 for the angle values), 2g (hero-list order, as `All Heroes` lists them) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
-| S3 scheduling | rule order recorded, `cond.sampled` and `cond.volatile`, strict alternatives, Restart When True in event rules, strict on-change work counting | the tick budget (`sched.tick-budget`) | sitting 1: row 2e (Q1-Q3, A23); the budget waits on S7's fit | - |
-| S4 players | respawn fixes, teleport to a player, `Set Player Health`, respawn settings, damage and healing modifiers, the bot world (opt-in), `Is Dummy Bot`, `Last Created Entity` of a bot | one 200-point pool (`world.hero-health`) | sitting 1: row 2g (hero data), row 3 (T18; T3/T5/T9/T14 re-run); then pools by type, armour, over-time effects, statuses (A24a durations) | respawn time by mode, `Has Spawned` (always true), spawn rooms, hero select: no row yet; bots in the default profiling set (decided no; revisit after S5 or T18) |
-| S5 movement | - | - | S4's hero data; a movement paste of its own (a later sitting) | not started |
-| S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered | `entity.reevaluation`, `entity.after-leave`, `chase.reevaluation` (assumed) | sitting 1: row 2i (N1-N6: inventory G2, F19), the A1/F6 kill death (`event.kill-death`) | - |
-| S7 load | S7b load sitting 2 design, S7c proposed classes and block split | S7a refit: both models rejected, no prices file | load sitting 2 (row 8): the fit, a prices file, `cost --prices`, `overrust load`, fitted W0602/W0654, burst risk, pressure terms | - |
-| S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%); speed round 2 (2026-12-04): condition results kept, re-evaluation keyed on choices, fewer allocations: corpus -32%, compile -16%, outcomes and output identical | - | real-mode scenarios need S4 and S5; promoting a server-load pass needs load sitting 2 | the licensed corpus (not reachable from this machine); a different evaluator (what is left is spread thin) |
+| S1 ledger | registry, ledger, `test` "rests on" line, `--fidelity strict`, `cost`/`compare`/`simulate` lines, JSON `assumptions`, generated `fidelity.md`; every entry the 2026-12-09 and 2026-12-10 rows answered brought up to date | - | - | W0800-W0899 (the "rests on" lines say it per test); `explain --fidelity` (generated `fidelity.md` instead); the ledger in the debugger |
+| S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle, list shapes; rows N1-N13, R1-R7, G1-G10 run and recorded; a negative array index reads Null in the debugger too (R6) | unknown: the `==` band's size (X9 not run), `num.coercion`, `array.negative-write`, `array.fractional-write`, `array.slice-count`, `array.nested-cap`, `world.nearest-player`, `world.within-radius` | `num.overflow` (N4), `num.trig-domain` (N3), `array.compare-arrays` (R4) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
+| S3 scheduling | rule order: waits that end resume first, then global, then player rules (`Order::ResumedFirst`, Q2), with list order and players first as strict alternatives; Restart When True in event rules (Q3); the join tick and slot; on-change work counting | `sched.order-mixed` derived from one player in game; `cond.volatile`; the tick budget | `cond.sampled` (A20; modelled by the strict alternative, not by default) | - |
+| S4 players | respawn fixes, teleport to a player, `Set Player Health`, respawn settings, damage and healing modifiers, the bot world (opt-in), `Is Dummy Bot`, `Last Created Entity` of a bot (T18); each hero's health, armour and shields (heroes.ow, 55 heroes) | how armour reduces damage, the order pools take it, the pools after a hero change (`world.health-pools`, assumed); unknown: `world.damage-modifiers`, `world.respawn-settings`, `world.set-health` | `world.heal-amount` (T3: `Heal` gave 0.7 of the amount), `world.score-actions` (T14) | statuses, damage and healing over time (A24a durations); respawn time by mode, `Has Spawned`, spawn rooms, hero select: no row |
+| S5 movement | - | - | - | Phase II leaves movement actions ignored (ledgered): a model needs a movement paste and a sitting of its own, beyond A24c |
+| S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered; effects, beams and icons capped at 128 (taken to be shared), a refused one leaving Last Created Entity Null (N4-N6); a bot's own entities go with it (N3); a destroyed entity no longer exists (U14); the `Kill` death event (A1) | `entity.reevaluation`, `chase.reevaluation` (assumed); what a non-text entity does when its player leaves | - | - |
+| S7 load | S7b load sitting 2 design, S7c proposed classes and block split, the load2 refit | S7a refit: both models rejected (chi2/df 108 without nested reads, 586 with), so no prices file; `cost` stays in work units | - | `overrust load`, a prices file, `cost --prices`, fitted W0602/W0654, burst risk, pressure terms: they need a model the data accepts, which Phase II does not have |
+| S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%); speed round 2 (2026-12-04): corpus -32%, compile -16%; hardening | - | - | real-mode scenarios (need S5); promoting a server-load pass (needs S7's prices; const-tables stays experimental); the licensed corpus; a different evaluator |
 
 ### What each in-game result unlocks
 
@@ -1235,9 +1238,9 @@ compiler line's packages (A to F) keep their status in the dated
 | 2 `audit.ow` | X9 | the `==` band's size (`num.eq-tolerance`, `num.order-tolerance`) |
 | 2b `numerics.ow` | N1-N13 | each `num.*` entry becomes measured, or the simulator changes to the row |
 | 2c `arrays.ow` | R1-R7 | `array.*` entries; A3 array spills (E0464), A5's first write |
-| 2e `schedule.ow` | Q1-Q3 | `sched.join-tick` (was `sched.first-tick-order`), `sched.order-mixed`, `sched.restart-event-rule`; O4, O6 |
-| 2g `heroes.ow` | per hero | the hero table: `world.hero-health`, then S4's pools, armour, statuses; hero-list order |
-| 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19) |
+| 2e `schedule.ow` | Q1-Q3 | `sched.join-tick` (was `sched.first-tick-order`), `sched.order-mixed` (derived, Q2: waits resume first), `sched.restart-event-rule`; O4, O6 |
+| 2g `heroes.ow` | per hero | the hero table: `world.hero-health` (measured, applied: each hero's pools); armour's reduction and statuses still need rows; hero-list order |
+| 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19; applied: 128, taken to be shared by effects, beams and icons), `entity.after-leave` (N3; applied) |
 | 2k `render.ow` | V1-V22 | the S2 string edge cases not measured by A13 and I9 (a number or Null as a separator or pattern, slices out of range: V13-V15), so no separate string row is written; the whole row also serves the compiler's D2 (`debug()`, `arrayToString`, `buttonToString`) and must stay whole |
 | 2l `geometry.ow` | G1-G10 | `geom.*`, `world.nearest-player`, `world.within-radius`; G8-G10 let `Direction From Angles` and the horizontal and vertical angle values be computed |
 | 3 `events.ow` | T3, T5, T9, T14, T18 | `world.bot-entity`, and with it the bots-in-profiling question; `event.kill-death` if A1 fires |

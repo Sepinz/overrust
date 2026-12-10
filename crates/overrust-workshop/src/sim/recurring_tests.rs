@@ -341,30 +341,51 @@ fn being_on_the_objective_is_never_reused() {
 }
 
 #[test]
-fn many_effects_alive_rely_on_the_unmeasured_limit() {
-    let src = |n: u32| {
+fn effects_beams_and_icons_stop_at_128() {
+    // entities.ow N4 to N6 (2026-12-09): 128 of 200 exist, and `Last
+    // Created Entity` changes once at the first refusal (to null here).
+    let src = |n: u32, icon: &str| {
         format!(
-            r#"{VARS}
+            r#"variables {{ global: 0: a 1: b 2: c 3: d 4: e }}
 rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Global.e = 0;
     For Global Variable(b, 0, {n}, 1);
         Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, None);
+        If(Last Created Entity != Global.c);
+            Global.e += 1;
+        End;
+        Global.c = Last Created Entity;
     End;
+    {icon}
     Global.d = Entity Count;
 }} }}
 "#
         )
     };
-    let few = run(&src(128), 5);
-    let many = run(&src(130), 5);
+    let few = run(&src(128, ""), 5);
+    let many = run(&src(200, ""), 5);
+    let shared = run(
+        &src(
+            128,
+            "Create Icon(All Players(All Teams), Vector(0, 0, 0), Flag, None, Color(White), True);",
+        ),
+        5,
+    );
+    let global = |o: &Outcome, name: &str| {
+        o.globals
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.to_string())
+    };
     assert!(!relied(&few).contains(&"entity.cap".to_string()));
     assert!(relied(&many).contains(&"entity.cap".to_string()));
-    assert!(many.reliance.is_doubtful());
-    // The simulator keeps them all.
-    assert!(
-        many.globals
-            .iter()
-            .any(|(n, v)| n == "d" && v.to_string() == "130")
-    );
+    assert_eq!(global(&few, "d").as_deref(), Some("128"));
+    assert_eq!(global(&many, "d").as_deref(), Some("128"));
+    assert_eq!(global(&many, "e").as_deref(), Some("129"));
+    assert_eq!(global(&many, "c").as_deref(), Some("null"));
+    // The 129th entity of another kind is refused too: the limit is shared.
+    assert_eq!(global(&shared, "d").as_deref(), Some("128"));
+    assert!(relied(&shared).contains(&"entity.cap".to_string()));
 }
 
 #[test]
@@ -416,9 +437,10 @@ rule("chase") {{ event {{ Ongoing - Global; }} actions {{
 }
 
 #[test]
-fn an_entity_whose_maker_left_goes_on_and_says_it_is_assumed() {
-    // A bot's rule makes a text for it; the bot leaves; the text goes on
-    // re-evaluating (L6 measured only that it stays).
+fn an_entity_made_by_a_leaving_players_rule_goes_with_them() {
+    // A bot's own rule makes a text; the bot leaves; the text goes with
+    // it and stops re-evaluating (entities.ow N3, 2026-12-09). A text made
+    // by a global rule stays (L6).
     let src = |leave: &str| {
         format!(
             r#"{VARS}
@@ -430,7 +452,7 @@ rule("bot") {{ event {{ Ongoing - Global; }} actions {{
 rule("text") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ Is Dummy Bot(Event Player) == True; }} actions {{
     Create HUD Text(All Players(All Teams), Custom String("{{0}}", Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
 }} }}
-rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Loop; }} }}
+rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Global.b = Text Count; Loop; }} }}
 "#
         )
     };
@@ -441,7 +463,15 @@ rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Con
     let stays = simulate(&parse(&src("")), &config);
     let left = simulate(&parse(&src("Destroy Dummy Bot(Team 2, 5);")), &config);
     assert!(reeval(&stays) > 0);
-    assert_eq!(reeval(&left), reeval(&stays));
+    assert!(reeval(&left) < reeval(&stays));
+    let texts = |o: &Outcome| {
+        o.globals
+            .iter()
+            .find(|(n, _)| n == "b")
+            .map(|(_, v)| v.to_string())
+    };
+    assert_eq!(texts(&stays).as_deref(), Some("1"));
+    assert_eq!(texts(&left).as_deref(), Some("0"));
     assert!(relied(&left).contains(&"entity.after-leave".to_string()));
     assert!(!relied(&stays).contains(&"entity.after-leave".to_string()));
 }

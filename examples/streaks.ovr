@@ -94,5 +94,5 @@ fn an_unstoppable_streak_heals_the_killer() {
         wait(0.1);
         resurrect(b);
     }
-    assert_eq(health(a), 150, "50 health left, healed by 100");
+    assert_eq(health(a), max_health(a) - 50, "150 damage, healed by 100");
 }

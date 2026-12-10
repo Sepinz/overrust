@@ -163,7 +163,7 @@ fn damage_fires_both_events_with_their_values() {
         "global took: Number = 0;\nglobal dealt: Number = 0;\nglobal ok: Number = 0;\n\
          rule \"took\" on took_damage { took = event_damage(); if attacker() == players_in_slot(0, Team::Team2) && victim() == event_player() { ok += 1; } }\n\
          rule \"dealt\" on dealt_damage { dealt = event_damage(); if victim() == players_in_slot(0, Team::Team1) && attacker() == event_player() { ok += 1; } }\n\
-         #[test]\nfn hit() {\n    damage(players_in_slot(0, Team::Team1), players_in_slot(0, Team::Team2), 30);\n    wait(0.1);\n    assert_eq(took, 30);\n    assert_eq(dealt, 30);\n    assert_eq(ok, 2);\n    assert_eq(health(players_in_slot(0, Team::Team1)), 170);\n}\n",
+         #[test]\nfn hit() {\n    damage(players_in_slot(0, Team::Team1), players_in_slot(0, Team::Team2), 30);\n    wait(0.1);\n    assert_eq(took, 30);\n    assert_eq(dealt, 30);\n    assert_eq(ok, 2);\n    assert_eq(health(players_in_slot(0, Team::Team1)), max_health(players_in_slot(0, Team::Team1)) - 30);\n}\n",
     );
 }
 
@@ -175,7 +175,7 @@ fn damage_past_zero_counts_what_was_left_and_kills() {
          rule \"died\" on died { died_by = attacker(); }\n\
          rule \"blow\" on final_blow { blows += 1; }\n\
          rule \"elim\" on elimination { elims += 1; }\n\
-         #[test]\nfn overkill() {\n    let a = players_in_slot(0, Team::Team2);\n    damage(players_in_slot(0, Team::Team1), a, 500);\n    wait(0.1);\n    assert_eq(took, 200);\n    assert(died_by == a);\n    assert_eq(blows, 1);\n    assert_eq(elims, 1);\n    assert(is_dead(players_in_slot(0, Team::Team1)));\n}\n",
+         #[test]\nfn overkill() {\n    let a = players_in_slot(0, Team::Team2);\n    let left = health(players_in_slot(0, Team::Team1));\n    damage(players_in_slot(0, Team::Team1), a, 900);\n    wait(0.1);\n    assert_eq(took, left);\n    assert(died_by == a);\n    assert_eq(blows, 1);\n    assert_eq(elims, 1);\n    assert(is_dead(players_in_slot(0, Team::Team1)));\n}\n",
     );
 }
 
@@ -186,7 +186,7 @@ fn damage_and_healing_without_a_source_fire_no_event() {
         "global n: Number = 0;\n\
          rule \"took\" on took_damage { n += 1; }\n\
          rule \"got\" on received_healing { n += 1; }\n\
-         #[test]\nfn sourceless() {\n    let p = players_in_slot(0, Team::Team1);\n    damage(p, null, 50);\n    heal(p, null, 20);\n    wait(0.1);\n    assert_eq(n, 0);\n    assert_eq(health(p), 170);\n}\n",
+         #[test]\nfn sourceless() {\n    let p = players_in_slot(0, Team::Team1);\n    damage(p, null, 50);\n    heal(p, null, 20);\n    wait(0.1);\n    assert_eq(n, 0);\n    assert_eq(health(p), max_health(p) - 30);\n}\n",
     );
 }
 
@@ -205,7 +205,7 @@ fn healing_fires_events_only_when_it_heals() {
     passes(
         "global got: Number = 0;\nglobal n: Number = 0;\nglobal healer_ok: Number = 0;\n\
          rule \"got\" on received_healing { got = event_healing(); n += 1; if healer() == players_in_slot(1, Team::Team1) { healer_ok = 1; } }\n\
-         #[test]\nfn heals() {\n    let p = players_in_slot(0, Team::Team1);\n    heal(p, null, 50);\n    wait(0.1);\n    assert_eq(n, 0, \"full health: nothing healed\");\n    damage(p, null, 80);\n    heal(p, players_in_slot(1, Team::Team1), 50);\n    wait(0.1);\n    assert_eq(got, 50);\n    assert_eq(healer_ok, 1);\n    assert_eq(health(p), 170);\n}\n",
+         #[test]\nfn heals() {\n    let p = players_in_slot(0, Team::Team1);\n    heal(p, null, 50);\n    wait(0.1);\n    assert_eq(n, 0, \"full health: nothing healed\");\n    damage(p, null, 80);\n    heal(p, players_in_slot(1, Team::Team1), 50);\n    wait(0.1);\n    assert_eq(got, 50);\n    assert_eq(healer_ok, 1);\n    assert_eq(health(p), max_health(p) - 30);\n}\n",
     );
 }
 

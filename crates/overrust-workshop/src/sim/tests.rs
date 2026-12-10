@@ -170,6 +170,73 @@ fn a_loop_without_a_wait_stops_the_run() {
 }
 
 #[test]
+fn a_stop_in_a_resumed_wait_counts_the_tick() {
+    // The loop runs after a wait, so it starts in the resume phase
+    // (`Order::ResumedFirst`): the stopping tick's actions are its peak.
+    let o = run(&prog(
+        r#"rule("spin") { event { Ongoing - Global; } actions {
+            Wait(0.1, Ignore Condition);
+            While(True);
+                Global.a += 1;
+            End;
+        } }"#,
+    ));
+    assert!(
+        matches!(o.stop, Some(Stop::ActionLimit { tick }) if tick > 0),
+        "{:?}",
+        o.stop
+    );
+    assert!(o.cost.peak_actions > 100, "{}", o.cost.peak_actions);
+}
+
+#[test]
+fn a_conditional_wait_checks_its_condition_before_it_resumes() {
+    // Both waits end in the same tick; `main`, listed first and ignoring
+    // its condition, resumes first and makes `w`'s condition false: `w`
+    // (Abort When False) is aborted in its pass, not resumed.
+    let src = prog(
+        r#"rule("main") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.c = 1;
+        } }
+        rule("w") { event { Ongoing - Global; } conditions { Global.c == 0; } actions {
+            Wait(0.5, Abort When False);
+            Global.a = 1;
+        } }"#,
+    );
+    assert_eq!(global(&run(&src), "a"), "0");
+}
+
+#[test]
+fn a_player_out_of_the_filter_does_not_resume() {
+    // `p` runs for Zenyatta (from tick 1: the first pass has no player to
+    // force). In the tick its waits end, `g` (listed
+    // first, its wait ending too) makes the players Ana before they
+    // resume: their instances end instead, as when listed (A22c).
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
+            Start Forcing Player To Be Hero(All Players(All Teams), Hero(Zenyatta));
+            Wait(0.5, Ignore Condition);
+            Start Forcing Player To Be Hero(All Players(All Teams), Hero(Ana));
+        } }
+        rule("p") { event { Ongoing - Each Player; All; Zenyatta; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a += 1;
+        } }"#,
+    );
+    let cfg = Config {
+        ticks: 200,
+        scripted: true,
+        ..Config::from_start()
+    };
+    assert_eq!(global(&run_cfg(&src, &cfg), "a"), "0");
+    // Without the change of hero, every player's instance resumes.
+    let kept = src.replace("Hero(Ana)", "Hero(Zenyatta)");
+    assert_eq!(global(&run_cfg(&kept, &cfg), "a"), "4");
+}
+
+#[test]
 fn loop_restarts_and_costs_are_counted() {
     let o = run(&prog(
         r#"rule("tick") { event { Ongoing - Global; } actions {
@@ -249,8 +316,9 @@ fn actions_change_the_world() {
             Global.e = Normalized Health(Value In Array(All Players(All Teams), 1));
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "200");
-    assert_eq!(global(&o, "b"), "170");
+    // Player 1 is Anran: 250 (heroes.ow, 2026-12-09).
+    assert_eq!(global(&o, "a"), "250");
+    assert_eq!(global(&o, "b"), "220");
     assert_eq!(global(&o, "c"), "5");
     assert_eq!(global(&o, "d"), "3");
     assert_eq!(global(&o, "e"), "1");
@@ -679,6 +747,7 @@ fn unchecked_array_indices_are_reported() {
         [
             "array.fractional-index",
             "array.negative-index",
+            "array.negative-write",
             "array.set-past-end"
         ]
     );
@@ -688,7 +757,8 @@ fn unchecked_array_indices_are_reported() {
         .iter()
         .find(|r| r.id() == "array.negative-index")
         .unwrap();
-    assert_eq!(neg.count, 2);
+    // One read (measured: numerics.ow N12); the write has its own entry.
+    assert_eq!(neg.count, 1);
 }
 
 #[test]
@@ -925,13 +995,49 @@ fn the_alternative_rule_order_runs_player_rules_first() {
         &Config {
             ticks: 200,
             schedule: Schedule {
-                players_first: true,
+                order: Order::PlayersFirst,
                 ..Schedule::from_start()
             },
             ..Config::from_start()
         },
     );
     assert_eq!(global(&o, "b"), "5");
+}
+
+#[test]
+fn a_write_after_a_wait_starts_global_rules_before_player_rules() {
+    // schedule.ow Q2 (2026-12-09, 2026-12-10): the main rule, listed last,
+    // writes after a wait; the rules it starts, listed global, player,
+    // global, ran global, global, player. Listed order runs them as listed,
+    // the tick after the write.
+    let src = prog(
+        r#"rule("g1") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 1);
+        } }
+        rule("p") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 100);
+        } }
+        rule("g2") { event { Ongoing - Global; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(c, Append To Array, 2);
+        } }
+        rule("main") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+        } }"#,
+    );
+    assert_eq!(global(&run(&src), "c"), "{1, 2, 100, 100, 100, 100}");
+    let listed = Config {
+        ticks: 200,
+        schedule: Schedule {
+            order: Order::Listed,
+            ..Schedule::from_start()
+        },
+        ..Config::from_start()
+    };
+    assert_eq!(
+        global(&run_cfg(&src, &listed), "c"),
+        "{1, 100, 100, 100, 100, 2}"
+    );
 }
 
 #[test]
@@ -1148,7 +1254,7 @@ fn set_player_health_sets_health_within_the_pool() {
         } }"#,
     ));
     assert_eq!(global(&o, "a"), "50");
-    assert_eq!(global(&o, "b"), "200");
+    assert_eq!(global(&o, "b"), "250");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.set-health"), "{ids:?}");
     assert!(ids.iter().any(|i| i == "world.hero-health"), "{ids:?}");
@@ -1215,9 +1321,10 @@ fn damage_and_healing_follow_the_modifiers() {
             Global.c = Health(Value In Array(All Players(All Teams), 0));
         } }"#,
     ));
-    assert_eq!(global(&o, "a"), "170");
-    assert_eq!(global(&o, "b"), "190");
-    assert_eq!(global(&o, "c"), "170");
+    // Every default player's hero has 250 (heroes.ow).
+    assert_eq!(global(&o, "a"), "220");
+    assert_eq!(global(&o, "b"), "240");
+    assert_eq!(global(&o, "c"), "220");
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
 }
