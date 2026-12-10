@@ -312,3 +312,158 @@ fn the_output_is_the_same_every_time() {
         assert_eq!(output(src, true), first);
     }
 }
+
+/// A constant array read twice in one rule, in a program with no
+/// initialiser rule. Hoisting shares it through a temporary of that rule
+/// anyway, so a table would only add the initialisation rule.
+const HOISTED_ANYWAY: &str = r#"
+const KEYS: [Button] = [Button::Ability1, Button::Ability2, Button::Ultimate];
+global a: Bool;
+global b: Bool;
+global c: Bool;
+rule "pressed" {
+    a = array_contains(KEYS, Button::Interact);
+    b = array_contains(KEYS, Button::Melee);
+    c = array_contains(KEYS, Button::Jump);
+}
+"#;
+
+#[test]
+fn a_table_hoisting_would_share_anyway_is_not_made() {
+    let off = compile(HOISTED_ANYWAY, false);
+    let on = compile(HOISTED_ANYWAY, true);
+    assert!(
+        on.counts.elements <= off.counts.elements,
+        "{} > {}\n{}",
+        on.counts.elements,
+        off.counts.elements,
+        on.output.as_deref().unwrap_or_default()
+    );
+    assert_eq!(on.output, off.output);
+}
+
+/// FNV-1a, 64 bits.
+fn fnv(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Without the flag the output is what phase2/main `5bd6247` wrote (the
+/// hashes were taken from that build's `overrust compile`, `-o` text, and
+/// checked equal here). These fail if the off path changes at all.
+#[test]
+fn without_the_flag_the_output_is_the_base_output() {
+    let pins = [
+        (include_str!("behaviour/const_tables.ovr"), PIN_TABLES),
+        (include_str!("behaviour/places.ovr"), PIN_PLACES),
+        (include_str!("behaviour/eval_order.ovr"), PIN_EVAL_ORDER),
+    ];
+    for (src, pin) in pins {
+        assert_eq!(fnv(&output(src, false)), pin);
+    }
+    // And the flag does change a program with a table to make.
+    assert_ne!(
+        fnv(&output(include_str!("behaviour/const_tables.ovr"), true)),
+        PIN_TABLES
+    );
+}
+
+const PIN_TABLES: u64 = 0x2b51b764963eb5a9;
+const PIN_PLACES: u64 = 0xb53b58317cc465a1;
+const PIN_EVAL_ORDER: u64 = 0x2cfe8b56fff78aeb;
+
+/// Near the 128-global limit hoisting and the nesting pass compete for the
+/// free slots, and a table takes one. For every count of declared globals,
+/// the flag must not turn a program that compiles into one that does not,
+/// nor give it more elements.
+#[test]
+fn near_the_global_limit_the_flag_never_breaks_a_program() {
+    for n in 100..=127 {
+        let names: String = (0..n)
+            .map(|i| {
+                format!(
+                    "		{i}: v{i}
+"
+                )
+            })
+            .collect();
+        let nest = "Count Of(Filtered Array(Global.v0, Count Of(Filtered Array(Global.v1, Current Array Element > 2)) > 0))";
+        let arr = "Array(10, 25, 40, 60, 85, 120)";
+        let text = format!(
+            "variables
+{{
+	global:
+{names}}}
+
+             rule(\"a\")
+{{
+	event
+	{{
+		Ongoing - Global;
+	}}
+
+	actions
+	{{
+             		Global.v2 = {nest};
+             		Global.v3 = Array Contains({arr}, Global.v0);
+             		Global.v4 = Array Contains({arr}, Global.v1 + 1);
+             		Global.v5 = Global.v0 * Global.v1 + 7;
+             		Global.v6 = Global.v0 * Global.v1 + 7;
+             	}}
+}}
+
+             rule(\"b\")
+{{
+	event
+	{{
+		Ongoing - Global;
+	}}
+
+	actions
+	{{
+             		Global.v7 = Index Of Array Value({arr}, Global.v2);
+             	}}
+}}
+"
+        );
+        let run = |tables: bool| {
+            let mut d = overrust_syntax::Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "{:?}", d.list);
+            let opts = Options {
+                experimental: if tables {
+                    Experimental::only("const-tables")
+                } else {
+                    Experimental::default()
+                },
+                ..Options::default()
+            };
+            overrust_compiler::compile_program(p, opts)
+        };
+        let (off, on) = (run(false), run(true));
+        let failed = |c: &overrust_compiler::Compilation| {
+            c.diags.list.iter().any(|d| d.code.starts_with('E'))
+        };
+        if failed(&off) {
+            continue;
+        }
+        assert!(!failed(&on), "{n} globals: the flag broke the program");
+        assert!(
+            on.counts.elements <= off.counts.elements,
+            "{n} globals: {} > {}",
+            on.counts.elements,
+            off.counts.elements
+        );
+        // With room to spare a table is made and kept (77 to 66 elements
+        // when this was written), so the test does not pass by the flag
+        // doing nothing.
+        if n <= 110 {
+            assert!(
+                on.counts.elements < off.counts.elements,
+                "{n} globals: no table was kept ({} elements both ways)",
+                on.counts.elements
+            );
+        }
+    }
+}

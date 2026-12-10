@@ -8,8 +8,11 @@
 //! This pass sets such an array once, in a global variable of its own, at
 //! the start of the globals' initialisation rule, and reads the variable
 //! wherever the array was written. A table is made only when the whole
-//! program then counts fewer elements (`count`), one table at a time, the
-//! largest saving first.
+//! program then counts fewer elements once hoisting has run (hoisting
+//! shares an array read twice in a rule on its own), one table at a time,
+//! the largest saving first. `optimize_ir` then compares the finished
+//! programs with and without the tables and keeps the smaller, so the flag
+//! never makes the output larger.
 //!
 //! Why the variable holds the value wherever it is read: the
 //! initialisation rule is the first rule of the program and is an
@@ -285,8 +288,19 @@ fn make_table(p: &mut Program, table: ExprId, slot: u16) {
     p.global_names[i] = Some(name);
 }
 
+/// The elements `p` has once hoisting has run on it, as it does without a
+/// profile (only moves that save elements). Hoisting shares an array read
+/// several times in one rule through a temporary, so a table has to beat
+/// that, not the array written out in full.
+fn after_hoisting(p: &Program) -> u32 {
+    let mut q = p.clone();
+    crate::hoist::hoist(&mut q, None, crate::goal::Goal::Size);
+    count(&q).elements
+}
+
 /// Shares constant arrays written more than once through one global each,
-/// where that saves elements. Returns the number of tables made.
+/// where that saves elements, judged after hoisting. Returns the number of
+/// tables made.
 pub fn share(p: &mut Program) -> u32 {
     let mut memo = FxHashMap::default();
     let mut uses: FxHashMap<ExprId, u32> = FxHashMap::default();
@@ -305,11 +319,11 @@ pub fn share(p: &mut Program) -> u32 {
     // Largest pasted size first; ties by node, so the order is fixed.
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.0.cmp(&b.1.0)));
     candidates.truncate(MAX_TRIES);
-    // Each try clones the program and counts it whole: at most MAX_TRIES
-    // times, which stays small next to the other passes.
+    // Each try clones the program, hoists and counts it whole: at most
+    // MAX_TRIES times.
     let mut free = free_globals(p);
     let mut made = 0;
-    let mut elements = count(p).elements;
+    let mut elements = after_hoisting(p);
     for (_, table) in candidates {
         if free.len() <= RESERVE {
             break;
@@ -317,7 +331,7 @@ pub fn share(p: &mut Program) -> u32 {
         let slot = free[0];
         let mut trial = p.clone();
         make_table(&mut trial, table, slot);
-        let n = count(&trial).elements;
+        let n = after_hoisting(&trial);
         if n < elements {
             *p = trial;
             elements = n;

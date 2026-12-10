@@ -52,6 +52,82 @@ rare in this corpus; the new programs show the case the pass is for:
 to 554. The server cost of reading a variable instead of building the
 array is not measured.
 
+## Corpus measurement and the fix (2026-12-10, branch `p2/const-tables-net`)
+
+Every committed `.ovr` (137, of which 103 compile) and the 92 bench
+corpus programs `bench/out/opy_diff/*.m.ovr` (test-only, not in the
+repo), `overrust stats` with and without the flag, on phase2/main
+`5bd6247` (`overrust-p2main-5bd6247-s1.exe`):
+
+| | Smaller | Equal | Larger | Elements saved |
+|---|---|---|---|---|
+| Before the fix | 33 | 153 | 1 | 922 (1 more in the larger one) |
+| After the fix | 33 | 154 | 0 | 922 |
+
+The larger one was corpus program 44: 4185 elements without the flag,
+4186 with it. Its table `Array(Button(Ability 1), Button(Ability 2),
+Button(Ultimate))` replaced a `_hoist13` that hoisting made anyway in an
+existing rule, and added a new `OverRust: initialize globals` rule. The
+pass runs before hoisting and judged the table against the array written
+out in full, so it could not see that hoisting would share the array.
+
+The fix has two parts:
+
+* `share` judges each try (and the starting point) after hoisting as it
+  runs without a profile (only moves that save elements), not on the
+  program as lowered. This is the estimate.
+* `optimize_ir` then guarantees it: when `share` made at least one table,
+  the program is finished with and without the tables (the later passes
+  run twice) and the one with fewer elements after nesting is kept
+  (`keep_tables`). The one without tables is kept on a tie, and whenever
+  the table variant's nesting pass reports an error (for example E0500,
+  no global left for a temporary): nesting runs with real diagnostics,
+  and a variant that fails is ineligible, since it would keep its nest
+  and count smaller. The plain program is kept even if it fails too,
+  unless only it fails. The flag therefore never gives a program more
+  elements. When no table is made nothing runs twice.
+* The reserve of eight free globals in `share` equals what hoisting may
+  take, so after the last table hoisting can use every slot left and
+  starve nesting. The reserve is not enlarged: that case is caught by
+  the eligibility check above (the table variant is dropped, the plain
+  program compiles as without the flag).
+
+This is a bound on elements only. The winner is chosen on elements
+whatever the goal, and the server cost of reading a variable instead of
+rebuilding the array is not measured, so the flag is not shown to be
+no slower under `--goal speed`.
+
+Without the flag the output is byte-identical to the base for all 103
+committed programs that compile (`overrust compile`). Compile time, where
+tables are made and so the passes run twice (`overrust stats`, time, three
+runs): corpus 29 (31023 to 31005 elements) 128-135 ms to 246-262 ms, 31
+(30774 to 30738) 96-97 ms to 165-183 ms, 60 (28619 to 28594) 85-103 ms to
+163-167 ms, 28 (28611 to 28586) 89-96 ms to 154-156 ms. Where none is made
+(the largest programs, 62, 78, 33: 80-100 ms) the time is unchanged.
+
+The bound on compile time, with the flag: `share` tries at most 32
+tables, each a clone, a hoist and a count (plus one for the starting
+point); when it makes one, the passes after it run twice. If a goal
+that spends elements puts a large program over the Workshop limit,
+`optimize_within_limit` runs `optimize_ir` again for size, so that path
+takes up to four runs of the passes (two variants, twice). Under `--goal
+speed` each run also profiles the program (and `balanced` again, from
+the start, when a move out of a loop wants a profile), so the profiling
+doubles as well. Without the flag none of this applies.
+
+Tests: `a_table_hoisting_would_share_anyway_is_not_made` (a constant
+array read three times in one rule, no initialiser rule: the output with
+the flag equals the output without); in `src/lib.rs`,
+`tables_are_kept_only_when_smaller` (smaller kept, larger dropped, a tie
+dropped) and `a_variant_that_cannot_be_finished_is_not_kept` (128
+globals, nesting fails with E0500, the variant counts smaller and is
+still dropped); `near_the_global_limit_the_flag_never_breaks_a_program`
+(100 to 127 declared globals, a nest, two uses of an array and a repeated
+expression: where the plain program compiles, so does the flagged one,
+with no more elements); and
+`without_the_flag_the_output_is_the_base_output` (FNV hashes of three
+programs' output, taken from the `5bd6247` build).
+
 ## Tests
 
 * `tests/const_tables.rs`: off by default; the table is the init rule's
@@ -117,13 +193,16 @@ and the shots `2o-const-tables` and `2o-const-tables-inspector`):
 * So the table reads are correct in every place checked. The fault was
   the checker's timing: the simulator runs the host's rules in the
   first tick, and the game runs them later. The check now waits for
-  both values (`Wait Until`, up to 10 seconds) before T3, and it needs
-  one more in-game run before the flag can be promoted.
+  both values (`Wait Until`, up to 10 seconds) before T3; the run of
+  2026-12-10 passed all seven (see Not yet done).
 
 ## Not yet done
 
-* T3 and T7 in game, with the corrected wait; then the user's decision on
-  promotion.
+* The user's decision on promotion. T3 and T7 passed in game on
+  2026-12-10 with the corrected wait: 7 of 7 pass, report code 0
+  (evidence `C:\OverRust-durable\evidenceatch-2026-12-09b`; observed
+  lines in `verify/const-tables-observed.txt` on `origin/p2s/batch-2026-12-10`:
+  `T3 29 (29)`, `T7 44 (44)`, `early 0 (0)`).
 * An array that occurs only inside another table is not counted
   separately (it is shared only if it also occurs elsewhere); an array
   that is not constant (it reads a variable) is never a table.

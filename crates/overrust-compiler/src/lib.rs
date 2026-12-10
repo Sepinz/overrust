@@ -833,9 +833,30 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
 /// The elements `prog` will have once [`unnest`] has moved what it must
 /// into temporaries, which the limit is judged on.
 fn sized(prog: &overrust_workshop::Program, types: bool) -> u32 {
+    sized_checked(prog, types).0
+}
+
+/// [`sized`], and whether the nesting pass reported an error (E0500, no
+/// global variable left for a temporary, say).
+fn sized_checked(prog: &overrust_workshop::Program, types: bool) -> (u32, bool) {
     let mut p = prog.clone();
-    unnest::unnest(&mut p, &mut Diagnostics::new(), types);
-    count(&p).elements
+    let mut d = Diagnostics::new();
+    unnest::unnest(&mut p, &mut d, types);
+    (count(&p).elements, d.has_errors())
+}
+
+/// Whether the variant with constant tables is the one to keep: it must
+/// finish without error and have fewer elements than the plain one. A tie,
+/// or an error in the variant, keeps the plain program. (Where the plain
+/// program itself fails and the variant does not, the variant is kept.)
+fn keep_tables(
+    with: &overrust_workshop::Program,
+    plain: &overrust_workshop::Program,
+    types: bool,
+) -> bool {
+    let (n_with, bad_with) = sized_checked(with, types);
+    let (n_plain, bad_plain) = sized_checked(plain, types);
+    !bad_with && (bad_plain || n_with < n_plain)
 }
 
 fn optimize_within_limit(
@@ -846,7 +867,7 @@ fn optimize_within_limit(
 ) {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    optimize_ir(prog, opts);
+    optimize_ir(prog, opts, types);
     let Some(before) = before else { return };
     let n = sized(prog, types);
     if n <= ELEMENT_LIMIT {
@@ -859,6 +880,7 @@ fn optimize_within_limit(
             goal: goal::Goal::Size,
             ..*opts
         },
+        types,
     );
     diags.push(Diagnostic::warning(
         "W0502",
@@ -925,17 +947,36 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
-fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
-    let worlds = opts.scenarios.list();
-    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
+fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: bool) {
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
     serverload::rewrite(prog, &x, &opts.passes);
-    // B6: before hoisting, which then sees the table's reads.
+    // B6: before hoisting, which then sees the table's reads. The passes
+    // after it can share the same arrays (hoisting does), which `share`
+    // only estimates: the program is finished both ways and the smaller
+    // kept (the one without tables on a tie or if the tables' variant
+    // cannot be finished: `keep_tables`), so the flag never gives the
+    // output more elements. That leaves the reserve in `tables` a hint
+    // only: a variant that hoisting leaves no slot for nesting is dropped.
     if opts.experimental.const_tables {
-        tables::share(prog);
+        let mut with = prog.clone();
+        if tables::share(&mut with) > 0 {
+            optimize_passes(&mut with, opts);
+            optimize_passes(prog, opts);
+            if keep_tables(&with, prog, types) {
+                *prog = with;
+            }
+            return;
+        }
     }
+    optimize_passes(prog, opts);
+}
+
+/// The passes of [`optimize_ir`] that follow the rewrites and the tables.
+fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
+    let worlds = opts.scenarios.list();
+    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.
@@ -1003,6 +1044,94 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program of one rule, with `n` global variables declared (`v0`..)
+    /// and `actions` as its body.
+    fn workshop(n: usize, actions: &str) -> overrust_workshop::Program {
+        let names: String = (0..n)
+            .map(|i| {
+                format!(
+                    "		{i}: v{i}
+"
+                )
+            })
+            .collect();
+        let text = format!(
+            "variables
+{{
+	global:
+{names}}}
+
+rule(\"r\")
+{{
+	event
+	{{
+		Ongoing - Global;
+	}}
+
+	actions
+	{{
+{actions}	}}
+}}
+"
+        );
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        p
+    }
+
+    const NEST: &str = "		Global.v2 = Count Of(Filtered Array(Global.v0, Count Of(Filtered Array(Global.v1, Current Array Element > 2)) > 0));
+";
+
+    /// The variant with tables is kept only when it is smaller.
+    #[test]
+    fn tables_are_kept_only_when_smaller() {
+        let small = workshop(
+            4,
+            "		Global.v0 = 1;
+",
+        );
+        let big = workshop(
+            4,
+            "		Global.v0 = 1;
+		Global.v1 = 2;
+",
+        );
+        assert!(sized(&small, true) < sized(&big, true));
+        assert!(keep_tables(&small, &big, true), "smaller keeps");
+        assert!(!keep_tables(&big, &small, true), "larger drops");
+        // A tie goes to the plain program.
+        let same = workshop(
+            4,
+            "		Global.v1 = 1;
+",
+        );
+        assert_eq!(sized(&small, true), sized(&same, true));
+        assert!(!keep_tables(&same, &small, true), "a tie drops");
+    }
+
+    /// A variant whose nesting pass fails (no global slot left, E0500)
+    /// keeps its nest and counts smaller; it must not win.
+    #[test]
+    fn a_variant_that_cannot_be_finished_is_not_kept() {
+        let full = workshop(128, NEST);
+        let (n_full, bad_full) = sized_checked(&full, true);
+        assert!(bad_full, "128 globals leave no slot for the nest");
+        let roomy = workshop(100, NEST);
+        let (n_roomy, bad_roomy) = sized_checked(&roomy, true);
+        assert!(!bad_roomy);
+        assert!(
+            n_full < n_roomy,
+            "the failed nest counts smaller: {n_full} {n_roomy}"
+        );
+        assert!(
+            !keep_tables(&full, &roomy, true),
+            "an error makes it ineligible"
+        );
+        // Where the plain program is the one that fails, the variant is kept.
+        assert!(keep_tables(&roomy, &full, true));
+    }
 
     /// The element limit is judged on the program with the temporaries
     /// the nesting pass adds (`sized`), not without them.

@@ -65,6 +65,16 @@ version may change the language.
   `OverRust: initialize globals`, and read from it, where that saves
   elements. Off by default until `verify/const-tables.ow` (T1 to T7)
   passes in game.
+  The flag never gives a program more elements: a table is judged after
+  hoisting, and when tables are made the program is finished with and
+  without them and the smaller kept (the plain program on a tie or if
+  the table variant fails to finish; on 229 corpus and committed
+  programs: 33 smaller, 154 equal, none larger, 922 elements saved; one
+  program was 1 element larger before). This is by elements only,
+  whatever the goal; the server cost of reading a table variable rather
+  than rebuilding the array is not measured. With the flag, programs
+  that make a table take about twice as long to compile. T1 to T7 passed in game on
+  2026-12-10.
 
 * `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a
   constant writes one copy per alternative, so paired rules and counters
