@@ -934,28 +934,32 @@ impl Lower<'_> {
                 );
                 return self.b.null();
             }
-            // OverPy packs the array into strings to save elements; the
-            // values are the same written plainly.
+            // OverPy packs the array into strings to save elements; so
+            // does OverRust, in an encoding of its own (`compressed.rs`),
+            // and writes the plain array only where that saves nothing.
             "compressed" if args.len() == 1 => {
-                self.warn(
-                    "W0906",
-                    "`compressed(...)` is written as the plain array (same values, more elements)",
-                    span,
-                );
-                return self.expr(&args[0].value, Ty::ANY);
+                return self.compressed(&args[0].value, span, "compressed");
             }
             // `compress` gives the array as it is (W0906), so decompressing
             // it gives it back unchanged: the two always come as a pair.
+            // Written together, `decompressNumbers(compress([...]))` is
+            // `compressed([...])`.
             "compress" if args.len() == 1 => {
                 self.warn(
                     "W0906",
-                    "`compress(...)` is written as the plain array (same values, more elements); \
-                     `decompressNumbers`/`decompressVectors` then give it back as it is",
+                    "`compress(...)` is written as the plain array (same values, more elements);                      `decompressNumbers`/`decompressVectors` then give it back as it is.                      Written inside `decompressNumbers(...)` or `decompressVectors(...)`, it is compressed",
                     span,
                 );
                 return self.expr(&args[0].value, Ty::ANY);
             }
             "decompressNumbers" | "decompressVectors" if args.len() == 1 => {
+                if let E::Call(callee, inner) = &args[0].value.k
+                    && matches!(&callee.k, E::Name(c) if &**c == "compress")
+                    && inner.len() == 1
+                    && self.find_macro("compress", false, None).is_none()
+                {
+                    return self.compressed(&inner[0].value, span, n);
+                }
                 return self.expr(&args[0].value, Ty::ANY);
             }
             "spacesForString"

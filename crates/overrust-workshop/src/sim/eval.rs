@@ -662,7 +662,12 @@ where
             Op::Str(op) => {
                 let vals = self.take_args(args, ev);
                 let r = match super::strings::eval(op, &vals) {
-                    Some(v) => v,
+                    Some(v) => {
+                        if super::strings::reads_punctuation(op, &vals) {
+                            self.rely(super::fidelity::TEXT_PUNCTUATION.dep());
+                        }
+                        v
+                    }
                     None => self.oracle_typed(v, &vals, ev),
                 };
                 self.give_args(vals);
