@@ -423,16 +423,7 @@ and checks of the language detection.
 4. `compressed` with our own encoding; string-width functions from a
    width table measured in game.
 
-   _Status (2026-12-10):_ not done. `compressed`, `compress` and the
-   decompressions write the plain array (W0906): same values, more
-   elements. The string-width functions are refused (E0977) until a
-   width table of the game font is measured in game.
-   The width readings are ready for the next sitting (`verify/widths.ow`,
-   row 2r of `verify/GUIDE.md`): 368 characters in the HUD's text font,
-   measured off screenshots by `verify/widths/analyse.py`, in 1/512 of the
-   font's em space, the unit OverPy's width functions use.
-   _Status (2026-12-10):_ `compressed` is done on branch
-   `p2/d4-compressed`, pending an in-game check
+   _Status (2026-12-10):_ `compressed` is done, pending an in-game check
    ([qualification](../qualification/phase2-D4-compressed.md)): an
    encoding of our own, 35 ASCII characters decoded with `String Split`,
    `Index Of String Char` and `Char In String`, the simulator decoding it
@@ -440,7 +431,10 @@ and checks of the language detection.
    every character. Where it would not save elements, or a value is not
    exact, the plain array is written (W0906, with the reason). The
    string-width functions are refused (E0977) until a width table of the
-   game font is measured in game.
+   game font is measured: the readings are ready (`verify/widths.ow`,
+   row 2r of `verify/GUIDE.md`), 368 characters in the HUD's text font,
+   measured off screenshots by `verify/widths/analyse.py`, in 1/512 of the
+   font's em space, the unit OverPy's width functions use.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
 
