@@ -92,7 +92,8 @@ block peaks) and its class. The classes are the user's criteria
 | inconclusive | upper bound > +delta, lower bound <= 0: one rerun of 4 more pairs, pooled (df 7); still inconclusive is "not demonstrated" |
 
 The class is computed in that order, so an interval that is both above
-0 and inside [-delta, +delta] counts as neutral. A rerun's 8 lines go
+0 and inside [-delta, +delta] counts as neutral, labelled
+`neutral (rise < delta)` so that the small rise stays visible. A rerun's 8 lines go
 after the unit's first 8 in the transcription, and decode pools them.
 
 Start-up: the status ends with `peak P start S`. `S` is the highest

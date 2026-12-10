@@ -90,7 +90,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(build.classify(-3.0, 3.0, d, 4), "inconclusive: rerun 4 pairs")
         self.assertEqual(build.classify(-3.0, 3.0, d, 8), "inconclusive after rerun: not demonstrated")
         # Within [-d, +d] is neutral even when the whole interval is above 0.
-        self.assertEqual(build.classify(0.1, 0.9, d, 4), "neutral")
+        self.assertEqual(build.classify(0.1, 0.9, d, 4), "neutral (rise < delta)")
 
     def test_a_unit_from_its_lines(self):
         r = build.analyse("U3", "\n".join(series("U3", 100.0, 100.0)))

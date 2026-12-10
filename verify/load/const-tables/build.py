@@ -199,7 +199,8 @@ def classify(low: float, high: float, delta: float, pairs: int) -> str:
     """The user's classes (2026-12-10), delta 1% of the unit's A load, on
     the 95% t-interval of B - A."""
     if -delta <= low and high <= delta:
-        return "neutral"
+        # A real rise smaller than delta stays visible.
+        return "neutral (rise < delta)" if low > 0 else "neutral"
     if low > 0:
         return "rise"
     if high <= delta:
