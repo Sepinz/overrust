@@ -52,6 +52,7 @@ p6 | refused (Error: Cannot nest more than 1 level for some of the values in thi
 #   t6  | agrees (reads 5 expected 5) | a Vector through Value In Array
 #   t7  | agrees (reads 5 expected 5) | a Number where an array goes
 #   t8  | agrees (reads True expected True) | a Bool where an array goes
-#   t9  | differs (reads 0 expected 1) | Count Of(Host Player): a Player where an array goes is not a one-element array
+#   t9  | the row below
 #   t10 | agrees (reads 1 expected 1) | a Number as an If condition
 #   t11 | agrees (reads 1 expected 1) | a Number as a While condition
+t9 | agrees (reads 0, simulator 0) | Count Of(Host Player): a Player where an array goes is not a one-element array. The paste expected 1, the simulator's old answer; the game's 0 differed, and the simulator now agrees (fixed by p2s/sim-t9, test count_of_a_value_that_is_not_an_array_is_0, ledger array.count-non-array)
