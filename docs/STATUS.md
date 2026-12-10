@@ -660,8 +660,9 @@ on either.
   (edge cases: checks A13, I9). Values the world does not model (facing,
   ultimate charge, ...) are deterministic stand-ins that hold by the
   value's nature (per tick, slow, per player, the match, static);
-  damage ignores armour, and every hero has one 200-point pool
-  (`world.hero-health`); dummy bots join only in the bot world
+  each hero has its measured health, armour and shields
+  (`world.hero-health`), but damage takes them as one total
+  (`world.health-pools`); dummy bots join only in the bot world
   (`--scenario bots`) and in `overrust test`, and the standard worlds
   ignore them; texts, effects and icons made with a re-evaluating option
   re-evaluate once a tick (`entity.reevaluation`, assumed). Each such

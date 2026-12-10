@@ -1,8 +1,9 @@
 //! The entity verification mode (`verify/entities.ovr`, rows N1 to N6):
 //! the simulator now follows what the game showed on 2026-12-09
 //! (`verify/entities-observed.txt`). N4 to N6: 128 effects, icons or beams
-//! of 200, with 129 changes of `Last Created Entity`. N3: a text made by
-//! the bot's own rule goes when the bot leaves.
+//! of 200, with 129 changes of `Last Created Entity`. N3 (a text made by
+//! the bot's own rule goes when the bot leaves) is watched, not reported
+//! by a rule: `recurring_tests.rs` covers it.
 
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
@@ -13,8 +14,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify")
 }
 
-/// The texts the simulated paste shows: (header, subheader), and whether
-/// a text made by the bot's own rule was shown at some point.
+/// The texts the simulated paste creates: (header, subheader).
 fn texts() -> Vec<(String, String)> {
     let src = std::fs::read_to_string(root().join("entities.ow")).unwrap();
     let mut d = Diagnostics::new();

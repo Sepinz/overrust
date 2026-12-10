@@ -270,7 +270,8 @@ pub struct Live {
     pub(crate) maker: Option<u8>,
     made_by: HashMap<u64, u8>,
     /// Effects, beam effects and icons destroyed: they still "exist"
-    /// (nulls.ow U14).
+    /// (nulls.ow U14). One entry per one destroyed, for the run, like
+    /// `tracked`'s byte per object made.
     destroyed: HashSet<u64, BuildHasherDefault<Handles>>,
     /// What the last [`Self::apply`] refused over a limit counts towards.
     last_refused: Option<Counts>,
@@ -389,6 +390,12 @@ impl Live {
                     let set = &self.sets[usize::from(kind)];
                     self.owners.retain(|h, _| set.contains_key(h));
                 } else if all {
+                    if !self.made_by.is_empty() {
+                        let made_by = &mut self.made_by;
+                        for h in set.keys() {
+                            made_by.remove(h);
+                        }
+                    }
                     set.clear();
                     if KINDS[usize::from(kind)].player_owned() {
                         self.owners.clear();
@@ -396,6 +403,7 @@ impl Live {
                 } else if let Some(Value::Opaque(h)) = args.first() {
                     set.remove(h);
                     self.owners.remove(h);
+                    self.made_by.remove(h);
                 }
                 None
             }

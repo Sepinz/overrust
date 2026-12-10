@@ -170,6 +170,73 @@ fn a_loop_without_a_wait_stops_the_run() {
 }
 
 #[test]
+fn a_stop_in_a_resumed_wait_counts_the_tick() {
+    // The loop runs after a wait, so it starts in the resume phase
+    // (`Order::ResumedFirst`): the stopping tick's actions are its peak.
+    let o = run(&prog(
+        r#"rule("spin") { event { Ongoing - Global; } actions {
+            Wait(0.1, Ignore Condition);
+            While(True);
+                Global.a += 1;
+            End;
+        } }"#,
+    ));
+    assert!(
+        matches!(o.stop, Some(Stop::ActionLimit { tick }) if tick > 0),
+        "{:?}",
+        o.stop
+    );
+    assert!(o.cost.peak_actions > 100, "{}", o.cost.peak_actions);
+}
+
+#[test]
+fn a_conditional_wait_checks_its_condition_before_it_resumes() {
+    // Both waits end in the same tick; `main`, listed first and ignoring
+    // its condition, resumes first and makes `w`'s condition false: `w`
+    // (Abort When False) is aborted in its pass, not resumed.
+    let src = prog(
+        r#"rule("main") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.c = 1;
+        } }
+        rule("w") { event { Ongoing - Global; } conditions { Global.c == 0; } actions {
+            Wait(0.5, Abort When False);
+            Global.a = 1;
+        } }"#,
+    );
+    assert_eq!(global(&run(&src), "a"), "0");
+}
+
+#[test]
+fn a_player_out_of_the_filter_does_not_resume() {
+    // `p` runs for Zenyatta (from tick 1: the first pass has no player to
+    // force). In the tick its waits end, `g` (listed
+    // first, its wait ending too) makes the players Ana before they
+    // resume: their instances end instead, as when listed (A22c).
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
+            Start Forcing Player To Be Hero(All Players(All Teams), Hero(Zenyatta));
+            Wait(0.5, Ignore Condition);
+            Start Forcing Player To Be Hero(All Players(All Teams), Hero(Ana));
+        } }
+        rule("p") { event { Ongoing - Each Player; All; Zenyatta; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a += 1;
+        } }"#,
+    );
+    let cfg = Config {
+        ticks: 200,
+        scripted: true,
+        ..Config::from_start()
+    };
+    assert_eq!(global(&run_cfg(&src, &cfg), "a"), "0");
+    // Without the change of hero, every player's instance resumes.
+    let kept = src.replace("Hero(Ana)", "Hero(Zenyatta)");
+    assert_eq!(global(&run_cfg(&kept, &cfg), "a"), "4");
+}
+
+#[test]
 fn loop_restarts_and_costs_are_counted() {
     let o = run(&prog(
         r#"rule("tick") { event { Ongoing - Global; } actions {

@@ -18,7 +18,7 @@ crates/overrust-compiler/std/tests/zone.ovr	eef3349056f1291f:819	eef3349056f1291
 crates/overrust-compiler/std/timer.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/vec.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
-crates/overrust-compiler/tests/behaviour/checks.ovr	ccea62264965f162:23305	c96ad748b486cc58:23437
+crates/overrust-compiler/tests/behaviour/checks.ovr	388dd11d2510157e:23373	0603ae4962895924:23505
 crates/overrust-compiler/tests/behaviour/closure_params.ovr	d33b9294cf1a60e0:8276	1b10ff6b9ac284da:8290
 crates/overrust-compiler/tests/behaviour/control.ovr	fd86828cab56f7c6:2532	5a6bbe0baee28468:2546
 crates/overrust-compiler/tests/behaviour/eval_order.ovr	2cfe8b56fff78aeb:15830	84a7ef4c078dec4f:15872

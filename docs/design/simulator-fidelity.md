@@ -549,8 +549,8 @@ Done so far:
 * `Set Player Health` sets a living player's health within 0 and the
   maximum (`world.set-health`, unknown: pools, dead players and 0 are
   unchecked; at 0 the player stays alive). Health reads record
-  `world.hero-health` (unknown): one 200-point pool whatever the hero,
-  until hero data is measured.
+  `world.hero-health` (measured, heroes.ow): each hero's own pools; how
+  damage takes them is `world.health-pools` (assumed).
 * `Set Respawn Max Time` shortens the respawn to the shorter of it and
   the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
   player dead (a pending respawn is dropped) until respawning is enabled

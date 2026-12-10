@@ -204,15 +204,7 @@ fn simulator_passes_the_call_verification_mode() {
 fn test_world_passes_its_own_event_verification_mode() {
     let cfg = Config {
         ticks: 63 * 40,
-        players: vec![SimPlayer {
-            slot: 0,
-            team: 1,
-            hero: 0,
-            alive: true,
-            health: 200.0,
-            max_health: 200.0,
-            position: [0.0; 3],
-        }],
+        players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
         event_period: 0,
         rare_event_period: 0,
         death_period: 0,
@@ -255,15 +247,7 @@ fn test_world_passes_its_own_event_verification_mode() {
 fn test_world_passes_the_limits_verification_mode() {
     let cfg = Config {
         ticks: 63 * 30,
-        players: vec![SimPlayer {
-            slot: 0,
-            team: 1,
-            hero: 0,
-            alive: true,
-            health: 200.0,
-            max_health: 200.0,
-            position: [0.0; 3],
-        }],
+        players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
         event_period: 0,
         rare_event_period: 0,
         death_period: 0,

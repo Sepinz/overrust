@@ -8,7 +8,7 @@
 //! hero's pool, scaled with `Set Max Health`. What it does not settle:
 //! armour's damage reduction and the order in which damage takes the
 //! pools. The simulator takes damage and healing from the total
-//! (`fidelity::DAMAGE_POOLS`).
+//! (`fidelity::HEALTH_POOLS`).
 
 use overrust_catalog::catalog;
 use std::sync::OnceLock;

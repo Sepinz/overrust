@@ -63,15 +63,7 @@ fn write_the_work_series_of_every_load_paste() {
         assert!(!d.has_errors(), "{}: {d:?}", p.display());
         let cfg = Config {
             ticks: (SECONDS * TICKS_PER_SECOND) as u32,
-            players: vec![SimPlayer {
-                slot: 0,
-                team: 1,
-                hero: 0,
-                alive: true,
-                health: 200.0,
-                max_health: 200.0,
-                position: [0.0; 3],
-            }],
+            players: vec![SimPlayer::new(0, 1, 0, [0.0; 3])],
             event_period: 0,
             rare_event_period: 0,
             death_period: 0,

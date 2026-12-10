@@ -191,14 +191,16 @@ pub struct Schedule {
 /// The order rules run in within a tick (`sched.order-mixed`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Order {
-    /// The rules whose timed wait ends in the tick resume first, in list
-    /// order; then every global rule's conditions are checked before
-    /// every player rule's (each kind in list order). The order
+    /// The rules whose wait ignoring its condition ends in the tick resume
+    /// first, in list order; then every global rule's conditions are
+    /// checked before every player rule's (each kind in list order), and
+    /// a wait with Abort When False or Restart When True resumes in its
+    /// rule's place, after its condition is checked. The order
     /// schedule.ow Q2 showed (2026-12-09, again 2026-12-10): a write
     /// after a wait started two global rules and a player rule, listed
     /// global, player, global, and they ran global, global, player. With
-    /// one player in game; more players, and whether a wait with Abort
-    /// When False checks its condition before it resumes, not checked.
+    /// one player in game; more players, and when a conditional wait
+    /// resumes, not checked.
     #[default]
     ResumedFirst,
     /// All rules in list order, a resumed wait in its rule's place (the
@@ -1110,15 +1112,12 @@ where
             }
             // The waits that end resume, then the global rules and then the
             // player rules (the default); or, the alternatives, all in list
-            // order, or player rules first. In the first tick the global rules' first pass runs with no player
-            // present; with `Join::SameTick` the players join right after
+            // order, or player rules first. In the first tick the global
+            // rules' first pass runs with no player present; with `Join::SameTick` the players join right after
             // it and their rules run.
             let first = tick == 0 && sim.seated < sim.present;
             if sim.sched.order == Order::ResumedFirst && !first {
                 sim.resume_waits(&mut instances, &mut started);
-                if sim.stop.is_some() {
-                    break;
-                }
             }
             let passes: &[Option<bool>] = match sim.sched.order {
                 _ if first => &[Some(false), Some(true)],
@@ -1127,6 +1126,11 @@ where
                 Order::Listed => &[None],
             };
             'rules: for &pass in passes {
+                // A stop in the resumed waits still ends the tick below,
+                // which counts its work.
+                if sim.stop.is_some() {
+                    break;
+                }
                 if pass == Some(true) && first && sim.sched.join == Join::SameTick {
                     sim.seat(sim.present);
                 }
@@ -1661,25 +1665,31 @@ where
         filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
     }
 
-    /// Resumes, in list order, every rule instance whose timed wait ends
-    /// this tick, before any condition is checked ([`Order::ResumedFirst`]).
+    /// Resumes, in list order, every rule instance whose wait ignoring its
+    /// condition ends this tick, before any condition is checked
+    /// ([`Order::ResumedFirst`]). A wait with Abort When False or Restart
+    /// When True resumes in its rule's pass, after its condition is
+    /// checked, as in list order; so does an instance whose player no
+    /// longer passes the rule's filter, which `schedule` ends (A22c).
     fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
         for inst in instances.iter_mut() {
-            if inst
-                .ev
-                .is_some_and(|k| self.unseated(usize::from(k)) || self.is_gone(usize::from(k)))
-            {
-                continue;
+            if let Some(k) = inst.ev {
+                let k = usize::from(k);
+                if self.unseated(k) || self.is_gone(k) {
+                    continue;
+                }
+                let filtered_out = inst
+                    .filter
+                    .as_ref()
+                    .is_some_and(|f| !self.world.get(k).is_some_and(|p| f.passes(p)));
+                if filtered_out {
+                    continue;
+                }
             }
             let Some(mut t) = inst.thread.take() else {
                 continue;
             };
-            if t.wake <= self.tick
-                && matches!(
-                    t.wait,
-                    Wait::None | Wait::AbortWhenFalse | Wait::RestartWhenTrue
-                )
-            {
+            if t.wake <= self.tick && matches!(t.wait, Wait::None) {
                 if self.resume(&mut t) != Turn::Done {
                     inst.thread = Some(t);
                 }
