@@ -4,6 +4,10 @@ _Started 2026-12-02, after 1.0.0-rc.1. Owner: compiler and language
 (Session 1). Simulation, runtime fidelity and the load model are planned
 separately (Session 2, `docs/design/simulator-fidelity.md`)._
 
+**Closed 2026-12-11** at `phase2/main` `d737a83`
+([final qualification](../qualification/phase2-final.md), with every
+accepted limitation, deferred feature and trade-off). Not yet released.
+
 The original roadmap ([ROADMAP.md](../ROADMAP.md)) made OverRust a
 competitive alternative to OverPy. Phase II aims to make it the tool a
 Workshop developer prefers: the language says more, the output costs

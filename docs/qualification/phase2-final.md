@@ -1,16 +1,47 @@
 # Qualification: Phase II, final
 
-_2026-12-11. `phase2/main` `8a6aec7` (582 commits after `main`; the checks
-below ran on `a368301`, and the fixes since were merged with the full gate)
-against the
-released 1.0.0-rc.3 (`main` `ccab570`), and for compile time and memory against
-1.0.0-rc.1 (`bed4d81`), as the plan's "Qualification of each package" asks.
-Evidence: `C:/OverRust-durable/qual/p2-final-2026-12-11/` (sealed, `SHA256SUMS`)._
+_2026-12-11. Against the released 1.0.0-rc.3 (`main` `ccab570`), and for
+compile time and memory against 1.0.0-rc.1 (`bed4d81`), as the plan's
+"Qualification of each package" asks. The first qualification ran on
+`phase2/main` `a368301`; its findings were fixed and merged with the full
+gate, and the closing qualification re-ran every check on the final head,
+`d737a83`. Evidence: `C:/OverRust-durable/qual/p2-final-2026-12-11/` and
+`C:/OverRust-durable/qual/p2-close-2026-12-11/` (both sealed, `SHA256SUMS`)._
 
-Phase II is on `phase2/main` only. Nothing here is merged into `main`, tagged
-or published: that is the owner's decision.
+**Phase II is closed** (2026-12-11): development on `phase2/main` ended at
+`d737a83`, the closing qualification passed, and nothing further is added to
+it. It is not merged into `main`, tagged or published: the release waits for
+the owner's approval (see "Release preparation").
 
-## Result
+## Closing qualification (`d737a83`)
+
+Every check of the first qualification ran again on the final head, with the
+same scripts, against the same rc.3 binary.
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, `clippy -D warnings`, MSRV 1.88 | pass |
+| `cargo test --release --workspace` | 124 suites, 1478 passed, 0 failed |
+| `cargo test --workspace` (debug) | 124 suites, 1488 passed, 0 failed (including `robustness`) |
+| Differential generators, 2,000 programs each | pass |
+| Fuzzing, 200,000 iterations | pass |
+| Promotion-audit pastes (`gen-promo.py --check`) | pass |
+| Outputs, simulation, behaviour, languages, measurements against rc.3 | identical to the first qualification, line for line, for every input both runs had |
+| Same-simulator comparison against rc.3 (`overrust compare`) | pass; OverPy pairs that behave differently: 0 |
+
+The closing run saw 483 inputs where the first saw 479: the four generated
+benchmark programs in `bench/gen/` (git-ignored, written by the compile-time
+bench) were present in the worktree this time. They account for every change
+in the totals (3 more simulated differences, 56 more language compilations);
+nothing else moved. The punctuation work (`3bcd4db`) changes the simulator's
+ledger and documentation only, and no compiled output.
+
+Compile time and memory were not measured again: since `8a6aec7`, whose
+measurement is the accepted baseline, the compiler changed only in help text
+(`experimental.rs`) and a comment (`compressed.rs`); the other changes are in
+tests and the simulator.
+
+## First qualification (`a368301`)
 
 | Check | Result |
 |---|---|
@@ -193,4 +224,103 @@ the tests; none is a known fault):
 The compiler does not check a rule's size as the game measures it (it
 checks elements, 32,768); a rule whose text is very large can be refused at
 import. This is recorded in `verify/README.md`, not added as a check.
+
+## Accepted limitations, deferred features and trade-offs
+
+Everything Phase II leaves as it is, in one place. Each was decided on
+evidence and is recorded where its item is; none is a known fault.
+
+**Performance trade-offs (accepted 2026-12-11):**
+
+* Compile time 4–22% (0.1–0.9 ms) and peak memory 3–8% above rc.1 (above);
+  `bench/results/2026-12-11-phase2.md` is the new baseline.
+* `--goal speed`: a ray cast in an `If` branch is not moved into a
+  temporary (`597af67`), about +0.4% work on 6 programs; a program whose
+  profiling stops on the simulator's tick budget is hoisted by elements
+  (`3cbc3c0`). Both are by design (above).
+* E4: the analysis costs 1.8% and 4.3% of compile time where the design aimed
+  for 3%; the target is not settled.
+* Opt-in features cost what they save elsewhere: `#[packed]` and
+  `--experimental packed-structs` trade variables for elements (indexed reads
+  and writes, server cost not measured); `--per-player-language` adds a test
+  per table at each text.
+
+**Accepted limitations:**
+
+* A3: an array live across a recursive call stays E0464 (scalars are saved).
+* B2: `Option<Player>` only, and no option in an array, until `nulls.ow` is
+  read.
+* B3: a `match` or `if let` that produces an enum value, and `let` patterns.
+* B5: `#[each]` not on methods, structs or enums, nor `{param}` in string
+  bodies.
+* F: static dispatch only; no associated types, const generics, generic
+  enums, `where` or `dyn` (E0545, E0546).
+* C1/C3: only the languages whose tables were read; E0520 where a measured
+  name clash makes a language unwritable (6 programs).
+* C2: the playground writes English.
+* D4: lowercase in `createCasedProgressBarIwt` (E0977); the header font and
+  kerning; the six ASCII marks `{ } \ " < >` are not in the encoding and
+  stay assumed in the simulator (`text.punctuation-other`).
+* The game's rule size limit (under 98 KB as the game measures it) is not
+  checked by the compiler.
+* The simulator: the ledger (`docs/fidelity.md`) has 6 contradicted, 12
+  unknown and 14 assumed entries, each named where a run relies on it; S5
+  movement and an accepted load model (S7) are not part of Phase II.
+
+**Deferred features:**
+
+* D1: `Texture` names, the game-string list and string entities (only
+  OverPy's own table maps its names, and it may not be copied).
+* A2: folding the hoisting pool and refined liveness (two of three parts).
+
+**Experimental, off by default:** `const-tables` (B6; the in-game load A/B
+did not show neutrality), O7 no-churn (decision of 2026-12-07),
+`packed-structs`. Promotion needs the owner's approval.
+
+**Not read in game** (above): A3 `recursion-spill.ow`, A4 `sum` rows, B2
+`nulls.ow`, two-client `translations.ow`.
+
+## Evidence
+
+All under `C:/OverRust-durable/` (off-site copy: `bench/backup.py`):
+
+* `qual/p2-final-2026-12-11/`: the first qualification against rc.3 and rc.1
+  (suite, compare, simulate, behaviour, languages, same-simulator costs,
+  debug robustness, compile-time and memory benchmarks).
+* `qual/p2-close-2026-12-11/`: the closing qualification of `d737a83`.
+* `evidence/followup-2026-12-11/`: the in-game follow-up (D10, L3, 2s and its
+  rerun), with `MANIFEST.sha256`.
+* `qual/` and `evidence/` folders of each package, named in its note in
+  `docs/qualification/phase2-*.md`.
+* `bin/`: the binaries compared (`overrust-rc1-bed4d81-s1.exe`,
+  `overrust-rc3main-ccab570-s1.exe`, `overrust-p2final-*-s1.exe`,
+  `overrust-p2close-d737a83-s1.exe`).
+
+## Release preparation
+
+Prepared, not done: nothing is merged into `main`, tagged or published
+without the owner's approval.
+
+* **Branch `release/phase2-prep`**: the final `phase2/main` merged with
+  `main` (1.0.0-rc.3, `ccab570`), so the rc.3 release commits and Phase II
+  meet once, before the PR. The merge has no conflicts left; its gate (`cargo
+  fmt --check`, `clippy --workspace --all-targets -D warnings`, `cargo test
+  --release --workspace --locked`) is logged in
+  `qual/p2-close-2026-12-11/relprep-gate.log`.
+* **Draft PR** from `release/phase2-prep` into `main`, for review and CI on
+  every platform. It is a draft and stays unmerged.
+* **Version, for the owner to choose.** The branch still says `1.0.0-rc.3`.
+  Phase II adds language features and changes compiled output, so the choice
+  is between another candidate of 1.0.0 (`1.0.0-rc.4`) and a new minor line
+  (`1.1.0-rc.1`). Once chosen, on the branch:
+  * `Cargo.toml` `[workspace.package] version`, then `cargo build` for
+    `Cargo.lock`;
+  * `npm version X --no-git-tag-version` in `editors/vscode`;
+  * CHANGELOG.md: `## [Unreleased]` becomes `## [X] - Unreleased`;
+  * the version and qualification lines of `README.md`, `docs/STATUS.md`,
+    `docs/ROADMAP.md` and `editors/vscode/README.md`.
+* **Release day** ([releasing.md](../releasing.md)), each step on the owner's
+  approval: a dry run of `release.yml` on the branch, merge the PR with a
+  merge commit, date the CHANGELOG, tag `vX`, check and publish the drafted
+  pre-release, then deploy the website.
 
