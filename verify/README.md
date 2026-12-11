@@ -350,7 +350,9 @@ such texts, which W0605 would then over-report for bots.
 ## Entity checks (`entities.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 30
-seconds; you need not move. An Ana bot joins the other team, takes 30
+seconds; walk a few steps out of the spawn room as soon as you are in
+(on 2026-12-11 two runs standing in it never showed N2: the damage did
+not register). An Ana bot joins the other team, takes 30
 damage from you and leaves. Rows N1 to N3 are watched, not read by a
 rule: what a text the game keeps re-evaluating shows is not visible to
 the rules. Note what each shows while it runs, then send a screenshot
@@ -359,7 +361,7 @@ with the INFO rows on the right; stage 99 means it finished.
 | Row | The simulator assumes (`entity.reevaluation`, `entity.cap`) |
 |---|---|
 | N1 | a text whose string is re-evaluated shows the current time on every tick; the same text with `None` keeps the time it was made with |
-| N2 | a text made by a player-event rule (the bot took damage) re-evaluates in that rule's context: it shows the bot's name; the event's values are not kept, so the damage reads 0 on later ticks |
+| N2 | a text made by a player-event rule (the bot took damage) re-evaluates in that rule's context: it shows the bot's name and keeps the event's values, so the damage still reads 30 on later ticks (the game, 2026-12-11; the simulator said 0 before) |
 | N3 | a text made by the bot's own rule goes with the bot (the game, 2026-12-09; L6: a text made by another rule stays) |
 | N4 | (INFO) how many effects exist after creating 200, and how many of the 200 creations got a new `Last Created Entity`. The game (2026-12-09) and the simulator: 128 and 129 (the refused creations leave it Null, one change) |
 | N5 | (INFO) the same for icons |
@@ -367,8 +369,8 @@ with the INFO rows on the right; stage 99 means it finished.
 
 N1 fixes whether the `reevaluation` work class exists at all: a FAIL
 (both stay) would mean the game re-evaluates less often than every
-tick. N2's damage settles which context re-evaluation uses: if it shows
-30 after a second, the simulator must keep the event's values. N3 FAIL
+tick. N2's damage settled which context re-evaluation uses: it showed
+30 after a second (2026-12-11), so the simulator keeps the event's values. N3 FAIL
 means a leaving player's entities stop (the game did: the simulator now
 removes them). N4 to N6 gave `entities.rs` its effect, icon and beam
 limit (`limit_check`): 128 each (that the three share it is taken, not

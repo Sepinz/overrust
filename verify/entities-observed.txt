@@ -1,15 +1,26 @@
 # What the game showed for entities.ow (rows N1 to N6).
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client;
 # evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and
-# shots 2i-*). Two runs. The simulator follows every row since p2s/finish.
+# shots 2i-*). Two runs. N2 again on 2026-12-11 (row 2t; Overwatch
+# 2.26.0.0 - 155905, English client; evidence in
+# C:\OverRust-durable\evidence\sitting-2026-12-10, NOTES.md and shots
+# 2t-*). The simulator follows every row since p2s/n2.
 #
 # Watched rows (read from the screen, not by a rule):
 # N1: the re-evaluated text's time counted on (37.02, 39.22, 47.39,
 #     74.70 ...); the same text with None kept its creation time. As the
 #     simulator assumes (entity.reevaluation).
-# N2: run 1 showed "N2 made for Ana damage 30" at 32.00 and was gone with
-#     the bot by 37.02; the reading one second after the damage was missed.
-#     Run 2: N2 never appeared. Open.
+# N2: 2026-12-09 run 1 showed "N2 made for Ana damage 30" at 32.00 and was
+#     gone with the bot by 37.02; the reading one second after the damage
+#     was missed; run 2: N2 never appeared.
+#     2026-12-11, three runs: in the two where the host stood in the spawn
+#     room N2 never appeared (the damage did not register). In the third
+#     (walked out first) the bot was made at 19.28 and damaged about 20.28;
+#     N2 read "N2  made for Ana   damage 30" in every frame from 20.24 to
+#     22.94 and was gone with the bot at 23.39. So a second and more after
+#     the damage the text shows the bot's name and the damage: it
+#     re-evaluates in its creator's context with that run's event values,
+#     not 0 as the simulator assumed (entity.reevaluation; applied).
 # N3: the bot's own text counted with the clock while the bot was present
 #     and disappeared when the bot left (gone at 39.04). The simulator now
 #     removes it (entity.after-leave).
