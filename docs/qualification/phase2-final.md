@@ -136,6 +136,18 @@ The follow-up check of 2026-12-11 (pastes from `a368301`, evidence
   and K1 to K16 all passed (`verify/compressed-observed.txt`, evidence
   `followup-2026-12-11/rerun-2s`): `text.punctuation` is measured.
 
+Phase II rows never read in game (their features rest on the simulator and
+the tests; none is a known fault):
+
+* **2d** `recursion-spill.ow` (A3, recursion saving values on a stack; on by
+  default).
+* **2d** the five `sum` rows of `struct-arrays.ow` (A4): the read of
+  2026-12-10 was of a build before them (53 checks, no failure).
+* **2n** `nulls.ow` (B2): `Option` stays limited to `Option<Player>` until
+  it is read.
+* **2p** `translations.ow` with two clients in different languages at once:
+  `--per-player-language` stays opt-in.
+
 ## Findings of this qualification, and what became of them
 
 * **Debug stack overflow** (`p2/debug-stack`, merged `07f0602`). In a debug
