@@ -24,4 +24,4 @@ K16 | PASS | 60 | (1.00, 2.00, 3.00)
 # K1's title says "27 numbers"; its array has 28, so the game's count of 28 is
 # right and the title is a typo, left so the paste stays the one that was read.
 # All sixteen PASS: the game keeps every character of the encoding
-# (text.punctuation is measured).
+# (text.punctuation is measured for the 26 marks the encoding uses).

@@ -134,7 +134,8 @@ The follow-up check of 2026-12-11 (pastes from `a368301`, evidence
   three rules (`p2/compressed-split`, `739dd15`), with a test. The rerun
   (paste from `8a6aec7`) imported and started cleanly, largest rule 43 KB,
   and K1 to K16 all passed (`verify/compressed-observed.txt`, evidence
-  `followup-2026-12-11/rerun-2s`): `text.punctuation` is measured.
+  `followup-2026-12-11/rerun-2s`): `text.punctuation` is measured for the
+  26 marks the encoding uses.
 
 Phase II rows never read in game (their features rest on the simulator and
 the tests; none is a known fault):
