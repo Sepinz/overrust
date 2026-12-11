@@ -20,7 +20,7 @@ know anything about the Workshop.
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions. Read on 2026-12-11: `widths/observed/widths.tsv`. See [Font width readings](#font-width-readings-widthsow). |
-| `compressed.ow` | Compressed-array checks K1 to K16, from `compressed.opy` (Phase II D4): OverRust's own encoding of `compressed([...])` decoded in game and compared, value by value, with the same array written plainly. Each row shows PASS or FAIL. See [Compressed-array checks](#compressed-array-checks-compressedow). Pending: never run in game. |
+| `compressed.ow` | Compressed-array checks K1 to K16, from `compressed.opy` (Phase II D4): OverRust's own encoding of `compressed([...])` decoded in game and compared, value by value, with the same array written plainly. Each row shows PASS or FAIL. See [Compressed-array checks](#compressed-array-checks-compressedow). Pending: the first run (2026-12-11) did not load, its one rule of rows being over the game's 98 KB rule limit; the rows are now three rules. |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); two clients at once and L3 still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
@@ -801,6 +801,16 @@ written as a Custom String of ASCII characters and decoded when the
 program runs (`docs/qualification/phase2-D4-compressed.md`); the simulator
 assumes the game keeps every character of that text and reads it one
 character at a time (`text.punctuation`, assumed). This paste asks.
+
+The first run (2026-12-11) did not start: the import said the custom game
+settings were too large, and Script Diagnostics gave the largest rule as
+101 KB against the game's limit of under 98 KB (6,423 elements in all).
+That was the one rule that held every row, 30,175 bytes of text. The rows
+are now three rules run one after another (K1 to K8, K9 to K13, K14 to
+K16), the largest 11,697 bytes, and a test keeps each under 15,000. The
+game measures a rule's size in its own way, about 3.3 times its text here;
+the compiler does not check it, so a very large `compressed` array (or any
+very large rule) can still be refused by the game.
 
 Start it and wait about 6 seconds, without moving: rows K1 to K7 appear on
 the right, K8 to K16 on the left. Each shows `PASS` (green) or `FAIL`

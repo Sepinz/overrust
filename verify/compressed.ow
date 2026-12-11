@@ -28,12 +28,13 @@ variables
 		6: firsts
 		7: text
 		8: done
-		9: _hoist9
+		9: stage
 		10: _hoist10
 		11: _hoist11
 		12: _hoist12
 		13: _hoist13
 		14: _hoist14
+		15: _hoist15
 }
 
 subroutines
@@ -52,9 +53,9 @@ rule("Subroutine compareNumbers")
 
 	actions
 	{
-		Global._hoist9 = Count Of(Global.want);
-		Global.ok = Count Of(Global.got) == Global._hoist9;
-		For Global Variable(k, 0, Global._hoist9, 1);
+		Global._hoist10 = Count Of(Global.want);
+		Global.ok = Count Of(Global.got) == Global._hoist10;
+		For Global Variable(k, 0, Global._hoist10, 1);
 			If((Absolute Value(Global.got[Global.k] - Global.want[Global.k]) * 1000000) > 0.5);
 				Global.ok = False;
 			End;
@@ -72,9 +73,9 @@ rule("Subroutine compareVectors")
 
 	actions
 	{
-		Global._hoist9 = Count Of(Global.want);
-		Global.ok = Count Of(Global.got) == Global._hoist9;
-		For Global Variable(k, 0, Global._hoist9, 1);
+		Global._hoist10 = Count Of(Global.want);
+		Global.ok = Count Of(Global.got) == Global._hoist10;
+		For Global Variable(k, 0, Global._hoist10, 1);
 			If((Distance Between(Global.got[Global.k], Global.want[Global.k]) * 1000000) > 0.5);
 				Global.ok = False;
 			End;
@@ -82,7 +83,7 @@ rule("Subroutine compareVectors")
 	}
 }
 
-rule("Rows")
+rule("Rows 1")
 {
 	event
 	{
@@ -154,6 +155,20 @@ rule("Rows")
 		Global.sizes[8] = Count Of(Global.got);
 		Global.firsts[8] = Global.got[1];
 		Wait(0.25, Ignore Condition);
+		Global.stage = 1;
+	}
+}
+
+rule("Rows 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait Until(Global.stage == 1, 99);
 		Global.got = Mapped Array(Append To Array(String Split(Custom String("11101_?02)^03!6041*04#601;&027?02|^03=604'^014'01%&02+?03,^045?04&*01['02!&032?03#&04]6018101~'02=&03('048^04`601-102:'036103@?"), First Of(Null)), String Split(Custom String("4-^01?*023102$*03]&04.?053^01^*02)6039'03`&04_?01;6026^02|103/'"), First Of(Null))), (((((Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 0)) * 35) + Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 1))) * 35) + Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 2))) + (-2495)) / 100);
 		Global.want = Array(-24.95, -15.75, -6.5, 2.75, 12, 21.3, -19.75, -10.5, -1.25, 8, 17.3, -23.75, -14.5, -5.25, 4, 13.3, 22.5, -18.5, -9.25, 0, 9.3, 18.5, -22.5, -13.25, -4, 5.3, 14.5, 23.75, -17.25, -8, 1.3, 10.5, 19.75, -21.25, -12, -2.7, 6.5, 15.75, 25, -16, -6.7, 2.5, 11.75, 21, -20, -10.7, -1.5, 7.75);
 		Call Subroutine(compareNumbers);
@@ -189,12 +204,26 @@ rule("Rows")
 		Global.sizes[13] = Count Of(Global.got);
 		Global.firsts[13] = Global.got[1];
 		Wait(0.25, Ignore Condition);
-		Global._hoist9 = String Split(Custom String("1080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+"), First Of(Null));
-		Global._hoist10 = String Split(Custom String("$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;"), First Of(Null));
-		Global._hoist11 = String Split(Custom String("+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$0108"), First Of(Null));
-		Global._hoist12 = String Split(Custom String(";0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01"), First Of(Null));
-		Global._hoist13 = String Split(Custom String("80;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$"), First Of(Null));
-		Global.got = Mapped Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Global._hoist9, Global._hoist10), Global._hoist11), Global._hoist12), Global._hoist13), Global._hoist9), Global._hoist10), Global._hoist11), Global._hoist12), Global._hoist13), Global._hoist9), Global._hoist10), Global._hoist11), Global._hoist12), Global._hoist13), String Split(Custom String("1080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$"), First Of(Null))), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Current Array Element));
+		Global.stage = 2;
+	}
+}
+
+rule("Rows 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait Until(Global.stage == 2, 99);
+		Global._hoist10 = String Split(Custom String("1080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+"), First Of(Null));
+		Global._hoist11 = String Split(Custom String("$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;"), First Of(Null));
+		Global._hoist12 = String Split(Custom String("+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$0108"), First Of(Null));
+		Global._hoist13 = String Split(Custom String(";0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01"), First Of(Null));
+		Global._hoist14 = String Split(Custom String("80;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$"), First Of(Null));
+		Global.got = Mapped Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Append To Array(Global._hoist10, Global._hoist11), Global._hoist12), Global._hoist13), Global._hoist14), Global._hoist10), Global._hoist11), Global._hoist12), Global._hoist13), Global._hoist14), Global._hoist10), Global._hoist11), Global._hoist12), Global._hoist13), Global._hoist14), String Split(Custom String("1080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$01080;0+0$"), First Of(Null))), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Current Array Element));
 		Global.want = Array(0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28, 0, 7, 14, 21, 28);
 		Call Subroutine(compareNumbers);
 		Global.verdict[14] = Global.ok;
@@ -202,9 +231,9 @@ rule("Rows")
 		Global.firsts[14] = Global.got[1];
 		Wait(0.25, Ignore Condition);
 		Global.text = Custom String("10101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010{0}", Custom String("10101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010{0}", Custom String("10101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010")));
-		Global._hoist14 = Count Of(String Split(Global.text, Custom String("0")));
-		Global.verdict[15] = Global._hoist14 == 181;
-		Global.sizes[15] = Global._hoist14;
+		Global._hoist15 = Count Of(String Split(Global.text, Custom String("0")));
+		Global.verdict[15] = Global._hoist15 == 181;
+		Global.sizes[15] = Global._hoist15;
 		Global.firsts[15] = String Length(Global.text);
 		Global.got = Mapped Array(Append To Array(String Split(Custom String("11102340357047!052201450268031?043305560179022103440467051!013202550378042?054301660219033104540577012!024203650418053?01530276"), First Of(Null)), String Split(Custom String("329044105640117023!035204750528014?026303160439055101740227034!046205150138025?037304260549016102140337045!0572"), First Of(Null))), Vector(Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 0)), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 1)), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 2))));
 		Global.want = Array(Vector(0, 0, 0), Vector(1, 2, 3), Vector(2, 4, 6), Vector(3, 6, 9), Vector(4, 1, 1), Vector(0, 3, 4), Vector(1, 5, 7), Vector(2, 0, 10), Vector(3, 2, 2), Vector(4, 4, 5), Vector(0, 6, 8), Vector(1, 1, 0), Vector(2, 3, 3), Vector(3, 5, 6), Vector(4, 0, 9), Vector(0, 2, 1), Vector(1, 4, 4), Vector(2, 6, 7), Vector(3, 1, 10), Vector(4, 3, 2), Vector(0, 5, 5), Vector(1, 0, 8), Vector(2, 2, 0), Vector(3, 4, 3), Vector(4, 6, 6), Vector(0, 1, 9), Vector(1, 3, 1), Vector(2, 5, 4), Vector(3, 0, 7), Vector(4, 2, 10), Vector(0, 4, 2), Vector(1, 6, 5), Vector(2, 1, 8), Vector(3, 3, 0), Vector(4, 5, 3), Vector(0, 0, 6), Vector(1, 2, 9), Vector(2, 4, 1), Vector(3, 6, 4), Vector(4, 1, 7), Vector(0, 3, 10), Vector(1, 5, 2), Vector(2, 0, 5), Vector(3, 2, 8), Vector(4, 4, 0), Vector(0, 6, 3), Vector(1, 1, 6), Vector(2, 3, 9), Vector(3, 5, 1), Vector(4, 0, 4), Vector(0, 2, 7), Vector(1, 4, 10), Vector(2, 6, 2), Vector(3, 1, 5), Vector(4, 3, 8), Vector(0, 5, 0), Vector(1, 0, 3), Vector(2, 2, 6), Vector(3, 4, 9), Vector(4, 6, 1));
