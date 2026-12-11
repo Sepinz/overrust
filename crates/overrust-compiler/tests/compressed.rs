@@ -1,8 +1,8 @@
 //! `compressed([...])` (Phase II D4): the array written as text and decoded
 //! when it runs. Each case compiles OverPy, runs the compiled program in
 //! the simulator and compares what the decoder gave with the values
-//! written. The encoding is in `overpy/lower/compressed.rs`; whether the
-//! game keeps its characters is pending (`verify/compressed.ow`).
+//! written. The encoding is in `overpy/lower/compressed.rs`; the game kept
+//! its characters (`verify/compressed.ow` K1 to K16, 2026-12-11).
 
 use overrust_compiler::{Options, compile_program};
 use overrust_syntax::{Diagnostics, SourceMap};
@@ -382,25 +382,28 @@ fn the_text_is_only_what_the_game_keeps() {
 }
 
 #[test]
-fn the_simulator_says_the_punctuation_is_not_measured() {
+fn the_decoder_rests_on_no_unmeasured_punctuation() {
+    // The alphabet's 26 marks were measured by compressed.ow K1 to K16
+    // (2026-12-11, `text.punctuation`), so the decoder relies on nothing
+    // unmeasured for them.
     let xs: Vec<f64> = (0..40).map(|i| f64::from(i % 30)).collect();
     let b = compressed(&list_of_numbers(&xs));
     let mut d = Diagnostics::new();
     let p = parse_workshop(&b.ow, 0, &mut d);
     let out = simulate(&p, &Config::default());
-    let line = out.reliance.line(10).expect("it relies on something");
-    assert!(line.contains("text.punctuation"), "{line}");
-    // A program with no punctuation in its strings does not.
+    let line = out.reliance.line(10).unwrap_or_default();
+    assert!(!line.contains("text.punctuation"), "{line}");
+    // A split on one of the six marks the alphabet leaves out does.
     let src = "globalvar g
 rule \"r\":
-    g = \"a0b0c\".split(\"0\")
+    g = \"a<b<c\".split(\"<\")
 ";
     let b = build(src);
     let mut d = Diagnostics::new();
     let p = parse_workshop(&b.ow, 0, &mut d);
     let out = simulate(&p, &Config::default());
-    let line = out.reliance.line(10).unwrap_or_default();
-    assert!(!line.contains("text.punctuation"), "{line}");
+    let line = out.reliance.line(10).expect("it relies on something");
+    assert!(line.contains("text.punctuation-other"), "{line}");
 }
 
 #[test]

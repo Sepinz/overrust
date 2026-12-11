@@ -49,15 +49,15 @@ fn pattern(v: &Value) -> Option<String> {
     }
 }
 
-/// Whether `op` read characters of ASCII punctuation, which the game was
-/// not seen to keep one by one in these functions (`text.punctuation`,
-/// `verify/compressed.ow`): letters, digits and spaces were (checks A13, I9,
-/// render.ow V13 to V15).
-pub(crate) fn reads_punctuation(op: StrOp, args: &[Value]) -> bool {
+/// Whether `op` read one of the ASCII marks `{ } \ " < >`, which the game
+/// was not seen to keep one by one in these functions
+/// (`text.punctuation-other`); the other 26 marks were (`text.punctuation`,
+/// compressed.ow K1 to K16), as were letters, digits and spaces.
+pub(crate) fn reads_unmeasured_punctuation(op: StrOp, args: &[Value]) -> bool {
     matches!(op, StrOp::CharAt | StrOp::IndexOf | StrOp::Split)
-        && args
-            .iter()
-            .any(|v| matches!(v, Value::Str(s) if s.chars().any(|c| c.is_ascii_punctuation())))
+        && args.iter().any(
+            |v| matches!(v, Value::Str(s) if s.chars().any(|c| matches!(c, '{' | '}' | '\\' | '"' | '<' | '>'))),
+        )
 }
 
 /// A number rounded half up, as the string functions round indices.
