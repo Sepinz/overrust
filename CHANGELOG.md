@@ -104,8 +104,12 @@ version may change the language.
   (`[SPACE]`, `[[LMB]]` for the mouse icon). Where this differs from
   OverPy (a nested array shows its first element, a mouse icon is
   bracketed, modifier keys keep the game's names, `debug` is one line) is
-  listed in `docs/overpy.md`. The in-game check `verify/debug.ow` is
-  pending.
+  listed in `docs/overpy.md`. `verify/debug.ow` was read in game on
+  2026-12-11: the rows matched their predictions except D9, which the
+  screen edge cuts (more than 128 characters show), and D10, the host's
+  name, first read 0 because the paste took the host too early (read
+  again with the wait for the host, it showed the name). D11 draws `[LMB]`
+  as the mouse glyph.
 * The simulator writes a value into a Custom String as the game does (an
   array as its first element or nothing, a vector as
   `(0.00, 1.00, 0.00)`), splits and replaces by a vector or an array as
@@ -171,8 +175,10 @@ version may change the language.
 * `--experimental const-tables` (Phase II B6): a constant array written
   more than once is set once in a global at the start, in
   `OverRust: initialize globals`, and read from it, where that saves
-  elements. Off by default until `verify/const-tables.ow` (T1 to T7)
-  passes in game.
+  elements. It stays off by default: `verify/const-tables.ow` (T1 to T7)
+  passed in game on 2026-12-10, but the load A/B of the same day did not
+  show it neutral, so it stays experimental under every goal
+  ([decision](docs/qualification/phase2-B6.md)).
   The flag never gives a program more elements: a table is judged after
   hoisting, and when tables are made the program is finished with and
   without them and the smaller kept (the plain program on a tie or if
@@ -181,8 +187,7 @@ version may change the language.
   program was 1 element larger before). This is by elements only,
   whatever the goal; the server cost of reading a table variable rather
   than rebuilding the array is not measured. With the flag, programs
-  that make a table take about twice as long to compile. T1 to T7 passed in game on
-  2026-12-10.
+  that make a table take about twice as long to compile.
 
 * `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a
   constant writes one copy per alternative, so paired rules and counters
@@ -190,7 +195,8 @@ version may change the language.
   stands for the alternative, several parameters make every combination
   (at most 64 copies), and a mistake inside a copy is shown at the source
   with the alternatives it was made with. New errors E0340 to E0346.
-  Programs without `#[each]` compile as before.
+  Programs without `#[each]` compile as before. Not yet: `#[each]` on
+  methods, structs and enums, and `{param}` inside string bodies.
   ([qualification](docs/qualification/phase2-B5.md))
 
 * Enums with payloads: `enum State { Idle, Chasing { target: Player },
@@ -205,7 +211,8 @@ version may change the language.
   Refused with their own codes: a variant holding the enum itself
   (E0497), `==` of two values (E0498), a variant written without its
   fields or a pattern of the wrong shape (E0499). Programs without
-  payloads compile as before.
+  payloads compile as before. Not yet: a `match` or `if let` that produces
+  an enum value, and `let` patterns.
   ([qualification](docs/qualification/phase2-B3-part2.md))
 
 * W0111: a `match` statement that names some cases of an enum, a `Bool`
@@ -292,7 +299,7 @@ version may change the language.
   hints for the type of a `let` and for parameter names at calls, folding
   ranges, call hierarchy (incoming and outgoing), and a "Run test" lens on
   each `#[test]` function (the VS Code extension runs `overrust test` for
-  it; Test Explorer is not wired up).
+  it, and Test Explorer lists the tests, see above).
   ([qualification](docs/qualification/phase2-E1-E2.md))
 
 * Fixes on diagnostics: a diagnostic can carry edits that remove its
@@ -305,7 +312,69 @@ version may change the language.
   replaced atomically, all or none.
   ([diagnostics](docs/diagnostics.md#fixes))
 
+* `tr!("text", args...)` writes a translated text. `overrust compile
+  --translation FILE.po` gives the build's language (a gettext table);
+  OverPy's `_("...")`, `_("context", "...")`, `t"..."` and
+  `#!translations` are written in one language: the source's, or the
+  table's when `#!translations` lists its language (W0915 says which).
+  A translation that shows other arguments than its text's is not used
+  (W0437). `_` of a run-time value and `#!translateWithPlayerVar` stay
+  refused (E0973). Without a table the text is written as it is.
+  ([qualification](docs/qualification/phase2-C4.md))
+
+* Settings blocks in the 14 other text languages are translated whole.
+  Writing one with `--workshop-language` translates every block, setting
+  and value (E0520 for a name the table lacks); reading one translates it
+  back into English, or keeps it as written with W0708 when the table
+  cannot read all of it. The tables were checked by copying five presets
+  in all 14 languages: they prove 467 to 469 of the 472 settings the
+  copies show. Hero and map list names need presets of their own.
+  ([qualification](docs/qualification/phase2-C-settings.md))
+
+* `--allow-scripts` runs OverPy's `__script__`, and `--allow-hooks` runs
+  its `#!postCompileHook`, both through Node.js 22.13 or later (`node` on
+  the path, or `OVERRUST_NODE`). Without the flags both are refused, as
+  before; no hook is accepted without `--allow-hooks`. A script or hook
+  runs the program author's code: Node's `vm` is not a sandbox.
+  ([qualification](docs/qualification/phase2-D3.md))
+
+* OverPy's rule names and pages: `#!rulePrefixTemplate` names every rule
+  from an expression over `$rule`, `$prefix`, `$file`, `$path`,
+  `$isDelimiter` and their case forms (one per program, E0979; E0980
+  when the expression does not give a string). `@NewPage` pads the rule
+  list with disabled rules to a page of 100. `#!debugElementCount` writes
+  element counts as comments. `migrate` writes a `switch`, also one inside
+  a case, as a `match`. ([qualification](docs/qualification/phase2-D5.md))
+
+* OverPy's light colours, `Color.LIGHT_GRAY`, `LIGHT_RED`, `LIGHT_PURPLE`
+  and `LIGHT_VIOLET`, compile as the custom colours OverPy writes for them.
+  ([qualification](docs/qualification/phase2-D6.md))
+
+* `find`, `min_by` and `max_by` on arrays and on arrays of structs. With
+  no element they give what `first()` gives (0, or every field 0), not an
+  `Option`. Of several elements with the same least or greatest key, the
+  one the game's sort puts first or last; how the game orders ties is not
+  checked. ([qualification](docs/qualification/phase2-A4-picks.md))
+
+* `#[packed]` on a struct, and `--experimental packed-structs` for every
+  struct, keep the fields in one array variable: `#[packed]` for each
+  global, player or `let` variable of that type, the flag for global and
+  player variables only. Opt-in: a whole copy is one action, and a field
+  read costs more elements. Default output is unchanged. `verify/packed.ow`
+  passed in game (P1 to P7, 2026-12-09); the default waits for the load
+  sitting that prices indexed reads and writes.
+  ([qualification](docs/qualification/phase2-A5.md))
+
 ### Fixed
+
+* A `#!define` used inside brackets is read as OverPy reads it, not as a
+  comment, and one continued over lines is one line there (Phase II D3
+  and D6).
+
+* A `#!define` continued over lines and used in an f-string field lost
+  its later lines without a message (`f"x{S}y"` with `S` = `"a" \` `"b"`
+  gave "xay"). It is now E0947, as OverPy refuses it.
+  ([qualification](docs/qualification/phase2-D6.md))
 
 * Hoisting (and the pass that moves nested array operations and values of
   another type into temporaries) no longer moves an expression that reads
@@ -349,10 +418,11 @@ version may change the language.
   the unknown pairs on a guess cost elements and variables in the migrated
   OverPy corpus. Programs without that cast compile as before (the 92
   migrated corpus programs: 0 differ). `verify/nesting/t1` to `t11` ran in game
-  on 2026-12-10: only `t1` and `t4` were refused. `verify/numerics.ovr` now reads the
-  vector from a variable itself (the simulator corrections), so its paste
-  no longer shows the move; probe `t1` does.
-  Not yet checked in game.
+  on 2026-12-10: only `t1` and `t4` were refused, the other nine were
+  accepted as written. `verify/numerics.ovr` now reads the vector from a
+  variable itself (the simulator corrections), so its paste no longer
+  shows the move; probe `t1` does. The moved form is not recorded as
+  imported in game.
 
 * A branch of a conditional value ran when it was not taken, in two
   ways, both fixed. (1) A function that ended with an `if` (or an `if`
@@ -501,6 +571,45 @@ version may change the language.
   used. ([details](docs/qualification/phase2-enum-constants.md))
 
 ### Changed
+
+* Non-waiting calls are not yields (Phase II A1,
+  [qualification](docs/qualification/phase2-A1.md)). A call to a
+  subroutine that cannot wait, directly or through others, no longer
+  makes the caller's locals persistent, and the parameters and results
+  of such a subroutine are pooled rather than pinned. Of 1,097 programs
+  (corpus, tests and in-game pastes) one changes: `verify/calls.ovr`, with
+  one global fewer. On the golden case `tests/cases/sub_pool.ovr` the
+  global variables go from 45 to 12, at the same 444 elements.
+  `verify/calls.ow` and `verify/audit.ow` were regenerated and need an
+  in-game re-run.
+
+* E0500 names where the variables go (Phase II A2,
+  [qualification](docs/qualification/phase2-A2.md)). It points at the
+  body that holds the most variables, notes what the declarations and the
+  shared pool take, and names the locals that the three largest bodies
+  keep across a wait; a local that a HUD or effect re-evaluates is marked
+  `(shown)`. Folding the hoisting pool into the shared pool, and refining
+  liveness, are deferred: the first could save at most 60 temporaries over
+  1,068 programs, and the second acts on OverRust locals, which the corpus
+  does not have.
+
+* Recursion saves values on a stack (Phase II A3,
+  [qualification](docs/qualification/phase2-A3.md)). Before a call that
+  can re-enter its own subroutine, the caller pushes the scalar values it
+  reads after the call onto a stack array and pops them afterwards, so
+  `n * fact(n - 1)` compiles. This reverses the E0464 that 1.0.0-rc.2 gave
+  for a `for` counter live across a recursive call: the counter is saved,
+  and the loop runs as written. An array live across such a call keeps
+  E0464. The 1,000-element depth limit is checked only in simulated games
+  (W0652). W0110 warns when a recursive subroutine that waits is entered
+  from two rules. The array operations the stack uses passed in game
+  (`verify/arrays.ow`, 2026-12-10); a recursive program has not yet run in
+  game.
+
+* Under `--goal speed`, an expression function that reads an argument
+  twice takes a temporary for it when every copy runs once per entry, as
+  `balanced` and `size` already did (Phase II E3,
+  [qualification](docs/qualification/phase2-E3-arg-temp.md)).
 
 * `Option<Player>` (Phase II B2): the name bound by `if let Some(x) = v`,
   `let Some(x) = v else { .. }` and `match v { Some(x) => .. }` reads the
