@@ -492,3 +492,39 @@ rule("make") {{ event {{ Ongoing - Global; }} actions {{
     // 4 elements when made, and in each of the 10 ticks after.
     assert_eq!(o.rules[0].work.get(Class::ArrayElement), 4 * 11);
 }
+
+#[test]
+fn an_entity_keeps_the_event_values_of_the_run_that_made_it() {
+    // A text a bot's damage made re-evaluates with that event's values:
+    // its Event Damage stays the damage on later ticks (entities.ow N2,
+    // 2026-12-11: "made for Ana, damage 30" until the bot left, not 0).
+    // What a re-evaluation shows is not kept, so this reads it through the
+    // work: an If-Then-Else on Event Damage picks the costly branch exactly
+    // when the damage is still there. (A damage with no source fires no
+    // event, check A1: the world's first player deals it.)
+    let src = |cond: &str| {
+        format!(
+            r#"{VARS}
+rule("bot") {{ event {{ Ongoing - Global; }} actions {{
+    Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Vector(0, 0, 1));
+    Wait(0.1, Ignore Condition);
+    Damage(Players In Slot(5, Team 2), Players In Slot(0, Team 1), 30);
+}} }}
+rule("text") {{ event {{ Player Took Damage; All; All; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", If-Then-Else({cond}, Global.a + Global.b + Global.c + Global.d + Global.a + Global.b, Global.a)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+"#
+        )
+    };
+    let config = Config {
+        scripted: true,
+        ..cfg(40)
+    };
+    let work = |cond: &str| reeval(&simulate(&parse(&src(cond)), &config));
+    // Controls of the same size: Global.d is 0 throughout.
+    let kept = work("Event Damage == 30");
+    assert!(kept > 0);
+    assert_eq!(kept, work("Global.d == 0"));
+    assert_eq!(work("Event Damage == 0"), work("Global.d == 1"));
+    assert!(work("Global.d == 1") < kept);
+}

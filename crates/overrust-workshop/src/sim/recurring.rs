@@ -21,8 +21,10 @@
 //!   nothing (A25 did not measure cost);
 //! - once for all its viewers: the game may evaluate a part per viewer
 //!   (a `Local Player` string most plausibly), which is not modelled;
-//! - in its creator's context (the event player of the rule that made
-//!   it), without the event's values, which belong to that rule's run;
+//! - in its creator's context: the event player of the rule that made it
+//!   and the event's values that run had (entities.ow N2, 2026-12-11: a
+//!   text a bot's damage made showed the bot's name and the damage, 30,
+//!   for the 2.7 s until the bot left, not 0);
 //! - without a trace: the random state is restored and nothing the run
 //!   relies on is recorded, so counting this work never changes what the
 //!   program does (`tests/accounting_neutral.rs`), and with accounting off
@@ -63,6 +65,7 @@
 
 use super::Sim;
 use super::eval::{Life, Op};
+use super::script::EventData;
 use super::value::Value;
 use super::work::{CLASSES, Class, Work};
 use crate::ir::{Expr, ExprId, Program, Src};
@@ -80,9 +83,10 @@ pub(crate) struct Entity {
     at: Src,
     /// The arguments it re-evaluates.
     exprs: Box<[ExprId]>,
-    /// Its creator's event player and rule.
+    /// Its creator's event player, rule and event values.
     ev: Option<u8>,
     rule: usize,
+    data: Option<EventData>,
     /// The tick it was made.
     made: u32,
     /// The values and the surcharges one re-evaluation counts, once
@@ -431,6 +435,7 @@ where
             exprs,
             ev,
             rule: self.current,
+            data: self.cur_data,
             made: self.tick,
             memo: None,
             memo_at: 0,
@@ -466,7 +471,7 @@ where
                     if x.keyed.is_some() {
                         self.traced = Some(Vec::new());
                     }
-                    let done = self.reevaluate(&x.exprs, x.ev, x.rule, x.made);
+                    let done = self.reevaluate(&x.exprs, x.ev, x.rule, x.data, x.made);
                     debug_assert!(memo.is_none_or(|m| m == done), "{memo:?} != {done:?}");
                     if let Some(mut deps) = self.traced.take() {
                         // Only what a choice may read decides the work.
@@ -526,12 +531,14 @@ where
     /// Evaluates `exprs` for event player `ev` and counts the work for
     /// `rule`, without a trace: the values as `reevaluation`, surcharges in
     /// their classes; random state restored, no reliance or variable use
-    /// recorded, no event values. Returns the values and the surcharges.
+    /// recorded; the event values `data` the entity was made with.
+    /// Returns the values and the surcharges.
     fn reevaluate(
         &mut self,
         exprs: &[ExprId],
         ev: Option<u8>,
         rule: usize,
+        data: Option<EventData>,
         made: u32,
     ) -> (u64, Work) {
         let saved = (
@@ -541,7 +548,7 @@ where
             self.apart,
             self.current,
         );
-        let data = self.cur_data.take();
+        let data = std::mem::replace(&mut self.cur_data, data);
         let before = self.cost.work;
         self.reevaluating = true;
         self.viewer_tick = Some(made);
