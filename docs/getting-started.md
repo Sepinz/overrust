@@ -29,11 +29,11 @@ On Windows, in PowerShell:
 irm https://sepinz.github.io/overrust/install.ps1 | iex
 ```
 
-`OVERRUST_VERSION=v0.1.0` picks a release, `OVERRUST_HOME` another
+`OVERRUST_VERSION=v1.0.0-rc.4` picks a release, `OVERRUST_HOME` another
 folder, and `OVERRUST_NO_MODIFY_PATH=1` leaves your `PATH` alone. Give
-them to the shell that runs the script (`curl … | OVERRUST_VERSION=v0.1.0
+them to the shell that runs the script (`curl … | OVERRUST_VERSION=v1.0.0-rc.4
 sh`), or in PowerShell set them first (`$env:OVERRUST_VERSION =
-'v0.1.0'`). A copy installed this way is not quarantined on macOS.
+'v1.0.0-rc.4'`). A copy installed this way is not quarantined on macOS.
 
 **By hand**: download the archive for your system from the
 same page (`overrust-<version>-<target>.zip` on Windows, `.tar.gz`

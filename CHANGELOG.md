@@ -7,6 +7,42 @@ version may change the language.
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - Unreleased
+
+The Phase II release: language and compiler work on top of 1.0.0-rc.3,
+with the simulator checked against new in-game readings. Every item, its
+limits and how it was checked are in
+[docs/qualification/phase2-final.md](docs/qualification/phase2-final.md);
+how this release was checked is in
+[docs/qualification/v1.0.0-rc.4.md](docs/qualification/v1.0.0-rc.4.md).
+
+* **Language:** generics and traits with static dispatch (F); enums with
+  payloads and exhaustive `match` (B3); `Option<Player>` with `if let`,
+  `let .. else`, `match` and `?` (B2); closure parameters on inlined
+  functions (B4); `#[each(...)]` on rules, variables, functions and
+  constants (B5); every Workshop handle type written in source (B1).
+* **Structs and calls:** arrays of structs with `find`, `min_by`,
+  `max_by`, `sum` and `sum_by` (A4); `#[packed]` structs, opt-in (A5);
+  recursion saves scalar values on a stack (A3); non-waiting calls are not
+  yields (A1); E0500 says where variables go (A2).
+* **Languages:** Workshop text in the 14 other text languages, read back
+  whole (C1, C3); `--workshop-language` for `compile` (C2); `tr!`
+  translations, with per-viewer choice opt-in (C4).
+* **OverPy:** `compressed`, the string-width functions, `debug`,
+  `arrayToString` and `buttonToString`, post-compile hooks and scripts
+  (opt-in), directives and `migrate` (D2 to D6).
+* **Tools:** language-server cache and features, fixes on diagnostics,
+  `overrust --explain`, the VS Code Test Explorer, `overrust test --exact`
+  (E1 to E3); long rules compile in linear time (E4).
+* **Not in this release, or limited:** `Texture` names and OverPy's game
+  strings (D1, deferred); arrays live across a recursive call (E0464);
+  `Option` of types other than `Player`; generic enums, associated types,
+  `where` and `dyn`; the playground writes English. The full list, with
+  the trade-offs accepted (compile time 4-22% above 1.0.0-rc.1, memory
+  3-8%), is in the qualification report above.
+* Experimental, off by default: `const-tables`, `no-churn`,
+  `packed-structs`.
+
 ### Added
 
 * OverPy's `strVisualLength`, `spacesForLength` and `spacesForString` now
@@ -369,6 +405,14 @@ version may change the language.
 
 ### Fixed
 
+* Constant folding no longer writes a number the game flushes to 0. A
+  result below the least normal 32-bit number (about 1.2e-38) became a
+  literal, though the game computes 0 for it (numerics.ow N5); where the
+  platform's `powf` gives exactly 1e-45, `(1e15 ^ -3) ^ 0` folded to 1
+  where the game gives 0. Found by the fold fuzz test on Linux and macOS;
+  no program of the qualification corpus compiles differently. The same
+  code is in 1.0.0-rc.3.
+
 * A `#!define` used inside brackets is read as OverPy reads it, not as a
   comment, and one continued over lines is one line there (Phase II D3
   and D6).
@@ -427,7 +471,7 @@ version may change the language.
   imported in game.
 
 * A branch of a conditional value ran when it was not taken, in two
-  ways, both fixed. (1) A function that ended with an `if` (or an `if`
+  ways, both fixed (also released in 1.0.0-rc.3). (1) A function that ended with an `if` (or an `if`
   whose branches are structs) lowered both branches' statements before a
   `? :`, so `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where
   `f` changes a variable, changed it whether or not `c == 1`; the same

@@ -1,11 +1,14 @@
 # Status
 
-_Last updated: 2026-12-02, for 1.0.0-rc.1, released that day as a
-pre-release: versions 0.1.1 to 0.9.0 and the website. The initial
-roadmap is concluded; what comes next is in [ROADMAP.md](ROADMAP.md).
-How it was checked:
-[qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
-version added: the reports in [qualification/](qualification/)._
+_Last updated: 2026-12-11, for 1.0.0-rc.4: Phase II, on top of
+1.0.0-rc.3. How Phase II was qualified, with every accepted limitation,
+deferred feature and trade-off:
+[qualification/phase2-final.md](qualification/phase2-final.md); the
+release checks: [qualification/v1.0.0-rc.4.md](qualification/v1.0.0-rc.4.md).
+1.0.0-rc.1 (2026-12-02) released versions 0.1.1 to 0.9.0 and the website
+([qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md)); what
+comes next is in [ROADMAP.md](ROADMAP.md); what each version added: the
+reports in [qualification/](qualification/)._
 
 1.0.0-rc.3 (2026-12-09) fixes a miscompile of rc.1 and rc.2: a
 conditional value could run statements of the branch not taken
@@ -17,7 +20,7 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
-* New in Phase II (on `phase2/main`, not yet released; [design](design/phase2.md)):
+* New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
   generic functions and structs, traits with default methods, and `impl`
   on built-in types ([F](qualification/phase2-F-generics.md)); `Option`
   with `if let`, `let .. else`, `match` and `?`, for `Option<Player>` only
@@ -282,7 +285,9 @@ counter live across a recursive call in the loop is now E0464
     documented no-op), `no-churn` (O7, never `Start Accelerating` or
     `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
     `packed-structs` (Phase II A5) keeps each struct variable in one
-    array variable, as `#[packed]` does for one struct;
+    array variable, as `#[packed]` does for one struct; `const-tables`
+    (Phase II B6) sets each constant array written more than once in one
+    global at the start (the in-game load check did not show it neutral);
     `loop-builtins` adds the first-rule case to the default O6. What
     each rewrites, what it assumes and which check decides it:
     [optimisation.md](optimisation.md). The simulator finds every one
@@ -619,22 +624,21 @@ on either.
   the calibration.
 * Subroutine parameters are variables of the subroutine, not of each
   call. Recursion that needs a value after its own call saves it on a
-  stack (Phase II A3, not yet released); an array needed after the call
+  stack (Phase II A3); an array needed after the call
   is still an error (E0464). Two rules running a subroutine that waits
   share its parameters (W0109), and its stack if it recurses (W0110).
   The stack holds 1,000 values; only simulated games check the depth
   (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01);
   the simulator stops a program at 10,000.
-* 1.0.0-rc.1 miscompiles a `for` loop whose counter is live across a
-  recursive call in its body: the counter is overwritten by the inner
-  call, and the loop runs the wrong number of times. Phase II A3 fixes
-  it (the counter is saved).
+* Fixed: 1.0.0-rc.1 miscompiled a `for` loop whose counter is live
+  across a recursive call in its body (rc.2 refused it, E0464); since
+  Phase II A3 the counter is saved.
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing, `for`, and the array methods `filter`,
   `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`,
   `all`, `contains`, `index_of`, `find`, `min_by`, `max_by`, `sum`,
-  `sum_by` and `map` to a value (Phase II A4, not yet released; the
+  `sum_by` and `map` to a value (Phase II A4; the
   in-game check of `sum` is pending). `#[packed]` puts a struct's fields
   in one array (Phase II A5, opt-in); arrays of structs are not packed.
 * The recursion stack is cautious in two places. Inside a loop, a read
@@ -659,6 +663,28 @@ on either.
   the playground (English only), hero and map list names in a settings
   block (they need presets of their own), and the per-viewer choice of
   `--per-player-language`, which stays opt-in (C4).
+* Phase II limits (each in
+  [qualification/phase2-final.md](qualification/phase2-final.md)):
+  * `Option` holds only `Player`, and an option cannot go in an array (B2).
+  * A `match` or `if let` that produces an enum value, and `let` patterns
+    (`let State::X(a) = s;`), are not supported (B3).
+  * `#[each]` is not taken by methods, structs or enums, and `{param}` is
+    not replaced inside a string (B5).
+  * Generics use static dispatch: no associated types, const generics,
+    generic enums, `where` or `dyn` (E0545, E0546).
+  * A language whose measured names clash cannot be written (E0520, 6
+    programs); `Hero::Hudson` has no name yet in the 14 other languages.
+  * `Texture` names, OverPy's game strings and string entities are
+    deferred: `Texture.NAME` stays E0949 (D1).
+  * Lowercase letters in `createCasedProgressBarIwt` are refused (E0977).
+  * The game refuses a rule over about 98 KB as it measures it; the
+    compiler does not check this.
+  * Compile time is 4-22% and memory 3-8% above 1.0.0-rc.1, accepted as
+    the new baseline ([bench/results/2026-12-11-phase2.md](../bench/results/2026-12-11-phase2.md)).
+  * Not yet read in game, so resting on the simulator and tests: the
+    recursion stack (`recursion-spill.ow`, on by default), `sum` on arrays
+    of structs, `Option` (`nulls.ow`) and two clients in different
+    languages (`translations.ow`).
 * `E0500` (out of variables) names the bodies and the locals that hold
   the variables (Phase II A2). Folding the hoisting pool into the shared
   pool, and refining liveness, are deferred: the first could save at most

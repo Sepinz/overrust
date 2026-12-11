@@ -227,7 +227,9 @@ that is not expanded (`score_Team1` is a variable like any other).
 * **Where it applies.** `#[each]` expands the item it is on. Nothing
   else changes: `#[disabled]`, `#[subroutine]` and `#[index]` repeat on
   every copy (an `#[index(3)]` on a variable that makes two is E0305).
-  Other items (`enum`, `struct`, `impl`, `mod`) do not take it.
+  Other items (`enum`, `struct`, `impl`, `mod`) do not take it, nor
+  does a method in an `impl` (E0346); `{team}` is not replaced inside a
+  string.
 * **Diagnostics** point at the text as written, and a note says which
   copy: `in the copy made with team = Team1`. When every copy has the
   same error, it is shown once, for the first copy. Debug information and
@@ -500,6 +502,8 @@ let m = largest::<Number>(3, 9);    // or write it (turbofish)
 * **Not supported.** A generic `#[subroutine]` (E0544: one shared copy
   cannot have a copy per type), and a closure type that names a type
   parameter (`g: fn(T) -> Bool`, E0544; write the types or `Any`).
+  Generic enums (`enum E<T>`) and const parameters (`<const N: Number>`)
+  do not parse.
 
 ## Traits
 
@@ -765,7 +769,7 @@ players, arrays, other structs, and any other type.
   action, shown in a message, or used as an `Any` (E0333): use its
   fields. A struct cannot contain itself (E0334), and `#[index]` cannot
   place a struct variable (E0336).
-* **Packed structs (experimental).** `#[packed]` on a struct keeps each
+* **Packed structs (opt-in).** `#[packed]` on a struct keeps each
   `global`, `player` and `let` variable of that type in one array
   variable instead of one variable per field:
 
@@ -863,7 +867,9 @@ let busy = state != State::Idle;                    // a variant that carries no
   variant are not read as `state.target` (E0420), only through a pattern;
   and, as for structs, a `match` or an `if let` cannot produce an enum
   value (E0335), nor can a function ending with one (E0462): assign the
-  enum in each arm, or end the function with `if .. else`. A variable with
+  enum in each arm, or end the function with `if .. else`. A `let` does
+  not take a pattern (`let State::X(a) = s;`): use `if let` or `match`.
+  A variable with
   no initialiser holds the first variant's tag (0) and zeros.
 
 ## Evaluation order
@@ -974,14 +980,16 @@ and [std.md](std.md) for the standard library.
 
 ## Workshop limits
 
-The compiler checks the limits the game enforces, so a program that
-compiles stays within them:
+The compiler checks these limits the game enforces:
 
 * 128 global and 128 player variables, counting the slots locals need
   (E0306, E0500);
 * 32,768 elements (E0501); the count matched the editor's on every
   calibration paste;
 * 1,000 elements in an array literal (E0414).
+
+Not checked: the game's limit on one rule's size as it measures it
+(under 98 KB); a very large rule can be refused when it is pasted.
 
 `overrust stats` shows how close a program is, and `overrust cost` where
 its elements and its server time go.
