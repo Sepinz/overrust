@@ -11,8 +11,9 @@ and released together as **1.0.0-rc.1** on 2026-12-02
 deferred, experimental or carried over below stays so; none of it is
 scheduled.
 
-Phase II, the work after 1.0.0-rc.1, is on `phase2/main` and not yet
-released ([design](design/phase2.md)). Until 1.0 the priorities are:
+Phase II, the work after 1.0.0-rc.1, was closed on 2026-12-11 and is on
+`phase2/main`, not yet released ([design](design/phase2.md),
+[final qualification](qualification/phase2-final.md)). Until 1.0 the priorities are:
 
 1. **Community adoption**: help mode authors try OverRust on real modes,
    through the [playground](https://sepinz.github.io/overrust/play/),
