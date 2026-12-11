@@ -14,6 +14,10 @@ with the rest, `--no-opt=living-players` or `--no-opt=loop-builtins`
 turns one off alone (to diagnose or bisect a regression), and
 `overrust explain` lists them. The other six stay experimental.
 
+`long-strings` (A15) is a default pass too, since Phase II: it fills custom
+strings to 128 characters, as OverPy does. Check A15 passed in game on
+2026-12-01, and `--no-opt=long-strings` turns the pass off.
+
 What the defaults save was measured in game on synthetic workloads
 built from each pass's own pattern: O6 -3.8 and -4.3 load units at 8
 loops of 20 elements a tick, O9 -17.4 and -18.2 at 320 lists a tick
@@ -357,7 +361,9 @@ It rests on the initialisation rule running before every other rule in
 the first tick, which every `global x = ...` initialiser already assumes
 and which was measured (E9, `s1-init-order`). Tables read in each place
 a read could come too early are checked by `verify/const-tables.ow`
-(T1 to T7); until the game has shown those rows, the flag stays off.
+(T1 to T7). Those rows passed in game on 2026-12-10, but the load A/B of
+the same day did not show the table variant neutral, so the flag stays off
+under every goal ([decision](qualification/phase2-B6.md)).
 The server cost of reading a variable instead of building the array is
 not measured.
 
