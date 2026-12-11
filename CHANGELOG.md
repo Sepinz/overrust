@@ -9,6 +9,20 @@ version may change the language.
 
 ### Added
 
+* OverPy's `strVisualLength`, `spacesForLength` and `spacesForString` now
+  compile (Phase II D4), from the widths of 368 characters of the HUD text
+  font read in game on 2026-12-11 (`verify/widths/observed/widths.tsv`,
+  embedded in the compiler). They are worked out when compiling and take
+  literals, as in OverPy (E0984 otherwise). The numbers are the measured
+  ones, not OverPy's. A padding is made of measured Unicode spaces, the
+  nearest to the length: its error is at most 16 units of 1/512 em (a
+  pixel at 2560x1440), 5.6 from a length of 128. A character the table
+  lacks is E0977, naming it; nothing is guessed.
+  `createCasedProgressBarIwt` is written as OverPy writes it, one
+  `Create Progress Bar In-World Text` for each text, for a text with no
+  lowercase letter; a lowercase letter needs the widths of its look-alike
+  glyphs, which are not measured (E0977). The header font and kerning are
+  not covered. See `docs/qualification/phase2-D4-widths.md`.
 * `verify/widths.ow`: font width readings for the next sitting (Phase II
   D4). 368 characters are drawn in magenta rows, and
   `verify/widths/analyse.py` measures their widths off screenshots, in

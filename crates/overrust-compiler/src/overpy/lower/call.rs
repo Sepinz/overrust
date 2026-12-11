@@ -482,6 +482,10 @@ impl Lower<'_> {
                 self.debug_stmt(args, span, out);
                 true
             }
+            "createCasedProgressBarIwt" => {
+                self.cased_bar(args, span, out);
+                true
+            }
             "chase" | "chaseAtRate" | "chaseOverTime" => {
                 self.chase(n, args, span, out);
                 true
@@ -962,18 +966,15 @@ impl Lower<'_> {
                 }
                 return self.expr(&args[0].value, Ty::ANY);
             }
-            "spacesForString"
-            | "spacesForLength"
-            | "strVisualLength"
-            | "createCasedProgressBarIwt" => {
-                let d = Diagnostic::error(
-                    "E0977",
-                    format!("`{n}` is not supported"),
+            "strVisualLength" | "spacesForString" | "spacesForLength" => {
+                return self.width_value(n, args, span);
+            }
+            "createCasedProgressBarIwt" => {
+                self.err(
+                    "E0957",
+                    "`createCasedProgressBarIwt` is an action: it creates text and has no value",
                     span,
-                )
-                .with_note("it works from the width of every character in the game's Blizzard Global font, a table OverPy has and OverRust does not")
-                .with_help("write the padding or the text out as it should appear");
-                self.diags.push(d);
+                );
                 return self.b.null();
             }
             "__script__" => {

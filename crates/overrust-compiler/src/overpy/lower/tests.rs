@@ -9,7 +9,7 @@ use std::path::Path;
 
 /// Compiles `files[0]` (others are includable), returning the Workshop
 /// text in function-call form and the diagnostics.
-fn compile(files: &[(&str, &str)]) -> (String, Diagnostics) {
+pub(super) fn compile(files: &[(&str, &str)]) -> (String, Diagnostics) {
     let mut sm = SourceMap::new();
     let root = sm.add(files[0].0, files[0].1);
     let mut d = Diagnostics::new();
@@ -37,13 +37,13 @@ fn compile(files: &[(&str, &str)]) -> (String, Diagnostics) {
     (text, d)
 }
 
-fn ok(src: &str) -> String {
+pub(super) fn ok(src: &str) -> String {
     let (t, d) = compile(&[("main.opy", src)]);
     assert!(!d.has_errors(), "{d:?}\n{t}");
     t
 }
 
-fn rule(body: &str) -> String {
+pub(super) fn rule(body: &str) -> String {
     ok(&format!(
         "globalvar x\nglobalvar y\nplayervar px\nsubroutine sub\nrule \"r\":\n    @Event eachPlayer\n{body}"
     ))

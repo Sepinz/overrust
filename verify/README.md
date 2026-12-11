@@ -722,7 +722,8 @@ marker.
 OverPy's `strVisualLength`,
 `spacesForLength`, `spacesForString` and `createCasedProgressBarIwt` are
 worked out when compiling, from the width of each character in the game's
-font. OverRust has no such table, so it refuses them (E0977). This paste
+font. OverRust works them out from the table read here, which the compiler
+embeds (`docs/qualification/phase2-D4-widths.md`). This paste
 draws each character in a row `| ` + the character repeated + ` |`, so
 its width can be measured on a screenshot. Nothing passes or fails.
 

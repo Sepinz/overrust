@@ -136,8 +136,8 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `ruleCondition` | 14 | Supported | | `loop if and abort if forms` |
 | `hudHeader`, `hudSubheader`, `hudSubtext` | 15 | Supported | Positional or keyword arguments. | `huds and messages`; `named arguments` |
 | `HudPosition.ACTUALLY_LEFT` | 1 | Supported | `Left` with OverPy's padding after the subtext. | `actually-left HUDs` |
-| `createCasedProgressBarIwt` | 0 | Unsupported | Needs the width of every character of the game's font, which OverRust does not have (E0977). | `cased lowercase progress bar text` |
-| `spacesForString`, `spacesForLength`, `strVisualLength` | 0 | Unsupported | The same font widths (E0977). | `spaces for strings`; `visual string length` |
+| `createCasedProgressBarIwt` | 0 | Partial | Written as OverPy writes it for a text with no lowercase letter; a lowercase letter needs the widths of its look-alike glyphs, which are not measured (E0977). | `cased uppercase progress bar text`; `cased lowercase progress bar text` (`!reject`) |
+| `spacesForString`, `spacesForLength`, `strVisualLength` | 0 | Partial | Worked out when compiling from the font widths read in game, not OverPy's: the numbers and the padding characters differ (E0977 for a character not measured, E0984 for a non-literal). | `spaces for strings` (`!differs`); `visual string length` (`!differs`) |
 | `compressed([...])` | 2 | Partial | Written as text in an encoding of OverRust's own, decoded at run time (the plain array with W0906 where it would not save elements or cannot be exact). Pending an in-game check of its characters. | `compressed arrays` (`!differs`, see below) |
 | `compress`, `decompressNumbers`, `decompressVectors` | 0 | Partial | `decompressNumbers(compress(...))` and `decompressVectors(compress(...))` are `compressed(...)`; `compress` alone gives the plain array (W0906) and the decompressions give it back, so a value goes through the pair unchanged. | `string compression` (`!differs`) |
 | `#!useVariableForCompressionAlphabet` | 0 | Partial | Ignored: OverRust's alphabet is fixed. | `compression alphabet in a variable` |
