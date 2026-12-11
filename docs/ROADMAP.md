@@ -11,8 +11,9 @@ and released together as **1.0.0-rc.1** on 2026-12-02
 deferred, experimental or carried over below stays so; none of it is
 scheduled.
 
-No new features or development phases are planned for now. Until 1.0
-the priorities are:
+Phase II, the work after 1.0.0-rc.1, was closed on 2026-12-11 and is on
+`phase2/main`, not yet released ([design](design/phase2.md),
+[final qualification](qualification/phase2-final.md)). Until 1.0 the priorities are:
 
 1. **Community adoption**: help mode authors try OverRust on real modes,
    through the [playground](https://sepinz.github.io/overrust/play/),
@@ -78,7 +79,7 @@ unoptimised builds by pass, by rule and by source line, and
 | | Feature | What it gives |
 |---|---|---|
 | 4 | **Subroutine parameters and return values** | `#[subroutine] fn spawn(p: Player, at: Vector) -> Number`. Arguments pass through slots of the subroutine's own; unused and constant parameters cost nothing; recursion is allowed where static slots are correct and an error (E0464) where they are not; a parameter two rules could share across a `wait` is a warning (W0109), since the Workshop has no per-call storage. **Done in 0.3.0**; in-game checks C1 to C6 await the game. |
-| 5 | **Structs** | `struct Zone { centre: Vector, radius: Number, owner: Team }` as plain values. A struct variable becomes one Workshop variable per field; an array of structs becomes one array per field, so the 128-variable limit and element counts stay visible in `stats`. Methods are inlined functions. **Done in 0.3.0.** A packed representation for structs that are mostly copied is measured in the design note, not built. |
+| 5 | **Structs** | `struct Zone { centre: Vector, radius: Number, owner: Team }` as plain values. A struct variable becomes one Workshop variable per field; an array of structs becomes one array per field, so the 128-variable limit and element counts stay visible in `stats`. Methods are inlined functions. **Done in 0.3.0.** A packed representation for structs that are mostly copied is built as an opt-in in Phase II (`#[packed]`, A5). |
 
 Both are lowering work on top of the existing allocator and type checker,
 and both come with simulator differential tests and golden outputs before
@@ -129,12 +130,15 @@ These do not wait for a release; they land when their input arrives.
 * **Heavier server-load calibration**: built as the v0.9 load harness
   (13); its first sitting decides `condition-order`, prices outlining
   and feeds the stability analysis (7).
-* **Localisation**: output in other game languages and reading exports
-  from non-English clients.
+* **Localisation**: done in Phase II for the 15 Workshop text languages
+  (`compile --workshop-language`, and `decompile` reads any of them). The
+  playground still writes English.
 
 ## Not planned
 
 * A central package registry. Packages are Git repositories and folders;
   a registry would add a service to run and trust for little gain.
-* Closures as runtime values and recursion with a stack. The Workshop
-  has no cheap way to do either; inlining covers the common cases.
+* Closures as runtime values. The Workshop has no cheap way to do it;
+  inlining covers the common cases, and closure parameters on inlined
+  functions (Phase II B4) cover more. Recursion with a stack is built for
+  scalar values (Phase II A3); arrays are still refused.

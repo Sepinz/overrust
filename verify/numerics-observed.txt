@@ -1,7 +1,6 @@
 # What the game showed for numerics.ow, one row per line:
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `N1  modulo by a negative number is truncated`).
-# Empty until the first run (behaviour sitting 1).
 #
 # Batch of 2026-12-10 (Overwatch 2.26.0.0 - 155905, English client, Invite Only lobby; pastes from phase2/main 5bd6247; evidence in C:\OverRust-durable\evidence\batch-2026-12-09b, NOTES.md and shots/).
 # The current paste (N9 through a variable) imported as is. 11 passed 2 failed, report code 12, stage 99.

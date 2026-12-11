@@ -136,7 +136,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     ),
     (
         "const-tables",
-        "tables T1",
+        "T1 to T7",
         "set each constant array written more than once in one global at the start, where that saves elements",
     ),
 ];
@@ -207,11 +207,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "packed-structs",
-        "A language choice more than an optimisation: one array variable per struct variable instead of one per field (fewer variables), with every field read a `Value In Array` and every field write a `Set Variable At Index` (more elements). Whole copies are one action; `==` stays field by field (comparing arrays is not measured). Every packed variable is written whole before use, so writes stay in range; reading one before its first write (a rule running before the initialisation) rests on arrays R6. The server cost of indexed reads and writes is not measured (load sitting 2, S7b). Locals are not packed by the flag (they share variables anyway, and a packed local live across a recursive call is an array, which A3 does not save: E0464); `#[packed]` packs them too.",
+        "A language choice more than an optimisation: one array variable per struct variable instead of one per field (fewer variables), with every field read a `Value In Array` and every field write a `Set Variable At Index` (more elements). Whole copies are one action; `==` stays field by field (comparing arrays is not measured). Every packed variable is written whole before use, so writes stay in range; reading one before its first write (a rule running before the initialisation) rests on arrays R6, which passed in game on 2026-12-10. The server cost of indexed reads and writes is not measured (load sitting 2, S7b). Locals are not packed by the flag (they share variables anyway, and a packed local live across a recursive call is an array, which A3 does not save: E0464); `#[packed]` packs them too.",
     ),
     (
         "const-tables",
-        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). Not yet checked with tables in game (verify/const-tables.ovr, T1). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
+        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). T1 to T7 passed in game on 2026-12-10 (verify/const-tables.ovr). The in-game load A/B of the same day did not show the tables neutral, so the flag stays off by default (docs/qualification/phase2-B6.md). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
     ),
 ];
 

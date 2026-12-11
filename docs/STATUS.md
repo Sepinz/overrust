@@ -17,6 +17,14 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in Phase II (on `phase2/main`, not yet released; [design](design/phase2.md)):
+  generic functions and structs, traits with default methods, and `impl`
+  on built-in types ([F](qualification/phase2-F-generics.md)); `Option`
+  with `if let`, `let .. else`, `match` and `?`, for `Option<Player>` only
+  ([B2](qualification/phase2-B2.md)); enums with payloads and exhaustive
+  `match` ([B3](qualification/phase2-B3-part2.md)); closure parameters on
+  inlined functions ([B4](qualification/phase2-B4.md)); `#[each(...)]` on
+  rules, variables, functions and constants ([B5](qualification/phase2-B5.md)).
 * New in v0.7 (details in the [qualification report](qualification/v0.7.0.md)):
   * **Packages** ([packages.md](packages.md)): `overrust new`, `add`,
     `remove`, `update`, `fetch` and `tree`; Git (https and ssh) and folder
@@ -600,11 +608,12 @@ on either.
   for arrays of arrays the 1,000 is not measured: `array.nested-cap`).
   Event values read after a wait (W0610) are checked in the rule's own
   actions, not in subroutines it calls.
-* The default analysis costs about 1.8 ms per compile on 1,000 rules
-  (7% end to end), over the 3% the design aimed for. `--no-analysis`
-  skips it. Code inlined from a function into several rules gives one
-  finding, which names none of the rules. Conditional recursion is found
-  only in simulated games (W0653).
+* The static analysis measured 1.8% and 4.3% of a compile in two noisy
+  runs (Phase II E4), against the 3% the design aimed for; the target is
+  not settled. `--no-analysis` skips it. Code inlined from a function into
+  several rules gives one finding that names the rules it was found in
+  (Phase II E3). Conditional recursion is found only in simulated games
+  (W0653).
 * `overrust load` from the roadmap was not built: `overrust cost` already
   reports the work per scenario, and pricing it as server load waits for
   the calibration.
@@ -624,8 +633,10 @@ on either.
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing, `for`, and the array methods `filter`,
   `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`,
-  `all`, `contains`, `index_of` and `map` to a value (Phase II A4, not
-  yet released). A packed representation is not implemented.
+  `all`, `contains`, `index_of`, `find`, `min_by`, `max_by`, `sum`,
+  `sum_by` and `map` to a value (Phase II A4, not yet released; the
+  in-game check of `sum` is pending). `#[packed]` puts a struct's fields
+  in one array (Phase II A5, opt-in); arrays of structs are not packed.
 * The recursion stack is cautious in two places. Inside a loop, a read
   anywhere in the loop counts as after a call in it, even in an arm that
   cannot run in the same iteration. And a local assigned again after the
@@ -638,16 +649,24 @@ on either.
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
-* Expression functions duplicate an expensive argument when inlined if
-  the hoisting pass finds no temporary worth it: under `--goal speed`, a
-  copy in a branch of an `If-Then-Else` keeps the move priced
-  conservatively.
-* No localisation: output uses English Workshop names.
-* `E0500` (out of variables) does not yet point at the locals responsible.
+* Expression functions duplicate an expensive argument when inlined,
+  unless the hoisting pass takes a temporary for it. Under `--goal speed`
+  a temporary is taken only when every copy runs once per entry; with a
+  copy in a branch of an `If-Then-Else`, the move is priced as before
+  (Phase II E3).
+* Localisation: `compile --workshop-language` writes the 15 text
+  languages, and `decompile` reads them all (Phase II C2, C3). Not covered:
+  the playground (English only), hero and map list names in a settings
+  block (they need presets of their own), and the per-viewer choice of
+  `--per-player-language`, which stays opt-in (C4).
+* `E0500` (out of variables) names the bodies and the locals that hold
+  the variables (Phase II A2). Folding the hoisting pool into the shared
+  pool, and refining liveness, are deferred: the first could save at most
+  60 temporaries over 1,068 programs.
 * The Workshop parser drops disabled conditions (with a warning): the IR
   has no place for them. The game counts them, so an imported mode with
   disabled conditions counts a few elements fewer than the editor shows.
-  It does not read localised (non-English) text.
+  Workshop text in the 15 languages is read back (Phase II C3).
 * `overrust stats` on Workshop text reports the program as OverRust would
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
@@ -672,9 +691,10 @@ on either.
   re-evaluate once a tick (`entity.reevaluation`, assumed). Each such
   choice is a ledger entry, listed in [fidelity.md](fidelity.md), and a
   run reports the ones it rested on.
-* Hoisting costs about 11 ms on the 87,602-element stress program (at
-  most about 4 ms within the Workshop's 32,768); the search rescans each
-  block after every move.
+* Hoisting rescans only what a move changes (Phase II E4). On a rule of
+  32,000 statements, hoisting alone takes about 30 ms, from about 100 ms.
+  The earlier figure for the 87,602-element stress program (11 ms) is not
+  re-measured.
 * Profiling in three scenarios costs time when a decision needs it (the
   `speed` goal, the `outline` and `condition-order` flags): the 1,000-rule
   workload (24,638 elements) compiles in about 72 ms with `--goal speed`
@@ -687,10 +707,10 @@ on either.
   deliberately dense in events (an event per player every 0.75 s, a
   death every 10 s) to
   exercise event rules in the differential tests.
-* Language server: finding the program a file belongs to reads the
-  sibling `.ovr` files on each request (no cache yet). A panic in the
-  compiler ends the server, because release builds abort on panic; VS Code
-  restarts it. Signature help does not skip parentheses inside strings.
+* Language server: a compile that has begun is not interrupted;
+  cancellation applies to work not yet started. A panic fails one request,
+  not the server (Phase II E1). Signature help does not skip parentheses
+  inside strings.
   Renaming checks for clashes with items and with the locals of the same
   item, not with every scope a use sits in.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
@@ -744,14 +764,13 @@ Order chosen by dependency: each step builds on the one before it.
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
    Lobby settings and extensions in the output: done (2026-11-30), each
    settings block the one OverPy writes on the corpus.
-   Next (v0.6, by how many corpus programs each blocks): translations
-   (`#!translations`, `_("...")`), OverPy's debugging helpers
-   (`debug()`), `__script__`, `Texture`, `compressed`; the remaining
-   differences on the corpus (see overpy.md), the full list of the game's
-   own strings (`string("...")` accepts any literal for now), `x = x op
-   c` as one Modify where OverPy's types allow it, and `migrate` writing
-   OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as
-   a `match` instead of the raw `skip(...)` and `r#else()` actions it
-   writes now.
+   Next (v0.6, by how many corpus programs each blocks): done in Phase II
+   are translations (`#!translations`, `_("...")`, C4), OverPy's debugging
+   helpers (`debug()`, D2), `__script__` and post-compile hooks (D3, behind
+   `--allow-scripts` and `--allow-hooks`), `compressed` (D4, passed in game) and `migrate` writing OverPy's `switch` as a `match` (D5).
+   `Texture` is deferred (D1). Left: the remaining differences on the
+   corpus (see overpy.md), the full list of the game's own strings
+   (`string("...")` accepts any literal for now), and `x = x op c` as one
+   Modify where OverPy's types allow it.
 8. Large original game mode as a stress test, feeding missing features
    and optimisation opportunities back into the compiler.

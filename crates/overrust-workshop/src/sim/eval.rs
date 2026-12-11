@@ -663,8 +663,8 @@ where
                 let vals = self.take_args(args, ev);
                 let r = match super::strings::eval(op, &vals) {
                     Some(v) => {
-                        if super::strings::reads_punctuation(op, &vals) {
-                            self.rely(super::fidelity::TEXT_PUNCTUATION.dep());
+                        if super::strings::reads_unmeasured_punctuation(op, &vals) {
+                            self.rely(super::fidelity::TEXT_PUNCTUATION_OTHER.dep());
                         }
                         v
                     }

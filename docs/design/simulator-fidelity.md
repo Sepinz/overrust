@@ -1205,16 +1205,16 @@ The compiler line's data layout package (packed structs, spill stacks)
 relies on array behaviours not yet measured. Behaviour sitting 1 measures
 them, and until then S1 flags runs that rest on them.
 
-## Where each package stands (2026-12-10)
+## Where each package stands (2026-12-11)
 
 The audit at the end of Phase II, against `phase2/main` 734ef73 plus
-`p2s/finish`, after the sitting of 2026-12-09 and the batch of
-2026-12-10. *Done* means merged and qualified. *Provisional* means
+`p2s/finish`, after the sitting of 2026-12-09, the batch of
+2026-12-10 and the follow-up checks of 2026-12-11. *Done* means merged and qualified. *Provisional* means
 merged, but resting on an assumption the ledger names. *Open* means the
 game contradicts the simulator and the row stays pinned. *Deferred*
 means left out of Phase II on purpose, with the reason. The ledger
-(`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 13
-assumed, 11 derived and 12 measured entries.
+(`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 14
+assumed, 13 derived and 15 measured entries.
 
 This covers the simulation and runtime line (S1 to S8) only. The
 compiler line's packages (A to F) keep their status in the dated
@@ -1242,6 +1242,7 @@ compiler line's packages (A to F) keep their status in the dated
 | 2g `heroes.ow` | per hero | the hero table: `world.hero-health` (measured, applied: each hero's pools); armour's reduction and statuses still need rows; hero-list order |
 | 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19; applied: 128, taken to be shared by effects, beams and icons), `entity.after-leave` (N3; applied) |
 | 2t `entities.ow` | N2 | run 2026-12-11: a text a bot's damage made showed the bot's name and damage 30 until the bot left (2.7 s), so re-evaluation keeps the creating run's event values; applied (`entity.reevaluation`'s context) |
+| 2s `compressed.ow` | K1-K16 | run 2026-12-11 (the three-rule paste; the one-rule paste was over the game's 98 KB rule limit): all passed, so `text.punctuation` is measured for the 26 ASCII marks the alphabet uses and the simulator no longer records reliance on them; the six it leaves out (`{ } \ " < >`) stay assumed as `text.punctuation-other` |
 | 2k `render.ow` | V1-V22 | the S2 string edge cases not measured by A13 and I9 (a number or Null as a separator or pattern, slices out of range: V13-V15), so no separate string row is written; the whole row also serves the compiler's D2 (`debug()`, `arrayToString`, `buttonToString`) and must stay whole |
 | 2l `geometry.ow` | G1-G10 | `geom.*`, `world.nearest-player`, `world.within-radius`; G8-G10 let `Direction From Angles` and the horizontal and vertical angle values be computed |
 | 3 `events.ow` | T3, T5, T9, T14, T18 | `world.bot-entity`, and with it the bots-in-profiling question; `event.kill-death` if A1 fires |

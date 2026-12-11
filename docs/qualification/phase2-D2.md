@@ -76,14 +76,22 @@ and names (V17 to V22).
 
 These are in `sim/**`, Session 2's area, and are sent for its review.
 
-## In game: pending
+## In game
 
 `verify/debug.ow` (from `verify/debug.opy`, README "OverPy debugging
 helper checks") shows the three helpers' output next to the simulator's
 prediction: lists of every kind, a vector, a text, True and a player in
 an untyped variable (whose `Count Of` and `== Empty Array` are not
 measured), a 240-character list (whether a text longer than 128
-characters shows whole), and the four bindings. Not yet run.
+characters shows whole), and the four bindings.
+
+It was read on 2026-12-11 (`verify/debug-observed.txt`, game 2.26.0.0,
+English client). Every row matched its prediction except two. D9 shows
+more than 128 characters before the screen edge cuts it, so the 240
+characters are not all seen. D10 (the host's name) first read 0: the
+paste took the host too early. The paste now waits for the host, and the
+follow-up check read the name. D11 draws the mouse binding `[LMB]` as the
+mouse glyph.
 
 ## Tests
 
