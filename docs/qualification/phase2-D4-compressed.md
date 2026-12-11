@@ -5,11 +5,12 @@ Package D item 4 of [docs/design/phase2.md](../design/phase2.md), the
 `compressed` half; the string-width functions are the other half and are
 not touched._
 
-**Status: pending in-game check.** The compiler and the simulator agree
-on every array tried (see Tests), but whether the game keeps the 35
-characters of the encoding, one by one, is not measured. Until
-`verify/compressed.ow` has been run in game, nothing here is more than the
-simulator's word.
+**Status: passed in game (2026-12-11).** The compiler and the simulator
+agree on every array tried (see Tests), and `verify/compressed.ow` showed
+the game keeping the 35 characters of the encoding: K1 to K16 all PASS
+(`verify/compressed-observed.txt`). The first run did not load, its one
+rule of rows being over the game's rule size limit; the rows are now three
+rules (see `verify/README.md`).
 
 ## What is new
 

@@ -104,7 +104,8 @@ An independent review found one high point, four medium and several low.
 
 ## Open
 
-* Per player: pending row 2p (below).
+* Per player: row 2p was read in one client (below); two clients of
+  different languages at once are not read.
 * `__()` and `___()` (OverPy) are not designed yet; `migrate` writes
   translated strings as plain text in the source language.
 * The language server and the playground compile without a table.
@@ -114,7 +115,8 @@ Evidence: `C:\OverRust-durable\qual\translations-c4-2026-12-04\`.
 ## Per player at run time
 
 _2026-12-10, branch `p2/tr-runtime` from `phase2/main` `070f431`.
-Pending the in-game check (row 2p): nothing below has run in game._
+Row 2p was read in game on 2026-12-11, in one client (see In game
+below); the design below is what that reading tested._
 
 ### What was measured, and what it decides
 
@@ -251,11 +253,17 @@ language variable.
   fixed on `phase2/main` by `p2/clippy-loop`, and this branch is rebased
   onto it.
 
-### In game (pending)
+### In game
 
 Row 2p, `verify/translations.ow` (README "Per-player translation
-readings"): rows L1 to L3 (HUD, HUD with `Local Player`, in-world text)
-should name the viewer's language in every client, two clients of
-different languages in one lobby at best; L4 (a message) and L5 (a
-stored text) read which language a text evaluated elsewhere gets. Until
-then the feature is opt-in and documented as pending.
+readings"), was read on 2026-12-11 (`verify/translations-observed.txt`).
+It was one client, first in English and then in French, so it is not
+two viewers at once. In each reading the HUD text (L1), the text with
+`Local Player` (L2), the message (L4) and the stored text (L5) named the
+client's language. L6 gave the lengths of the game's strings and L7 the
+viewer's name. L3, the in-world text, was not seen on the first reading
+(the paste drew it at the host's own eye). A follow-up check in English,
+with the text 4 m in front of where the host looks, passed.
+
+Not yet read: two clients of different languages in one lobby, each
+reading their own. Until then the feature stays opt-in.

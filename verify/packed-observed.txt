@@ -1,7 +1,6 @@
 # What the game showed for packed.ow, one row per line:
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `P1  a packed global reads its initialiser`).
-# Empty until the first run (behaviour sitting 1).
 #
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
 # 7 passed 0 failed, report code 0, stage 99 (Skirmish, a flat Workshop map).

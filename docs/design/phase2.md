@@ -87,6 +87,10 @@ lowering of places, calls and slots.
    own ephemeral locals are coloured against what is live across the
    call, using a per-subroutine summary of the slots it uses. Parameter
    and result slots of such subroutines are pooled, not pinned.
+
+   _Status (2026-12-02):_ done ([qualification](../qualification/phase2-A1.md)).
+   `verify/calls.ow` and `verify/audit.ow` were regenerated, and need an
+   in-game re-run.
 2. **Allocation.** The hoisting pool joins the allocator's ephemeral
    pool. Liveness is refined where the lexical model is loose: a local
    assigned before any read starts a new range, and a loop extends a
@@ -156,7 +160,8 @@ lowering of places, calls and slots.
    measured). The flag packs `global` and `player` variables, not
    locals. Default output is byte for byte unchanged. On the behaviour
    programs it saves a variable per struct variable at 1–60% more
-   elements. The default stays off until arrays R6/R7 pass and load
+   elements. Arrays R6 and R7 passed in game on
+   2026-12-10 (`verify/arrays.ow`); the default stays off until load
    sitting 2 prices indexed reads and writes.
 
 Needs from the game: array edge cases the frame stack and packed fields
@@ -219,8 +224,8 @@ spilled frames (the format is proposed before it is built).
    `|p| ...` and the call substitutes it, so std and users can write
    `count_where`, `max_by` and friends. Runtime closures stay refused.
 
-   _Status (2026-12-08):_ done on `p2/closure-params`, qualification
-   pending ([phase2-B4.md](../qualification/phase2-B4.md)):
+   _Status (2026-12-08):_ done on `p2/closure-params`; the note records no
+   in-game check ([phase2-B4.md](../qualification/phase2-B4.md)):
    `pred: fn(Number) -> Bool` parameters, closure literals or
    forwarded closure parameters as arguments, `pred(x)` and
    `arr.filter(pred)` inside, `std::array` (`count_where`, `any_where`,
@@ -258,9 +263,9 @@ spilled frames (the format is proposed before it is built).
 
    _Status (2026-12-03):_ the pastes and the aligner are done
    (`verify/locale/`, the `locale_probe` and `locale_align` examples;
-   [qualification](../qualification/phase2-C1.md), [presets](../qualification/phase2-C1-presets.md)). The tables wait for
-   the sitting. Settings keys and `Texture` names are not in the pastes
-   yet: the catalog does not list them.
+   [qualification](../qualification/phase2-C1.md), [presets](../qualification/phase2-C1-presets.md)). The tables were
+   built from the sitting of 2026-12-08 (below). `Texture` names are not
+   in the pastes: the catalog does not list them (D1).
 
    _Tables (2026-12-08):_ `catalog/locales/<lang>.tsv` for the 14 other
    languages, with the 33 statistics of a second sitting
@@ -280,7 +285,7 @@ spilled frames (the format is proposed before it is built).
    Overwatch mode whose name is its base mode's reads as the base mode,
    which the game holds it as; only the Balanced mode is refused
    (2026-12-09). The tables are built in, and `decompile` reads every
-   language by default. Left: the settings block.
+   language by default. The settings block follows below.
 
    _Modifications (2026-12-08):_ the three modifications with no
    operator (`Modify Player Variable(.., Append To Array, ..)` and the
@@ -349,8 +354,9 @@ spilled frames (the format is proposed before it is built).
    the sitting.
 
    _Per player (2026-12-10; read 2026-12-11 in one client, in English and
-   then French: every text chose the client's language; two clients at
-   once and L3 remain unread, so it stays opt-in):_
+   then French: every text chose the client's language; L3 (the in-world
+   text) passed in the English client on 2026-12-11; two clients of
+   different languages at once remain unread, so it stays opt-in):_
    `--per-player-language` with one or more `--translation` tables writes
    each translated text as a choice made where it is shown, from the
    viewer's game strings, whose lengths row 2j measured in all 15
@@ -403,9 +409,10 @@ and checks of the language detection.
    OverPy are listed in `docs/overpy.md`. No OverRust surface: `format!`
    already writes values, and no Phase II item asks for one. The
    simulator now writes values into a Custom String as the game did.
-   `verify/debug.ow` read 2026-12-11: every row as predicted but D10, not
-   read (the paste took the host too early; fixed, read again in the
-   follow-up check). `translations.opy`
+   `verify/debug.ow` read 2026-12-11: every row matched its prediction but
+   D9 (the screen edge cuts it) and D10 (first read 0, as the paste took
+   the host too early; the follow-up check, with the wait for the host,
+   read the name). `translations.opy`
    is still refused, for C4's run-time `_()` (E0973) only.
 3. `#!postCompileHook`: hooks that only reformat are accepted with a
    warning, and others run only with `--allow-hooks`, as an external
@@ -424,8 +431,8 @@ and checks of the language detection.
    width table measured in game.
 
    _Status (2026-12-11):_ both parts are done.
-   `compressed` is done, pending an in-game check (row 2s of
-   `verify/GUIDE.md`; a width-1 vector bug found by review fixed and
+   `compressed` is done and passed in game (row 2s, K1 to K16, 2026-12-11,
+   `verify/compressed-observed.txt`; a width-1 vector bug found by review fixed and
    covered at every kind and width)
    ([qualification](../qualification/phase2-D4-compressed.md)): an
    encoding of our own, 35 ASCII characters decoded with `String Split`,
@@ -457,10 +464,10 @@ and checks of the language detection.
    _Status (2026-12-04):_ re-run ([qualification](../qualification/phase2-D6.md)).
    OverPy's light colours and continued defines used inside brackets are
    done. What OverRust still refuses that OverPy compiles waits on other
-   items: `Texture` (D1), `debug()` (D2), `_` of a run-time value
-   (C4 chooses per player among literal texts only, since 2026-12-10),
-   and `compressed` (D4), without which one program is over
-   the element limit. Filling strings to 128 characters as OverPy does
+   items: `Texture` (D1, deferred), and `_` of a run-time value or
+   `#!translateWithPlayerVar` (C4 chooses per player among literal texts
+   only, since 2026-12-10). `debug()` (D2) and `compressed` (D4) were done
+   after this re-run, which predates them. Filling strings to 128 characters as OverPy does
    (`long-strings`, check A15 passed) is a default since
    [the promotion](../qualification/phase2-long-strings.md).
 

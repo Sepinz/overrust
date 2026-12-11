@@ -1205,16 +1205,16 @@ The compiler line's data layout package (packed structs, spill stacks)
 relies on array behaviours not yet measured. Behaviour sitting 1 measures
 them, and until then S1 flags runs that rest on them.
 
-## Where each package stands (2026-12-10)
+## Where each package stands (2026-12-11)
 
 The audit at the end of Phase II, against `phase2/main` 734ef73 plus
-`p2s/finish`, after the sitting of 2026-12-09 and the batch of
-2026-12-10. *Done* means merged and qualified. *Provisional* means
+`p2s/finish`, after the sitting of 2026-12-09, the batch of
+2026-12-10 and the follow-up checks of 2026-12-11. *Done* means merged and qualified. *Provisional* means
 merged, but resting on an assumption the ledger names. *Open* means the
 game contradicts the simulator and the row stays pinned. *Deferred*
 means left out of Phase II on purpose, with the reason. The ledger
-(`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 13
-assumed, 11 derived and 12 measured entries.
+(`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 14
+assumed, 13 derived and 15 measured entries.
 
 This covers the simulation and runtime line (S1 to S8) only. The
 compiler line's packages (A to F) keep their status in the dated

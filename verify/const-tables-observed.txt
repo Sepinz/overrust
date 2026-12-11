@@ -1,7 +1,6 @@
 # What the game showed for const-tables.ow, one row per line:
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `T1  a global's initialiser reads a table`).
-# Empty until the first run.
 #
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
 # Compiled with --experimental const-tables. HUD: 5 passed 2 failed,

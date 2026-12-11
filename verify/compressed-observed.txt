@@ -1,0 +1,27 @@
+# compressed.ow, read 2026-12-11 about 10:49 (game 2.26.0.0, English, 2560x1440;
+# paste from phase2/main 8a6aec7, sha256 693727ab...4c66d3, identical to
+# verify/compressed.ow; read by Session 2 via computer use, shot checked by
+# Session 1: C:/OverRust-durable/evidence/followup-2026-12-11/rerun-2s/shots/03-K1-K16.png).
+# Import: no error; 6 rules; Script Diagnostics: largest rule 43 KB (under
+# 98 KB), 6,443 elements. The rows were complete on spawn.
+# row | verdict | count | second (K15: length)
+K1 | PASS | 28 | 0
+K2 | PASS | 31 | 9
+K3 | PASS | 26 | 15
+K4 | PASS | 36 | 20
+K5 | PASS | 33 | 27
+K6 | PASS | 70 | 1
+K7 | PASS | 613 | 1
+K8 | PASS | 613 | 613
+K9 | PASS | 48 | -15.75
+K10 | PASS | 40 | 0
+K11 | PASS | 120 | 8777215.00
+K12 | PASS | 40 | (-194.70, -117.75, -28.00)
+K13 | PASS | 300 | 977
+K14 | PASS | 990 | 7
+K15 | PASS | 181 | length 360
+K16 | PASS | 60 | (1.00, 2.00, 3.00)
+# K1's title says "27 numbers"; its array has 28, so the game's count of 28 is
+# right and the title is a typo, left so the paste stays the one that was read.
+# All sixteen PASS: the game keeps every character of the encoding
+# (text.punctuation is measured).

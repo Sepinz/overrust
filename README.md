@@ -252,7 +252,7 @@ for editors and CI.
 | Type checking | static; opting out (`Any`, `as`) is explicit | dynamic | static, with untyped `define` and `Any` |
 | Runs on | a native binary | Node.js | .NET |
 | 1,000-rule compile (above) | 30.5 ms | 369.1 ms | 992.2 ms |
-| Workshop output languages | English only | every in-game language | not checked |
+| Workshop output languages | 15 (`--workshop-language`), and any client's text is read | every in-game language | not checked |
 
 What OverRust adds is a typed language with its tooling built in: tests,
 a debugger that steps backwards, static analysis and a profiler, all on
@@ -261,8 +261,10 @@ it on an existing mode without rewriting it.
 
 Something else may suit you better if:
 
-* **you need output in another language.** OverRust writes English
-  Workshop names only, while OverPy compiles to every in-game language;
+* **you need output in a language OverRust does not write.** OverRust
+  writes the game's 15 Workshop text languages (`--workshop-language`),
+  but the playground writes English only; OverPy compiles to every
+  in-game language;
 * **your team already knows OverPy or OSTW.** Their communities, examples
   and years of use are worth a lot, and OverRust's community is only
   starting;
@@ -285,16 +287,20 @@ Things to know before you rely on it:
   approximated.
 * **Server-load passes** were measured in game on synthetic workloads,
   not yet on real modes.
-* **Structs** use one Workshop variable per field, and arrays of structs
-  support a subset of methods.
-* **Output is English only**, and the decompiler reads English Workshop
-  text only.
-* **Recursion** that needs a value after its own call is refused,
-  because subroutine parameters are shared between calls.
+* **Structs** use one Workshop variable per field (`#[packed]` puts them in
+  one array, opt-in). Arrays of structs support the array methods, `find`
+  and `sum_by` included; the in-game check of the `sum` rows is pending.
+* **Output is English unless `--workshop-language` is given**, and
+  `decompile` reads any of the 15 text languages. The playground writes
+  English only.
+* **Recursion** saves scalar values on a stack across a recursive call
+  (Phase II, not yet released). An array live across such a call is still
+  refused.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 
-**What's next.** No new features are planned before 1.0. The focus is
+**What's next.** Phase II, the work after 1.0.0-rc.1, is on `phase2/main`
+and not yet released ([design](docs/design/phase2.md)). The focus is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
