@@ -37,8 +37,10 @@ version may change the language.
   are the same. Where it would not save elements, a value cannot be
   written exactly, or it is inside a lambda, it is the plain array with
   warning W0906 saying why. The simulator decodes it identically.
-  Pending an in-game check that the game keeps the characters
-  (`verify/compressed.ow`, [qualification](docs/qualification/phase2-D4-compressed.md)).
+  Checked in game on 2026-12-11: the game keeps every character, K1 to
+  K16 passed (`verify/compressed.ow`, [qualification](docs/qualification/phase2-D4-compressed.md)).
+  A very large rule can still be refused by the game, which measures a
+  rule's size its own way (under 98 KB); the compiler does not check it.
 * VS Code Test Explorer: the extension's test controller lists the
   `#[test]` functions of the workspace's `.ovr` files by file, runs each
   with `overrust test`, and shows passed, failed (message and the assert's

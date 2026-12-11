@@ -431,8 +431,8 @@ and checks of the language detection.
    width table measured in game.
 
    _Status (2026-12-11):_ both parts are done.
-   `compressed` is done, pending an in-game check (row 2s of
-   `verify/GUIDE.md`; a width-1 vector bug found by review fixed and
+   `compressed` is done and passed in game (row 2s, K1 to K16, 2026-12-11,
+   `verify/compressed-observed.txt`; a width-1 vector bug found by review fixed and
    covered at every kind and width)
    ([qualification](../qualification/phase2-D4-compressed.md)): an
    encoding of our own, 35 ASCII characters decoded with `String Split`,

@@ -101,7 +101,7 @@ package stands"). Summary:
 | D1 `Texture` names, game strings, entities | deferred (below) |
 | D2 `debug()`, `arrayToString`, `buttonToString` | done; D10 read in game 2026-12-11 |
 | D3 post-compile hooks, D5 directives and `migrate`, D6 corpus re-run | done |
-| D4 `compressed`, string-width functions | done; `compressed` in-game read pending (2s) |
+| D4 `compressed`, string-width functions | done; `compressed` K1 to K16 passed in game (2026-12-11) |
 | E1 language-server cache, E2 features, E3 diagnostics | done |
 | E4 speed | done for the quadratic `let` case and hoisting; the 3% analysis target is not settled (measured 1.8% and 4.3%) |
 | F generics and traits | done, static dispatch; no associated types, const generics, generic enums, `where`, `dyn` |
@@ -129,11 +129,12 @@ The follow-up check of 2026-12-11 (pastes from `a368301`, evidence
 * **2p** `translations.ow` row L3: `L3 world: en-US` in front of the camera.
   PASS, on an English client only; two clients in different languages at
   once remain unread, so `--per-player-language` stays opt-in.
-* **2s** `compressed.ow`: did not start. Its one rule of rows measured 101 KB
-  in game, over the limit of under 98 KB. The rows are now three rules
-  (`p2/compressed-split`, `739dd15`), the largest about a third of the old
-  one, with a test. The rerun (about 2 minutes) is still to do;
-  `text.punctuation` stays assumed until then.
+* **2s** `compressed.ow`: the first run did not start. Its one rule of rows
+  measured 101 KB in game, over the limit of under 98 KB. The rows are now
+  three rules (`p2/compressed-split`, `739dd15`), with a test. The rerun
+  (paste from `8a6aec7`) imported and started cleanly, largest rule 43 KB,
+  and K1 to K16 all passed (`verify/compressed-observed.txt`, evidence
+  `followup-2026-12-11/rerun-2s`): `text.punctuation` is measured.
 
 ## Findings of this qualification, and what became of them
 

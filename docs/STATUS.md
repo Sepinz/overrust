@@ -763,8 +763,7 @@ Order chosen by dependency: each step builds on the one before it.
    Next (v0.6, by how many corpus programs each blocks): done in Phase II
    are translations (`#!translations`, `_("...")`, C4), OverPy's debugging
    helpers (`debug()`, D2), `__script__` and post-compile hooks (D3, behind
-   `--allow-scripts` and `--allow-hooks`), `compressed` (D4, in-game check
-   pending) and `migrate` writing OverPy's `switch` as a `match` (D5).
+   `--allow-scripts` and `--allow-hooks`), `compressed` (D4, passed in game) and `migrate` writing OverPy's `switch` as a `match` (D5).
    `Texture` is deferred (D1). Left: the remaining differences on the
    corpus (see overpy.md), the full list of the game's own strings
    (`string("...")` accepts any literal for now), and `x = x op c` as one

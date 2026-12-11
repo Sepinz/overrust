@@ -19,12 +19,11 @@ all of them.
 
 The sitting of 2026-12-11 read rows 2p, 2q, 2r and 2t (results in
 `translations-observed.txt`, `debug-observed.txt`, `widths/observed/` and
-`entities-observed.txt`). Two of the three are done (items 2 and 3, 2026-12-11). Item 1 is still
-to run, in one custom game lobby, following *Before you start* below;
-take every file from phase2/main:
+`entities-observed.txt`). The three follow-up items below are done
+(2026-12-11):
 
-1. **2s** `compressed.ow` (D4): start, wait about 6 seconds, take
-   screenshots that show rows K1 to K16 (about 2 minutes). See README.md.
+1. **Done: 2s** `compressed.ow` (D4). K1 to K16 all PASS on the rerun of
+   the three-rule paste (`compressed-observed.txt`).
 2. **Done: 2q again** `debug.ow`. Row **D10** passed in the follow-up
    check (the paste now waits for the host).
 3. **Done: 2p again** `translations.ow`. Row **L3** passed in one English
@@ -32,7 +31,6 @@ take every file from phase2/main:
    clients of different languages in one lobby, each reading their own,
    are still unread.
 
-Then fill in line 2s of the results sheet.
 
 ## Before you start
 
