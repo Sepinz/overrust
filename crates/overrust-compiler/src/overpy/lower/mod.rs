@@ -19,6 +19,7 @@ mod rule_names;
 mod settings;
 mod tags;
 mod translations;
+mod widths;
 
 use super::ast::{self, Annotation, E, Item, MacroBody, S, SettingsBody};
 use super::names::{Names, names};
@@ -1329,6 +1330,8 @@ fn hero_by_word(w: &str) -> Option<&'static str> {
 /// The rule names and hidden state the lowering keeps, for tests.
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod width_tests;
 
 pub(crate) fn is_literal(ty: Ty) -> Option<EnumId> {
     match ty.base {

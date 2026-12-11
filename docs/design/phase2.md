@@ -423,20 +423,26 @@ and checks of the language detection.
 4. `compressed` with our own encoding; string-width functions from a
    width table measured in game.
 
-   _Status (2026-12-11):_ `compressed` is done, pending an in-game check
-   (row 2s of `verify/GUIDE.md`; a width-1 vector bug found by review
-   fixed and covered at every kind and width)
+   _Status (2026-12-11):_ both parts are done.
+   `compressed` is done, pending an in-game check (row 2s of
+   `verify/GUIDE.md`; a width-1 vector bug found by review fixed and
+   covered at every kind and width)
    ([qualification](../qualification/phase2-D4-compressed.md)): an
    encoding of our own, 35 ASCII characters decoded with `String Split`,
    `Index Of String Char` and `Char In String`, the simulator decoding it
    identically; `verify/compressed.ow` asks the game whether it keeps
    every character. Where it would not save elements, or a value is not
-   exact, the plain array is written (W0906, with the reason). The
-   string-width functions are refused (E0977) until a width table of the
-   game font is measured: the readings are ready (`verify/widths.ow`,
-   row 2r of `verify/GUIDE.md`), 368 characters in the HUD's text font,
-   measured off screenshots by `verify/widths/analyse.py`, in 1/512 of the
-   font's em space, the unit OverPy's width functions use.
+   exact, the plain array is written (W0906, with the reason).
+   `strVisualLength`, `spacesForLength` and `spacesForString` are worked
+   out when compiling from the HUD text font's widths read in game on
+   2026-12-11 (368 characters, `verify/widths/observed/widths.tsv`, in
+   1/512 em, embedded in the compiler), with padding of measured Unicode
+   spaces whose error is at most 16 units (1/32 em). `createCasedProgressBarIwt`
+   is written as OverPy writes it for a text with no lowercase letter; a
+   lowercase letter needs the widths of its look-alike glyphs (E0977). A
+   character not in the table is an error naming it, never a guess. The
+   header font is not covered (a different typeface), and neither is
+   kerning. See [the qualification note](../qualification/phase2-D4-widths.md).
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
 

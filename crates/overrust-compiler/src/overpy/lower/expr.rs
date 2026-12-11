@@ -784,7 +784,7 @@ pub(super) fn fullwidth(s: &str) -> String {
 /// The first `{}` or `{n}` placeholder of a plain string: OverPy formats
 /// every string, so it refuses one with no arguments (observed). `{{` is a
 /// literal brace; other braces (`{b}`, `{ x }`) are kept as text.
-fn placeholder(text: &str) -> Option<usize> {
+pub(super) fn placeholder(text: &str) -> Option<usize> {
     let b = text.as_bytes();
     let mut i = 0;
     while i < b.len() {

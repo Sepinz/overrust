@@ -16,6 +16,7 @@ pub mod parse;
 pub mod pre;
 pub mod prelude;
 pub mod script;
+pub mod widths;
 
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::path::{Path, PathBuf};
