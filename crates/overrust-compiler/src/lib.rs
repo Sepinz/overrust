@@ -468,11 +468,13 @@ pub fn compile(
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
-    if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, true);
-    }
+    let nested = if opts.optimize {
+        optimize_within_limit(&mut prog, &opts, &mut diags, true)
+    } else {
+        None
+    };
     // Last, whatever put an array function inside another's closure there.
-    unnest::unnest(&mut prog, &mut diags, true);
+    nest_out(&mut prog, nested, &mut diags, true);
     unnest::verify(&prog, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
@@ -763,10 +765,12 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     }
     timings.optimize = t.elapsed();
     let t = Instant::now();
-    if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, false);
-    }
-    unnest::unnest(&mut prog, &mut diags, false);
+    let nested = if opts.optimize {
+        optimize_within_limit(&mut prog, &opts, &mut diags, false)
+    } else {
+        None
+    };
+    nest_out(&mut prog, nested, &mut diags, false);
     unnest::verify(&prog, &mut diags);
     prog.omit_trailing_end = !opts.portable;
     let summary = analysis::run(
@@ -829,21 +833,33 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
     (c, sm)
 }
 
-/// Profile-guided passes on the final IR. A profile is taken only when a
-/// decision depends on one, and covers every scenario: costs are charged
-/// at the most any scenario shows and savings credited at the least.
-/// Runs [`optimize_ir`]; if a goal that spends elements for speed takes
-/// the program over the element limit, optimises for size instead (with a
-/// warning). The copy this needs is kept only for programs large enough
-/// to be at risk.
-/// The elements `prog` will have once [`unnest`] has moved what it must
-/// into temporaries, which the limit is judged on.
+/// The last nesting pass: [`unnest::unnest`], unless
+/// [`optimize_within_limit`] has done it already (`nested`, what the pass
+/// reported then, reported now in the same order).
+fn nest_out(
+    prog: &mut overrust_workshop::Program,
+    nested: Option<Diagnostics>,
+    diags: &mut Diagnostics,
+    types: bool,
+) {
+    match nested {
+        Some(d) => d.list.into_iter().for_each(|x| diags.push(x)),
+        None => {
+            unnest::unnest(prog, diags, types);
+        }
+    }
+}
+
+/// [`sized_checked`]'s count: what the tests of the limit compare.
+#[cfg(test)]
 fn sized(prog: &overrust_workshop::Program, types: bool) -> u32 {
     sized_checked(prog, types).0
 }
 
-/// [`sized`], and whether the nesting pass reported an error (E0500, no
-/// global variable left for a temporary, say).
+/// The elements `prog` will have once [`unnest::unnest`] has moved what it
+/// must into temporaries, which the limit is judged on, and whether the
+/// pass reported an error (E0500, no global variable left for a temporary,
+/// say).
 fn sized_checked(prog: &overrust_workshop::Program, types: bool) -> (u32, bool) {
     let mut p = prog.clone();
     let mut d = Diagnostics::new();
@@ -865,19 +881,34 @@ fn keep_tables(
     !bad_with && (bad_plain || n_with < n_plain)
 }
 
+/// Profile-guided passes on the final IR. A profile is taken only when a
+/// decision depends on one, and covers every scenario: costs are charged
+/// at the most any scenario shows and savings credited at the least.
+/// Runs [`optimize_ir`]; if a goal that spends elements for speed takes
+/// the program over the element limit, optimises for size instead (with a
+/// warning). The copy this needs is kept only for programs large enough
+/// to be at risk.
+///
+/// For such a program that stays within the limit, the result is the
+/// nesting pass's report: the pass has been run (see [`nest_out`]).
 fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
     types: bool,
-) {
+) -> Option<Diagnostics> {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
     optimize_ir(prog, opts, types);
-    let Some(before) = before else { return };
-    let n = sized(prog, types);
+    let before = before?;
+    // The limit is judged on the program as nested out, which is also the
+    // program the caller makes next: it is made here, in place, and kept
+    // when it fits, with what the pass said (the caller skips the pass).
+    let mut d = Diagnostics::new();
+    unnest::unnest(prog, &mut d, types);
+    let n = count(prog).elements;
     if n <= ELEMENT_LIMIT {
-        return;
+        return Some(d);
     }
     *prog = before;
     optimize_ir(
@@ -895,6 +926,7 @@ fn optimize_within_limit(
         ),
         Span::DUMMY,
     ));
+    None
 }
 
 /// Profiles `p` in each scenario. The scenarios are independent: with
