@@ -789,22 +789,26 @@ impl Pass {
     /// scans and runs.
     fn best(&mut self, p: &Program, scans: &[Scan], runs: &[Runs]) -> Option<Move> {
         let counter = Counter::new(p);
-        let spans = Spans::new(scans);
-        let mut groups: FxHashMap<ExprId, Vec<Occ>> = FxHashMap::default();
+        // The occurrences of each expression together, in the program's
+        // expression order (deterministic); the sort is stable, so each
+        // group stays in statement order.
+        let mut occs: Vec<(ExprId, Occ)> = Vec::new();
         for (i, sc) in scans.iter().enumerate() {
-            for &(e, o) in &sc.occ {
-                groups.entry(e).or_default().push(Occ { stmt: i, ..o });
-            }
+            occs.extend(sc.occ.iter().map(|&(e, o)| (e, Occ { stmt: i, ..o })));
         }
-        // Deterministic order: the program's expression order.
-        let mut keys: Vec<ExprId> = groups.keys().copied().collect();
-        keys.sort_unstable_by_key(|e| e.0);
+        occs.sort_by_key(|(e, _)| e.0);
+        // What a range of statements may do: only a candidate needs it.
+        let mut spans: Option<Spans> = None;
         let mut best: Option<Move> = None;
-        for e in keys {
-            let list = &groups[&e];
+        let mut at = 0;
+        while at < occs.len() {
+            let e = occs[at].0;
+            let end = at + occs[at..].iter().take_while(|(x, _)| *x == e).count();
+            let list = &occs[at..end];
+            at = end;
             // One occurrence outside a loop runs at most once per entry:
             // moving it costs two elements and saves no work.
-            if list.len() < 2 && !list[0].looped {
+            if list.len() < 2 && !list[0].1.looped {
                 continue;
             }
             let sh = self.facts.shape(p, e);
@@ -815,8 +819,8 @@ impl Pass {
             if c < 3 {
                 continue;
             }
-            let first = list.iter().map(|o| o.stmt).min().unwrap_or(0);
-            let last = list.iter().map(|o| o.stmt).max().unwrap_or(0);
+            let first = list.iter().map(|(_, o)| o.stmt).min().unwrap_or(0);
+            let last = list.iter().map(|(_, o)| o.stmt).max().unwrap_or(0);
             // A statement the profile has not seen is not priced.
             let Some(&Runs {
                 runs: fewest,
@@ -835,11 +839,16 @@ impl Pass {
             // A copy in an `If-Then-Else` branch may run less often than its
             // statement, which the profile does not count: then no copy is
             // weighed per entry, and the move is priced as before.
-            let branched = list.iter().any(|o| o.branch);
+            let spans = &*spans.get_or_insert_with(|| Spans::new(scans));
+            let branched = list.iter().any(|(_, o)| o.branch);
             let exact =
                 |o: &Occ| !branched && o.straight && spans.exits[o.stmt] == spans.exits[first];
-            let k_exact = list.iter().filter(|o| exact(o)).count() as f64;
-            let others: u64 = list.iter().filter(|o| !exact(o)).map(|o| o.evals).sum();
+            let k_exact = list.iter().filter(|(_, o)| exact(o)).count() as f64;
+            let others: u64 = list
+                .iter()
+                .filter(|(_, o)| !exact(o))
+                .map(|(_, o)| o.evals)
+                .sum();
             let k = list.len() as f64;
             let d_elements = f64::from(c) - k * f64::from(c - 2);
             let v = sh.values as f64;
@@ -851,14 +860,14 @@ impl Pass {
             let d_work = (worst as f64 * per_entry - others as f64 * (v - 1.0) * VALUE_WEIGHT)
                 / self.seconds;
             let score = -(d_elements + self.rate * d_work);
-            let needs_work = d_elements > 0.0 && list.iter().any(|o| o.looped);
+            let needs_work = d_elements > 0.0 && list.iter().any(|(_, o)| o.looped);
             if score <= 1e-9 || best.is_some_and(|b| b.3 >= score) {
                 if needs_work && self.rate == 0.0 && !self.wants_profile {
-                    self.wants_profile = self.safe(p, e, sh, &spans, first, last);
+                    self.wants_profile = self.safe(p, e, sh, spans, first, last);
                 }
                 continue;
             }
-            if self.safe(p, e, sh, &spans, first, last) {
+            if self.safe(p, e, sh, spans, first, last) {
                 best = Some((e, first, last, score));
             }
         }

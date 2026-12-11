@@ -70,6 +70,9 @@ pub fn parse_file(
     let lexed = lexer::lex(src, base, diags);
     let suspects = lexed.suspects;
     let before = ast.items.len();
+    // About one expression to two tokens: room for them at once, not by
+    // doubling (each doubling copies what is parsed so far).
+    ast.exprs.reserve(lexed.tokens.len() / 2);
     let mut p = Parser {
         src,
         base,
