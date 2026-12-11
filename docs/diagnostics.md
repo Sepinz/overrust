@@ -300,7 +300,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0981 | a `__script__` macro's script cannot be read or fails: it throws, does not end within the time limit, does not end with a string, or Node.js cannot be run |
 | E0982 | a second `#!postCompileHook` (OverPy refuses it), or one without a file name |
 | E0983 | the post-compile hook cannot be read or fails: the compilation writes no output |
-| E0984 | an argument of `strVisualLength`, `spacesForString`, `spacesForLength` or `createCasedProgressBarIwt` that is not a literal (OverPy refuses it too: the result is worked out when compiling), a text with a newline in the first three, a count of texts outside 2 to 6 or not whole, or a padding of more than 2,000 characters |
+| E0984 | an argument of `strVisualLength`, `spacesForString`, `spacesForLength` or `createCasedProgressBarIwt` that is not a literal (OverPy refuses it too: the result is worked out when compiling), a text with a newline in the first three, a count of texts outside 2 to 6 or not whole, a length that is NaN or infinite, or a padding of more than 2,000 characters |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |

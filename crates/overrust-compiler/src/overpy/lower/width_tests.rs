@@ -383,12 +383,103 @@ fn a_cased_bar_leaves_colour_tags_and_fields_alone() {
     );
     assert_eq!(code, "E0977");
     assert!(msg.contains("`t`"), "{msg}");
-    // A colour tag with a lowercase hexadecimal digit is not the form seen.
+    // The digits of a colour tag may be in either case (observed).
+    let t = cased_text("\"<fgff0000ff>X</fg>\"");
+    assert!(t.contains("<fgff0000ff>X</fg>"), "{t}");
+}
+
+fn cased_refused(text: &str) -> (String, String) {
+    refused_stmt(&format!(
+        "createCasedProgressBarIwt(2, getAllPlayers(), {text}, vect(0, 0, 0), 1)"
+    ))
+}
+
+#[test]
+fn a_cased_bar_puts_literal_arguments_into_the_text() {
+    let s = "\u{ad}";
+    // Strings, numbers and null are substituted; the other values stay
+    // fields, numbered in the order they are used (OverPy, observed).
     assert_eq!(
-        refused_stmt(
-            "createCasedProgressBarIwt(2, getAllPlayers(), \"<fgff00ffff>A\", vect(0, 0, 0), 1)"
-        )
-        .0,
-        "E0977"
+        cased_text("\"HP {} {}\".format(a, \"ABC\")"),
+        format!("Custom String(\"HP {{0}} ABC{s}\", Global Variable(a))")
     );
+    assert_eq!(
+        cased_text("\"{0}{0}\".format(\"AB\")"),
+        format!("Custom String(\"ABAB{s}\")")
+    );
+    assert_eq!(
+        cased_text("\"{1} {0}\".format(a, b)"),
+        format!("Custom String(\"{{0}} {{1}}{s}\", Global Variable(b), Global Variable(a))")
+    );
+    for (arg, shown) in [
+        ("5", "5"),
+        ("1.5", "1.50"),
+        ("-2", "-2"),
+        ("1+2", "3"),
+        ("0.001", "0"),
+        ("12.125", "12.13"),
+        ("null", "0"),
+    ] {
+        assert_eq!(
+            cased_text(&format!("\"N {{}}\".format({arg})")),
+            format!("Custom String(\"N {shown}{s}\")"),
+            "{arg}"
+        );
+    }
+    // f-strings likewise.
+    assert_eq!(
+        cased_text("f\"X {'Y'}\""),
+        format!("Custom String(\"X Y{s}\")")
+    );
+    // A lowercase letter in a literal argument is caught.
+    let (code, msg) = cased_refused("\"HP {}\".format(\"abc\")");
+    assert_eq!(code, "E0977");
+    assert!(msg.contains("`a`"), "{msg}");
+    assert_eq!(cased_refused("f\"X {'abc'}\"").0, "E0977");
+    // Too few arguments is an error.
+    assert_eq!(cased_refused("\"{1}\".format(y)").0, "E0947");
+}
+
+#[test]
+fn a_cased_bar_reads_braces_as_overpy_does() {
+    let s = "\u{ad}";
+    // Doubled braces are text, doubled in the result, and their contents
+    // are checked like any text.
+    assert_eq!(cased_refused("\"{{abc}}\"").0, "E0977");
+    assert_eq!(
+        cased_text("\"{{X}}\""),
+        format!("Custom String(\"{{{{X}}}}{s}\")")
+    );
+    assert_eq!(cased_text("\"}}\""), format!("Custom String(\"}}}}{s}\")"));
+    assert_eq!(cased_text("\"{{\""), format!("Custom String(\"{{{{{s}\")"));
+    // Other braces are text, not fields.
+    assert_eq!(
+        cased_text("\"X {ABC}\""),
+        format!("Custom String(\"X {{ABC}}{s}\")")
+    );
+    assert_eq!(
+        cased_text("\"X { }\""),
+        format!("Custom String(\"X {{ }}{s}\")")
+    );
+    assert_eq!(cased_text("\"X {\""), format!("Custom String(\"X {{{s}\")"));
+    assert_eq!(cased_refused("\"X {abc}\"").0, "E0977");
+    // A field's own braces are not text.
+    assert!(cased_text("\"{0}\".format(a)").contains("{0}"));
+}
+
+#[test]
+fn spaces_for_length_refuses_a_length_that_is_not_a_number() {
+    for len in ["(-1) ** 0.5", "10 ** 400", "-(10 ** 400)"] {
+        let (code, msg) = refused(&format!("x = spacesForLength({len})"));
+        assert_eq!(code, "E0984", "{len}: {msg}");
+    }
+    // 0 / 0 is 0 in the Workshop.
+    assert_eq!(string_x("spacesForLength(0 / 0)"), "");
+}
+
+#[test]
+fn spaces_for_length_rounds_by_the_exact_error() {
+    // 16.004 is nearer the hair space (32) than nothing, by 0.008.
+    assert_eq!(string_x("spacesForLength(16.004)"), "\u{200a}");
+    assert_eq!(string_x("spacesForLength(15.996)"), "");
 }

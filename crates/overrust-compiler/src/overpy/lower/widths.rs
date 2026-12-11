@@ -59,18 +59,17 @@ fn look_alike(c: char) -> char {
     }
 }
 
-/// The first ASCII lowercase letter of a template, outside its `{...}`
-/// fields and outside the colour tags `<fgRRGGBBAA>` and `</fg>`, which
-/// OverPy leaves as they are (observed; other tags are laid out as text).
-fn lowercase_outside_fields(template: &str) -> Option<char> {
-    let mut rest = template;
+/// The first ASCII lowercase letter of a piece of text, outside the colour
+/// tags `<fgRRGGBBAA>` and `</fg>`, which OverPy leaves as they are
+/// (observed, with the digits in either case; other tags are laid out as
+/// text).
+fn lowercase_in_text(text: &str) -> Option<char> {
+    let mut rest = text;
     while let Some(c) = rest.chars().next() {
         if let Some(r) = rest.strip_prefix("</fg>") {
             rest = r;
         } else if let Some(r) = colour_tag(rest) {
             rest = r;
-        } else if c == '{' && !rest.starts_with("{{") {
-            rest = rest.find('}').map_or("", |i| &rest[i + 1..]);
         } else if c.is_ascii_lowercase() {
             return Some(c);
         } else {
@@ -80,34 +79,97 @@ fn lowercase_outside_fields(template: &str) -> Option<char> {
     None
 }
 
-/// `rest` after a leading `<fg` + 8 capital hexadecimal digits + `>` (the
-/// form observed; a lowercase digit is not taken for one).
+/// `rest` after a leading `<fg` + 8 hexadecimal digits (either case) + `>`.
 fn colour_tag(rest: &str) -> Option<&str> {
     let r = rest.strip_prefix("<fg")?;
     let (hex, r) = r.split_at_checked(8)?;
     let r = r.strip_prefix('>')?;
-    hex.bytes()
-        .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
-        .then_some(r)
+    hex.bytes().all(|b| b.is_ascii_hexdigit()).then_some(r)
 }
 
-/// The text of each row: each line followed by a soft hyphen, and a line
-/// break written as two spaces, the break and two spaces (observed).
-fn cased_row(template: &str) -> String {
-    let lines: Vec<&str> = template.split('\n').collect();
-    let last = lines.len() - 1;
-    let mut s = String::new();
-    for (i, line) in lines.iter().enumerate() {
-        if i > 0 {
-            s.push_str("\n  ");
-        }
-        s.push_str(line);
-        if i < last {
-            s.push_str("  ");
-        }
-        s.push('\u{ad}');
+/// A piece of the text of a cased bar: text as it is written, or a field
+/// with the value of a format argument that is not a literal.
+enum Tok {
+    Text(String),
+    Field(ExprId),
+}
+
+/// A format argument: a literal, substituted into the text before it is
+/// laid out (as OverPy does), or a value left as a field.
+enum Arg {
+    Lit(String),
+    Field(ExprId),
+}
+
+/// A number as OverPy writes it into a text: whole numbers plainly, others
+/// to two decimals (observed: 1.5 is `1.50`, 12.125 `12.13`, 0.001 `0`).
+fn number_text(x: f64) -> Option<String> {
+    if !x.is_finite() || x.abs() >= 1e9 {
+        return None;
     }
-    s
+    let scaled = (x.abs() * 100.0).round() as u64;
+    if scaled == 0 {
+        return Some("0".into());
+    }
+    let sign = if x < 0.0 { "-" } else { "" };
+    let (whole, frac) = (scaled / 100, scaled % 100);
+    Some(if frac == 0 {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole}.{frac:02}")
+    })
+}
+
+/// The pieces of a template: `{{` and `}}` stay doubled (as OverPy writes
+/// them), `{}` and `{n}` are fields, and any other brace is text (OverPy
+/// lays `{abc}` out as text, observed).
+fn split_template(template: &str, args: &[Arg]) -> Result<Vec<Tok>, String> {
+    let c: Vec<char> = template.chars().collect();
+    let (mut toks, mut buf, mut next, mut i) = (Vec::new(), String::new(), 0usize, 0usize);
+    while i < c.len() {
+        let field = (c[i] == '{' && c.get(i + 1) != Some(&'{'))
+            .then(|| c[i + 1..].iter().position(|&x| x == '}'))
+            .flatten()
+            .map(|n| (c[i + 1..i + 1 + n].iter().collect::<String>(), n))
+            .filter(|(inner, _)| inner.bytes().all(|b| b.is_ascii_digit()));
+        if (c[i] == '{' || c[i] == '}') && c.get(i + 1) == Some(&c[i]) {
+            buf.push(c[i]);
+            buf.push(c[i]);
+            i += 2;
+        } else if let Some((inner, n)) = field {
+            let k = if inner.is_empty() {
+                next += 1;
+                next - 1
+            } else {
+                inner.parse().unwrap_or(usize::MAX)
+            };
+            match args.get(k) {
+                Some(Arg::Lit(s)) => buf.push_str(s),
+                Some(Arg::Field(e)) => {
+                    if !buf.is_empty() {
+                        toks.push(Tok::Text(std::mem::take(&mut buf)));
+                    }
+                    toks.push(Tok::Field(*e));
+                }
+                None => {
+                    let plural = if k == 0 { "" } else { "s" };
+                    return Err(format!(
+                        "the text needs {} argument{plural} (it uses `{{{k}}}`), but {} given",
+                        k.saturating_add(1),
+                        args.len()
+                    ));
+                }
+            }
+            i += n + 2;
+        } else {
+            buf.push(c[i]);
+            i += 1;
+        }
+    }
+    if !buf.is_empty() {
+        toks.push(Tok::Text(buf));
+    }
+    Ok(toks)
 }
 
 /// `U+0041` and, where it prints, the character.
@@ -134,7 +196,7 @@ impl Lower<'_> {
 
     /// The text of a string literal, as it is written (prefixes applied),
     /// for a function that works from the text when compiling.
-    fn literal_text(&mut self, n: &str, e: &ast::Expr) -> Option<String> {
+    fn width_text(&mut self, n: &str, e: &ast::Expr) -> Option<String> {
         let e = self.through_macros(e);
         let E::Str {
             prefix,
@@ -274,7 +336,7 @@ impl Lower<'_> {
     /// `strVisualLength("...")` as a number (None after an error).
     fn visual_length_of(&mut self, args: &[ast::Arg], span: Span) -> Option<f64> {
         let a = self.one_arg("strVisualLength", "text", args, span)?;
-        let text = self.literal_text("strVisualLength", a)?;
+        let text = self.width_text("strVisualLength", a)?;
         match widths::visual_length(&text) {
             Ok(w) => Some(widths::rounded(w)),
             Err(c) => {
@@ -302,7 +364,7 @@ impl Lower<'_> {
 
     fn spaces_for_string(&mut self, args: &[ast::Arg], span: Span) -> Option<ExprId> {
         let a = self.one_arg("spacesForString", "text", args, span)?;
-        let text = self.literal_text("spacesForString", a)?;
+        let text = self.width_text("spacesForString", a)?;
         match widths::pad_for_string(&text) {
             Ok(p) => self.padding("spacesForString", &p, a.span),
             Err(c) => {
@@ -315,6 +377,14 @@ impl Lower<'_> {
     fn spaces_for_length(&mut self, args: &[ast::Arg], span: Span) -> Option<ExprId> {
         let a = self.one_arg("spacesForLength", "length", args, span)?;
         let x = self.literal_number("spacesForLength", "length", a)?;
+        if !x.is_finite() {
+            self.err(
+                NOT_LITERAL,
+                "the length of `spacesForLength` must be a finite number",
+                a.span,
+            );
+            return None;
+        }
         if x > (widths::MAX_PADDING as f64) * widths::EM {
             let max = widths::MAX_PADDING;
             self.err(
@@ -395,14 +465,18 @@ impl Lower<'_> {
             return;
         };
         let text_span = given[2].map_or(span, |t| t.span);
-        let Some((template, fields)) = given[2].and_then(|t| self.cased_template(t)) else {
+        let Some(toks) = given[2].and_then(|t| self.cased_template(t)) else {
             return;
         };
-        if let Some(c) = lowercase_outside_fields(&template) {
-            self.cased_lowercase(c, text_span);
-            return;
+        for t in &toks {
+            if let Tok::Text(s) = t
+                && let Some(c) = lowercase_in_text(s)
+            {
+                self.cased_lowercase(c, text_span);
+                return;
+            }
         }
-        let row_text = cased_row(&template);
+        let row_text = toks;
         let mut xs: Vec<Option<ExprId>> = vec![None; params.len()];
         for at in 1..CASED_NAMES.len() {
             if at == 2 {
@@ -424,11 +498,7 @@ impl Lower<'_> {
         for row in 0..count {
             let mut row_xs: Vec<ExprId> = xs.iter().map(|x| x.unwrap_or(null)).collect();
             row_xs[1] = self.b.num(row as f64);
-            let errors = self.diags.list.len();
-            row_xs[2] = self.template(&row_text, &fields, text_span);
-            if self.diags.list.len() > errors {
-                return;
-            }
+            row_xs[2] = self.cased_row(&row_text);
             self.push_action(id, row_xs, span, out);
         }
     }
@@ -450,10 +520,11 @@ impl Lower<'_> {
         Some(x as usize)
     }
 
-    /// The text of `createCasedProgressBarIwt` as a format template and the
-    /// values for its fields: a string literal, an f-string, or a literal's
-    /// `.format(...)` (OverPy accepts these, observed).
-    fn cased_template(&mut self, e: &ast::Expr) -> Option<(String, Vec<ExprId>)> {
+    /// The text of `createCasedProgressBarIwt`: a string literal, an
+    /// f-string, or a literal's `.format(...)` (OverPy accepts these,
+    /// observed). Literal arguments (strings, numbers, `null`) are put into
+    /// the text; the others stay fields.
+    fn cased_template(&mut self, e: &ast::Expr) -> Option<Vec<Tok>> {
         const N: &str = "createCasedProgressBarIwt";
         let e = self.through_macros(e);
         let (str_expr, call_args): (&ast::Expr, Option<&[ast::Arg]>) = match &e.k {
@@ -480,8 +551,10 @@ impl Lower<'_> {
             );
             return None;
         };
-        let formatted = call_args.is_some();
-        if prefix.contains('l') || prefix.contains('t') || (formatted && !fargs.is_empty()) {
+        if prefix.contains('l')
+            || prefix.contains('t')
+            || (call_args.is_some() && !fargs.is_empty())
+        {
             self.err(
                 NOT_LITERAL,
                 format!("the text of `{N}` must be a plain string literal (a prefix `l` or `t` is not worked out when compiling)"),
@@ -490,26 +563,6 @@ impl Lower<'_> {
             return None;
         }
         let template = self.prefixed_text(prefix, text, str_expr.span);
-        let values: &[ast::Arg] = call_args.unwrap_or_default();
-        let fields: Vec<ExprId> = if prefix.contains('f') {
-            fargs.iter().map(|a| self.expr(a, Ty::ANY)).collect()
-        } else {
-            values
-                .iter()
-                .map(|a| self.expr(&a.value, Ty::ANY))
-                .collect()
-        };
-        if !formatted
-            && !prefix.contains('f')
-            && let Some(k) = placeholder(&template)
-        {
-            self.err(
-                "E0947",
-                format!("the string uses argument {k}, but no arguments were given"),
-                e.span,
-            );
-            return None;
-        }
         if template.contains('\r') {
             self.err(
                 NOT_LITERAL,
@@ -518,7 +571,82 @@ impl Lower<'_> {
             );
             return None;
         }
-        Some((template, fields))
+        let values: Vec<&ast::Expr> = if prefix.contains('f') {
+            fargs.iter().collect()
+        } else {
+            call_args
+                .unwrap_or_default()
+                .iter()
+                .map(|a| &a.value)
+                .collect()
+        };
+        let args: Vec<Arg> = values.into_iter().map(|v| self.cased_arg(v)).collect();
+        match split_template(&template, &args) {
+            Ok(t) => Some(t),
+            Err(m) => {
+                self.err("E0947", m, e.span);
+                None
+            }
+        }
+    }
+
+    /// A format argument of the cased bar's text: a string, a number or
+    /// `null` known when compiling is a literal.
+    fn cased_arg(&mut self, v: &ast::Expr) -> Arg {
+        let v = self.through_macros(v);
+        match &v.k {
+            E::Str {
+                prefix,
+                text,
+                fargs,
+            } if fargs.is_empty() && !prefix.contains('l') && !prefix.contains('t') => {
+                Arg::Lit(self.prefixed_text(prefix, text, v.span))
+            }
+            E::Name(n) if &**n == "null" => Arg::Lit("0".into()),
+            _ => match self.quiet_number(&v).and_then(number_text) {
+                Some(s) => Arg::Lit(s),
+                None => Arg::Field(self.expr(&v, Ty::ANY)),
+            },
+        }
+    }
+
+    /// A number made of literals, or None, with no error either way.
+    fn quiet_number(&mut self, e: &ast::Expr) -> Option<f64> {
+        let e = self.through_macros(e);
+        match &e.k {
+            E::Num(x) => Some(*x),
+            E::Unary("-", x) => self.quiet_number(x).map(|v| -v),
+            E::Unary("+", x) => self.quiet_number(x),
+            E::Binary(op @ ("+" | "-" | "*" | "/" | "%" | "**"), l, r) => {
+                let (a, b) = (self.quiet_number(l)?, self.quiet_number(r)?);
+                Some(match *op {
+                    "+" => a + b,
+                    "-" => a - b,
+                    "*" => a * b,
+                    "/" if b == 0.0 => 0.0,
+                    "/" => a / b,
+                    "%" if b == 0.0 => 0.0,
+                    "%" => a % b,
+                    _ => a.powf(b),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The text of a row: each line followed by a soft hyphen, and a line
+    /// break written as two spaces, the break and two spaces (observed).
+    fn cased_row(&mut self, toks: &[Tok]) -> ExprId {
+        let mut pieces = Vec::new();
+        for t in toks {
+            match t {
+                Tok::Text(s) => pieces.push(Piece::Text(s.replace('\n', "  \u{ad}\n  "))),
+                Tok::Field(a) => crate::lower::strings::pieces_of(&self.b, *a, &mut pieces, 0),
+            }
+        }
+        pieces.push(Piece::Text("\u{ad}".into()));
+        let pieces = self.tag_pieces(pieces);
+        build_string(&mut self.b, pieces)
     }
 
     fn cased_lowercase(&mut self, c: char, span: Span) {

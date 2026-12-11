@@ -68,7 +68,8 @@ comes from our table.
     used: the readings measured their width, not whether they draw nothing.
   * Rule: for each choice of up to three of the small ones, the em spaces
     fill the rest, rounded to the nearest whole em; the least error wins,
-    errors equal to a hundredth of a unit are ties, and a tie goes to the
+    errors equal to within 1e-9 (rounding of the sums) are ties, so the
+    bound holds exactly: `spacesForLength(16.004)` is one hair space, and a tie goes to the
     fewest characters, then to the choice that comes first (wider
     characters first). The characters are written em spaces first, then the
     small ones from the widest.
@@ -90,8 +91,30 @@ comes from our table.
   it is never guessed, and there is no case folding (both cases were read,
   and each has its own entry; they agree to a tenth of a unit). A
   non-literal, a count outside 2 to 6, a newline or a padding too long is
-  E0984. A lowercase letter in a cased bar is E0977, naming the letter and
+  E0984 (also a length that is NaN or infinite, such as `(-1) ** 0.5`). A
+  lowercase letter in a cased bar is E0977, naming the letter and
   its look-alike.
+
+## Review fixes (2026-12-11)
+
+Found by an independent review and checked against OverPy 9.7 (probes
+`d4probe25.py`, `d4probe26.py`; `d4cmp.py` now compares ten programs, all
+equal):
+
+* Literal arguments of the cased bar's `.format(...)` (and of an f-string)
+  are put into the text before it is checked and laid out: strings as
+  written, numbers (whole ones plainly, others to two decimals: `1.5` is
+  `1.50`, `0.001` is `0`), `null` as `0`. Values that are not literals stay
+  fields, numbered in the order they are used (`"{1} {0}".format(a, b)` is
+  `{0} {1}` with `b`, `a`). So `"HP {}".format("abc")` is E0977.
+* Braces: `{{` and `}}` are text, doubled in the result, and their contents
+  are checked (`"{{abc}}"` is E0977); `{}` and `{n}` are fields; any other
+  brace (`{abc}`, `{ }`, a lone `{`) is text, as OverPy lays it out.
+* The digits of a `<fgRRGGBBAA>` tag may be in either case.
+* Padding ties are exact (1e-9), not to a hundredth of a unit.
+* A length of NaN or infinity is E0984.
+* The helper that read a literal text is renamed `width_text` (it clashed
+  with `literal_text` of `compressed.rs`).
 
 ## What is and is not measured
 

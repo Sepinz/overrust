@@ -51,6 +51,9 @@ const SMALL: [char; 11] = [
 /// a fourth would not lower the worst case.
 const MAX_SMALL: usize = 3;
 
+/// Errors closer than this are equal.
+const TIE: f64 = 1e-9;
+
 /// A padding is refused above this many characters.
 pub const MAX_PADDING: usize = 2000;
 
@@ -136,7 +139,7 @@ pub struct Padding {
 /// The rule: over every choice of up to three smaller spaces (with
 /// repeats), the em spaces fill what is left, rounded to the nearest whole
 /// em; the choice with the least error wins, and among errors that are equal
-/// to a hundredth of a unit, the one with the fewest characters, then the
+/// to within 1e-9 of a unit (rounding of the sums), the one with the fewest characters, then the
 /// first in the order of [`SMALL`] (wider characters first). A target of 0
 /// or less, or under half a hair space, is the empty string. The error is
 /// at most [`pad_error_bound`].
@@ -147,7 +150,7 @@ pub fn pad_for_length(target: f64) -> Padding {
         0.0
     };
     let small = small();
-    let mut best: Option<(i64, usize, Vec<usize>, usize, f64)> = None;
+    let mut best: Option<(f64, usize, Vec<usize>, usize, f64)> = None;
     let mut pick = vec![];
     search(&small, t, 0, &mut pick, &mut best);
     let (_, _, idx, ems, width) = best.expect("the empty choice always exists");
@@ -163,26 +166,26 @@ pub fn pad_for_length(target: f64) -> Padding {
 }
 
 /// Tries every choice of `<= MAX_SMALL` indices at or above the last one,
-/// keeping the best in `best` as (error in hundredths, characters, choice,
+/// keeping the best in `best` as (error, characters, choice,
 /// em spaces, width).
 fn search(
     small: &[(char, f64)],
     t: f64,
     from: usize,
     pick: &mut Vec<usize>,
-    best: &mut Option<(i64, usize, Vec<usize>, usize, f64)>,
+    best: &mut Option<(f64, usize, Vec<usize>, usize, f64)>,
 ) {
     let sum: f64 = pick.iter().map(|&i| small[i].1).sum();
     let ems = ((t - sum) / EM).round().max(0.0);
     let width = sum + ems * EM;
-    let key = ((width - t).abs() * 100.0).round() as i64;
+    let err = (width - t).abs();
     let chars = pick.len() + ems as usize;
     let better = match best {
         None => true,
-        Some((k, c, ..)) => (key, chars) < (*k, *c),
+        Some((e, c, ..)) => err < *e - TIE || (err <= *e + TIE && chars < *c),
     };
     if better {
-        *best = Some((key, chars, pick.clone(), ems as usize, width));
+        *best = Some((err, chars, pick.clone(), ems as usize, width));
     }
     if pick.len() < MAX_SMALL {
         for i in from..small.len() {
@@ -308,6 +311,10 @@ mod tests {
         assert_eq!(pad_for_length(16.1).text, "\u{200a}");
         assert_eq!(pad_for_length(15.9).text, "");
         assert_eq!(pad_for_length(16.1).error, 32.0 - 16.1);
+        // Exact: the bound of 16 holds to the last digit.
+        assert_eq!(pad_for_length(16.004).text, "\u{200a}");
+        assert!(pad_for_length(16.004).error < 16.0);
+        assert_eq!(pad_for_length(16.0).text, "");
     }
 
     #[test]
