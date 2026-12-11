@@ -20,7 +20,7 @@ or published: that is the owner's decision.
 | Differential generators, 2,000 programs each | pass |
 | Fuzzing, 200,000 iterations | pass |
 | Promotion-audit pastes (`gen-promo.py --check`) | pass after regenerating four pastes whose names changed letter case only (`266ebc2`) |
-| Compile time and memory against rc.1 | **not within noise**: 4–22% slower (0.1–0.9 ms) after a fix that halved the gap; explained below |
+| Compile time and memory against rc.1 | **target missed**: 4–22% slower (0.1–0.9 ms), memory 3–8% higher, after a fix that halved the gap; accepted by the owner, now the baseline (below) |
 
 ## Against rc.3
 
@@ -162,7 +162,11 @@ The follow-up check of 2026-12-11 (pastes from `a368301`, evidence
   forms), the default `long-strings` pass, the nesting pass of the size
   check on large programs, and on koth the simulator profile run (about
   +0.6 ms, the runtime work). The criterion "within noise of rc.1" is not
-  met; the owner decides whether this cost is accepted.
+  met. On 2026-12-11 the owner accepted this cost for Phase II: these
+  measurements are the new baseline (`bench/results/2026-12-11-phase2.md`),
+  and no further performance change (the syntax tree's size included) is
+  part of Phase II; later optimisation work may revisit it if real use
+  justifies it.
 
 The compiler does not check a rule's size as the game measures it (it
 checks elements, 32,768); a rule whose text is very large can be refused at
