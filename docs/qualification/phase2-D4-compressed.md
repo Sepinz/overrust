@@ -80,15 +80,19 @@ on purpose:
 | `<` `>` | text tags; the game removes `<` from typed text (the `#!setupTags` setup rule exists for that) |
 | everything outside ASCII | non-BMP and normalised characters; the game's own handling is not measured |
 
-What is used and **not measured**: the 26 punctuation characters, one by
-one, through `Char In String`, `Index Of String Char` and `String Split`.
+What is used was **not measured** when this was written, and is now: the
+26 punctuation characters, one by one, through `Char In String`, `Index Of
+String Char` and `String Split` (K2 to K8 passed in game, 2026-12-11).
 Measured: digits and letters in those functions (A13, I9, V13 to V15), the
 number 0 as a separator (V14), 128 characters in a literal (A15), 32-bit
 integers (I2). The case for the punctuation is that every one of them is
 written by OverPy 9.7 in the Custom Strings it decodes in game (seen in
 its output, d4probe1.txt); that is evidence about OverPy's users, not a
 measurement of ours. The simulator says so: a run that reads punctuation
-in those functions rests on `text.punctuation` (assumed, `docs/fidelity.md`).
+in those functions rested on `text.punctuation` (assumed, `docs/fidelity.md`);
+since the read of 2026-12-11 that entry is measured for these 26 marks, and
+the six the encoding avoids (`{ } \ " < >`) are `text.punctuation-other`,
+still assumed.
 
 Grouped by kind, so a failure says which kind to drop (indices in the
 alphabet):
@@ -153,7 +157,8 @@ it reads about 10 values per digit of every number.
   40 vector arrays (all widths, decimals, negatives), the edges of every
   width, decimals, 600 numbers in several texts, the `decompress` pair, the
   fallbacks and their reasons, a lambda, the characters of the output, and
-  that the simulator says the punctuation is not measured.
+  that the decoder rests on no unmeasured punctuation
+  (`the_decoder_rests_on_no_unmeasured_punctuation`).
 * `tests/compressed_paste.rs`: `verify/compressed.ow` is the compiled
   `verify/compressed.opy`; its 14 compressed rows each compress; their texts
   hold every character and every pair of characters; the simulator shows
@@ -182,8 +187,8 @@ Also to note: whether the paste hangs or stalls for more than a few
 seconds (the decoder reads about 10 values per digit; K7 and K8 read 613
 numbers of 2 digits each), and the elements the game reports for the mode.
 
-Nothing else depends on the sitting: with every row PASS, this note moves
-from "pending in-game check" to measured, the `text.punctuation` entry of
+Nothing else depended on the sitting. Every row passed (2026-12-11), so this
+note moved from "pending in-game check" to measured, the `text.punctuation` entry of
 `docs/fidelity.md` becomes measured, and the evidence in the table above
 is cited by id.
 

@@ -27,8 +27,9 @@
 //! The text holds no letter (so no word for the game's text filter, and
 //! nothing a case change could alter), no space, no control character, no non-ASCII character, and none of `{ } \ " < >`
 //! (a placeholder, escapes, a text tag). What remains is the digits 1 to 9
-//! and ASCII punctuation, whose round trip through `Char In String` and `Index Of
-//! String Char` is not measured in game: `verify/compressed.ow`.
+//! and 26 ASCII punctuation marks, whose round trip through `Char In String` and
+//! `Index Of String Char` passed in game on 2026-12-11 (`verify/compressed.ow`,
+//! K1 to K16).
 
 use super::*;
 use overrust_workshop::count::Counter;
