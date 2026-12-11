@@ -84,18 +84,26 @@ package stands"). Summary:
 
 | Item | Status |
 |---|---|
-| A1 non-waiting calls, A2 allocation, A3 re-entrant calls, A4 arrays of structs | done |
+| A1 non-waiting calls | done |
+| A2 allocation | partly: E0500 names the bodies and locals; folding the hoisting pool and refined liveness are deferred (two of three parts) |
+| A3 re-entrant calls | done for scalar values; an array live across a recursive call keeps E0464 |
+| A4 arrays of structs | done; the in-game check of the `sum` rows (`verify/struct-arrays.ow`) is not yet read |
 | A5 packed structs | done, opt-in (`#[packed]`) |
-| B1 typed handles, B2 `Option<T>`, B3 exhaustive `match`, B4 closure parameters | done |
+| B1 typed handles | done |
+| B2 `Option<T>` | `Option<Player>` only, and no option in an array, until `nulls.ow` is read |
+| B3 exhaustive `match`, enums with payloads | done; a `match` or `if let` that produces an enum value, and `let` patterns, are left |
+| B4 closure parameters | done |
 | B5 `#[each]` | done; not on methods, structs or enums, nor `{param}` inside string bodies |
 | B6 constant tables | experimental (`--experimental const-tables`): in-game load A/B did not show neutrality |
-| C1 probe pastes, C2 `--workshop-language`, C3 reading any client's text | done, in the languages whose tables were read |
+| C1 probe pastes, C3 reading any client's text | done, in the languages whose tables were read |
+| C2 `--workshop-language` | done for `compile`; the playground is open (it writes English) |
 | C4 `tr!` translations | done; per-viewer choice (`--per-player-language`) opt-in |
 | D1 `Texture` names, game strings, entities | deferred (below) |
 | D2 `debug()`, `arrayToString`, `buttonToString` | done; D10 read in game 2026-12-11 |
 | D3 post-compile hooks, D5 directives and `migrate`, D6 corpus re-run | done |
 | D4 `compressed`, string-width functions | done; `compressed` in-game read pending (2s) |
-| E1 language-server cache, E2 features, E3 diagnostics, E4 speed | done |
+| E1 language-server cache, E2 features, E3 diagnostics | done |
+| E4 speed | done for the quadratic `let` case and hoisting; the 3% analysis target is not settled (measured 1.8% and 4.3%) |
 | F generics and traits | done, static dispatch; no associated types, const generics, generic enums, `where`, `dyn` |
 | S1 to S8 simulator (Session 2) | as `simulator-fidelity.md` lists; S5 movement and an accepted load model (S7) not in Phase II |
 
