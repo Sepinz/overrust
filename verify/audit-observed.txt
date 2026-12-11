@@ -12,3 +12,10 @@ PASS | X5  a random value shown twice is drawn once | *
 PASS | X6  a loop over a global ignores changes during its waits | iterations 3 (3)   array now 5 long (5)
 PASS | X7  10..=0 counting down runs 11 times | iterations 11 (11)   last 0 (0)
 PASS | X8  halves round away from zero | 2.5 3 (3)   -2.5 -3 (-3)   0.5 1 (1)   -0.5 -1 (-1)   1.5 2 (2)
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# 9 passed 0 failed, stage 99. X9: 1+.0001, 1+.001, 1+.01, 1+.1, 1000+.01,
+# 1000+.1 all == FALSE; 1 < 1+.0001 TRUE (no equality tolerance at 1e-4).
+# The values as the game showed them; the simulator must show the same
+# (the band is absolute: p2s/sim-corrections).
+PASS | X9  equality tolerance (information) | 1+.0001 False   1+.001 False   1+.01 False   1+.1 False   1000+.01 False   1000+.1 False   1<1+.0001 True [judged]

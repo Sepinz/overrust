@@ -1,0 +1,92 @@
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:10:9
+   |
+10 |     n = match phase { Phase::Lobby => 1, Phase::Playing => 2 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add an arm for `Phase::Ended`, or `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:11:9
+   |
+11 |     n = match phase { Phase::Lobby => 1 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add arms for `Phase::Playing`, `Phase::Ended`, or `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:12:9
+   |
+12 |     n = match ready { true => 5 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add an arm for `false`, or `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:16:9
+   |
+16 |     n = match n { 1 => 5, 2 => 6 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:17:9
+   |
+17 |     n = match hero_of(host_player()) { Hero::Ana => 1 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> match_exhaustive.err.ovr:21:5
+   |
+21 |     match p { Phase::Lobby => 1, Phase::Ended => 3 }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add an arm for `Phase::Playing`, or `_ => value` as the last arm
+
+error[E0333]: a `Zone` cannot be used as a single value here
+  --> match_exhaustive.err.ovr:35:31
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                               ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> match_exhaustive.err.ovr:35:31
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                               ^^^^^^^^^^^^^^^^^^
+
+error[E0333]: a `Zone` cannot be used as a single value here
+  --> match_exhaustive.err.ovr:35:56
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                                                        ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> match_exhaustive.err.ovr:35:56
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                                                        ^^^^^^^^^^^^^^^^^^
+
+error[E0462]: `zone_of` must end with a value of type `Zone`
+  --> match_exhaustive.err.ovr:35:5
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead
+
+error[E0313]: mismatched types: expected `Zone`, found `()`
+  --> match_exhaustive.err.ovr:39:12
+   |
+39 |     zone = zone_of(phase);
+   |            ^^^^^^^^^^^^^^
+

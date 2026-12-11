@@ -49,6 +49,13 @@ impl Counter {
         if c == 1 { self.take(3) } else { 0 }
     }
 
+    fn pick(&mut self) -> Number {
+        match c {
+            1 => self.take(3),
+            _ => 0,
+        }
+    }
+
     fn both(&mut self) -> Bool {
         c == 1 && self.take(1) == 1
     }
@@ -110,6 +117,12 @@ rule "tail if" {
 rule "match value" {
     let mut ctr = Counter { n: 0 };
     let v = match c { 1 => ctr.take(3), _ => 0 };
+    out = v * 100 + ctr.n;
+}
+
+rule "tail match" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.pick();
     out = v * 100 + ctr.n;
 }
 

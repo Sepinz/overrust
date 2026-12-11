@@ -10,15 +10,31 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
-| `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
+| `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed (a run of 2026-12-01). |
+| `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
+| `geometry.ow` | Geometry checks G1 to G7, from `geometry.ovr` (Phase II, S2): what the Workshop documentation leaves open about the geometry values the simulator computes (the angle with a zero vector, a half turn's `Angle Difference`, whether `Closest Player To` and `Players Within Radius` count a dead player and a player at the radius, what the closest player of an empty team is), and as INFO rows G8 to G10 the angle conventions the documentation leaves open. Start it alone and read the 10 rows after about 5 seconds; see [Geometry checks](#geometry-checks-geometryow). `geometry-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
+| `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
+| `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
+| `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed (2026-12-09: 7 passed, 0 failed). |
+| `const-tables.ow` | Constant table checks T1 to T7, from `const-tables.ovr` (Phase II, B6), compiled with `--experimental const-tables`: a constant array set once in a global by the initialisation rule and read from it in a global's initialiser, a global rule's first pass, the host's `joined` rule, an Each Player rule's condition, actions, a lambda and a table of strings. Start it and read the seven rows after about 3 seconds; see [Constant table checks](#constant-table-checks-const-tablesow). `const-tables-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
+| `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines (build 2.26.0.0, 2026-12-09, 55 heroes). |
+| `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
+| `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions. Read on 2026-12-11: `widths/observed/widths.tsv`. See [Font width readings](#font-width-readings-widthsow). |
+| `compressed.ow` | Compressed-array checks K1 to K16, from `compressed.opy` (Phase II D4): OverRust's own encoding of `compressed([...])` decoded in game and compared, value by value, with the same array written plainly. Each row shows PASS or FAIL. See [Compressed-array checks](#compressed-array-checks-compressedow). Read 2026-12-11 (rerun, rows in three rules): K1 to K16 all PASS (`compressed-observed.txt`). |
+| `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
+| `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
+| `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); L3 passed on one English client (2026-12-11); two clients at once are still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
+| `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
+| `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by`, `max_by`, `sum` and `sum_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
-| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
+| `events.ow` | Event checks T1 to T18, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
 | `events-observed.txt` | What the game showed for `events.ow`. |
 | `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. All passed on 2026-12-01, and C6 reached 1,001 levels; see [Call checks](#call-checks-callsow). |
 | `calls-observed.txt` | What the game showed for `calls.ow`. |
 | `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Passed on 2026-12-01: the game keeps 128 texts and 1,000 array elements; see [Limit checks](#limit-checks-limitsow). |
 | `limits-observed.txt` | What the game showed for `limits.ow`. |
+| `entities.ow` | Entity checks N1 to N6, from `entities.ovr` (Phase II, S6): what the simulator assumes about texts the game keeps re-evaluating, and how many effects, icons and beam effects the game keeps. Run 2026-12-09 (`entities-observed.txt`); see [Entity checks](#entity-checks-entitiesow). |
 | `strings-numbers.ow` | Checks A15 to A17 (v0.6), written by hand; see [Checks A15 and A16](#checks-a15-and-a16-strings-of-128-characters-32-bit-numbers). |
 | `hero-count.ow` | Check E1 (v0.6): an element count to read in the editor; see [Check E1](#check-e1-how-many-elements-hero-constants-count). |
 | `overpy-settings.ow` | Lobby settings translated from OverPy (`tests/overpy/settings.opy`), with the soft hyphen OverPy writes in "Blizzard" (v0.6). |
@@ -59,9 +75,10 @@ block, the experiment's eight blocks, a second baseline block.
 
 | # | Pastes | Time | What to record |
 |---|---|---|---|
-| 1 | `load/calibration/*.ow` (18) | about 4 minutes each | two screenshots at the end of each |
+| 1 | `load/calibration/*.ow` (19) | about 4 minutes each | two screenshots at the end of each |
 | 2 | `load/optimisations/*.ow` (9) | about 4 minutes each | two screenshots at the end of each |
 | 3 | `v09.ow` | about 1 minute | one screenshot |
+| 4 | Load sitting 2: `load/load2/*.ow` (16), then `calibration/P-reevaluation.ow`, `calibration/S12.ow`, `calibration/S13.ow` and `optimisations/O7.ow` again (20 pastes) | about 4 minutes each, about 80 minutes in all | two screenshots at the end of each |
 
 Run them in any order, in as many sittings as suits you, on the same
 game build if you can. A paste the game closes costs four minutes, not a
@@ -259,7 +276,9 @@ B A A B B A (at least 8 pastes) with the same bots and map, and give the
 top lines in that order to `decode.py --wrap`. Each paste is a new
 server, so the noise between pastes includes server-to-server variation:
 expect the result to be inconclusive unless the saving is large. Corpus
-programs are never committed.
+programs are never committed. `--tag` and `--bots` name a series and add dummy
+bots; `load/const-tables/` uses them for the const-tables A/B (plan in
+its README).
 
 ## v0.9 checks (`v09.ow`)
 
@@ -292,7 +311,11 @@ come from the game alone.
 ## Promotion audit (`promo-*.ow`)
 
 Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
-paste is out of date). Since `living-players` and `loop-builtins` are
+paste is out of date). Regenerated 2026-12-11 for Phase II's final qualification: `promo-o7.ow`
+and the three `promo-o9` pastes changed only in the letter case of names
+(`Number Of Living Players`, `Replace existing throttle`), which the
+compiler now writes as the game's own text does; nothing else changed, so
+the in-game results stand. Since `living-players` and `loop-builtins` are
 defaults, `gen-promo.py` compiles with
 `--no-opt=living-players,loop-builtins`, so each paste still compares
 the loop or filter with its built-in, as it did in game. Each shows `N passed  N failed`, a code and the
@@ -328,6 +351,525 @@ or L3 means `text_count()` or `entity_count()` in tests counts the wrong
 kinds. A FAIL in L5 would mean a leaving player's rules go on, and W0610
 should report the event player too. A FAIL in L6 means the game removes
 such texts, which W0605 would then over-report for bots.
+
+## Entity checks (`entities.ow`)
+
+Paste and start it as `verify.ow` (steps below) and wait about 30
+seconds; walk a few steps out of the spawn room as soon as you are in
+(on 2026-12-11 two runs standing in it never showed N2: the damage did
+not register). An Ana bot joins the other team, takes 30
+damage from you and leaves. Rows N1 to N3 are watched, not read by a
+rule: what a text the game keeps re-evaluating shows is not visible to
+the rules. Note what each shows while it runs, then send a screenshot
+with the INFO rows on the right; stage 99 means it finished.
+
+| Row | The simulator assumes (`entity.reevaluation`, `entity.cap`) |
+|---|---|
+| N1 | a text whose string is re-evaluated shows the current time on every tick; the same text with `None` keeps the time it was made with |
+| N2 | a text made by a player-event rule (the bot took damage) re-evaluates in that rule's context: it shows the bot's name and keeps the event's values, so the damage still reads 30 on later ticks (the game, 2026-12-11; the simulator said 0 before) |
+| N3 | a text made by the bot's own rule goes with the bot (the game, 2026-12-09; L6: a text made by another rule stays) |
+| N4 | (INFO) how many effects exist after creating 200, and how many of the 200 creations got a new `Last Created Entity`. The game (2026-12-09) and the simulator: 128 and 129 (the refused creations leave it Null, one change) |
+| N5 | (INFO) the same for icons |
+| N6 | (INFO) the same for beam effects |
+
+N1 fixes whether the `reevaluation` work class exists at all: a FAIL
+(both stay) would mean the game re-evaluates less often than every
+tick. N2's damage settled which context re-evaluation uses: it showed
+30 after a second (2026-12-11), so the simulator keeps the event's values. N3 FAIL
+means a leaving player's entities stop (the game did: the simulator now
+removes them). N4 to N6 gave `entities.rs` its effect, icon and beam
+limit (`limit_check`): 128 each (that the three share it is taken, not
+checked: `entity.cap`), and the simulator
+refuses creations past it, as it does for texts. How much re-evaluation costs is the load harness's
+question (S7), not these rows'.
+
+## Numeric checks (`numerics.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts, and the detail line
+shows the game's numbers next to the prediction in brackets. A row that
+passes moves its fidelity-ledger entry (`docs/fidelity.md`) from Unknown
+to Measured; a row that fails means the simulator changes to what the
+detail line shows. Send a screenshot with every row.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| N1 | `num.modulo-negative-divisor` | `7 % -3` is 1 and `-7 % -3` is -1: the sign of the dividend, as check I1 measured for `-7 % 3` |
+| N2 | `num.zero-to-zero` | `0 ^ 0` is 0 (the game, 2026-12-09; the simulator said 1 before) |
+| N3 | `num.trig-domain` | `Arcsine In Degrees(2)` is 90 and `Arccosine In Degrees(-2)` is 180: the argument is clamped to [-1, 1] |
+| N4 | `num.overflow` | `3e38 * 10`, past the largest 32-bit number, is 0 |
+| N5 | `num.subnormal` | `1e-20 * 1e-20` (1e-40, below the smallest normal 32-bit number) is flushed to 0: times 1e40 it stays 0 (the game, 2026-12-09) |
+| N6 | `num.eq-tolerance` | `1 != 1.00001` is False, and `Vector(1, 0, 0) == Vector(1.00001, 0, 0)` is True: the band check A16 found applies to `!=` and to each component |
+| N7 | `num.eq-tolerance` | `Array Contains`, `Index Of Array Value` and `Remove From Array` find 1 in `[1.00001, 2]` |
+| N8 | `num.order-tolerance` | `1 < 1.00001` is False and `1 >= 1.00001` True: ordered comparisons take two numbers within the `==` band as equal (the game, 2026-12-09; `<=` and `>` are taken the same way, not checked) |
+| N9 | `num.coercion` | `Absolute Value` of `Vector(-3, 4, 0)`, through a variable, is 5: the length (the game, 2026-12-09; the vector literal in place of a number was refused on import) |
+| N10 | (none) | `Round To Integer(-2.5, Up)` is -2, `Down` -3, and `To Nearest` of 2.4999 is 2 |
+| N11 | (none) | `-7 / 0` is 0, as check A5 measured for a positive dividend |
+| N12 | `array.negative-index`, `array.fractional-index` | element -1 of an array is 0 (null), and element 1.5 is element 2: a fractional index rounds to the nearest (the game, 2026-12-09) |
+| N13 | `array.set-past-end` | setting element 3 of a 1-element array pads elements 1 and 2 with 0 |
+
+The inputs are multiplied by a global set at run time, so the compiler
+folds none of them: these are the game's run-time answers, which the
+compiler's constant folding must also give (`tests/fold_exact.rs`).
+
+## Geometry checks (`geometry.ow`)
+
+Paste and start it as `audit.ow`, alone (row G7 needs the other team
+empty), and wait about 5 seconds after you have spawned; you need not move, but row G6 kills you once and brings you back. Each row states
+what the simulator predicts; the detail line shows the game's answer
+with the prediction in brackets. Send a screenshot with every row.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| G1 | `geom.zero-vector` | `Angle Between Vectors(Vector(0, 0, 0), Forward)` is 90: both vectors normalized, the zero vector staying zero, so the cosine is 0 |
+| G2 | `geom.half-turn` | `Angle Difference(0, 180)` and `Angle Difference(0, -180)` are both 180: a half turn is +180 |
+| G3 | (documented) | `Angle Between Vectors(Left, 2 * Forward)` is 90, `Angle Difference(350, 10)` is 20 and `Angle Difference(10, 350)` is -20: what the documentation says, expected to pass |
+| G4 | `world.nearest-player` | `Closest Player To` where the host stands is the host: a baseline for G6 |
+| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, does not contain the host: a player exactly at the radius does not count (the game, 2026-12-09). The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives. Within float noise of the radius the simulator records the choice |
+| G6 | `world.nearest-player`, `world.within-radius` | killed, and still dead when it reads (part of the row), the host is still the closest player to where they fell and within 1 of it: dead players count |
+| G7 | `world.nearest-player` | the closest player of the other team, empty while the host plays alone, is null |
+| G8 | (INFO) | `Horizontal Angle From Direction` of forward, left and backward: which direction is 0 and which way the angle grows |
+| G9 | (INFO) | `Vertical Angle From Direction` of up, down and forward-and-up: which sign looking up takes |
+| G10 | (INFO) | `Direction From Angles` of (0, 0), (90, 0) and (0, 45): the same conventions read the other way |
+
+The simulator computes these values from the Workshop documentation
+(workshop.codes wiki): `Angle Between Vectors` in degrees, of vectors
+that need not be normalized; `Angle Difference` wrapped to within 180
+either way, positive if the second angle is greater; the closest or
+farthest player, and the players within a radius, optionally of a team.
+These rows ask what the documentation does not say. One open point has
+no row, because one player cannot stage it: which player a tie goes to
+(the simulator takes the first in player order). A run that relies on
+any of them records it. Rows G8 to G10 predict nothing: the simulator
+does not compute the three angle values (they stay oracle values,
+`oracle:horizontal_angle_from_direction` and the others), because the
+documentation gives no zero direction for the horizontal angle and its
+articles disagree on the vertical sign. Their readings decide the
+conventions, so the values can be computed. The simulator's test of this paste
+(`tests/geometry_mode.rs`) plays it with the host alone, as here.
+
+## Array checks (`arrays.ow`)
+
+Paste and start it as `audit.ow` and wait about 10 seconds; you need not
+move. Each row states what the simulator predicts; the detail line shows
+the game's numbers with the prediction in brackets. Send a screenshot
+with every row.
+
+| Row | Ledger entry or feature | The simulator predicts |
+|---|---|---|
+| R1 | A3 (re-entrant calls) | 330 frames of 3 numbers appended (990 elements), then each read back by index from the top and sliced off: all 330 intact, the stack empty |
+| R2 | `array.nested-cap` | 400 rows of 3 numbers (1,200 numbers) are all kept: the limit of 1,000 elements counts rows |
+| R3 | `array.nested-cap` | the last row, read by index and sliced off, comes back whole |
+| R4 | `array.compare-arrays` | `Index Of Array Value` and `Array Contains` find `[5, 6]` in `[[1, 2], [5, 6], [7]]` at index 1 |
+| R5 | `array.slice-bounds` | `Array Slice(a, -1, 2)` has 1 element (the part of [-1, 1) inside the array), `Array Slice(a, 2, 10)` 2, and `Array Slice(a, 1.5, 1)` starts at element 2, the start rounded as an index is (the game, 2026-12-09) |
+| R6 | `array.index-non-array` | `Value In Array` of the number 0 gives 0 at indices 0 and 1 (0 is the empty array); of 7 gives 7 at index 0 and 0 at index 1 (7 is the array `{7}`) |
+| R7 | `array.index-non-array`, `array.set-past-end` | a write of 5 at index 2 of a variable holding 0 leaves the array `{0, 0, 5}` |
+
+A FAIL in R1 means A3's spill stack is wrong in game: re-entrant calls
+must be refused (E0464) until it is fixed. R2 and R3 decide whether A3
+may save array values (it refuses them until both pass). R4 and R5 move
+their ledger entries to Measured, or change the simulator. R6 and R7
+decide whether packed structs (A5) may leave a variable unwritten until
+its first field write: until both pass, A5 writes every packed variable
+whole first.
+
+## Scheduling checks (`schedule.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts; the detail line shows
+the game's order or counts with the prediction in brackets. Send a
+screenshot with every row. The rows count the players, so a solo game
+does.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| Q1 | `sched.join-tick` (was `sched.first-tick-order`; Session 1's `s1-init-order` measured that the global rules' first pass runs with no player present) | in the very first tick, three rules with no condition listed global, Each Player, global: both global rules run before the player rule, `1`, `2`, then `100` once per player (the players join after the global rules' first pass, in that tick or the next) |
+| Q2 | `sched.order-mixed` | the same three rules, started together later by one write their conditions read, run in the same order |
+| Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, is not restarted: one start and one finish per player (the game, 2026-12-09) |
+
+A FAIL in Q1 or Q2 shows the game's order in the detail line: the
+simulator then runs rules in that order, and `loop-builtins` (O6) and
+`global-rules` (O4) learn whether their first-tick assumption holds. Q3
+moves its entry to Measured, or the simulator stops restarting event
+rules.
+
+## Packed struct checks (`packed.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts. Send a screenshot
+with every row. P7 reads the host's player variables, so the host must
+be in the game.
+
+| Row | What it checks |
+|---|---|
+| P1 | a packed global reads its initialiser field by field |
+| P2 | a packed global with no initialiser reads as zeros; then one field is written |
+| P3 | a whole copy copies the value, not a reference |
+| P4 | a literal assigned whole; `==` and `!=` compare field by field |
+| P5 | a packed local keeps its fields across `wait(0.1)`, then is assigned whole |
+| P6 | a struct field and a Vector field of a packed struct (elements 0 to 4); P6's detail shows the vector as the game prints it, `(1.00, 2.00, 3.00)` |
+| P7 | the host's packed player variables, written whole by a player rule, a field changed, one copied to the other and the copy changed |
+
+A FAIL in any row means packing (A5) must change before it is used.
+Read P1 to P7 with R6 and R7 of `arrays.ow`, which decide whether a
+packed variable may go unwritten until its first field write.
+
+## Nesting checks (`nesting.ow`) and probes (`nesting/`)
+
+On 2026-12-09 the game refused `struct-arrays.ow`: "Error: Cannot nest
+more than 1 level for some of the values in this script." An array
+function with a per-element argument (`Filtered Array`, `Mapped Array`,
+`Sorted Array`, `Is True For Any`, `Is True For All`) stood inside that
+argument of another. The compiler now moves such an inner value into a
+temporary global before the statement; see
+[phase2-nesting](../docs/qualification/phase2-nesting.md). Two things
+remain to be shown in game.
+
+Shown on 2026-12-10 (`nesting/observed.txt`): `nesting.ow` imports and
+N1 to N8 pass, and `struct-arrays.ow` imports and reads `DONE ok`.
+Every probe with an array function inside a per-element argument is
+refused, at any depth and in any place, so the compiler's rule is the
+game's; `c1` to `c3` import, so the array argument is free.
+
+**1. `nesting.ow`: the fix.** Compiled from `nesting.ovr`, which writes
+eight array operations inside the closure of another. Paste and start it
+as `packed.ow` and wait about 5 seconds. It must import, and rows N1 to
+N8 must all read PASS. If the game refuses it, note the message and go
+on to the probes.
+
+| Row | What it checks |
+|---|---|
+| N1 | `any` inside `any` |
+| N2 | `filter` inside `filter` |
+| N3 | `max_by` inside `filter` |
+| N4 | an array of structs searched inside a closure (what the game refused) |
+| N5 | three deep |
+| N6 | one inner value read twice in one closure |
+| N7 | in an `if` and an `else if` condition |
+| N8 | inside a mapping |
+
+**2. `nesting/*.ow`: the game's exact rule.** The compiler cannot write
+these, so `nesting/gen.py` does (`python verify/nesting/gen.py`; `--check`
+tests that they are current). The game refuses a whole paste on its first
+bad value, so each case is a paste of its own, each with a `settings`
+block, so each replaces the one before. Paste one, and if the game
+imports it, start it and read the line of text after about 2 seconds:
+`probe <id>   reads <value>   expected <value>`. Record, for each id,
+one of: refused (with the message), imported and the two values agree, or
+imported and they differ. 38 pastes, about 30 seconds each.
+
+| Ids | Nesting | Decides |
+|---|---|---|
+| `c0` to `c3` | none in a per-element argument: `c0` a plain value, `c1` and `c2` a function in the array argument of another, `c3` two side by side | `c0` the paste works; `c1` and `c2` whether the array argument is fine (believed, not proven) |
+| `s1` to `s6` | one function inside the per-element argument of another, one pair per kind (filter, any, all, map, sort) | whether any one level in a per-element argument is refused, or only some kinds of pair |
+| `s7` | the shape of the refused lines: `Sorted Array(Mapped Array(..))` inside `Is True For Any`, in an index | the refused shape itself, alone |
+| `s8` to `s10` | the inner function in a branch, an index or arithmetic of the per-element argument | whether where it sits in the argument matters |
+| `d1` to `d3` | two levels inside per-element arguments | whether depth 2 is refused when depth 1 is not |
+| `a1`, `a2` | a nest (one inside a per-element argument) inside the array argument of a function | whether the array argument counts levels |
+| `r1`, `r2` | the inner function's array argument reads the outer element or index | whether a nest that depends on the outer element is allowed (the compiler refuses it, E0535) |
+| `t1` to `t11` | a value of another type where a type is expected, with no nesting: `t1` a Vector where a Number goes (refused on 2026-12-09, so it must be refused again), `t2` a Bool, `t3` an array, `t4` a String where a Number goes; `t5`, `t6` a Vector through `Multiply` or `Value In Array`, which the compiler types as `Any`; `t7` to `t9` a Number, a Bool, a Player where an array goes, `t10`, `t11` a Number as an `If` and a `While` condition (extrapolated from `render.ow`) | which pairs the game refuses: the compiler moves a pair nobody has pasted into a variable first (E0536) |
+| `p1` to `p6` | in a rule condition, `If`, `Else If`, `While`, `Wait Until` condition, and in a HUD text | where a nest can stand, for the places the compiler cannot put a temporary before |
+
+Read the results in this order. Paste `c0` first: if it does not
+import, the probes are wrong (send the message). Then `c1` and `c2`:
+no paste the game has imported has a function in the array argument of
+another (only `struct-arrays.ow` does, and it was refused), so the belief
+that it is fine is not proven. If `c1` is refused, the compiler's change
+is not enough, because every `max_by`, `find` and `sort_by` is
+`Sorted Array(Mapped Array(..), ..)`; say so first. N4 of `nesting.ow`
+is the only row with one, so a refusal of `nesting.ow` is ambiguous until
+`c1` is read. If `s1` imports, a nest of one level
+is allowed and the rule is narrower than the compiler assumes (see which
+of `s2` to `s10`, `d1` to `d3` are refused). If `s1` is refused and `a1`
+imports, only the per-element argument counts. If `r1` and `r2` import,
+a nest that reads the outer element can be written, and E0535 for it may
+be lifted. Put the results in `nesting/observed.txt`, one line per id.
+
+## Constant table checks (`const-tables.ow`)
+
+Paste and start it as `audit.ow` and wait about 3 seconds; you need not
+move. Each row states what the simulator predicts. Send a screenshot
+with every row. T3 and T7 read the host's rules, so the host must be in
+the game.
+
+| Row | What it checks |
+|---|---|
+| T1 | a global's initialiser reads the whole table (`copy = PRICES`) |
+| T2 | a global rule's first pass, before any player, reads a table in a lambda |
+| T3 | the host's `joined` rule reads a table |
+| T4 | actions read a table by index |
+| T5 | a lambda and `Array Contains` read a table |
+| T6 | a table of strings, by index and by `Index Of Array Value` |
+| T7 | an Each Player rule's condition reads a table, from the first tick the host is present; a second rule with the reversed condition shows the table was never read unset (`early 0`) |
+
+A FAIL in any row means `--experimental const-tables` must not be
+promoted.
+
+## Per-player translation readings (`translations.ow`)
+
+**Read 2026-12-11, one client** (`translations-observed.txt`): in English
+and then in French, L1, L2, L4 and L5 each named the client's language.
+Two clients of different languages at once remain unread. L3 was not
+seen on the first reading (it was drawn at the host's own eye; it now
+stays 4 m in front of where the host looks); the follow-up check of
+2026-12-11, in English, saw it (PASS). So `--per-player-language` stays
+opt-in.
+A French client does not offer the English paste for import: compile the
+same program with `--workshop-language fr-FR` for it.
+
+Before 2026-12-11: `--per-player-language` writes each `tr!` text as a choice
+made from the viewer's text language, read from the lengths of the
+game's own strings (`String Length(String("Defeat")) == 6` is en-US).
+Row 2j measured those lengths in all 15 languages, one player at a time;
+this paste checks the choice itself, and with several players.
+
+Paste it, start it and read rows L1 to L7 on the left (L3 floats 4 m in
+front of the host). Best: two clients in different text languages (for example
+English and French) in one Invite Only lobby, each noting what they see;
+otherwise run it once in English and once in one other language. Rows
+L1 to L4 name the languages that see each table (`fr-FR`,
+`es-ES/es-MX`); `as written` means no table was chosen.
+
+| Row | What it shows | Expected |
+|---|---|---|
+| L1 | a HUD header, `tr!` in the HUD | the viewer's language (ko-KR: `en-US`) |
+| L2 | the same with `Local Player` as an argument | the viewer's language, then their name |
+| L3 | an in-world text above the host | the viewer's language |
+| L4 | a Small Message to everyone, every 3 s | information: which language each viewer gets (not measured) |
+| L5 | a text chosen once on the server, stored, then shown | information: which language the server chose in (not measured) |
+| L6 | row 2j's D2, the four lengths, for reference | as in row 2j for the language |
+| L7 | `Local Player` | the viewer's name |
+
+If L1 to L3 show another language than the viewer's, or `as written` in
+one of the 13 languages with a table, the choice is wrong for that
+language: note it with L6. L4 and L5 decide whether `tr!` may be used
+outside a HUD or in-world text.
+
+## Hero health readings (`heroes.ow`)
+
+Not a pass/fail mode. The paste forces the host to each hero in turn
+(`All Heroes`, about 1.5 s each) and shows one line per hero: the hero,
+`Max Health`, then `Max Health Of Type` for health, armour and shields,
+read at full health once the hero is in play. Copy the lines into
+`heroes-observed.txt` as `hero | max health | health | armour |
+shields`, with the game version on the first comment line.
+
+Until then the simulator gives every hero one 200-point pool and
+records `world.hero-health` (unknown) wherever a program reads health;
+the readings become its hero data (S4 in
+`docs/design/simulator-fidelity.md`). `tests/heroes_paste.rs` checks
+that the paste is the compiled source and that recorded lines are well
+formed.
+
+## Text rendering readings (`render.ow`)
+
+Not a pass/fail mode. OverPy's `debug()`, `arrayToString` and
+`buttonToString` compile to Workshop code that relies on how the game
+writes values into a Custom String, and on elements given values they
+were not made for. It was read on 2026-12-05 (`render-observed.txt`), and
+OverRust's own versions of the three are built on it (D2 in
+`docs/design/phase2.md`; see `debug.ow` below). Start the paste and, after about
+2 seconds, 22 rows appear: V1 to V9 on the left, V10 to V16 on the right
+and V17 to V22, evaluated for the viewer, below them (V17 to V19 on the left,
+V20 to V22 on the right). Each has a title
+saying what is computed and the game's result between `<` and `>`. Take
+screenshots that show every row; nothing passes or fails.
+
+| Rows | Show | Why |
+|---|---|---|
+| V1 to V5 | arrays (of 3 and 1 numbers, empty, nested), True, False, 3, 0.5 and Null as text | whether the game writes a whole array or only its first element (OverPy's output assumes the first and builds the list itself), and how other values read |
+| V6 | `Up` and `First Of(Up)` as text | OverPy splits text on `First Of(Up)`, expecting `(0.00, 1.00, 0.00)` |
+| V7, V10, V11 | `Count Of` and `First Of` of 7, of an empty array and of Null; `Value In Array` of `{1, 2, 3}` at 7 and at True, and of 7 at 0 | OverPy tests `Count Of` of a value to tell an array from a number, and reads past the end of an array inside a Custom String |
+| V8 | a number or Null against `Empty Array` | how OverPy tells an empty array from 0 |
+| V9 | `Or(3, 0)`, `Or(0, 5)`, `And(True, 5)`, `And(False, 5)` | OverPy uses their result as a value and as an index, not as True or False |
+| V12 | `If-Then-Else` on `Count Of` and on `First Of` of an empty array | OverPy's conditions are numbers |
+| V13, V14 | `String Split` on `First Of(Up)` (the count and the first two pieces), on `First Of(Null)` and on `Empty Array` | OverPy splits on all three |
+| V15 | `String Replace` by `Empty Array`; `String Slice` from a negative start, for a length of 0 or less, and past the end | OverPy's list joining replaces by `Empty Array` and slices by computed bounds |
+| V16 | six Custom Strings of three values nested | OverPy's lists nest six deep |
+| V17 to V21 | `Input Binding String` of four buttons, in the viewer's HUD; its `String Length`, and that of seven copies after a backslash; `Mapped Array` over it; splitting a text that starts with the private-use character U+EC47 on `First Of(Null)`, and where the binding is in the pieces; the binding written into `{0}(0.00, 1.00, 0.00)[{0}]` and split on `First Of(Up)` | what `buttonToString` builds on, in the shape it builds |
+| V22 | the viewer and the host as text | what `debug()` shows for a player |
+
+Since D2 the simulator writes values into a Custom String as the game
+did here (an array as its first element, a vector with two decimals),
+splits and replaces by a vector or an array as by its text, holds an
+empty array unequal to a number or Null, and gives an operand from `And`
+and `Or` (ledger `text.array`, `text.vector`, `text.pattern`,
+`compare.empty-array`, `logic.operand`); `tests/render_paste.rs` checks
+V1 to V16 against the game's answers. It does not model `Input Binding
+String` (a player's own bindings) or player names (V17 to V22). Not read here: the length
+limit of a Custom String (check A15 passed at 128 characters) and the
+layout `debug()` gives its text, which only looks different. `tests/render_paste.rs` checks that the paste is the
+compiled source.
+
+## Font width readings (`widths.ow`)
+
+**Read on 2026-12-11** (game 2.26.0.0, 2560x1440, English; 13 shots in
+`C:/OverRust-durable/evidence/sitting-2026-12-10/shots/2r-p*.png`, hashes in
+`widths/observed/shots.sha256`). All 368 characters read: the table is
+`widths/observed/widths.tsv`. What the readings showed:
+
+* The HUD font draws every letter as a capital: `a` is as wide as `A`, `é` as
+  `É`, and `ß` is drawn as `SS`, twice as wide as `S`.
+* The Unicode spaces are exact fractions of the em: U+2002 a half, U+2009 a
+  fifth, U+200A a sixteenth; U+3000 is one em; U+200B and the soft hyphen
+  U+00AD draw nothing. The digits are all one width.
+* The subheader font is the text font at 0.745 of its size (every width
+  within 1.7 %), so one table serves both.
+* The header font is another typeface (each row also sits on a plate):
+  its spaces are 1.25 times the text font's, its glyphs anywhere from
+  1.1 to 2.6 times. The table does not apply to it.
+* The HUD columns are centred, not aligned left or right.
+
+The first reading of the screenshots read 170 characters: rows of accented
+capitals touch the row above. `analyse.py` now finds rows by their bars, and
+takes a shot's page from its file name (`...p05.png`), checked against the
+marker.
+
+OverPy's `strVisualLength`,
+`spacesForLength`, `spacesForString` and `createCasedProgressBarIwt` are
+worked out when compiling, from the width of each character in the game's
+font. OverRust works them out from the table read here, which the compiler
+embeds (`docs/qualification/phase2-D4-widths.md`). This paste
+draws each character in a row `| ` + the character repeated + ` |`, so
+its width can be measured on a screenshot. Nothing passes or fails.
+
+`widths.ovr` and `widths/layout.json` are written by `widths/gen.py`;
+regenerate both with `python verify/widths/gen.py`, then
+`overrust compile verify/widths.ovr -o verify/widths.ow`.
+
+**What to do.** Play in English, at the screen's native resolution and in
+full screen, with the HUD scale at its default. Start the paste and wait
+until you have spawned. The camera rises high above the map and looks
+straight up, and the game's own HUD is hidden. The rows are magenta, in
+two columns. The top line names the page (`page 1 of 13`). Take a
+screenshot (`Print Screen`) of the whole screen, press **Interact** for
+the next page, and repeat until all 13 pages are taken. Order doesn't
+matter: the first row of each column has as many bars as the page number.
+If clouds or the sun sit behind a column, move the mouse a little (the
+camera doesn't move) or wait for the page to redraw, and take that page
+again.
+
+**Reading them.** `python verify/widths/analyse.py SHOTS... --out
+verify/widths/observed` writes `widths.tsv` (each character's width in
+1/512 of the font's em space, U+2003, the unit OverPy's width functions
+use) and `report.json` (every page, anything that did not read, and how
+the subheader and header fonts scale against the text font). A column
+whose rows can't all be told apart is reported and left out, never
+guessed. `python verify/widths/selftest.py` checks the analyser on
+synthetic pages drawn with a known font.
+
+| Pages | Font | Characters |
+|---|---|---|
+| 1 to 11 | HUD text | ASCII; Latin-1 and Latin Extended-A; the Unicode spaces U+2000 to U+200F, U+202F, U+205F, U+3000; the blank fillers U+3164, U+0E00, U+2800, U+115F, U+1160, U+FFA0; and samples of CJK, kana, Hangul, full-width Latin, Greek, Cyrillic, Hebrew, Arabic, Thai, arrows, shapes and punctuation |
+| 12 | HUD subheader | 36 of them again, of every kind |
+| 13 | HUD header | the same 36 |
+
+Not measured: in-world text, other text languages' clients (a CJK client
+may draw with another font), and pairs of different characters (kerning).
+`tests/widths_paste.rs` checks that the paste is the compiled source and
+that its rows match the layout.
+
+## OverPy debugging helper checks (`debug.ow`)
+
+**Read 2026-12-11** (`debug-observed.txt`): every row as predicted except
+D9 and D10. D9 shows more than 128 characters before the screen edge cuts
+it. D10 read `0` because the paste took Host Player a second after the
+start, when it can still be Null; the paste now waits for the host, and
+the follow-up check read the host's name (PASS). The game draws Primary
+Fire's `[LMB]` as the mouse glyph (D11).
+
+`debug.ow` is `debug.opy` (OverPy
+source) as `overrust compile` writes it: OverRust's `arrayToString`,
+`buttonToString` and `debug`, built from the readings of `render.ow`.
+Nothing passes or fails. Start the paste and wait about 2 seconds: rows
+D1 to D11 appear in the middle of the screen (the game centres them), each with the simulator's prediction
+between `<` and `>` in its title and the game's result after `game`
+below it; on the left, three texts of `debug`: `three = [1, 2, 3]`,
+`seven = 7` and `empty = []`. Take screenshots that show every row and
+copy the results into `debug-observed.txt`, one line per row.
+
+| Rows | Show | Why |
+|---|---|---|
+| D1 to D6 | `arrayToString` of `[1, 2, 3]`, an empty array, `[5]`, 7 and Null, `[[1, 2], [3]]`, and 1 to 14 | the list as the readings predict it; the empty array told from 0 by `== Empty Array` (V8 read only numbers and Null against it) |
+| D7, D10 | of a vector, a text, True and the host, each in a variable | `Count Of` of these and their comparison with `Empty Array` are not measured: each should show as itself |
+| D8 | of `sorted(...)`, computed once through `Mapped Array` | the result is an array of one text, shown as its element |
+| D9 | twelve vectors, 240 characters | whether a Custom String longer than 128 characters is shown whole (check A15 measured the text of one, not what it shows) |
+| D11 | `buttonToString` of Primary Fire, Jump, Crouch and Interact, for the viewer | `[[LMB]]`, `[SPACE]`, `[LCONTROL]`, `[F]` with the default PC bindings |
+| left | `debug` of three variables | the one-line layout |
+
+`tests/debug_paste.rs` checks that the paste is the compiled source and
+that the simulator shows each prediction.
+
+## Compressed-array checks (`compressed.ow`)
+
+**Read 2026-12-11: K1 to K16 all PASS** (`compressed-observed.txt`; the
+rerun of the three-rule paste imported and started cleanly, largest rule
+43 KB). `compressed.ow` is `compressed.opy`
+(OverPy source) as `overrust compile` writes it. `compressed([...])` is
+written as a Custom String of ASCII characters and decoded when the
+program runs (`docs/qualification/phase2-D4-compressed.md`); the simulator
+assumes the game keeps every character of that text and reads it one
+character at a time (`text.punctuation`, measured by this paste).
+
+The first run (2026-12-11) did not start: the import said the custom game
+settings were too large, and Script Diagnostics gave the largest rule as
+101 KB against the game's limit of under 98 KB (6,423 elements in all).
+That was the one rule that held every row, 30,175 bytes of text. The rows
+are now three rules run one after another (K1 to K8, K9 to K13, K14 to
+K16), the largest 11,697 bytes, and a test keeps each under 15,000. The
+game measures a rule's size in its own way, about 3.3 times its text here;
+the compiler does not check it, so a very large `compressed` array (or any
+very large rule) can still be refused by the game.
+
+Start it and wait about 6 seconds, without moving: rows K1 to K7 appear on
+the right, K8 to K16 on the left. Each shows `PASS` (green) or `FAIL`
+(red), then the decoded array's `count` and its `second` value (K15: the
+text's `length`). Take screenshots that show every row and copy the
+results into `compressed-observed.txt`, one line per row. All sixteen
+`PASS` settles the encoding; a `FAIL` in K1 to K5 names the class of
+characters the game altered, and `compressed` is then refused for it.
+
+| Rows | Decode | Why |
+|---|---|---|
+| K1 to K5 | numbers written with one class of the alphabet each: digits 1 to 9; `! ? . , : ;`; `' ( ) [ ]`; `* + - / = ^ _`; `# $ % & @ \| ~` and the backtick | which characters the game keeps in a Custom String and reads back one at a time |
+| K6 to K8 | every character, then every pair of characters one after the other | that no pair is merged or read as one character |
+| K9 to K12 | negatives and decimals, seven decimals, a range of over 16 million, vectors | the arithmetic of the decoder |
+| K13, K14 | 300 numbers in several texts joined by `Append To Array`; 990 numbers near the array limit | long arrays |
+| K15 | a text of 360 characters kept in a variable and split on 0 | not used by the encoding: whether several texts could be joined in one |
+| K16 | 60 vectors of one character per coordinate | the case the review of 2026-12-11 found decoded wrongly, now fixed |
+
+Each decoding runs where the array is written, and its whole cost falls in
+one tick. Bastion's
+`externalMain.opy`, the largest user of `compressed` in the corpus,
+evaluates about 103,000 values more in its first tick (simulator, the
+same at 20 and 60 seconds). Note whether the game shows a server-load
+spike or stops a rule.
+
+`tests/compressed_paste.rs` checks that the paste is the compiled source
+and that the simulator shows sixteen `PASS`.
+
+## Null readings (`nulls.ow`)
+
+Not a pass/fail mode. `Option<T>` (B2 in `docs/design/phase2.md`) is
+the value or Null, so it is sound only for types none of whose values
+the game's `==` calls equal to Null; numbers and booleans are out
+already (check Q4: a never-set variable equals 0 and False). Start the
+paste and wait about 4 seconds: U1 to U7 appear on the left and U8 to
+U13 on the right; after 2 more seconds U14 appears on the left. Each row
+says what it compares and shows the results between `<` and `>`. Take
+screenshots that show every row.
+
+| Rows | Show | Decides |
+|---|---|---|
+| U1, U2 | the host and a dummy bot, `== Null` and `== 0` | whether `Option<Player>` can hold a player |
+| U3 to U7 | the ids of an effect, a HUD text, a damage and a healing modification, a damage and a heal over time, and a health pool, `== Null` and `== 0`, and two ids as text | whether `Option` can hold each handle type |
+| U8 | how many heroes of `All Heroes` equal Null, and 0, of how many | `Option<Hero>` |
+| U9 to U13 | the three teams, three buttons, three colours, `vector(0,0,0)` and `vector(1,0,0)`, the map and the mode, an empty and a non-empty text, `== Null` | `Option` of each |
+| U14 | the bot after it left and the effect after it was destroyed: `== Null`, `== 0`, `Entity Exists` | what `Some(p)` reads as once `p` has left |
+
+The simulator predicts `<False>` for everything but U14's bot (Null
+after it leaves) and its non-existent effect; none of that is relied
+on. `tests/nulls_paste.rs` checks that the paste is the compiled source.
 
 ## Call checks (`calls.ow`)
 
@@ -386,6 +928,7 @@ it relies on it; its grey detail line shows what the game did.
 | T15 | damage beyond the health left reports the health left as Event Damage |
 | T16 | healing a player at full health fires no healing event |
 | T17 | the same two damages run a rule with no `Wait` twice |
+| T18 | right after `Create Dummy Bot`, Last Created Entity is the new bot (`world.bot-entity`; a FAIL keeps bots out of the profiling set and turns the bot world's handle back into a stand-in) |
 
 ## Alpha checks (`alpha.ow`)
 
@@ -523,7 +1066,8 @@ to paste it.
 
 * **A15** uses two custom strings of exactly 128 characters, one plain and
   one ending in a `{0}` field, the most the Workshop is documented to take.
-  OverRust stops at 125 unless `--experimental long-strings` is given;
+  OverRust stopped at 125 unless `--experimental long-strings` was given
+  (a default pass since Phase II, after A15 passed);
   OverPy writes 128.
 * **A16** checks three things from variables, so that the game computes
   them itself:
@@ -640,7 +1184,19 @@ the workloads will be made heavier.
 
 ```
 overrust compile verify/verify.ovr -o verify/verify.ow
+overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
+overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
+overrust compile verify/geometry.ovr -o verify/geometry.ow  # tests/geometry_mode.rs checks it
+overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
+overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
+overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
+overrust compile verify/const-tables.ovr --experimental const-tables -o verify/const-tables.ow  # tests/const_tables_mode.rs checks it
+overrust compile verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
+overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
+overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
+                                                            # tests/behaviour_pastes.rs checks both
 BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
 python verify/load/gen.py                               # refreshes load/*.ow
 python -m unittest discover -s verify/load -p "test_*.py"
+python -m unittest discover -s verify/load/const-tables
 ```

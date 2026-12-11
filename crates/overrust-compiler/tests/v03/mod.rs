@@ -168,6 +168,29 @@ pub enum E {
     /// A number field of a struct value: `P::new(1, 2).x`.
     Field(Box<SE>, Vec<usize>),
     Len(String),
+    /// An array method of an array of structs (`T` is its type), with
+    /// closures that compare a number field with a constant.
+    Query(String, T, Q),
+}
+
+/// The array-of-structs methods [`E::Query`] uses. A path names a number
+/// field of the element.
+#[derive(Clone, Debug)]
+pub enum Q {
+    /// `a.filter(|zq| zq.path < k).len()`
+    CountBelow(Vec<usize>, i64),
+    /// `a.map(|zq| zq.path)[i]`
+    MapAt(Vec<usize>, usize),
+    /// `a.filter(|zq| zq.path < k).first().get` (`last` with the flag)
+    PickBelow(Vec<usize>, i64, bool, Vec<usize>),
+    /// `(if a.any(|zq| zq.path < k) { 1 } else { 0 })`
+    AnyBelow(Vec<usize>, i64),
+    /// `a.index_of(a[i])`
+    IndexOfAt(usize),
+    /// `a.filter(|zq| zq.path < k).sum_by(|zq| zq.path2)`
+    SumBelow(Vec<usize>, i64, Vec<usize>),
+    /// `a.sum_by(|zq, i| zq.path + i)`
+    SumWithIndex(Vec<usize>),
 }
 
 /// A struct value of a known type.

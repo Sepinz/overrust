@@ -1,0 +1,87 @@
+settings
+{
+    main {
+        Description: "OverRust language detection probe. Note each row, in each text language."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: server_lengths
+
+	player:
+		0: joined_lengths
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.server_lengths = Empty Array;
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.joined_lengths = Empty Array;
+	}
+}
+
+rule("Probe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.server_lengths = Array(String Length(String("Hello")), String Length(String("Goodbye")), String Length(String("Victory")), String Length(String("Defeat")));
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("D1 text: {0} / {1} / {2}", String("Hello"), String("Goodbye"), Custom String("{0} / {1}", String("Victory"), String("Defeat"))), Null, Null, Left, 1, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D2 hud: {0} {1} {2}", String Length(String("Hello")), String Length(String("Goodbye")), Custom String("{0} {1}", String Length(String("Victory")), String Length(String("Defeat")))), Null, Null, Left, 2, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D3 server: {0} {1} {2}", First Of(Global.server_lengths), Global.server_lengths[1], Custom String("{0} {1}", Global.server_lengths[2], Global.server_lengths[3])), Null, Null, Left, 3, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D4 joined: {0} {1} {2}", First Of(Host Player.joined_lengths), Host Player.joined_lengths[1], Custom String("{0} {1}", Host Player.joined_lengths[2], Host Player.joined_lengths[3])), Null, Null, Left, 4, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D5 contains: {0} {1} {2}", String Contains(String("Hello"), Custom String("Hello")), String Contains(String("Hello"), Custom String("H")), Index Of String Char(String("Hello"), Custom String("e"))), Null, Null, Left, 5, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D6 pick: {0}", String Contains(String("Hello"), Custom String("Hello")) ? Custom String("english") : Custom String("other")), Null, Null, Left, 6, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D7 local: {0}", String Length(Custom String("{0}{1}", String("Hello"), Local Player))), Null, Null, Left, 7, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("D8 name: {0}", Local Player), Null, Null, Left, 8, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("Joined")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.joined_lengths = Array(String Length(String("Hello")), String Length(String("Goodbye")), String Length(String("Victory")), String Length(String("Defeat")));
+	}
+}

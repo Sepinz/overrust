@@ -1,0 +1,125 @@
+variables
+{
+	global:
+		0: xs
+		1: out
+		2: more
+		3: zs_r
+		4: zs_w
+		5: _tmp0
+		6: _tmp1
+		7: _tmp2
+
+	player:
+		0: scores
+		1: score
+		2: _tmp0
+		3: _tmp1
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.xs = Empty Array;
+		Global.zs_r = Empty Array;
+		Global.zs_w = Empty Array;
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.scores = Empty Array;
+	}
+}
+
+rule("Plain")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.xs = Array(1, 2, 3.5);
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, Count Of(Global.xs), 2);
+			Global._tmp0 += Global.xs[Global._tmp1];
+			Global._tmp0 += Global.xs[Global._tmp1 + 1];
+		End;
+		Global.out = Global._tmp0;
+		Global._tmp1 = 0;
+		For Global Variable(_tmp0, 0, Count Of(Global.xs), 1);
+			Global._tmp1 += Global.xs[Global._tmp0] * Global._tmp0;
+		End;
+		Global.out = Global._tmp1 + 1;
+		Global._tmp0 = Filtered Array(Global.xs, Current Array Element > 1);
+		Global._tmp1 = 0;
+		For Global Variable(_tmp2, 0, Count Of(Global._tmp0), 2);
+			Global._tmp1 += Global._tmp0[Global._tmp2];
+			Global._tmp1 += Global._tmp0[Global._tmp2 + 1];
+		End;
+		Global.more = Global._tmp1;
+	}
+}
+
+rule("Structs")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(zs_r, Append To Array, 1);
+		Modify Global Variable(zs_w, Append To Array, 2);
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, Count Of(Global.zs_r), 1);
+			Global._tmp0 += Global.zs_r[Global._tmp1] * Global.zs_w[Global._tmp1];
+		End;
+		Global.out = Global._tmp0;
+		Global._tmp1 = Filtered Array(Mapped Array(Global.zs_r, Current Array Index), Global.zs_w[Current Array Element] > 1);
+		Global._tmp0 = 0;
+		For Global Variable(_tmp2, 0, Count Of(Global._tmp1), 1);
+			Global._tmp0 += Global.zs_r[Global._tmp1[Global._tmp2]];
+		End;
+		Global.more = Global._tmp0;
+	}
+}
+
+rule("Player")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.scores = Array(1, 2);
+		Event Player._tmp0 = 0;
+		For Player Variable(Event Player, _tmp1, 0, Count Of(Event Player.scores), 2);
+			Event Player._tmp0 += Event Player.scores[Event Player._tmp1];
+			Event Player._tmp0 += Event Player.scores[Event Player._tmp1 + 1];
+		End;
+		Event Player.score = Event Player._tmp0;
+	}
+}

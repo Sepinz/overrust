@@ -281,7 +281,7 @@ enum Effect {
   | WinstonPrimalRageSound "Winston Primal Rage Sound"
   | WreckingBallAdaptiveShieldTargetSound "Wrecking Ball Adaptive Shield Target Sound"
   | WreckingBallPiledriverFireSound "Wrecking Ball Piledriver Fire Sound"
-  | ZenyattaOrbOfDiscordTargetSound "Zenyatta Orb Of Discord Target Sound"
+  | ZenyattaOrbOfDiscordTargetSound "Zenyatta Orb of Discord Target Sound"
   # ext: Buff Status Effects
   | HealTargetActiveEffect "Heal Target Active Effect"
   | HealTargetEffect "Heal Target Effect"
@@ -308,7 +308,7 @@ enum Effect {
   | SombraHackedLoopingEffect "Sombra Hacked Looping Effect"
   | WidowmakerVenomMineTargetEffect "Widowmaker Venom Mine Target Effect"
   | WinstonTeslaCannonTargetEffect "Winston Tesla Cannon Target Effect"
-  | ZenyattaOrbOfDiscordTargetEffect "Zenyatta Orb Of Discord Target Effect"
+  | ZenyattaOrbOfDiscordTargetEffect "Zenyatta Orb of Discord Target Effect"
 }
 
 # Create Beam Effect types.
@@ -390,18 +390,18 @@ enum PlayEffect {
   | BrigitteWhipShotHealAreaSound "Brigitte Whip Shot Heal Area Sound"
   | BrigitteRepairPackImpactSound "Brigitte Repair Pack Impact Sound"
   | BrigitteRepairPackArmorSound "Brigitte Repair Pack Armor Sound"
-  | DvaMicroMissilesExplosionSound "DVa Micro Missiles Explosion Sound"      # UNVERIFIED: spelled like the effect
-  | DvaSelfDestructExplosionSound "DVa Self Destruct Explosion Sound"        # UNVERIFIED: spelled like the effect
+  | DvaMicroMissilesExplosionSound "DVa Micro Missiles Explosion Sound"
+  | DvaSelfDestructExplosionSound "DVa Self Destruct Explosion Sound"
   | DoomfistRisingUppercutLeapSound "Doomfist Rising Uppercut Leap Sound"
   | DoomfistRisingUppercutImpactSound "Doomfist Rising Uppercut Impact Sound"
   | DoomfistMeteorStrikeImpactSound "Doomfist Meteor Strike Impact Sound"
   | EchoStickyBombExplosionSound "Echo Sticky Bomb Explosion Sound"
   | JunkratFragLauncherExplosionSound "Junkrat Frag Launcher Explosion Sound"
   | JunkratConcussionMineExplosionSound "Junkrat Concussion Mine Explosion Sound"
-  | JunkratRipTireExplosionSound "Junkrat RIP Tire Explosion Sound"   # UNVERIFIED: spelled like the effect
+  | JunkratRipTireExplosionSound "Junkrat RIP Tire Explosion Sound"
   | HanzoSonicArrowInitialPulseSound "Hanzo Sonic Arrow Initial Pulse Sound"
   | LucioSoundBarrierCastSound "Lúcio Sound Barrier Cast Sound"
-  | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"       # UNVERIFIED: wiki writes "McCree" here
+  | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"
   | MoiraFadeDisappearSound "Moira Fade Disappear Sound"
   | MoiraFadeReappearSound "Moira Fade Reappear Sound"
   | OrisaHaltImplosionSound "Orisa Halt Implosion Sound"
@@ -449,11 +449,12 @@ enum PlayEffect {
 # Create Projectile / Create Homing Projectile / Create Projectile Effect types.
 enum ProjectileEffect {
   | OrbProjectile "Orb Projectile"
-  | BaptisteBioticLauncher "Baptiste Biotic Launcher"          # UNVERIFIED: hero variants may require the Projectiles extension
+  # ext: Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h)
+  | BaptisteBioticLauncher "Baptiste Biotic Launcher"
   | BastionA36TacticalGrenade "Bastion A-36 Tactical Grenade"
   | EchoStickyBomb "Echo Sticky Bomb"
   | GenjiShuriken "Genji Shuriken"
-  | LucioSonicAmplifier "Lucio Sonic Amplifier"                # UNVERIFIED: may be "Lúcio"
+  | LucioSonicAmplifier "Lucio Sonic Amplifier"
   | MeiIcicle "Mei Icicle"
   | MercyCaduceusBlaster "Mercy Caduceus Blaster"
   | MoiraDamageOrb "Moira Damage Orb"
@@ -506,8 +507,8 @@ enum Motion {
 }
 
 enum ThrottleBehavior {
-  | ReplaceExistingThrottle "Replace Existing Throttle"
-  | AddToExistingThrottle "Add To Existing Throttle"     # UNVERIFIED: capitalization (wiki: "Add to existing throttle")
+  | ReplaceExistingThrottle "Replace existing throttle"
+  | AddToExistingThrottle "Add to existing throttle"
 }
 
 enum ThrottleReevaluation {
@@ -715,7 +716,7 @@ action respawn "Respawn" (player: Players = Event Player)
 action set_player_health "Set Player Health" (player: Players = Event Player, amount: Number = 0)
 action set_max_health "Set Max Health" (player: Players = Event Player, health_percent: Number = 100)   # UNVERIFIED: percent default
 action add_health_pool_to_player "Add Health Pool To Player" (player: Players = Event Player, health_type: @HealthType = Armor, max_health: Number = 100, recoverable: Bool = True, reevaluation: Bool = True)
-action remove_health_pool_from_player "Remove Health Pool From Player" (health_pool_id: Any = Last Created Health Pool)
+action remove_health_pool_from_player "Remove Health Pool From Player" (health_pool_id: HealthPoolId = Last Created Health Pool)
 action remove_all_health_pools_from_player "Remove All Health Pools From Player" (player: Players = Event Player)
 action set_status "Set Status" (player: Players = Event Player, assister: Player = Null, status: @Status = Hacked, duration: Number = 0)
 action clear_status "Clear Status" (player: Players = Event Player, status: @Status = Hacked)
@@ -762,7 +763,7 @@ action start_accelerating "Start Accelerating" (player: Players = Event Player, 
 action stop_accelerating "Stop Accelerating" (player: Players = Event Player)
 action start_forcing_player_position "Start Forcing Player Position" (player: Players = Event Player, position: Vector = Vector(0, 0, 0), reevaluation: Bool = False)   # UNVERIFIED: reevaluation default
 action stop_forcing_player_position "Stop Forcing Player Position" (player: Players = Event Player)
-action start_throttle_in_direction "Start Throttle In Direction" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), magnitude: Number = 0, relative: @Relative = To World, behavior: @ThrottleBehavior = Replace Existing Throttle, reevaluation: @ThrottleReevaluation = Direction and Magnitude)
+action start_throttle_in_direction "Start Throttle In Direction" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), magnitude: Number = 0, relative: @Relative = To World, behavior: @ThrottleBehavior = Replace existing throttle, reevaluation: @ThrottleReevaluation = Direction and Magnitude)
 action stop_throttle_in_direction "Stop Throttle In Direction" (player: Players = Event Player)
 action start_forcing_throttle "Start Forcing Throttle" (player: Players = Event Player, min_forward: Number = 0, max_forward: Number = 0, min_backward: Number = 0, max_backward: Number = 0, min_sideways: Number = 0, max_sideways: Number = 0)
 action stop_forcing_throttle "Stop Forcing Throttle" (player: Players = Event Player)
@@ -823,7 +824,7 @@ action start_forcing_player_to_be_hero "Start Forcing Player To Be Hero" (player
 action stop_forcing_player_to_be_hero "Stop Forcing Player To Be Hero" (player: Players = Event Player)
 action set_player_allowed_heroes "Set Player Allowed Heroes" (player: Players = Event Player, hero: Array<Hero> = All Heroes)   # accepts a single Hero or an array
 action reset_player_hero_availability "Reset Player Hero Availability" (player: Players = Event Player)
-action move_player_to_team "Move Player To Team" (player: Players = Event Player, team: Team = All Teams, slot: Number = -1)
+action move_player_to_team "Move Player to Team" (player: Players = Event Player, team: Team = All Teams, slot: Number = -1)
 action remove_player "Remove Player" (player: Players = Event Player)
 action set_respawn_max_time "Set Respawn Max Time" (player: Players = Event Player, time: Number = 0)
 action start_forcing_spawn_room "Start Forcing Spawn Room" (team: Team = All Teams, room: Number = 0)
@@ -832,7 +833,6 @@ action start_forcing_player_outlines "Start Forcing Player Outlines" (viewed_pla
 action stop_forcing_player_outlines "Stop Forcing Player Outlines" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))   # UNVERIFIED: param list assumed to mirror start
 action start_modifying_hero_voice_lines "Start Modifying Hero Voice Lines" (player: Players = Event Player, pitch_scalar: Number = 1, reevaluation: Bool = True)   # UNVERIFIED: wiki lists pitch default 0; valid range is 0.5-1.5
 action stop_modifying_hero_voice_lines "Stop Modifying Hero Voice Lines" (player: Players = Event Player)
-action stop_modifying_voice_lines "Stop Modifying Voice Lines" [deprecated] (player: Players = Event Player)   # UNVERIFIED: listed on workshop.codes alongside Stop Modifying Hero Voice Lines; possibly an old alias
 action disable_nameplates "Disable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
 action enable_nameplates "Enable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
 
@@ -859,7 +859,7 @@ action enable_scoreboard "Enable Scoreboard" (player: Players = Event Player)
 action disable_text_chat "Disable Text Chat" (player: Players = Event Player)
 action enable_text_chat "Enable Text Chat" (player: Players = Event Player)
 action disable_voice_chat "Disable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
-action enable_voice_chat "Enable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
+action enable_voice_chat "Enable Voice Chat" (player: Players = Event Player)   # one argument: the game refused four (sitting 2026-12-06 row 2h; Disable Voice Chat takes four)
 
 # ---------------------------------------------------------------------------
 # Actions: game mode, match, scoring
@@ -883,7 +883,7 @@ action declare_team_victory "Declare Team Victory" (team: Team = All Teams)
 action go_to_assemble_heroes "Go To Assemble Heroes" ()
 action start_game_mode "Start Game Mode" ()
 action restart_match "Restart Match" ()
-action return_to_lobby "Return To Lobby" ()
+action return_to_lobby "Return to Lobby" ()
 action pause_match_time "Pause Match Time" ()
 action unpause_match_time "Unpause Match Time" ()
 action set_match_time "Set Match Time" (time: Number = 0)

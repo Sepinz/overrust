@@ -270,6 +270,7 @@ impl<'a> Printer<'a> {
                 ItemKind::Settings { raw } => vec![*raw],
                 // `impl_doc` places the comments between its functions.
                 ItemKind::Impl { ty, .. } => vec![Span::new(ty.span.hi, it.span.hi)],
+                ItemKind::Trait { name, .. } => vec![Span::new(name.span.hi, it.span.hi)],
                 _ => Vec::new(),
             };
             if self.has_orphans(sp, &handled) {
@@ -302,6 +303,23 @@ impl<'a> Printer<'a> {
                 let args = self.args(&a.args);
                 v.push(args);
             }
+            if !a.each.is_empty() {
+                v.push(text("("));
+                for (k, p) in a.each.iter().enumerate() {
+                    v.push(text(format!(
+                        "{}{}: ",
+                        if k > 0 { ", " } else { "" },
+                        self.name(p.name)
+                    )));
+                    for (j, alt) in p.alts.iter().enumerate() {
+                        if j > 0 {
+                            v.push(text(" | "));
+                        }
+                        v.push(self.expr(*alt));
+                    }
+                }
+                v.push(text(")"));
+            }
             v.push(text("]"));
             v.push(if inline { text(" ") } else { Doc::Hard });
         }
@@ -327,14 +345,73 @@ impl<'a> Printer<'a> {
             ItemKind::Settings { raw } => self.settings(*raw),
             ItemKind::Mod { name } => text(format!("mod {};", self.name(*name))),
             ItemKind::Use(u) => text(self.use_text(u)),
-            ItemKind::Struct { name, fields } => self.struct_doc(*name, fields),
-            ItemKind::Impl { ty, items } => self.impl_doc(*ty, items, it.span),
+            ItemKind::Struct {
+                name,
+                generics,
+                fields,
+            } => self.struct_doc(*name, generics, fields),
+            ItemKind::Impl {
+                ty,
+                generics,
+                targs,
+                trait_,
+                items,
+            } => {
+                let mut head = format!("impl{} ", self.generics_text(generics));
+                if let Some(t) = trait_ {
+                    head.push_str(&format!("{} for ", self.name(*t)));
+                }
+                head.push_str(&self.name(*ty));
+                head.push_str(&self.args_text(targs));
+                self.block_items_doc(head, ty.span.hi, items, it.span)
+            }
+            ItemKind::Trait { name, items } => {
+                let head = format!("trait {}", self.name(*name));
+                self.block_items_doc(head, name.span.hi, items, it.span)
+            }
         });
         concat(v)
     }
 
-    fn struct_doc(&mut self, name: Ident, fields: &[StructField]) -> Doc {
-        let head = format!("struct {} {{", self.name(name));
+    /// `<T, U: Trait + Other>`, or nothing.
+    fn generics_text(&self, g: &[GenericParam]) -> String {
+        if g.is_empty() {
+            return String::new();
+        }
+        let ps: Vec<String> = g
+            .iter()
+            .map(|p| {
+                let b: Vec<_> = p.bounds.iter().map(|b| self.name(*b)).collect();
+                if b.is_empty() {
+                    self.name(p.name).to_string()
+                } else {
+                    format!("{}: {}", self.name(p.name), b.join(" + "))
+                }
+            })
+            .collect();
+        format!("<{}>", ps.join(", "))
+    }
+
+    /// `<Number, [Player]>`, or nothing.
+    fn args_text(&self, a: &[Type]) -> String {
+        if a.is_empty() {
+            return String::new();
+        }
+        let ps: Vec<String> = a.iter().map(|t| self.ty(t)).collect();
+        format!("<{}>", ps.join(", "))
+    }
+
+    fn struct_doc(
+        &mut self,
+        name: Ident,
+        generics: &[GenericParam],
+        fields: &[StructField],
+    ) -> Doc {
+        let head = format!(
+            "struct {}{} {{",
+            self.name(name),
+            self.generics_text(generics)
+        );
         if fields.is_empty() {
             return text(head + "}");
         }
@@ -360,10 +437,10 @@ impl<'a> Printer<'a> {
 
     /// `impl Name { ... }`: its functions like a file's items, comments
     /// between them kept.
-    fn impl_doc(&mut self, ty: Ident, items: &[Item], span: Span) -> Doc {
-        let head = format!("impl {} {{", self.name(ty));
+    fn block_items_doc(&mut self, head: String, after: u32, items: &[Item], span: Span) -> Doc {
+        let head = format!("{head} {{");
         let mut pieces = Vec::new();
-        let mut prev = ty.span.hi;
+        let mut prev = after;
         for it in items {
             let lo = item_lo(it);
             self.comments_before(lo, &mut prev, &mut pieces);
@@ -411,6 +488,20 @@ impl<'a> Printer<'a> {
         for v in variants {
             inner.push(Doc::Hard);
             inner.push(text(self.name(v.name).to_string()));
+            match &v.fields {
+                VariantFields::Unit => {}
+                VariantFields::Tuple(tys) => {
+                    let tys: Vec<String> = tys.iter().map(|t| self.ty(t)).collect();
+                    inner.push(text(format!("({})", tys.join(", "))));
+                }
+                VariantFields::Named(fields) => {
+                    let fs: Vec<String> = fields
+                        .iter()
+                        .map(|f| format!("{}: {}", self.name(f.name), self.ty(&f.ty)))
+                        .collect();
+                    inner.push(text(format!(" {{ {} }}", fs.join(", "))));
+                }
+            }
             if let Some(e) = v.value {
                 inner.push(text(" = "));
                 inner.push(self.expr(e));
@@ -442,11 +533,19 @@ impl<'a> Printer<'a> {
             params.push(concat(c));
         }
         let mut head = vec![
-            text(format!("fn {}", self.name(f.name))),
+            text(format!(
+                "fn {}{}",
+                self.name(f.name),
+                self.generics_text(&f.generics)
+            )),
             list("(", params, ")"),
         ];
         if let Some(t) = &f.ret {
             head.push(text(format!(" -> {}", self.ty(t))));
+        }
+        if f.required {
+            head.push(text(";"));
+            return group(concat(head));
         }
         head.push(text(" "));
         let body = self.block(&f.body);
@@ -489,9 +588,29 @@ impl<'a> Printer<'a> {
         concat(vec![text("settings "), self.verbatim(raw)])
     }
 
+    /// A name or path, with the type arguments written after a segment.
+    fn path_text(&self, e: ExprId, segs: &[Ident]) -> String {
+        let tf = self.ast.turbofish.get(&e);
+        let mut out = String::new();
+        for (i, id) in segs.iter().enumerate() {
+            if i > 0 {
+                out.push_str("::");
+            }
+            out.push_str(&self.name(*id));
+            if let Some(tf) = tf
+                && tf.seg == i
+            {
+                let a: Vec<String> = tf.args.iter().map(|t| self.ty(t)).collect();
+                out.push_str(&format!("::<{}>", a.join(", ")));
+            }
+        }
+        out
+    }
+
     fn ty(&self, t: &Type) -> String {
         // Keep the source spelling (`[T]` or `Array<T>`).
         if self.trivia()
+            && !matches!(t.kind, TypeKind::Fn { .. })
             && let Some(src) = self.src
         {
             return src.slice(t.span).split_whitespace().collect();
@@ -499,6 +618,18 @@ impl<'a> Printer<'a> {
         match &t.kind {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
+            TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
+            TypeKind::Generic { name, args } => {
+                let a: Vec<String> = args.iter().map(|t| self.ty(t)).collect();
+                format!("{}<{}>", self.name(*name), a.join(", "))
+            }
+            TypeKind::Fn { params, ret } => {
+                let ps: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                match ret {
+                    Some(r) => format!("fn({}) -> {}", ps.join(", "), self.ty(r)),
+                    None => format!("fn({})", ps.join(", ")),
+                }
+            }
         }
     }
 
@@ -557,6 +688,7 @@ impl<'a> Printer<'a> {
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body }
+            | StmtKind::LetElse { els: body, .. }
             | StmtKind::Block(body) => out.push(body.span),
             StmtKind::Match { scrutinee, .. } => {
                 out.push(Span::new(self.ast.expr(*scrutinee).span.hi, s.span.hi));
@@ -609,6 +741,12 @@ impl<'a> Printer<'a> {
                 }
                 c.push(text(";"));
                 group(concat(c))
+            }
+            StmtKind::LetElse { name, init, els } => {
+                let head = text(format!("let Some({}) = ", self.name(*name)));
+                let e = self.expr(*init);
+                let b = self.block(els);
+                concat(vec![head, e, text(" else "), b, text(";")])
             }
             StmtKind::Assign { op, target, value } => {
                 concat(vec![self.assign(*op, *target, *value), text(";")])
@@ -698,23 +836,44 @@ impl<'a> Printer<'a> {
             | ExprKind::MethodCall { recv: x, .. }
             | ExprKind::Field { base: x, .. }
             | ExprKind::Index { base: x, .. }
-            | ExprKind::Range { lo: x, .. } => self.starts_with_if(*x),
+            | ExprKind::Range { lo: x, .. }
+            | ExprKind::Try(x) => self.starts_with_if(*x),
             ExprKind::Cast { expr, .. } => self.prec(*expr) >= UNARY && self.starts_with_if(*expr),
             ExprKind::Binary { lhs, op, .. } => {
-                // A left operand that gets parentheses does not lead.
-                self.prec(*lhs) >= left_min(*op) && self.starts_with_if(*lhs)
+                // A left operand that gets parentheses does not lead; one
+                // of the same chain (`a + b - c`) is written bare.
+                let chained = chains(*op)
+                    && matches!(self.ast.expr(*lhs).kind,
+                        ExprKind::Binary { op: l, .. } if bin_prec(l) == bin_prec(*op));
+                (chained || self.prec(*lhs) >= left_min(*op)) && self.starts_with_if(*lhs)
             }
             _ => false,
         }
     }
 
     fn if_doc(&mut self, s: &Stmt) -> Doc {
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond,
+            then,
+            els,
+            bind,
+            pat,
+        } = &s.kind
+        else {
             return self.stmt(s);
         };
-        let c = self.expr(*cond);
-        let t = self.block(then);
-        let mut v = vec![text("if "), c, text(" "), t];
+        let mut v = vec![text("if ")];
+        if let Some(b) = bind {
+            v.push(text(format!("let Some({}) = ", self.name(*b))));
+        }
+        if let Some(p) = pat {
+            v.push(text("let "));
+            v.push(self.expr(*p));
+            v.push(text(" = "));
+        }
+        v.push(self.expr(*cond));
+        v.push(text(" "));
+        v.push(self.block(then));
         match els {
             Some(Else::Block(b)) => {
                 v.push(text(" else "));
@@ -864,11 +1023,8 @@ impl<'a> Printer<'a> {
             ExprKind::Str(s) => text(self.str_lit(*s, ex.span)),
             ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
             ExprKind::Null => text("null"),
-            ExprKind::Name(id) => text(self.name(*id)),
-            ExprKind::Path(segs) => {
-                let s: Vec<_> = segs.iter().map(|id| self.name(*id)).collect();
-                text(s.join("::"))
-            }
+            ExprKind::Name(id) => text(self.path_text(e, std::slice::from_ref(id))),
+            ExprKind::Path(segs) => text(self.path_text(e, segs)),
             ExprKind::Call { callee, args } => {
                 let c = self.expr_at(*callee, POSTFIX);
                 concat(vec![c, self.args(args)])
@@ -896,8 +1052,21 @@ impl<'a> Printer<'a> {
                 let docs = elems.iter().map(|&x| self.expr(x)).collect();
                 list("[", docs, "]")
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind,
+                pat,
+            } => {
                 let c = self.expr(*cond);
+                let c = match (bind, pat) {
+                    (Some(b), _) => {
+                        concat(vec![text(format!("let Some({}) = ", self.name(*b))), c])
+                    }
+                    (None, Some(p)) => concat(vec![text("let "), self.expr(*p), text(" = "), c]),
+                    (None, None) => c,
+                };
                 let t = self.expr(*then);
                 let el = if matches!(self.ast.expr(*els).kind, ExprKind::If { .. }) {
                     self.expr(*els)
@@ -962,16 +1131,30 @@ impl<'a> Printer<'a> {
                 concat(vec![l, text(if *inclusive { "..=" } else { ".." }), h])
             }
             ExprKind::Paren(inner) => concat(vec![text("("), self.expr(*inner), text(")")]),
+            ExprKind::Try(inner) => concat(vec![self.expr_at(*inner, POSTFIX), text("?")]),
             ExprKind::Cast { expr, ty } => {
                 let e = self.expr_at(*expr, UNARY);
                 concat(vec![e, text(format!(" as {}", self.ty(ty)))])
             }
-            ExprKind::Struct { name, fields, base } => self.struct_lit(*name, fields, *base),
+            ExprKind::Struct {
+                name,
+                owner,
+                fields,
+                base,
+                rest,
+            } => self.struct_lit(*name, *owner, fields, *base, *rest),
             ExprKind::Error => text("<error>"),
         }
     }
 
-    fn struct_lit(&mut self, name: Ident, fields: &[FieldInit], base: Option<ExprId>) -> Doc {
+    fn struct_lit(
+        &mut self,
+        name: Ident,
+        owner: Option<Ident>,
+        fields: &[FieldInit],
+        base: Option<ExprId>,
+        rest: bool,
+    ) -> Doc {
         let mut items: Vec<Doc> = Vec::new();
         for f in fields {
             if f.shorthand {
@@ -985,11 +1168,17 @@ impl<'a> Printer<'a> {
             let v = self.expr(b);
             items.push(concat(vec![text(".."), v]));
         }
-        let head = format!("{} {{", self.name(name));
+        if rest {
+            items.push(text(".."));
+        }
+        let head = match owner {
+            Some(o) => format!("{}::{} {{", self.name(o), self.name(name)),
+            None => format!("{} {{", self.name(name)),
+        };
         if items.is_empty() {
             return text(head + "}");
         }
-        let has_base = base.is_some();
+        let has_base = base.is_some() || rest;
         let mut inner = vec![Doc::Line];
         let n = items.len();
         for (i, d) in items.into_iter().enumerate() {
@@ -1257,7 +1446,10 @@ fn string_spans(t: &str) -> Vec<(usize, usize)> {
 /// with only short attributes (`#[index(3)]`).
 fn inline_attrs(it: &Item) -> bool {
     matches!(it.kind, ItemKind::Global(_) | ItemKind::Player(_))
-        && it.attrs.iter().all(|a| a.args.len() <= 1)
+        && it
+            .attrs
+            .iter()
+            .all(|a| a.args.len() <= 1 && a.each.is_empty())
 }
 
 #[cfg(test)]
@@ -1317,7 +1509,7 @@ mod tests {
             }
         } else {
             let d = depth - 1;
-            match rng.below(11) {
+            match rng.below(12) {
                 0..=3 => ExprKind::Binary {
                     op: OPS[rng.below(OPS.len() as u64) as usize],
                     lhs: gen_expr(rng, ast, int, d),
@@ -1351,6 +1543,8 @@ mod tests {
                     cond: gen_expr(rng, ast, int, d),
                     then: gen_expr(rng, ast, int, d),
                     els: gen_expr(rng, ast, int, d),
+                    bind: None,
+                    pat: None,
                 },
                 8 => ExprKind::Lambda {
                     params: vec![ident(int, "p")],
@@ -1360,6 +1554,7 @@ mod tests {
                     base: gen_expr(rng, ast, int, d),
                     field: ident(int, "f"),
                 },
+                10 => ExprKind::Try(gen_expr(rng, ast, int, d)),
                 _ => ExprKind::Cast {
                     expr: gen_expr(rng, ast, int, d),
                     ty: Type {

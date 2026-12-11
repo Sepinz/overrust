@@ -79,41 +79,81 @@ impl Value {
     /// The elements of the value used as an array: an array's own, none
     /// for null and for 0 (a variable's initial value, so that appending to
     /// a fresh variable gives a one-element array: unverified in game), and
-    /// the value itself otherwise.
+    /// the value itself otherwise. `Count Of` does not count through this:
+    /// in the game any value that is not an array counts 0 (nesting/t9).
+    ///
+    /// Null and 0 give one empty array shared by the thread. Sharing is
+    /// safe because nothing in the workspace mutates an array through its
+    /// `Rc` (no `Rc::get_mut` or `Rc::make_mut`: callers that change one
+    /// clone its items first) and nothing tells arrays apart by address:
+    /// the one use of `Rc::ptr_eq` (`debug::identical`) is a shortcut
+    /// for equal contents. Even a future in-place change could not reach
+    /// it: the thread keeps a reference, so `Rc::get_mut` finds it shared
+    /// and `Rc::make_mut` copies. Audited 2026-12-05; the test
+    /// `the_shared_empty_array_stays_empty` guards it.
     pub fn items(&self) -> Rc<Vec<Value>> {
+        thread_local! {
+            /// One empty array, shared.
+            static EMPTY: Rc<Vec<Value>> = Rc::new(Vec::new());
+        }
         match self {
             Value::Array(a) => a.clone(),
-            Value::Null => Rc::new(Vec::new()),
-            Value::Num(n) if *n == 0.0 => Rc::new(Vec::new()),
+            Value::Null => EMPTY.with(Rc::clone),
+            Value::Num(n) if *n == 0.0 => EMPTY.with(Rc::clone),
             v => Rc::new(vec![v.clone()]),
         }
     }
 
-    fn is_numeric(&self) -> bool {
+    pub(crate) fn is_numeric(&self) -> bool {
         matches!(self, Value::Null | Value::Num(_) | Value::Bool(_))
     }
 
     /// The game's `==`: a boolean against a number or null compares as a
     /// boolean (seen in game, check A11: `7 == True` and `2 == True`, `0 ==
-    /// False`); numbers and null compare by number; vectors by component;
-    /// arrays element by element; an array against a number by its number
-    /// (an empty array is 0).
+    /// False`); numbers and null compare by number, within the band of
+    /// [`num_eq`]; vectors by component; arrays element by element; an array
+    /// against a number by its first element, but an empty array equals no
+    /// number nor Null (render.ow V8).
     pub fn loose_eq(&self, other: &Value) -> bool {
+        self.eq_banded(other).0
+    }
+
+    /// [`Value::loose_eq`], and whether the verdict rested on the band:
+    /// two numbers were compared that are close but not identical
+    /// (`fidelity::near_equal`), so the band's unmeasured size could change
+    /// it.
+    pub fn eq_banded(&self, other: &Value) -> (bool, bool) {
+        let all = |k: &mut dyn Iterator<Item = (bool, bool)>| {
+            k.fold((true, false), |(e, b), (x, y)| (e && x, b || y))
+        };
         match (self, other) {
-            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => *b == x.truthy(),
-            (a, b) if a.is_numeric() && b.is_numeric() => a.to_num() == b.to_num(),
+            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => {
+                (*b == x.truthy(), false)
+            }
+            (a, b) if a.is_numeric() && b.is_numeric() => num_eq(a.to_num(), b.to_num()),
+            // A number or Null is not equal to an empty array (render.ow
+            // V8, `compare.empty-array`).
+            (Value::Array(a), Value::Num(_) | Value::Null)
+            | (Value::Num(_) | Value::Null, Value::Array(a))
+                if a.is_empty() =>
+            {
+                (false, false)
+            }
             (Value::Array(a), b) | (b, Value::Array(a)) if b.is_numeric() => {
-                a.first().map_or(0.0, Value::to_num) == b.to_num()
+                num_eq(a.first().map_or(0.0, Value::to_num), b.to_num())
             }
-            (Value::Vector(a), Value::Vector(b)) => a == b,
-            (Value::Str(a), Value::Str(b)) => a == b,
-            (Value::Player(a), Value::Player(b)) => a == b,
-            (Value::Enum(e, a), Value::Enum(f, b)) => e == f && a == b,
+            (Value::Vector(a), Value::Vector(b)) => all(&mut (0..3).map(|i| num_eq(a[i], b[i]))),
+            (Value::Str(a), Value::Str(b)) => (a == b, false),
+            (Value::Player(a), Value::Player(b)) => (a == b, false),
+            (Value::Enum(e, a), Value::Enum(f, b)) => (e == f && a == b, false),
             (Value::Array(a), Value::Array(b)) => {
-                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.loose_eq(y))
+                if a.len() != b.len() {
+                    return (false, false);
+                }
+                all(&mut a.iter().zip(b.iter()).map(|(x, y)| x.eq_banded(y)))
             }
-            (Value::Opaque(a), Value::Opaque(b)) => a == b,
-            _ => false,
+            (Value::Opaque(a), Value::Opaque(b)) => (a == b, false),
+            _ => (false, false),
         }
     }
 
@@ -177,7 +217,10 @@ impl Value {
                 s.bytes().for_each(|b| mix(h, u64::from(b)));
             }
             Value::Player(p) => mix(h, 0x100 + u64::from(*p)),
-            Value::Enum(e, v) => mix(h, (u64::from(e.0) << 20) | u64::from(*v) | 1 << 40),
+            Value::Enum(e, v) => mix(
+                h,
+                (u64::from(e.0) << 20) | super::oracle::enum_key(*e, *v) | 1 << 40,
+            ),
             Value::Array(a) => {
                 mix(h, 6 + a.len() as u64);
                 a.iter().for_each(|x| x.hash_into(h));
@@ -192,61 +235,107 @@ impl Value {
 /// Rounds to the game's 32-bit numbers; NaN, infinities and -0 become 0.
 pub fn f32_num(n: f64) -> f64 {
     let r = f64::from(n as f32);
-    if r.is_finite() && r != 0.0 { r } else { 0.0 }
+    // Numbers below the least normal 32-bit number are flushed to 0
+    // (numerics.ow N5, 2026-12-09: `1e-20 * 1e-20 * 1e30 * 1e10` is 0).
+    if r.is_finite() && r.abs() >= f64::from(f32::MIN_POSITIVE) {
+        r
+    } else {
+        0.0
+    }
 }
 
 /// Writes a number as the game shows it in text: whole numbers without
 /// decimals (check A8), others with two (check I4: `0.1 * 3` shows as
 /// `0.30`).
 pub fn write_num(out: &mut String, n: f64) {
+    let _ = write_num_to(out, n);
+}
+
+/// [`write_num`] to any writer (a formatter writes straight through, with
+/// no text of its own made first).
+fn write_num_to<W: Write>(out: &mut W, n: f64) -> fmt::Result {
     if n.fract() == 0.0 && n.abs() < 1e15 {
-        let _ = write!(out, "{}", n as i64);
+        write!(out, "{}", n as i64)
     } else {
-        let _ = write!(out, "{n:.2}");
+        write!(out, "{n:.2}")
+    }
+}
+
+/// Writes a value as the game writes it into a Custom String: an array as
+/// its first element, or nothing when it is empty (render.ow V1 to V4,
+/// `text.array`), Null as 0 (check Q4, V5), a vector with two decimals
+/// in each component (V6, `text.vector`), anything else as [`Display`]
+/// writes it.
+pub fn write_text(out: &mut String, v: &Value) {
+    use fmt::Write as _;
+    match v {
+        Value::Array(a) => {
+            if let Some(x) = a.first() {
+                write_text(out, x);
+            }
+        }
+        Value::Null => out.push('0'),
+        Value::Vector(c) => {
+            let _ = write!(out, "({:.2}, {:.2}, {:.2})", c[0], c[1], c[2]);
+        }
+        v => {
+            let _ = write!(out, "{v}");
+        }
     }
 }
 
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut s = String::new();
+        // Written piece by piece, as `write_str` would write the whole: no
+        // padding or other flag of `f` applies.
         match self {
-            Value::Null => s.push_str("null"),
-            Value::Num(n) => write_num(&mut s, *n),
-            Value::Bool(b) => s.push_str(if *b { "True" } else { "False" }),
+            Value::Null => f.write_str("null"),
+            Value::Num(n) => write_num_to(f, *n),
+            Value::Bool(b) => f.write_str(if *b { "True" } else { "False" }),
             Value::Vector(v) => {
-                s.push('(');
+                f.write_str("(")?;
                 for (k, c) in v.iter().enumerate() {
                     if k > 0 {
-                        s.push_str(", ");
+                        f.write_str(", ")?;
                     }
-                    write_num(&mut s, *c);
+                    write_num_to(f, *c)?;
                 }
-                s.push(')');
+                f.write_str(")")
             }
-            Value::Str(t) => s.push_str(t),
-            Value::Player(p) => {
-                let _ = write!(s, "Player {p}");
-            }
+            Value::Str(t) => f.write_str(t),
+            Value::Player(p) => write!(f, "Player {p}"),
             Value::Enum(e, v) => {
                 let c = overrust_catalog::catalog();
-                s.push_str(c.enum_(*e).variants[*v as usize].wname);
+                f.write_str(c.enum_(*e).variants[*v as usize].wname)
             }
             Value::Array(a) => {
-                s.push('{');
+                f.write_str("{")?;
                 for (k, x) in a.iter().enumerate() {
                     if k > 0 {
-                        s.push_str(", ");
+                        f.write_str(", ")?;
                     }
-                    let _ = write!(s, "{x}");
+                    write!(f, "{x}")?;
                 }
-                s.push('}');
+                f.write_str("}")
             }
-            Value::Opaque(h) => {
-                let _ = write!(s, "#{:06x}", h & 0xff_ffff);
-            }
+            Value::Opaque(h) => write!(f, "#{:06x}", h & 0xff_ffff),
         }
-        f.write_str(&s)
     }
+}
+
+/// The absolute band within which the game's `==` holds two numbers
+/// equal, as modelled: 1/65536 (about 1.5e-5). Check A16 and numerics N6
+/// and N8 saw `1 + 0.00001` equal to 1 (a 32-bit difference of 1.0014e-5);
+/// check X9 (2026-12-09) saw `1 + 0.0001` and `1000 + 0.01` unequal. A
+/// band relative to the larger number would hold the second equal, so the
+/// band is absolute, somewhere in [1.0014e-5, 1e-4): `fidelity::EQ_TOLERANCE`.
+pub const EQ_BAND: f64 = 1.0 / 65536.0;
+
+/// The game's `==` on two numbers, and whether the verdict rested on the
+/// band (`fidelity::near_equal`).
+pub fn num_eq(a: f64, b: f64) -> (bool, bool) {
+    let eq = a == b || (a - b).abs() <= EQ_BAND;
+    (eq, super::fidelity::near_equal(a, b))
 }
 
 #[cfg(test)]
@@ -257,7 +346,11 @@ mod tests {
     fn coercions() {
         assert_eq!(Value::Null.to_num(), 0.0);
         assert!(Value::Null.loose_eq(&Value::ZERO));
-        assert!(Value::array(vec![]).loose_eq(&Value::ZERO));
+        // An empty array equals no number nor Null (render.ow V8); a
+        // non-empty one compares by its first element.
+        assert!(!Value::array(vec![]).loose_eq(&Value::ZERO));
+        assert!(!Value::Null.loose_eq(&Value::array(vec![])));
+        assert!(Value::array(vec![Value::ZERO]).loose_eq(&Value::ZERO));
         assert!(Value::Bool(true).loose_eq(&Value::Num(1.0)));
         assert!(!Value::Bool(true).same(&Value::Num(1.0)));
         assert!(Value::Num(0.1 + 0.2).same(&Value::Num(0.3)));
@@ -265,6 +358,17 @@ mod tests {
         assert_eq!(Value::Null.items().len(), 0);
         assert_eq!(Value::Num(3.0).items().len(), 1);
         assert_eq!(Value::ZERO.items().len(), 0);
+    }
+
+    #[test]
+    fn the_shared_empty_array_stays_empty() {
+        let mut a = Value::Null.items();
+        assert!(Rc::ptr_eq(&a, &Value::ZERO.items()));
+        assert!(Rc::get_mut(&mut a).is_none());
+        Rc::make_mut(&mut a).push(Value::ZERO);
+        assert_eq!(a.len(), 1);
+        assert!(Value::Null.items().is_empty());
+        assert!(Value::ZERO.items().is_empty());
     }
 
     #[test]

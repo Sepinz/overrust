@@ -233,6 +233,17 @@ fn keyword(s: &[u8]) -> Option<Tok> {
     })
 }
 
+/// The length of a `{name}` placeholder at the start of `rest`, which
+/// continues an identifier ending in `prev`. It must follow `_` or another
+/// placeholder, so `Zone{radius}` stays a struct literal.
+fn placeholder_len(rest: &[u8], prev: u8) -> Option<usize> {
+    if !matches!(prev, b'_' | b'}') || rest.first() != Some(&b'{') {
+        return None;
+    }
+    let name = rest[1..].iter().take_while(|&&b| is_ident_cont(b)).count();
+    (name > 0 && is_ident_start(rest[1]) && rest.get(1 + name) == Some(&b'}')).then_some(name + 2)
+}
+
 #[inline]
 fn is_ident_start(b: u8) -> bool {
     b.is_ascii_alphabetic() || b == b'_' || b >= 0x80
@@ -257,6 +268,13 @@ pub struct Lexed {
     /// `//` or `/*` to the end of the line or the closing `*/`), in order.
     /// The formatter uses these; the parser ignores them.
     pub comments: Vec<Span>,
+    /// Identifiers with a `{name}` placeholder (`score_{team}`), by span.
+    /// Only read inside an item with `#[each]`.
+    pub placeholders: Vec<Span>,
+    /// Where a placeholder would have been read outside such an item:
+    /// `name_{word}`, which is a name and a struct literal there. The
+    /// parser reports these (E0343) if the file has a syntax error.
+    pub suspects: Vec<Span>,
 }
 
 /// Lexes `src` whose first byte has global offset `base`.
@@ -265,6 +283,13 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
     let mut tokens = Vec::with_capacity(src.len() / 4 + 1);
     let mut docs = Vec::new();
     let mut comments = Vec::new();
+    let mut placeholders = Vec::new();
+    let mut suspects = Vec::new();
+    // Inside an item with `#[each]`, where `{name}` continues an
+    // identifier: from the attribute to the `;` or the `}` that ends it.
+    let mut live = false;
+    let mut depth = 0i32;
+    let mut braced = false;
     // A UTF-8 byte-order mark (Windows editors and PowerShell pipes write
     // one) is not part of the program.
     let mut i = if src.starts_with('\u{feff}') { 3 } else { 0 };
@@ -336,10 +361,29 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
             }
             Tok::Ident
         } else if is_ident_start(b) {
-            while i < n && is_ident_cont(bytes[i]) {
-                i += 1;
+            let mut holes = false;
+            loop {
+                while i < n && is_ident_cont(bytes[i]) {
+                    i += 1;
+                }
+                match placeholder_len(&bytes[i..], bytes[i - 1]) {
+                    Some(len) if live => {
+                        i += len;
+                        holes = true;
+                    }
+                    Some(len) => {
+                        suspects.push(sp(start, i + len));
+                        break;
+                    }
+                    None => break,
+                }
             }
-            keyword(&bytes[start..i]).unwrap_or(Tok::Ident)
+            if holes {
+                placeholders.push(sp(start, i));
+                Tok::Ident
+            } else {
+                keyword(&bytes[start..i]).unwrap_or(Tok::Ident)
+            }
         } else if b.is_ascii_digit() {
             lex_number(bytes, &mut i);
             Tok::Num
@@ -419,6 +463,28 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
             kind,
             span: sp(start, i),
         });
+        let k = tokens.len();
+        match kind {
+            Tok::Ident
+                if !live
+                    && &src[start..i] == "each"
+                    && k >= 3
+                    && tokens[k - 3].kind == Tok::Hash
+                    && tokens[k - 2].kind == Tok::LBracket =>
+            {
+                (live, depth, braced) = (true, 0, false);
+            }
+            Tok::KwRule | Tok::KwFn if live && depth == 0 => braced = true,
+            Tok::LBrace if live => depth += 1,
+            Tok::RBrace if live => {
+                depth -= 1;
+                if depth <= 0 && braced {
+                    live = false;
+                }
+            }
+            Tok::Semi if live && depth == 0 => live = false,
+            _ => {}
+        }
     }
     tokens.push(Token {
         kind: Tok::Eof,
@@ -428,6 +494,8 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
         tokens,
         docs,
         comments,
+        placeholders,
+        suspects,
     }
 }
 

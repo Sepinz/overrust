@@ -17,7 +17,7 @@ use overrust_workshop::sim::{Config, SimPlayer, TICK};
 use std::sync::Arc;
 
 /// Players in a test's match unless it says otherwise: two in each team.
-pub const DEFAULT_PLAYERS: u8 = 4;
+pub const DEFAULT_PLAYERS: u8 = overrust_compiler::lower::DEFAULT_TEST_PLAYERS;
 /// Seed of a test that names none.
 pub const DEFAULT_SEED: u64 = 0x5eed;
 
@@ -52,19 +52,16 @@ pub fn test_world(t: &TestInfo, seconds: f64, seed: Option<u64>) -> Config {
     let players = (0..n)
         .map(|k| {
             let (team, slot) = (1 + k % 2, k / 2);
-            SimPlayer {
+            SimPlayer::new(
                 slot,
                 team,
-                hero: u16::from(k),
-                alive: true,
-                health: 200.0,
-                max_health: 200.0,
-                position: [
+                u16::from(k),
+                [
                     10.0 * f64::from(team) + 3.0 * f64::from(slot),
                     0.0,
                     5.0 * f64::from(slot) - 7.0,
                 ],
-            }
+            )
         })
         .collect();
     let seconds = t.seconds.unwrap_or(seconds);

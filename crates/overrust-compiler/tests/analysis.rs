@@ -131,6 +131,93 @@ fn a_rule_that_loops_without_waiting_is_found_in_workshop_text() {
     assert!(got.contains(&("W0601", Some("proven"))), "{got:?}");
 }
 
+/// A finding in a function is reported once, at the function's line, and
+/// names each rule it was found in at that rule's call (the outermost one
+/// of a chain); a rule that allows the code is not named.
+#[test]
+fn a_finding_in_an_inlined_function_names_its_rules() {
+    let src = "global n: Number = 0;
+fn spin() { while true { n += 1; } }
+fn outer() { spin(); }
+rule \"first\" { spin(); }
+rule \"second\" { outer(); }
+#[allow(W0601)]
+rule \"third\" { spin(); }
+";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1, "{w:#?}");
+    let at = |s: &str| src.find(s).expect(s) as u32;
+    assert_eq!(w[0].span.lo, at("while true"));
+    let labels: Vec<_> = w[0]
+        .secondary
+        .iter()
+        .map(|l| (l.span.lo, l.message.as_str()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            (
+                at("spin(); }
+rule \"second"),
+                "inlined into rule `first` here"
+            ),
+            (at("outer(); }"), "inlined into rule `second` here"),
+        ]
+    );
+}
+
+/// Past five calls, the rest are counted in a note.
+#[test]
+fn many_calls_are_counted_past_five() {
+    let mut src = String::from("global n: Number = 0;\nfn spin() { while true { n += 1; } }\n");
+    for i in 0..7 {
+        src.push_str(&format!("rule \"r{i}\" {{ spin(); }}\n"));
+    }
+    let (c, _) = compile_str("t.ovr", &src, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1, "{w:#?}");
+    assert_eq!(w[0].secondary.len(), 5);
+    assert_eq!(w[0].secondary[4].message, "inlined into rule `r4` here");
+    assert!(
+        w[0].notes
+            .contains(&"also inlined into 2 more calls".to_string()),
+        "{:?}",
+        w[0].notes
+    );
+}
+
+/// Findings with no position (Workshop text has none) are each their
+/// rule's: the same message in two rules is two diagnostics.
+#[test]
+fn findings_without_a_position_are_not_merged() {
+    let rule = |n: &str| {
+        format!(
+            "rule(\"{n}\") {{ event {{ Ongoing - Global; }} conditions {{ 0 == 1; }} actions {{ Wait(1, Ignore Condition); }} }}\n"
+        )
+    };
+    let text = format!("{}{}", rule("a"), rule("b"));
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let c = compile_program(p, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0609").collect();
+    assert_eq!(w.len(), 2, "{w:#?}");
+}
+
+/// A finding in a rule's own body names nothing more.
+#[test]
+fn a_finding_in_a_rule_body_has_no_inlined_label() {
+    let (c, _) = compile_str(
+        "t.ovr",
+        &prog("rule \"spin\" { loop { x += 1; } }"),
+        Options::default(),
+    );
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1);
+    assert!(w[0].secondary.is_empty(), "{w:#?}");
+}
+
 #[test]
 fn allow_silences_a_code_in_its_rule() {
     let p = prog("#[allow(W0601)]\nrule \"spin\" { loop { x += 1; } }");
@@ -209,6 +296,13 @@ fn more_texts_at_the_start_than_the_game_shows() {
         "rule \"r\" on each_player(team: All, player: All) { for i in 0..12 { create_hud_text(event_player(), \"hi\"); } }",
     );
     assert!(has(&each, "W0606", "possible"), "{:?}", findings(&each));
+    // Effects have their own limit, also 128 (N4 to N6): not texts.
+    quiet(
+        &prog(
+            "rule \"r\" { for i in 0..200 { create_effect(all_players(), Effect::Sphere, Color::Red, vector(0, 0, 0), 1); } }",
+        ),
+        "W0606",
+    );
 }
 
 #[test]
@@ -273,6 +367,32 @@ fn a_global_kept_across_a_wait_by_every_player() {
 }
 
 #[test]
+fn a_subroutine_that_writes_before_it_reads_keeps_nothing_across_the_wait() {
+    // Each call gives `n` its value before reading it (as a hoisted
+    // temporary in a subroutine does): the second call does not read what
+    // the first left.
+    let own = prog(
+        "#[subroutine] fn load() { n = x + 1; small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { load(); wait(1); load(); }",
+    );
+    quiet(&own, "W0608");
+    // A subroutine that reads the caller's value still does.
+    let shown = prog(
+        "#[subroutine] fn show() { small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); show(); }",
+    );
+    assert!(has(&shown, "W0608", "possible"), "{:?}", findings(&shown));
+    // So does one that gives it a value only on some paths.
+    let partly = prog(
+        "#[subroutine] fn half() { if x > 1 { n = 2; } small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); half(); }",
+    );
+    assert!(has(&partly, "W0608", "possible"), "{:?}", findings(&partly));
+    // And one whose own call reads first.
+    let nested = prog(
+        "#[subroutine] fn show() { small_message(all_players(), format!(\"{n}\")); }\n#[subroutine] fn outer() { show(); n = 1; }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); outer(); }",
+    );
+    assert!(has(&nested, "W0608", "possible"), "{:?}", findings(&nested));
+}
+
+#[test]
 fn another_rule_writing_the_global_is_a_heuristic() {
     let p = prog(
         "rule \"g\" { n = 5; wait(1); small_message(all_players(), format!(\"{n}\")); }\nrule \"h\" on died(team: All, player: All) { n = 1; }",
@@ -306,6 +426,16 @@ fn a_condition_on_a_value_never_given_is_proven() {
         "rule \"a\" on died(team: All, player: All) { x = 7; }\nrule \"b\" when x == true { small_message(all_players(), \"yes\"); }",
     );
     let _ = truthy;
+}
+
+#[test]
+fn absolute_value_of_a_constant_is_constant() {
+    // `Absolute Value` is its own operation in the simulator (it takes a
+    // vector's length), and a constant one is decided as any other.
+    let never = prog(
+        "rule \"b\" when abs(x_component_of(vector(-1, 0, 0))) > 2 { small_message(all_players(), \"never\"); }",
+    );
+    assert!(has(&never, "W0609", "proven"), "{:?}", findings(&never));
 }
 
 // ------------------------------------------------------------------ W0604, W0611, W0612

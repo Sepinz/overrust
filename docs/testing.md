@@ -31,7 +31,7 @@ fn three_eliminations_end_a_round() {
 ```text
 $ overrust test main.ovr
 running 1 test
-test three_eliminations_end_a_round ... ok (0.35 s)
+test three_eliminations_end_a_round ... ok (1.34 s)
 
 test result: ok. 1 passed; 0 failed
 ```
@@ -44,10 +44,10 @@ source line. With `>= 4` in the rule:
 test three_eliminations_end_a_round ... FAILED
     main.ovr:20: three eliminations end a round (0 != 1)
     last actions on the game:
-       0.02 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
-       0.11 s  Resurrect(Player 1)  [main.ovr:17]
-       0.11 s  Kill(Player 1, Player 0)  [main.ovr:15]
-       0.13 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.01 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.10 s  Resurrect(Player 1)  [main.ovr:17]
+       1.10 s  Kill(Player 1, Player 0)  [main.ovr:15]
+       1.12 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
        ...
 ```
 
@@ -108,7 +108,31 @@ every run and sees exactly what its own actions cause:
 
 * Nothing happens unless an action makes it happen. Players do not move,
   take damage, die or score on their own (unless `events:` is set).
-* Every player present at the start fires `Player Joined Match`.
+* The global rules' first pass runs before anyone is present: there it
+  sees no player, no host and a player count of 0 (measured in game,
+  `s1-init-order`, 2026-12-07). The players present at the start join
+  later: the host 60 ticks (0.96 s) after that pass, each further player
+  one tick after the one before, each firing `Player Joined Match`; only
+  a real join fires it (not the random events of `events:`). In the game
+  the host joined 49 to 84 ticks after the pass, varying from run to run
+  (`evidence/join-tick-2026-12-07`), so the 60 is a stand-in
+  (`sched.join-tick`): `--fidelity strict` runs every test with players
+  again with the host joining 49 and 84 ticks after the pass, the
+  earliest and latest measured. The spread is not modelled either: in the
+  game lobby AI joined over the 21 to 26 ticks after the host, here one
+  tick apart. A dummy bot is present as soon as it is made; one made in
+  a starting player's slot before that player joins leaves the match when
+  they join, and the player takes the slot, in any slot of either team
+  (`sched.join-slot`, `sched.join-slot-other`). The bot fires `Player
+  Left Match`; there `Hero Of` and `Slot Of` of `Event Player` read 0
+  and `Team Of` reads `All Teams` (`sched.join-slot-left`). All of that
+  is measured, for a bot that gave way; the simulator reads any player
+  who has left the same way. In game the bot
+  leaves a tick or two after the player joins; here it leaves in the
+  same tick (`sched.join-slot-tick`, assumed). A player's
+  `Player Joined Match` rules run before its `Ongoing - Each Player`
+  rules, wherever they are in the list, at the start and for a dummy bot
+  (measured in game, row 2j D4 and D9, 2026-12-07).
 * `damage(victim, damager, amount)` lowers health and fires `Player Took
   Damage` for the victim and `Player Dealt Damage` for the damager, with
   `Attacker`, `Victim` and `Event Damage` set. `Event Damage` is what was
@@ -162,6 +186,45 @@ Values the world does not model (line of sight, facing, ultimate charge,
 ...) answer the simulator's usual stand-in values; a test should not
 rely on them.
 
+### What a test rests on
+
+A run records each behaviour it relied on that is not measured in game:
+a value the world does not model, an action it ignores (such as
+`set_status`), an `==` or `<` between two numbers that differ by less
+than 0.1% (the game's `==` has a tolerance of unmeasured size; the
+simulator holds numbers within 1/65536 equal, absolute, inside the
+bounds checks A16 and X9 set), a
+player event on the world's random schedule, and so on. A passing or
+failing test lists them, most doubtful first:
+
+```text
+test frozen_players_cannot_score ... ok (2.10 s)
+    rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:ultimate_charge_percent)
+```
+
+*Contradicted* means the game is known to behave otherwise, *unknown*
+that there is no basis for the simulator's choice, *assumed* a
+reasonable choice not checked in game. `docs/fidelity.md` lists every
+one. `--fidelity strict` fails a test that passes only by relying on
+something contradicted or unknown, so such a test cannot pass by
+accident in CI. Where the unknown is the schedule, strict mode runs the
+test again under the alternatives: all rules in list order, and player
+rules before global rules, when it relied on their order
+(`sched.order-mixed`; the default, derived from Q2, resumes the waits
+that end first, then runs global rules, then player rules), conditions that read
+sampled values re-checked only every 4 ticks when it relied on when
+they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
+quarter of the rises of `Position Of`). A test with players in its world
+is always run again twice, with the host joining at the earliest and at
+the latest delay measured in game (49 and 84 ticks after the first
+pass), whether or not it recorded `sched.join-tick`: that reliance
+catches only a variable shared across the join window, while a run can
+depend on the join tick in other ways (a time stamped by a join rule, a
+player's timers against a global rule's). A verdict that changes fails
+the test with the alternative named (which delay); a verdict that holds
+settles that reliance. So strict takes about three times as long for a
+test with players, even when nothing in it depends on the join tick.
+
 ### What the game has confirmed
 
 The test world's choices come from the game where it has been checked.
@@ -208,11 +271,23 @@ rule("test: three_eliminations_end_a_round")
 
 	actions
 	{
+		Wait Until(Number Of Players(All Teams) >= 2, 5);
+		Wait(0.016, Ignore Condition);
 		...
 		Log To Inspector(Custom String("[test] passed"));
 	}
 }
 ```
+
+The test first waits until its `players` have joined, then one tick
+more, so their own join rules have run. The global rules' first pass
+runs before any player is present, and the players join about a second
+later, over several ticks (both verified in game, 2026-12-07). The test
+world seats the host 60 ticks (0.96 s) after the first pass and each
+further player one tick later, so with the default four players a test
+starts 64 ticks (1.02 s) in. The wait gives up
+after 5 seconds, so a build pasted into a lobby with fewer players still
+runs its test. A test with `players: 0` waits the one tick only.
 
 A failed check logs `[test] failed: ` and its message to the Inspector and
 aborts the rule. The Workshop text is read back and run in the test world,
@@ -230,9 +305,11 @@ a server.
 | Option | |
 |---|---|
 | `--filter TEXT` | Run only the tests whose names contain `TEXT`; an error (exit status 2) if none does, so a misspelt filter fails a CI job. |
+| `--exact` | With `--filter`: run only the test named exactly `TEXT` (`--filter add --exact` does not run `add_more`); an error (exit status 2) if no test has that name, and without `--filter`. The editor's Run test lens and Test Explorer use it. |
 | `--seconds N` | Time limit of the tests that set none (default 10). |
 | `--seed N` | Run every test with random seed `N`, its own `seed:` included. |
 | `--ignored` | Run the `#[ignore]` tests too. |
+| `--fidelity strict` | Fail a passing test that relies on behaviour the simulator does not know (see *What a test rests on*); `--fidelity report`, the default, only lists it. |
 | `--junit FILE` | Also write a JUnit XML report to `FILE`. |
 | `--message-format json` | Print one JSON object per test, then a summary. |
 
@@ -243,8 +320,8 @@ The build options of `compile` apply to every test.
 `--message-format json` prints one line per test and a summary line:
 
 ```json
-{"type":"test","name":"adds","result":"passed","seconds":0.1}
-{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["0.00 s  Small Message(...)  [main.ovr:12]"]}
+{"type":"test","name":"adds","result":"passed","seconds":1.152}
+{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["1.02 s  Small Message(...)  [main.ovr:12]"]}
 {"type":"test","name":"slow","result":"ignored"}
 {"type":"summary","passed":1,"failed":1,"ignored":1,"filtered":0}
 ```
@@ -253,6 +330,16 @@ The build options of `compile` apply to every test.
 and, when the failing check is known, its `file`, `line` and `location`;
 `trace` holds the last actions on the game. A failure with no location
 (the time limit, a crash) has only `message` and `trace`.
+
+A test that relied on behaviour not measured in game also has
+`assumptions`, most doubtful first:
+
+```json
+{"type":"test","name":"differs","result":"passed","seconds":1.040,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":64,"summary":"..."}]}
+```
+
+`evidence` is `contradicted`, `unknown` or `assumed`; `count` is how
+often the run relied on it and `first_tick` when it first did.
 
 `--junit report.xml` writes the same results in the JUnit XML format most
 CI systems read: one `testcase` per test, with `failure` or `skipped`.

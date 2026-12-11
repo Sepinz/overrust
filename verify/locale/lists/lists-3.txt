@@ -1,0 +1,357 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 3"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Ashe
+				Cassidy
+				Doomfist
+				Freja
+				Illari
+				Juno
+				Mauga
+				Moira
+				Reaper
+				Sierra
+				Sombra
+				Vendetta
+				Wrecking Ball
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+	}
+}

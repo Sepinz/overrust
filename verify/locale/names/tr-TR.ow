@@ -1,0 +1,28 @@
+ayarlar
+{
+    ana {
+        Açıklama: "OverRust tr-TR name check"
+    }
+    modlar {
+        Müsademe {
+        }
+        Genel {
+            Oyun Modu Başlangıcı: Anında
+        }
+    }
+}
+
+kural("Probe")
+{
+	etkinlik
+	{
+		Devam Eden - Küresel;
+	}
+
+	eylemler
+	{
+		Bekle(1, Koşulu Dikkate Alma);
+		Ekran Göstergesi Metni Oluştur(Tüm Oyuncular(Tüm Takımlar), Özel Dizgi("K1 {0}", Hız(Kurucu Oyuncu)), Geçersiz, Geçersiz, Sol, 1, Renk(Beyaz), Renk(Beyaz), Renk(Beyaz), Görenler ve Dizgi, Varsayılan Görünürlük);
+		Efekt Oluştur(Tüm Oyuncular(Tüm Takımlar), Küre, Renk(Kırmızı), Konum(Kurucu Oyuncu) + Vektör(0, 1, 3), 1, Yok);
+	}
+}

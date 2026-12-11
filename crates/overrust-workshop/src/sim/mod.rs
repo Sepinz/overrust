@@ -28,9 +28,19 @@ pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
+pub mod fidelity;
 mod filter;
+mod held;
+mod held_audit;
+mod held_derive;
+mod heroes;
+mod memo;
 mod onchange;
+mod oracle;
+mod order;
 pub mod prices;
+pub mod proposed;
+mod recurring;
 pub mod reeval;
 pub mod scenario;
 mod script;
@@ -47,6 +57,38 @@ use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
 pub use work::{Class, CondWork, ConditionModel, Work};
+
+/// The one body of [`Sim::count_value`] and [`Sim::count_values`]: a
+/// replayed condition (`memo.rs`) counts its values in one go, exactly as
+/// evaluating them one by one did. A macro rather than a call so that
+/// counting one value, the simulator's commonest step, stays as fast as
+/// it was (a call measured 1.2% slower on the corpus).
+macro_rules! count_values {
+    ($s:ident, $n:expr) => {{
+        let n: u64 = $n;
+        $s.evaluated += n;
+        if $s.quiet || $s.apart {
+            return;
+        }
+        if !$s.in_conditions
+            && let Some(v) = &mut $s.entry_values
+            && let Some(x) = v.get_mut($s.entry.0).and_then(|r| r.get_mut($s.entry.1))
+        {
+            *x += n;
+        }
+        $s.cost.values += n;
+        $s.tick_values += n;
+        let w = $s.work.get_mut($s.current);
+        if $s.in_conditions {
+            $s.cost.condition_values += n;
+            if let Some(w) = w {
+                w.condition_values += n;
+            }
+        } else if let Some(w) = w {
+            w.values += n;
+        }
+    }};
+}
 
 /// Seconds per server tick.
 pub const TICK: f64 = 0.016;
@@ -67,6 +109,23 @@ pub struct SimPlayer {
     pub position: [f64; 3],
 }
 
+impl SimPlayer {
+    /// A living player of `hero` at full health: the hero's maximum, as
+    /// measured (`verify/heroes-observed.txt`, `world.hero-health`).
+    pub fn new(slot: u8, team: u8, hero: u16, position: [f64; 3]) -> SimPlayer {
+        let max = heroes::max_health(hero);
+        SimPlayer {
+            slot,
+            team,
+            hero,
+            alive: true,
+            health: max,
+            max_health: max,
+            position,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub ticks: u32,
@@ -74,8 +133,15 @@ pub struct Config {
     /// Seed of random values and of the oracle.
     pub seed: u64,
     /// Actions one tick may execute before the run stops (a program that
-    /// loops without waiting would crash the server).
+    /// loops without waiting would crash the server). A safety net behind
+    /// [`Self::tick_budget`].
     pub max_actions_per_tick: u64,
+    /// Work units one tick may do before the run stops, as the game stops
+    /// a server on work inside one tick (an action 1, a value 0.25: the
+    /// provisional prices of [`TICK_UNITS`]); `None`: no budget, only
+    /// the action cap. Provisional until S7 fits prices and the budget
+    /// from load sittings (`sched.tick-budget`).
+    pub tick_budget: Option<f64>,
     /// On average, ticks between two firings of a player event for one
     /// player (0: player events never fire).
     pub event_period: u32,
@@ -89,33 +155,181 @@ pub struct Config {
     /// in the game (damage, healing, deaths, bots joining and leaving),
     /// and buttons, heroes and scores are what actions set.
     pub scripted: bool,
+    /// The bot world: in a world not scripted, `Create Dummy Bot` and the
+    /// actions that destroy bots add and remove players, whose rules run
+    /// (`world.bot-behaviour`). Off by default and in every standard
+    /// scenario; the `bots` scenario turns it on.
+    pub bots: bool,
+    /// Where the game's schedule is not known: the simulator's choice by
+    /// default, an alternative to compare with (`--fidelity strict`).
+    pub schedule: Schedule,
+    /// Record the work of every tick by class, with the values of these
+    /// globals at the tick's end (`Outcome::series`); `None`: no record.
+    /// For the load model (S7), which prices work tick by tick.
+    pub series: Option<Vec<String>>,
 }
+
+/// The schedule a run follows where the game's is not measured (S3 of
+/// `docs/design/simulator-fidelity.md`). The default is the simulator's
+/// own; the alternatives show whether an outcome depends on the choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Schedule {
+    /// The order rules run in within a tick after the first
+    /// (`sched.order-mixed`). The first tick is not affected: there the
+    /// global rules' first pass runs before any player is present
+    /// (`s1-init-order`).
+    pub order: Order,
+    /// Conditions reading a value the game samples, or one whose sampling
+    /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked
+    /// only every this many ticks, each rule instance at its own phase,
+    /// and keep their last result between. 0 or 1: every tick.
+    pub sample_every: u32,
+    /// When the players present at the start join (`sched.join-tick`).
+    pub join: Join,
+}
+
+/// The order rules run in within a tick (`sched.order-mixed`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    /// The rules whose wait ignoring its condition ends in the tick resume
+    /// first, in list order; then every global rule's conditions are
+    /// checked before every player rule's (each kind in list order), and
+    /// a wait with Abort When False or Restart When True resumes in its
+    /// rule's place, after its condition is checked. The order
+    /// schedule.ow Q2 showed (2026-12-09, again 2026-12-10): a write
+    /// after a wait started two global rules and a player rule, listed
+    /// global, player, global, and they ran global, global, player. With
+    /// one player in game; more players, and when a conditional wait
+    /// resumes, not checked.
+    #[default]
+    ResumedFirst,
+    /// All rules in list order, a resumed wait in its rule's place (the
+    /// simulator's order before Q2; an alternative).
+    Listed,
+    /// Every player rule before every global rule, each kind in list
+    /// order (an alternative).
+    PlayersFirst,
+}
+
+/// When the players present at the start of a run join the match. The game
+/// runs the global rules' first pass with no player present
+/// (`s1-init-order`), and the players join about a second later: 49 to 84
+/// ticks after the first pass in eight runs, the host first, lobby AI over
+/// the following ticks (`evidence/join-tick-2026-12-07`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Join {
+    /// The first player joins this many ticks after the first pass (at
+    /// least 1), at the start of that tick before its rules run; each
+    /// further player one tick after the one before, in world order.
+    /// The default, [`JOIN_DELAY_TICKS`], keeps runs deterministic; the
+    /// game's delay varies from run to run. The spread is not modelled:
+    /// in game, lobby AI joined over the 21 to 26 ticks after the host
+    /// (J6: the host at 56, the last AI at 77 and 82).
+    After(u32),
+    /// Everyone joins in the first pass's tick, right after it. Not what the
+    /// game does: for tests that need the players from the start.
+    SameTick,
+    /// Everyone joins at the start of the next tick. Not what the game does
+    /// either: for tests of the order of the first ticks.
+    NextTick,
+}
+
+/// The default delay of [`Join::After`]: about a second, inside the 49 to
+/// 84 ticks measured.
+pub const JOIN_DELAY_TICKS: u32 = 60;
+
+/// The earliest and latest delays of the host's join measured in game
+/// (`evidence/join-tick-2026-12-07`, J): `--fidelity strict` runs a test
+/// with players at both.
+pub const JOIN_DELAY_MEASURED: [u32; 2] = [49, 84];
+
+#[cfg(test)]
+impl Schedule {
+    /// The default schedule with the players present from the first tick
+    /// (`Join::SameTick`): for tests of anything but the join.
+    pub(crate) fn from_start() -> Schedule {
+        Schedule {
+            join: Join::SameTick,
+            ..Schedule::default()
+        }
+    }
+}
+
+#[cfg(test)]
+impl Config {
+    /// The default world with the players present from the first tick
+    /// (`Join::SameTick`): for tests of anything but the join.
+    pub(crate) fn from_start() -> Config {
+        Config {
+            schedule: Schedule::from_start(),
+            ..Config::default()
+        }
+    }
+}
+
+impl Default for Join {
+    fn default() -> Join {
+        Join::After(JOIN_DELAY_TICKS)
+    }
+}
+
+impl Join {
+    /// The tick the first player joins in.
+    pub fn first_tick(self) -> u32 {
+        match self {
+            Join::SameTick => 0,
+            Join::NextTick => 1,
+            Join::After(d) => d.max(1),
+        }
+    }
+
+    /// How many of the players present at the start have joined by the
+    /// start of `tick`, before its rules run (`Join::SameTick` seats them
+    /// later, between the first pass and the player rules).
+    fn seated_by(self, tick: u32, present: usize) -> usize {
+        match self {
+            Join::SameTick if tick > 0 => present,
+            Join::SameTick => 0,
+            _ if tick < self.first_tick() => 0,
+            Join::NextTick => present,
+            Join::After(_) => present.min((tick - self.first_tick()) as usize + 1),
+        }
+    }
+}
+
+/// The sampling period of the late schedule: the game saw about a
+/// quarter of the rises of `Position Of` and ray casts (check A20: 0.24
+/// and 0.20).
+pub const LATE_SAMPLING_TICKS: u32 = 4;
 
 impl Default for Config {
     /// Ten seconds with two players in each team.
     fn default() -> Config {
-        let p = |slot: u8, team: u8, hero| SimPlayer {
-            slot,
-            team,
-            hero,
-            alive: true,
-            health: 200.0,
-            max_health: 200.0,
-            position: [
-                10.0 * f64::from(team) + 3.0 * f64::from(slot),
-                0.0,
-                5.0 * f64::from(slot) - 7.0,
-            ],
+        let p = |slot: u8, team: u8, hero| {
+            SimPlayer::new(
+                slot,
+                team,
+                hero,
+                [
+                    10.0 * f64::from(team) + 3.0 * f64::from(slot),
+                    0.0,
+                    5.0 * f64::from(slot) - 7.0,
+                ],
+            )
         };
         Config {
             ticks: 625,
             players: vec![p(0, 1, 0), p(1, 1, 1), p(0, 2, 2), p(1, 2, 3)],
             seed: 0x5eed,
             max_actions_per_tick: 50_000,
+            tick_budget: Some(PROVISIONAL_TICK_BUDGET),
             event_period: 47,
             rare_event_period: 0,
             death_period: 0,
             scripted: false,
+            bots: false,
+            schedule: Schedule::default(),
+            series: None,
         }
     }
 }
@@ -215,6 +429,8 @@ fn same_argument(a: &Value, b: &Value, ty: Option<overrust_catalog::Ty>) -> bool
 pub enum Stop {
     /// More than `max_actions_per_tick` actions in one tick.
     ActionLimit { tick: u32 },
+    /// More work in one tick than `Config::tick_budget`.
+    WorkLimit { tick: u32 },
     /// Subroutine calls nested too deeply.
     CallDepth { tick: u32 },
     /// A variable grew past `MAX_ARRAY_LEN` elements, or the program did
@@ -224,6 +440,17 @@ pub enum Stop {
     /// An observer ended the run ([`debug::Control::Halt`]).
     Halted { tick: u32 },
 }
+
+/// Provisional prices of the tick budget, in work units: an action, and a
+/// value (as `overrust cost` and W0602 rank work). Not fitted to the
+/// game; S7 replaces them with fitted prices.
+pub const TICK_UNITS: (f64, f64) = (1.0, 0.25);
+
+/// Provisional budget of one tick, in [`TICK_UNITS`]: twice the action
+/// cap at one unit an action, so that a tick of plain actions still meets
+/// the cap first and only value-heavy ticks (more than four values an
+/// action) meet the budget. Not fitted to the game (`sched.tick-budget`).
+pub const PROVISIONAL_TICK_BUDGET: f64 = 100_000.0;
 
 /// Most elements a stored array may have in the simulator. The game's own
 /// limit is not measured; this only bounds the simulator's memory.
@@ -326,6 +553,26 @@ pub struct Outcome {
     pub cost: Cost,
     /// Work per rule, by rule index (subroutines are rules too).
     pub rules: Vec<RuleWork>,
+    /// What the run relied on that is not measured in game
+    /// (`fidelity.rs`).
+    pub reliance: fidelity::Reliance,
+    /// Each tick's work, when `Config::series` asked for it.
+    pub series: Vec<TickWork>,
+}
+
+/// One tick's work by class (conditions under the every-tick model, as
+/// `Cost::work`) and the globals `Config::series` names, at its end.
+#[derive(Clone, Debug)]
+pub struct TickWork {
+    pub work: Work,
+    /// The tick's condition checks and values under the on-change-strict
+    /// model. Counted only by [`simulate_on_change`]; otherwise every
+    /// check counts, as in `work`.
+    pub strict: CondWork,
+    /// The tick's proposed classes (`proposed.rs`): hypotheses for the
+    /// refit, never in `work`.
+    pub proposed: proposed::Proposed,
+    pub globals: Vec<Value>,
 }
 
 /// Action ids the interpreter dispatches on.
@@ -423,11 +670,14 @@ struct Instance {
     /// filter, checked before the conditions at every check, as a
     /// condition would be (`filter.rs`).
     filter: Option<filter::Filter>,
+    /// The conditions at the previous check (`None` before the first).
+    last_cond: Option<bool>,
     thread: Option<Thread>,
 }
 
 /// Ticks a dead player waits before respawning (2 s; the game's time
-/// depends on the mode and settings and is not modelled further).
+/// depends on the mode and settings and is not modelled further). A
+/// `Set Respawn Max Time` can only shorten it (`world::Respawning`).
 pub const RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
@@ -435,18 +685,50 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     sp: &'static Special,
     cat: &'static Catalog,
     ops: &'static [Op],
+    /// Per expression: a `Custom String` text, shared rather than copied
+    /// on every evaluation (S8). Filled for a run ([`Sim::new`]); empty
+    /// in a bare simulator, whose set-up does not grow with the program:
+    /// a text is then made where it is evaluated.
+    texts: Vec<Option<std::rc::Rc<str>>>,
     acts: Acts,
     world: Vec<SimPlayer>,
     /// Per player: the tick it respawns, while dead.
     respawn_at: Vec<Option<u32>>,
+    /// Per player: how it respawns (`Set Respawn Max Time`, built-in
+    /// respawning disabled).
+    respawning: Vec<world::Respawning>,
+    /// Per player: damage and healing dealt and received, as fractions.
+    modifiers: Vec<world::Modifiers>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
+    /// Per player: the pending death, and this tick's, came from `Kill`.
+    killed: Vec<bool>,
+    killed_now: Vec<bool>,
     /// Per player: killed by an action, so `Player Died` fires next tick.
     death_pending: Vec<bool>,
+    /// What held oracle values depend on (`held.rs`): values actions
+    /// set, values drawn again, the world's deaths.
+    pub(crate) held: held::Held,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
     live: entities::Live,
+    /// Living entities that re-evaluate something (`recurring.rs`).
+    recurring: Vec<recurring::Entity>,
+    /// When each variable was last written, for re-evaluations reused
+    /// while what they read has not changed.
+    writes: recurring::Writes,
+    /// Re-evaluating an entity: record no reliance and no variable use.
+    reevaluating: bool,
+    /// While re-evaluating: the tick the entity was made. `Local Player`,
+    /// each viewer's own, keeps the answer it had then.
+    viewer_tick: Option<u32>,
+    /// While re-evaluating an entity keyed by variables: the variables
+    /// read (`recurring::var_key`).
+    traced: Option<Vec<u32>>,
+    /// Evaluating a chase's re-evaluated arguments: their values are
+    /// counted apart (`Class::Reevaluation`), not as values.
+    apart: bool,
     seed: u64,
     rng: u64,
     tick: u32,
@@ -454,6 +736,10 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     pvars: Vec<Vec<Value>>,
     /// Current array element and index of `Filtered Array` and friends.
     elems: Vec<(Value, usize)>,
+    /// Spare argument lists, reused so evaluating a value's arguments
+    /// allocates nothing once warm ([`Sim::take_args`]). Not state: the
+    /// outcome never depends on it.
+    arg_pool: Vec<Vec<Value>>,
     /// Flattened action lists.
     code: Vec<Vec<Ins<'p>>>,
     /// The origin of each instruction of `code`.
@@ -465,6 +751,7 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     effects: Vec<Effect>,
     stop: Option<Stop>,
     max_actions: u64,
+    tick_budget: f64,
     event_period: u32,
     rare_event_period: u32,
     death_period: u32,
@@ -475,6 +762,14 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     tick_start: (u64, u64, Work),
     /// Surcharge classes by rule.
     rule_classes: Vec<Work>,
+    /// `Config::series`: the globals to record, and the ticks so far.
+    series: Option<(Vec<u16>, Vec<TickWork>)>,
+    /// This tick's condition checks and values under on-change-strict.
+    tick_strict: CondWork,
+    /// This tick's proposed counts (`proposed.rs`), in a series only.
+    tick_proposed: proposed::Proposed,
+    /// What the run relied on (`fidelity.rs`).
+    ledger: fidelity::Ledger,
     /// Count the work classes and the on-change model (never changes
     /// what the program does: see `simulate_unaccounted`).
     account: bool,
@@ -483,6 +778,46 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     pub(crate) oracle_classes: &'static [Option<Class>],
     /// The on-change condition model's state (`onchange.rs`).
     watch: Option<Box<onchange::Watch>>,
+    /// Increases at every change of the world: a player's state (`SimPlayer`),
+    /// who has left, who is a bot. What was found from the world stands
+    /// while it has not changed (`memo.rs`, `Sim::players_where`).
+    world_gen: u64,
+    /// `Sim::players_where` by team (0 to 2) and life (any, alive, dead),
+    /// and the world generation it was found in.
+    players_seen: [[Option<PlayersSeen>; 3]; 3],
+    /// Conditions' results kept between checks (`memo.rs`): a speedup,
+    /// in runs no observer watches.
+    memo: Option<Box<memo::Memo>>,
+    /// While a kept condition is evaluated: what it did besides counting
+    /// values, to replay.
+    echo: Option<Vec<memo::Echo>>,
+    /// Evaluate kept conditions too, and panic where replaying would
+    /// differ ([`check_memo`]).
+    memo_check: bool,
+    /// Debug builds: check every replayed condition result and every
+    /// kept array of players against the state they stand for, found
+    /// afresh, and panic where an invalidation was missed (`memo.rs`).
+    /// Off only in tests that show what a missed one would do.
+    #[cfg(debug_assertions)]
+    verify: bool,
+    /// Tests: an invalidation left out on purpose, to prove the checks
+    /// above catch it.
+    #[cfg(test)]
+    fault: Option<memo::Fault>,
+    /// By rule: how the game notices changes its conditions read.
+    sampling: Vec<onchange::Sampling>,
+    /// The schedule followed where the game's is not known.
+    sched: Schedule,
+    /// The players present at the start (`present`) and how many of them
+    /// have joined, in world order: those from `seated` to `present` have
+    /// not. A run starts with none joined: the global rules' first pass sees
+    /// no player (measured, `s1-init-order`). A dummy bot is present once
+    /// made. Outside a run (`eval_with`) everyone is seated.
+    seated: usize,
+    present: usize,
+    /// Uses of variables by global and player rules (`order.rs`), when
+    /// the program has both.
+    order: Option<Box<order::Order>>,
     /// Executions per action list entry, when profiling.
     profile: Option<Vec<Vec<u64>>>,
     /// Values evaluated per action list entry, when profiling, and the
@@ -493,6 +828,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// after a false one quietly (not counted as work, random state
     /// restored), so that each condition's statistics are complete.
     cond_stats: Option<Vec<Vec<CondStat>>>,
+    /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
+    /// ([`profile_model`]).
+    weigh: ConditionModel,
     patterns: Vec<BTreeMap<u32, u64>>,
     quiet: bool,
     /// Values evaluated, counted or quiet.
@@ -515,7 +853,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     observed: bool,
     /// Watches the run (`debug.rs`); `None` except under [`debug::observe`].
     observer: Option<&'p mut dyn debug::Observer>,
+    /// The players a held value names, kept to spare an allocation per
+    /// read (`Sim::oracle_typed`).
+    players_named: Vec<u8>,
 }
+
+/// A list of players found in a generation of the world.
+type PlayersSeen = (u64, std::rc::Rc<Vec<Value>>);
 
 /// Runs a program and returns what it did.
 pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
@@ -531,6 +875,24 @@ pub fn simulate_on_change(prog: &Program, cfg: &Config) -> Outcome {
     sim.watch_conditions();
     sim.run_ticks(cfg, None);
     sim.outcome()
+}
+
+/// Runs [`simulate_on_change`] and [`profile_on_change`] evaluating every
+/// condition whose result is kept (`memo.rs`) as well, and panics where
+/// replaying the kept result would not have done what evaluating did.
+/// The outcomes are those of the runs. For tests.
+#[doc(hidden)]
+pub fn check_memo(prog: &Program, cfg: &Config) -> (Outcome, Outcome) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.memo_check = true;
+    sim.watch_conditions();
+    sim.run_ticks(cfg, None);
+    let plain = sim.outcome();
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.memo_check = true;
+    sim.watch_conditions();
+    let (profiled, _) = profile_run(sim, cfg);
+    (plain, profiled)
 }
 
 /// [`simulate`] without the work classes and the on-change condition
@@ -601,11 +963,28 @@ pub fn profile_on_change(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
     profile_with(prog, cfg, true)
 }
 
+/// [`profile_on_change`], with the condition statistics and patterns
+/// ([`Profile::conditions`], [`Profile::patterns`]) of only the checks
+/// `model` makes: under the on-change models, a check the game would not
+/// make costs nothing, so it does not weigh in a decision. Behaviour, and
+/// the counts of actions and values, are [`profile`]'s.
+pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.weigh = model;
+    profile_run(sim, cfg)
+}
+
 fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
     let mut sim = Sim::<false>::new(prog, cfg);
     if on_change {
         sim.watch_conditions();
     }
+    profile_run(sim, cfg)
+}
+
+fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
+    let prog = sim.prog;
     let zeros: Vec<Vec<u64>> = sim.code.iter().map(|c| vec![0; c.len()]).collect();
     sim.profile = Some(zeros.clone());
     sim.entry_values = Some(zeros);
@@ -701,6 +1080,14 @@ where
         let sim = self;
         let mut instances = sim.instances();
         let mut started: Vec<(usize, Thread)> = Vec::new();
+        let has_global = instances.iter().any(|x| x.ev.is_none());
+        if has_global && instances.iter().any(|x| x.ev.is_some()) {
+            sim.order = Some(Box::default());
+        }
+        // The players present at the start, who join once the global
+        // rules' first pass has run (`Join`).
+        sim.present = sim.world.len();
+        sim.seated = 0;
         for tick in 0..cfg.ticks {
             sim.tick = tick;
             if sim.observed_run() {
@@ -710,16 +1097,56 @@ where
             sim.tick_values = 0;
             let c = &sim.cost;
             sim.tick_start = (c.condition_checks, c.condition_values, c.work);
-            if sim.script.on {
-                sim.script.next_delivery();
+            if sim.series.is_some() {
+                sim.tick_strict = CondWork::default();
+                sim.tick_proposed = proposed::Proposed::default();
             }
+            sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
-            for inst in &mut instances {
-                sim.schedule(inst);
-                sim.start_threads(&mut started);
+            // Players due by this tick join before its rules run; the world
+            // acts on them from the tick after.
+            let due = sim.sched.join.seated_by(tick, sim.present);
+            if due > sim.seated {
+                sim.seat(due);
+            }
+            // The waits that end resume, then the global rules and then the
+            // player rules (the default); or, the alternatives, all in list
+            // order, or player rules first. In the first tick the global
+            // rules' first pass runs with no player present; with `Join::SameTick` the players join right after
+            // it and their rules run.
+            let first = tick == 0 && sim.seated < sim.present;
+            if sim.sched.order == Order::ResumedFirst && !first {
+                sim.resume_waits(&mut instances, &mut started);
+            }
+            let passes: &[Option<bool>] = match sim.sched.order {
+                _ if first => &[Some(false), Some(true)],
+                Order::ResumedFirst => &[Some(false), Some(true)],
+                Order::PlayersFirst => &[Some(true), Some(false)],
+                Order::Listed => &[None],
+            };
+            'rules: for &pass in passes {
+                // A stop in the resumed waits still ends the tick below,
+                // which counts its work.
                 if sim.stop.is_some() {
                     break;
+                }
+                if pass == Some(true) && first && sim.sched.join == Join::SameTick {
+                    sim.seat(sim.present);
+                }
+                for inst in &mut instances {
+                    if pass.is_some_and(|player| inst.ev.is_some() != player) {
+                        continue;
+                    }
+                    // A player not seated yet runs no rule (`schedule`).
+                    if inst.ev.is_some_and(|k| sim.unseated(usize::from(k))) {
+                        continue;
+                    }
+                    sim.schedule(inst);
+                    sim.start_threads(&mut started);
+                    if sim.stop.is_some() {
+                        break 'rules;
+                    }
                 }
             }
             let mut i = 0;
@@ -734,6 +1161,9 @@ where
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
+            if sim.stop.is_none() {
+                sim.reevaluate_entities();
+            }
             sim.tick_peaks();
             if sim.stop.is_some() {
                 break;
@@ -840,7 +1270,18 @@ where
 {
     fn new(prog: &'p Program, cfg: &Config) -> Self {
         let mut s = Self::bare(prog, cfg);
+        s.texts = prog
+            .exprs
+            .iter()
+            .map(|e| match e {
+                crate::ir::Expr::Text(t) => Some(t.as_ref().into()),
+                _ => None,
+            })
+            .collect();
         s.load_rules();
+        if !OBS {
+            s.memo = memo::Memo::new(prog, s.ops).map(Box::new);
+        }
         s
     }
 
@@ -860,11 +1301,50 @@ where
         for (p, n) in c.peak.0.iter_mut().zip(t.0) {
             *p = (*p).max(n);
         }
+        if let Some((ids, _)) = &self.series {
+            let globals = ids
+                .iter()
+                .map(|&i| {
+                    if i == u16::MAX {
+                        Value::Null
+                    } else {
+                        self.global(i)
+                    }
+                })
+                .collect();
+            let bots = (0..self.world.len())
+                .filter(|&k| self.script.bot.get(k).copied().unwrap_or(false) && !self.is_gone(k))
+                .count() as u64;
+            let proposed = proposed::Proposed {
+                bots_present: bots,
+                ..self.tick_proposed
+            };
+            if let Some((_, rows)) = &mut self.series {
+                rows.push(TickWork {
+                    work: t,
+                    strict: self.tick_strict,
+                    proposed,
+                    globals,
+                });
+            }
+        }
+    }
+
+    /// Counts proposed work (`proposed.rs`): only in a series, and only
+    /// where the work classes count.
+    #[inline]
+    pub(crate) fn count_proposed(&mut self, f: impl FnOnce(&mut proposed::Proposed)) {
+        if self.series.is_some() && self.account && !self.quiet {
+            f(&mut self.tick_proposed);
+        }
     }
 
     /// Counts `n` occurrences of a surcharge class.
     #[inline]
     pub(crate) fn count_class(&mut self, c: Class, n: u64) {
+        if let Some(log) = self.echo.as_mut() {
+            memo::push(log, memo::Echo::Class(c, n));
+        }
         if !self.account || self.quiet {
             return;
         }
@@ -894,19 +1374,33 @@ where
             sp,
             cat,
             ops: eval::ops(),
+            texts: Vec::new(),
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
+            respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
+            modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
+            recurring: Vec::new(),
+            writes: recurring::Writes::default(),
+            reevaluating: false,
+            viewer_tick: None,
+            traced: None,
+            apart: false,
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
+            killed: vec![false; cfg.players.len().min(255)],
+            killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
+            held: held::Held::default(),
+            players_named: Vec::new(),
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,
             globals: Vec::new(),
             pvars: vec![Vec::new(); cfg.players.len().min(255)],
             elems: Vec::new(),
+            arg_pool: Vec::new(),
             code: Vec::new(),
             srcs: Vec::new(),
             rule_code: Vec::new(),
@@ -915,22 +1409,53 @@ where
             effects: Vec::new(),
             stop: None,
             max_actions: cfg.max_actions_per_tick,
+            tick_budget: cfg.tick_budget.unwrap_or(f64::INFINITY),
             event_period: cfg.event_period,
             rare_event_period: cfg.rare_event_period,
             death_period: cfg.death_period,
+            sched: cfg.schedule,
+            seated: 0,
+            present: 0,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
             tick_start: (0, 0, Work::default()),
+            tick_strict: CondWork::default(),
+            tick_proposed: proposed::Proposed::default(),
             rule_classes: vec![Work::default(); prog.rules.len()],
+            series: cfg.series.as_ref().map(|names| {
+                let ids = names
+                    .iter()
+                    .map(|n| {
+                        prog.global_names
+                            .iter()
+                            .position(|g| g.as_deref() == Some(n.as_str()))
+                            .map_or(u16::MAX, |i| i as u16)
+                    })
+                    .collect();
+                (ids, Vec::with_capacity(cfg.ticks as usize))
+            }),
             account: true,
+            ledger: fidelity::Ledger::new(),
             action_classes: work::action_classes(),
             oracle_classes: work::oracle_classes(),
             watch: None,
+            world_gen: 0,
+            players_seen: Default::default(),
+            memo: None,
+            echo: None,
+            memo_check: false,
+            #[cfg(debug_assertions)]
+            verify: true,
+            #[cfg(test)]
+            fault: None,
+            order: None,
+            sampling: Vec::new(),
             profile: None,
             entry_values: None,
             entry: (0, 0),
             cond_stats: None,
+            weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
             quiet: false,
             evaluated: 0,
@@ -946,6 +1471,8 @@ where
         };
         if cfg.scripted {
             s.script_init();
+        } else if cfg.bots {
+            s.bots_init();
         }
         s
     }
@@ -953,6 +1480,11 @@ where
     fn load_rules(&mut self) {
         let s = self;
         let (prog, sp) = (s.prog, s.sp);
+        s.sampling = prog
+            .rules
+            .iter()
+            .map(|r| onchange::Sampling::of(prog, s.ops, &r.conditions))
+            .collect();
         for (ri, r) in prog.rules.iter().enumerate() {
             if r.disabled {
                 s.rule_code.push(None);
@@ -995,6 +1527,18 @@ where
             "player_left_match",
         ]
         .map(|e| self.cat.event_by_ident(e));
+        // The events `Damage`, `Heal` and `Kill` fire (world.rs), in every
+        // world: they follow the measured rows T1 to T6 of `events.ovr`.
+        let by_action = [
+            "player_took_damage",
+            "player_dealt_damage",
+            "player_received_healing",
+            "player_dealt_healing",
+            "player_died",
+            "player_dealt_final_blow",
+            "player_earned_elimination",
+        ]
+        .map(|e| self.cat.event_by_ident(e));
         let mut out = Vec::new();
         for (i, r) in self.prog.rules.iter().enumerate() {
             if self.rule_code[i].is_none() {
@@ -1011,6 +1555,7 @@ where
                 once: false,
                 spent: false,
                 filter: None,
+                last_cond: None,
                 thread: None,
             };
             match &r.event {
@@ -1026,12 +1571,18 @@ where
                         continue;
                     }
                     let fires = (Some(*event) != each).then_some(u64::from(event.0) * 7919);
+                    let action_fired = by_action.contains(&Some(*event));
                     // With no events of its own, the world still has the
-                    // deaths actions cause.
+                    // events actions cause.
+                    // Every player present joins at the start, in every
+                    // world (row 2j D4/D9): `Player Joined Match` is not a
+                    // random event and fires even with none.
+                    let joins = Some(*event) == rare[3];
                     if fires.is_some()
                         && self.event_period == 0
-                        && Some(*event) != rare[0]
+                        && !action_fired
                         && !scripted
+                        && !joins
                     {
                         continue;
                     }
@@ -1056,6 +1607,16 @@ where
                                 x.queued = Some(*event);
                                 x.died = false;
                                 x.once = false;
+                                // A player in the match cannot join again:
+                                // only a real join (the start, a bot) fires
+                                // `Player Joined Match`.
+                                let joined = Some(*event) == rare[3];
+                                if joined || self.event_period == 0 || x.period == 0 {
+                                    x.fires = None;
+                                }
+                            } else if action_fired {
+                                // Actions fire it as well as the world.
+                                x.queued = Some(*event);
                                 if self.event_period == 0 || x.period == 0 {
                                     x.fires = None;
                                 }
@@ -1067,12 +1628,79 @@ where
                 _ => {}
             }
         }
+        self.join_rules_first(out)
+    }
+
+    /// The instances in schedule order: each player's `Player Joined
+    /// Match` instances move ahead of that player's other instances (in
+    /// list order among themselves); everything else keeps list order.
+    /// Measured in game, row 2j D4 and D9 (2026-12-07): an `Ongoing - Each
+    /// Player` rule listed before the join rule still ran after it, for
+    /// the host at the start and for a dummy bot.
+    fn join_rules_first(&self, instances: Vec<Instance>) -> Vec<Instance> {
+        let Some(joined) = self.cat.event_by_ident("player_joined_match") else {
+            return instances;
+        };
+        let is_join = |x: &Instance| {
+            matches!(&self.prog.rules[x.rule].event,
+                EventHeader::Player { event, .. } if *event == joined)
+        };
+        let mut out: Vec<Instance> = Vec::with_capacity(instances.len());
+        for x in instances {
+            let at = if is_join(&x) {
+                out.iter().position(|y| y.ev == x.ev && !is_join(y))
+            } else {
+                None
+            };
+            match at {
+                Some(i) => out.insert(i, x),
+                None => out.push(x),
+            }
+        }
         out
     }
 
     /// A rule's team and player filters.
     fn filter(&self, team: &str, player: &str) -> filter::Filter {
         filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
+    }
+
+    /// Resumes, in list order, every rule instance whose wait ignoring its
+    /// condition ends this tick, before any condition is checked
+    /// ([`Order::ResumedFirst`]). A wait with Abort When False or Restart
+    /// When True resumes in its rule's pass, after its condition is
+    /// checked, as in list order; so does an instance whose player no
+    /// longer passes the rule's filter, which `schedule` ends (A22c).
+    fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
+        for inst in instances.iter_mut() {
+            if let Some(k) = inst.ev {
+                let k = usize::from(k);
+                if self.unseated(k) || self.is_gone(k) {
+                    continue;
+                }
+                let filtered_out = inst
+                    .filter
+                    .as_ref()
+                    .is_some_and(|f| !self.world.get(k).is_some_and(|p| f.passes(p)));
+                if filtered_out {
+                    continue;
+                }
+            }
+            let Some(mut t) = inst.thread.take() else {
+                continue;
+            };
+            if t.wake <= self.tick && matches!(t.wait, Wait::None) {
+                if self.resume(&mut t) != Turn::Done {
+                    inst.thread = Some(t);
+                }
+                self.start_threads(started);
+            } else {
+                inst.thread = Some(t);
+            }
+            if self.stop.is_some() {
+                return;
+            }
+        }
     }
 
     /// Starts, aborts, restarts and resumes one rule instance.
@@ -1090,7 +1718,15 @@ where
             (Some(f), Some(k)) => self.world.get(usize::from(k)).is_some_and(|p| f.passes(p)),
             _ => true,
         };
-        let cond = passes && self.conditions(inst.rule, inst.ev);
+        let cond = passes
+            && match self.held(inst) {
+                Some(c) => c,
+                None => self.conditions(inst.rule, inst.ev),
+            };
+        // A change of the conditions since the previous check, which the
+        // game may see late if they read a sampled value.
+        let changed = inst.last_cond.is_some_and(|c| c != cond) && passes;
+        inst.last_cond = Some(cond);
         let mut th = inst.thread.take();
         if !passes && th.is_some() {
             // A player who stops matching the filter ends the running
@@ -1101,9 +1737,13 @@ where
             Some(t) => {
                 match t.wait {
                     Wait::AbortWhenFalse if !cond => {
+                        self.sampled_change(inst.rule, changed);
                         self.end_thread(th.take());
                     }
-                    Wait::RestartWhenTrue if cond && !t.prev_cond => t.restart(self.tick),
+                    Wait::RestartWhenTrue if cond && !t.prev_cond => {
+                        self.sampled_change(inst.rule, changed);
+                        t.restart(self.tick);
+                    }
                     _ => {}
                 }
                 if let Some(t) = &mut th {
@@ -1111,6 +1751,7 @@ where
                 }
             }
             None if cond && !inst.latched => {
+                self.sampled_change(inst.rule, changed);
                 if let Some(root) = self.rule_code[inst.rule] {
                     th = Some(Thread::new(Some(inst.rule), inst.ev, root, self.tick));
                     inst.latched = true;
@@ -1127,6 +1768,36 @@ where
             th = None;
         }
         inst.thread = th;
+    }
+
+    /// Under late sampling, the conditions an instance keeps from its
+    /// previous check this tick, if it is not due.
+    fn held(&self, inst: &Instance) -> Option<bool> {
+        let every = self.sched.sample_every;
+        if every <= 1
+            || self
+                .sampling
+                .get(inst.rule)
+                .is_none_or(|s| *s == onchange::Sampling::OnChange)
+        {
+            return None;
+        }
+        let phase = inst.rule as u64 * 7 + inst.ev.map_or(0, |k| u64::from(k) + 1);
+        let due = (u64::from(self.tick) + phase).is_multiple_of(u64::from(every));
+        if due { None } else { inst.last_cond }
+    }
+
+    /// A rule started, ended or restarted on a change of its conditions
+    /// (`changed`): records it if the game may have seen the change late.
+    fn sampled_change(&mut self, rule: usize, changed: bool) {
+        if !changed {
+            return;
+        }
+        match self.sampling.get(rule) {
+            Some(onchange::Sampling::Sampled) => self.rely(fidelity::COND_SAMPLED.dep()),
+            Some(onchange::Sampling::Unmeasured) => self.rely(fidelity::COND_VOLATILE.dep()),
+            _ => {}
+        }
     }
 
     /// Does the event spread by `spread` fire this tick, once in `period`
@@ -1147,24 +1818,46 @@ where
         let period = self.death_period;
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
-            if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
+            self.killed_now[k] = std::mem::take(&mut self.killed[k]);
+            if self.unseated(k) {
+                // Not in the match yet: the world does nothing to them.
+                continue;
+            }
+            let how = self.respawning[k];
+            if how.off {
+                // Disabled: no respawn is pending; enabling schedules one.
+                self.respawn_at[k] = None;
+            } else if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
+                self.rely(if how.set {
+                    fidelity::RESPAWN_SETTINGS.dep()
+                } else {
+                    fidelity::RESPAWN_TIME.dep()
+                });
                 self.respawn_at[k] = None;
                 let p = &mut self.world[k];
                 p.alive = true;
                 p.health = p.max_health;
+                self.world_changed(memo::Fault::Respawn);
             }
             if !self.world[k].alive {
-                self.respawn_at[k].get_or_insert(self.tick + RESPAWN_TICKS);
+                if how.off {
+                    self.rely(fidelity::RESPAWN_SETTINGS.dep());
+                } else {
+                    self.respawn_at[k].get_or_insert(self.tick + how.delay);
+                }
                 continue;
             }
             let Some(died) = died else { continue };
             let spread = u64::from(died.0) * 7919 + k as u64 * 104_729;
             if period > 0 && self.event_fires(spread, period) {
+                self.rely(fidelity::SYNTHETIC_DEATH.dep());
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
-                self.respawn_at[k] = Some(self.tick + RESPAWN_TICKS);
+                self.world_changed(memo::Fault::Death);
+                self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
+                self.held.died(k, None);
             }
         }
     }
@@ -1182,13 +1875,24 @@ where
         let mut th = inst.thread.take();
         let data = inst.queued.and_then(|e| self.delivered(e, inst.ev));
         let fired = if data.is_some() {
+            if th.is_none() && data.is_some_and(|d| d.kill) {
+                self.rely(fidelity::KILL_DEATH.dep());
+            }
             true
         } else if inst.died {
-            inst.ev.is_some_and(|k| self.died_now[usize::from(k)])
+            let died = inst.ev.is_some_and(|k| self.died_now[usize::from(k)]);
+            if died && th.is_none() && inst.ev.is_some_and(|k| self.killed_now[usize::from(k)]) {
+                self.rely(fidelity::KILL_DEATH.dep());
+            }
+            died
         } else if inst.once {
             !std::mem::replace(&mut inst.spent, true)
         } else if inst.fires.is_some() {
-            self.event_fires(spread, inst.period)
+            let fires = self.event_fires(spread, inst.period);
+            if fires && th.is_none() {
+                self.rely(fidelity::SYNTHETIC_EVENT.dep());
+            }
+            fires
         } else {
             false
         };
@@ -1208,7 +1912,30 @@ where
         }
         if let Some(t) = &mut th {
             self.cur_data = t.data;
-            let aborted = t.wait == Wait::AbortWhenFalse && !self.conditions(inst.rule, inst.ev);
+            let aborted = match t.wait {
+                Wait::AbortWhenFalse => {
+                    let ended = !self.conditions(inst.rule, inst.ev);
+                    // The event's conditions held when it started.
+                    self.sampled_change(inst.rule, ended);
+                    ended
+                }
+                // An event rule is not restarted: its wait runs out as with
+                // Ignore Condition (schedule.ow Q3, 2026-12-09, a Player
+                // Joined Match rule; `sched.restart-event-rule`). A rise of
+                // the conditions, where an ongoing rule would restart, is
+                // where that choice is made: recorded once per rise, with
+                // when the game may have seen the change.
+                Wait::RestartWhenTrue => {
+                    let cond = self.conditions(inst.rule, inst.ev);
+                    if cond && !t.prev_cond {
+                        self.sampled_change(inst.rule, true);
+                        self.rely(fidelity::RESTART_EVENT_RULE.dep());
+                    }
+                    t.prev_cond = cond;
+                    false
+                }
+                _ => false,
+            };
             if aborted {
                 self.end_thread(th.take());
             } else if self.resume(t) == Turn::Done {
@@ -1273,9 +2000,67 @@ where
     /// Runs a thread if it is due, with its event's values.
     fn resume(&mut self, t: &mut Thread) -> Turn {
         let saved = std::mem::replace(&mut self.cur_data, t.data);
+        let running = self.running(Some(t.ev.is_some()));
         let turn = self.resume_due(t);
+        self.running(running);
         self.cur_data = saved;
         turn
+    }
+
+    /// Sets the kind of rule running for the order tracker; returns the
+    /// previous one.
+    fn running(&mut self, player: Option<bool>) -> Option<bool> {
+        match self.order.as_deref_mut() {
+            Some(o) => std::mem::replace(&mut o.running, player),
+            None => None,
+        }
+    }
+
+    /// A rule used a variable: records it when the outcome may depend on
+    /// the order of global and player rules (`order.rs`).
+    #[inline]
+    fn used(&mut self, var: order::Var, write: bool) {
+        if let Some(log) = self.echo.as_mut() {
+            log.push(memo::Echo::Used(var, write));
+        }
+        if self.reevaluating {
+            return;
+        }
+        let tick = self.tick;
+        let joined = self.sched.join.first_tick();
+        let Some(o) = self.order.as_deref_mut() else {
+            return;
+        };
+        // In the first tick the global rules' first pass runs before every
+        // player rule (measured): no order to report.
+        let mixed = o.touch(var, write, tick) && tick > 0;
+        let window = o.touch_join(var, write, tick, joined);
+        if mixed {
+            self.relied(fidelity::ORDER_MIXED.dep());
+        }
+        if window {
+            self.relied(fidelity::JOIN_TICK.dep());
+        }
+    }
+
+    /// A global variable read by a rule.
+    pub(crate) fn read_global(&mut self, i: u16) -> Value {
+        if let Some(t) = self.traced.as_mut() {
+            t.push(recurring::var_key(None, i));
+        }
+        self.used(order::Var::Global(i), false);
+        self.global(i)
+    }
+
+    /// A player variable read by a rule.
+    pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
+        if let Value::Player(k) = p {
+            if let Some(t) = self.traced.as_mut() {
+                t.push(recurring::var_key(Some(*k), i));
+            }
+            self.used(order::Var::Player(*k, i), false);
+        }
+        self.player_var(p, i)
     }
 
     fn resume_due(&mut self, t: &mut Thread) -> Turn {
@@ -1308,28 +2093,48 @@ where
         let prog = self.prog;
         let saved = (self.current, self.in_conditions);
         (self.current, self.in_conditions) = (rule, true);
+        let running = self.running(Some(ev.is_some()));
         self.cost.condition_checks += 1;
         if let Some(w) = self.work.get_mut(rule) {
             w.condition_checks += 1;
         }
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
-        let ok = if self.cond_stats.is_none() {
-            conds.iter().all(|&c| self.eval(c, ev).truthy())
+        let (ok, seen) = if self.cond_stats.is_none() {
+            let mut all = conds.iter().enumerate();
+            let ok = all.all(|(i, &c)| self.condition(rule, i, c, ev));
+            (ok, None)
         } else {
-            self.observed_conditions(rule, conds, ev)
+            let (ok, seen) = self.observed_conditions(rule, conds, ev);
+            (ok, Some(seen))
         };
-        if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
-            self.on_change_check(rule, ev, self.cost.condition_values - before);
+        let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
+            self.on_change_check(rule, ev, self.cost.condition_values - before)
+        } else {
+            (true, true)
+        };
+        if strict && self.series.is_some() {
+            self.tick_strict.checks += 1;
+            self.tick_strict.values += self.cost.condition_values - before;
+        }
+        let made = match self.weigh {
+            ConditionModel::EveryTick => true,
+            ConditionModel::OnChange => due,
+            ConditionModel::OnChangeStrict => strict,
+        };
+        if let Some(seen) = seen.filter(|_| made) {
+            self.record_conditions(rule, conds.len(), seen);
         }
         (self.current, self.in_conditions) = saved;
+        self.running(running);
         ok
     }
 
-    /// Counts a check under the on-change models when they would make it.
-    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) {
+    /// Counts a check under the on-change models when they would make it;
+    /// whether each would.
+    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
-            return;
+            return (true, true);
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
@@ -1337,28 +2142,51 @@ where
         w.check(
             rule,
             ev,
-            (&self.world, &self.script.gone, &self.script.bot),
+            (
+                &self.world,
+                &self.script.gone,
+                &self.script.bot,
+                self.seated..self.present,
+            ),
             when,
             values,
-        );
+        )
     }
 
     /// Conditions when profiling: all evaluated, those after the first
-    /// false one quietly.
+    /// false one quietly. Gives the result and, per condition, the values
+    /// it took and whether it was true.
     fn observed_conditions(
         &mut self,
         rule: usize,
         conds: &[crate::ir::ExprId],
         ev: Option<u8>,
-    ) -> bool {
+    ) -> (bool, Vec<(u64, bool)>) {
         let mut ok = true;
         let mut rng_at_false = None;
-        let mut mask = 0u32;
+        let mut seen = Vec::with_capacity(conds.len());
         for (i, &c) in conds.iter().enumerate() {
             self.quiet = !ok;
             let before = self.evaluated;
-            let t = self.eval(c, ev).truthy();
-            let values = self.evaluated - before;
+            let t = self.condition(rule, i, c, ev);
+            seen.push((self.evaluated - before, t));
+            if ok && !t {
+                ok = false;
+                rng_at_false = Some(self.rng);
+            }
+        }
+        // Quiet evaluations must not change what follows.
+        if let Some(r) = rng_at_false {
+            self.rng = r;
+        }
+        self.quiet = false;
+        (ok, seen)
+    }
+
+    /// Adds one check's conditions to the profile's statistics.
+    fn record_conditions(&mut self, rule: usize, n: usize, seen: Vec<(u64, bool)>) {
+        let mut mask = 0u32;
+        for (i, (values, t)) in seen.into_iter().enumerate() {
             if let Some(st) = self
                 .cond_stats
                 .as_mut()
@@ -1372,22 +2200,12 @@ where
             if t && i < 32 {
                 mask |= 1 << i;
             }
-            if ok && !t {
-                ok = false;
-                rng_at_false = Some(self.rng);
-            }
         }
-        if conds.len() <= 32
+        if n <= 32
             && let Some(m) = self.patterns.get_mut(rule)
         {
             *m.entry(mask).or_insert(0) += 1;
         }
-        // Quiet evaluations must not change what follows.
-        if let Some(r) = rng_at_false {
-            self.rng = r;
-        }
-        self.quiet = false;
-        ok
     }
 
     /// Per-action-list counts by rule index.
@@ -1405,35 +2223,229 @@ where
             w.actions += 1;
         }
         if self.tick_actions > self.max_actions {
+            self.rely(fidelity::ACTION_CAP.dep());
             self.stop = Some(Stop::ActionLimit { tick: self.tick });
+            return false;
+        }
+        if self.tick_work() > self.tick_budget {
+            self.rely(fidelity::TICK_BUDGET.dep());
+            self.stop = Some(Stop::WorkLimit { tick: self.tick });
             return false;
         }
         true
     }
 
+    /// The work of this tick so far, in [`TICK_UNITS`].
+    pub(crate) fn tick_work(&self) -> f64 {
+        TICK_UNITS.0 * self.tick_actions as f64 + TICK_UNITS.1 * self.tick_values as f64
+    }
+
+    /// One value evaluated (the body of [`Sim::count_values`], written once
+    /// in `count_values!`; inlined, not called).
     pub(crate) fn count_value(&mut self) {
-        self.evaluated += 1;
-        if self.quiet {
+        count_values!(self, 1);
+    }
+
+    /// `n` values evaluated, in one go (a replayed condition's).
+    fn count_values(&mut self, n: u64) {
+        count_values!(self, n);
+    }
+
+    /// Whether condition `i` of `rule` (expression `c`) holds for instance
+    /// `ev`: evaluated, or its kept result replayed (`memo.rs`).
+    fn condition(&mut self, rule: usize, i: usize, c: crate::ir::ExprId, ev: Option<u8>) -> bool {
+        let k = match self.memo.as_deref() {
+            Some(m)
+                if self.traced.is_none()
+                    && !self.reevaluating
+                    && self.echo.is_none()
+                    && self.elems.is_empty() =>
+            {
+                m.index(rule, i)
+            }
+            _ => None,
+        };
+        let Some(k) = k else {
+            return self.eval(c, ev).truthy();
+        };
+        #[cfg(debug_assertions)]
+        self.verify_kept(rule, i, k, ev);
+        let check = self.memo_check;
+        let world = self.world_gen;
+        let mut kept = None;
+        if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev, world)) {
+            if check {
+                kept = Some((e.truthy, e.values, e.echoes.clone()));
+            } else {
+                let (truthy, values) = (e.truthy, e.values);
+                let echoes = std::mem::take(&mut e.echoes);
+                self.replay(values, &echoes);
+                if let Some(m) = self.memo.as_deref_mut() {
+                    #[cfg(test)]
+                    {
+                        m.hits += 1;
+                    }
+                    if let Some(e) = m.valid(k, ev, world) {
+                        e.echoes = echoes;
+                    }
+                }
+                return truthy;
+            }
+        }
+        let log = self
+            .memo
+            .as_deref_mut()
+            .map(|m| m.recycle(k, ev))
+            .unwrap_or_default();
+        let stopped = self.stop.is_some();
+        self.echo = Some(log);
+        let before = self.evaluated;
+        let truthy = self.eval(c, ev).truthy();
+        let log = self.echo.take().unwrap_or_default();
+        let values = self.evaluated - before;
+        if let Some(k) = kept {
+            assert!(
+                k == (truthy, values, log.clone()),
+                "a kept result of rule {rule} condition {i} differs from evaluating it at tick {}",
+                self.tick
+            );
+        }
+        if self.stop.is_some() == stopped
+            && let Some(m) = self.memo.as_deref_mut()
+        {
+            m.keep(k, ev, world, truthy, values, log);
+            #[cfg(debug_assertions)]
+            if self.verify {
+                let seen = self.seen(k, ev);
+                if let Some(m) = self.memo.as_deref_mut() {
+                    m.note(k, ev, seen);
+                }
+            }
+        }
+        truthy
+    }
+
+    /// Debug builds: the state condition `k` for instance `ev` reads, found
+    /// afresh (not through the write clock or the world generation).
+    #[cfg(debug_assertions)]
+    fn seen(&self, k: usize, ev: Option<u8>) -> memo::Seen {
+        let mut vars = Vec::new();
+        if let Some(m) = self.memo.as_deref() {
+            let (globals, mine, anyone) = m.reads(k);
+            let var = |row: Option<&Vec<Value>>, i: u16| {
+                row.and_then(|r| r.get(usize::from(i)))
+                    .cloned()
+                    .unwrap_or(Value::ZERO)
+            };
+            vars.extend(globals.iter().map(|&i| var(Some(&self.globals), i)));
+            if let Some(p) = ev {
+                let row = self.pvars.get(usize::from(p));
+                vars.extend(mine.iter().map(|&i| var(row, i)));
+            }
+            for row in &self.pvars {
+                vars.extend(anyone.iter().map(|&i| var(Some(row), i)));
+            }
+        }
+        memo::Seen {
+            world: self.world_print(),
+            vars,
+        }
+    }
+
+    /// Debug builds: a fingerprint of everything a kept condition may read
+    /// of the world: every player's state to the bit, who has left, who is
+    /// a bot.
+    #[cfg(debug_assertions)]
+    pub(crate) fn world_print(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.world.len().hash(&mut h);
+        for p in &self.world {
+            (p.slot, p.team, p.hero, p.alive).hash(&mut h);
+            [p.health, p.max_health].map(f64::to_bits).hash(&mut h);
+            p.position.map(f64::to_bits).hash(&mut h);
+        }
+        self.script.gone.hash(&mut h);
+        self.script.bot.hash(&mut h);
+        h.finish()
+    }
+
+    /// Debug builds: where condition `k` of `rule` for instance `ev` has a
+    /// result the memo would replay, panics unless the state it reads is
+    /// the state it was evaluated in: a write not stamped or a change of
+    /// the world that did not bump the generation. Independent of the
+    /// write clock, the generation and the kept arrays of players, not of
+    /// the memo's list of what the condition reads (`memo::Reads`), whose
+    /// gaps [`check_memo`] catches.
+    #[cfg(debug_assertions)]
+    fn verify_kept(&mut self, rule: usize, i: usize, k: usize, ev: Option<u8>) {
+        if !self.verify {
             return;
         }
-        if !self.in_conditions
-            && let Some(v) = &mut self.entry_values
-            && let Some(x) = v
-                .get_mut(self.entry.0)
-                .and_then(|r| r.get_mut(self.entry.1))
+        let world = self.world_gen;
+        let Some(then) = self
+            .memo
+            .as_deref_mut()
+            .and_then(|m| m.valid(k, ev, world))
+            .and_then(|e| e.seen.clone())
+        else {
+            return;
+        };
+        let now = self.seen(k, ev);
+        let what = if then.world != now.world {
+            "the world changed, its generation did not"
+        } else if then.vars.len() != now.vars.len()
+            || then
+                .vars
+                .iter()
+                .zip(&now.vars)
+                .any(|(a, b)| !debug::identical(a, b))
         {
-            *x += 1;
-        }
-        self.cost.values += 1;
-        self.tick_values += 1;
-        let w = self.work.get_mut(self.current);
-        if self.in_conditions {
-            self.cost.condition_values += 1;
-            if let Some(w) = w {
-                w.condition_values += 1;
+            "a variable it reads changed, no write was stamped"
+        } else {
+            return;
+        };
+        panic!(
+            "missed invalidation: the kept result of rule {rule} condition {i} (instance {ev:?}) would be replayed at tick {}, but {what}",
+            self.tick
+        );
+    }
+
+    /// What evaluating a kept condition did besides its result: `values`
+    /// values counted and the echoes, in order.
+    fn replay(&mut self, values: u64, echoes: &[memo::Echo]) {
+        self.count_values(values);
+        for &x in echoes {
+            match x {
+                memo::Echo::Used(var, write) => self.used(var, write),
+                memo::Echo::Rely(d) => self.relied(d),
+                memo::Echo::Class(c, n) => self.count_class(c, n),
             }
-        } else if let Some(w) = w {
-            w.values += 1;
+        }
+    }
+
+    /// The players, who has left or who is a bot changed: no kept
+    /// condition result stands.
+    /// `site` says where, so a test can leave one out (`Sim::faulty`).
+    #[inline(always)]
+    pub(crate) fn world_changed(&mut self, site: memo::Fault) {
+        if !self.faulty(site) {
+            self.world_gen += 1;
+        }
+    }
+
+    /// Whether the invalidation `f` is left out (tests only; never in a
+    /// build that is not a unit test).
+    #[inline(always)]
+    pub(crate) fn faulty(&self, f: memo::Fault) -> bool {
+        #[cfg(test)]
+        {
+            self.fault == Some(f)
+        }
+        #[cfg(not(test))]
+        {
+            let _ = f;
+            false
         }
     }
 
@@ -1452,11 +2464,28 @@ where
             .unwrap_or(Value::ZERO)
     }
 
-    /// Stops the run (ResourceLimit) when `v` is an array too long to keep.
+    /// Stops the run (ResourceLimit) when `v` is an array too long to keep;
+    /// records an array of arrays whose numbers pass the limit of 1,000
+    /// when its rows do not.
     fn too_long(&mut self, v: &Value) -> bool {
-        if matches!(v, Value::Array(a) if a.len() > MAX_ARRAY_LEN) {
+        let Value::Array(a) = v else {
+            return false;
+        };
+        if a.len() > MAX_ARRAY_LEN {
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return true;
+        }
+        if a.len() <= ARRAY_LIMIT && a.first().is_some_and(|x| matches!(x, Value::Array(_))) {
+            let all: usize = a
+                .iter()
+                .map(|x| match x {
+                    Value::Array(r) => r.len().max(1),
+                    _ => 1,
+                })
+                .sum();
+            if all > ARRAY_LIMIT {
+                self.rely(fidelity::ARRAY_NESTED_CAP.dep());
+            }
         }
         false
     }
@@ -1465,10 +2494,20 @@ where
         if self.too_long(&v) {
             return;
         }
+        self.used(order::Var::Global(i), true);
         let v = kept(v);
         let i = usize::from(i);
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
+        }
+        // Only while entities re-evaluate: no reuse spans a time without.
+        if !self.recurring.is_empty() && !debug::identical(&self.globals[i], &v) {
+            self.writes.changed(recurring::var_key(None, i as u16));
+        }
+        if !self.faulty(memo::Fault::GlobalWrite)
+            && let Some(m) = self.memo.as_deref_mut()
+        {
+            m.wrote_global(i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_global(i as u16)
@@ -1502,14 +2541,22 @@ where
         if self.too_long(&v) {
             return;
         }
+        self.used(order::Var::Player(*p, i), true);
         let v = kept(v);
         let observed = self.observed_run();
+        let unstamped = self.faulty(memo::Fault::PlayerWrite);
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
             return;
         };
         let i = usize::from(i);
         if vars.len() <= i {
             vars.resize(i + 1, Value::ZERO);
+        }
+        if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
+            self.writes.changed(recurring::var_key(Some(*p), i as u16));
+        }
+        if !unstamped && let Some(m) = self.memo.as_deref_mut() {
+            m.wrote_player(*p, i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_player(i as u16)
@@ -1591,7 +2638,41 @@ where
             stop: self.stop,
             cost: self.cost,
             rules: self.work,
+            reliance: self.ledger.reliance(),
+            series: self.series.map(|(_, rows)| rows).unwrap_or_default(),
         }
+    }
+
+    /// Records that the run relied on `d` here (`fidelity.rs`).
+    pub(crate) fn rely(&mut self, d: fidelity::Dep) {
+        if let Some(log) = self.echo.as_mut() {
+            log.push(memo::Echo::Rely(d));
+        }
+        self.relied(d);
+    }
+
+    /// [`Sim::rely`], not replayed on its own: for reliance that follows
+    /// from something replayed (a variable's use).
+    fn relied(&mut self, d: fidelity::Dep) {
+        if self.reevaluating {
+            return;
+        }
+        let at = self.here();
+        self.ledger.record(d, self.tick, at);
+    }
+
+    /// The game's `==` on two values, recording a verdict that rested on
+    /// the unmeasured band (`fidelity::EQ_TOLERANCE`).
+    pub(crate) fn eq_rely(&mut self, a: &Value, b: &Value) -> bool {
+        // Two empty arrays are equal by any rule the game might follow.
+        if matches!((a, b), (Value::Array(x), Value::Array(y)) if !(x.is_empty() && y.is_empty())) {
+            self.rely(fidelity::ARRAY_COMPARE_ARRAYS.dep());
+        }
+        let (eq, banded) = a.eq_banded(b);
+        if banded {
+            self.rely(fidelity::EQ_TOLERANCE.dep());
+        }
+        eq
     }
 
     /// The origin of the instruction running (or that ran last).
@@ -1609,3 +2690,13 @@ mod tests;
 
 #[cfg(test)]
 mod work_tests;
+
+#[cfg(test)]
+mod recurring_tests;
+
+#[cfg(test)]
+mod geometry_tests;
+#[cfg(test)]
+mod oracle_tests;
+#[cfg(test)]
+mod proposed_tests;

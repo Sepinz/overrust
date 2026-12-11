@@ -1,0 +1,370 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 1"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Ana
+				Bastion
+				Doctrine
+				Echo
+				Hanzo
+				Junker Queen
+				Lifeweaver
+				Mercy
+				Pharah
+				Roadhog
+				Sojourn
+				Torbjörn
+				Widowmaker
+				Zarya
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+	}
+}

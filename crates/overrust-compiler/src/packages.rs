@@ -312,7 +312,8 @@ fn declared_name(it: &Item) -> Option<Ident> {
         ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
         ItemKind::Const { name, .. }
         | ItemKind::Enum { name, .. }
-        | ItemKind::Struct { name, .. } => Some(*name),
+        | ItemKind::Struct { name, .. }
+        | ItemKind::Trait { name, .. } => Some(*name),
         ItemKind::Fn(f) => Some(f.name),
         _ => None,
     }
@@ -344,9 +345,10 @@ fn loop_globals_stmt(s: &Stmt, out: &mut Vec<Ident>) {
                 None => {}
             }
         }
-        StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-            loop_globals(body, out)
-        }
+        StmtKind::While { body, .. }
+        | StmtKind::Loop { body }
+        | StmtKind::LetElse { els: body, .. }
+        | StmtKind::Block(body) => loop_globals(body, out),
         StmtKind::Match { arms, .. } => arms.iter().for_each(|a| loop_globals(&a.body, out)),
         _ => {}
     }
@@ -491,7 +493,7 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
             ExprKind::Path(segs) => vec![segs[0]],
             ExprKind::Field { field, .. } => vec![*field],
             ExprKind::MethodCall { method, .. } => vec![*method],
-            ExprKind::Struct { name, .. } => vec![*name],
+            ExprKind::Struct { name, owner, .. } => vec![owner.unwrap_or(*name)],
             _ => continue,
         };
         let Some(from) = owner(e.span) else { continue };
@@ -522,11 +524,20 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
         stack.extend(refs[i].iter().copied());
     }
     let mut i = 0;
+    // Where each kept item moves to, for what is keyed by item index.
+    let mut moved: FxHashMap<usize, usize> = FxHashMap::default();
     ast.items.retain(|it| {
         let k = keep[i] || pk.of(it.span) == 0 || !costly(it, subroutine);
+        if k {
+            moved.insert(i, moved.len());
+        }
         i += 1;
         k
     });
+    ast.expanded = std::mem::take(&mut ast.expanded)
+        .into_iter()
+        .filter_map(|(at, e)| moved.get(&at).map(|&to| (to, e)))
+        .collect();
 }
 
 /// Workshop names for what a dependency keeps: `kit_timer` for `timer` of

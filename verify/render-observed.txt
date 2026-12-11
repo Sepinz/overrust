@@ -1,0 +1,30 @@
+# What the game showed for render.ow (row 2k), one row per line:
+#   <row> | <the values between < and >, as shown>
+#
+# Sitting of 2026-12-05: English client 2.25.1.0.155284, private lobby, host alone, Reaper, default PC key bindings
+# (Primary Fire = left mouse, Jump = Space, Crouch = Left Ctrl, Interact = F); read about 4 s after spawning. Evidence:
+# C:\OverRust-durable\evidence\sitting-2026-12-05\observed\2k-render.txt and shots/2k/ (paste sha256 9C88F8D7...EA6DB7A).
+# The HUD font is all capitals, so the letter case of a value cannot be read. [LMB] is the left mouse button's icon glyph.
+# V7 was read again on 2026-12-09 and 2026-12-10 (ledger `array.count-non-array`), with the same values.
+V1 | <1>
+V2 | <5>
+V3 | <>
+V4 | <1>
+V5 | <TRUE> <FALSE> <3> <0.50> <0>
+V6 | <(0.00, 1.00, 0.00)> <(0.00, 1.00, 0.00)>
+V7 | <0> <0> <0>
+V8 | <FALSE> <FALSE> <FALSE> <FALSE>
+V9 | <3> <5> <5> <FALSE>
+V10 | <0> <7> <0>
+V11 | <0> <7> <2>
+V12 | <YES> <NO>
+V13 | <2> <A> <B>
+V14 | <3> <1>
+V15 | <A, B> <AB> <> <> <>
+V16 | <1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13>
+V17 | <[LMB]> <SPACE> <LCONTROL> <F>
+V18 | <1> <26>
+V19 | <[LMB]> <0>
+V20 | <5> <-1>
+V21 | <2> <[LMB]> <[[LMB]]>
+V22 | <CHOCOMINT> <CHOCOMINT>

@@ -1,0 +1,357 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 4"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Baptiste
+				D.Mon
+				D.Va
+				Genji
+				Jetpack Cat
+				Kiriko
+				Mei
+				Orisa
+				Reinhardt
+				Sigma
+				Symmetra
+				Venture
+				Wuyang
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
+			}
+		}
+	}
+}

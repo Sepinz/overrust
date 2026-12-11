@@ -476,17 +476,17 @@ x = lineIntersectsSphere(y, z, x, 3)
 ## helper print
 print(x)
 
-## helper debug !reject
+## helper debug !differs
 debug(x + 2)
 debug(x)
 
 ## helper timeToString
 x = timeToString(y)
 
-## helper arrayToString !reject
+## helper arrayToString !differs
 x = arrayToString(y)
 
-## helper buttonToString !reject
+## helper buttonToString !differs
 x = buttonToString(Button.JUMP)
 
 ## helper hsl
@@ -882,11 +882,13 @@ rule "r":
     x = 0
     x = 1
 
-## spaces for strings !reject
+## spaces for strings !differs
 x = spacesForString("ABC")
+x = spacesForLength(300)
 
-## visual string length !reject
+## visual string length !differs
 x = strVisualLength("HELLO")
+x = spacesForLength(1000 - strVisualLength("HELLO"))
 
 ## string compression !differs
 x = compress([1, 2, 3])
@@ -913,13 +915,17 @@ tabular([x, y], [
     Hero.HAMMOND, null,
 ])
 
+## cased uppercase progress bar text
+createCasedProgressBarIwt(3, getAllPlayers(), "HELLO {}".format(x), vect(0, 0, 0), 2)
+createCasedProgressBarIwt(2, getAllPlayers(), "ONE\nTWO", vect(0, 0, 0), 2, Clip.NONE, Color.RED)
+
 ## cased lowercase progress bar text !reject
-createCasedProgressBarIwt(getAllPlayers(), "Hello", vect(0, 0, 0), 2)
+createCasedProgressBarIwt(3, getAllPlayers(), "Hello", vect(0, 0, 0), 2)
 
 ## helper getOppositeTeam as a member @player
 x = getOppositeTeam(eventPlayer.getTeam())
 
-## translations !reject @raw
+## translations !differs @raw
 #!translations en fr
 rule "r":
     bigMessage(getAllPlayers(), t"Hello")

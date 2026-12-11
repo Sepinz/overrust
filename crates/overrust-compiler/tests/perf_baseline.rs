@@ -138,7 +138,7 @@ fn measure() -> BTreeMap<String, f64> {
                     key(&format!("{sc}.on_change.condition_values")),
                     r(oc.values),
                 );
-                for class in CLASSES.into_iter().filter(|k| k.is_surcharge()) {
+                for class in CLASSES.into_iter().filter(|k| !k.is_generic()) {
                     out.insert(key(&format!("{sc}.{}", class.name())), r(c.work.get(class)));
                 }
             }

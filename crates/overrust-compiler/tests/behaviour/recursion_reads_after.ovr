@@ -1,0 +1,227 @@
+//! Recursion that reads a parameter after the call that re-enters it.
+//! Before Phase II A3 every one of these was E0464 (the variants of
+//! tests/behaviour/recursion_flow.ovr that control flow cannot save).
+//! Now the caller saves what it reads after the call. Run in the
+//! simulator in every optimisation mode (tests/simulate.rs); the results
+//! are worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global zero: Number = 0;
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global five: Number = 0;
+global nine: Number = 0;
+global c: Bool = false;
+global k: Number = 0;
+global out: Array<Number> = [];
+
+const EXPECTED: Number = 15;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// `out` is exactly `a, b, c, d, e`.
+fn is5(a: Number, b: Number, c3: Number, d: Number, e: Number) -> Bool {
+    out.len() == 5 && out[0] == a && out[1] == b && out[2] == c3 && out[3] == d && out[4] == e
+}
+
+/// No `return`: the read after the `if` runs after the call.
+#[subroutine(global)]
+fn no_return(n: Number) {
+    if n > five {
+        no_return(n - one);
+    }
+    out.push(n);
+}
+
+/// The `return` is only on one path after the call.
+#[subroutine(global)]
+fn maybe_return(n: Number) {
+    if n > five {
+        maybe_return(n - one);
+        if c {
+            return;
+        }
+    }
+    out.push(n);
+}
+
+/// In a loop: the counter and `n` live across the call.
+#[subroutine(global)]
+fn in_loop(n: Number) {
+    let i = zero;
+    while i < two {
+        if n > one {
+            in_loop(n - one);
+            out.push(n * 10);
+        } else {
+            out.push(n);
+        }
+        i += 1;
+    }
+}
+
+/// Read in the same arm, after the call.
+#[subroutine(global)]
+fn same_arm(n: Number) {
+    if n > five {
+        same_arm(n - one);
+        out.push(n);
+    } else {
+        out.push(0);
+    }
+}
+
+/// Read after the `match`.
+#[subroutine(global)]
+fn after_match(n: Number) {
+    match n {
+        0 => out.push(0),
+        _ => after_match(n - one),
+    }
+    out.push(n);
+}
+
+/// The return value is computed after the call.
+#[subroutine(global)]
+fn value_after(n: Number) -> Number {
+    if n > zero {
+        return n + value_after(n - one);
+    }
+    0
+}
+
+/// The read is in the returned value, after the call.
+#[subroutine(global)]
+fn read_in_return(n: Number) -> Number {
+    if n > zero {
+        return read_in_return(n - one) + n;
+    }
+    0
+}
+
+/// Read in a later `else if` condition, after a call before the `if`.
+#[subroutine(global)]
+fn cond_after(n: Number) {
+    if n > one {
+        cond_after(n - one);
+    }
+    if n == 99 {
+        out.push(99);
+    } else if n > two {
+        out.push(n);
+    }
+}
+
+/// A disabled `return` does not run: the read after it does.
+#[subroutine(global)]
+fn disabled_return(n: Number) {
+    if n > five {
+        disabled_return(n - one);
+        #[disabled]
+        return;
+    }
+    out.push(n);
+}
+
+/// Every arm returns, but a `match` without `_` may run no arm.
+#[subroutine(global)]
+fn match_no_wildcard(n: Number) {
+    if n > five {
+        match_no_wildcard(n - one);
+        match k {
+            0 => { return; }
+            1 => { return; }
+        }
+    }
+    out.push(n);
+}
+
+/// Every arm returns, but the last `else if` has no `else`.
+#[subroutine(global)]
+fn elif_no_else(n: Number) {
+    if n > five {
+        elif_no_else(n - one);
+        if c {
+            return;
+        } else if k == 0 {
+            return;
+        }
+    }
+    out.push(n);
+}
+
+rule "Setup" {
+    zero = 0;
+    one = 1;
+    two = 2;
+    three = 3;
+    five = 5;
+    nine = 9;
+}
+
+rule "Calls" {
+    wait(0.1);
+    out = [];
+    no_return(nine);
+    check(is5(5, 6, 7, 8, 9), "no return");
+    out = [];
+    maybe_return(nine);
+    check(is5(5, 6, 7, 8, 9), "maybe return (not taken)");
+    c = true;
+    out = [];
+    maybe_return(nine);
+    check(out.len() == 1 && out[0] == 5, "maybe return (taken)");
+    c = false;
+    out = [];
+    in_loop(three);
+    check(out.len() == 14, "in a loop: count");
+    check(out[6] == 30 && out[13] == 30 && out[2] == 20 && out[0] == 1, "in a loop: order");
+    out = [];
+    same_arm(nine);
+    check(is5(0, 6, 7, 8, 9), "same arm");
+    out = [];
+    after_match(three);
+    check(is5(0, 0, 1, 2, 3), "after a match");
+    check(value_after(three) == 6, "value after the call");
+    check(read_in_return(three) == 6, "read in the returned value");
+    out = [];
+    cond_after(three + one);
+    check(out.len() == 2 && out[0] == 3 && out[1] == 4, "read in a later condition");
+    out = [];
+    disabled_return(nine);
+    check(is5(5, 6, 7, 8, 9), "disabled return");
+    k = 2;
+    out = [];
+    match_no_wildcard(nine);
+    check(is5(5, 6, 7, 8, 9), "match with no arm taken");
+    k = 0;
+    out = [];
+    match_no_wildcard(nine);
+    check(out.len() == 1 && out[0] == 5, "match with an arm taken");
+    k = 1;
+    out = [];
+    elif_no_else(nine);
+    check(is5(5, 6, 7, 8, 9), "else if with no arm taken");
+    k = 0;
+    out = [];
+    elif_no_else(nine);
+    check(out.len() == 1 && out[0] == 5, "else if with an arm taken");
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -166,6 +166,26 @@ pub fn diagnostic(d: &Diagnostic, sm: &SourceMap) -> String {
     }
     out.push_str(",\"label\":");
     string(&mut out, &d.label);
+    // Secondary labels: the other places a diagnostic names (where an
+    // inlined function's finding was inlined, a conflicting definition).
+    out.push_str(",\"related\":[");
+    for (i, l) in d.secondary.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"message\":");
+        string(&mut out, &l.message);
+        match position(sm, l.span.lo) {
+            Some((file, line, col)) => {
+                out.push_str(",\"file\":");
+                string(&mut out, &file);
+                let _ = write!(out, ",\"line\":{line},\"column\":{col}");
+            }
+            None => out.push_str(",\"file\":null"),
+        }
+        out.push('}');
+    }
+    out.push(']');
     out.push_str(",\"notes\":");
     list(&mut out, &d.notes);
     out.push_str(",\"help\":");
@@ -190,7 +210,15 @@ mod tests {
             diagnostic(&d, &sm),
             "{\"severity\":\"warning\",\"code\":\"W0108\",\"message\":\"unused \\\"x\\\"\",\
              \"file\":\"a.ovr\",\"line\":2,\"column\":6,\"end_line\":2,\"end_column\":8,\
-             \"label\":\"\",\"notes\":[],\"help\":[\"a\\nb\"]}"
+             \"label\":\"\",\"related\":[],\"notes\":[],\"help\":[\"a\\nb\"]}"
+        );
+        let d = d.with_secondary(Span::new(base, base + 3), "here");
+        assert!(
+            diagnostic(&d, &sm).contains(
+                "\"related\":[{\"message\":\"here\",\"file\":\"a.ovr\",\"line\":1,\"column\":1}]"
+            ),
+            "{}",
+            diagnostic(&d, &sm)
         );
     }
 

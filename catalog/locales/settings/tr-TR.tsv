@@ -1,0 +1,1022 @@
+# tr-TR settings, aligned from en-US-preset.txt tr-TR.txt en-US-1.txt tr-TR-1.txt en-US-2.txt tr-TR-2.txt en-US-3.txt tr-TR-3.txt en-US-4.txt tr-TR-4.txt en-US-5.txt tr-TR-5.txt en-US-g1.txt tr-TR-g1.txt en-US-g2.txt tr-TR-g2.txt en-US-g3.txt tr-TR-g3.txt en-US-g4.txt tr-TR-g4.txt en-US-m1.txt tr-TR-m1.txt en-US-m2.txt tr-TR-m2.txt en-US-m3.txt tr-TR-m3.txt en-US-m4.txt tr-TR-m4.txt en-US-m5.txt tr-TR-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and tr-TR copies; evidence sitting-2026-12-09/lists)
+word	-	disabled	devre dışı
+word	-	decimal_point	no
+word	-	percent	%n
+head	heroes	kahramanlar
+head	heroes/General	Genel
+head	heroes/General/Ana	<en>Ana<en>
+head	heroes/General/Anran	<en>Anran<en>
+head	heroes/General/Ashe	<en>Ashe<en>
+head	heroes/General/Baptiste	<en>Baptiste<en>
+head	heroes/General/Bastion	<en>Bastion<en>
+head	heroes/General/Brigitte	<en>Brigitte<en>
+head	heroes/General/Cassidy	<en>Cassidy<en>
+head	heroes/General/D.Mon	<en>D.Mon<en>
+head	heroes/General/D.Va	<en>D.Va<en>
+head	heroes/General/Doctrine	Doktrin
+head	heroes/General/Domina	<en>Domina<en>
+head	heroes/General/Doomfist	<en>Doomfist<en>
+head	heroes/General/Echo	<en>Echo<en>
+head	heroes/General/Emre	<en>Emre<en>
+head	heroes/General/Freja	<en>Freja<en>
+head	heroes/General/Genji	<en>Genji<en>
+head	heroes/General/Hanzo	<en>Hanzo<en>
+head	heroes/General/Hazard	<en>Hazard<en>
+head	heroes/General/Illari	<en>Illari<en>
+head	heroes/General/Jetpack Cat	<en>Roket<en> Kedi
+head	heroes/General/Junker Queen	<en>Junker Queen<en>
+head	heroes/General/Junkrat	<en>Junkrat<en>
+head	heroes/General/Juno	<en>Juno<en>
+head	heroes/General/Kiriko	<en>Kiriko<en>
+head	heroes/General/Lifeweaver	<en>Lifeweaver<en>
+head	heroes/General/Lúcio	<en>Lúcio<en>
+head	heroes/General/Mauga	<en>Mauga<en>
+head	heroes/General/Mei	<en>Mei<en>
+head	heroes/General/Mercy	<en>Mercy<en>
+head	heroes/General/Mizuki	<en>Mizuki<en>
+head	heroes/General/Moira	<en>Moira<en>
+head	heroes/General/Orisa	<en>Orisa<en>
+head	heroes/General/Pharah	<en>Pharah<en>
+head	heroes/General/Ramattra	<en>Ramattra<en>
+head	heroes/General/Reaper	<en>Reaper<en>
+head	heroes/General/Reinhardt	<en>Reinhardt<en>
+head	heroes/General/Roadhog	<en>Roadhog<en>
+head	heroes/General/Shion	<en>Shion<en>
+head	heroes/General/Sierra	<en>Sierra<en>
+head	heroes/General/Sigma	<en>Sigma<en>
+head	heroes/General/Sojourn	<en>Sojourn<en>
+head	heroes/General/Soldier: 76	<en>Soldier: 76<en>
+head	heroes/General/Sombra	<en>Sombra<en>
+head	heroes/General/Symmetra	<en>Symmetra<en>
+head	heroes/General/Torbjörn	<en>Torbjörn<en>
+head	heroes/General/Tracer	<en>Tracer<en>
+head	heroes/General/Vendetta	<en>Vendetta<en>
+head	heroes/General/Venture	<en>Venture<en>
+head	heroes/General/Widowmaker	<en>Widowmaker<en>
+head	heroes/General/Winston	<en>Winston<en>
+head	heroes/General/Wrecking Ball	<en>Wrecking Ball<en>
+head	heroes/General/Wuyang	<en>Wuyang<en>
+head	heroes/General/Zarya	<en>Zarya<en>
+head	heroes/General/Zenyatta	<en>Zenyatta<en>
+head	heroes/General/disabled heroes	devre dışı kahramanlar
+head	lobby	lobi
+head	main	ana
+head	modes	modlar
+head	modes/Assault	Taarruz
+head	modes/Bounty Hunter	Ödül Avcısı
+head	modes/Capture the Flag	Bayrak Kapmaca
+head	modes/Clash	Kapışma
+head	modes/Clash 6v6	Kapışma 6v6
+head	modes/Control	Kontrol
+head	modes/Control 6v6	Kontrol 6v6
+head	modes/Deathmatch	Ölüm Maçı
+head	modes/Elimination	Bertaraf
+head	modes/Escort	Koruma
+head	modes/Escort 6v6	Koruma 6v6
+head	modes/Flashpoint	Akın Noktası
+head	modes/Flashpoint 6v6	Akın Noktası 6v6
+head	modes/General	Genel
+head	modes/Hybrid	Hibrit
+head	modes/Hybrid 6v6	Hibrit 6v6
+head	modes/Mischief & Magic	Sihir ve Bela
+head	modes/Practice Range	Poligon
+head	modes/Push	İttir
+head	modes/Push 6v6	İttirme 6v6
+head	modes/Skirmish	Müsademe
+head	modes/Skirmish/enabled maps	açık haritalar
+head	modes/Stadium Practice Range	Stadyum Poligon
+head	modes/Team Deathmatch	Takımlı Ölüm Maçı
+key	heroes/General	Ability Cooldown Time	Kabiliyet Dolum Süresi
+key	heroes/General	Ammunition Clip Size Scalar	Şarjör Mermi Skaleri
+key	heroes/General	Damage Dealt	Verilen Hasar
+key	heroes/General	Damage Received	Gelen Hasar
+key	heroes/General	Healing Dealt	Verilen İyileştirme
+key	heroes/General	Healing Received	Alınan İyileştirme
+key	heroes/General	Health	Can
+key	heroes/General	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General	Jump Vertical Speed	Zıplama Jeti Dikey Hızı
+key	heroes/General	Movement Gravity	Hareket Yer Çekimi
+key	heroes/General	Movement Speed	Hareket Hızı
+key	heroes/General	No Ammunition Requirement	Sınırsız Cephane
+key	heroes/General	Passive Health Regeneration	Pasif Can Yenileme
+key	heroes/General	Primary Fire	Birincil Saldırı
+key	heroes/General	Projectile Gravity	Mermi Yer Çekimi
+key	heroes/General	Projectile Speed	Mermi Hızı
+key	heroes/General	Quick Melee	Yakın Darbe
+key	heroes/General	Receive Headshots Only	Yalnızca Kafadan Vuruş
+key	heroes/General	Role Passives	Rol Pasifleri
+key	heroes/General	Spawn With Ultimate Ready	Ultin Hazır Olarak Doğ
+key	heroes/General	Ultimate Ability	Ulti Kabiliyet
+key	heroes/General	Ultimate Duration	Ulti Süresi
+key	heroes/General/Ana	Biotic Grenade	Biyotik Bomba
+key	heroes/General/Ana	No Automatic Fire	Otomatik Atışsız
+key	heroes/General/Ana	No Scope	Nişansız
+key	heroes/General/Ana	Sleep Dart	Uyku İğnesi
+key	heroes/General/Ana	Ultimate Ability Nano Boost	Ulti Kabiliyet Nano Takviye
+key	heroes/General/Anran	Dancing Blaze	Dans Eden Alev
+key	heroes/General/Anran	Inferno Rush	Alazlı Atılım
+key	heroes/General/Anran	Secondary Fire	İkincil Saldırı
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	Ulti Kabiliyet Zincifre Yükselişi
+key	heroes/General/Ashe	Coach Gun	Çifte Kırma
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	Çifte Kırma Geri İtme Skaleri Düşmanda
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	Çifte Kırma Geri İtme Skaleri Kendinde
+key	heroes/General/Ashe	Dynamite	Dinamit
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Dinamit Fünyesi Süre Skaleri
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	Ulti Kabiliyet B.O.B.
+key	heroes/General/Baptiste	Immortality Field	Ölümsüzlük Sahası
+key	heroes/General/Baptiste	Regenerative Burst	Canlandırıcı Parlama
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	Ulti Kabiliyet Kuvvetlendirme Matrisi
+key	heroes/General/Bastion	A-36 Tactical Grenade	A-36 Taktiksel Bomba
+key	heroes/General/Bastion	Reconfigure	Yapılandırma
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	Ulti Kabiliyet Biçim: Top Atışı
+key	heroes/General/Brigitte	Barrier Shield	Kalkan Bariyeri
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Bariyer Kalkan Dolma Oranı
+key	heroes/General/Brigitte	Repair Pack	Tamir Çantası
+key	heroes/General/Brigitte	Shield Bash	Kalkan Darbı
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	Kalkan Darbı Geri İtme Skaleri
+key	heroes/General/Brigitte	Ultimate Ability Rally	Ulti Kabiliyet Sancaktar
+key	heroes/General/Brigitte	Whip Shot	Zincir Kamçı
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	Gürz Kırbaç Geri İtme Skaleri
+key	heroes/General/Cassidy	Combat Roll	Düello Manevrası
+key	heroes/General/Cassidy	Flashbang	Flaş Bombası
+key	heroes/General/Cassidy	Secondary Fire	İkincil Saldırı
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	Ulti Kabiliyet Şahin Göz
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	Meka Çağrısı Geri İtme Skaleri
+key	heroes/General/D.Mon	Fusion Repeater	Füzyon Tekrarlayıcı
+key	heroes/General/D.Mon	Power Barrier	Güç Bariyeri
+key	heroes/General/D.Mon	Propulsors	Dürtücüler
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	Dürtücüler Geri İtme Skaleri
+key	heroes/General/D.Mon	Propulsors Maximum Time	Dürtücüler Maksimum Süre
+key	heroes/General/D.Mon	Propulsors Recharge Rate	Dürtücüler Dolma Oranı
+key	heroes/General/D.Mon	Spawn Without Mech	Mekasız Doğ
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Hız Saldırısı Geri İtme Skaleri
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	Ulti Kabiliyet Sınır İhlali
+key	heroes/General/D.Va	Boosters	İticiler
+key	heroes/General/D.Va	Boosters Knockback Scalar	İtici Geri İtme Skaleri
+key	heroes/General/D.Va	Call Mech Knockback Scalar	Meka Çağrısı Geri İtme Skaleri
+key	heroes/General/D.Va	Defense Matrix	Savunma Matrisi
+key	heroes/General/D.Va	Micro Missiles	Mikrofüze
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	Kendini İmha Geri İtme Skaleri
+key	heroes/General/D.Va	Spawn Without Mech	Mekasız Doğ
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	Ulti Kabiliyet Kendini İmha
+key	heroes/General/Doctrine	Infuse	Aşılama
+key	heroes/General/Doctrine	Invigorating Drones	Canlandıran Dronlar
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	Canlandıran Dronlar Süre Skaleri
+key	heroes/General/Doctrine	Shrouded Momentum	Örtülü Momentum
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	Örtülü Momentum Süre Skaleri
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	Ulti Kabiliyet Kurtuluş
+key	heroes/General/Domina	Barrier Array	Bariyer Dizisi
+key	heroes/General/Domina	Crystal Charge	Kristal Yük
+key	heroes/General/Domina	Reconstruction Heal Scalar	Yeniden Yapım İyileştirme Skaleri
+key	heroes/General/Domina	Sonic Repulsors	Sonik İticiler
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Sonik İticiler Geri İtme Skaleri
+key	heroes/General/Domina	Ultimate Ability Panopticon	Ulti Kabiliyet Panoptikon
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	Ulti Bariyer Canı Skaleri Panoptikon
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Mühimmat Yenileme Süre Skaleri
+key	heroes/General/Doomfist	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	Meteor Vurgunu Geri İtme Skaleri
+key	heroes/General/Doomfist	Power Block	Ağır Ol
+key	heroes/General/Doomfist	Power Block Charge Rate	Yumruk Bloğu Dolma Oranı
+key	heroes/General/Doomfist	Rocket Punch	Roket Yumruk
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	Roket Yumruk Geri İtme Skaleri
+key	heroes/General/Doomfist	Seismic Slam	Yer Titreten
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	Ulti Kabiliyet Meteor Vurgunu
+key	heroes/General/Doomfist	Ultimate Duration	Ulti Süresi
+key	heroes/General/Echo	Flight	Uçuş
+key	heroes/General/Echo	Focusing Beam	Yoğun Işın
+key	heroes/General/Echo	Glide	Süzül
+key	heroes/General/Echo	Sticky Bombs	Yapışkan Bomba
+key	heroes/General/Echo	Ultimate Ability Duplicate	Ulti Kabiliyet Kopyala
+key	heroes/General/Emre	Cyber Frag	Siber Misket
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	Siber Misket Geri İtme Skaleri
+key	heroes/General/Emre	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Emre	No Scope	Nişansız
+key	heroes/General/Emre	No Unscoped Fire	Dürbünsüz Ateş Yok
+key	heroes/General/Emre	Override Protocol Knockback Scalar	Geçersiz Kılma Protokolü Geri İtme Skaleri
+key	heroes/General/Emre	Siphon Blaster	Sifon Tabancası
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	Sifon Tabancası Süre Skaleri
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	Sifon Tabancası Isı Skaleri
+key	heroes/General/Emre	Ultimate Ability Override Protocol	Ulti Kabiliyet Geçersiz Kılma Protokolü
+key	heroes/General/Emre	Ultimate Duration	Ulti Süresi
+key	heroes/General/Freja	Quick Dash	Hızla Atıl
+key	heroes/General/Freja	Quick Dash Distance	Hızla Atıl Mesafesi
+key	heroes/General/Freja	Take Aim	Nişan Al
+key	heroes/General/Freja	Take Aim Duration	Nişan Al Süresi
+key	heroes/General/Freja	Ultimate Ability Bola Shot	Ulti Kabiliyet Bola Atışı
+key	heroes/General/Freja	Updraft	Cereyan
+key	heroes/General/Freja	Updraft Height	Cereyan Yüksekliği
+key	heroes/General/Genji	Deflect	Yansıtma
+key	heroes/General/Genji	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Genji	Secondary Fire	İkincil Saldırı
+key	heroes/General/Genji	Swift Strike	Çevik Kesik
+key	heroes/General/Genji	Ultimate Ability Dragonblade	Ulti Kabiliyet Ejder Kılıcı
+key	heroes/General/Genji	Ultimate Duration	Ulti Süresi
+key	heroes/General/Hanzo	Lunge	Fırla
+key	heroes/General/Hanzo	Lunge Cooldown Time	Fırla Dolum Süresi
+key	heroes/General/Hanzo	Lunge Distance Scalar	Fırlama Mesafe Skaleri
+key	heroes/General/Hanzo	Projectile Gravity	Mermi Yer Çekimi
+key	heroes/General/Hanzo	Sonic Arrow	Sonik Ok
+key	heroes/General/Hanzo	Storm Arrows	Fırtına Okları
+key	heroes/General/Hanzo	Storm Arrows Quantity	Fırtına Oku Miktarı
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	Ulti Kabiliyet İkiz Ejder
+key	heroes/General/Hazard	Jagged Wall	Dişli Duvar
+key	heroes/General/Hazard	Jagged Wall Health	Dişli Duvar Canı
+key	heroes/General/Hazard	Jagged Wall Knockback	Dişli Duvar Geri İtmesi
+key	heroes/General/Hazard	Spike Guard	Emniyet Dikeni
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Emniyet Dikeni Hareket Hızı Cezası
+key	heroes/General/Hazard	Spike Guard Resource Cost	Emniyet Dikeni Kaynak Maliyeti
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	Emniyet Dikeni Kaynak Yenileme
+key	heroes/General/Hazard	Ultimate Ability Downpour	Ulti Kabiliyet Sağanak
+key	heroes/General/Hazard	Violent Leap	Haşin Atlayış
+key	heroes/General/Hazard	Violent Leap Distance	Haşin Atlayış Mesafesi
+key	heroes/General/Illari	Healing Pylon	Dispanser
+key	heroes/General/Illari	Outburst	Gün Yüzü
+key	heroes/General/Illari	Projectile Gravity	Mermi Yer Çekimi
+key	heroes/General/Illari	Secondary Fire	İkincil Saldırı
+key	heroes/General/Illari	Solar Energy Maximum	Maksimum Güneş Enerjisi
+key	heroes/General/Illari	Solar Energy Recharge Rate	Güneş Enerjisi Dolma Oranı
+key	heroes/General/Illari	Ultimate Ability Captive Sun	Ulti Kabiliyet Tutsak Güneş
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Biyotik Pati Atışı Menzili
+key	heroes/General/Jetpack Cat	Frenetic Flight	Uçarı Uçuş
+key	heroes/General/Jetpack Cat	Lifeline	Yaşam Hattı
+key	heroes/General/Jetpack Cat	Purr	Mırr
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	Ulti Kabiliyet Pisi Harekât
+key	heroes/General/Junker Queen	Carnage	Kıyım
+key	heroes/General/Junker Queen	Commanding Shout	Savaş Narası
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Otomatik Geri Çağırma Öncesi Dişli Bıçak Gecikmesi
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Dişli Bıçak Geri İtme Skaleri
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	Ulti Kabiliyet Gözükara
+key	heroes/General/Junkrat	Concussion Mine	Sarsıntı Mayını
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Sarsıntı Mayını Geri İtme Skaleri
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Misketatar Geri İtme Skaleri
+key	heroes/General/Junkrat	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Junkrat	Steel Trap	Çelik Kapan
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	Ulti Kabiliyet Bas Gaza
+key	heroes/General/Junkrat	Ultimate Duration	Ulti Süresi
+key	heroes/General/Juno	Glide Boost	Süzülme Desteği
+key	heroes/General/Juno	Glide Boost Duration Scalar	Süzülme Desteği Süresi Skaleri
+key	heroes/General/Juno	Hyper Ring	Hiper Halka
+key	heroes/General/Juno	Martian Overboots	Marslı Botu
+key	heroes/General/Juno	Pulsar Torpedoes	Pulsar Torpidoları
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	Ulti Kabiliyet Yörünge Işını
+key	heroes/General/Kiriko	Protection Suzu	Suzu Zili
+key	heroes/General/Kiriko	Secondary Fire	İkincil Saldırı
+key	heroes/General/Kiriko	Swift Step	Tek Adım
+key	heroes/General/Kiriko	Swift Step Distance Scalar	Tek Adım Mesafe Skaleri
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	Ulti Kabiliyet Atıl Kitsune
+key	heroes/General/Lifeweaver	Life Grip	Can Halatı
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Can Halatı ve Şifa Çiçekleri Menzili
+key	heroes/General/Lifeweaver	Petal Platform	Baş Tacı
+key	heroes/General/Lifeweaver	Petal Platform Health	Baş Tacı Canı
+key	heroes/General/Lifeweaver	Rejuvenating Dash	Gençleştiren Koşu
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	Gençleştiren Koşu Dolum Süresi
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	Gençleştiren Koşu İyileştirmesi
+key	heroes/General/Lifeweaver	Tree of Life Health	Şifa Ağacı Canı
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	Ulti Kabiliyet Şifa Ağacı
+key	heroes/General/Lifeweaver	Weapons Enabled	Silahlar Etkinleştirildi
+key	heroes/General/Lúcio	Amp It Up	Son Ses
+key	heroes/General/Lúcio	Crossfade	Sonraki Parça
+key	heroes/General/Lúcio	Soundwave	Ses Dalgası
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	Ses Dalgası Geri İtme Skaleri
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	Ulti Kabiliyet Ses Bariyeri
+key	heroes/General/Mauga	Cardiac Overdrive	Taşikardi
+key	heroes/General/Mauga	Cardiac Overdrive Healing	Taşikardi İyileştirmesi
+key	heroes/General/Mauga	Incendiary Chaingun	Tutuşturan Makineli
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	Tutuşturan Makineli Ateşe Verme Hasarı
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	Tutuşturan Makineli Ateşe Verme Süresi
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Tutuşturan Makineli Ateşe Verme Oranı
+key	heroes/General/Mauga	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Mauga	Overrun	Aşım
+key	heroes/General/Mauga	Overrun Knockback	Aşım Geri İtişi
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	Ulti Kabiliyet Kafes Dövüşü
+key	heroes/General/Mauga	Ultimate Duration	Ulti Süresi
+key	heroes/General/Mauga	Volatile Chaingun	Amansız Makineli
+key	heroes/General/Mei	Blizzard Freeze Minimum	Kar Fırtınası Minimum Donma
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	Kar Fırtınası Donma Skaleri
+key	heroes/General/Mei	Cryo-Freeze	Kriyojenik
+key	heroes/General/Mei	Freeze Stacking	Donma Birikmesi
+key	heroes/General/Mei	Ice Wall	Buzdan Duvar
+key	heroes/General/Mei	Secondary Fire	İkincil Saldırı
+key	heroes/General/Mei	Ultimate Ability Blizzard	Ulti Kabiliyet Kar Fırtınası
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	Silahla Dondurma Süre Skaleri
+key	heroes/General/Mei	Weapon Freeze Minimum	Silah Minimum Donma
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	Silah Dondurma Oranı Skaleri
+key	heroes/General/Mercy	Angelic Descent	Melek Narinliği
+key	heroes/General/Mercy	Flash Heal	Flaş İyileştirme
+key	heroes/General/Mercy	Guardian Angel	Koruyucu Melek
+key	heroes/General/Mercy	Resurrect	Diriltme
+key	heroes/General/Mercy	Secondary Fire	İkincil Saldırı
+key	heroes/General/Mercy	Sympathetic Recovery	Özgecilik Şifası
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	Ulti Kabiliyet Valkür
+key	heroes/General/Mercy	Weapons Enabled	Silahlar Etkinleştirildi
+key	heroes/General/Mizuki	Binding Chain	Bağlama Zinciri
+key	heroes/General/Mizuki	Healing Kasa	İyileştiren Kasa
+key	heroes/General/Mizuki	Katashiro Return	<en>Katashiro<en> Dönüşü
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	<en>Katashiro<en> Dönüşü Süre Skaleri
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	Ulti Kabiliyet <en>Kekkai<en> Sığınağı
+key	heroes/General/Moira	Biotic Energy Maximum	Maksimum Biyotik Enerji
+key	heroes/General/Moira	Biotic Energy Recharge Rate	Biyotik Enerji Dolum Oranı
+key	heroes/General/Moira	Biotic Orb	Biyotik Küre
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	Biyotik Küre Maksimum Hasar Skaleri
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	Biyotik Küre Maksimum İyileştirme Skaleri
+key	heroes/General/Moira	Fade	Kaybol
+key	heroes/General/Moira	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Moira	Secondary Fire	İkincil Saldırı
+key	heroes/General/Moira	Ultimate Ability Coalescence	Ulti Kabiliyet Kaynaşım
+key	heroes/General/Moira	Ultimate Duration	Ulti Süresi
+key	heroes/General/Orisa	Energy Javelin	Yüklü Cirit
+key	heroes/General/Orisa	Fortify	Tahkim
+key	heroes/General/Orisa	Javelin Spin	Pervane Cirit
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	Ulti Kabiliyet Yerküre Rüzgârı
+key	heroes/General/Pharah	Concussive Blast	Sarsıcı Patlama
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	Sarsıcı Patlama Geri İtme Skaleri
+key	heroes/General/Pharah	Hover Jets	Uçuş Jeti
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Uçuş Jeti Fazladan Yakıt Skaleri
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	Uçuş Jeti Dikey Hız Skaleri
+key	heroes/General/Pharah	Jet Dash	Jet Hamle
+key	heroes/General/Pharah	Jump Jet	Havalanma
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	Zıplama Jeti İvme Skaleri
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	Havalanma Yakıt Doldurma Skaleri
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	Roketatar Geri İtme Skaleri
+key	heroes/General/Pharah	Ultimate Ability Barrage	Ulti Kabiliyet Yaylım
+key	heroes/General/Ramattra	Block Nemesis Form	Engelle Nemesis Formu
+key	heroes/General/Ramattra	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Ramattra	Nemesis Form	Nemesis Formu
+key	heroes/General/Ramattra	Ravenous Vortex	Tükeniş Girdabı
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	Ulti Kabiliyet Cankıyım
+key	heroes/General/Ramattra	Ultimate Duration	Ulti Süresi
+key	heroes/General/Ramattra	Void Barrier Omnic Form	Hiçlik Duvarı Omnik Formu
+key	heroes/General/Reaper	Shadow Step	Gölge Geçişi
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	Ulti Kabiliyet Ölümsaçan
+key	heroes/General/Reaper	Wraith Form	Tayf Formu
+key	heroes/General/Reinhardt	Barrier Field	Bariyer Alanı
+key	heroes/General/Reinhardt	Charge	Hücum
+key	heroes/General/Reinhardt	Charge Knockback Scalar	Hücum Geri İtme Skaleri
+key	heroes/General/Reinhardt	Fire Strike	Ateş Dalgası
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Roket Balyoz Geri İtme Skaleri
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	Ulti Kabiliyet Dağdeviren
+key	heroes/General/Roadhog	Chain Hook	Zincir Kanca
+key	heroes/General/Roadhog	Take a Breather	Bir Soluklan
+key	heroes/General/Roadhog	Take a Breather Maximum Time	Bir Soluklan Maksimum Süre
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	Bir Soluklan Dolma Oranı
+key	heroes/General/Roadhog	Trash Compactor	Çöp Sıkıştırıcı
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	Çöp Sıkıştırıcı Geri İtme Skaleri
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	Ulti Kabiliyet Domuz Çevirme
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	Domuz Çevirme Geri İtme Skaleri
+key	heroes/General/Shion	Evade	Sıyrıl
+key	heroes/General/Shion	Evade Distance Scalar	Sıyrıl Mesafe Skaleri
+key	heroes/General/Shion	Execution	İnfaz
+key	heroes/General/Shion	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Shion	Joyride	Gezinti
+key	heroes/General/Shion	Joyride Duration Scalar	Gezinti Süre Skaleri
+key	heroes/General/Shion	Joyride Infinite Duration	Gezinti Sonsuz Süre
+key	heroes/General/Shion	Joyride Knockback Scalar	Gezinti Geri İtme Skaleri
+key	heroes/General/Shion	Joyride Speed Scalar	Gezinti Hız Skaleri
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	Ulti Kabiliyet <en>Satsuriku<en> Çılgınlığı
+key	heroes/General/Shion	Ultimate Duration	Ulti Süresi
+key	heroes/General/Sierra	Anchor Drone	Sabitleme Dronu
+key	heroes/General/Sierra	Tracking Shot	Güdümlü Mermi
+key	heroes/General/Sierra	Tremor Charge	Sarsan Bomba
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Sarsan Bomba Geri İtme Skaleri
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	Ulti Kabiliyet Öncü
+key	heroes/General/Sigma	Accretion	Yığılım
+key	heroes/General/Sigma	Accretion Knockback Scalar	Yığılım Geri İtme Skaleri
+key	heroes/General/Sigma	Experimental Barrier	Deneysel Bariyer
+key	heroes/General/Sigma	Kinetic Grasp	Kinetik Yakalama
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	Ulti Kabiliyet Çekimsel Sapma
+key	heroes/General/Sojourn	Charged Shot	Işın Darbesi
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Işın Darbesi Enerji Dolum Oranı
+key	heroes/General/Sojourn	Disruptor Shot	Ayakbağı Alanı
+key	heroes/General/Sojourn	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Sojourn	Power Slide	Roketli Manevra
+key	heroes/General/Sojourn	Secondary Fire	İkincil Saldırı
+key	heroes/General/Sojourn	Ultimate Ability Overclock	Ulti Kabiliyet Güç Aşırtma
+key	heroes/General/Sojourn	Ultimate Duration	Ulti Süresi
+key	heroes/General/Soldier: 76	Biotic Field	Biyotik Alan
+key	heroes/General/Soldier: 76	Helix Rockets	Helezon Roketleri
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Helezon Roket Geri İtme Skaleri
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Soldier: 76	Sprint	Depar
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	Ulti Kabiliyet Taktiksel Takip
+key	heroes/General/Soldier: 76	Ultimate Duration	Ulti Süresi
+key	heroes/General/Sombra	Cyberspace	Siber Uzay
+key	heroes/General/Sombra	Hotfix	Hızlı Onarım
+key	heroes/General/Sombra	Translocator	Yer Değiştirici
+key	heroes/General/Sombra	Ultimate Ability EMP	Ulti Kabiliyet EMP
+key	heroes/General/Symmetra	Secondary Fire	İkincil Saldırı
+key	heroes/General/Symmetra	Sentry Turret	Nöbetçi Taret
+key	heroes/General/Symmetra	Teleporter	Işınlayıcı
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	Ulti Kabiliyet Foton Bariyeri
+key	heroes/General/Torbjörn	Deploy Turret	Taret Kur
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Torbjörn	Overload	Yük Aşırtma
+key	heroes/General/Torbjörn	Overload Duration Scalar	Yük Aşırtma Süresi Skaleri
+key	heroes/General/Torbjörn	Secondary Fire	İkincil Saldırı
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	Ulti Kabiliyet Eriyik Çekirdek
+key	heroes/General/Torbjörn	Ultimate Duration	Ulti Süresi
+key	heroes/General/Torbjörn	Weapons Enabled	Silahlar Etkinleştirildi
+key	heroes/General/Tracer	Blink	Vın
+key	heroes/General/Tracer	Recall	Geri Sar
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	Ulti Kabiliyet Pals Bombası
+key	heroes/General/Vendetta	Projected Edge	Keskin Atılım
+key	heroes/General/Vendetta	Soaring Slice	Havadan Kesik
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	Ulti Kabiliyet Parçalayıcı Kılıç
+key	heroes/General/Vendetta	Warding Stance	Koruma Duruşu
+key	heroes/General/Vendetta	Whirlwind Dash	Burgaç Hücumu
+key	heroes/General/Venture	Burrow	Battıçıktı
+key	heroes/General/Venture	Burrow Duration Scalar	Battıçıktı Süresi Skaleri
+key	heroes/General/Venture	Drill Dash	Matkap Hamlesi
+key	heroes/General/Venture	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	Ulti Kabiliyet Tektonik Şok
+key	heroes/General/Venture	Ultimate Duration	Ulti Süresi
+key	heroes/General/Widowmaker	Grappling Hook	Borda Kancası
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Widowmaker	No Automatic Fire	Otomatik Atışsız
+key	heroes/General/Widowmaker	No Scope	Nişansız
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	Ulti Kabiliyet Öte Görüş
+key	heroes/General/Widowmaker	Ultimate Duration	Ulti Süresi
+key	heroes/General/Widowmaker	Venom Mine	Zehirli Mayın
+key	heroes/General/Winston	Barrier Projector	Bariyer Projektörü
+key	heroes/General/Winston	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Winston	Jump Pack	Uzun Sıçrama
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	Uzun Sıçrama İvme Skaleri
+key	heroes/General/Winston	Jump Pack Knockback Scalar	Uzun Sıçrama Geri İtme Skaleri
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	İlkel Öfke Yakın Saldırı Geri İtme Skaleri
+key	heroes/General/Winston	Secondary Fire	İkincil Saldırı
+key	heroes/General/Winston	Ultimate Ability Primal Rage	Ulti Kabiliyet İlkel Öfke
+key	heroes/General/Winston	Ultimate Duration	Ulti Süresi
+key	heroes/General/Wrecking Ball	Adaptive Shield	Uyarlanır Kalkan
+key	heroes/General/Wrecking Ball	Grappling Claw	Asılma Kıskacı
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	Asılma Kıskacı Geri İtme Skaleri
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	Sınırsız Ulti Süresi
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	Mayın Tarlası Geri İtme Skaleri
+key	heroes/General/Wrecking Ball	Piledriver	Smaç
+key	heroes/General/Wrecking Ball	Roll	Yuvarlan
+key	heroes/General/Wrecking Ball	Roll Always Active	Yuvarlanma Her Zaman Aktif
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	Ulti Kabiliyet Mayın Tarlası
+key	heroes/General/Wrecking Ball	Ultimate Duration	Ulti Süresi
+key	heroes/General/Wuyang	Guardian Wave	Muhafız Dalga
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	Muhafız Dalga Geri İtme Skaleri
+key	heroes/General/Wuyang	Restorative Stream	Canlandırıcı Akıntı
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	Canlandırıcı Akıntı Can Tüketme Oranı
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	Canlandırıcı Akıntı Dolma Oranı
+key	heroes/General/Wuyang	Rushing Torrent	Coşkun Sel
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	Coşkun Sel Süre Skaleri
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	Ulti Kabiliyet Gelgit Patlaması
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	Su Değneği Maksimum Kontrol Süresi
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	Su Değneği Küre Dönüş Oranı
+key	heroes/General/Zarya	Particle Barrier	Parçacık Bariyeri
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	İkincil Parçacık Topu Geri İtme Skaleri
+key	heroes/General/Zarya	Projected Barrier	Atımlı Bariyer
+key	heroes/General/Zarya	Secondary Fire	İkincil Saldırı
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	Ulti Kabiliyet Kütleçekim
+key	heroes/General/Zenyatta	Orb of Discord	Kaos Küresi
+key	heroes/General/Zenyatta	Orb of Harmony	Ahenk Küresi
+key	heroes/General/Zenyatta	Secondary Fire	İkincil Saldırı
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	Ulti Kabiliyet Ermişlik
+key	lobby	Allow Players Who Are In Queue	Sıradaki Oyunculara İzin Ver
+key	lobby	Map Rotation	Harita Rotasyonu
+key	lobby	Match Voice Chat	Maç Sesli Sohbeti
+key	lobby	Max Spectators	Maks. İzleyici
+key	lobby	Max Team 1 Players	Maks. 1. Takım Oyuncusu
+key	lobby	Max Team 2 Players	Maks. 2. Takım Oyuncusu
+key	lobby	Minimum Latency milliseconds	Minimum Gecikme milisaniye
+key	lobby	Pause Game On Player Disconnect	Oyuncu Bağlantısı Kesildiğinde Oyunu Duraklat
+key	lobby	Return To Lobby	Lobiye Dön
+key	lobby	Swap Teams After Match	Maçtan Sonra Takımları Değiştir
+key	lobby	Team Balancing	Takımı Dengeleme
+key	main	Description	Açıklama
+key	modes/Assault	Capture Speed Modifier	Ele Geçirme Hızı Düzenleyici
+key	modes/Assault	Competitive Rules	Rekabetçi Kuralları
+key	modes/Assault	Enable Perks	Avantajları Etkinleştir
+key	modes/Assault	Perk Elimination Catchup Level Amount	Avantaj Seviyesi Gerideyken Bertaraf Başına Seviye Oranı
+key	modes/Assault	Perk Generation	Avantajmatik
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	Ödül Hedefi Öldürme Taban Skoru
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Ödül Hedefi olarak Öldürme başına Ödül Artışı
+key	modes/Bounty Hunter	Score per Kill	Öldürme Başına Skor
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	Ödül Hedefi Olarak Öldürme Başına Skor
+key	modes/Capture the Flag	Blitz Flag Locations	Yıldırım Bayrak Konumları
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	Hasar Alındığında Bayrak Etkileşimi Bölünür
+key	modes/Capture the Flag	Flag Carrier Abilities	Bayrak Taşıyanın Kabiliyetleri
+key	modes/Capture the Flag	Flag Dropped Lock Time	Bırakılan Bayrağın Kilitlenme Süresi
+key	modes/Capture the Flag	Flag Pickup Time	Bayrak Kaldırma Süresi
+key	modes/Capture the Flag	Flag Return Time	Bayrak Geri Götürme Süresi
+key	modes/Capture the Flag	Flag Score Respawn Time	Yakalanan Bayrağın Türeme Süresi
+key	modes/Capture the Flag	Game Length Minutes	Oyun Süresi Dakika
+key	modes/Capture the Flag	Respawn Speed Buff Duration	Yeniden Doğma Hızı Artış Süresi
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	Skor Kazanmak İçin Takımın Üssünde Bayrak Olması Gerekir
+key	modes/Clash	Capture Speed Modifier	Ele Geçirme Hızı Düzenleyici
+key	modes/Control	Limit Valid Control Points	Geçerli Kontrol Noktalarını Sınırla
+key	modes/Control	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/Control	Scoring Speed Modifier	Skor Hızı Düzenleyici
+key	modes/Elimination	Capture Objective Tiebreaker	Uzatma Hedefini Ele Geçir
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Maç Süresi Bittikten Sonra Uzatmasız Berabere
+key	modes/Elimination	Hero Selection	Kahraman Seçimi
+key	modes/Elimination	Hero Selection Time	Kahraman Seçim Süresi
+key	modes/Elimination	Limited Choice Pool	Sınırlı Seçim Havuzu
+key	modes/Elimination	Restrict Previously Used Heroes	Önceden Kullanılan Kahramanları Kısıtla
+key	modes/Elimination	Reveal Heroes	Kahramanları Göster
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Maç Süresi Bittikten Sonra Kahramanları Gösterme
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	Maç Süresi Bittikten Sonra Uzatma
+key	modes/Elimination	Time To Capture	Ele Geçirme Süresi
+key	modes/Escort	Competitive Rules	Rekabetçi Kuralları
+key	modes/Escort	Payload Speed Modifier	Navlun Hızı Düzenleyici
+key	modes/Flashpoint	Control Point A	Kontrol Noktası A
+key	modes/Flashpoint	Control Point B	Kontrol Noktası B
+key	modes/Flashpoint	Control Point C	Kontrol Noktası C
+key	modes/Flashpoint	Control Point D	Kontrol Noktası D
+key	modes/Flashpoint	First Active Control Point	İlk Etkin Kontrol Noktası
+key	modes/Flashpoint	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/General	Allow Hero Switching	Kahraman Değiştirmeye İzin Ver
+key	modes/General	Enemy Health Bars	Düşman Can Çubukları
+key	modes/General	Game Mode Start	Oyun Modu Başlangıcı
+key	modes/General	Hero Limit	Kahraman Sınırı
+key	modes/General	Kill Cam	Öldürme Tekrarı
+key	modes/General	Kill Feed	Öldürme Bildirimi
+key	modes/General	Limit Roles	Rolleri Sınırla
+key	modes/General	Random Hero Role Limit Per Team	Takım Başına Rastgele Kahraman Rol Sınırı
+key	modes/General	Respawn As Random Hero	Rastgele Bir Kahraman Olarak Yeniden Doğ
+key	modes/General	Respawn Time Scalar	Yeniden Doğma Süre Skaleri
+key	modes/General	Skins	Görünümler
+key	modes/General	Spawn Health Packs	Sağlık Kiti Türemesi
+key	modes/General	Tank Role Passive Health Bonus	Tank Rolü Pasif Can Bonusu
+key	modes/General	Team Overlay	Takım Arayüzü
+key	modes/Practice Range	Spawn Training Bots	Talim Robotu Yaratımı
+key	modes/Practice Range	Training Bot Respawn Time Scalar	Talim Robotu Yeniden Doğma Süre Skaleri
+key	modes/Practice Range	Training Partner	Talim Arkadaşı
+key	modes/Push	TS-1 Push Speed Modifier	TS-1 İttirme Hızı Düzenleyici
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1 Yürüme Hızı Düzenleyici
+key	modes/Skirmish	Allow Hero Switching	Kahraman Değiştirmeye İzin Ver
+key	modes/Skirmish	Enemy Health Bars	Düşman Can Çubukları
+key	modes/Skirmish	Game Mode Start	Oyun Modu Başlangıcı
+key	modes/Skirmish	Hero Limit	Kahraman Sınırı
+key	modes/Skirmish	Kill Cam	Öldürme Tekrarı
+key	modes/Skirmish	Kill Feed	Öldürme Bildirimi
+key	modes/Skirmish	Limit Roles	Rolleri Sınırla
+key	modes/Skirmish	Random Hero Role Limit Per Team	Takım Başına Rastgele Kahraman Rol Sınırı
+key	modes/Skirmish	Respawn As Random Hero	Rastgele Bir Kahraman Olarak Yeniden Doğ
+key	modes/Skirmish	Respawn Time Scalar	Yeniden Doğma Süre Skaleri
+key	modes/Skirmish	Skins	Görünümler
+key	modes/Skirmish	Spawn Health Packs	Sağlık Kiti Türemesi
+key	modes/Skirmish	Tank Role Passive Health Bonus	Tank Rolü Pasif Can Bonusu
+key	modes/Skirmish	Team Overlay	Takım Arayüzü
+key	modes/Team Deathmatch	Enable Perks	Avantajları Etkinleştir
+key	modes/Team Deathmatch	Game Length In Minutes	Dakika Cinsinden Oyun Süresi
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	Takımın Kazanması İçin Gereken Skor Dengesiz
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	Mercy'nin Canlandırmaları Öldürmeleri Geçersiz Kılar
+key	modes/Team Deathmatch	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/Team Deathmatch	Self Initiated Respawn	Kendi Kendine Yeniden Doğma
+key	modes/Team Deathmatch	Team 1 Score To Win	1. Takımın Kazanması İçin Gereken Skor
+key	modes/Team Deathmatch	Team 2 Score To Win	2. Takımın Kazanması İçin Gereken Skor
+value	heroes/General|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General|No Ammunition Requirement	On	Açık
+value	heroes/General|Passive Health Regeneration	Disabled	Devre Dışı
+value	heroes/General|Passive Health Regeneration	Enabled	Etkin
+value	heroes/General|Primary Fire	Disabled	Devre Dışı
+value	heroes/General|Quick Melee	Disabled	Devre Dışı
+value	heroes/General|Receive Headshots Only	Enabled	Etkin
+value	heroes/General|Role Passives	Disabled	Devre Dışı
+value	heroes/General|Spawn With Ultimate Ready	Enabled	Etkin
+value	heroes/General|Ultimate Ability	Disabled	Devre Dışı
+value	heroes/General/Ana|Biotic Grenade	Disabled	Devre Dışı
+value	heroes/General/Ana|No Automatic Fire	Enabled	Etkin
+value	heroes/General/Ana|No Scope	Enabled	Etkin
+value	heroes/General/Ana|Sleep Dart	Disabled	Devre Dışı
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	Devre Dışı
+value	heroes/General/Anran|Dancing Blaze	Disabled	Devre Dışı
+value	heroes/General/Anran|Inferno Rush	Disabled	Devre Dışı
+value	heroes/General/Anran|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	Devre Dışı
+value	heroes/General/Ashe|Coach Gun	Disabled	Devre Dışı
+value	heroes/General/Ashe|Dynamite	Disabled	Devre Dışı
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	Devre Dışı
+value	heroes/General/Baptiste|Immortality Field	Disabled	Devre Dışı
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	Devre Dışı
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	Devre Dışı
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	Devre Dışı
+value	heroes/General/Bastion|Reconfigure	Disabled	Devre Dışı
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	Devre Dışı
+value	heroes/General/Brigitte|Barrier Shield	Disabled	Devre Dışı
+value	heroes/General/Brigitte|Repair Pack	Disabled	Devre Dışı
+value	heroes/General/Brigitte|Shield Bash	Disabled	Devre Dışı
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	Devre Dışı
+value	heroes/General/Brigitte|Whip Shot	Disabled	Devre Dışı
+value	heroes/General/Cassidy|Combat Roll	Disabled	Devre Dışı
+value	heroes/General/Cassidy|Flashbang	Disabled	Devre Dışı
+value	heroes/General/Cassidy|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	Devre Dışı
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	Devre Dışı
+value	heroes/General/D.Mon|Power Barrier	Disabled	Devre Dışı
+value	heroes/General/D.Mon|Propulsors	Disabled	Devre Dışı
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	Etkin
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	Devre Dışı
+value	heroes/General/D.Va|Boosters	Disabled	Devre Dışı
+value	heroes/General/D.Va|Defense Matrix	Disabled	Devre Dışı
+value	heroes/General/D.Va|Micro Missiles	Disabled	Devre Dışı
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	Etkin
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	Devre Dışı
+value	heroes/General/Doctrine|Infuse	Disabled	Devre Dışı
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	Devre Dışı
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	Devre Dışı
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	Devre Dışı
+value	heroes/General/Domina|Barrier Array	Disabled	Devre Dışı
+value	heroes/General/Domina|Crystal Charge	Disabled	Devre Dışı
+value	heroes/General/Domina|Sonic Repulsors	Disabled	Devre Dışı
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	Devre Dışı
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Doomfist|Power Block	Disabled	Devre Dışı
+value	heroes/General/Doomfist|Rocket Punch	Disabled	Devre Dışı
+value	heroes/General/Doomfist|Seismic Slam	Disabled	Devre Dışı
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	Devre Dışı
+value	heroes/General/Echo|Flight	Disabled	Devre Dışı
+value	heroes/General/Echo|Focusing Beam	Disabled	Devre Dışı
+value	heroes/General/Echo|Glide	Disabled	Devre Dışı
+value	heroes/General/Echo|Sticky Bombs	Disabled	Devre Dışı
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	Devre Dışı
+value	heroes/General/Emre|Cyber Frag	Disabled	Devre Dışı
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Emre|No Scope	Enabled	Etkin
+value	heroes/General/Emre|No Unscoped Fire	Enabled	Etkin
+value	heroes/General/Emre|Siphon Blaster	Disabled	Devre Dışı
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	Devre Dışı
+value	heroes/General/Freja|Quick Dash	Disabled	Devre Dışı
+value	heroes/General/Freja|Take Aim	Disabled	Devre Dışı
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	Devre Dışı
+value	heroes/General/Freja|Updraft	Disabled	Devre Dışı
+value	heroes/General/Genji|Deflect	Disabled	Devre Dışı
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Genji|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Genji|Swift Strike	Disabled	Devre Dışı
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	Devre Dışı
+value	heroes/General/Hanzo|Lunge	Disabled	Devre Dışı
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	Devre Dışı
+value	heroes/General/Hanzo|Storm Arrows	Disabled	Devre Dışı
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	Devre Dışı
+value	heroes/General/Hazard|Jagged Wall	Disabled	Devre Dışı
+value	heroes/General/Hazard|Spike Guard	Disabled	Devre Dışı
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	Devre Dışı
+value	heroes/General/Hazard|Violent Leap	Disabled	Devre Dışı
+value	heroes/General/Illari|Healing Pylon	Disabled	Devre Dışı
+value	heroes/General/Illari|Outburst	Disabled	Devre Dışı
+value	heroes/General/Illari|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	Devre Dışı
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	Devre Dışı
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	Devre Dışı
+value	heroes/General/Jetpack Cat|Purr	Disabled	Devre Dışı
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	Devre Dışı
+value	heroes/General/Junker Queen|Carnage	Disabled	Devre Dışı
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	Devre Dışı
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	Devre Dışı
+value	heroes/General/Junkrat|Concussion Mine	Disabled	Devre Dışı
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Junkrat|Steel Trap	Disabled	Devre Dışı
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	Devre Dışı
+value	heroes/General/Juno|Glide Boost	Disabled	Devre Dışı
+value	heroes/General/Juno|Hyper Ring	Disabled	Devre Dışı
+value	heroes/General/Juno|Martian Overboots	Disabled	Devre Dışı
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	Devre Dışı
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	Devre Dışı
+value	heroes/General/Kiriko|Protection Suzu	Disabled	Devre Dışı
+value	heroes/General/Kiriko|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Kiriko|Swift Step	Disabled	Devre Dışı
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	Devre Dışı
+value	heroes/General/Lifeweaver|Life Grip	Disabled	Devre Dışı
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	Devre Dışı
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	Devre Dışı
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	Devre Dışı
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	Yalnızca Şifa Çiçekleri
+value	heroes/General/Lúcio|Amp It Up	Disabled	Devre Dışı
+value	heroes/General/Lúcio|Crossfade	Disabled	Devre Dışı
+value	heroes/General/Lúcio|Soundwave	Disabled	Devre Dışı
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	Devre Dışı
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	Devre Dışı
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	Devre Dışı
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Mauga|Overrun	Disabled	Devre Dışı
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	Devre Dışı
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	Devre Dışı
+value	heroes/General/Mei|Cryo-Freeze	Disabled	Devre Dışı
+value	heroes/General/Mei|Freeze Stacking	Enabled	Etkin
+value	heroes/General/Mei|Ice Wall	Disabled	Devre Dışı
+value	heroes/General/Mei|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	Devre Dışı
+value	heroes/General/Mercy|Angelic Descent	Disabled	Devre Dışı
+value	heroes/General/Mercy|Flash Heal	Disabled	Devre Dışı
+value	heroes/General/Mercy|Guardian Angel	Disabled	Devre Dışı
+value	heroes/General/Mercy|Resurrect	Disabled	Devre Dışı
+value	heroes/General/Mercy|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	Devre Dışı
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	Devre Dışı
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	Yalnızca Kadüse Tabancası
+value	heroes/General/Mizuki|Binding Chain	Disabled	Devre Dışı
+value	heroes/General/Mizuki|Healing Kasa	Disabled	Devre Dışı
+value	heroes/General/Mizuki|Katashiro Return	Disabled	Devre Dışı
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	Devre Dışı
+value	heroes/General/Moira|Biotic Orb	Disabled	Devre Dışı
+value	heroes/General/Moira|Fade	Disabled	Devre Dışı
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Moira|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	Devre Dışı
+value	heroes/General/Orisa|Energy Javelin	Disabled	Devre Dışı
+value	heroes/General/Orisa|Fortify	Disabled	Devre Dışı
+value	heroes/General/Orisa|Javelin Spin	Disabled	Devre Dışı
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	Devre Dışı
+value	heroes/General/Pharah|Concussive Blast	Disabled	Devre Dışı
+value	heroes/General/Pharah|Hover Jets	Disabled	Devre Dışı
+value	heroes/General/Pharah|Jet Dash	Disabled	Devre Dışı
+value	heroes/General/Pharah|Jump Jet	Disabled	Devre Dışı
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	Devre Dışı
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	Devre Dışı
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Ramattra|Nemesis Form	Disabled	Devre Dışı
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	Devre Dışı
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	Devre Dışı
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	Devre Dışı
+value	heroes/General/Reaper|Shadow Step	Disabled	Devre Dışı
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	Devre Dışı
+value	heroes/General/Reaper|Wraith Form	Disabled	Devre Dışı
+value	heroes/General/Reinhardt|Barrier Field	Disabled	Devre Dışı
+value	heroes/General/Reinhardt|Charge	Disabled	Devre Dışı
+value	heroes/General/Reinhardt|Fire Strike	Disabled	Devre Dışı
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	Devre Dışı
+value	heroes/General/Roadhog|Chain Hook	Disabled	Devre Dışı
+value	heroes/General/Roadhog|Take a Breather	Disabled	Devre Dışı
+value	heroes/General/Roadhog|Trash Compactor	Disabled	Devre Dışı
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	Devre Dışı
+value	heroes/General/Shion|Evade	Disabled	Devre Dışı
+value	heroes/General/Shion|Execution	Disabled	Devre Dışı
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Shion|Joyride	Disabled	Devre Dışı
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	Etkin
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	Devre Dışı
+value	heroes/General/Sierra|Anchor Drone	Disabled	Devre Dışı
+value	heroes/General/Sierra|Tracking Shot	Disabled	Devre Dışı
+value	heroes/General/Sierra|Tremor Charge	Disabled	Devre Dışı
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	Devre Dışı
+value	heroes/General/Sigma|Accretion	Disabled	Devre Dışı
+value	heroes/General/Sigma|Experimental Barrier	Disabled	Devre Dışı
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	Devre Dışı
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	Devre Dışı
+value	heroes/General/Sojourn|Charged Shot	Disabled	Devre Dışı
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	Devre Dışı
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Sojourn|Power Slide	Disabled	Devre Dışı
+value	heroes/General/Sojourn|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	Devre Dışı
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	Devre Dışı
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	Devre Dışı
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Soldier: 76|Sprint	Disabled	Devre Dışı
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	Devre Dışı
+value	heroes/General/Sombra|Cyberspace	Disabled	Devre Dışı
+value	heroes/General/Sombra|Hotfix	Disabled	Devre Dışı
+value	heroes/General/Sombra|Translocator	Disabled	Devre Dışı
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	Devre Dışı
+value	heroes/General/Symmetra|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Symmetra|Sentry Turret	Disabled	Devre Dışı
+value	heroes/General/Symmetra|Teleporter	Disabled	Devre Dışı
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	Devre Dışı
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	Devre Dışı
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Torbjörn|Overload	Disabled	Devre Dışı
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	Devre Dışı
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	Yalnızca Demirci Çekici
+value	heroes/General/Tracer|Blink	Disabled	Devre Dışı
+value	heroes/General/Tracer|Recall	Disabled	Devre Dışı
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	Devre Dışı
+value	heroes/General/Vendetta|Projected Edge	Disabled	Devre Dışı
+value	heroes/General/Vendetta|Soaring Slice	Disabled	Devre Dışı
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	Devre Dışı
+value	heroes/General/Vendetta|Warding Stance	Disabled	Devre Dışı
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	Devre Dışı
+value	heroes/General/Venture|Burrow	Disabled	Devre Dışı
+value	heroes/General/Venture|Drill Dash	Disabled	Devre Dışı
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	Devre Dışı
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	Devre Dışı
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	Etkin
+value	heroes/General/Widowmaker|No Scope	Enabled	Etkin
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	Devre Dışı
+value	heroes/General/Widowmaker|Venom Mine	Disabled	Devre Dışı
+value	heroes/General/Winston|Barrier Projector	Disabled	Devre Dışı
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Winston|Jump Pack	Disabled	Devre Dışı
+value	heroes/General/Winston|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	Devre Dışı
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	Devre Dışı
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	Devre Dışı
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	Etkin
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	Devre Dışı
+value	heroes/General/Wrecking Ball|Roll	Disabled	Devre Dışı
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	Etkin
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	Devre Dışı
+value	heroes/General/Wuyang|Guardian Wave	Disabled	Devre Dışı
+value	heroes/General/Wuyang|Restorative Stream	Disabled	Devre Dışı
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	Devre Dışı
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	Devre Dışı
+value	heroes/General/Zarya|Particle Barrier	Disabled	Devre Dışı
+value	heroes/General/Zarya|Projected Barrier	Disabled	Devre Dışı
+value	heroes/General/Zarya|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	Devre Dışı
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	Devre Dışı
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	Devre Dışı
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	Devre Dışı
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	Devre Dışı
+value	lobby|Allow Players Who Are In Queue	Yes	Evet
+value	lobby|Map Rotation	Paused	Duraklatıldı
+value	lobby|Match Voice Chat	Enabled	Etkin
+value	lobby|Pause Game On Player Disconnect	Yes	Evet
+value	lobby|Return To Lobby	Never	Asla
+value	lobby|Swap Teams After Match	No	Hayır
+value	lobby|Team Balancing	After A Game	Oyundan Sonra
+value	modes/Assault|Competitive Rules	Enabled	Etkin
+value	modes/Assault|Enable Perks	Off	Kapalı
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	Evet
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	Etkin
+value	modes/Capture the Flag|Flag Carrier Abilities	None	Yok
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	Evet
+value	modes/Control|Limit Valid Control Points	Second	İkinci
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	Devre Dışı
+value	modes/Elimination|Hero Selection	Limited	Sınırlı
+value	modes/Elimination|Limited Choice Pool	Team Size	Takım Boyutu
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	Kazanılan Turdan Sonra
+value	modes/Elimination|Reveal Heroes	Enabled	Etkin
+value	modes/Escort|Competitive Rules	On	Açık
+value	modes/Flashpoint|Control Point A	Disabled	Devre Dışı
+value	modes/Flashpoint|Control Point B	Disabled	Devre Dışı
+value	modes/Flashpoint|Control Point C	Disabled	Devre Dışı
+value	modes/Flashpoint|Control Point D	Disabled	Devre Dışı
+value	modes/Flashpoint|First Active Control Point	Random	Rastgele
+value	modes/General|Allow Hero Switching	Disabled	Devre Dışı
+value	modes/General|Enemy Health Bars	Disabled	Devre Dışı
+value	modes/General|Game Mode Start	Immediately	Anında
+value	modes/General|Hero Limit	2 Per Game	Oyun Başına 2
+value	modes/General|Kill Cam	Disabled	Devre Dışı
+value	modes/General|Kill Feed	Disabled	Devre Dışı
+value	modes/General|Limit Roles	2 Of Each Role Per Team	Takım Başına Her Rolden 2 Tane
+value	modes/General|Respawn As Random Hero	Enabled	Etkin
+value	modes/General|Skins	Disabled	Devre Dışı
+value	modes/General|Spawn Health Packs	Disabled	Devre Dışı
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Her Zaman Etkin
+value	modes/General|Team Overlay	Enabled	Etkin
+value	modes/Practice Range|Spawn Training Bots	Disabled	Devre Dışı
+value	modes/Practice Range|Training Partner	Disabled	Devre Dışı
+value	modes/Skirmish|Allow Hero Switching	Disabled	Devre Dışı
+value	modes/Skirmish|Enemy Health Bars	Disabled	Devre Dışı
+value	modes/Skirmish|Game Mode Start	Immediately	Anında
+value	modes/Skirmish|Hero Limit	2 Per Game	Oyun Başına 2
+value	modes/Skirmish|Kill Cam	Disabled	Devre Dışı
+value	modes/Skirmish|Kill Feed	Disabled	Devre Dışı
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	Takım Başına Her Rolden 2 Tane
+value	modes/Skirmish|Respawn As Random Hero	Enabled	Etkin
+value	modes/Skirmish|Skins	Disabled	Devre Dışı
+value	modes/Skirmish|Spawn Health Packs	Disabled	Devre Dışı
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	Her Zaman Etkin
+value	modes/Skirmish|Team Overlay	Enabled	Etkin
+value	modes/Team Deathmatch|Enable Perks	On	Açık
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	Açık
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	Kapalı
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	Kapalı
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	<en>Ana<en>
+name	-	Workshop Expanse	Atölye Düzlüğü
+head	modes/Assault/disabled maps	kapalı haritalar
+head	modes/Capture the Flag/disabled maps	kapalı haritalar
+head	modes/Control/disabled maps	kapalı haritalar
+head	modes/Deathmatch/disabled maps	kapalı haritalar
+head	modes/Elimination/disabled maps	kapalı haritalar
+head	modes/Escort/disabled maps	kapalı haritalar
+head	modes/Flashpoint/disabled maps	kapalı haritalar
+head	modes/Hybrid/disabled maps	kapalı haritalar
+head	modes/Push/disabled maps	kapalı haritalar
+head	modes/Skirmish/disabled maps	kapalı haritalar
+head	modes/Team Deathmatch/disabled maps	kapalı haritalar
+name	-	Aatlis	<en>Aatlis<en>
+name	-	Anran	<en>Anran<en>
+name	-	Antarctic Peninsula	Antarktika Yarımadası
+name	-	Ashe	<en>Ashe<en>
+name	-	Ayutthaya	Ayutthaya
+name	-	Baptiste	<en>Baptiste<en>
+name	-	Bastion	<en>Bastion<en>
+name	-	Black Forest	Kara Orman
+name	-	Black Forest Winter	Kara Orman Kış
+name	-	Blizzard World	Blizzard Dünyası
+name	-	Brigitte	<en>Brigitte<en>
+name	-	Busan	Busan
+name	-	Busan Sanctuary Lunar New Year	Busan Mabedi Ay Yeni Yılı
+name	-	Cassidy	<en>Cassidy<en>
+name	-	Castillo	Kastillo
+name	-	Château Guillard	Guillard Şatosu
+name	-	Château Guillard Halloween	Guillard Şatosu Cadılar Bayramı
+name	-	Circuit royal	<en>Circuit Royal<en>
+name	-	D.Mon	<en>D.Mon<en>
+name	-	D.Va	<en>D.Va<en>
+name	-	Doctrine	Doktrin
+name	-	Domina	<en>Domina<en>
+name	-	Doomfist	<en>Doomfist<en>
+name	-	Dorado	Dorado
+name	-	Echo	<en>Echo<en>
+name	-	Ecopoint: Antarctica	Ekonokta: Antarktika
+name	-	Ecopoint: Antarctica Winter	Ekonokta: Antarktika Kış
+name	-	Eichenwalde	<en>Eichenwalde<en>
+name	-	Emre	<en>Emre<en>
+name	-	Freja	<en>Freja<en>
+name	-	Genji	<en>Genji<en>
+name	-	Hanamura	Hanamura
+name	-	Hanamura Winter	Hanamura Kış
+name	-	Hanzo	<en>Hanzo<en>
+name	-	Havana	Havana
+name	-	Hazard	<en>Hazard<en>
+name	-	Hollywood	Hollywood
+name	-	Hollywood Halloween	Hollywood Cadılar Bayramı
+name	-	Horizon Lunar Colony	Ufuk Ay Kolonisi
+name	-	Ilios	İlyos
+name	-	Ilios Lighthouse	İlyos Deniz Feneri
+name	-	Ilios Ruins	İlyos Harabeleri
+name	-	Ilios Well	İlyos Kuyusu
+name	-	Illari	<en>Illari<en>
+name	-	Jetpack Cat	<en>Roket<en> Kedi
+name	-	Junker Queen	<en>Junker Queen<en>
+name	-	Junkertown	Hurdaköy
+name	-	Junkrat	<en>Junkrat<en>
+name	-	Juno	<en>Juno<en>
+name	-	Kanezaka	Kanezaka
+name	-	King's Row	Kral Yolu
+name	-	King's Row Winter	Kral Yolu Kış
+name	-	Kiriko	<en>Kiriko<en>
+name	-	Lifeweaver	<en>Lifeweaver<en>
+name	-	Lijiang Control Center	Lijiang Kontrol Merkezi
+name	-	Lijiang Control Center Lunar New Year	Lijiang Kontrol Merkezi Ay Yeni Yılı
+name	-	Lijiang Garden	Lijiang Bahçesi
+name	-	Lijiang Garden Lunar New Year	Lijiang Bahçesi Ay Yeni Yılı
+name	-	Lijiang Night Market	Lijiang Gece Pazarı
+name	-	Lijiang Night Market Lunar New Year	Lijiang Gece Pazarı Ay Yeni Yılı
+name	-	Lijiang Tower	<en>Lijiang<en> Kulesi
+name	-	Lijiang Tower Lunar New Year	<en>Lijiang<en> Kulesi Ay Yeni Yılı
+name	-	Lúcio	<en>Lúcio<en>
+name	-	Malevento	Malevento
+name	-	Mauga	<en>Mauga<en>
+name	-	Mei	<en>Mei<en>
+name	-	Mercy	<en>Mercy<en>
+name	-	Midtown	<en>Midtown<en>
+name	-	Mizuki	<en>Mizuki<en>
+name	-	Moira	<en>Moira<en>
+name	-	NEON JUNCTION	NEON KAVŞAĞI
+name	-	Necropolis	Nekropol
+name	-	Nepal	Nepal
+name	-	Nepal Sanctum	Nepal Tapınağı
+name	-	Nepal Shrine	Nepal Mabedi
+name	-	Nepal Village	Nepal Kasabası
+name	-	New Junk City	New Junk <en>City<en>
+name	-	New Queen Street	New Queen Street
+name	-	Numbani	<en>Numbani<en>
+name	-	Oasis	Vaha
+name	-	Oasis City Center	Vaha Şehir Merkezi
+name	-	Oasis Gardens	Vaha Bahçeleri
+name	-	Oasis University	Vaha Üniversitesi
+name	-	Orisa	<en>Orisa<en>
+name	-	Paraíso	<en>Paraíso<en>
+name	-	Paris	Paris
+name	-	Petra	Petra
+name	-	Pharah	<en>Pharah<en>
+name	-	Ramattra	<en>Ramattra<en>
+name	-	Reaper	<en>Reaper<en>
+name	-	Reinhardt	<en>Reinhardt<en>
+name	-	Rialto	<en>Rialto<en>
+name	-	Roadhog	<en>Roadhog<en>
+name	-	Route 66	Route 66
+name	-	Runasapi	<en>Runasapi<en>
+name	-	Shambali Monastery	Şambali Manastırı
+name	-	Shion	<en>Shion<en>
+name	-	Sierra	<en>Sierra<en>
+name	-	Sigma	<en>Sigma<en>
+name	-	Sojourn	<en>Sojourn<en>
+name	-	Soldier: 76	<en>Soldier: 76<en>
+name	-	Sombra	<en>Sombra<en>
+name	-	Suravasa	Suravasa
+name	-	Symmetra	<en>Symmetra<en>
+name	-	Temple of Anubis	Anubis Tapınağı
+name	-	Torbjörn	<en>Torbjörn<en>
+name	-	Tracer	<en>Tracer<en>
+name	-	Vendetta	<en>Vendetta<en>
+name	-	Venture	<en>Venture<en>
+name	-	Volskaya Industries	Volskaya Endüstrileri
+name	-	Watchpoint: Gibraltar	Seyir Noktası: Cebelitarık
+name	-	Widowmaker	<en>Widowmaker<en>
+name	-	Winston	<en>Winston<en>
+name	-	Workshop Chamber	Atölye Odası
+name	-	Workshop Expanse Night	Atölye Düzlüğü Gece
+name	-	Workshop Green Screen	Atölye Yeşil Perde
+name	-	Workshop Island	Atölye Adası
+name	-	Workshop Island Night	Atölye Adası Gece
+name	-	Wrecking Ball	<en>Wrecking Ball<en>
+name	-	Wuyang	<en>Wuyang<en>
+name	-	Zarya	<en>Zarya<en>
+name	-	Zenyatta	<en>Zenyatta<en>

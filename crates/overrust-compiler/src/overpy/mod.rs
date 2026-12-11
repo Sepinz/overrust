@@ -15,11 +15,14 @@ pub mod names;
 pub mod parse;
 pub mod pre;
 pub mod prelude;
+pub mod script;
+pub mod widths;
 
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::path::{Path, PathBuf};
 
 pub use pre::Loader;
+pub use script::{Scripting, Scripts};
 
 /// A parsed OverPy program.
 pub struct Parsed {
@@ -49,6 +52,19 @@ pub fn read(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> Parsed {
+    read_with(sm, root, path, load, Scripting::default(), diags)
+}
+
+/// [`read`], running scripts and accepting a post-compile hook as
+/// `scripting` allows.
+pub fn read_with(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    scripting: Scripting<'_>,
+    diags: &mut Diagnostics,
+) -> Parsed {
     let mut main = path.to_path_buf();
     let mut text = sm.file(root).text.clone();
     let mut base = sm.file(root).base;
@@ -69,7 +85,7 @@ pub fn read(
             )),
         }
     }
-    let out = pre::preprocess(sm, &main, base, &text, load, diags);
+    let out = pre::preprocess_with(sm, &main, base, &text, load, scripting, diags);
     let mut items = parse::parse(&out.tokens, diags);
     for item in &mut items {
         if let ast::Item::Settings(body @ ast::SettingsBody::File(_), span) = item
@@ -130,11 +146,52 @@ pub fn compile(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> overrust_workshop::Program {
+    compile_in(sm, root, path, load, crate::viewer::Tables::None, diags)
+}
+
+/// [`compile`], writing translated strings (`_("...")`, `t"..."`) with
+/// the tables whose languages `#!translations` lists: in one language, or
+/// chosen for each player.
+pub fn compile_in(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    translation: crate::viewer::Tables<'_>,
+    diags: &mut Diagnostics,
+) -> overrust_workshop::Program {
+    let scripting = Scripting::default();
+    compile_with(sm, root, path, load, translation, scripting, diags).program
+}
+
+/// A compiled OverPy program.
+pub struct Compiled {
+    pub program: overrust_workshop::Program,
+    /// Its `#!postCompileHook` (allowed by [`Scripting::hooks`]): the
+    /// script, which the caller runs over the Workshop text, and the
+    /// directive.
+    pub post_compile_hook: Option<(PathBuf, Span)>,
+}
+
+/// [`compile_in`], running `__script__` macros and accepting a
+/// `#!postCompileHook` as `scripting` allows.
+pub fn compile_with(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    translation: crate::viewer::Tables<'_>,
+    scripting: Scripting<'_>,
+    diags: &mut Diagnostics,
+) -> Compiled {
     let first = diags.list.len();
-    let p = read(sm, root, path, load, diags);
-    let prog = lower::lower(&p.items, &p.options, sm, diags);
+    let p = read_with(sm, root, path, load, scripting, diags);
+    let program = lower::lower(&p.items, &p.options, translation, sm, diags);
     fold_script_cascade(diags, first);
-    prog
+    Compiled {
+        program,
+        post_compile_hook: p.options.post_compile_hook,
+    }
 }
 
 /// After a refused `__script__` (E0970), the names its output would have

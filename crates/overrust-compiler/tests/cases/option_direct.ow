@@ -1,0 +1,264 @@
+variables
+{
+	global:
+		0: target
+		1: n
+		2: other
+		3: _tmp0
+		4: _tmp1
+		5: p
+		6: q
+		7: m
+}
+
+subroutines
+{
+	0: sub
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.target = Null;
+	}
+}
+
+rule("If let")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.target != Null);
+			Global.n = Health(Global.target);
+	}
+}
+
+rule("Let else")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Abort If(Global.target == Null);
+		Global.other = Health(Global.target);
+	}
+}
+
+rule("Match")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.target != Null);
+			Global.n = Health(Global.target);
+		Else;
+			Global.n = 0;
+	}
+}
+
+rule("If let value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.other = (Global.target != Null) ? Health(Global.target) : 0;
+	}
+}
+
+rule("Match value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.n = (Global.target != Null) ? Health(Global.target) : 1;
+	}
+}
+
+rule("Wait")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.p = Global.target;
+		If(Global.p != Null);
+			Wait(1, Ignore Condition);
+			Global.n = Health(Global.p);
+	}
+}
+
+rule("Write")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		If(Global._tmp0 != Null);
+			Global.target = Null;
+			Global.n = Health(Global._tmp0);
+	}
+}
+
+rule("Function")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		If(Global._tmp0 != Null);
+			Global.target = Null;
+			Global.n = Health(Global._tmp0);
+	}
+}
+
+rule("Subroutine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		If(Global._tmp0 != Null);
+			Call Subroutine(sub);
+			Global.n = Health(Global._tmp0);
+	}
+}
+
+rule("Loop")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		If(Global._tmp0 != Null);
+			For Global Variable(_tmp1, 0, 2, 1);
+				Global.n += Global._tmp1;
+			End;
+			Global.other = Health(Global._tmp0);
+	}
+}
+
+rule("Let else, wait")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.q = Global.target;
+		Abort If(Global.q == Null);
+		Wait(1, Ignore Condition);
+		Global.other = Health(Global.q);
+	}
+}
+
+rule("Let else, write")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		Abort If(Global._tmp0 == Null);
+		Global.target = Null;
+		Global.other = Health(Global._tmp0);
+	}
+}
+
+rule("Match, wait")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.m = Global.target;
+		If(Global.m != Null);
+			Wait(1, Ignore Condition);
+			Global.n = Health(Global.m);
+	}
+}
+
+rule("Value, call")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.target;
+		If(Global._tmp0 != Null);
+			Global.target = Null;
+			Global._tmp1 = Health(Global._tmp0);
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.n = Global._tmp1;
+	}
+}
+
+rule("sub")
+{
+	event
+	{
+		Subroutine;
+		sub;
+	}
+
+	actions
+	{
+		Global.n += 1;
+	}
+}

@@ -141,6 +141,16 @@ fn exact(
     let (x32, y32) = (as_f32(x)?, as_f32(y)?);
     let r64 = sane(op64(x, y))?;
     let r32 = op32(x32, y32);
+    // The game flushes a result below the least normal 32-bit number to 0
+    // (numerics.ow N5, `num.subnormal`), so a literal of it would not say
+    // what the game computes: refuse such results in either precision,
+    // and results that underflow to 0 in one of them. Without this, a
+    // platform whose `powf` gives exactly 1e-45 folded `1e15 ^ -3`, and
+    // then `(1e15 ^ -3) ^ 0` to 1 where the game gives 0.
+    let tiny = |r: f64| r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE);
+    if tiny(r64) || tiny(f64::from(r32)) || ((r32 == 0.0) != (r64 == 0.0)) {
+        return None;
+    }
     let text = literal(r64);
     if digits(&text) <= 15 && text.parse::<f64>().ok()? == r64 && text.parse::<f32>().ok()? == r32 {
         return Some(r64);
@@ -523,8 +533,12 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
             if i >= 0.0 && (i as usize) < elems.len() {
                 return Some(elems[i as usize]);
             }
-            // Verified in game (check A6).
-            return Some(b.num(0.0));
+            // Past the end reads 0: verified in game (check A6). A
+            // negative index is unmeasured (array.negative-index), so it
+            // is left to the game.
+            if i >= 0.0 {
+                return Some(b.num(0.0));
+            }
         }
         // `x[0]` -> `First Of(x)` (saves the index literal).
         if idx == Some(0.0) {
@@ -606,6 +620,8 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
             opt_block(b, &mut f, actions)
         };
     }
+    // `long-strings` (A15): the default pass, or the flag after
+    // `--no-opt=long-strings` (see `Experimental::with_passes`).
     if x.long_strings {
         crate::strmerge::merge_strings(b, rules);
     }
@@ -896,6 +912,27 @@ mod tests {
     }
 
     #[test]
+    fn folds_reads_past_the_end_but_not_negative_indices() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let (x, y) = (b.num(4.0), b.num(5.0));
+        let arr = b.value(sp.array, &[x, y]);
+        let (one, seven, minus) = (b.num(1.0), b.num(7.0), b.num(-1.0));
+        let inside = b.value(sp.value_in_array, &[arr, one]);
+        let r = fold_expr(&mut b, inside);
+        assert_eq!(show(&b, r), "5");
+        // Check A6: past the end reads 0.
+        let past = b.value(sp.value_in_array, &[arr, seven]);
+        let r = fold_expr(&mut b, past);
+        assert_eq!(show(&b, r), "0");
+        // Unmeasured (array.negative-index): left to the game.
+        let neg = b.value(sp.value_in_array, &[arr, minus]);
+        let r = fold_expr(&mut b, neg);
+        assert_ne!(show(&b, r), "0");
+        assert!(show(&b, r).contains("-1"), "{}", show(&b, r));
+    }
+
+    #[test]
     fn folds_only_when_both_precisions_agree() {
         let mut b = Builder::new();
         let sp = b.sp;
@@ -932,6 +969,35 @@ mod tests {
         let r = fold_expr_with(&mut b, d, x32);
         assert_eq!(show(&b, r), "0.71428573");
         assert_eq!("0.71428573".parse::<f32>(), Ok(0.5f32 / 0.7f32));
+        // f32-fold refuses 32-bit subnormal results and underflow to 0:
+        // the game gives 1.4e-45 for this, unmeasured.
+        let (big, m3) = (b.num(1e15), b.num(-3.0));
+        let tiny = b.value(sp.raise_to_power, &[big, m3]);
+        let r = fold_expr_with(&mut b, tiny, x32);
+        assert_eq!(show(&b, r), "1000000000000000 ^ (-3)");
+        let (ten, m40) = (b.num(10.0), b.num(-40.0));
+        let sub = b.value(sp.raise_to_power, &[ten, m40]);
+        let r = fold_expr_with(&mut b, sub, x32);
+        assert_eq!(show(&b, r), "10 ^ (-40)", "1e-40 is subnormal in f32");
+        // Nor do the default folds: the game flushes these to 0, whatever
+        // the platform's `powf` gives.
+        let r = fold_expr(&mut b, tiny);
+        assert_eq!(show(&b, r), "1000000000000000 ^ (-3)");
+        let (a20, b20) = (b.num(1e-20), b.num(1e-20));
+        let flushed = b.value(sp.multiply, &[a20, b20]);
+        let r = fold_expr(&mut b, flushed);
+        assert_eq!(
+            show(&b, r),
+            "0.00000000000000000001 * 0.00000000000000000001"
+        );
+        let zero = b.num(0.0);
+        let pow0 = b.value(sp.raise_to_power, &[tiny, zero]);
+        let r = fold_expr(&mut b, pow0);
+        assert_eq!(
+            show(&b, r),
+            "(1000000000000000 ^ (-3)) ^ 0",
+            "0 ^ 0 is 0 in game"
+        );
         // Comparisons fold when both precisions agree, and the numbers are
         // equal or far apart: the game's `==` has a tolerance (check A16).
         let lt = b.compare(a, "Lt", c);

@@ -31,7 +31,39 @@ the differential tests in `bench/` (through `bench/opy_eval.js`), to
 produce the reference output that OverRust's result is compared with.
 The two places where OverPy runs JavaScript, `__script__` and
 `#!postCompileHook`, are refused with an error (E0970, E0973) rather than
-skipped.
+skipped, unless they are allowed (see below).
+
+### Scripts and post-compile hooks
+
+`--allow-scripts` runs a program's `__script__` macros, and
+`--allow-hooks` its `#!postCompileHook`, with Node.js 22.13 or later (`node`
+on the path, or the program `OVERRUST_NODE` names). They behave as in
+OverPy 9.7, as observed:
+
+* A macro's script is found from the folder of the file that defines the
+  macro; a hook's from the main file's folder, wherever the directive is.
+* A macro's arguments are given to the script as written, evaluated as
+  JavaScript (defines in them are not expanded). The script also sees
+  `vect(x, y, z)` and the tables `Hero`, `Gamemode`, `Color`, `Team` and
+  `Button` OverPy gives it. A hook sees `content`, the compiled text.
+* A script ends with an expression that must be a string. A macro's
+  result is read where the macro is used, as source: it can define
+  macros, write rules or several statements, or values in an array.
+* A script runs in a new context each time and is stopped after 30
+  seconds (`OVERRUST_SCRIPT_TIMEOUT_MS`).
+* Allowing scripts is running the program author's code: allow them only
+  for programs you trust. This is not a sandbox against a hostile
+  script. It limits what one can do: Node.js runs with its permission
+  model, so a script cannot read or write files or start programs, and
+  with only the environment variables it needs to start (not your
+  tokens or other settings). A script can still reach the network,
+  which OverPy's interpreter cannot.
+* `migrate --allow-scripts` writes each macro's result into the migrated
+  program. A hook edits Workshop text, so `migrate` refuses it.
+
+A hook was written for OverPy's output and sees OverRust's, which is not
+the same text: a replacement of particular text may find something else
+or nothing. Check the output of a program with a hook.
 
 The pipeline is: lexer → token preprocessor (`#!include`, `#!define`) →
 parser → lowering to the Workshop IR. From the IR onwards, an OverPy
@@ -64,7 +96,22 @@ error, with the reason.
 * Rules and their annotations:
   * `@Event`, `@Team`, `@Slot`, `@Hero` (including `@Hero all`);
   * `@Condition`, `@Disabled`, `@Name`;
-  * `@SuppressWarnings`, `@Delimiter` (accepted).
+  * `@SuppressWarnings`, `@Delimiter` (accepted);
+  * `@NewPage`: empty disabled rules before the rule start it on a new
+    page (100 rules) of the editor's rule list, as OverPy writes them (a
+    whole page before a first rule, observed).
+* `#!rulePrefixTemplate`, evaluated for each rule when the program is
+  compiled, as OverPy evaluates it (observed): the variables `$rule`,
+  `$prefix`, `$file` and `$path` (from the main file's folder, without
+  `.opy`), each also as `…Upper`, `…Lower` and `…Title`, and
+  `$isDelimiter`; strings, f-strings, numbers, `x if c else y`,
+  `and`/`or`/`not`, `==`/`!=`, arithmetic and `"…".format(…)`. Anything
+  else, or a second template, is an error (E0980, E0979). With nothing
+  after it, a rule is `[{$pathTitle}] name`.
+* `#!debugElementCount`: the output starts with a comment giving the
+  program's elements and each rule's, largest first, and each rule,
+  condition and action is followed by a `// n elements` comment (the
+  game ignores comments). The counts are of OverRust's optimised output.
 * Subroutines: `def name():`, plus `subroutine` declarations.
 * `#!include "file.opy"`, and `#!include "folder/"`, which includes every
   `.opy` file directly in the folder in name order (observed). A
@@ -176,7 +223,8 @@ error, with the reason.
       expands bare;
   * `#!mainFile`;
   * `#!rulePrefix "p"`: the rules and subroutines after it are named
-    `[p] name`, until the next `#!rulePrefix`.
+    `[p] name`, until the next `#!rulePrefix`; a rule without a name and
+    a `@Delimiter` rule keep their name (observed).
 * A `def` without `@Name` is named `Subroutine name`, as OverPy names it.
 * `\` line continuations, including with spaces after the `\`.
 * Lobby settings, `settings {...}` and `settings "file.json"` (relative
@@ -207,27 +255,32 @@ error, with the reason.
 | Feature | What OverRust does |
 |---|---|
 | `else if c:` | OverPy 9.7 compiles this as `else:` and drops `c`. OverRust does the same, so the program behaves the same, and warns (W0904): you probably meant `elif`. |
-| `compressed([...])` | Written as the plain array: the same values, but more elements (warning W0906). |
+| `compressed([...])` | Written as text decoded when the program runs, in an encoding of OverRust's own (not OverPy's): an array of number literals or of `vect(...)` literals becomes a few Custom Strings of digits and ASCII punctuation, read back with `String Split`, `Index Of String Char` and `Char In String`; 50 integers under 1000 are 42 elements instead of 102. Where it would not save elements, or a value cannot be written exactly (more than 7 decimals, beyond 16,777,216, not a literal), or inside a lambda, it is the plain array with warning W0906 saying why. The game keeps every character of the encoding: K1 to K16 passed in game on 2026-12-11 ([qualification](qualification/phase2-D4-compressed.md)). |
 | `a not b` (an operator missing before `not`, often across a `\` line break) | OverPy drops `a` and reads `not b`. OverRust does the same, so the program behaves the same, and warns (W0913). |
 | A HUD with no text (`hudSubtext(p, "")`) | OverPy writes a `""` HUD text as null and leaves out a HUD with no text. OverRust does the same, so the program behaves the same, and warns (W0914). |
-| `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!debugElementCount`, `#!replace0By…`, `#!rulePrefixTemplate`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
-| `compress(...)`, `decompressNumbers`, `decompressVectors` | `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
-| `#!rulePrefixTemplate`, `@NewPage` | Ignored: they change only rule names and the editor's page layout. |
+| `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!replace0By…`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
+| `compress(...)`, `decompressNumbers`, `decompressVectors` | `decompressNumbers(compress([...]))` and `decompressVectors(compress([...]))` written together are `compressed([...])`. Otherwise `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
 | `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
+| `debug(value)` | A HUD text on the left (sort order -9999, white) showing `source = value` on one line, kept up to date; an array is a list as `arrayToString` writes it, at most 6 elements. OverPy writes two lines padded with em spaces and spells the label's lowercase letters with look-alike characters; the game's layout of either is not measured, and OverRust keeps the plain text. A label over 60 characters is cut with `...`. |
+| `arrayToString(array)` | `[a, b, c]`, at most 12 elements then `, ...+n`; an empty array `[]`; a value that is not an array as itself. Built from what the game was seen to do (render.ow V1 to V22, 2026-12-05): each element read by `Value In Array` and shown only when `Count Of` says it is there, nested at most four Custom Strings deep. A nested array shows its first element (`[1, 3]` for `[[1, 2], [3]]`), as the game writes an array, where OverPy writes `[1, …+1]`: telling an array element from a vector or a text needs `Count Of` of those, which is not measured. `...` is ASCII. A value other than a variable or constant is computed once, as the element of a `Mapped Array` over an array of one, so the result is that array, which shows as its text (as OverPy's does); inside a lambda it is computed again for each read, since a second `Mapped Array` there is a nest the game refuses. Not yet read in game (`verify/debug.ow`, pending). |
+| `buttonToString(button)` | `[{binding}]`: `[SPACE]`, `[F]`, and for a mouse button its icon between brackets (`[[LMB]]`, as row V21 showed). OverPy writes a mouse icon without brackets and renames `LSHIFT`, `LCONTROL`, `LALT`; telling an icon from a one-letter key needs the length of a backslash-prefixed text of a key, which the sitting did not read (V18 read 26 for the icon, a length no plain rule explains), so OverRust keeps the game's own names. |
+| `strVisualLength("text")` | The width of the literal text, worked out when compiling, in 1/512 of the HUD font's em space as OverPy's is, but from the widths read in game on 2026-12-11 (368 characters, `verify/widths/observed/widths.tsv`), not OverPy's table, so the numbers differ: the sum of each character's width, rounded to a whole number. Literal text only, as in OverPy (E0984); it may be a macro for one, with a prefix `w`, `b`, `c` or `f` (without values). A character the table does not have is refused, named (E0977). It does not allow for kerning between different characters (not measured), and the header font is not covered. See [the qualification note](qualification/phase2-D4-widths.md). |
+| `spacesForLength(n)` | A string of blank characters about `n` wide (a literal number or arithmetic on literals, and `strVisualLength(...)` of a literal, as in OverPy), made of the Unicode spaces whose widths were measured: em spaces, then at most three smaller ones, the combination nearest to `n`. The error is at most 16 units (1/32 em, a pixel at 2560x1440) for any `n`, at most 14.5 from 32 up and 5.6 from 128 up; `n` of 16 or less is the empty string, as is a negative one. A fraction is a target as any other (OverPy gives an empty string for one). OverPy's own padding characters differ. The string is at most 2,000 characters (E0984). |
+| `spacesForString("text")` | The padding of `spacesForLength(strVisualLength("text"))`, for the same literal texts as `strVisualLength`, and refused the same way for a character not measured (E0977). |
+| `createCasedProgressBarIwt(textCount, visibleTo, text, position, scale, clipping, textColor, reevaluation, nonTeamSpectators)` | Written as OverPy writes it, an action: `textCount` (a literal 2 to 6, 3 if left out) `Create Progress Bar In-World Text`, the k-th with the value k, the progress colour white, and OverPy's defaults for what is left out (not clipped, white text, `Visible To Position Values and Color`). The text is a literal, an f-string or a literal's `.format(...)`; each row is the same text, every line followed by a soft hyphen and a line break written as two spaces, the break and two spaces, as OverPy writes them for a text with no lowercase letter. OverPy writes a lowercase letter with a look-alike glyph (the full-width letters) laid out by widths in several rows; those widths are not measured, so a text with a lowercase letter outside the colour tags `<fgRRGGBBAA>` and `</fg>` and the `{...}` fields is refused, naming the letter (E0977). Literal `.format` arguments are put into the text first, and braces other than `{}`, `{n}`, `{{` and `}}` are text, as in OverPy. |
+| `#!translations`, `_("...")`, `_("context", "...")`, `t"..."` | Partly supported. Written in one language (W0915): the source's, or with `--translation FILE.po` (OverPy keeps them as `<main>.<lang>.po`) the table's, when `#!translations` lists it. With `--per-player-language` and a table for each language, each player sees their own, chosen from their game strings where the text is shown (pending an in-game check; ko-KR players see the `en` table, W0438; W0916 for a table not listed or a listed language without a table). `_` of a run-time value and `#!translateWithPlayerVar` are refused (E0973); so is a translated string without `#!translations`, as OverPy refuses it. |
 | Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields. |
 
 ### Unsupported (reported as an error)
 
 | Feature | Why |
 |---|---|
-| `__script__("file.js")` | It runs JavaScript during compilation. OverRust does not run scripts (E0970). To work around it, generate the output once with OverPy and include it. |
+| `__script__("file.js")` without `--allow-scripts` | It runs JavaScript during compilation (E0970). Allow it (see [Scripts and post-compile hooks](#scripts-and-post-compile-hooks)), or generate its output once and include it. |
 | Two `else:` blocks after one `if` | This form comes from decompiled code that jumps into the middle of a block. OverRust's IR has no such form. |
-| `#!translations`, `#!translateWithPlayerVar`, `_("...")`, `t"..."` | OverRust has no translation system yet (E0973). OverPy refuses translated strings without `#!translations` too. |
-| `#!postCompileHook` | It runs JavaScript over OverPy's output (E0973). |
+| `#!postCompileHook` without `--allow-hooks` | It runs JavaScript over the output (E0973). |
 | `Texture.NAME` | OverPy writes a `<TX...>` tag from its own table of ids, which OverRust does not have (E0949). Write the tag in a string with `#!setupTags`, e.g. `"<TXC00000000020AF8>"`. |
 | `Gamemode.__removed_from_ow2__` and the other `__removed_from_ow2__` constants | OverPy writes `Game Mode(  removed from ow2  )`, which is not a Workshop constant. |
 | Names made by `__script__` | They exist only when the script runs (see `__script__`). |
-| `spacesForString`, `spacesForLength`, `strVisualLength`, `createCasedProgressBarIwt` | They work from the widths of the game font's characters, a table OverPy has and OverRust does not (E0977). |
 
 ## Differential testing
 
@@ -428,7 +481,8 @@ translation keeps the Workshop's meaning:
 * the game's own strings stay game strings: `string("{0} - {1}", a, b)`;
 * a disabled subroutine stays `#[disabled]`;
 * a rule name longer than 128 characters is cut, and the full name is
-  kept in the rule's documentation (warning W0703).
+  kept in the rule's documentation (warning W0703);
+* a `switch` is a `match`, a switch in a case too.
 
 The remaining differences on the corpus are the same as W3's, below.
 

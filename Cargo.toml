@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust-workshop", "crates/overrust-compiler", "crates/overrust-cli", "crates/overrust-lsp", "crates/overrust-debug", "crates/overrust-pkg"]
 
 [workspace.package]
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Sepinz/overrust"
@@ -28,7 +28,10 @@ all = { level = "warn", priority = -1 }
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# Unwinding, not aborting: the language server catches a panic in one request
+# and goes on (crates/overrust-lsp/src/session.rs). With `abort` that catch
+# is never reached and the editor loses the server.
+panic = "unwind"
 strip = true
 
 [profile.bench]
@@ -42,3 +45,4 @@ debug = 1
 [profile.web]
 inherits = "release"
 opt-level = "s"
+panic = "abort"

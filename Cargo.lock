@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "overrust-catalog"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-syntax",
 ]
 
 [[package]]
 name = "overrust-cli"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "overrust-compiler"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-catalog",
  "overrust-syntax",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "overrust-debug"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "overrust-lsp"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
@@ -53,15 +53,15 @@ dependencies = [
 
 [[package]]
 name = "overrust-pkg"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 
 [[package]]
 name = "overrust-syntax"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 
 [[package]]
 name = "overrust-workshop"
-version = "1.0.0-rc.3"
+version = "1.0.0-rc.4"
 dependencies = [
  "overrust-catalog",
  "overrust-syntax",

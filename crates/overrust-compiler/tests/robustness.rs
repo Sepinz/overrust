@@ -475,6 +475,48 @@ fn pathological_inputs_do_not_crash() {
             "struct values past the places",
             "struct Point}struct Zone s:r,r N\nglobal zone:Zone\nglobal last:Point\nfn mid)->t{zone}fn a P{last=mid(".into(),
         ),
+        // Regression (FUZZ_ITERS=200000): generic functions whose type
+        // arguments were garbled by the fuzzer overflowed the stack.
+        (
+            "garbled generic functions",
+            r##"global out: Number = 0;
+
+fn largest<T>    out = largest::<Number, Boo(a: T, b: T) -> T {
+    if a > b { a } else { b }
+}
+
+fn zero<T>() -> T {
+    0 as T
+}
+
+fn plain(x: Number) -> Number {
+    x
+}
+
+#[subroutine]
+fn shared<T>(x: T) -> T {
+    x
+}
+
+fn takes<T>(f: fn(T) -> Bool) -> Bool {
+   lf(1)
+}
+
+rule "Errout = largest(1, true);
+    out = largest::<Number, Bool>(1, 2);
+    out = :<Number>(1);
+     et z = zero();
+    out = largest([], []).len();
+}
+"##
+                .into(),
+        ),
+        // The same cause without generics: a default that calls its own
+        // function was evaluated before the function was on the stack.
+        (
+            "a default that calls its function",
+            "fn f(x: Number = f()) -> Number { x }\nfn a(x = b()) -> Number { x }\nfn b(y = a()) -> Number { y }\nrule \"R\" { wait(1); }".into(),
+        ),
     ] {
         // Run on a big stack only for the generous chain case; the others must
         // be handled by the depth limits.

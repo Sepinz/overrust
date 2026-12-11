@@ -136,6 +136,12 @@ pub enum ExprKind {
         cond: ExprId,
         then: ExprId,
         els: ExprId,
+        /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
+        /// is the value with what it holds bound to `bind`.
+        bind: Option<Ident>,
+        /// `if let State::Chasing { target } = cond`: an enum pattern,
+        /// when `bind` is `None`.
+        pat: Option<ExprId>,
     },
     /// `match x { a | b => v, _ => w }` used as a value.
     Match {
@@ -159,6 +165,9 @@ pub enum ExprKind {
     },
     /// `(e)`, kept so diagnostics and formatting can see parentheses.
     Paren(ExprId),
+    /// `e?`: what option `e` holds. When it holds nothing, a rule stops
+    /// there and a function that returns an option returns `None`.
+    Try(ExprId),
     /// `e as T`: the value of `e`, type-checked as `T` (no runtime effect).
     Cast {
         expr: ExprId,
@@ -167,9 +176,14 @@ pub enum ExprKind {
     /// `Name { field: value, other, ..base }`: a struct value.
     Struct {
         name: Ident,
+        /// `State::Chasing { .. }`: `name` is the variant and this the
+        /// enum it belongs to.
+        owner: Option<Ident>,
         fields: Vec<FieldInit>,
         /// `..base`: the fields not written are taken from `base`.
         base: Option<ExprId>,
+        /// `{ a, .. }`: a pattern that leaves the other fields out.
+        rest: bool,
     },
     Error,
 }
@@ -194,6 +208,19 @@ pub struct Expr {
 pub enum TypeKind {
     Named(Ident),
     Array(Box<Type>),
+    /// `Option<T>`: a `T` or nothing (Null in the game).
+    Option(Box<Type>),
+    /// `Pool<Number>`: a generic struct with its type arguments.
+    Generic {
+        name: Ident,
+        args: Vec<Type>,
+    },
+    /// `fn(A, B) -> R`: a closure parameter's type (inline functions
+    /// only). `ret` is `None` when the closure gives no value.
+    Fn {
+        params: Vec<Type>,
+        ret: Option<Box<Type>>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -243,6 +270,18 @@ pub enum StmtKind {
         cond: ExprId,
         then: Block,
         els: Option<Else>,
+        /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
+        /// runs with its value bound to `bind` when it holds one.
+        bind: Option<Ident>,
+        /// An enum pattern (`if let State::Chasing { target } = cond`)
+        /// instead of `Some(bind)`.
+        pat: Option<ExprId>,
+    },
+    /// `let Some(name) = init else { els };`: `els` must not finish.
+    LetElse {
+        name: Ident,
+        init: ExprId,
+        els: Block,
     },
     While {
         cond: ExprId,
@@ -297,6 +336,17 @@ pub struct Attr {
     pub name: Ident,
     pub args: Vec<Arg>,
     pub span: Span,
+    /// The parameters of `#[each(name: a | b, ...)]`; empty for every
+    /// other attribute.
+    pub each: Vec<EachParam>,
+}
+
+/// One parameter of `#[each]`: `team: Team1 | Team2`.
+#[derive(Clone, Debug)]
+pub struct EachParam {
+    pub name: Ident,
+    /// The alternatives, in order; empty when none was written (E0341).
+    pub alts: Vec<ExprId>,
 }
 
 #[derive(Clone, Debug)]
@@ -335,12 +385,32 @@ pub struct StructField {
     pub doc: Option<String>,
 }
 
+/// A type parameter, `T` or `T: Scored + Other`.
+#[derive(Clone, Debug)]
+pub struct GenericParam {
+    pub name: Ident,
+    /// The traits the type must implement.
+    pub bounds: Vec<Ident>,
+}
+
+/// Explicit type arguments written in an expression (`f::<Number>`,
+/// `Pool::<Number>::new`).
+#[derive(Clone, Debug)]
+pub struct Turbofish {
+    /// The path segment they follow (0 for a plain name).
+    pub seg: usize,
+    pub args: Vec<Type>,
+}
+
 #[derive(Clone, Debug)]
 pub struct FnDecl {
     pub name: Ident,
+    pub generics: Vec<GenericParam>,
     pub params: Vec<Param>,
     pub ret: Option<Type>,
     pub body: Block,
+    /// A method a `trait` requires: written with `;` instead of a body.
+    pub required: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -363,6 +433,29 @@ pub struct RuleDecl {
 pub struct EnumVariant {
     pub name: Ident,
     pub value: Option<ExprId>,
+    pub fields: VariantFields,
+}
+
+/// What a variant of an enum carries.
+#[derive(Clone, Debug)]
+pub enum VariantFields {
+    /// `Idle`
+    Unit,
+    /// `Cooldown(Number)`
+    Tuple(Vec<Type>),
+    /// `Chasing { target: Player }`
+    Named(Vec<StructField>),
+}
+
+impl EnumVariant {
+    /// Whether the variant carries any field.
+    pub fn has_fields(&self) -> bool {
+        match &self.fields {
+            VariantFields::Unit => false,
+            VariantFields::Tuple(t) => !t.is_empty(),
+            VariantFields::Named(f) => !f.is_empty(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -390,12 +483,24 @@ pub enum ItemKind {
     /// `struct Name { field: Type, ... }`
     Struct {
         name: Ident,
+        generics: Vec<GenericParam>,
         fields: Vec<StructField>,
     },
     /// `impl Name { fn ... }`: methods and associated functions of a
-    /// struct. Every item inside is a `Fn`.
+    /// struct or a built-in type, or `impl<T> Trait for Name<T> { .. }`.
+    /// Every item inside is a `Fn`.
     Impl {
         ty: Ident,
+        generics: Vec<GenericParam>,
+        /// The arguments written after the type's name: `impl<T> Pool<T>`.
+        targs: Vec<Type>,
+        /// `impl Trait for Type`.
+        trait_: Option<Ident>,
+        items: Vec<Item>,
+    },
+    /// `trait Name { fn required(self) -> Number; fn provided(self) { .. } }`
+    Trait {
+        name: Ident,
         items: Vec<Item>,
     },
     /// `use kit::countdown;`, `use kit::{a, b as c};`, `use kit::*;` or
@@ -445,6 +550,26 @@ pub struct Ast {
     /// each package brings in from others. Empty for a program of one
     /// package.
     pub packages: Packages,
+    /// Spans of identifiers that hold a `{name}` placeholder, in the
+    /// order the lexer met them. `#[each]` expands the ones in its items;
+    /// the rest are errors (E0343).
+    pub placeholders: Vec<Span>,
+    /// The items `#[each]` made, by index in `items`: which alternatives
+    /// each copy was made with.
+    pub expanded: FxHashMap<usize, Expansion>,
+    /// Type arguments written in expressions, by the name or path they
+    /// follow.
+    pub turbofish: FxHashMap<ExprId, Turbofish>,
+}
+
+/// How one item made by `#[each]` differs from the one it was written as.
+#[derive(Clone, Debug)]
+pub struct Expansion {
+    /// `team = Team1, slot = 0`, for diagnostics.
+    pub label: String,
+    /// ` [Team1, 0]`: appended to the name of a rule written without one,
+    /// and to a name that holds no `{param}`.
+    pub suffix: String,
 }
 
 /// The packages of a program (v0.7). Package 0 is the program's own; a

@@ -1,0 +1,442 @@
+//! Enums with payloads (Phase II B3, second part), run in the simulator in
+//! every optimisation mode (tests/simulate.rs). Inputs are globals set at
+//! run time, so nothing folds away. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global ten: Number = 0;
+
+enum State {
+    Idle,
+    Chasing { target: Player },
+    Cooldown(Number),
+}
+
+enum Shape {
+    Dot,
+    Circle(Number),
+    Rect { w: Number, h: Number },
+    Pair(Number, Number),
+    Tagged { flag: Bool, at: Vector },
+}
+
+struct Point {
+    x: Number,
+    y: Number,
+}
+
+/// A struct as a payload, and an enum inside a struct.
+enum Cell {
+    Empty,
+    At(Point),
+    Wall { from: Point, to: Point },
+}
+
+struct Bot {
+    id: Number,
+    state: State,
+}
+
+/// Variants numbered by hand.
+enum Code {
+    Low = 10,
+    Mid { v: Number } = 20,
+    High(Number) = 30,
+}
+
+/// An option, a string and a vector as fields.
+enum Job {
+    Rest,
+    Watch { who: Option<Player>, label: String },
+    Move(Vector, Bool),
+}
+
+/// An enum inside an enum.
+enum Outer {
+    Plain,
+    Wrapped(State),
+}
+
+global gstate: State;
+global gshape: Shape = Shape::Circle(4);
+global bot: Bot = Bot { id: 7, state: State::Cooldown(2) };
+global bots: [Bot] = [];
+global states: [State] = [];
+global cell: Cell;
+global outer: Outer;
+global picked: Number = 0;
+global job: Job;
+player pstate: State;
+
+const EXPECTED: Number = 68;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+impl State {
+    fn is_idle(&self) -> Bool {
+        match self {
+            State::Idle => true,
+            _ => false,
+        }
+    }
+
+    /// An associated function, and `Self::Variant`.
+    fn fresh(n: Number) -> Self {
+        Self::Cooldown(n)
+    }
+
+    fn left(&self) -> Number {
+        match self {
+            State::Cooldown(t) => t,
+            _ => 0,
+        }
+    }
+}
+
+/// A parameter and a result.
+fn cool(t: Number) -> State {
+    State::Cooldown(t)
+}
+
+fn weight(s: Shape) -> Number {
+    match s {
+        Shape::Dot => 0,
+        Shape::Circle(r) => r * 3,
+        Shape::Rect { w, h } => w * h,
+        Shape::Pair(a, b) => a + b,
+        Shape::Tagged { flag, .. } => if flag { 1 } else { 2 },
+    }
+}
+
+#[subroutine(global)]
+fn sub_weight(s: Shape) -> Number {
+    match s {
+        Shape::Dot => 0,
+        Shape::Circle(r) => r * 3,
+        Shape::Rect { w, h } => w * h,
+        Shape::Pair(a, b) => a + b,
+        Shape::Tagged { .. } => 99,
+    }
+}
+
+#[subroutine(global)]
+fn sub_next(s: State) -> State {
+    let mut r = State::Idle;
+    match s {
+        State::Idle => r = State::Cooldown(10),
+        State::Cooldown(t) => r = State::Cooldown(t + 1),
+        State::Chasing { target } => r = State::Chasing { target },
+    }
+    r
+}
+
+fn describe(c: Cell) -> Number {
+    match c {
+        Cell::Empty => 0,
+        Cell::At(p) => p.x + p.y,
+        Cell::Wall { from, to } => (to.x - from.x) * 100 + (to.y - from.y),
+    }
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    three = 3;
+    ten = 10;
+}
+
+rule "Construct and match" {
+    wait(0.1);
+    let p = all_players()[0];
+
+    // Construction, locals, `==` against a variant with nothing.
+    let a = State::Idle;
+    let b = State::Cooldown(three);
+    let c = State::Chasing { target: p };
+    check(a == State::Idle, "unit equality");
+    check(b != State::Idle && c != State::Idle, "payload variants are not Idle");
+    check(State::Idle == a && !(State::Idle != a), "equality, variant on the left");
+
+    // match with bindings, as a statement.
+    let mut got = 0;
+    match b {
+        State::Idle => got = 100,
+        State::Chasing { .. } => got = 200,
+        State::Cooldown(t) => got = t,
+    }
+    check(got == 3, "match binds a tuple field");
+    match c {
+        State::Idle => got = 100,
+        State::Chasing { target } => { if target == p { got = 5; } else { got = 6; } }
+        State::Cooldown(t) => got = t,
+    }
+    check(got == 5, "match binds a named field");
+    match a {
+        State::Idle => got = 8,
+        _ => got = 9,
+    }
+    check(got == 8, "match arm for a variant with nothing");
+
+    // match as a value.
+    let v = match b {
+        State::Idle => 0,
+        State::Chasing { .. } => 1,
+        State::Cooldown(t) => t * 10,
+    };
+    check(v == 30, "match as a value");
+    // An exhaustive match needs no `_`, a field is not needed to match.
+    let w = match c { State::Idle | State::Cooldown(_) => 0, State::Chasing { target: who } => if who == p { 1 } else { 2 } };
+    check(w == 1, "or-pattern, named binder, nested if");
+
+    // if let, as a statement and as a value.
+    let mut t2 = 0;
+    if let State::Cooldown(t) = b { t2 = t + 1; } else { t2 = 99; }
+    check(t2 == 4, "if let binds");
+    if let State::Cooldown(t) = a { t2 = t; } else { t2 = 77; }
+    check(t2 == 77, "if let else");
+    if let State::Cooldown(t) = a { t2 = t; } else if let State::Chasing { target: _ } = c { t2 = 55; } else { t2 = 66; }
+    check(t2 == 55, "else if let");
+    let iv = if let State::Cooldown(t) = b { t * 2 } else { -1 };
+    check(iv == 6, "if let as a value");
+
+    // The arm changes the value it matched: the binding keeps its copy.
+    let mut m = State::Cooldown(three);
+    match m {
+        State::Cooldown(t) => { m = State::Cooldown(t + 10); got = t; }
+        _ => got = -1,
+    }
+    check(got == 3 && m != State::Idle, "binding is a copy");
+    check(m.left() == 13, "assigned in an arm");
+    check(State::fresh(ten).left() == 10, "associated function and Self::Variant");
+    // A value live across a wait.
+    let live = State::Chasing { target: p };
+    let mut live2 = State::Cooldown(three);
+    wait(0.05);
+    live2 = State::Cooldown(live2.left() + 1);
+    check(live != State::Idle && live2.left() == 4, "a value live across a wait");
+}
+
+rule "Storage" {
+    wait(0.2);
+    let p = all_players()[0];
+
+    // Globals.
+    gstate = State::Cooldown(two);
+    check(gstate.left() == 2 && !gstate.is_idle(), "global, method on a global");
+    gstate = State::Idle;
+    check(gstate == State::Idle && gstate.is_idle() && gstate.left() == 0, "global reassigned to a variant with nothing");
+    gstate = State::Chasing { target: p };
+    let mut who = 0;
+    if let State::Chasing { target } = gstate { if target == p { who = 1; } }
+    check(who == 1, "player in a global");
+    gstate = State::Cooldown(one + 4);
+    check(gstate.left() == 5, "a number replaces the player slot's neighbour");
+
+    // Copying between variables, and a copy is independent.
+    let mut copy = gstate;
+    gstate = State::Idle;
+    check(copy.left() == 5 && gstate.is_idle(), "copy keeps the variant");
+    copy = cool(ten);
+    check(copy.left() == 10, "returned from a function");
+
+    // Player variable.
+    p.pstate = State::Cooldown(three);
+    check(p.pstate.left() == 3, "player variable");
+    p.pstate = State::Idle;
+    check(p.pstate == State::Idle, "player variable reset");
+    p.pstate = State::Chasing { target: p };
+    match p.pstate {
+        State::Chasing { target } => { who = if target == p { 2 } else { 3 }; }
+        _ => who = 4,
+    }
+    check(who == 2, "match on a player variable");
+
+    // A struct field, assigned and matched.
+    check(bot.id == 7 && bot.state.left() == 2, "struct field initialised");
+    bot.state = State::Chasing { target: p };
+    check(!bot.state.is_idle() && bot.state.left() == 0, "struct field assigned");
+    bot.state = State::Cooldown(ten);
+    match bot.state {
+        State::Cooldown(t) => who = t,
+        _ => who = 0,
+    }
+    check(who == 10 && bot.id == 7, "match on a field");
+    let mut local_bot = Bot { id: two, state: State::Idle };
+    local_bot.state = State::Cooldown(three);
+    check(local_bot.state.left() == 3 && local_bot.id == 2, "local struct with an enum");
+
+    // Arrays of enums.
+    states.push(State::Idle);
+    states.push(State::Cooldown(one));
+    states.push(State::Cooldown(two));
+    check(states.len() == 3, "array length");
+    check(states[0].is_idle() && states[1].left() == 1 && states[2].left() == 2, "array elements");
+    states[1] = State::Cooldown(ten);
+    check(states[1].left() == 10, "array element assigned");
+    let mut sum = 0;
+    for s in states {
+        sum += s.left();
+    }
+    check(sum == 12, "for over an array of enums");
+    match states[2] {
+        State::Cooldown(t) => sum = t,
+        _ => sum = 0,
+    }
+    check(sum == 2, "match on an element");
+    bots.push(Bot { id: 1, state: State::Cooldown(ten) });
+    check(bots[0].state.left() == 10, "array of structs holding an enum");
+}
+
+rule "Shapes" {
+    wait(0.3);
+    let r = Shape::Rect { w: three, h: two };
+    check(weight(r) == 6, "named fields share slots");
+    check(weight(Shape::Circle(ten)) == 30, "one field");
+    check(weight(Shape::Pair(one, two)) == 3, "two fields in a tuple variant");
+    check(weight(Shape::Dot) == 0, "no fields");
+    check(weight(Shape::Tagged { flag: true, at: vector(1, 2, 3) }) == 1, "bool and vector");
+    check(weight(Shape::Tagged { flag: false, at: vector(1, 2, 3) }) == 2, "bool false");
+    check(weight(gshape) == 12, "global initialised with a variant");
+    gshape = Shape::Rect { h: ten, w: two };
+    check(weight(gshape) == 20, "fields in another order");
+    // Fields given out of order are evaluated in the order written.
+    let mut n = 0;
+    let q = Shape::Pair(n + 1, n + 2);
+    check(weight(q) == 3, "fields use the values before");
+    // Tagged payload read back.
+    let tg = Shape::Tagged { flag: true, at: vector(4, 5, 6) };
+    match tg {
+        Shape::Tagged { flag, at } => n = if flag { x_component_of(at) + z_component_of(at) } else { 0 },
+        _ => n = -1,
+    }
+    check(n == 10, "vector and bool payload");
+    // Subroutines: parameter and result slots.
+    check(sub_weight(Shape::Rect { w: two, h: ten }) == 20, "enum parameter of a subroutine");
+    check(sub_weight(Shape::Pair(three, one)) == 4, "tuple variant to a subroutine");
+    check(sub_weight(Shape::Tagged { flag: true, at: vector(0, 0, 0) }) == 99, "unused fields of a subroutine parameter");
+    let nx = sub_next(State::Cooldown(three));
+    check(nx.left() == 4, "enum result of a subroutine");
+    let n2 = sub_next(State::Idle);
+    check(n2.left() == 10, "result built in a subroutine arm");
+    let p = all_players()[0];
+    let n3 = sub_next(State::Chasing { target: p });
+    check(n3 != State::Idle && n3.left() == 0, "a player passed through a subroutine");
+}
+
+rule "Nesting" {
+    wait(0.4);
+    let p = all_players()[0];
+    // An option, a string and a vector as fields.
+    job = Job::Watch { who: Some(p), label: "hi" };
+    let mut seen = 0;
+    match job {
+        Job::Watch { who, label } => {
+            if let Some(w) = who {
+                if w == p && label == "hi" { seen = 1; }
+            }
+        }
+        _ => seen = -1,
+    }
+    check(seen == 1, "option and string fields");
+    job = Job::Move(vector(1, 2, 3), true);
+    match job {
+        Job::Move(v, b) => seen = if b { z_component_of(v) } else { -1 },
+        _ => seen = -2,
+    }
+    check(seen == 3, "vector and bool fields");
+    job = Job::Watch { who: None, label: "x" };
+    match job {
+        Job::Watch { who, .. } => seen = if who.is_none() { 7 } else { 8 },
+        _ => seen = -3,
+    }
+    check(seen == 7, "an empty option field");
+    // A struct inside a variant.
+    cell = Cell::At(Point { x: three, y: two });
+    check(describe(cell) == 5, "struct payload");
+    cell = Cell::Wall { from: Point { x: one, y: one }, to: Point { x: three, y: ten } };
+    check(describe(cell) == 209, "two struct payloads");
+    cell = Cell::Empty;
+    check(describe(cell) == 0 && cell == Cell::Empty, "back to a variant with nothing");
+    match cell {
+        Cell::At(pt) => picked = pt.x,
+        _ => picked = 42,
+    }
+    check(picked == 42, "struct field not read");
+    cell = Cell::At(Point { x: ten, y: one });
+    match cell {
+        Cell::At(pt) => picked = pt.x + pt.y,
+        _ => picked = 42,
+    }
+    check(picked == 11, "struct payload bound whole");
+    // An enum inside an enum.
+    outer = Outer::Wrapped(State::Cooldown(three));
+    match outer {
+        Outer::Wrapped(inner) => picked = inner.left(),
+        Outer::Plain => picked = -1,
+    }
+    check(picked == 3, "enum inside an enum");
+    match outer {
+        Outer::Wrapped(inner) => {
+            match inner {
+                State::Cooldown(t) => picked = t * 2,
+                _ => picked = -2,
+            }
+        }
+        _ => picked = -3,
+    }
+    check(picked == 6, "nested match");
+    outer = Outer::Plain;
+    check(outer == Outer::Plain, "inner enum dropped");
+    // Hand-numbered variants.
+    let c1 = Code::Mid { v: two };
+    let c2 = Code::High(three);
+    let mut k = 0;
+    match c1 { Code::Low => k = 1, Code::Mid { v } => k = v, Code::High(x) => k = x }
+    check(k == 2, "numbered variant with a field");
+    match c2 { Code::Low => k = 1, Code::Mid { v } => k = v, Code::High(x) => k = x }
+    check(k == 3, "numbered variant, last");
+    check(Code::Low == Code::Low && c1 != Code::Low, "unit variants compared");
+    // Match on a call's result.
+    match cool(ten) {
+        State::Cooldown(t) => k = t,
+        _ => k = 0,
+    }
+    check(k == 10, "match on a call");
+    // A binding named like a global shadows it.
+    match State::Cooldown(three) {
+        State::Cooldown(one) => k = one + 100,
+        _ => k = 0,
+    }
+    check(k == 103, "a binding shadows a global");
+    // Loop: a state machine.
+    let mut s = State::Cooldown(three);
+    let mut steps = 0;
+    while !s.is_idle() {
+        match s {
+            State::Cooldown(t) => { if t > 1 { s = State::Cooldown(t - 1); } else { s = State::Idle; } }
+            _ => {}
+        }
+        steps += 1;
+    }
+    check(steps == 3, "a state machine in a loop");
+    p.pstate = State::Idle;
+}
+
+rule "Report" {
+    wait(0.8);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

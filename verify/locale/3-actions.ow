@@ -1,0 +1,2987 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("a:wait")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(Global.p0, Ignore Condition);
+	}
+}
+
+rule("a:wait_until")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait Until(Global.p0, Global.p1);
+	}
+}
+
+rule("a:abort")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Abort;
+	}
+}
+
+rule("a:abort_if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Abort If(Global.p0);
+	}
+}
+
+rule("a:abort_if_condition_is_false")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Abort If Condition Is False;
+	}
+}
+
+rule("a:abort_if_condition_is_true")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Abort If Condition Is True;
+	}
+}
+
+rule("a:loop")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Loop;
+	}
+}
+
+rule("a:loop_if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Loop If(Global.p0);
+	}
+}
+
+rule("a:loop_if_condition_is_false")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Loop If Condition Is False;
+	}
+}
+
+rule("a:loop_if_condition_is_true")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Loop If Condition Is True;
+	}
+}
+
+rule("a:skip")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Skip(Global.p0);
+	}
+}
+
+rule("a:skip_if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Skip If(Global.p0, Global.p1);
+	}
+}
+
+rule("a:if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.p0);
+		End;
+	}
+}
+
+rule("a:else_if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.p0);
+		Else If(Global.p0);
+		End;
+	}
+}
+
+rule("a:else")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.p0);
+		Else;
+		End;
+	}
+}
+
+rule("a:end")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.p0);
+		End;
+	}
+}
+
+rule("a:while")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(Global.p0);
+		End;
+	}
+}
+
+rule("a:for_global_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(p0, Global.p1, Global.p2, Global.p3);
+		End;
+	}
+}
+
+rule("a:for_player_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Player Variable(Global.p0, p1, Global.p2, Global.p3, Global.p4);
+		End;
+	}
+}
+
+rule("a:break")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(Global.p0);
+		Break;
+		End;
+	}
+}
+
+rule("a:continue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(Global.p0);
+		Continue;
+		End;
+	}
+}
+
+rule("a:call_subroutine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Call Subroutine(p0);
+	}
+}
+
+rule("a:start_rule")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Rule(p0, Restart Rule);
+	}
+}
+
+rule("a:set_global_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(p0, Global.p1);
+	}
+}
+
+rule("a:set_global_var_at_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable At Index(p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:modify_global_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Append To Array, Global.p2);
+	}
+}
+
+rule("a:modify_global_var_at_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable At Index(p0, Global.p1, Append To Array, Global.p3);
+	}
+}
+
+rule("a:chase_global_var_at_rate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable At Rate(p0, Global.p1, Global.p2, Destination and Rate);
+	}
+}
+
+rule("a:chase_global_var_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable Over Time(p0, Global.p1, Global.p2, Destination and Duration);
+	}
+}
+
+rule("a:stop_chasing_global_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Chasing Global Variable(p0);
+	}
+}
+
+rule("a:set_player_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Player Variable(Global.p0, p1, Global.p2);
+	}
+}
+
+rule("a:set_player_var_at_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Player Variable At Index(Global.p0, p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:modify_player_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Player Variable(Global.p0, p1, Append To Array, Global.p3);
+	}
+}
+
+rule("a:modify_player_var_at_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Player Variable At Index(Global.p0, p1, Global.p2, Append To Array, Global.p4);
+	}
+}
+
+rule("a:chase_player_var_at_rate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Player Variable At Rate(Global.p0, p1, Global.p2, Global.p3, Destination and Rate);
+	}
+}
+
+rule("a:chase_player_var_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Player Variable Over Time(Global.p0, p1, Global.p2, Global.p3, Destination and Duration);
+	}
+}
+
+rule("a:stop_chasing_player_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Chasing Player Variable(Global.p0, p1);
+	}
+}
+
+rule("a:big_message")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Big Message(Global.p0, Global.p1);
+	}
+}
+
+rule("a:small_message")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Small Message(Global.p0, Global.p1);
+	}
+}
+
+rule("a:create_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("a:create_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To Position and String, Global.p6, Default Visibility);
+	}
+}
+
+rule("a:create_progress_bar_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Visible To Values and Color, Default Visibility);
+	}
+}
+
+rule("a:create_progress_bar_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To Position Values and Color, Default Visibility);
+	}
+}
+
+rule("a:destroy_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy HUD Text(Global.p0);
+	}
+}
+
+rule("a:destroy_all_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All HUD Text;
+	}
+}
+
+rule("a:destroy_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy In-World Text(Global.p0);
+	}
+}
+
+rule("a:destroy_all_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All In-World Text;
+	}
+}
+
+rule("a:destroy_progress_bar_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy Progress Bar HUD Text(Global.p0);
+	}
+}
+
+rule("a:destroy_all_progress_bar_hud_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All Progress Bar HUD Text;
+	}
+}
+
+rule("a:destroy_progress_bar_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy Progress Bar In-World Text(Global.p0);
+	}
+}
+
+rule("a:destroy_all_progress_bar_in_world_text")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All Progress Bar In-World Text;
+	}
+}
+
+rule("a:set_objective_description")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Objective Description(Global.p0, Global.p1, Visible To and String);
+	}
+}
+
+rule("a:log_to_inspector")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Log To Inspector(Global.p0);
+	}
+}
+
+rule("a:enable_inspector_recording")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Inspector Recording;
+	}
+}
+
+rule("a:disable_inspector_recording")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Inspector Recording;
+	}
+}
+
+rule("a:communicate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Acknowledge);
+	}
+}
+
+rule("a:create_effect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("a:create_beam_effect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Good Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("a:play_effect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Good Explosion, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("a:create_icon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Visible To and Position, Global.p4, Global.p5);
+	}
+}
+
+rule("a:destroy_effect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy Effect(Global.p0);
+	}
+}
+
+rule("a:destroy_all_effects")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All Effects;
+	}
+}
+
+rule("a:destroy_icon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy Icon(Global.p0);
+	}
+}
+
+rule("a:destroy_all_icons")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All Icons;
+	}
+}
+
+rule("a:create_projectile")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("a:create_homing_projectile")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Homing Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("a:create_projectile_effect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Visible To Position Direction and Size);
+	}
+}
+
+rule("a:damage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Damage(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:heal")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Heal(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:kill")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Kill(Global.p0, Global.p1);
+	}
+}
+
+rule("a:resurrect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Resurrect(Global.p0);
+	}
+}
+
+rule("a:respawn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Respawn(Global.p0);
+	}
+}
+
+rule("a:set_player_health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Player Health(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_max_health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Max Health(Global.p0, Global.p1);
+	}
+}
+
+rule("a:add_health_pool_to_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Add Health Pool To Player(Global.p0, Health, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("a:remove_health_pool_from_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Remove Health Pool From Player(Global.p0);
+	}
+}
+
+rule("a:remove_all_health_pools_from_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Remove All Health Pools From Player(Global.p0);
+	}
+}
+
+rule("a:set_status")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Status(Global.p0, Global.p1, Asleep, Global.p3);
+	}
+}
+
+rule("a:clear_status")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Clear Status(Global.p0, Asleep);
+	}
+}
+
+rule("a:start_damage_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Damage Over Time(Global.p0, Global.p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:stop_damage_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Damage Over Time(Global.p0);
+	}
+}
+
+rule("a:stop_all_damage_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop All Damage Over Time(Global.p0);
+	}
+}
+
+rule("a:start_heal_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Heal Over Time(Global.p0, Global.p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:stop_heal_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Heal Over Time(Global.p0);
+	}
+}
+
+rule("a:stop_all_heal_over_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop All Heal Over Time(Global.p0);
+	}
+}
+
+rule("a:start_damage_modification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Damage Modification(Global.p0, Global.p1, Global.p2, Receivers Damagers and Damage Percent);
+	}
+}
+
+rule("a:stop_damage_modification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Damage Modification(Global.p0);
+	}
+}
+
+rule("a:stop_all_damage_modifications")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop All Damage Modifications;
+	}
+}
+
+rule("a:start_healing_modification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Healing Modification(Global.p0, Global.p1, Global.p2, Receivers Healers and Healing Percent);
+	}
+}
+
+rule("a:stop_healing_modification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Healing Modification(Global.p0);
+	}
+}
+
+rule("a:stop_all_healing_modifications")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop All Healing Modifications;
+	}
+}
+
+rule("a:start_assist")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Assist(Global.p0, Global.p1, Assisters and Targets);
+	}
+}
+
+rule("a:stop_assist")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Assist(Global.p0);
+	}
+}
+
+rule("a:stop_all_assists")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop All Assists;
+	}
+}
+
+rule("a:set_environment_credit_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Environment Credit Player(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_damage_dealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Damage Dealt(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_damage_received")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Damage Received(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_healing_dealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Healing Dealt(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_healing_received")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Healing Received(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_knockback_dealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Knockback Dealt(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_knockback_received")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Knockback Received(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_invisible")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Invisible(Global.p0, All);
+	}
+}
+
+rule("a:teleport")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Teleport(Global.p0, Global.p1);
+	}
+}
+
+rule("a:apply_impulse")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Apply Impulse(Global.p0, Global.p1, Global.p2, To World, Cancel Contrary Motion);
+	}
+}
+
+rule("a:set_move_speed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Move Speed(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_gravity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Gravity(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_jump_vertical_speed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Jump Vertical Speed(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_aim_speed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Aim Speed(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_projectile_speed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Projectile Speed(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_projectile_gravity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Projectile Gravity(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_facing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Facing(Global.p0, Global.p1, To World);
+	}
+}
+
+rule("a:start_facing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Facing(Global.p0, Global.p1, Global.p2, To World, Direction and Turn Rate);
+	}
+}
+
+rule("a:stop_facing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Facing(Global.p0);
+	}
+}
+
+rule("a:start_accelerating")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Accelerating(Global.p0, Global.p1, Global.p2, Global.p3, To World, Direction Rate and Max Speed);
+	}
+}
+
+rule("a:stop_accelerating")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Accelerating(Global.p0);
+	}
+}
+
+rule("a:start_forcing_player_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player Position(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:stop_forcing_player_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Player Position(Global.p0);
+	}
+}
+
+rule("a:start_throttle_in_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, Direction and Magnitude);
+	}
+}
+
+rule("a:stop_throttle_in_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Throttle In Direction(Global.p0);
+	}
+}
+
+rule("a:start_forcing_throttle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Throttle(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Global.p5, Global.p6);
+	}
+}
+
+rule("a:stop_forcing_throttle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Throttle(Global.p0);
+	}
+}
+
+rule("a:start_transforming_throttle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Transforming Throttle(Global.p0, Global.p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:stop_transforming_throttle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Transforming Throttle(Global.p0);
+	}
+}
+
+rule("a:start_camera")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Camera(Global.p0, Global.p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:stop_camera")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Camera(Global.p0);
+	}
+}
+
+rule("a:attach_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Attach Players(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:detach_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Detach Players(Global.p0);
+	}
+}
+
+rule("a:start_scaling_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Scaling Player(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:stop_scaling_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Scaling Player(Global.p0);
+	}
+}
+
+rule("a:start_scaling_barriers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Scaling Barriers(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:stop_scaling_barriers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Scaling Barriers(Global.p0);
+	}
+}
+
+rule("a:set_slow_motion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Slow Motion(Global.p0);
+	}
+}
+
+rule("a:disable_movement_collision_with_environment")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Movement Collision With Environment(Global.p0, Global.p1);
+	}
+}
+
+rule("a:enable_movement_collision_with_environment")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Movement Collision With Environment(Global.p0);
+	}
+}
+
+rule("a:disable_movement_collision_with_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Movement Collision With Players(Global.p0);
+	}
+}
+
+rule("a:enable_movement_collision_with_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Movement Collision With Players(Global.p0);
+	}
+}
+
+rule("a:allow_button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Allow Button(Global.p0, Global.p1);
+	}
+}
+
+rule("a:disallow_button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disallow Button(Global.p0, Global.p1);
+	}
+}
+
+rule("a:press_button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Press Button(Global.p0, Global.p1);
+	}
+}
+
+rule("a:start_holding_button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Holding Button(Global.p0, Global.p1);
+	}
+}
+
+rule("a:stop_holding_button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Holding Button(Global.p0, Global.p1);
+	}
+}
+
+rule("a:cancel_primary_action")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Cancel Primary Action(Global.p0);
+	}
+}
+
+rule("a:set_ability_cooldown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ability Cooldown(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:set_ability_charge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ability Charge(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:set_ability_resource")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ability Resource(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:set_ability_1_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ability 1 Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_ability_2_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ability 2 Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_primary_fire_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Primary Fire Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_secondary_fire_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Secondary Fire Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_ultimate_ability_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ultimate Ability Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_melee_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Melee Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_jump_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Jump Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_crouch_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Crouch Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_reload_enabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Reload Enabled(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_ultimate_charge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ultimate Charge(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_ammo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Ammo(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:set_max_ammo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Max Ammo(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:set_weapon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Weapon(Global.p0, Global.p1);
+	}
+}
+
+rule("a:create_dummy_bot")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Dummy Bot(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("a:destroy_dummy_bot")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy Dummy Bot(Global.p0, Global.p1);
+	}
+}
+
+rule("a:destroy_all_dummy_bots")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Destroy All Dummy Bots;
+	}
+}
+
+rule("a:start_forcing_dummy_bot_name")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Dummy Bot Name(Global.p0, Global.p1);
+	}
+}
+
+rule("a:stop_forcing_dummy_bot_name")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Dummy Bot Name(Global.p0);
+	}
+}
+
+rule("a:preload_hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Preload Hero(Global.p0, Global.p1);
+	}
+}
+
+rule("a:start_forcing_player_to_be_hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player To Be Hero(Global.p0, Global.p1);
+	}
+}
+
+rule("a:stop_forcing_player_to_be_hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Player To Be Hero(Global.p0);
+	}
+}
+
+rule("a:set_player_allowed_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Player Allowed Heroes(Global.p0, Global.p1);
+	}
+}
+
+rule("a:reset_player_hero_availability")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Reset Player Hero Availability(Global.p0);
+	}
+}
+
+rule("a:move_player_to_team")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Move Player to Team(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:remove_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Remove Player(Global.p0);
+	}
+}
+
+rule("a:set_respawn_max_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Respawn Max Time(Global.p0, Global.p1);
+	}
+}
+
+rule("a:start_forcing_spawn_room")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Spawn Room(Global.p0, Global.p1);
+	}
+}
+
+rule("a:stop_forcing_spawn_room")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Spawn Room(Global.p0);
+	}
+}
+
+rule("a:start_forcing_player_outlines")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player Outlines(Global.p0, Global.p1, Global.p2, Global.p3, Default);
+	}
+}
+
+rule("a:stop_forcing_player_outlines")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Forcing Player Outlines(Global.p0, Global.p1);
+	}
+}
+
+rule("a:start_modifying_hero_voice_lines")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Modifying Hero Voice Lines(Global.p0, Global.p1, Global.p2);
+	}
+}
+
+rule("a:stop_modifying_hero_voice_lines")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Stop Modifying Hero Voice Lines(Global.p0);
+	}
+}
+
+rule("a:disable_nameplates")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Nameplates(Global.p0, Global.p1);
+	}
+}
+
+rule("a:enable_nameplates")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Nameplates(Global.p0, Global.p1);
+	}
+}
+
+rule("a:disable_death_spectate_all_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Death Spectate All Players(Global.p0);
+	}
+}
+
+rule("a:enable_death_spectate_all_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Death Spectate All Players(Global.p0);
+	}
+}
+
+rule("a:disable_death_spectate_target_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Death Spectate Target HUD(Global.p0);
+	}
+}
+
+rule("a:enable_death_spectate_target_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Death Spectate Target HUD(Global.p0);
+	}
+}
+
+rule("a:disable_game_mode_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Game Mode HUD(Global.p0);
+	}
+}
+
+rule("a:enable_game_mode_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Game Mode HUD(Global.p0);
+	}
+}
+
+rule("a:disable_game_mode_in_world_ui")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Game Mode In-World UI(Global.p0);
+	}
+}
+
+rule("a:enable_game_mode_in_world_ui")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Game Mode In-World UI(Global.p0);
+	}
+}
+
+rule("a:disable_hero_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Hero HUD(Global.p0);
+	}
+}
+
+rule("a:enable_hero_hud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Hero HUD(Global.p0);
+	}
+}
+
+rule("a:disable_kill_feed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Kill Feed(Global.p0);
+	}
+}
+
+rule("a:enable_kill_feed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Kill Feed(Global.p0);
+	}
+}
+
+rule("a:disable_messages")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Messages(Global.p0);
+	}
+}
+
+rule("a:enable_messages")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Messages(Global.p0);
+	}
+}
+
+rule("a:disable_scoreboard")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Scoreboard(Global.p0);
+	}
+}
+
+rule("a:enable_scoreboard")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Scoreboard(Global.p0);
+	}
+}
+
+rule("a:disable_text_chat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Text Chat(Global.p0);
+	}
+}
+
+rule("a:enable_text_chat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Text Chat(Global.p0);
+	}
+}
+
+rule("a:disable_voice_chat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Voice Chat(Global.p0, Global.p1, Global.p2, Global.p3);
+	}
+}
+
+rule("a:enable_voice_chat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Voice Chat(Global.p0);
+	}
+}
+
+rule("a:disable_built_in_game_mode_announcer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Announcer;
+	}
+}
+
+rule("a:enable_built_in_game_mode_announcer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Built-In Game Mode Announcer;
+	}
+}
+
+rule("a:disable_built_in_game_mode_completion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+	}
+}
+
+rule("a:enable_built_in_game_mode_completion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Built-In Game Mode Completion;
+	}
+}
+
+rule("a:disable_built_in_game_mode_music")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Music;
+	}
+}
+
+rule("a:enable_built_in_game_mode_music")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Built-In Game Mode Music;
+	}
+}
+
+rule("a:disable_built_in_game_mode_respawning")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Respawning(Global.p0);
+	}
+}
+
+rule("a:enable_built_in_game_mode_respawning")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Built-In Game Mode Respawning(Global.p0);
+	}
+}
+
+rule("a:disable_built_in_game_mode_scoring")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Scoring;
+	}
+}
+
+rule("a:enable_built_in_game_mode_scoring")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Enable Built-In Game Mode Scoring;
+	}
+}
+
+rule("a:declare_match_draw")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Declare Match Draw;
+	}
+}
+
+rule("a:declare_player_victory")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Declare Player Victory(Global.p0);
+	}
+}
+
+rule("a:declare_round_draw")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Declare Round Draw;
+	}
+}
+
+rule("a:declare_round_victory")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Declare Round Victory(Global.p0);
+	}
+}
+
+rule("a:declare_team_victory")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Declare Team Victory(Global.p0);
+	}
+}
+
+rule("a:go_to_assemble_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Go To Assemble Heroes;
+	}
+}
+
+rule("a:start_game_mode")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Game Mode;
+	}
+}
+
+rule("a:restart_match")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Restart Match;
+	}
+}
+
+rule("a:return_to_lobby")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Return to Lobby;
+	}
+}
+
+rule("a:pause_match_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Pause Match Time;
+	}
+}
+
+rule("a:unpause_match_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Unpause Match Time;
+	}
+}
+
+rule("a:set_match_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Match Time(Global.p0);
+	}
+}
+
+rule("a:modify_player_score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Player Score(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_player_score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Player Score(Global.p0, Global.p1);
+	}
+}
+
+rule("a:modify_team_score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Team Score(Global.p0, Global.p1);
+	}
+}
+
+rule("a:set_team_score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Team Score(Global.p0, Global.p1);
+	}
+}
+

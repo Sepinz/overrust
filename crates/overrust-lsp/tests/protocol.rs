@@ -487,7 +487,7 @@ fn edits_republish_and_errors_are_reported() {
             ("contentChanges", Json::Arr(vec![change])),
         ]),
     );
-    let unknown = s.request("textDocument/foldingRange", obj([]));
+    let unknown = s.request("textDocument/typeDefinition", obj([]));
     let (msgs, clean) = s.finish();
     assert!(clean);
     let published: Vec<usize> = msgs
@@ -1268,4 +1268,44 @@ fn overpy_files_are_not_formatted() {
     );
     let (msgs, _) = s.finish();
     assert_eq!(*response(&msgs, id), Json::Null);
+}
+
+const GENERICS: &str = "trait Scored { fn score(self) -> Number; }\n\
+impl Scored for Number { fn score(self) -> Number { self } }\n\
+fn best<T: Scored>(a: T, b: T) -> T { if a.score() > b.score() { a } else { b } }\n\
+global out: Number = 0;\n\
+rule \"R\" { out = best(3, 4); out = out.score(); }\n";
+
+#[test]
+fn hover_shows_generics_and_traits() {
+    let d = scratch("generics");
+    let u = uri(&d, "g.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GENERICS);
+    let hover_fn = s.at("textDocument/hover", &u, GENERICS, "best(3", 0, vec![]);
+    let hover_trait = s.at("textDocument/hover", &u, GENERICS, "Scored for", 0, vec![]);
+    let hover_method = s.at("textDocument/hover", &u, GENERICS, "score();", 0, vec![]);
+    let (msgs, _) = s.finish();
+    let text = |id| {
+        response(&msgs, id)
+            .at(&["contents", "value"])
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    assert!(
+        text(hover_fn).contains("fn best<T: Scored>(a: T, b: T) -> T"),
+        "{}",
+        text(hover_fn)
+    );
+    assert!(
+        text(hover_trait).contains("trait Scored"),
+        "{}",
+        text(hover_trait)
+    );
+    assert!(
+        text(hover_method).contains("fn score("),
+        "{}",
+        text(hover_method)
+    );
 }

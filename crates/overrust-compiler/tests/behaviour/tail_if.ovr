@@ -1,4 +1,4 @@
-//! A function that ends with an `if` whose branch has side
+//! A function that ends with an `if` or a `match` whose branch has side
 //! effects (`tail-if-effects`), run in the simulator in every optimisation
 //! mode (tests/simulate.rs). Only the branch taken may run its statements:
 //! each check counts the side effects of the taken and the untaken branch.
@@ -13,6 +13,8 @@ global other: Number = 0;
 global out: Number = 0;
 global flag: Bool = false;
 global who: Player = null;
+global target: Option<Player> = None;
+global nobody: Option<Player> = None;
 global ph: Phase = Phase::Lobby;
 global ph2: Phase = Phase::Ended;
 global ready: Bool = false;
@@ -24,7 +26,7 @@ player pv: Number = 0;
 
 enum Phase { Lobby, Playing, Ended }
 
-const EXPECTED: Number = 102;
+const EXPECTED: Number = 122;
 
 struct Bag {
     items: Array<Number>,
@@ -73,6 +75,13 @@ impl Counter {
     /// A tail `if` whose branch changes the caller's own value.
     fn tail(&mut self) -> Number {
         if c == 1 { self.take(3) } else { 0 }
+    }
+
+    fn pick(&mut self) -> Number {
+        match c {
+            1 => self.take(3),
+            _ => 0,
+        }
     }
 
     fn both(&mut self) -> Bool {
@@ -177,12 +186,34 @@ fn tail_chain_cond() -> Number {
     if c == 1 { 0 } else if f() == 5 { 1 } else { 2 }
 }
 
+fn tail_match() -> Number {
+    match c {
+        1 => f(),
+        2 => h(),
+        _ => 0,
+    }
+}
+
+fn tail_match_one() -> Number {
+    match c {
+        1 => f(),
+        _ => 0,
+    }
+}
+
 fn inner() -> Number {
     if c == 1 { f() } else { 0 }
 }
 
 fn nested() -> Number {
     if flag { inner() } else { h() }
+}
+
+fn nested_match() -> Number {
+    match c {
+        1 => tail_match(),
+        _ => h(),
+    }
 }
 
 fn with_args(a: Number, p: Player) -> Number {
@@ -204,6 +235,31 @@ fn tail_or() -> Bool {
 
 fn tail_if_bool() -> Bool {
     if c == 1 { f() == 5 } else { false }
+}
+
+fn tail_if_let(o: Option<Player>) -> Number {
+    // A tail `if let` is not a value yet: bind it, then return it.
+    let v = if let Some(p) = o {
+        if p == who { f() } else { 0 }
+    } else {
+        h()
+    };
+    v
+}
+
+fn tail_match_opt(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == who { f() } else { 0 },
+        None => h(),
+    }
+}
+
+fn tail_match_enum(p: Phase) -> Number {
+    match p {
+        Phase::Lobby => f(),
+        Phase::Playing => 7,
+        Phase::Ended => h(),
+    }
 }
 
 fn method_tail(k: Number) -> Number {
@@ -285,9 +341,19 @@ fn sub_tail() -> Number {
     if c == 1 { f() } else { 0 }
 }
 
+#[subroutine]
+fn sub_match() -> Number {
+    match c {
+        1 => f(),
+        _ => 0,
+    }
+}
+
 rule "Setup" {
     wait(0.016);
     who = all_players()[0];
+    target = Some(who);
+    nobody = None;
     ready = true;
 }
 
@@ -339,6 +405,22 @@ rule "Cases" {
     out = tail_chain_cond();
     check(out == 1 && hits == 1, "chain condition reached");
 
+    reset(0);
+    out = tail_match();
+    check(out == 0 && hits == 0 && other == 0, "match, wildcard");
+    reset(1);
+    out = tail_match();
+    check(out == 5 && hits == 1 && other == 0, "match, first");
+    reset(2);
+    out = tail_match();
+    check(out == 6 && hits == 0 && other == 1, "match, second");
+    reset(0);
+    out = tail_match_one();
+    check(out == 0 && hits == 0, "match with one effect, untaken");
+    reset(1);
+    out = tail_match_one();
+    check(out == 5 && hits == 1, "match with one effect, taken");
+
     flag = true;
     reset(0);
     out = nested();
@@ -350,6 +432,12 @@ rule "Cases" {
     reset(1);
     out = nested();
     check(out == 6 && hits == 0 && other == 1, "nested, outer else");
+    reset(1);
+    out = nested_match();
+    check(out == 5 && hits == 1 && other == 0, "nested match, taken");
+    reset(0);
+    out = nested_match();
+    check(out == 6 && hits == 0 && other == 1, "nested match, else");
 
     reset(0);
     out = with_args(1, who);
@@ -381,6 +469,26 @@ rule "Cases" {
     flag = tail_if_bool();
     check(flag && hits == 1, "bool tail if, taken");
     flag = false;
+
+    reset(0);
+    out = tail_if_let(target);
+    check(out == 5 && hits == 1 && other == 0, "if let, Some");
+    out = tail_if_let(nobody);
+    check(out == 6 && hits == 1 && other == 1, "if let, None");
+
+    reset(0);
+    out = tail_match_opt(target);
+    check(out == 5 && hits == 1 && other == 0, "match option, Some");
+    out = tail_match_opt(nobody);
+    check(out == 6 && hits == 1 && other == 1, "match option, None");
+
+    reset(0);
+    out = tail_match_enum(ph);
+    check(out == 5 && hits == 1 && other == 0, "match enum, first");
+    out = tail_match_enum(Phase::Playing);
+    check(out == 7 && hits == 1 && other == 0, "match enum, pure arm");
+    out = tail_match_enum(ph2);
+    check(out == 6 && hits == 1 && other == 1, "match enum, last");
 
     reset(0);
     out = method_tail(0);
@@ -415,6 +523,12 @@ rule "Cases" {
     reset(1);
     out = sub_tail();
     check(out == 5 && hits == 1, "subroutine tail if, taken");
+    reset(0);
+    out = sub_match();
+    check(out == 0 && hits == 0, "subroutine tail match, untaken");
+    reset(1);
+    out = sub_match();
+    check(out == 5 && hits == 1, "subroutine tail match, taken");
 }
 
 rule "More" {
@@ -442,6 +556,13 @@ rule "More" {
     reset(1);
     let v = match c { 1 => k.take(3), _ => 0 };
     check(v == 3 && k.n == 1, "caller local, match value, taken");
+    k.n = 0;
+    reset(0);
+    let v = k.pick();
+    check(v == 0 && k.n == 0, "caller local, tail match, untaken");
+    reset(1);
+    let v = k.pick();
+    check(v == 3 && k.n == 1, "caller local, tail match, taken");
     k.n = 0;
     reset(0);
     let b = c == 1 && k.take(1) == 1;
@@ -473,6 +594,12 @@ rule "More" {
     check(v == 3 && k.n == 1, "caller local, nested call, taken");
     flag = false;
     reset(0);
+    k.n = 0;
+    let v = if let Some(_t) = target { k.take(3) } else { 0 };
+    check(v == 3 && k.n == 1, "caller local, if let value, taken");
+    k.n = 0;
+    let v = if let Some(_t) = nobody { k.take(3) } else { 0 };
+    check(v == 0 && k.n == 0, "caller local, if let value, untaken");
 
     // An array push through `&mut self`.
     let mut bag = Bag { items: [], last: 0 };

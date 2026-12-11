@@ -1,0 +1,7296 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("c:Hero:Ana")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Ana));
+	}
+}
+
+rule("c:Hero:Anran")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Anran));
+	}
+}
+
+rule("c:Hero:Ashe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Ashe));
+	}
+}
+
+rule("c:Hero:Baptiste")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Baptiste));
+	}
+}
+
+rule("c:Hero:Bastion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Bastion));
+	}
+}
+
+rule("c:Hero:Brigitte")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Brigitte));
+	}
+}
+
+rule("c:Hero:Cassidy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Cassidy));
+	}
+}
+
+rule("c:Hero:DMon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(D.Mon));
+	}
+}
+
+rule("c:Hero:Doctrine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Doctrine));
+	}
+}
+
+rule("c:Hero:Domina")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Domina));
+	}
+}
+
+rule("c:Hero:Doomfist")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Doomfist));
+	}
+}
+
+rule("c:Hero:Dva")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(D.Va));
+	}
+}
+
+rule("c:Hero:Echo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Echo));
+	}
+}
+
+rule("c:Hero:Emre")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Emre));
+	}
+}
+
+rule("c:Hero:Freja")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Freja));
+	}
+}
+
+rule("c:Hero:Genji")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Genji));
+	}
+}
+
+rule("c:Hero:Hanzo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Hanzo));
+	}
+}
+
+rule("c:Hero:Hazard")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Hazard));
+	}
+}
+
+rule("c:Hero:Hudson")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Hudson));
+	}
+}
+
+rule("c:Hero:Illari")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Illari));
+	}
+}
+
+rule("c:Hero:JetpackCat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Jetpack Cat));
+	}
+}
+
+rule("c:Hero:JunkerQueen")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Junker Queen));
+	}
+}
+
+rule("c:Hero:Junkrat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Junkrat));
+	}
+}
+
+rule("c:Hero:Juno")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Juno));
+	}
+}
+
+rule("c:Hero:Kiriko")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Kiriko));
+	}
+}
+
+rule("c:Hero:Lifeweaver")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Lifeweaver));
+	}
+}
+
+rule("c:Hero:Lucio")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Lúcio));
+	}
+}
+
+rule("c:Hero:Mauga")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Mauga));
+	}
+}
+
+rule("c:Hero:Mei")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Mei));
+	}
+}
+
+rule("c:Hero:Mercy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Mercy));
+	}
+}
+
+rule("c:Hero:Mizuki")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Mizuki));
+	}
+}
+
+rule("c:Hero:Moira")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Moira));
+	}
+}
+
+rule("c:Hero:Orisa")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Orisa));
+	}
+}
+
+rule("c:Hero:Pharah")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Pharah));
+	}
+}
+
+rule("c:Hero:Ramattra")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Ramattra));
+	}
+}
+
+rule("c:Hero:Reaper")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Reaper));
+	}
+}
+
+rule("c:Hero:Reinhardt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Reinhardt));
+	}
+}
+
+rule("c:Hero:Roadhog")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Roadhog));
+	}
+}
+
+rule("c:Hero:Shion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Shion));
+	}
+}
+
+rule("c:Hero:Sierra")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Sierra));
+	}
+}
+
+rule("c:Hero:Sigma")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Sigma));
+	}
+}
+
+rule("c:Hero:Sojourn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Sojourn));
+	}
+}
+
+rule("c:Hero:Soldier76")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Soldier: 76));
+	}
+}
+
+rule("c:Hero:Sombra")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Sombra));
+	}
+}
+
+rule("c:Hero:Symmetra")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Symmetra));
+	}
+}
+
+rule("c:Hero:Torbjorn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Torbjörn));
+	}
+}
+
+rule("c:Hero:Tracer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Tracer));
+	}
+}
+
+rule("c:Hero:Vendetta")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Vendetta));
+	}
+}
+
+rule("c:Hero:Venture")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Venture));
+	}
+}
+
+rule("c:Hero:Widowmaker")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Widowmaker));
+	}
+}
+
+rule("c:Hero:Winston")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Winston));
+	}
+}
+
+rule("c:Hero:WreckingBall")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Wrecking Ball));
+	}
+}
+
+rule("c:Hero:Wuyang")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Wuyang));
+	}
+}
+
+rule("c:Hero:Zarya")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Zarya));
+	}
+}
+
+rule("c:Hero:Zenyatta")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Zenyatta));
+	}
+}
+
+rule("c:Map:Aatlis")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Aatlis));
+	}
+}
+
+rule("c:Map:AntarcticPeninsula")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Antarctic Peninsula));
+	}
+}
+
+rule("c:Map:ArenaVictoriae")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Arena Victoriae));
+	}
+}
+
+rule("c:Map:Ayutthaya")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ayutthaya));
+	}
+}
+
+rule("c:Map:BlackForest")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Black Forest));
+	}
+}
+
+rule("c:Map:BlackForestWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Black Forest Winter));
+	}
+}
+
+rule("c:Map:BlizzardWorld")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Blizzard World));
+	}
+}
+
+rule("c:Map:BlizzardWorldWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Blizzard World Winter));
+	}
+}
+
+rule("c:Map:Busan")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Busan));
+	}
+}
+
+rule("c:Map:BusanSanctuaryLunarNewYear")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Busan Sanctuary Lunar New Year));
+	}
+}
+
+rule("c:Map:Castillo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Castillo));
+	}
+}
+
+rule("c:Map:ChateauGuillard")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Château Guillard));
+	}
+}
+
+rule("c:Map:ChateauGuillardHalloween")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Château Guillard Halloween));
+	}
+}
+
+rule("c:Map:CircuitRoyal")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Circuit royal));
+	}
+}
+
+rule("c:Map:Colosseo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Colosseo));
+	}
+}
+
+rule("c:Map:Dorado")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Dorado));
+	}
+}
+
+rule("c:Map:EcopointAntarctica")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ecopoint: Antarctica));
+	}
+}
+
+rule("c:Map:EcopointAntarcticaWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ecopoint: Antarctica Winter));
+	}
+}
+
+rule("c:Map:Eichenwalde")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Eichenwalde));
+	}
+}
+
+rule("c:Map:Esperanca")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Esperança));
+	}
+}
+
+rule("c:Map:Gogadoro")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Gogadoro));
+	}
+}
+
+rule("c:Map:Grimsvotn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Grímsvötn));
+	}
+}
+
+rule("c:Map:Hanamura")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Hanamura));
+	}
+}
+
+rule("c:Map:HanamuraWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Hanamura Winter));
+	}
+}
+
+rule("c:Map:Hanaoka")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Hanaoka));
+	}
+}
+
+rule("c:Map:Havana")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Havana));
+	}
+}
+
+rule("c:Map:Hollywood")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Hollywood));
+	}
+}
+
+rule("c:Map:HollywoodHalloween")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Hollywood Halloween));
+	}
+}
+
+rule("c:Map:HorizonLunarColony")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Horizon Lunar Colony));
+	}
+}
+
+rule("c:Map:Ilios")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ilios));
+	}
+}
+
+rule("c:Map:IliosLighthouse")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ilios Lighthouse));
+	}
+}
+
+rule("c:Map:IliosRuins")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ilios Ruins));
+	}
+}
+
+rule("c:Map:IliosWell")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Ilios Well));
+	}
+}
+
+rule("c:Map:JunkensteinsRevenge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Junkenstein's Revenge));
+	}
+}
+
+rule("c:Map:Junkertown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Junkertown));
+	}
+}
+
+rule("c:Map:Kanezaka")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Kanezaka));
+	}
+}
+
+rule("c:Map:KingsRow")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(King's Row));
+	}
+}
+
+rule("c:Map:KingsRowWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(King's Row Winter));
+	}
+}
+
+rule("c:Map:LijiangControlCenter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Control Center));
+	}
+}
+
+rule("c:Map:LijiangControlCenterLunarNewYear")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Control Center Lunar New Year));
+	}
+}
+
+rule("c:Map:LijiangGarden")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Garden));
+	}
+}
+
+rule("c:Map:LijiangGardenLunarNewYear")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Garden Lunar New Year));
+	}
+}
+
+rule("c:Map:LijiangNightMarket")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Night Market));
+	}
+}
+
+rule("c:Map:LijiangNightMarketLunarNewYear")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Night Market Lunar New Year));
+	}
+}
+
+rule("c:Map:LijiangTower")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Tower));
+	}
+}
+
+rule("c:Map:LijiangTowerLunarNewYear")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Lijiang Tower Lunar New Year));
+	}
+}
+
+rule("c:Map:Malevento")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Malevento));
+	}
+}
+
+rule("c:Map:Midtown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Midtown));
+	}
+}
+
+rule("c:Map:Necropolis")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Necropolis));
+	}
+}
+
+rule("c:Map:NeonJunction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(NEON JUNCTION));
+	}
+}
+
+rule("c:Map:Nepal")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Nepal));
+	}
+}
+
+rule("c:Map:NepalSanctum")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Nepal Sanctum));
+	}
+}
+
+rule("c:Map:NepalShrine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Nepal Shrine));
+	}
+}
+
+rule("c:Map:NepalVillage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Nepal Village));
+	}
+}
+
+rule("c:Map:NepalVillageWinter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Nepal Village Winter));
+	}
+}
+
+rule("c:Map:NewJunkCity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(New Junk City));
+	}
+}
+
+rule("c:Map:NewQueenStreet")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(New Queen Street));
+	}
+}
+
+rule("c:Map:Numbani")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Numbani));
+	}
+}
+
+rule("c:Map:Oasis")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Oasis));
+	}
+}
+
+rule("c:Map:OasisCityCenter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Oasis City Center));
+	}
+}
+
+rule("c:Map:OasisGardens")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Oasis Gardens));
+	}
+}
+
+rule("c:Map:OasisUniversity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Oasis University));
+	}
+}
+
+rule("c:Map:Paraiso")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Paraíso));
+	}
+}
+
+rule("c:Map:Paris")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Paris));
+	}
+}
+
+rule("c:Map:Petra")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Petra));
+	}
+}
+
+rule("c:Map:PlaceLacroix")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Place Lacroix));
+	}
+}
+
+rule("c:Map:PracticeRange")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Practice Range));
+	}
+}
+
+rule("c:Map:RedwoodDam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Redwood Dam));
+	}
+}
+
+rule("c:Map:Rialto")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Rialto));
+	}
+}
+
+rule("c:Map:Route66")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Route 66));
+	}
+}
+
+rule("c:Map:Runasapi")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Runasapi));
+	}
+}
+
+rule("c:Map:Samoa")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Samoa));
+	}
+}
+
+rule("c:Map:ShambaliMonastery")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Shambali Monastery));
+	}
+}
+
+rule("c:Map:Suravasa")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Suravasa));
+	}
+}
+
+rule("c:Map:TempleOfAnubis")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Temple of Anubis));
+	}
+}
+
+rule("c:Map:ThroneOfAnubis")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Throne of Anubis));
+	}
+}
+
+rule("c:Map:VolskayaIndustries")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Volskaya Industries));
+	}
+}
+
+rule("c:Map:WatchpointGibraltar")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Watchpoint: Gibraltar));
+	}
+}
+
+rule("c:Map:WorkshopChamber")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Chamber));
+	}
+}
+
+rule("c:Map:WorkshopExpanse")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Expanse));
+	}
+}
+
+rule("c:Map:WorkshopExpanseNight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Expanse Night));
+	}
+}
+
+rule("c:Map:WorkshopGreenScreen")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Green Screen));
+	}
+}
+
+rule("c:Map:WorkshopIsland")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Island));
+	}
+}
+
+rule("c:Map:WorkshopIslandNight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Workshop Island Night));
+	}
+}
+
+rule("c:GameMode:Assault")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Assault));
+	}
+}
+
+rule("c:GameMode:BountyHunter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Bounty Hunter));
+	}
+}
+
+rule("c:GameMode:CaptureTheFlag")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Capture the Flag));
+	}
+}
+
+rule("c:GameMode:Clash")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Clash));
+	}
+}
+
+rule("c:GameMode:Control")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Control));
+	}
+}
+
+rule("c:GameMode:Deathmatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Deathmatch));
+	}
+}
+
+rule("c:GameMode:Elimination")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Elimination));
+	}
+}
+
+rule("c:GameMode:Escort")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Escort));
+	}
+}
+
+rule("c:GameMode:Flashpoint")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Flashpoint));
+	}
+}
+
+rule("c:GameMode:FreezethawElimination")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Freezethaw Elimination));
+	}
+}
+
+rule("c:GameMode:Hybrid")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Hybrid));
+	}
+}
+
+rule("c:GameMode:JunkensteinsRevenge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Junkenstein's Revenge));
+	}
+}
+
+rule("c:GameMode:MeisSnowballOffensive")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Mei's Snowball Offensive));
+	}
+}
+
+rule("c:GameMode:PracticeRange")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Practice Range));
+	}
+}
+
+rule("c:GameMode:Push")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Push));
+	}
+}
+
+rule("c:GameMode:Skirmish")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Skirmish));
+	}
+}
+
+rule("c:GameMode:SnowballDeathmatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Snowball Deathmatch));
+	}
+}
+
+rule("c:GameMode:StadiumPracticeRange")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Stadium Practice Range));
+	}
+}
+
+rule("c:GameMode:TeamDeathmatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Team Deathmatch));
+	}
+}
+
+rule("c:GameMode:YetiHunter")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Yeti Hunter));
+	}
+}
+
+rule("c:GameMode:ControlBalancedOverwatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Control Balanced Overwatch));
+	}
+}
+
+rule("c:GameMode:EscortBalancedOverwatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Escort Balanced Overwatch));
+	}
+}
+
+rule("c:GameMode:HybridBalancedOverwatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Hybrid Balanced Overwatch));
+	}
+}
+
+rule("c:GameMode:PushBalancedOverwatch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Push Balanced Overwatch));
+	}
+}
+
+rule("c:Color:White")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(White));
+	}
+}
+
+rule("c:Color:Yellow")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Yellow));
+	}
+}
+
+rule("c:Color:Green")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Green));
+	}
+}
+
+rule("c:Color:Purple")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Purple));
+	}
+}
+
+rule("c:Color:Red")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Red));
+	}
+}
+
+rule("c:Color:Blue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Blue));
+	}
+}
+
+rule("c:Color:Aqua")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Aqua));
+	}
+}
+
+rule("c:Color:Orange")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Orange));
+	}
+}
+
+rule("c:Color:SkyBlue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Sky Blue));
+	}
+}
+
+rule("c:Color:Turquoise")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Turquoise));
+	}
+}
+
+rule("c:Color:LimeGreen")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Lime Green));
+	}
+}
+
+rule("c:Color:Black")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Black));
+	}
+}
+
+rule("c:Color:Gray")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Gray));
+	}
+}
+
+rule("c:Color:Rose")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Rose));
+	}
+}
+
+rule("c:Color:Violet")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Violet));
+	}
+}
+
+rule("c:Color:Team1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Team 1));
+	}
+}
+
+rule("c:Color:Team2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(Team 2));
+	}
+}
+
+rule("c:Button:PrimaryFire")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Primary Fire));
+	}
+}
+
+rule("c:Button:SecondaryFire")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Secondary Fire));
+	}
+}
+
+rule("c:Button:Ability1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Ability 1));
+	}
+}
+
+rule("c:Button:Ability2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Ability 2));
+	}
+}
+
+rule("c:Button:Ultimate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Ultimate));
+	}
+}
+
+rule("c:Button:Interact")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Interact));
+	}
+}
+
+rule("c:Button:Jump")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Jump));
+	}
+}
+
+rule("c:Button:Crouch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Crouch));
+	}
+}
+
+rule("c:Button:Melee")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Melee));
+	}
+}
+
+rule("c:Button:Reload")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Reload));
+	}
+}
+
+rule("c:Team:AllTeams")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team(All));
+	}
+}
+
+rule("c:Team:Team1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team(Team 1));
+	}
+}
+
+rule("c:Team:Team2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team(Team 2));
+	}
+}
+
+rule("c:EventTeam:All")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:EventTeam:Team1")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:EventTeam:Team2")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:All")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot0")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 0;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot1")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 1;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot2")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 2;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot3")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 3;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot4")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 4;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot5")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 5;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot6")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 6;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot7")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 7;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot8")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 8;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot9")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 9;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot10")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 10;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:PlayerSlot:Slot11")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 11;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("c:Icon:ArrowDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Arrow: Down));
+	}
+}
+
+rule("c:Icon:ArrowLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Arrow: Left));
+	}
+}
+
+rule("c:Icon:ArrowRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Arrow: Right));
+	}
+}
+
+rule("c:Icon:ArrowUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Arrow: Up));
+	}
+}
+
+rule("c:Icon:Asterisk")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Asterisk));
+	}
+}
+
+rule("c:Icon:Bolt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Bolt));
+	}
+}
+
+rule("c:Icon:Checkmark")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Checkmark));
+	}
+}
+
+rule("c:Icon:Circle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Circle));
+	}
+}
+
+rule("c:Icon:Club")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Club));
+	}
+}
+
+rule("c:Icon:Diamond")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Diamond));
+	}
+}
+
+rule("c:Icon:Dizzy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Dizzy));
+	}
+}
+
+rule("c:Icon:ExclamationMark")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Exclamation Mark));
+	}
+}
+
+rule("c:Icon:Eye")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Eye));
+	}
+}
+
+rule("c:Icon:Fire")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Fire));
+	}
+}
+
+rule("c:Icon:Flag")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Flag));
+	}
+}
+
+rule("c:Icon:Halo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Halo));
+	}
+}
+
+rule("c:Icon:Happy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Happy));
+	}
+}
+
+rule("c:Icon:Heart")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Heart));
+	}
+}
+
+rule("c:Icon:Moon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Moon));
+	}
+}
+
+rule("c:Icon:No")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(No));
+	}
+}
+
+rule("c:Icon:Plus")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Plus));
+	}
+}
+
+rule("c:Icon:Poison")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Poison));
+	}
+}
+
+rule("c:Icon:Poison2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Poison 2));
+	}
+}
+
+rule("c:Icon:QuestionMark")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Question Mark));
+	}
+}
+
+rule("c:Icon:Radioactive")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Radioactive));
+	}
+}
+
+rule("c:Icon:Recycle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Recycle));
+	}
+}
+
+rule("c:Icon:RingThick")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Ring Thick));
+	}
+}
+
+rule("c:Icon:RingThin")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Ring Thin));
+	}
+}
+
+rule("c:Icon:Sad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Sad));
+	}
+}
+
+rule("c:Icon:Skull")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Skull));
+	}
+}
+
+rule("c:Icon:Spade")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Spade));
+	}
+}
+
+rule("c:Icon:Spiral")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Spiral));
+	}
+}
+
+rule("c:Icon:Stop")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Stop));
+	}
+}
+
+rule("c:Icon:Trashcan")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Trashcan));
+	}
+}
+
+rule("c:Icon:Warning")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Warning));
+	}
+}
+
+rule("c:Icon:X")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(X));
+	}
+}
+
+rule("c:HealthType:Health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Health Of Type(Global.p0, Health));
+	}
+}
+
+rule("c:HealthType:Armor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Health Of Type(Global.p0, Armor));
+	}
+}
+
+rule("c:HealthType:Shields")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Health Of Type(Global.p0, Shields));
+	}
+}
+
+rule("c:Operator:Eq")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, ==, Global.p2));
+	}
+}
+
+rule("c:Operator:Ne")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, !=, Global.p2));
+	}
+}
+
+rule("c:Operator:Lt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, <, Global.p2));
+	}
+}
+
+rule("c:Operator:Le")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, <=, Global.p2));
+	}
+}
+
+rule("c:Operator:Gt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, >, Global.p2));
+	}
+}
+
+rule("c:Operator:Ge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, >=, Global.p2));
+	}
+}
+
+rule("c:Rounding:Up")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Round To Integer(Global.p0, Up));
+	}
+}
+
+rule("c:Rounding:Down")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Round To Integer(Global.p0, Down));
+	}
+}
+
+rule("c:Rounding:ToNearest")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Round To Integer(Global.p0, To Nearest));
+	}
+}
+
+rule("c:Transform:Rotation")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, World Vector Of(Global.p0, Global.p1, Rotation));
+	}
+}
+
+rule("c:Transform:RotationAndTranslation")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, World Vector Of(Global.p0, Global.p1, Rotation And Translation));
+	}
+}
+
+rule("c:BarrierLos:EnemyBarriersBlock")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Line of Sight(Global.p0, Global.p1, Enemy Barriers Block LOS));
+	}
+}
+
+rule("c:BarrierLos:AllBarriersBlock")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Line of Sight(Global.p0, Global.p1, All Barriers Block LOS));
+	}
+}
+
+rule("c:BarrierLos:BarriersDoNotBlock")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Line of Sight(Global.p0, Global.p1, Barriers Do Not Block LOS));
+	}
+}
+
+rule("c:LosCheck:Off")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players Within Radius(Global.p0, Global.p1, Global.p2, Off));
+	}
+}
+
+rule("c:LosCheck:Surfaces")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players Within Radius(Global.p0, Global.p1, Global.p2, Surfaces));
+	}
+}
+
+rule("c:LosCheck:SurfacesAndEnemyBarriers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players Within Radius(Global.p0, Global.p1, Global.p2, Surfaces And Enemy Barriers));
+	}
+}
+
+rule("c:LosCheck:SurfacesAndAllBarriers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players Within Radius(Global.p0, Global.p1, Global.p2, Surfaces And All Barriers));
+	}
+}
+
+rule("c:Status:Asleep")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Asleep));
+	}
+}
+
+rule("c:Status:Burning")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Burning));
+	}
+}
+
+rule("c:Status:Frozen")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Frozen));
+	}
+}
+
+rule("c:Status:Hacked")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Hacked));
+	}
+}
+
+rule("c:Status:Invincible")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Invincible));
+	}
+}
+
+rule("c:Status:KnockedDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Knocked Down));
+	}
+}
+
+rule("c:Status:PhasedOut")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Phased Out));
+	}
+}
+
+rule("c:Status:Rooted")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Rooted));
+	}
+}
+
+rule("c:Status:Stunned")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Stunned));
+	}
+}
+
+rule("c:Status:Unkillable")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Unkillable));
+	}
+}
+
+rule("c:Communication:Acknowledge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Acknowledge));
+	}
+}
+
+rule("c:Communication:Attacking")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Attacking));
+	}
+}
+
+rule("c:Communication:Countdown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Countdown));
+	}
+}
+
+rule("c:Communication:Defending")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Defending));
+	}
+}
+
+rule("c:Communication:EmoteDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Emote Down));
+	}
+}
+
+rule("c:Communication:EmoteLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Emote Left));
+	}
+}
+
+rule("c:Communication:EmoteRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Emote Right));
+	}
+}
+
+rule("c:Communication:EmoteUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Emote Up));
+	}
+}
+
+rule("c:Communication:FallBack")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Fall Back));
+	}
+}
+
+rule("c:Communication:Go")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Go));
+	}
+}
+
+rule("c:Communication:GoingIn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Going In));
+	}
+}
+
+rule("c:Communication:Goodbye")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Goodbye));
+	}
+}
+
+rule("c:Communication:GroupUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Group Up));
+	}
+}
+
+rule("c:Communication:Hello")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Hello));
+	}
+}
+
+rule("c:Communication:Incoming")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Incoming));
+	}
+}
+
+rule("c:Communication:NeedHealing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Need Healing));
+	}
+}
+
+rule("c:Communication:NeedHelp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Need Help));
+	}
+}
+
+rule("c:Communication:No")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, No));
+	}
+}
+
+rule("c:Communication:OnMyWay")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, On My Way));
+	}
+}
+
+rule("c:Communication:PressTheAttack")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Press the Attack));
+	}
+}
+
+rule("c:Communication:PushForward")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Push Forward));
+	}
+}
+
+rule("c:Communication:Ready")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Ready));
+	}
+}
+
+rule("c:Communication:Sorry")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Sorry));
+	}
+}
+
+rule("c:Communication:SprayDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Spray Down));
+	}
+}
+
+rule("c:Communication:SprayLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Spray Left));
+	}
+}
+
+rule("c:Communication:SprayRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Spray Right));
+	}
+}
+
+rule("c:Communication:SprayUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Spray Up));
+	}
+}
+
+rule("c:Communication:Thanks")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Thanks));
+	}
+}
+
+rule("c:Communication:UltimateStatus")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Ultimate Status));
+	}
+}
+
+rule("c:Communication:VoiceLineDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Voice Line Down));
+	}
+}
+
+rule("c:Communication:VoiceLineLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Voice Line Left));
+	}
+}
+
+rule("c:Communication:VoiceLineRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Voice Line Right));
+	}
+}
+
+rule("c:Communication:VoiceLineUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Voice Line Up));
+	}
+}
+
+rule("c:Communication:WithYou")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, With You));
+	}
+}
+
+rule("c:Communication:Yes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Yes));
+	}
+}
+
+rule("c:Communication:YouAreWelcome")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, You are Welcome));
+	}
+}
+
+rule("c:Statistic:AllDamageDealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, All Damage Dealt));
+	}
+}
+
+rule("c:Statistic:BarrierDamageDealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Barrier Damage Dealt));
+	}
+}
+
+rule("c:Statistic:DamageBlocked")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Damage Blocked));
+	}
+}
+
+rule("c:Statistic:DamageTaken")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Damage Taken));
+	}
+}
+
+rule("c:Statistic:Deaths")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Deaths));
+	}
+}
+
+rule("c:Statistic:DefensiveAssists")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Defensive Assists));
+	}
+}
+
+rule("c:Statistic:Eliminations")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Eliminations));
+	}
+}
+
+rule("c:Statistic:EnvironmentalDeaths")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Environmental Deaths));
+	}
+}
+
+rule("c:Statistic:EnvironmentalKills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Environmental Kills));
+	}
+}
+
+rule("c:Statistic:FinalBlows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Final Blows));
+	}
+}
+
+rule("c:Statistic:HealingDealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Healing Dealt));
+	}
+}
+
+rule("c:Statistic:HeroDamageDealt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Hero Damage Dealt));
+	}
+}
+
+rule("c:Statistic:MultikillBest")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Multikill Best));
+	}
+}
+
+rule("c:Statistic:Multikills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Multikills));
+	}
+}
+
+rule("c:Statistic:ObjectiveKills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Objective Kills));
+	}
+}
+
+rule("c:Statistic:OffensiveAssists")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Offensive Assists));
+	}
+}
+
+rule("c:Statistic:SoloKills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Solo Kills));
+	}
+}
+
+rule("c:Statistic:UltimatesEarned")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Ultimates Earned));
+	}
+}
+
+rule("c:Statistic:UltimatesUsed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Ultimates Used));
+	}
+}
+
+rule("c:Statistic:WeaponAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Weapon Accuracy));
+	}
+}
+
+rule("c:Statistic:HealingReceived")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Healing Received));
+	}
+}
+
+rule("c:Statistic:SelfHealing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Self Healing));
+	}
+}
+
+rule("c:Statistic:ShotsFired")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Fired));
+	}
+}
+
+rule("c:Statistic:ShotsThatHit")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Hit));
+	}
+}
+
+rule("c:Statistic:ShotsMissed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Missed));
+	}
+}
+
+rule("c:Statistic:CriticalHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Critical Hits));
+	}
+}
+
+rule("c:Statistic:CriticalHitAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Critical Hit Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHitAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hit Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHitKills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hit Kills));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hits));
+	}
+}
+
+rule("c:Statistic:ScopedHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Hits));
+	}
+}
+
+rule("c:Statistic:ScopedShots")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Shots));
+	}
+}
+
+rule("c:LocalizedString:Hello")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Hello", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Goodbye")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Goodbye", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Ready")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Ready", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Score", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Round")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Round", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Victory")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Victory", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Defeat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Defeat", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Empty")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Pair")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("{0} {1}", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Colon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("{0}: {1}", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:LocalizedString:Versus")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("{0} vs {1}", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("c:WaitBehavior:IgnoreCondition")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(Global.p0, Ignore Condition);
+	}
+}
+
+rule("c:WaitBehavior:AbortWhenFalse")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(Global.p0, Abort When False);
+	}
+}
+
+rule("c:WaitBehavior:RestartWhenTrue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(Global.p0, Restart When True);
+	}
+}
+
+rule("c:StartRuleBehavior:RestartRule")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Rule(p0, Restart Rule);
+	}
+}
+
+rule("c:StartRuleBehavior:DoNothing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Rule(p0, Do Nothing);
+	}
+}
+
+rule("c:Operation:Add")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Add, Global.p2);
+	}
+}
+
+rule("c:Operation:Subtract")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Subtract, Global.p2);
+	}
+}
+
+rule("c:Operation:Multiply")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Multiply, Global.p2);
+	}
+}
+
+rule("c:Operation:Divide")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Divide, Global.p2);
+	}
+}
+
+rule("c:Operation:Modulo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Modulo, Global.p2);
+	}
+}
+
+rule("c:Operation:RaiseToPower")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Raise To Power, Global.p2);
+	}
+}
+
+rule("c:Operation:Min")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Min, Global.p2);
+	}
+}
+
+rule("c:Operation:Max")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Max, Global.p2);
+	}
+}
+
+rule("c:Operation:AppendToArray")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Append To Array, Global.p2);
+	}
+}
+
+rule("c:Operation:RemoveFromArrayByValue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Remove From Array By Value, Global.p2);
+	}
+}
+
+rule("c:Operation:RemoveFromArrayByIndex")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(p0, Remove From Array By Index, Global.p2);
+	}
+}
+
+rule("c:ChaseRateReevaluation:DestinationAndRate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable At Rate(p0, Global.p1, Global.p2, Destination and Rate);
+	}
+}
+
+rule("c:ChaseRateReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable At Rate(p0, Global.p1, Global.p2, None);
+	}
+}
+
+rule("c:ChaseTimeReevaluation:DestinationAndDuration")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable Over Time(p0, Global.p1, Global.p2, Destination and Duration);
+	}
+}
+
+rule("c:ChaseTimeReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Chase Global Variable Over Time(p0, Global.p1, Global.p2, None);
+	}
+}
+
+rule("c:HudLocation:Left")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("c:HudLocation:Top")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Top, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("c:HudLocation:Right")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Right, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("c:SpectatorVisibility:DefaultVisibility")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("c:SpectatorVisibility:VisibleAlways")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Visible Always);
+	}
+}
+
+rule("c:SpectatorVisibility:VisibleNever")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Visible Never);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToAndString")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and String, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:String")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, String, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, None, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:StringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, String and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToStringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To String and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:SortOrder")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Sort Order, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:SortOrderAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Sort Order and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:SortOrderAndString")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Sort Order and String, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:SortOrderStringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Sort Order String and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToAndSortOrder")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To and Sort Order, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToSortOrderAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To Sort Order and Color, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToSortOrderAndString")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To Sort Order and String, Default Visibility);
+	}
+}
+
+rule("c:HudReevaluation:VisibleToSortOrderStringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(Global.p0, Global.p1, Global.p2, Global.p3, Left, Global.p5, Global.p6, Global.p7, Global.p8, Visible To Sort Order String and Color, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToPositionAndString")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To Position and String, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToPositionStringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To Position String and Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToPositionAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To Position and Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToAndPosition")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To and Position, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToAndString")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To and String, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToStringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To String and Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To and Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:String")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, String, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:StringAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, String and Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Color, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:InWorldTextReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, None, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:VisibleToValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Visible To Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:VisibleToAndValues")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Visible To and Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Visible To and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Visible To, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:ValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:Values")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarHudReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Global.p0, Global.p1, Global.p2, Left, Global.p4, Global.p5, Global.p6, None, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToPositionValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To Position Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToPositionAndValues")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To Position and Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToPositionAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To Position and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToAndPosition")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To and Position, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToAndValues")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To and Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Visible To, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:PositionValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Position Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:PositionAndValues")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Position and Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:PositionAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Position and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:Position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Position, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:ValuesAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Values and Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:Values")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Values, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, Color, Default Visibility);
+	}
+}
+
+rule("c:ProgressBarInWorldReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Progress Bar In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4, Clip Against Surfaces, Global.p6, Global.p7, None, Default Visibility);
+	}
+}
+
+rule("c:Clipping:ClipAgainstSurfaces")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Clip Against Surfaces, Visible To Position and String, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:Clipping:DoNotClip")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(Global.p0, Global.p1, Global.p2, Global.p3, Do Not Clip, Visible To Position and String, Global.p6, Default Visibility);
+	}
+}
+
+rule("c:IconReevaluation:VisibleToAndPosition")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Visible To and Position, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:VisibleToPositionAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Visible To Position and Color, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Visible To and Color, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Visible To, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:PositionAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Position and Color, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:Position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Position, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, Color, Global.p4, Global.p5);
+	}
+}
+
+rule("c:IconReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Icon(Global.p0, Global.p1, Arrow: Down, None, Global.p4, Global.p5);
+	}
+}
+
+rule("c:EffectReevaluation:VisibleToPositionAndRadius")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:EffectReevaluation:VisibleToPositionRadiusAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To Position Radius and Color);
+	}
+}
+
+rule("c:EffectReevaluation:VisibleToAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To and Color);
+	}
+}
+
+rule("c:EffectReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To);
+	}
+}
+
+rule("c:EffectReevaluation:PositionAndRadius")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Position and Radius);
+	}
+}
+
+rule("c:EffectReevaluation:PositionRadiusAndColor")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Position Radius and Color);
+	}
+}
+
+rule("c:EffectReevaluation:Color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Color);
+	}
+}
+
+rule("c:EffectReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, None);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:VisibleToPositionDirectionAndSize")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Visible To Position Direction and Size);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:PositionDirectionAndSize")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Position Direction and Size);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:VisibleTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Visible To);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, None);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:VisibleToFriendlyToPositionDirectionAndSize")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Visible To Friendly To Position Direction and Size);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:FriendlyToPositionDirectionAndSize")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Friendly To Position Direction and Size);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:VisibleToFriendlyTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Visible To Friendly To);
+	}
+}
+
+rule("c:ProjectileEffectReevaluation:FriendlyTo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile Effect(Global.p0, Orb Projectile, Global.p2, Global.p3, Global.p4, Global.p5, Friendly To);
+	}
+}
+
+rule("c:Effect:Sphere")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sphere, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:GoodAura")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Good Aura, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:BadAura")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Bad Aura, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:Ring")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ring, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:LightShaft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Light Shaft, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:Orb")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Orb, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:Cloud")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Cloud, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:Sparkles")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sparkles, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:GoodAuraSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Good Aura Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:BadAuraSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Bad Aura Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:BeaconSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Beacon Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:DecalSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Decal Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:EnergySound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Energy Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:PickUpSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Pick-up Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SmokeSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Smoke Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SparklesSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sparkles Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:GoodBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Good Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:BadBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Bad Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:GrappleBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Grapple Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:PlayEffect:GoodExplosion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Good Explosion, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BadExplosion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Bad Explosion, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:RingExplosion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ring Explosion, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:GoodPickupEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Good Pickup Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BadPickupEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Bad Pickup Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:RingExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ring Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BuffExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Buff Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BuffImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Buff Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DebuffImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Debuff Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:ProjectileEffect:OrbProjectile")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ModifyHealthType:Damage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ModifyHealthType:Heal")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Heal, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:Relative:ToWorld")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:Relative:ToPlayer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To Player, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:Motion:CancelContraryMotion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Apply Impulse(Global.p0, Global.p1, Global.p2, To World, Cancel Contrary Motion);
+	}
+}
+
+rule("c:Motion:CancelContraryMotionXyz")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Apply Impulse(Global.p0, Global.p1, Global.p2, To World, Cancel Contrary Motion XYZ);
+	}
+}
+
+rule("c:Motion:IncorporateContraryMotion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Apply Impulse(Global.p0, Global.p1, Global.p2, To World, Incorporate Contrary Motion);
+	}
+}
+
+rule("c:ThrottleBehavior:ReplaceExistingThrottle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, Direction and Magnitude);
+	}
+}
+
+rule("c:ThrottleBehavior:AddToExistingThrottle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Add to existing throttle, Direction and Magnitude);
+	}
+}
+
+rule("c:ThrottleReevaluation:DirectionAndMagnitude")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, Direction and Magnitude);
+	}
+}
+
+rule("c:ThrottleReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, None);
+	}
+}
+
+rule("c:FacingReevaluation:DirectionAndTurnRate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Facing(Global.p0, Global.p1, Global.p2, To World, Direction and Turn Rate);
+	}
+}
+
+rule("c:FacingReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Facing(Global.p0, Global.p1, Global.p2, To World, None);
+	}
+}
+
+rule("c:AccelerationReevaluation:DirectionRateAndMaxSpeed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Accelerating(Global.p0, Global.p1, Global.p2, Global.p3, To World, Direction Rate and Max Speed);
+	}
+}
+
+rule("c:AccelerationReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Accelerating(Global.p0, Global.p1, Global.p2, Global.p3, To World, None);
+	}
+}
+
+rule("c:DamageModificationReevaluation:ReceiversDamagersAndDamagePercent")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Damage Modification(Global.p0, Global.p1, Global.p2, Receivers Damagers and Damage Percent);
+	}
+}
+
+rule("c:DamageModificationReevaluation:ReceiversAndDamagers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Damage Modification(Global.p0, Global.p1, Global.p2, Receivers and Damagers);
+	}
+}
+
+rule("c:DamageModificationReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Damage Modification(Global.p0, Global.p1, Global.p2, None);
+	}
+}
+
+rule("c:HealingModificationReevaluation:ReceiversHealersAndHealingPercent")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Healing Modification(Global.p0, Global.p1, Global.p2, Receivers Healers and Healing Percent);
+	}
+}
+
+rule("c:HealingModificationReevaluation:ReceiversAndHealers")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Healing Modification(Global.p0, Global.p1, Global.p2, Receivers and Healers);
+	}
+}
+
+rule("c:HealingModificationReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Healing Modification(Global.p0, Global.p1, Global.p2, None);
+	}
+}
+
+rule("c:AssistReevaluation:AssistersAndTargets")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Assist(Global.p0, Global.p1, Assisters and Targets);
+	}
+}
+
+rule("c:AssistReevaluation:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Assist(Global.p0, Global.p1, None);
+	}
+}
+
+rule("c:InvisibleTo:All")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Invisible(Global.p0, All);
+	}
+}
+
+rule("c:InvisibleTo:Enemies")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Invisible(Global.p0, Enemies);
+	}
+}
+
+rule("c:InvisibleTo:None")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Invisible(Global.p0, None);
+	}
+}
+
+rule("c:OutlineType:Default")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player Outlines(Global.p0, Global.p1, Global.p2, Global.p3, Default);
+	}
+}
+
+rule("c:OutlineType:Occluded")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player Outlines(Global.p0, Global.p1, Global.p2, Global.p3, Occluded);
+	}
+}
+
+rule("c:OutlineType:Always")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Start Forcing Player Outlines(Global.p0, Global.p1, Global.p2, Global.p3, Always);
+	}
+}
+
+rule("c:CommunicateType:Acknowledge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Acknowledge);
+	}
+}
+
+rule("c:CommunicateType:Attacking")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Attacking);
+	}
+}
+
+rule("c:CommunicateType:Countdown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Countdown);
+	}
+}
+
+rule("c:CommunicateType:Defending")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Defending);
+	}
+}
+
+rule("c:CommunicateType:EmoteDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Emote Down);
+	}
+}
+
+rule("c:CommunicateType:EmoteLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Emote Left);
+	}
+}
+
+rule("c:CommunicateType:EmoteRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Emote Right);
+	}
+}
+
+rule("c:CommunicateType:EmoteUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Emote Up);
+	}
+}
+
+rule("c:CommunicateType:FallBack")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Fall Back);
+	}
+}
+
+rule("c:CommunicateType:Go")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Go);
+	}
+}
+
+rule("c:CommunicateType:GoingIn")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Going In);
+	}
+}
+
+rule("c:CommunicateType:Goodbye")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Goodbye);
+	}
+}
+
+rule("c:CommunicateType:GroupUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Group Up);
+	}
+}
+
+rule("c:CommunicateType:Hello")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Hello);
+	}
+}
+
+rule("c:CommunicateType:Incoming")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Incoming);
+	}
+}
+
+rule("c:CommunicateType:NeedHealing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Need Healing);
+	}
+}
+
+rule("c:CommunicateType:NeedHelp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Need Help);
+	}
+}
+
+rule("c:CommunicateType:No")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, No);
+	}
+}
+
+rule("c:CommunicateType:OnMyWay")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, On My Way);
+	}
+}
+
+rule("c:CommunicateType:PressTheAttack")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Press the Attack);
+	}
+}
+
+rule("c:CommunicateType:PushForward")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Push Forward);
+	}
+}
+
+rule("c:CommunicateType:Ready")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Ready);
+	}
+}
+
+rule("c:CommunicateType:Sorry")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Sorry);
+	}
+}
+
+rule("c:CommunicateType:SprayDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Spray Down);
+	}
+}
+
+rule("c:CommunicateType:SprayLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Spray Left);
+	}
+}
+
+rule("c:CommunicateType:SprayRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Spray Right);
+	}
+}
+
+rule("c:CommunicateType:SprayUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Spray Up);
+	}
+}
+
+rule("c:CommunicateType:Thanks")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Thanks);
+	}
+}
+
+rule("c:CommunicateType:UltimateStatus")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Ultimate Status);
+	}
+}
+
+rule("c:CommunicateType:VoiceLineDown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Voice Line Down);
+	}
+}
+
+rule("c:CommunicateType:VoiceLineLeft")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Voice Line Left);
+	}
+}
+
+rule("c:CommunicateType:VoiceLineRight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Voice Line Right);
+	}
+}
+
+rule("c:CommunicateType:VoiceLineUp")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Voice Line Up);
+	}
+}
+
+rule("c:CommunicateType:WithYou")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, With You);
+	}
+}
+
+rule("c:CommunicateType:Yes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, Yes);
+	}
+}
+
+rule("c:CommunicateType:YouAreWelcome")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Communicate(Global.p0, You are Welcome);
+	}
+}
+

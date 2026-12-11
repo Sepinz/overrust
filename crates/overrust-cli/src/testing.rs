@@ -19,7 +19,11 @@ use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
-use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate_until};
+use overrust_workshop::sim::fidelity::Reliance;
+use overrust_workshop::sim::{
+    Config, JOIN_DELAY_MEASURED, Join, LATE_SAMPLING_TICKS, Order, Outcome, Schedule, Stop, TICK,
+    simulate_until,
+};
 use std::fmt::Write;
 
 /// Actions on the game shown before a failure.
@@ -55,12 +59,18 @@ pub enum Verdict {
 pub struct RunOptions<'a> {
     /// Run the tests whose names contain this.
     pub filter: Option<&'a str>,
+    /// `--exact`: the filter is the whole name, not a part of it.
+    pub exact: bool,
     /// The time limit of a test that sets none.
     pub seconds: f64,
     /// The seed of every test, over its own.
     pub seed: Option<u64>,
     /// Run `#[ignore]` tests too.
     pub ignored: bool,
+    /// `--fidelity strict`: a test that passes only by relying on
+    /// behaviour the simulator does not know (unknown or contradicted,
+    /// `sim/fidelity.rs`) fails.
+    pub strict: bool,
 }
 
 /// The world a test runs in: its players, seed and time limit, and no
@@ -70,12 +80,23 @@ pub fn world(t: &TestInfo, o: &RunOptions) -> Config {
     overrust_debug::prepare::test_world(t, o.seconds, o.seed)
 }
 
-/// Runs one compiled test (`c`, compiled with `Options::test`).
-pub fn run_one(c: &Compilation, sm: &SourceMap, t: &TestInfo, o: &RunOptions) -> Verdict {
-    let fail = |why: String| Verdict::Failed {
-        why,
-        at: None,
-        trace: Vec::new(),
+/// Runs one compiled test (`c`, compiled with `Options::test`): its
+/// verdict, and what the simulator relied on to reach it.
+pub fn run_one(
+    c: &Compilation,
+    sm: &SourceMap,
+    t: &TestInfo,
+    o: &RunOptions,
+) -> (Verdict, Reliance) {
+    let fail = |why: String| {
+        (
+            Verdict::Failed {
+                why,
+                at: None,
+                trace: Vec::new(),
+            },
+            Reliance::default(),
+        )
     };
     let Some(text) = c.output.as_deref() else {
         return fail("does not compile".into());
@@ -103,7 +124,127 @@ pub fn run_one(c: &Compilation, sm: &SourceMap, t: &TestInfo, o: &RunOptions) ->
             line: inner.line,
         })
     };
-    verdict(&out, ended, f64::from(cfg.ticks) * TICK, &at)
+    let secs = f64::from(cfg.ticks) * TICK;
+    let v = verdict(&out, ended, secs, &at);
+    let v = match v {
+        // The join delay varies in game (49 to 84 ticks measured), and its
+        // detector (`sched.join-tick`) sees only one way a run can depend on
+        // it: with players in the world, strict always runs both measured
+        // extremes too.
+        Verdict::Passed(_)
+            if o.strict && (out.reliance.is_doubtful() || !cfg.players.is_empty()) =>
+        {
+            // An unknown schedule is settled when the alternative gives
+            // the same verdict.
+            let mut settled: Vec<&str> = Vec::new();
+            for (alt, ids, what) in alternatives(&out.reliance, !cfg.players.is_empty()) {
+                let cfg = Config {
+                    schedule: alt,
+                    ..cfg.clone()
+                };
+                let (alt_out, alt_ended) = simulate_until(&p, &cfg, rule);
+                match verdict(&alt_out, alt_ended, secs, &at) {
+                    // A run is never ignored: that is the test's own mark.
+                    Verdict::Passed(_) | Verdict::Ignored => settled.extend_from_slice(ids),
+                    Verdict::Failed { why, at, trace } => {
+                        let v = Verdict::Failed {
+                            why: format!(
+                                "passes in the simulator's schedule, but fails {what}, which the game may do: {why}"
+                            ),
+                            at,
+                            trace,
+                        };
+                        return (v, out.reliance);
+                    }
+                }
+            }
+            let doubtful = |r: &&overrust_workshop::sim::fidelity::Relied| {
+                r.evidence().is_doubtful() && !settled.contains(&r.id().as_str())
+            };
+            let Some(first) = out.reliance.items.iter().find(doubtful) else {
+                return (v, out.reliance);
+            };
+            Verdict::Failed {
+                why: format!(
+                    "passes only by relying on behaviour the simulator does not know ({}): {}",
+                    first.id(),
+                    first.summary()
+                ),
+                at: at(first.first_at),
+                trace: Vec::new(),
+            }
+        }
+        v => v,
+    };
+    (v, out.reliance)
+}
+
+/// The alternative schedules a run's reliance calls for: each with the
+/// ledger entries it settles when the verdict holds under it, and what it
+/// does, for the failure message. With `players` (starting players in the
+/// world) the joins at the earliest and latest measured delays are always
+/// among them: a run can depend on the delay without recording
+/// `sched.join-tick`.
+fn alternatives(
+    r: &Reliance,
+    players: bool,
+) -> Vec<(Schedule, &'static [&'static str], &'static str)> {
+    let relies = |id: &str| r.items.iter().any(|x| x.id() == id);
+    let mut out: Vec<(Schedule, &'static [&'static str], &'static str)> = Vec::new();
+    if relies("sched.order-mixed") {
+        for (order, what) in [
+            (
+                Order::Listed,
+                "when all rules run in list order, a resumed wait in its rule's place",
+            ),
+            (
+                Order::PlayersFirst,
+                "when player rules run before global rules",
+            ),
+        ] {
+            out.push((
+                Schedule {
+                    order,
+                    ..Schedule::default()
+                },
+                &["sched.order-mixed"],
+                what,
+            ));
+        }
+    }
+    if players || relies("sched.join-tick") {
+        let [early, late] = JOIN_DELAY_MEASURED;
+        for (d, what) in [
+            (
+                early,
+                "when the players join at the earliest measured delay (49 ticks after the first pass)",
+            ),
+            (
+                late,
+                "when the players join at the latest measured delay (84 ticks after the first pass)",
+            ),
+        ] {
+            out.push((
+                Schedule {
+                    join: Join::After(d),
+                    ..Schedule::default()
+                },
+                &["sched.join-tick"],
+                what,
+            ));
+        }
+    }
+    if relies("cond.sampled") || relies("cond.volatile") {
+        out.push((
+            Schedule {
+                sample_every: LATE_SAMPLING_TICKS,
+                ..Schedule::default()
+            },
+            &["cond.sampled", "cond.volatile"],
+            "when conditions see sampled values late",
+        ));
+    }
+    out
 }
 
 /// The Inspector logs of the test's own markers, and its other actions.
@@ -160,6 +301,9 @@ fn verdict(
             Stop::ActionLimit { .. } => {
                 "the server would crash: too many actions in one tick (a loop that never waits?)"
             }
+            Stop::WorkLimit { .. } => {
+                "the server would crash: more work in one tick than the simulator's provisional budget (a loop that never waits?)"
+            }
             Stop::CallDepth { .. } => "subroutine calls nested too deeply",
             Stop::ResourceLimit { .. } => "the simulator's memory bound was reached",
             Stop::Halted { .. } => "stopped by the debugger",
@@ -186,13 +330,21 @@ fn verdict(
 }
 
 /// The tests to run, by index into `tests`: those whose names contain the
-/// filter. An `#[ignore]` test runs only with `--ignored`, or when the
-/// filter is its exact name.
+/// filter, or with `--exact` those named it. An `#[ignore]` test runs only
+/// with `--ignored`, or when the filter is its exact name.
 fn chosen<'t>(tests: &'t [TestInfo], o: &RunOptions) -> Vec<(usize, &'t TestInfo, bool)> {
     tests
         .iter()
         .enumerate()
-        .filter(|(_, t)| o.filter.is_none_or(|f| t.name.contains(f)))
+        .filter(|(_, t)| {
+            o.filter.is_none_or(|f| {
+                if o.exact {
+                    t.name == f
+                } else {
+                    t.name.contains(f)
+                }
+            })
+        })
         .map(|(i, t)| {
             let run = !t.ignore || o.ignored || o.filter == Some(t.name.as_str());
             (i, t, run)
@@ -200,10 +352,11 @@ fn chosen<'t>(tests: &'t [TestInfo], o: &RunOptions) -> Vec<(usize, &'t TestInfo
         .collect()
 }
 
-/// One test's name and verdict.
+/// One test's name and verdict, and what the simulator relied on.
 pub struct Ran<'t> {
     pub test: &'t TestInfo,
     pub verdict: Verdict,
+    pub reliance: Reliance,
 }
 
 /// Runs the chosen tests, each compiled with `opts` and `compile`.
@@ -216,8 +369,8 @@ pub fn run_all<'t>(
     chosen(tests, o)
         .into_iter()
         .map(|(i, t, run)| {
-            let verdict = if !run {
-                Verdict::Ignored
+            let (verdict, reliance) = if !run {
+                (Verdict::Ignored, Reliance::default())
             } else {
                 let opts = Options {
                     test: Some(i),
@@ -225,14 +378,21 @@ pub fn run_all<'t>(
                 };
                 match compile(opts) {
                     Ok((c, sm)) => run_one(&c, &sm, t, o),
-                    Err(e) => Verdict::Failed {
-                        why: e,
-                        at: None,
-                        trace: Vec::new(),
-                    },
+                    Err(e) => (
+                        Verdict::Failed {
+                            why: e,
+                            at: None,
+                            trace: Vec::new(),
+                        },
+                        Reliance::default(),
+                    ),
                 }
             };
-            Ran { test: t, verdict }
+            Ran {
+                test: t,
+                verdict,
+                reliance,
+            }
         })
         .collect()
 }
@@ -262,6 +422,9 @@ pub fn human(ran: &[Ran], total: usize) -> String {
         match &r.verdict {
             Verdict::Passed(t) => {
                 let _ = writeln!(s, "test {name} ... ok ({t:.2} s)");
+                if let Some(line) = r.reliance.line(4) {
+                    let _ = writeln!(s, "    {line}");
+                }
             }
             Verdict::Ignored => {
                 let _ = writeln!(s, "test {name} ... ignored");
@@ -272,6 +435,9 @@ pub fn human(ran: &[Ran], total: usize) -> String {
                     Some(p) => writeln!(s, "    {}: {why}", p.describe),
                     None => writeln!(s, "    {why}"),
                 };
+                if let Some(line) = r.reliance.line(4) {
+                    let _ = writeln!(s, "    {line}");
+                }
                 if !trace.is_empty() {
                     let _ = writeln!(s, "    last actions on the game:");
                     for line in trace {
@@ -280,6 +446,17 @@ pub fn human(ran: &[Ran], total: usize) -> String {
                 }
             }
         }
+    }
+    let doubtful = ran.iter().filter(|r| r.reliance.is_doubtful()).count();
+    if doubtful > 0 {
+        let _ = writeln!(
+            s,
+            "\n{doubtful} test{} rel{} on behaviour the simulator does not know \
+             (unknown or contradicted): `overrust test --fidelity strict` fails {}",
+            plural(doubtful),
+            if doubtful == 1 { "ies" } else { "y" },
+            if doubtful == 1 { "it" } else { "them" },
+        );
     }
     let (passed, failed, ignored) = counts(ran);
     let _ = writeln!(
@@ -329,6 +506,7 @@ pub fn json_lines(ran: &[Ran], total: usize) -> String {
                 s.push(']');
             }
         }
+        assumptions_json(&mut s, &r.reliance);
         s.push_str("}\n");
     }
     let (passed, failed, ignored) = counts(ran);
@@ -338,6 +516,32 @@ pub fn json_lines(ran: &[Ran], total: usize) -> String {
         total - ran.len()
     );
     s
+}
+
+/// `,"assumptions":[...]`: what the simulator relied on that is not
+/// measured in game, most doubtful first (nothing if none).
+pub fn assumptions_json(s: &mut String, r: &Reliance) {
+    if r.is_empty() {
+        return;
+    }
+    s.push_str(",\"assumptions\":[");
+    for (k, item) in r.items.iter().enumerate() {
+        if k > 0 {
+            s.push(',');
+        }
+        s.push_str("{\"id\":");
+        json::string(s, &item.id());
+        let _ = write!(
+            s,
+            ",\"evidence\":\"{}\",\"count\":{},\"first_tick\":{},\"summary\":",
+            item.evidence(),
+            item.count,
+            item.first_tick
+        );
+        json::string(s, &item.summary());
+        s.push('}');
+    }
+    s.push(']');
 }
 
 /// `text` with the five XML special characters escaped.

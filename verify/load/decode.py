@@ -63,7 +63,8 @@ SPREAD_FLAG = 3.0
 MIN_OWN_PAIRS = 3
 FAMILY = ["A18", "A19s", "A19n", "S12", "S13", "S14", "O2", "O3", "O4", "O6", "O7", "O8", "O9", "O10"]
 PRICE_KEYS = ["action", "value", "condition_check", "condition_value", "custom_string", "call_subroutine",
-              "start_rule", "raycast", "array_element", "nearest_walkable", "entity_create", "entity_destroy"]
+              "start_rule", "raycast", "array_element", "nearest_walkable", "entity_create", "entity_destroy",
+              "reevaluation"]
 
 GROUP = {k: noise_group(e) for k, e in BY_ID.items()}
 # ------------------------------------------------------------ statistics
@@ -150,7 +151,10 @@ def means(values: list[float | None], kind: str) -> float | None:
 
 def combo_of(id_: str, nz: Noise) -> tuple[dict[str, float], str]:
     team = nz.diffs.get("X:team")
-    if id_ in ("P:condition_check", "O3") and team:
+    # X:team's B puts the bots in team 1. P:condition_check's B does too
+    # (take X:team off); O3's and L2:checks_values's B put them in team 2
+    # (add it back).
+    if id_ in ("P:condition_check", "O3", "L2:checks_values") and team:
         return {id_: 1.0, "X:team": -1.0 if id_ == "P:condition_check" else 1.0}, "corrected by X:team"
     return {id_: 1.0}, ""
 
@@ -526,6 +530,20 @@ def decode_wrap(text: str) -> str:
 # ------------------------------------------------------------ command line
 
 
+def figures_file(results: list[Result], session: int) -> str:
+    """The differences with their 95% intervals, as refit.py --figures reads
+    them: one line per experiment with an estimate (corrected by X:team
+    where combo_of says), its id written as the paste's file name."""
+    out = ["# exp\tsession\tdiff\tlow\thigh\tpairs\thow"]
+    for r in results:
+        if r.est is None:
+            continue
+        exp = r.id.replace(":", "-")
+        out.append(f"{exp}\t{session}\t{r.est.mean:.4f}\t{r.est.low:.4f}\t{r.est.high:.4f}\t{r.est.pairs}\t"
+                   f"{r.est.how}{'; ' + r.note if r.note else ''}")
+    return "\n".join(out) + "\n"
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="*")
@@ -535,12 +553,17 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--source", help="required with --prices: game build, map, hero, region")
     ap.add_argument("--wrap", action="store_true")
     ap.add_argument("--compare", nargs=2, metavar=("FIRST", "SECOND"))
+    ap.add_argument("--figures", help="write each difference and its 95%% interval for refit.py --figures")
+    ap.add_argument("--figures-session", type=int,
+                    help="required with --figures: the session's number in refit.py (2026-12-01 was 1 and 2)")
     args = ap.parse_args(argv)
     if args.compare:
         print(compare(Path(args.compare[0]), Path(args.compare[1])), end="")
         return 0
     if not args.inputs:
         ap.error("give the transcribed results (one file, or several for a resumed session)")
+    if args.figures and not args.figures_session:
+        ap.error("--figures needs --figures-session")
     if args.prices:
         if not args.date or not args.source:
             ap.error("--prices needs --date and --source")
@@ -571,6 +594,9 @@ def main(argv: list[str]) -> int:
     print(md, end="")
     if args.markdown:
         Path(args.markdown).write_text(md, encoding="utf-8")
+    if args.figures:
+        Path(args.figures).write_text(figures_file(results, args.figures_session), encoding="utf-8", newline="\n")
+        print(f"wrote {args.figures}")
     if args.prices:
         if not any(r.id.startswith("P:") for r in results):
             print("decode.py: no P: lines: no prices to write", file=sys.stderr)

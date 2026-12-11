@@ -255,6 +255,9 @@ pub struct VarOut {
     pub evaluate: Option<String>,
     /// The variable, if it can be watched or set.
     pub var: Option<VarRef>,
+    /// The element of [`Self::var`] it is, for a field of a packed struct
+    /// (A5): set on its own, and not watched (a watch is on a variable).
+    pub element: Option<u32>,
 }
 
 /// A question about the paused state.
@@ -478,9 +481,28 @@ fn struct_value(sv: &DebugStructVar) -> DebugValue {
     DebugValue::Struct(
         sv.fields
             .iter()
-            .map(|(name, ty, slot)| (name.clone(), ty.clone(), DebugValue::Var(sv.scope, *slot)))
+            .map(|(name, ty, k)| {
+                // Packed (A5): field `k` is element `k` of one variable.
+                let v = match sv.packed {
+                    Some(var) => DebugValue::Element(sv.scope, var, u32::from(*k)),
+                    None => DebugValue::Var(sv.scope, *k),
+                };
+                (name.clone(), ty.clone(), v)
+            })
             .collect(),
     )
+}
+
+/// Whether Workshop variable `i` holds fields of a struct variable, and
+/// whether the variable is shown there (where its first field is).
+fn holds(sv: &DebugStructVar, i: u16) -> (bool, bool) {
+    match sv.packed {
+        Some(var) => (var == i, var == i),
+        None => (
+            sv.fields.iter().any(|f| f.2 == i),
+            sv.fields.first().is_some_and(|f| f.2 == i),
+        ),
+    }
 }
 
 /// `[Zone]`: an array type, as debug info writes it.
@@ -515,7 +537,7 @@ pub struct Engine {
     /// The action that ran last: what a watched variable was changed by.
     last_at: (usize, usize),
     /// Values set in the debugger: (action count, variable, expression).
-    edits: Vec<(u64, VarRef, String)>,
+    edits: Vec<(u64, VarRef, Option<u32>, String)>,
     mode: Mode,
     threads: HashMap<ThreadKey, ThreadRec>,
     thread_ids: HashMap<ThreadKey, u32>,
@@ -667,6 +689,10 @@ impl Engine {
             Stop::Halted { .. } => None,
             Stop::ActionLimit { tick } => Some(format!(
                 "the server would crash at {:.2} s: too many actions in one tick",
+                f64::from(tick) * TICK
+            )),
+            Stop::WorkLimit { tick } => Some(format!(
+                "the server would crash at {:.2} s: too much work in one tick",
                 f64::from(tick) * TICK
             )),
             Stop::CallDepth { tick } => Some(format!(
@@ -1029,6 +1055,16 @@ impl Engine {
                 format!(
                     "this action would be number {} of the tick: the server stops a mode that runs this many without waiting",
                     n + 1
+                ),
+            ));
+        }
+        // The action itself costs a unit, before its arguments' values.
+        let (work, budget) = p.tick_work();
+        if on(Exception::ActionLimit) && work + 1.0 > budget {
+            return Some(Reason::Exception(
+                Exception::ActionLimit,
+                format!(
+                    "this action would take the tick past {budget} units of work (provisional: an action 1, a value 0.25): the server stops a mode that does this much without waiting"
                 ),
             ));
         }
@@ -1481,6 +1517,7 @@ impl Engine {
                 Reply::Watch(
                     vars.into_iter()
                         .find(|v| v.name == name)
+                        .filter(|v| v.element.is_none())
                         .and_then(|v| v.var.map(|r| (r, v.evaluate.unwrap_or(v.name)))),
                 )
             }
@@ -1715,6 +1752,7 @@ impl Engine {
                     reference: 0,
                     evaluate: None,
                     var: None,
+                    element: None,
                 });
                 for (name, v) in cur.args {
                     out.push(self.var_out(p, name, &v, None, None));
@@ -1727,6 +1765,7 @@ impl Engine {
                     reference: 0,
                     evaluate: None,
                     var: None,
+                    element: None,
                 });
                 out.push(VarOut {
                     name: "texts alive".into(),
@@ -1735,6 +1774,7 @@ impl Engine {
                     reference: 0,
                     evaluate: None,
                     var: None,
+                    element: None,
                 });
                 out.push(VarOut {
                     name: "entities alive".into(),
@@ -1743,6 +1783,7 @@ impl Engine {
                     reference: 0,
                     evaluate: None,
                     var: None,
+                    element: None,
                 });
             }
             Node::Globals { compiler } => {
@@ -1754,11 +1795,8 @@ impl Engine {
                     }
                     // A struct variable's fields are shown under its own
                     // name, where its first field is.
-                    if let Some(sv) = structs
-                        .iter()
-                        .find(|sv| sv.fields.iter().any(|f| f.2 == i as u16))
-                    {
-                        if !compiler && sv.fields.first().is_some_and(|f| f.2 == i as u16) {
+                    if let Some(sv) = structs.iter().find(|sv| holds(sv, i as u16).0) {
+                        if !compiler && holds(sv, i as u16).1 {
                             let o = self.binding_out(
                                 p,
                                 &sv.name,
@@ -1791,6 +1829,7 @@ impl Engine {
                         reference: r,
                         evaluate: None,
                         var: None,
+                        element: None,
                     });
                 }
             }
@@ -1813,6 +1852,7 @@ impl Engine {
                         reference: r,
                         evaluate: None,
                         var: None,
+                        element: None,
                     });
                 }
             }
@@ -1823,11 +1863,8 @@ impl Engine {
                     if name.starts_with('_') != compiler {
                         continue;
                     }
-                    if let Some(sv) = structs
-                        .iter()
-                        .find(|sv| sv.fields.iter().any(|f| f.2 == i as u16))
-                    {
-                        if !compiler && sv.fields.first().is_some_and(|f| f.2 == i as u16) {
+                    if let Some(sv) = structs.iter().find(|sv| holds(sv, i as u16).0) {
+                        if !compiler && holds(sv, i as u16).1 {
                             let path = format!("players[{player}].{}", sv.name);
                             let o = self.binding_out(
                                 p,
@@ -1865,6 +1902,7 @@ impl Engine {
                         reference: r,
                         evaluate: None,
                         var: None,
+                        element: None,
                     });
                 }
             }
@@ -1914,6 +1952,7 @@ impl Engine {
                         reference: r,
                         evaluate: Some(format!("{path}[{index}]")),
                         var: None,
+                        element: None,
                     });
                 }
             }
@@ -1935,6 +1974,7 @@ impl Engine {
                                 reference: 0,
                                 evaluate: None,
                                 var: None,
+                                element: None,
                             });
                             continue;
                         }
@@ -1969,12 +2009,73 @@ impl Engine {
             return Vec::new();
         }
         let origin = loc.origin as usize;
+        let placed = self.placed(p, thread, &frames, frame);
         debug
             .in_scope(origin)
             .into_iter()
             .filter(|b| b.decl.is_some())
-            .map(|b| (b.name.clone(), b.ty.clone(), debug.at(origin, &b.value)))
+            .map(|b| {
+                let v = debug.at(origin, &b.value);
+                let v = match placed {
+                    Some(pl) => {
+                        let i = debug.bindings.iter().position(|x| std::ptr::eq(x, b));
+                        saved(v, i, pl)
+                    }
+                    None => v,
+                };
+                (b.name.clone(), b.ty.clone(), v)
+            })
             .collect()
+    }
+
+    /// The values logical frame `frame` has on a re-entering call's stack,
+    /// if any: its physical frame is suspended at such a call, or is the
+    /// innermost and between that call's push and pop.
+    fn placed<'d>(
+        &'d self,
+        p: &Paused<'_, '_>,
+        thread: ThreadKey,
+        frames: &[(usize, usize)],
+        frame: usize,
+    ) -> Option<crate::spill::Placed<'d>> {
+        let map = &self.launch.map;
+        let debug = map.debug.as_ref()?;
+        let k = self.physical(frames, frame)?;
+        let len = |(scope, slot): (VarScope, u16)| {
+            let var = match scope {
+                VarScope::Global => VarRef::Global(slot),
+                VarScope::Player => match thread.2 {
+                    Some(pl) => VarRef::Player(pl, slot),
+                    None => return 0,
+                },
+            };
+            match p.var(var) {
+                Value::Array(a) => a.len(),
+                _ => 0,
+            }
+        };
+        crate::spill::place(map, debug, frames, len)
+            .get(k)
+            .copied()
+            .flatten()
+    }
+
+    /// The physical frame (index into the simulator's frames) a logical
+    /// frame belongs to: [`Engine::logical`] in reverse.
+    fn physical(&self, frames: &[(usize, usize)], logical: usize) -> Option<usize> {
+        let map = &self.launch.map;
+        let n = frames.len();
+        let mut end = 0;
+        for (k, &(list, pc)) in frames.iter().enumerate() {
+            let len = map.lists.get(list).map_or(0, |l| l.srcs.len());
+            let entry = if k + 1 < n { pc.saturating_sub(1) } else { pc };
+            let entry = entry.min(len.saturating_sub(1));
+            end += map.chain(list, entry).len().max(1);
+            if logical < end {
+                return Some(k);
+            }
+        }
+        None
     }
 
     fn binding_out(
@@ -2000,6 +2101,7 @@ impl Engine {
                         reference: 0,
                         evaluate: None,
                         var: None,
+                        element: None,
                     };
                 };
                 let value = p.var(var);
@@ -2028,6 +2130,7 @@ impl Engine {
                     reference: r,
                     evaluate: None,
                     var: None,
+                    element: None,
                 }
             }
             DebugValue::Struct(fields) => {
@@ -2043,7 +2146,35 @@ impl Engine {
                     reference: r,
                     evaluate: Some(path),
                     var: None,
+                    element: None,
                 }
+            }
+            DebugValue::Element(scope, slot, index)
+            | DebugValue::LocalElement(scope, slot, index, ..) => {
+                let var = match scope {
+                    VarScope::Global => Some(VarRef::Global(*slot)),
+                    VarScope::Player => player.map(|k| VarRef::Player(k, *slot)),
+                };
+                let Some(var) = var else {
+                    return VarOut {
+                        name: name.to_string(),
+                        value: "<no event player>".into(),
+                        ty: ty.name.clone(),
+                        reference: 0,
+                        evaluate: None,
+                        var: None,
+                        element: None,
+                    };
+                };
+                let value = expr::index(&p.var(var), f64::from(*index));
+                let mut o = self.var_out(p, name.to_string(), &value, Some(ty), Some(path));
+                // A field of a packed struct can be set; a value saved on a
+                // re-entering call's stack is shown, but is not one to set.
+                if !self.is_stack(*scope, *slot) {
+                    o.var = Some(var);
+                    o.element = Some(*index);
+                }
+                o
             }
             DebugValue::Const(c) => VarOut {
                 name: name.to_string(),
@@ -2052,6 +2183,7 @@ impl Engine {
                 reference: 0,
                 evaluate: None,
                 var: None,
+                element: None,
             },
             DebugValue::NotLive => VarOut {
                 name: name.to_string(),
@@ -2060,6 +2192,7 @@ impl Engine {
                 reference: 0,
                 evaluate: None,
                 var: None,
+                element: None,
             },
             DebugValue::Inlined => VarOut {
                 name: name.to_string(),
@@ -2068,6 +2201,7 @@ impl Engine {
                 reference: 0,
                 evaluate: None,
                 var: None,
+                element: None,
             },
         }
     }
@@ -2153,6 +2287,7 @@ impl Engine {
             reference,
             evaluate,
             var: None,
+            element: None,
         }
     }
 
@@ -2200,15 +2335,20 @@ impl Engine {
             Reply::Variables(v) => v,
             r => return r,
         };
-        let Some(target) = vars.iter().find(|v| v.name == name).and_then(|v| v.var) else {
+        let Some((target, element)) = vars
+            .iter()
+            .find(|v| v.name == name)
+            .and_then(|v| Some((v.var?, v.element)))
+        else {
             return Reply::Error(format!("`{name}` cannot be set"));
         };
         let v = match self.eval_in(p, value, None) {
             Ok(v) => v,
             Err(e) => return Reply::Error(e),
         };
-        p.set_var(target, v.clone());
-        self.edits.push((p.actions(), target, value.to_string()));
+        set(p, target, element, v.clone());
+        self.edits
+            .push((p.actions(), target, element, value.to_string()));
         let ty = vars.iter().find(|v| v.name == name).map(|v| DebugTy {
             name: v.ty.clone(),
             enum_of: None,
@@ -2265,6 +2405,16 @@ impl Engine {
     /// A frame's locals followed by the program's struct variables, which
     /// are found by their source name (`zones`), not their Workshop
     /// variables' (`zones_center`). Locals come first and shadow them.
+    /// Whether a variable is a re-entering call's stack (its elements
+    /// are saved values, not fields to set).
+    fn is_stack(&self, scope: VarScope, slot: u16) -> bool {
+        self.launch
+            .map
+            .debug
+            .as_ref()
+            .is_some_and(|d| d.spills.iter().any(|s| s.stack == (scope, slot)))
+    }
+
     fn with_struct_vars(
         &self,
         mut locals: Vec<(String, DebugTy, DebugValue)>,
@@ -2405,8 +2555,19 @@ impl Names<'_, '_, '_> {
             v = fv;
             used = u;
         }
+        if let DebugValue::Element(_, _, i) = v {
+            element = Some(f64::from(i));
+        }
         let r = match v {
-            DebugValue::Var(VarScope::Global, s) => Ok(VarRef::Global(s)),
+            DebugValue::Var(VarScope::Global, s) | DebugValue::Element(VarScope::Global, s, _) => {
+                Ok(VarRef::Global(s))
+            }
+            DebugValue::Element(VarScope::Player, s, _) => match self.player {
+                Some(k) => Ok(VarRef::Player(k, s)),
+                None => Err(format!(
+                    "`{first}` is a player variable and there is no event player"
+                )),
+            },
             DebugValue::Var(VarScope::Player, s) => match self.player {
                 Some(k) => Ok(VarRef::Player(k, s)),
                 None => Err(format!(
@@ -2584,15 +2745,15 @@ impl Observer for Engine {
         let count = p.actions();
         // Values set in the debugger, again in a replay.
         if !self.edits.is_empty() {
-            let due: Vec<(VarRef, String)> = self
+            let due: Vec<(VarRef, Option<u32>, String)> = self
                 .edits
                 .iter()
-                .filter(|(n, _, _)| *n == count)
-                .map(|(_, v, e)| (*v, e.clone()))
+                .filter(|(n, ..)| *n == count)
+                .map(|(_, v, k, e)| (*v, *k, e.clone()))
                 .collect();
-            for (var, e) in due {
+            for (var, k, e) in due {
                 if let Ok(v) = self.eval_in(p, &e, None) {
-                    p.set_var(var, v);
+                    set(p, var, k, v);
                 }
             }
         }
@@ -2677,5 +2838,65 @@ impl Observer for Engine {
     fn tick(&mut self, tick: u32) {
         self.last_tick = tick;
         self.poll();
+    }
+}
+
+/// Sets a variable, or one element of it (a packed struct's field), as
+/// the Workshop's Set At Index would: a value that is not an array is
+/// first the array the simulator takes it for, and the array grows with
+/// zeros to reach the element.
+fn set(p: &mut Paused<'_, '_>, var: VarRef, element: Option<u32>, v: Value) {
+    let Some(k) = element else {
+        p.set_var(var, v);
+        return;
+    };
+    let k = k as usize;
+    let mut items = p.var(var).items().as_ref().clone();
+    if items.len() <= k {
+        items.resize(k + 1, Value::ZERO);
+    }
+    items[k] = v;
+    p.set_var(var, Value::array(items));
+}
+
+/// A binding's value in a frame whose values are on a re-entering call's
+/// stack: each value the call saved, itself or through a copy, is its
+/// element of the stack; anything
+/// else held in a variable is not live there (the callee reuses the
+/// variables). `binding` is the binding's index in `DebugInfo::bindings`.
+fn saved(v: DebugValue, binding: Option<usize>, pl: crate::spill::Placed<'_>) -> DebugValue {
+    let (scope, slot) = pl.spill.stack;
+    // The binding's own value, or else an exact copy of it the call saved
+    // in its place (`DebugSpilled::copy_of`): its own wins.
+    let at = |path: &str| {
+        let is = |b: Option<u32>| b.is_some_and(|b| Some(b as usize) == binding);
+        let values = &pl.spill.values;
+        values
+            .iter()
+            .position(|s| is(s.binding) && s.path == path)
+            .or_else(|| values.iter().position(|s| is(s.copy_of) && s.path == path))
+    };
+    let element = |k: usize| DebugValue::Element(scope, slot, (pl.base + k) as u32);
+    // A packed field (`Element`) is in a variable the callee reuses too.
+    let gone = |v: DebugValue| match v {
+        DebugValue::Var(..) | DebugValue::Local(..) | DebugValue::Element(..) => {
+            DebugValue::NotLive
+        }
+        v => v,
+    };
+    if let Some(k) = at("") {
+        return element(k);
+    }
+    match v {
+        DebugValue::Struct(fields) => DebugValue::Struct(
+            fields
+                .into_iter()
+                .map(|(n, t, f)| {
+                    let f = at(&n).map_or_else(|| gone(f), element);
+                    (n, t, f)
+                })
+                .collect(),
+        ),
+        v => gone(v),
     }
 }

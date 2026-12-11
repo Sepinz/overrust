@@ -16,6 +16,29 @@ pub struct Label {
     pub message: String,
 }
 
+/// One replacement of source text: the bytes of `span` become `text` (an
+/// insertion has an empty span).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub span: Span,
+    pub text: String,
+}
+
+/// A change that removes a diagnostic's cause, as edits of the source.
+///
+/// It is data, not part of the rendered message: the command line's `--fix`
+/// and the editor's quick fixes apply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    /// What the fix does, as a quick fix is titled.
+    pub title: String,
+    pub edits: Vec<Edit>,
+    /// Whether the fix is the only sensible reading of the problem. A
+    /// guess (the nearest known name for a misspelt one) is offered by the
+    /// editor but applied by `--fix` only on request.
+    pub certain: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -31,6 +54,9 @@ pub struct Diagnostic {
     /// How sure a static-analysis finding is (`proven`, `possible`,
     /// `heuristic`); `None` for every other diagnostic.
     pub confidence: Option<&'static str>,
+    /// Ways to fix it, as edits; empty for most diagnostics. Never
+    /// rendered.
+    pub fixes: Vec<Fix>,
 }
 
 impl Diagnostic {
@@ -45,6 +71,7 @@ impl Diagnostic {
             notes: Vec::new(),
             help: Vec::new(),
             confidence: None,
+            fixes: Vec::new(),
         }
     }
     pub fn error(code: &'static str, msg: impl Into<String>, span: Span) -> Self {
@@ -75,6 +102,37 @@ impl Diagnostic {
     pub fn with_confidence(mut self, c: &'static str) -> Self {
         self.confidence = Some(c);
         self
+    }
+    /// Adds a fix that replaces the bytes of `span` with `text`.
+    pub fn with_fix(
+        mut self,
+        title: impl Into<String>,
+        span: Span,
+        text: impl Into<String>,
+        certain: bool,
+    ) -> Self {
+        self.fixes.push(Fix {
+            title: title.into(),
+            edits: vec![Edit {
+                span,
+                text: text.into(),
+            }],
+            certain,
+        });
+        self
+    }
+    /// Adds the "did you mean `s`?" help line, and the fix that replaces
+    /// the primary span (which must be the misspelt name) with `s`.
+    pub fn did_you_mean(&mut self, s: &str) {
+        self.help.push(format!("did you mean `{s}`?"));
+        self.fixes.push(Fix {
+            title: format!("Change to `{s}`"),
+            edits: vec![Edit {
+                span: self.span,
+                text: s.to_string(),
+            }],
+            certain: false,
+        });
     }
 }
 
@@ -306,11 +364,29 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
         out.push('\n');
     }
 
-    if !d.notes.is_empty() || !d.help.is_empty() {
+    // A label in another file cannot go in the excerpt: it is a note with
+    // its place.
+    let elsewhere: Vec<String> = d
+        .secondary
+        .iter()
+        .filter_map(|l| {
+            let f = sm.lookup(l.span.lo).filter(|&f| f != fid)?;
+            let file = sm.file(f);
+            let (line, col) = file.line_col(l.span.lo - file.base);
+            Some(format!(
+                "{}: {}:{}:{}",
+                l.message,
+                file.name,
+                line + 1,
+                col + 1
+            ))
+        })
+        .collect();
+    if !d.notes.is_empty() || !d.help.is_empty() || !elsewhere.is_empty() {
         st.wrap("1;34", &format!("{pad} |"), &mut out);
         out.push('\n');
     }
-    for n in &d.notes {
+    for n in elsewhere.iter().chain(&d.notes) {
         st.wrap("1;34", &format!("{pad} = "), &mut out);
         st.wrap("1", "note", &mut out);
         let _ = writeln!(out, ": {n}");
@@ -463,6 +539,25 @@ mod tests {
             s,
             "error[E0201]: unknown function `foo`\n --> main.ovr:2:5\n  |\n2 |     foo(1);\n  |     ^^^ not found\n  |\n  = help: did you mean `floor`?\n"
         );
+    }
+
+    /// A label in another file than the diagnostic's is written as a
+    /// note with its place, not dropped.
+    #[test]
+    fn a_label_in_another_file_is_a_note() {
+        let mut sm = SourceMap::new();
+        let lib = sm.add("lib.ovr", "fn f() {\n    x();\n}\n");
+        let main = sm.add("main.ovr", "rule \"r\" {\n    f();\n}\n");
+        let (lb, mb) = (sm.file(lib).base, sm.file(main).base);
+        let d = Diagnostic::new(Severity::Warning, "W0601", "m", Span::new(lb + 13, lb + 16))
+            .with_secondary(Span::new(mb + 15, mb + 18), "inlined into rule `r` here")
+            .with_note("n");
+        let s = render(&d, &sm, RenderOptions::default());
+        assert!(
+            s.ends_with("  |\n  = note: inlined into rule `r` here: main.ovr:2:5\n  = note: n\n"),
+            "{s}"
+        );
+        assert!(!s.contains("2 |     f();"), "{s}");
     }
 
     /// A diagnostic on a line of megabytes (minified or generated input)

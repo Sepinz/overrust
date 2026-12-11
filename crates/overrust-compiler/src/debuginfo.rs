@@ -44,6 +44,65 @@ pub struct DebugInfo {
     /// (it folds the statements after an `if` that continues into the
     /// branches that fall through), so these lines have no action.
     pub continues: Vec<Span>,
+    /// The Workshop variables that hold state the source declares: every
+    /// `global` and `player` variable, and each leaf field variable of one
+    /// of struct type or an array of structs. Everything else (locals,
+    /// parameters, results, hoisted and inlined temporaries) is the
+    /// compiler's choice, so a comparison of two builds compares only these.
+    pub state: Vec<(VarScope, String)>,
+    /// Re-entering calls that save the caller's values on a stack (A3).
+    /// An outer frame suspended at such a call keeps those values on the
+    /// stack, not in their variables.
+    pub spills: Vec<DebugSpill>,
+}
+
+/// A call back into its own recursion cycle that saves values (A3):
+///
+/// ```text
+/// Modify Variable(stack, Append To Array, Array(v1, ..., vn))  // before the argument writes
+/// ...argument writes...
+/// Call Subroutine(callee)
+/// v1 = Value In Array(stack, Count Of(stack) - n)               // exactly n + 1 actions
+/// ...                                                           // after the call
+/// stack = Array Slice(stack, 0, Count Of(stack) - n)
+/// ```
+///
+/// The push and pop map to the call's origin. Frames nest, so an outer
+/// frame's values are found from the top of the stack: walk the suspended
+/// frames from the innermost outwards; each owns the `n` elements below
+/// those of the frames inside it. A frame stopped after its push and
+/// before its pop has its own values on top too.
+#[derive(Clone, Debug)]
+pub struct DebugSpill {
+    /// The origin of the `Call Subroutine` action (index into
+    /// `Compilation::origins`), and which call of that origin in the body
+    /// it is, in emission order from 0 (an inlined function can make one
+    /// origin call twice).
+    pub origin: u32,
+    pub nth: u32,
+    /// The calling body (`fn fact`) and the subroutine called (`fn fact`).
+    pub body: String,
+    pub callee: String,
+    /// The stack variable (for `Player`, of the event player).
+    pub stack: (VarScope, u16),
+    /// The values saved, in push order.
+    pub values: Vec<DebugSpilled>,
+}
+
+/// One saved value: the binding it is (an index into
+/// [`DebugInfo::bindings`]) and, for a struct, the leaf (`center.x`);
+/// `None` for a compiler temporary, named by `path`.
+///
+/// A temporary that is an exact copy of a binding's value at the call
+/// (`fact`'s `_t = n` before `n * fact(n - 1)`) has `copy_of`: that
+/// binding, with `path` naming its leaf (`""` for a scalar), so the
+/// debugger can show the saved value as the binding's in the caller's
+/// frame. `copy_of` is `Some` only when `binding` is `None`.
+#[derive(Clone, Debug)]
+pub struct DebugSpilled {
+    pub binding: Option<u32>,
+    pub path: String,
+    pub copy_of: Option<u32>,
 }
 
 /// A global or player variable of struct type (`zone: Zone`) or an array of
@@ -56,8 +115,12 @@ pub struct DebugStructVar {
     /// `Zone`, or `[Zone]` for an array.
     pub ty: DebugTy,
     /// Leaf field path (`center`, `pos.x`), its type (of one element), and
-    /// its Workshop variable.
+    /// its Workshop variable; for a packed variable, its index in
+    /// [`Self::packed`].
     pub fields: Vec<(String, DebugTy, u16)>,
+    /// `#[packed]` (Phase II A5): the one Workshop variable that holds
+    /// every field, field `k` at index `k`.
+    pub packed: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +175,16 @@ pub enum DebugValue {
     Const(String),
     /// Replaced by its value where it is used: there is no variable to read.
     Inlined,
+    /// Element `index` of a Workshop variable: a value a re-entering call
+    /// saved on its stack ([`DebugInfo::spills`]). The compiler never
+    /// emits it; the debugger puts it in place of the binding's own value
+    /// in a frame whose values are on the stack.
+    Element(VarScope, u16, u32),
+    /// Element `index` of a variable shared with other locals: a field of
+    /// a packed struct local (A5). Like [`Self::Local`], only at the
+    /// positions `(start, until]`; [`DebugInfo::at`] makes it an `Element`
+    /// there and `NotLive` elsewhere.
+    LocalElement(VarScope, u16, u32, u32, u32),
 }
 
 pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> DebugInfo {
@@ -154,7 +227,102 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),
         continues: continues(ast),
+        state: declared_state(l, int),
+        spills: spills(l, int),
     }
+}
+
+/// [`DebugInfo::spills`].
+fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
+    let vis = &l.vis;
+    // Where each local is shown: a binding of its own, or a struct leaf.
+    let shown = |id: u32| -> DebugSpilled {
+        for (i, n) in vis.nodes.iter().enumerate() {
+            match n.binding {
+                Binding::Local(x) if x == id => {
+                    return DebugSpilled {
+                        binding: Some(i as u32),
+                        path: String::new(),
+                        copy_of: None,
+                    };
+                }
+                Binding::Agg(a) => {
+                    let Some(agg) = vis.agg_binds.get(a as usize) else {
+                        continue;
+                    };
+                    for (k, leaf) in agg.leaves.iter().enumerate() {
+                        if let Leaf::P(p) = leaf
+                            && p.index.is_none()
+                            && matches!(p.base, PlaceBase::Local(x) if x == id)
+                        {
+                            let path = (vis.leaf_names.get(i))
+                                .and_then(|v| v.get(k))
+                                .map_or_else(|| k.to_string(), |(n, _)| n.clone());
+                            return DebugSpilled {
+                                binding: Some(i as u32),
+                                path,
+                                copy_of: None,
+                            };
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        DebugSpilled {
+            binding: None,
+            path: int.resolve(l.locals[id as usize].name).to_string(),
+            copy_of: None,
+        }
+    };
+    // A temporary that copies a shown binding is shown as that binding.
+    let saved = |id: u32, copy: Option<u32>| -> DebugSpilled {
+        let own = shown(id);
+        if own.binding.is_some() {
+            return own;
+        }
+        match copy.map(&shown) {
+            Some(DebugSpilled {
+                binding: Some(b),
+                path,
+                ..
+            }) => DebugSpilled {
+                binding: None,
+                path,
+                copy_of: Some(b),
+            },
+            _ => own,
+        }
+    };
+    let owner = |o: u32| (l.owners.get(&o)).map_or_else(String::new, |(n, _)| n.clone());
+    (l.spills.iter())
+        .filter_map(|s| {
+            let stack = l.local_slots.get(s.stack as usize).copied().flatten()?;
+            Some(DebugSpill {
+                origin: s.src.index()? as u32,
+                nth: s.nth,
+                body: owner(s.owner),
+                callee: owner(crate::lower::SUB_OWNER_BASE + s.callee as u32),
+                stack: (l.locals[s.stack as usize].scope, stack),
+                values: (s.locals.iter())
+                    .enumerate()
+                    .map(|(k, &id)| saved(id, s.copies.get(k).copied().flatten()))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+/// [`DebugInfo::state`]: the declared variables, struct leaves included
+/// (`lower` gives each leaf a variable of its own in the same lists).
+fn declared_state(l: &Lowered, int: &Interner) -> Vec<(VarScope, String)> {
+    let named =
+        |scope: VarScope| move |v: &crate::lower::VarInfo| (scope, int.resolve(v.name).to_string());
+    l.globals
+        .iter()
+        .map(named(VarScope::Global))
+        .chain(l.players.iter().map(named(VarScope::Player)))
+        .collect()
 }
 
 /// The spans of every `continue` statement of the source.
@@ -178,6 +346,7 @@ fn continues(ast: &Ast) -> Vec<Span> {
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body }
+            | StmtKind::LetElse { els: body, .. }
             | StmtKind::Block(body) => block(body, out),
             StmtKind::Match { arms, .. } => {
                 for a in arms {
@@ -283,7 +452,25 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                                 PlaceBase::Global(v) => DebugValue::Var(VarScope::Global, v.0),
                                 PlaceBase::Player(_, v) => DebugValue::Var(VarScope::Player, v.0),
                             },
-                            Leaf::P(_) => DebugValue::Inlined,
+                            // A field of a packed struct local (A5).
+                            Leaf::P(p) => match (
+                                p.base,
+                                l.vis
+                                    .leaf_index
+                                    .get(node)
+                                    .and_then(|v| v.get(k))
+                                    .copied()
+                                    .flatten(),
+                            ) {
+                                (PlaceBase::Local(id), Some(k)) => match local(l, until, id) {
+                                    DebugValue::Var(sc, slot) => DebugValue::Element(sc, slot, k),
+                                    DebugValue::Local(sc, slot, start, to) => {
+                                        DebugValue::LocalElement(sc, slot, k, start, to)
+                                    }
+                                    _ => DebugValue::Inlined,
+                                },
+                                _ => DebugValue::Inlined,
+                            },
                             Leaf::V(..) => {
                                 constant(l.vis.leaf_consts.get(node).and_then(|c| c.get(k)))
                             }
@@ -293,7 +480,7 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                     .collect(),
             )
         }
-        Binding::Lambda { .. } => DebugValue::Inlined,
+        Binding::Lambda { .. } | Binding::Closure(_) => DebugValue::Inlined,
     }
 }
 
@@ -369,7 +556,7 @@ fn items(ast: &Ast, int: &Interner) -> Vec<(String, Span)> {
                     .map_or_else(|| "rule".to_string(), |(n, _)| format!("rule \"{n}\""));
                 out.push((name, item.span));
             }
-            ItemKind::Impl { ty, items } => {
+            ItemKind::Impl { ty, items, .. } => {
                 for m in items {
                     if let ItemKind::Fn(f) = &m.kind {
                         let name = format!("{}::{}", int.resolve(ty.sym), int.resolve(f.name.sym));
@@ -413,6 +600,14 @@ impl DebugInfo {
                 let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
                 if lo == 0 || (*start < lo && hi <= *end) {
                     DebugValue::Var(*scope, *slot)
+                } else {
+                    DebugValue::NotLive
+                }
+            }
+            DebugValue::LocalElement(scope, slot, k, start, end) => {
+                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
+                if lo == 0 || (*start < lo && hi <= *end) {
+                    DebugValue::Element(*scope, *slot, *k)
                 } else {
                     DebugValue::NotLive
                 }

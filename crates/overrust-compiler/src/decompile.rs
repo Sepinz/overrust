@@ -23,7 +23,7 @@ use overrust_syntax::print::{Printer, Source};
 use overrust_syntax::{Diagnostic, Diagnostics, Interner, Span, Sym};
 use overrust_workshop::emit::{EmitOptions, emit_expr};
 use overrust_workshop::ir::*;
-use overrust_workshop::{Special, parse_workshop};
+use overrust_workshop::{Reader, Special, parse_workshop_in};
 use std::collections::HashSet;
 
 mod switch;
@@ -36,8 +36,15 @@ pub struct Decompiled {
 
 /// Parses Workshop text and decompiles it.
 pub fn decompile_workshop(text: &str) -> Decompiled {
+    decompile_workshop_in(text, &[])
+}
+
+/// Parses Workshop text written in English or in one of `readers`'
+/// languages (whichever it shows) and decompiles it. The source is the
+/// same whatever the language the text was written in.
+pub fn decompile_workshop_in(text: &str, readers: &[&Reader]) -> Decompiled {
     let mut diags = Diagnostics::new();
-    let prog = parse_workshop(text, 0, &mut diags);
+    let (prog, _) = parse_workshop_in(text, 0, readers, &mut diags);
     if diags.has_errors() {
         return Decompiled {
             source: String::new(),
@@ -297,9 +304,11 @@ impl Decomp<'_> {
                 items.push(item(
                     a::ItemKind::Fn(a::FnDecl {
                         name,
+                        generics: Vec::new(),
                         params: Vec::new(),
                         ret: None,
                         body,
+                        required: false,
                     }),
                     attrs,
                 ));
@@ -336,6 +345,7 @@ impl Decomp<'_> {
             name: self.ident(name),
             args,
             span: D,
+            each: Vec::new(),
         }
     }
 
@@ -357,9 +367,11 @@ impl Decomp<'_> {
         item(
             a::ItemKind::Fn(a::FnDecl {
                 name: Self::sym_ident(self.subs[s.0 as usize]),
+                generics: Vec::new(),
                 params: Vec::new(),
                 ret: None,
                 body,
+                required: false,
             }),
             attrs,
         )
@@ -514,18 +526,8 @@ impl Decomp<'_> {
                     disabled: *disabled,
                 });
             }
-            Stmt::If {
-                cond,
-                then,
-                elifs,
-                els,
-                ..
-            } if elifs.is_empty()
-                && els.is_none()
-                && matches!(self.prog.expr(*cond), Expr::Value(t, _) if *t == self.sp.r#true)
-                && self.switch(then).is_some() =>
-            {
-                let sw = self.switch(then).expect("checked above");
+            s if self.switch_block(s).is_some() => {
+                let sw = self.switch_block(s).expect("checked above");
                 self.match_stmt(sw)
             }
             Stmt::If {
@@ -544,6 +546,8 @@ impl Decomp<'_> {
                             cond,
                             then,
                             els: tail.take(),
+                            bind: None,
+                            pat: None,
                         },
                         span: D,
                         doc: None,
@@ -557,6 +561,8 @@ impl Decomp<'_> {
                     cond,
                     then,
                     els: tail,
+                    bind: None,
+                    pat: None,
                 }
             }
             Stmt::While { cond, body, .. } => {
@@ -902,7 +908,16 @@ impl Decomp<'_> {
             let cond = self.expr(args[0], Some(Ty::BOOL));
             let then = self.expr(args[1], None);
             let els = self.expr(args[2], None);
-            return self.ast.alloc(a::ExprKind::If { cond, then, els }, D);
+            return self.ast.alloc(
+                a::ExprKind::If {
+                    cond,
+                    then,
+                    els,
+                    bind: None,
+                    pat: None,
+                },
+                D,
+            );
         }
         if v == sp.array {
             let elems = args.iter().map(|&x| self.expr(x, None)).collect();

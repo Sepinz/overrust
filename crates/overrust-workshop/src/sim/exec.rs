@@ -508,8 +508,8 @@ where
 
     fn for_var(&mut self, player: Option<&Value>, var: VarIdx) -> Value {
         match player {
-            Some(p) => self.player_var(p, var.0),
-            None => self.global(var.0),
+            Some(p) => self.read_player_var(p, var.0),
+            None => self.read_global(var.0),
         }
     }
 
@@ -641,12 +641,16 @@ where
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
-        self.apply_to_world(id, &vals);
-        if self.script.on {
-            self.script_action(id, &vals);
-        }
         let at = self.here();
-        self.live.apply(id, &vals, at);
+        self.live.maker = ev;
+        let made = self.world_effects(id, &vals, at);
+        self.live.maker = None;
+        if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
+            self.rely(super::fidelity::ENTITY_CAP.dep());
+        }
+        if super::recurring::ongoing(id, &vals) {
+            self.rely(super::fidelity::ONGOING_REEVAL.dep());
+        }
         if self.effects.len() >= super::MAX_EFFECTS {
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return Next::Abort;
@@ -655,6 +659,9 @@ where
             let option = vals.get(c.param)?;
             super::reeval::seen(self.prog, id, args, option)
         });
+        if let (Some(k), Some((_, bits))) = (made, seen) {
+            self.track_entity(id, k, args, bits, ev, at);
+        }
         let effect = Effect {
             tick: self.tick,
             action: id,
@@ -667,6 +674,34 @@ where
         }
         self.effects.push(effect);
         Next::Go(pc + 1)
+    }
+
+    /// What an action does to the world, the held state (`held.rs`) and
+    /// the entities, given its arguments' values: every action that acts
+    /// on the game takes this path. Returns the kind of entity it made.
+    #[inline(always)]
+    pub(crate) fn world_effects(&mut self, id: ActionId, vals: &[Value], at: Src) -> Option<usize> {
+        self.apply_to_world(id, vals);
+        if super::proposed::state_action(id) {
+            let n = super::proposed::targets(vals.first());
+            self.count_proposed(|u| u.state_issue += n);
+        }
+        let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
+        // Held oracle values the action sets or draws again (`held.rs`);
+        // a change the simulator does not follow is recorded as ignored.
+        let cx = super::held::Ctx {
+            tick: self.tick,
+            players: &self.world,
+            hero_enum: self.sp.hero_enum,
+        };
+        let unfollowed = self.held.action(id, vals, &cx);
+        if !bot_action && (unfollowed || super::fidelity::ignores(id, self.script.on)) {
+            self.rely(super::fidelity::Dep::Ignored(id));
+        }
+        if self.script.on || bot_action {
+            self.script_action(id, vals);
+        }
+        self.live.apply(id, vals, at)
     }
 
     /// Starts or stops a chase (the action is also recorded as an effect).
@@ -739,22 +774,31 @@ where
         let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
         for target in targets {
             let old = if player {
-                self.player_var(&target, var)
+                self.read_player_var(&target, var)
             } else {
-                self.global(var)
+                self.read_global(var)
             };
             let new = match (indexed, modify) {
                 (false, false) => get(&rest, 0),
                 (false, true) => self.modify(&old, &get(&rest, 0), &get(&rest, 1)),
                 (true, m) => {
-                    let i = get(&rest, 0).to_num().floor();
+                    let raw = get(&rest, 0).to_num();
+                    if raw.fract() != 0.0 {
+                        self.rely(super::fidelity::ARRAY_FRACTIONAL_WRITE.dep());
+                    }
+                    let i = super::eval::fractional_index(raw);
                     if i < 0.0 {
+                        self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE.dep());
                         continue;
                     }
                     let i = i as usize;
                     if i >= super::MAX_ARRAY_LEN {
+                        self.rely(super::fidelity::ARRAY_WRITE_CAP.dep());
                         self.stop = Some(Stop::ResourceLimit { tick: self.tick });
                         return true;
+                    }
+                    if !matches!(old, Value::Array(_)) {
+                        self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
                     }
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
@@ -763,6 +807,9 @@ where
                     } else {
                         get(&rest, 1)
                     };
+                    if items.len() < i {
+                        self.rely(super::fidelity::ARRAY_SET_PAST_END.dep());
+                    }
                     if items.len() <= i {
                         items.resize(i + 1, Value::ZERO);
                     }
@@ -795,12 +842,22 @@ where
         ];
         match *op as usize {
             k @ 0..=7 => self.arith(ar[k], old, v),
-            8 => append(old, v),
+            8 => {
+                let n = old.items().len() as u64;
+                self.count_proposed(|u| u.array_length += n);
+                append(old, v)
+            }
             9 => {
                 self.count_class(super::work::Class::ArrayElement, old.items().len() as u64);
-                remove(old, v)
+                let (out, banded) = remove(old, v);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                out
             }
             10 => {
+                let n = old.items().len() as u64;
+                self.count_proposed(|u| u.array_length += n);
                 let i = v.to_num().floor();
                 let mut items = old.items().as_ref().clone();
                 if i >= 0.0 && (i as usize) < items.len() {

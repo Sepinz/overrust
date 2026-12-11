@@ -42,6 +42,10 @@ struct Effects {
     /// Anything may change: other rules run during a wait, and a
     /// subroutine may write any variable.
     all: bool,
+    /// Loops entered so far: a `Break` or `Continue` outside all of them
+    /// leaves something the statements do not hold (a `?` in an inlined
+    /// function leaves the function), so running it is observable.
+    depth: u32,
 }
 
 impl Effects {
@@ -73,7 +77,12 @@ impl Effects {
                         self.all = true;
                     }
                     // An inlined body's own loops: they cannot leave it.
+                    // Outside every loop of the statements, the jump
+                    // leaves them.
                     if *id == sp.r#break || *id == sp.r#continue {
+                        if self.depth == 0 {
+                            self.world = true;
+                        }
                         continue;
                     }
                     let mut wrote = false;
@@ -98,7 +107,11 @@ impl Effects {
                         self.scan(sp, b, body);
                     }
                 }
-                Stmt::While { body, .. } => self.scan(sp, b, body),
+                Stmt::While { body, .. } => {
+                    self.depth += 1;
+                    self.scan(sp, b, body);
+                    self.depth -= 1;
+                }
                 Stmt::For {
                     player, var, body, ..
                 } => {
@@ -108,7 +121,9 @@ impl Effects {
                         VarScope::Global
                     };
                     self.vars.push((scope, *var));
+                    self.depth += 1;
                     self.scan(sp, b, body);
+                    self.depth -= 1;
                 }
             }
         }
@@ -207,6 +222,14 @@ impl Lowerer<'_> {
     pub(crate) fn restore(&mut self, stmts: Vec<Stmt>) {
         if let Some(b) = self.blocks.last_mut() {
             b.extend(stmts);
+        }
+    }
+
+    /// The statements emitted since `m`.
+    pub(crate) fn stmts_since(&self, m: &Mark) -> &[Stmt] {
+        match self.blocks.last() {
+            Some(b) if m.len < b.len() => &b[m.len..],
+            _ => &[],
         }
     }
 
@@ -385,11 +408,13 @@ pub(crate) fn reads_of(
         K::Macro { args: a, .. } => args(a),
         K::Field { base, .. } => r(*base),
         K::Index { base, index } => r(*base) + r(*index),
-        K::Unary { expr, .. } | K::Paren(expr) | K::Cast { expr, .. } => r(*expr),
+        K::Unary { expr, .. } | K::Paren(expr) | K::Try(expr) | K::Cast { expr, .. } => r(*expr),
         K::Binary { lhs, rhs, .. } => r(*lhs) + r(*rhs),
         K::Range { lo, hi, .. } => r(*lo) + r(*hi),
         K::Array(xs) => xs.iter().map(|&x| r(x)).sum(),
-        K::If { cond, then, els } => r(*cond) + r(*then) + r(*els),
+        K::If {
+            cond, then, els, ..
+        } => r(*cond) + r(*then) + r(*els),
         K::Match { scrutinee, arms } => {
             r(*scrutinee)
                 + arms
@@ -421,7 +446,9 @@ fn reads_in_stmt(
     use overrust_syntax::ast::{Else, StmtKind};
     match &s.kind {
         StmtKind::Expr(e) | StmtKind::Return(Some(e)) => reads_of(ast, *e, sym),
-        StmtKind::If { cond, then, els } => {
+        StmtKind::If {
+            cond, then, els, ..
+        } => {
             reads_of(ast, *cond, sym)
                 + reads_in_block(ast, then, sym)
                 + match els {

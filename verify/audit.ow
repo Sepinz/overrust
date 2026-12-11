@@ -43,7 +43,7 @@ variables
 		25: detail_7
 		26: detail_8
 		27: detail_9
-		28: _arg___iter
+		28: __iter
 		29: __i
 		30: _hoist30
 		31: _hoist31
@@ -153,8 +153,8 @@ rule("OverRust audit verification")
 			Global.fail_mask += 8;
 		End;
 		Global.stage = 5;
-		Global._arg___iter = Random Integer(100000, 999999 * Global.one);
-		Global.text = Custom String("{0}|{0}", Global._arg___iter);
+		Global._tmp0 = Random Integer(100000, 999999 * Global.one);
+		Global.text = Custom String("{0}|{0}", Global._tmp0);
 		Global.half = String Slice(Global.text, 0, 6);
 		Global.detail_5 = Custom String("shown: {0}", Global.text);
 		If(String Slice(Global.text, 7, 6) == Global.half);
@@ -168,8 +168,8 @@ rule("OverRust audit verification")
 		Global.stage = 6;
 		Global.arr = Array(1, 2, 3);
 		Global.count = 0;
-		Global._arg___iter = Global.arr;
-		For Global Variable(__i, 0, Count Of(Global._arg___iter), 1);
+		Global.__iter = Global.arr;
+		For Global Variable(__i, 0, Count Of(Global.__iter), 1);
 			Wait(0.5, Ignore Condition);
 			Global.count += 1;
 		End;

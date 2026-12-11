@@ -1,0 +1,31 @@
+// Errors of generic structs.
+global out: Number = 0;
+
+trait Scored { fn score(self) -> Number; }
+impl Scored for Number { fn score(self) -> Number { self } }
+
+struct Pool<T> { items: [T], cap: Number }
+struct Box1<T: Scored> { v: T }
+struct Plain { x: Number }
+
+impl<T> Pool<T> {
+    fn new(cap: Number) -> Self { Pool { items: [], cap } }
+    #[subroutine]
+    fn sub(self) -> Number { 0 }
+}
+impl Pool { }
+impl Pool<Number> { }
+impl<U> Pool<Number> { }
+impl<T> Plain { }
+
+global a: Pool;
+global b: Pool<Number, Bool>;
+global c: Plain<Number>;
+global d: Box1<Bool>;
+global e: Nope<Number>;
+
+rule "R" {
+    let p = Pool::new(3);
+    let q = Pool { items: [], cap: 1 };
+    out = 1;
+}

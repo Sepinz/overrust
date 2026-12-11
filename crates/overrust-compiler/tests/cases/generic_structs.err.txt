@@ -1,0 +1,113 @@
+error[E0544]: a method of a generic struct cannot be a `#[subroutine]`
+  --> generic_structs.err.ovr:14:8
+   |
+14 |     fn sub(self) -> Number { 0 }
+   |        ^^^
+   |
+   = note: a subroutine is one copy of the code, and each instance of the struct has its own types
+   = help: remove `#[subroutine]`
+
+error[E0539]: the `impl` of `Pool` must name its 1 type parameter once each
+  --> generic_structs.err.ovr:16:6
+   |
+16 | impl Pool { }
+   |      ^^^^
+   |
+   = note: an `impl` for one instance (`impl Pool<Number>`) is not supported
+   = help: write `impl<T> Pool<T>`
+
+error[E0539]: the `impl` of `Pool` must name its 1 type parameter once each
+  --> generic_structs.err.ovr:17:6
+   |
+17 | impl Pool<Number> { }
+   |      ^^^^
+   |
+   = note: an `impl` for one instance (`impl Pool<Number>`) is not supported
+   = help: write `impl<T> Pool<T>`
+
+error[E0539]: the `impl` of `Pool` must name its 1 type parameter once each
+  --> generic_structs.err.ovr:18:9
+   |
+18 | impl<U> Pool<Number> { }
+   |         ^^^^
+   |
+   = note: an `impl` for one instance (`impl Pool<Number>`) is not supported
+   = help: write `impl<T> Pool<T>`
+
+error[E0544]: an `impl` with type parameters needs a generic struct
+  --> generic_structs.err.ovr:19:9
+   |
+19 | impl<T> Plain { }
+   |         ^^^^^
+
+error[E0539]: `Pool` takes 1 type argument
+  --> generic_structs.err.ovr:21:11
+   |
+21 | global a: Pool;
+   |           ^^^^
+   |
+   = help: write `Pool<..>`
+
+error[E0539]: `Pool` takes 1 type argument, but 2 were given
+  --> generic_structs.err.ovr:22:11
+   |
+22 | global b: Pool<Number, Bool>;
+   |           ^^^^^^^^^^^^^^^^^^
+
+error[E0539]: `Plain` is not a generic struct
+  --> generic_structs.err.ovr:23:11
+   |
+23 | global c: Plain<Number>;
+   |           ^^^^^^^^^^^^^
+   |
+   = help: only a struct declared `struct Name<T> { .. }` takes type arguments
+
+error[E0541]: the trait bound `Bool: Scored` is not satisfied
+  --> generic_structs.err.ovr:24:11
+   |
+24 | global d: Box1<Bool>;
+   |           ^^^^^^^^^^
+   |
+   = note: `Box1` needs `T: Scored`, and `T` is `Bool` here
+   = help: implement it: `impl Scored for Bool { .. }`
+
+error[E0301]: unknown type `Nope`
+  --> generic_structs.err.ovr:25:11
+   |
+25 | global e: Nope<Number>;
+   |           ^^^^
+
+error[E0540]: cannot infer the type `T` of `new`
+  --> generic_structs.err.ovr:28:13
+   |
+28 |     let p = Pool::new(3);
+   |             ^^^^^^^^^^^^
+   |
+   = note: no argument gives `T` a type
+   = help: write the struct's types: `Struct::<Number>::new(..)`, or give the result a type
+
+error[E0540]: cannot infer the type arguments of `Pool`
+  --> generic_structs.err.ovr:29:13
+   |
+29 |     let q = Pool { items: [], cap: 1 };
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: no field's value says what a type parameter is
+   = help: give the value a type: `let x: Pool<Number> = Pool { .. };`
+
+warning[W0108]: unused variable `p`
+  --> generic_structs.err.ovr:28:9
+   |
+28 |     let p = Pool::new(3);
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_p` if that is deliberate
+
+warning[W0108]: unused variable `q`
+  --> generic_structs.err.ovr:29:9
+   |
+29 |     let q = Pool { items: [], cap: 1 };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_q` if that is deliberate
+

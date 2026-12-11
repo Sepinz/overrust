@@ -1,0 +1,3003 @@
+settings
+{
+	main
+	{
+		Description: "OverRust load harness v2, load2 session, about 4 minutes. Step out of the spawn room and stand still until the first line says done."
+	}
+	modes
+	{
+		Skirmish
+		{
+			enabled maps
+			{
+				Workshop Expanse
+			}
+		}
+		General
+		{
+			Game Mode Start: Immediately
+		}
+	}
+}
+
+variables
+{
+	global:
+		0: gk
+		1: exp
+		2: kind
+		3: fk
+		4: fb
+		5: bf
+		6: hk
+		7: hb
+		8: hj
+		9: dk
+		10: view
+		11: halt
+		12: guard
+		13: last
+		14: peak
+		15: sum
+		16: cnt
+		17: mn
+		18: mx
+		19: mean
+		20: left
+		21: tb
+		22: nbl
+		23: phase
+		24: names
+		25: isr
+		26: pat
+		27: kn
+		28: bm
+		29: bs
+		30: nv
+		31: dd
+		32: hl
+		33: hid
+		34: tid
+		35: baseid
+		36: bpos
+		37: mxp
+		38: mxa
+		39: sup
+		40: base
+		41: nbase
+		42: sa
+		43: na
+		44: sb
+		45: nb
+		46: lg
+		47: lt
+		48: x
+		49: a
+		50: b
+		51: zero
+		52: arr
+		53: p0
+		54: p1
+		55: p2
+		56: i
+		57: bots
+		58: bwant
+		59: bt
+		60: bh
+		61: bj
+		62: g12
+		63: g18
+		64: w18
+		65: c18
+		66: lo20
+		67: hi20
+		68: m20
+		69: hold20
+		70: h20
+		71: s20
+		72: t20
+		73: q20
+		74: p20
+		75: u20
+		76: r20
+		77: cnt6
+		78: j6
+		79: ar10
+}
+
+subroutines
+{
+	0: se
+	1: sr
+	2: apply
+	3: begin
+	4: bstart
+	5: bend
+	6: endx
+	7: draw
+	8: top
+}
+
+rule("harness: se")
+{
+	event
+	{
+		Subroutine;
+		se;
+	}
+}
+
+rule("harness: sr")
+{
+	event
+	{
+		Subroutine;
+		sr;
+	}
+}
+
+rule("OverRust load harness v2: load2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Disable Inspector Recording;
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.pat = Array(1, 2, 2, 1, 1, 2, 2, 1);
+		Global.bots = Empty Array;
+		Global.lg = Empty Array;
+		Global.lt = Empty Array;
+		Global.tid = Array(-1, -1, -1, -1, -1);
+		Global.baseid = -1;
+		Global.names = Empty Array;
+		Global.isr = Empty Array;
+		Global.kn = Empty Array;
+		Modify Global Variable(kn, Append To Array, Custom String("baseline"));
+		Modify Global Variable(kn, Append To Array, Custom String("A"));
+		Modify Global Variable(kn, Append To Array, Custom String("B"));
+		Modify Global Variable(kn, Append To Array, Custom String("run"));
+		Modify Global Variable(names, Append To Array, Custom String("L2:condition_value_5 n=704"));
+		Modify Global Variable(isr, Append To Array, 0);
+		For Global Variable(dk, 0, 1, 1);
+			Global.hid[Global.dk] = -1;
+			Global.nv[Global.dk] = 0;
+		End;
+		Global.phase = 0;
+		Global.left = -1;
+		Call Subroutine(top);
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);
+		For Global Variable(hj, 0, 10, 1);
+			Global.left = 10 - Global.hj;
+			Call Subroutine(top);
+			Wait(1, Ignore Condition);
+		End;
+		Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));
+		Wait(1, Ignore Condition);
+		Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);
+		Global.p1 = Global.p0 + Vector(0, -4, 0);
+		Global.p2 = Global.p0 + Vector(1, 3, 1);
+		Global.bpos = Empty Array;
+		For Global Variable(bj, 0, 5, 1);
+			Global.bpos[Global.bj] = Nearest Walkable Position(Position Of(Host Player) + Vector(Global.bj * 2 - 4, 0, 5));
+			Wait(0.5, Ignore Condition);
+		End;
+		Global.tb = 10;
+		Global.phase = 1;
+		For Global Variable(dk, -1, 1, 1);
+			Call Subroutine(draw);
+		End;
+		Global.exp = -1;
+		Global.kind = 0;
+		Global.gk = -1;
+		Global.hb = 0;
+		Global.nbl = 1;
+		Modify Global Variable(lg, Append To Array, Global.gk);
+		Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+		Global.sum = 0;
+		Global.cnt = 0;
+		Global.mn = 9999;
+		Global.mx = -9999;
+		Global.tb -= 1;
+		For Global Variable(hj, 0, 10, 1);
+			Wait(2, Ignore Condition);
+			Global.last = Server Load Average;
+			Global.peak = Server Load Peak;
+			If(Global.hj >= 2);
+				If(Global.cnt == 0);
+					Global.fk = Global.last;
+				End;
+				Global.sum += Global.last;
+				Global.cnt += 1;
+				Global.mn = Min(Global.mn, Global.last);
+				Global.mx = Max(Global.mx, Global.last);
+			End;
+			Global.left = 20 - 2 * (Global.hj + 1);
+			If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
+				Global.halt = 1;
+				Global.hl[Global.hk] = 1;
+				Global.gk = -1;
+				Global.kind = 0;
+				Call Subroutine(endx);
+				Global.tb -= 1 - Global.hb - 1;
+				Break;
+			End;
+			Call Subroutine(top);
+		End;
+		Global.mean = Global.sum / Global.cnt;
+		Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
+		Global.base[0] = Global.mean;
+		Global.base[2] = Global.mx - Global.mn;
+		Global.nbase = 1;
+		Global.dk = -1;
+		Call Subroutine(draw);
+		For Global Variable(hk, 0, 1, 1);
+			Global.exp = Global.hk;
+			Global.halt = 0;
+			Global.guard = 0;
+			Global.sa = 0;
+			Global.na = 0;
+			Global.sb = 0;
+			Global.nb = 0;
+			Global.nbl = If-Then-Else(Global.isr[Global.hk], 2, 8);
+			Call Subroutine(begin);
+			For Global Variable(hb, 0, Global.nbl, 1);
+				If(Global.halt == 0);
+					Global.kind = If-Then-Else(Global.isr[Global.hk], 3, Global.pat[Global.hb]);
+					Global.gk = Global.hk * 4 + Global.kind;
+					Call Subroutine(apply);
+					If(Global.bwant > 0);
+						Wait(0.5, Ignore Condition);
+						For Global Variable(bj, 0, 5, 1);
+							If(Count Of(Global.bots) < Global.bwant && Players In Slot(Global.bj, Global.bt) == Null);
+								Create Dummy Bot(Global.bh, Global.bt, Global.bj, Global.bpos[Global.bj], Vector(0, 0, 1));
+								Modify Global Variable(bots, Append To Array, Last Created Entity);
+							End;
+						End;
+						Set Status(Global.bots, Null, Invincible, 9999);
+						Global.bwant = 0;
+					End;
+					Call Subroutine(bstart);
+					Modify Global Variable(lg, Append To Array, Global.gk);
+					Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+					Global.sum = 0;
+					Global.cnt = 0;
+					Global.mn = 9999;
+					Global.mx = -9999;
+					Global.tb -= 1;
+					For Global Variable(hj, 0, 10, 1);
+						Wait(2, Ignore Condition);
+						Global.last = Server Load Average;
+						Global.peak = Server Load Peak;
+						If(Global.hj >= 2);
+							If(Global.cnt == 0);
+								Global.fk = Global.last;
+							End;
+							Global.sum += Global.last;
+							Global.cnt += 1;
+							Global.mn = Min(Global.mn, Global.last);
+							Global.mx = Max(Global.mx, Global.last);
+						End;
+						Global.left = 20 - 2 * (Global.hj + 1);
+						If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
+							Global.halt = 1;
+							Global.hl[Global.hk] = 1;
+							Global.gk = -1;
+							Global.kind = 0;
+							Call Subroutine(endx);
+							Global.tb -= Global.nbl - Global.hb - 1;
+							Break;
+						End;
+						Call Subroutine(top);
+					End;
+					Global.mean = Global.sum / Global.cnt;
+					Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
+					If(Global.kind == 1 || Global.kind == 2);
+						Global.bm[Global.hk * 8 + Global.hb] = Global.mean;
+						Global.bs[Global.hk * 8 + Global.hb] = Global.mx - Global.mn;
+						Global.bf[Global.hk * 8 + Global.hb] = Global.fb;
+					End;
+					If(Global.kind == 1);
+						Global.sa += Global.mean;
+						Global.na += 1;
+					End;
+					If(Global.kind == 2);
+						Global.sb += Global.mean;
+						Global.nb += 1;
+					End;
+					If(Global.na > 0 && Global.nb > 0);
+						Global.dd[Global.hk] = Global.sb / Global.nb - Global.sa / Global.na;
+					End;
+					Global.nv[Global.hk] = Global.hb + 1;
+					Call Subroutine(bend);
+					Global.dk = Global.hk;
+					Call Subroutine(draw);
+				End;
+			End;
+			Global.kind = 0;
+			Global.gk = -1;
+			Call Subroutine(endx);
+		End;
+		Global.exp = -1;
+		Global.kind = 0;
+		Global.gk = -1;
+		Global.hb = 0;
+		Global.nbl = 1;
+		Modify Global Variable(lg, Append To Array, Global.gk);
+		Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+		Global.sum = 0;
+		Global.cnt = 0;
+		Global.mn = 9999;
+		Global.mx = -9999;
+		Global.tb -= 1;
+		For Global Variable(hj, 0, 10, 1);
+			Wait(2, Ignore Condition);
+			Global.last = Server Load Average;
+			Global.peak = Server Load Peak;
+			If(Global.hj >= 2);
+				If(Global.cnt == 0);
+					Global.fk = Global.last;
+				End;
+				Global.sum += Global.last;
+				Global.cnt += 1;
+				Global.mn = Min(Global.mn, Global.last);
+				Global.mx = Max(Global.mx, Global.last);
+			End;
+			Global.left = 20 - 2 * (Global.hj + 1);
+			If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
+				Global.halt = 1;
+				Global.hl[Global.hk] = 1;
+				Global.gk = -1;
+				Global.kind = 0;
+				Call Subroutine(endx);
+				Global.tb -= 1 - Global.hb - 1;
+				Break;
+			End;
+			Call Subroutine(top);
+		End;
+		Global.mean = Global.sum / Global.cnt;
+		Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
+		Global.base[1] = Global.mean;
+		Global.base[3] = Global.mx - Global.mn;
+		Global.nbase = 2;
+		Global.dk = -1;
+		Call Subroutine(draw);
+		Destroy All Dummy Bots;
+		Global.phase = 2;
+		Call Subroutine(top);
+		Enable Inspector Recording;
+		Global.bm = Global.bm;
+		Global.bs = Global.bs;
+		Global.bf = Global.bf;
+		Global.base = Global.base;
+		Global.names = Global.names;
+		Global.lg = Global.lg;
+		Global.lt = Global.lt;
+	}
+}
+
+rule("harness: Interact switches means / spread")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Is Button Held(Host Player, Button(Interact)) == True;
+	}
+
+	actions
+	{
+		Global.view = 1 - Global.view;
+		For Global Variable(dk, -1, 1, 1);
+			Call Subroutine(draw);
+		End;
+		Call Subroutine(top);
+	}
+}
+
+rule("harness: highest load")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(0.25, Ignore Condition);
+		If(Global.phase == 0);
+			Global.sup = Max(Global.sup, Server Load Peak);
+		Else If(Global.phase == 1);
+			Global.mxp = Max(Global.mxp, Server Load Peak);
+			Global.mxa = Max(Global.mxa, Server Load Average);
+			If(Global.kind != 0 && Server Load Average > 180);
+				Global.gk = -1;
+				Global.guard = 1;
+			End;
+		End;
+		Loop;
+	}
+}
+
+rule("harness: draw")
+{
+	event
+	{
+		Subroutine;
+		draw;
+	}
+
+	actions
+	{
+		If(Global.dk < 0);
+			If(Global.baseid != -1);
+				Destroy HUD Text(Global.baseid);
+			End;
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("baseline | {0} | {1}   ({2})", If-Then-Else(Global.nbase > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.base[0], Global.base[2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nbase > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.base[1], Global.base[3])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.view == 0, Custom String("means"), Custom String("spread: max - min"))), Left, 5, Color(White), Color(White), Color(Yellow), None, Default Visibility);
+			Global.baseid = Last Text ID;
+		Else;
+			If(Global.hid[Global.dk] != -1);
+				Destroy HUD Text(Global.hid[Global.dk]);
+			End;
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0} {1} {2}", Global.names[Global.dk], Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 0], Global.bs[Global.dk * 8 + 0])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 1], Global.bs[Global.dk * 8 + 1])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1}", If-Then-Else(Global.nv[Global.dk] > 2, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 2], Global.bs[Global.dk * 8 + 2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 3, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 3], Global.bs[Global.dk * 8 + 3])) * 10, To Nearest) / 10, Custom String("-")))), Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 4, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 4], Global.bs[Global.dk * 8 + 4])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 5, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 5], Global.bs[Global.dk * 8 + 5])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1} | d {2}", If-Then-Else(Global.nv[Global.dk] > 6, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 6], Global.bs[Global.dk * 8 + 6])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 7, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 7], Global.bs[Global.dk * 8 + 7])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.hl[Global.dk] == 1, Custom String("STOPPED"), Round To Integer((Global.dd[Global.dk]) * 10, To Nearest) / 10)))), Left, Global.dk + 6, Color(White), Color(White), If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White)), None, Default Visibility);
+			Global.hid[Global.dk] = Last Text ID;
+		End;
+	}
+}
+
+rule("harness: top")
+{
+	event
+	{
+		Subroutine;
+		top;
+	}
+
+	actions
+	{
+		If(Global.tid[0] != -1);
+			Destroy HUD Text(Global.tid[0]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, Custom String("OverRust load v2: load2"), If-Then-Else(Global.phase == 1, Custom String("{0} ({1} of {2})", If-Then-Else(Global.exp < 0, Custom String("baseline"), Global.names[Global.exp]), Global.exp + 1, 1), Custom String("done: screenshot, press Interact, screenshot"))), Left, 0, Color(White), Color(White), Color(Yellow), None, Default Visibility);
+		Global.tid[0] = Last Text ID;
+		If(Global.tid[1] != -1);
+			Destroy HUD Text(Global.tid[1]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, Custom String("step out of the spawn room, stand still"), If-Then-Else(Global.phase == 1, Custom String("{0}: {1}   {2}", Custom String("block {0} of {1}", Global.hb + 1, Global.nbl), Global.kn[Global.kind], Custom String("{0} s left", Global.left)), Custom String("one screenshot per view; send both"))), Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.tid[1] = Last Text ID;
+		If(Global.tid[2] != -1);
+			Destroy HUD Text(Global.tid[2]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, If-Then-Else(Global.left < 0, Custom String("waiting"), Custom String("starting in {0} s", Global.left)), If-Then-Else(Global.phase == 1, Custom String("about {0} min left   {1}", Round To Integer((Global.tb * 20 + Global.left) / 60, Up), Custom String("load {0}   peak {1}", Round To Integer((Global.last) * 10, To Nearest) / 10, Round To Integer((Global.peak) * 10, To Nearest) / 10)), Custom String("OverRust load v2: load2"))), Left, 2, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.tid[2] = Last Text ID;
+		If(Global.tid[3] != -1);
+			Destroy HUD Text(Global.tid[3]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("bots {0}   press Interact to show {1}", Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element))), If-Then-Else(Global.view == 0, Custom String("the spread"), Custom String("the means"))), Left, 3, Color(White), Color(White), Color(Sky Blue), None, Default Visibility);
+		Global.tid[3] = Last Text ID;
+		If(Global.tid[4] != -1);
+			Destroy HUD Text(Global.tid[4]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("highest load: peak {0}   average {1}   {2}", Round To Integer((Global.mxp) * 10, To Nearest) / 10, Round To Integer((Global.mxa) * 10, To Nearest) / 10, Custom String("(start-up peak {0})", Round To Integer((Global.sup) * 10, To Nearest) / 10)), Left, 4, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.tid[4] = Last Text ID;
+	}
+}
+
+rule("harness: apply")
+{
+	event
+	{
+		Subroutine;
+		apply;
+	}
+}
+
+rule("harness: begin")
+{
+	event
+	{
+		Subroutine;
+		begin;
+	}
+}
+
+rule("harness: bstart")
+{
+	event
+	{
+		Subroutine;
+		bstart;
+	}
+}
+
+rule("harness: bend")
+{
+	event
+	{
+		Subroutine;
+		bend;
+	}
+}
+
+rule("harness: endx")
+{
+	event
+	{
+		Subroutine;
+		endx;
+	}
+}
+
+rule("L2:condition_value_5 A 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 40")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 40")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 41")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 41")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 42")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 42")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 43")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 43")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 44")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 44")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 45")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 45")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 46")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 46")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 47")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 47")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 48")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 48")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 49")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 49")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 50")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 50")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 51")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 51")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 52")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 52")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 53")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 53")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 54")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 54")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 55")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 55")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 56")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 56")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 57")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 57")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 58")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 58")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 59")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 59")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 60")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 60")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 61")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 61")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 62")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 62")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 63")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 63")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 64")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 64")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 65")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 65")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 66")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 66")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 67")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 67")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 68")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 68")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 69")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 69")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 70")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 70")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 71")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 71")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 72")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 72")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 73")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 73")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 74")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 74")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 75")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 75")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 76")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 76")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 77")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 77")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 78")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 78")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 79")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 79")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 80")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 80")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 81")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 81")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 82")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 82")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 83")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 83")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 84")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 84")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 85")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 85")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 86")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 86")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}
+
+rule("L2:condition_value_5 A 87")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+		Total Time Elapsed < 0;
+	}
+}
+
+rule("L2:condition_value_5 B 87")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed + Total Time Elapsed) < 0;
+	}
+}

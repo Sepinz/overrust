@@ -10,6 +10,8 @@
 
 use super::Sim;
 use super::entities::Counts;
+use super::fidelity;
+use super::oracle::{self, Hold};
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
@@ -73,6 +75,11 @@ pub(crate) enum Op {
     Oracle,
     Number,
     Unary(F1),
+    /// `Absolute Value`: of a number, or of a vector its length (numerics.ow
+    /// N9, 2026-12-09: `abs(vector(-3, 4, 0))` is 5).
+    Abs,
+    /// Arcsine or arccosine: an argument outside [-1, 1] is clamped.
+    Arc(F1),
     Binary(Arith),
     Round,
     Atan(bool),
@@ -125,6 +132,14 @@ pub(crate) enum Op {
     Cross,
     Normalize,
     Magnitude,
+    /// `Angle Between Vectors`, in degrees.
+    AngleBetween,
+    /// `Angle Difference`: the second angle less the first, in (-180, 180].
+    AngleDiff,
+    /// `Closest Player To` (false) or `Farthest Player From` (true).
+    Nearest(bool),
+    /// `Players Within Radius`; with a line-of-sight check, an oracle.
+    WithinRadius,
     PositionOf,
     Health,
     MaxHealth,
@@ -153,6 +168,8 @@ pub(crate) enum Op {
     InSlot,
     OnHero,
     CountOnHero,
+    /// `Is Hero Being Played`: whether `Players On Hero` holds anyone.
+    HeroPlayed,
     GlobalVar,
     PlayerVar,
     CustomString,
@@ -194,7 +211,7 @@ pub(crate) fn ops() -> &'static [Op] {
         let deg = |f: F1| f;
         let table: Vec<(&str, Op)> = vec![
             ("number", Op::Number),
-            ("abs", Op::Unary(f64::abs)),
+            ("abs", Op::Abs),
             ("sqrt", Op::Unary(|x| x.max(0.0).sqrt())),
             ("add", Op::Binary(Arith::Add)),
             ("subtract", Op::Binary(Arith::Sub)),
@@ -213,14 +230,14 @@ pub(crate) fn ops() -> &'static [Op] {
             ("tan_rad", Op::Unary(f64::tan)),
             (
                 "asin_deg",
-                Op::Unary(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
+                Op::Arc(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
             ),
-            ("asin_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).asin())),
+            ("asin_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).asin())),
             (
                 "acos_deg",
-                Op::Unary(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
+                Op::Arc(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
             ),
-            ("acos_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).acos())),
+            ("acos_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).acos())),
             ("atan_deg", Op::Atan(true)),
             ("atan_rad", Op::Atan(false)),
             ("random_integer", Op::RandInt),
@@ -272,6 +289,11 @@ pub(crate) fn ops() -> &'static [Op] {
             ("cross_product", Op::Cross),
             ("normalize", Op::Normalize),
             ("magnitude_of", Op::Magnitude),
+            ("angle_between_vectors", Op::AngleBetween),
+            ("angle_difference", Op::AngleDiff),
+            ("closest_player_to", Op::Nearest(false)),
+            ("farthest_player_from", Op::Nearest(true)),
+            ("players_within_radius", Op::WithinRadius),
             ("position_of", Op::PositionOf),
             ("health", Op::Health),
             ("max_health", Op::MaxHealth),
@@ -321,6 +343,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("players_in_slot", Op::InSlot),
             ("players_on_hero", Op::OnHero),
             ("number_of_heroes", Op::CountOnHero),
+            ("is_hero_being_played", Op::HeroPlayed),
             ("global_var", Op::GlobalVar),
             ("player_var", Op::PlayerVar),
             ("custom_string", Op::CustomString),
@@ -371,6 +394,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("entity_count", Counts::Entity),
             ("damage_modification_count", Counts::DamageModification),
             ("healing_modification_count", Counts::HealingModification),
+            ("assist_count", Counts::Assist),
         ] {
             t[c.must_value(ident).0 as usize] = Op::Count(what);
         }
@@ -390,12 +414,19 @@ fn arith(op: Arith, a: f64, b: f64) -> f64 {
         Arith::Mod => a % b,
         // A negative base gives 0 whatever the exponent ((-2)^2, (-2)^0 and
         // (-2)^1 included), and so does 0 to a negative power (check A17,
-        // 2026-12-01).
-        Arith::Pow if a < 0.0 || (a == 0.0 && b < 0.0) => 0.0,
+        // 2026-12-01) or to the power 0 (numerics.ow N2, 2026-12-09).
+        Arith::Pow if a < 0.0 || (a == 0.0 && b <= 0.0) => 0.0,
         Arith::Pow => a.powf(b),
         Arith::Min => a.min(b),
         Arith::Max => a.max(b),
     }
+}
+
+/// The element a fractional index reads: rounded to the nearest, halves
+/// away from zero as `Round To Integer` (numerics.ow N12, 2026-12-09:
+/// index 1.5 read index 2; `array.fractional-index`).
+pub(crate) fn fractional_index(raw: f64) -> f64 {
+    raw.round()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -420,11 +451,10 @@ fn format_text(text: &str, args: &[Value]) -> String {
         let tail = &rest[i..];
         let b = tail.as_bytes();
         if b.len() >= 3 && (b'0'..=b'2').contains(&b[1]) && b[2] == b'}' {
-            match args.get(usize::from(b[1] - b'0')) {
-                // Null shows as 0 in text (check Q4, in game).
-                Some(Value::Null) => out.push('0'),
-                Some(v) => out.push_str(&v.to_string()),
-                None => {}
+            // As the game writes each value (`value::write_text`): Null
+            // as 0 (check Q4), an array as its first element (V1 to V4).
+            if let Some(v) = args.get(usize::from(b[1] - b'0')) {
+                super::value::write_text(&mut out, v);
             }
             rest = &tail[3..];
         } else {
@@ -445,12 +475,15 @@ where
         let prog = self.prog;
         match prog.expr(id) {
             Expr::Num(n) => Value::num(*n),
-            Expr::Text(t) => Value::Str(t.as_ref().into()),
+            Expr::Text(t) => Value::Str(match self.texts.get(id.0 as usize) {
+                Some(Some(s)) => s.clone(),
+                _ => t.as_ref().into(),
+            }),
             Expr::Literal(e, v) => Value::Enum(*e, *v),
-            Expr::Global(v) => self.global(v.0),
+            Expr::Global(v) => self.read_global(v.0),
             Expr::Player(p, v) => {
                 let p = self.eval(*p, ev);
-                self.player_var(&p, v.0)
+                self.read_player_var(&p, v.0)
             }
             Expr::VarRef(s, v) => Value::Str(self.var_name(*s, v.0).into()),
             Expr::SubRef(s) => Value::Str(self.sub_name(s.0).into()),
@@ -466,7 +499,44 @@ where
     }
 
     fn num_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> f64 {
-        self.arg(args, i, ev).to_num()
+        let v = self.arg(args, i, ev);
+        self.num_rely(&v)
+    }
+
+    /// A value used as a number. Null, numbers and booleans are measured
+    /// (checks A2, A11); a vector (its X component), an array (its first
+    /// element), a player, a string or an unknown value is the simulator's
+    /// choice (`fidelity::NUM_COERCION`).
+    pub(crate) fn num_rely(&mut self, v: &Value) -> f64 {
+        if matches!(
+            v,
+            Value::Vector(_)
+                | Value::Array(_)
+                | Value::Str(_)
+                | Value::Player(_)
+                | Value::Opaque(_)
+        ) {
+            self.rely(super::fidelity::NUM_COERCION.dep());
+        }
+        v.to_num()
+    }
+
+    /// [`arith`], recording what of it is not measured in game.
+    fn arith_rely(&mut self, op: Arith, a: f64, b: f64) -> f64 {
+        use super::fidelity as f;
+        match op {
+            Arith::Mod if b < 0.0 => self.rely(f::MOD_NEGATIVE_DIVISOR.dep()),
+            _ => {}
+        }
+        let r = arith(op, a, b);
+        if !r.is_finite() || r.abs() > f64::from(f32::MAX) {
+            self.rely(f::OVERFLOW.dep());
+        }
+        // Flushed to 0 by `f32_num`; seen for one result only (N5).
+        if r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE) {
+            self.rely(f::SUBNORMAL.dep());
+        }
+        r
     }
 
     fn vec_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> [f64; 3] {
@@ -500,12 +570,13 @@ where
         if is_vec(l) || is_vec(r) {
             let spread = |s: &mut Self, v: &Value| match v {
                 Value::Vector(_) | Value::Player(_) => s.as_vec(v),
-                v => [v.to_num(); 3],
+                v => [s.num_rely(v); 3],
             };
             let (a, b) = (spread(self, l), spread(self, r));
-            return Value::vector([0, 1, 2].map(|k| arith(op, a[k], b[k])));
+            return Value::vector([0, 1, 2].map(|k| self.arith_rely(op, a[k], b[k])));
         }
-        Value::num(arith(op, l.to_num(), r.to_num()))
+        let (a, b) = (self.num_rely(l), self.num_rely(r));
+        Value::num(self.arith_rely(op, a, b))
     }
 
     fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -515,18 +586,26 @@ where
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
                 }
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                self.oracle_typed(v, &vals, ev)
+                let vals = self.take_args(args, ev);
+                let r = self.oracle_typed(v, &vals, ev);
+                self.give_args(vals);
+                r
             }
             Op::Script(q) => {
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                if self.script.on {
+                let vals = self.take_args(args, ev);
+                let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
                     self.query(q, &vals, ev)
+                } else if matches!(q, Query::IsBot) {
+                    // The standard worlds ignore Create Dummy Bot: nobody
+                    // in them is one.
+                    Value::Bool(false)
                 } else {
                     self.oracle_typed(v, &vals, ev)
-                }
+                };
+                self.give_args(vals);
+                r
             }
-            Op::Role(events) if self.script.on && self.cur_data.is_some() => {
+            Op::Role(events) if self.cur_data.is_some() => {
                 // The event player in `events`; the event's other player
                 // in the other events the value belongs to.
                 if self.running_event_in(events) {
@@ -540,10 +619,11 @@ where
                     _ => Value::Null,
                 }
             }
-            Op::EventValue(events) if self.script.on && self.cur_data.is_some() => {
+            Op::EventValue(events) if self.cur_data.is_some() => {
                 let d = self.cur_data.unwrap_or(super::script::EventData {
                     other: None,
                     amount: 0.0,
+                    kill: false,
                 });
                 let ident = self.cat.value(v).ident;
                 match ident {
@@ -580,23 +660,53 @@ where
                 }
             }
             Op::Str(op) => {
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                match super::strings::eval(op, &vals) {
-                    Some(v) => v,
+                let vals = self.take_args(args, ev);
+                let r = match super::strings::eval(op, &vals) {
+                    Some(v) => {
+                        if super::strings::reads_unmeasured_punctuation(op, &vals) {
+                            self.rely(super::fidelity::TEXT_PUNCTUATION_OTHER.dep());
+                        }
+                        v
+                    }
                     None => self.oracle_typed(v, &vals, ev),
-                }
+                };
+                self.give_args(vals);
+                r
             }
             Op::Number | Op::First => self.arg(args, 0, ev),
             Op::Setting => self.arg(args, 2, ev),
             Op::Last(k) => {
                 // Handle n of kind k; 0 before the first creation.
                 let n = self.live.made(usize::from(k));
+                if self.live.refused(usize::from(k)) {
+                    // An effect, beam or icon refused over the limit
+                    // (entities.ow N4 to N6).
+                    return Value::Null;
+                }
                 if n == 0 {
                     return Value::ZERO;
+                }
+                if k == 0
+                    && let Some((m, p)) = self.script.last_bot
+                    && m == n
+                {
+                    self.rely(super::fidelity::BOT_ENTITY.dep());
+                    return Value::Player(p);
                 }
                 Value::Opaque(handle(usize::from(k), n))
             }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
+            Op::Abs => match self.arg(args, 0, ev) {
+                Value::Vector(v) => Value::num(len3(v)),
+                v => Value::num(self.num_rely(&v).abs()),
+            },
+            Op::Arc(f) => {
+                let x = self.num_arg(args, 0, ev);
+                if x.abs() > 1.0 {
+                    self.rely(super::fidelity::TRIG_DOMAIN.dep());
+                }
+                Value::num(f(x))
+            }
             Op::Binary(a) => {
                 let l = self.arg(args, 0, ev);
                 let r = self.arg(args, 1, ev);
@@ -650,28 +760,55 @@ where
             }
             Op::Bool(b) => Value::Bool(b),
             Op::Null => Value::Null,
+            // The hottest values of the corpus (S8 census), dispatched here
+            // rather than two matches down.
+            Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
+            Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
+            Op::ValueIn => self.value_in(args, ev),
+            Op::WithinRadius => self.within_radius(v, args, ev),
+            // An operand, not True or False (render.ow V9,
+            // `logic.operand`): the first if it decides, else the second.
+            // Both are evaluated, as before.
             Op::And | Op::Or => {
-                let l = self.arg(args, 0, ev).truthy();
-                let r = self.arg(args, 1, ev).truthy();
-                Value::Bool(if matches!(op, Op::And) {
-                    l && r
-                } else {
-                    l || r
-                })
+                let l = self.arg(args, 0, ev);
+                let r = self.arg(args, 1, ev);
+                let decides = l.truthy() != matches!(op, Op::And);
+                let pick = if decides { l } else { r };
+                match pick {
+                    Value::Bool(_) => pick,
+                    v => {
+                        self.rely(super::fidelity::LOGIC_OPERAND.dep());
+                        v
+                    }
+                }
             }
             Op::Not => Value::Bool(!self.arg(args, 0, ev).truthy()),
             Op::Compare => {
                 let l = self.arg(args, 0, ev);
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
-                let (a, b) = (l.to_num(), r.to_num());
-                Value::Bool(match o {
-                    Value::Enum(_, 1) => !l.loose_eq(&r),
-                    Value::Enum(_, 2) => a < b,
-                    Value::Enum(_, 3) => a <= b,
-                    Value::Enum(_, 4) => a > b,
-                    Value::Enum(_, 5) => a >= b,
-                    _ => l.loose_eq(&r),
+                if matches!(o, Value::Enum(_, 2..=5)) {
+                    let (a, b) = (self.num_rely(&l), self.num_rely(&r));
+                    // Two numbers within the `==` band are equal to `<` and
+                    // `>=` too (numerics.ow N8, 2026-12-09: `1 < 1.00001` is
+                    // False and `1 >= 1.00001` True). The band's size is
+                    // `num.eq-tolerance`'s.
+                    let (eq, banded) = super::value::num_eq(a, b);
+                    if banded {
+                        self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                    }
+                    return Value::Bool(match o {
+                        Value::Enum(_, 2) => a < b && !eq,
+                        Value::Enum(_, 3) => a <= b || eq,
+                        Value::Enum(_, 4) => a > b && !eq,
+                        _ => a >= b || eq,
+                    });
+                }
+                let eq = self.eq_rely(&l, &r);
+                Value::Bool(if matches!(o, Value::Enum(_, 1)) {
+                    !eq
+                } else {
+                    eq
                 })
             }
             Op::IfThenElse => {
@@ -683,6 +820,135 @@ where
             }
             _ => self.call_more(op, args, ev),
         }
+    }
+
+    /// `Angle Between Vectors`: documented in degrees, of vectors that
+    /// need not be normalized; from the cross and dot products, exact near
+    /// 0 and 180 as well. A zero vector gives 90, as if both were
+    /// normalized with `Normalize`'s zero (`geom.zero-vector`).
+    fn angle_between(&mut self, a: [f64; 3], b: [f64; 3]) -> f64 {
+        if len3(a) == 0.0 || len3(b) == 0.0 {
+            self.rely(fidelity::GEOM_ZERO_VECTOR.dep());
+            return 90.0;
+        }
+        let cross = [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        len3(cross).atan2(dot).to_degrees()
+    }
+
+    /// `Angle Difference`: documented as wrapped to within 180 either
+    /// way, positive if the second angle is greater; a half turn is +180
+    /// (`geom.half-turn`).
+    fn angle_diff(&mut self, a: f64, b: f64) -> f64 {
+        let w = (b - a).rem_euclid(360.0);
+        if w == 180.0 || fidelity::near_equal(w, 180.0) {
+            self.rely(fidelity::GEOM_HALF_TURN.dep());
+        }
+        if w > 180.0 { w - 360.0 } else { w }
+    }
+
+    /// `Closest Player To` or, `far`, `Farthest Player From`: of the
+    /// players of team `team` (0: all), by distance to `c`. Dead players
+    /// count (geometry.ow G6) and no player gives null (G7); a tie goes to
+    /// the first in player order (`world.nearest-player`, recorded when a
+    /// tie decides, or when a distance is not a number).
+    fn nearest(&mut self, c: [f64; 3], team: u8, far: bool) -> Value {
+        let mut best: Option<(usize, f64)> = None;
+        let (mut tie, mut nan) = (false, false);
+        for i in self.players_iter(team, Life::Any) {
+            let d = len3(sub3(self.world[i].position, c));
+            nan |= d.is_nan();
+            match best {
+                None => best = Some((i, d)),
+                Some((_, b)) if (far && d > b) || (!far && d < b) => {
+                    tie = fidelity::near_equal(d, b);
+                    best = Some((i, d));
+                }
+                Some((_, b)) => tie |= d == b || fidelity::near_equal(d, b),
+            }
+        }
+        let Some((i, _)) = best else {
+            return Value::Null;
+        };
+        if tie || nan {
+            self.rely(fidelity::NEAREST_PLAYER.dep());
+        }
+        Value::Player(i as u8)
+    }
+
+    /// `Players Within Radius`: without a line-of-sight check, the players
+    /// of the team (0: all) within the radius of the centre, in player
+    /// order; a dead player counts (geometry.ow G6), a player at the radius
+    /// does not (G5); near it (within `fidelity::near_equal`), a negative
+    /// radius (nobody), or a radius or distance that is not a number
+    /// record `world.within-radius`.
+    /// The order is player (slot) order, not recorded (see the entry).
+    /// With a check (no map geometry), the oracle as before.
+    fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
+        let vals = self.take_args(args, ev);
+        let r = self.within_radius_of(v, &vals, ev);
+        self.give_args(vals);
+        r
+    }
+
+    fn within_radius_of(&mut self, v: ValueId, vals: &[Value], ev: Option<u8>) -> Value {
+        let off = match vals.get(3) {
+            None => true,
+            Some(Value::Enum(e, k)) => Some((*e, *k)) == los_off(),
+            Some(_) => false,
+        };
+        if !off {
+            return self.oracle_typed(v, vals, ev);
+        }
+        let c = vals.first().map_or([0.0; 3], |x| self.as_vec(&x.clone()));
+        let r = vals.get(1).map_or(0.0, |x| self.num_rely(&x.clone()));
+        let team = match vals.get(2) {
+            Some(Value::Enum(e, t)) if *e == self.sp.team_enum => *t as u8,
+            _ => 0,
+        };
+        let mut doubt = r.is_nan() || r < 0.0;
+        let mut out = Vec::new();
+        for i in self.players_iter(team, Life::Any) {
+            let p = Value::Player(i as u8);
+            let pl = &self.world[i];
+            let d = len3(sub3(pl.position, c));
+            // Strictly inside: a player exactly at the radius is not within
+            // it (geometry.ow G5, 2026-12-09). Near it, the game's rounding
+            // of the distance decides, which is not modelled.
+            let edge = r >= 0.0 && fidelity::near_equal(d, r);
+            doubt |= d.is_nan() || edge;
+            if r >= 0.0 && d < r {
+                out.push(p);
+            }
+        }
+        if doubt {
+            self.rely(fidelity::WITHIN_RADIUS.dep());
+        }
+        Value::array(out)
+    }
+
+    /// `Value In Array`.
+    fn value_in(&mut self, args: &[ExprId], ev: Option<u8>) -> Value {
+        let a = self.arg(args, 0, ev);
+        if !matches!(a, Value::Array(_)) {
+            self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
+        }
+        let a = a.items();
+        // Out of range gives 0 (verified in game, check A6).
+        let raw = self.num_arg(args, 1, ev);
+        if raw.fract() != 0.0 {
+            self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
+        }
+        let i = fractional_index(raw);
+        if i < 0.0 {
+            self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
+            return Value::ZERO;
+        }
+        a.get(i as usize).cloned().unwrap_or(Value::ZERO)
     }
 
     fn call_more(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -698,24 +964,52 @@ where
                 let a = self.arg(args, 0, ev);
                 let b = self.arg(args, 1, ev);
                 self.count_class(Class::ArrayElement, a.items().len() as u64);
-                remove(&a, &b)
+                let (out, banded) = remove(&a, &b);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                out
             }
             Op::Contains => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::Bool(found.is_some())
             }
             Op::Slice => {
                 let a = self.arg(args, 0, ev).items();
-                let start = self.num_arg(args, 1, ev).floor().max(0.0) as usize;
-                let count = self.num_arg(args, 2, ev).floor().max(0.0) as usize;
-                let s = start.min(a.len());
-                let e = s.saturating_add(count).min(a.len());
-                Value::array(a[s..e].to_vec())
+                let (raw_start, raw_count) = (self.num_arg(args, 1, ev), self.num_arg(args, 2, ev));
+                if raw_start < 0.0
+                    || raw_start.fract() != 0.0
+                    || raw_start + raw_count > a.len() as f64
+                {
+                    self.rely(super::fidelity::ARRAY_SLICE_BOUNDS.dep());
+                }
+                if raw_count < 0.0 || raw_count.fract() != 0.0 {
+                    self.rely(super::fidelity::ARRAY_SLICE_COUNT.dep());
+                }
+                // The slice is the part of [start, start + count) inside the
+                // array, the start rounded as an index is (arrays.ow R5,
+                // 2026-12-09: a start of -1 with 2 gives 1 element, a start
+                // of 1.5 begins at index 2).
+                let n = a.len() as f64;
+                let start = fractional_index(raw_start);
+                let end = start + raw_count.floor().max(0.0);
+                let s = start.clamp(0.0, n) as usize;
+                let e = end.clamp(0.0, n) as usize;
+                Value::array(a[s..e.max(s)].to_vec())
             }
-            Op::CountOf => Value::num(self.arg(args, 0, ev).items().len() as f64),
+            // Only an array has a count: any other value counts 0, not 1 as
+            // an array of one would (nesting/t9, render.ow V7).
+            Op::CountOf => match self.arg(args, 0, ev) {
+                Value::Array(a) => Value::num(a.len() as f64),
+                Value::Null | Value::Num(_) | Value::Player(_) => Value::ZERO,
+                _ => {
+                    self.rely(super::fidelity::COUNT_NON_ARRAY.dep());
+                    Value::ZERO
+                }
+            },
             // Like indexing: 0 for an empty array (check A4).
             Op::FirstOf => self
                 .arg(args, 0, ev)
@@ -732,23 +1026,13 @@ where
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::num(found.map_or(-1.0, |i| i as f64))
-            }
-            Op::ValueIn => {
-                let a = self.arg(args, 0, ev).items();
-                // Out of range gives 0 (verified in game, check A6).
-                let i = self.num_arg(args, 1, ev).floor();
-                if i < 0.0 {
-                    return Value::ZERO;
-                }
-                a.get(i as usize).cloned().unwrap_or(Value::ZERO)
             }
             Op::Filtered | Op::Mapped | Op::Sorted | Op::ForAll | Op::ForAny => {
                 self.array_fn(op, args, ev)
             }
-            Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
             Op::CurIdx => self
                 .elems
                 .last()
@@ -778,6 +1062,21 @@ where
             }
             Op::Normalize => Value::vector(norm3(self.vec_arg(args, 0, ev))),
             Op::Magnitude => Value::num(len3(self.vec_arg(args, 0, ev))),
+            Op::AngleBetween => {
+                let a = self.vec_arg(args, 0, ev);
+                let b = self.vec_arg(args, 1, ev);
+                Value::num(self.angle_between(a, b))
+            }
+            Op::AngleDiff => {
+                let a = self.num_arg(args, 0, ev);
+                let b = self.num_arg(args, 1, ev);
+                Value::num(self.angle_diff(a, b))
+            }
+            Op::Nearest(far) => {
+                let c = self.vec_arg(args, 0, ev);
+                let t = self.team_filter(args, 1, ev);
+                self.nearest(c, t, far)
+            }
             Op::PositionOf => {
                 let p = self.arg(args, 0, ev);
                 Value::vector(self.as_vec(&p))
@@ -825,22 +1124,84 @@ where
         }
     }
 
-    fn players_where(&self, team: u8, life: Life) -> Vec<Value> {
-        (0..self.world.len())
-            .filter(|&i| {
-                let p = &self.world[i];
-                !self.is_gone(i)
-                    && (team == 0 || p.team == team)
-                    && match life {
-                        Life::Any => true,
-                        Life::Alive => p.alive,
-                        Life::Dead => !p.alive,
-                        Life::OnObjective => self.on_objective(i),
-                        Life::OffObjective => !self.on_objective(i),
-                    }
-            })
-            .map(|i| Value::Player(i as u8))
-            .collect()
+    /// The players of team `team` (0: all) and state `life`, in player
+    /// order: an array kept while the world does not change.
+    fn players_where(&mut self, team: u8, life: Life) -> Value {
+        let at = match life {
+            Life::Any => Some(0),
+            Life::Alive => Some(1),
+            Life::Dead => Some(2),
+            Life::OnObjective | Life::OffObjective => None,
+        };
+        let seen = at.and_then(|l| self.players_seen.get(usize::from(team))?.get(l));
+        if let Some(Some((g, a))) = seen
+            && *g == self.world_gen
+        {
+            let a = a.clone();
+            // Debug builds: the kept array is the one found afresh.
+            #[cfg(debug_assertions)]
+            if self.verify {
+                let fresh: Vec<usize> = self.players_iter(team, life).collect();
+                let kept: Vec<usize> = a
+                    .iter()
+                    .map(|v| match v {
+                        Value::Player(p) => usize::from(*p),
+                        _ => usize::MAX,
+                    })
+                    .collect();
+                assert!(
+                    kept == fresh,
+                    "missed invalidation: the kept players of team {team} ({life:?}) at tick {} are {kept:?}, the world has {fresh:?}: the world changed, its generation did not",
+                    self.tick
+                );
+            }
+            return Value::Array(a);
+        }
+        let mut out = Vec::with_capacity(self.world.len());
+        out.extend(
+            self.players_iter(team, life)
+                .map(|i| Value::Player(i as u8)),
+        );
+        let out = std::rc::Rc::new(out);
+        if let Some(l) = at
+            && let Some(row) = self.players_seen.get_mut(usize::from(team))
+        {
+            row[l] = Some((self.world_gen, out.clone()));
+        }
+        Value::Array(out)
+    }
+
+    /// The players of [`Sim::players_where`], by index, in player order.
+    fn players_iter(&self, team: u8, life: Life) -> impl Iterator<Item = usize> + '_ {
+        (0..self.world.len()).filter(move |&i| {
+            let p = &self.world[i];
+            !self.is_gone(i)
+                && (team == 0 || p.team == team)
+                && match life {
+                    Life::Any => true,
+                    Life::Alive => p.alive,
+                    Life::Dead => !p.alive,
+                    Life::OnObjective => self.on_objective(i),
+                    Life::OffObjective => !self.on_objective(i),
+                }
+        })
+    }
+
+    /// The values of `args`, in a list taken from the spare ones; hand it
+    /// back with [`Sim::give_args`]. The same values, in the same order,
+    /// as collecting them into a new vector.
+    pub(crate) fn take_args(&mut self, args: &[ExprId], ev: Option<u8>) -> Vec<Value> {
+        let mut vals = self.arg_pool.pop().unwrap_or_default();
+        for &a in args {
+            let x = self.eval(a, ev);
+            vals.push(x);
+        }
+        vals
+    }
+
+    pub(crate) fn give_args(&mut self, mut vals: Vec<Value>) {
+        vals.clear();
+        self.arg_pool.push(vals);
     }
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -848,27 +1209,43 @@ where
             Value::Player(p) => s.world.get(usize::from(p)).copied(),
             _ => None,
         };
+        // `Hero Of`, `Slot Of` and `Team Of` of a player who left the match
+        // read as a missing entity: 0, 0 and All Teams in game
+        // (evidence/join-tick-2026-12-07, O). Only these three are measured;
+        // the other values keep the player's last state.
+        let stayed = |s: &mut Self| match s.arg(args, 0, ev) {
+            Value::Player(p) if !s.has_left(usize::from(p)) => s.world.get(usize::from(p)).copied(),
+            _ => None,
+        };
         match op {
-            Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
             Op::Players(life) => {
                 let t = self.team_filter(args, 0, ev);
-                Value::array(self.players_where(t, life))
+                self.players_where(t, life)
             }
             Op::CountPlayers(life) => {
                 let t = self.team_filter(args, 0, ev);
-                Value::num(self.players_where(t, life).len() as f64)
+                Value::num(self.players_iter(t, life).count() as f64)
             }
             // `Is Dead` is `Not(Is Alive)` for every value, null included:
             // the assumption behind the experimental `is-dead` rewrite (A9).
-            Op::Health => player(self).map_or(Value::ZERO, |p| Value::num(p.health)),
-            Op::MaxHealth => player(self).map_or(Value::ZERO, |p| Value::num(p.max_health)),
-            Op::NormalizedHealth => player(self).map_or(Value::ZERO, |p| {
-                Value::num(if p.max_health > 0.0 {
-                    p.health / p.max_health
-                } else {
-                    0.0
+            Op::Health => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| Value::num(p.health))
+            }
+            Op::MaxHealth => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| Value::num(p.max_health))
+            }
+            Op::NormalizedHealth => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| {
+                    Value::num(if p.max_health > 0.0 {
+                        p.health / p.max_health
+                    } else {
+                        0.0
+                    })
                 })
-            }),
+            }
             Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
             Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
             Op::OnObjective => match self.arg(args, 0, ev) {
@@ -877,10 +1254,18 @@ where
                 }
                 _ => Value::Bool(false),
             },
-            Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
-            Op::TeamOf => player(self).map_or(Value::Null, |p| {
-                Value::Enum(self.sp.team_enum, u16::from(p.team))
-            }),
+            Op::SlotOf => stayed(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
+            Op::TeamOf => match self.arg(args, 0, ev) {
+                Value::Player(p) => match self.world.get(usize::from(p)) {
+                    Some(w) if !self.has_left(usize::from(p)) => {
+                        Value::Enum(self.sp.team_enum, u16::from(w.team))
+                    }
+                    // All Teams, which is variant 0 (see `Op::OppositeTeam`).
+                    Some(_) => Value::Enum(self.sp.team_enum, 0),
+                    None => Value::Null,
+                },
+                _ => Value::Null,
+            },
             Op::OppositeTeam => {
                 let t = match self.team_filter(args, 0, ev) {
                     1 => 2,
@@ -890,15 +1275,15 @@ where
                 Value::Enum(self.sp.team_enum, t)
             }
             Op::HeroOf => {
-                player(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
+                stayed(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
             }
             Op::InSlot => {
                 let slot = self.num_arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
                 let all: Vec<Value> = self
-                    .players_where(t, Life::Any)
-                    .into_iter()
-                    .filter(|v| matches!(v, Value::Player(p) if f64::from(self.world[usize::from(*p)].slot) == slot))
+                    .players_iter(t, Life::Any)
+                    .filter(|&i| f64::from(self.world[i].slot) == slot)
+                    .map(|i| Value::Player(i as u8))
                     .collect();
                 if t == 0 {
                     Value::array(all)
@@ -906,41 +1291,48 @@ where
                     all.into_iter().next().unwrap_or(Value::Null)
                 }
             }
-            Op::OnHero | Op::CountOnHero => {
+            Op::OnHero | Op::CountOnHero | Op::HeroPlayed => {
                 let h = self.arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
-                let all = self.players_where(t, Life::Any);
-                let on: Vec<Value> = all.into_iter()
-                        .filter(|v| matches!((v, &h), (Value::Player(p), Value::Enum(_, hv)) if self.world[usize::from(*p)].hero == *hv))
-                        .collect();
+                let hero = match h {
+                    Value::Enum(_, hv) => Some(hv),
+                    _ => None,
+                };
+                let mut on = self
+                    .players_iter(t, Life::Any)
+                    .filter(|&i| hero == Some(self.world[i].hero));
                 // `Number of Heroes` counts `Players On Hero` (A12).
                 if matches!(op, Op::CountOnHero) {
-                    Value::num(on.len() as f64)
+                    Value::num(on.count() as f64)
+                } else if matches!(op, Op::HeroPlayed) {
+                    Value::Bool(on.next().is_some())
                 } else {
-                    Value::array(on)
+                    Value::array(on.map(|i| Value::Player(i as u8)).collect())
                 }
             }
             Op::GlobalVar => match args.first().map(|&a| self.prog.expr(a)) {
-                Some(Expr::VarRef(_, v)) => self.global(v.0),
+                Some(Expr::VarRef(_, v)) => self.read_global(v.0),
                 _ => Value::ZERO,
             },
             Op::PlayerVar => {
                 let p = self.arg(args, 0, ev);
                 match args.get(1).map(|&a| self.prog.expr(a)) {
-                    Some(Expr::VarRef(_, v)) => self.player_var(&p, v.0),
+                    Some(Expr::VarRef(_, v)) => self.read_player_var(&p, v.0),
                     _ => Value::ZERO,
                 }
             }
-            Op::CustomString => {
-                self.count_class(Class::CustomString, 1);
+            Op::CustomString | Op::LocalString => {
+                if matches!(op, Op::CustomString) {
+                    self.count_class(Class::CustomString, 1);
+                }
                 let t = self.arg(args, 0, ev);
-                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
-                Value::Str(format_text(&t.to_string(), &vals).into())
-            }
-            Op::LocalString => {
-                let t = self.arg(args, 0, ev);
-                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
-                Value::Str(format_text(&t.to_string(), &vals).into())
+                let vals = self.take_args(args.get(1..).unwrap_or_default(), ev);
+                let s = match &t {
+                    Value::Str(t) => format_text(t, &vals),
+                    t => format_text(&t.to_string(), &vals),
+                };
+                self.give_args(vals);
+                Value::Str(s.into())
             }
             Op::StringContains => {
                 let (a, b) = (self.arg(args, 0, ev), self.arg(args, 1, ev));
@@ -1010,20 +1402,123 @@ where
 
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
+        use super::held::{MATCH, Scope, WHOLE, variant_key};
+        // How long the stand-in holds (`oracle.rs`).
+        let hold = match oracle::hold(v) {
+            Hold::PerTick => Hold::PerTick,
+            _ if oracle::reads_position(v, args) => Hold::PerTick,
+            other => other,
+        };
+        if hold == Hold::Phase {
+            // False while the game is in progress, which it always is.
+            self.rely(super::fidelity::Dep::Oracle(v));
+            return Value::Bool(false);
+        }
+        let spec = if hold == Hold::PerTick {
+            None
+        } else {
+            super::held::spec_of(v)
+        };
+        if spec.is_some_and(|s| s.scope == Scope::Entity) {
+            self.live.catch_up();
+            if let Some(Value::Opaque(h)) = args.first()
+                && self.live.exists(*h).is_some_and(|(_, destroyed)| destroyed)
+            {
+                self.rely(super::fidelity::EXISTS_DESTROYED.dep());
+            }
+        }
+        // What modelled state or an action settles (`held.rs`): not a draw.
+        if let Some(x) = spec.and_then(|s| self.held_settled(v, s, args)) {
+            return x;
+        }
+        self.rely(super::fidelity::Dep::Oracle(v));
         let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
         Value::Num(f64::from(v.0)).hash_into(&mut h);
-        args.iter().for_each(|a| a.hash_into(&mut h));
-        Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
-        Value::Num(f64::from(self.tick)).hash_into(&mut h);
-        // Finalise (splitmix64), so that every bit depends on every input.
-        h ^= h >> 30;
-        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        h ^= h >> 27;
-        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
-        h ^= h >> 31;
+        // Derived with a draw, or drawn with its group (`held.rs`).
+        if let Some(x) = spec.and_then(|s| self.held_derived(v, s, args, h)) {
+            return x;
+        }
+        args.iter().for_each(|a| oracle::key(a, &mut h));
+        // The players named: only a held value's draw needs them, in a
+        // buffer the simulator keeps (other reads leave it alone).
+        let mut ps = Vec::new();
+        if !matches!(hold, Hold::Static | Hold::Match | Hold::PerTick) {
+            ps = std::mem::take(&mut self.players_named);
+            ps.clear();
+            args.iter().for_each(|a| oracle::players_in(a, &mut ps));
+        }
+        if let Some(s) = spec {
+            // Drawn again when an action changed it (`held.rs`), the whole
+            // value or this variant, for each player it names or the
+            // match. A count of 0 adds nothing, so a draw no action reached
+            // is the draw it would be had no action run.
+            if !self.held.untouched() {
+                let variant = variant_key(args.get(1..).unwrap_or(&[]));
+                // Each count with its own tag: (n, 0) and (0, n) differ.
+                let mut redrawn = |tag: f64, n: u32| {
+                    if n > 0 {
+                        Value::Num(tag).hash_into(&mut h);
+                        Value::Num(f64::from(n)).hash_into(&mut h);
+                    }
+                };
+                match s.scope {
+                    Scope::Player => {
+                        for &i in &ps {
+                            redrawn(0.0, self.held.redrawn(v, u32::from(i), WHOLE));
+                            redrawn(1.0, self.held.redrawn(v, u32::from(i), variant));
+                        }
+                    }
+                    Scope::Match => redrawn(2.0, self.held.redrawn(v, MATCH, WHOLE)),
+                    Scope::Entity => {}
+                }
+            }
+            // Kept per hero (a slow value too: `Weapon`).
+            if s.per_hero && hold == Hold::Slow {
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(self.hero_hash_key(hero)).hash_into(&mut h);
+                }
+            }
+        }
+        match hold {
+            // The match: one draw, until an action draws it again.
+            Hold::Static | Hold::Phase | Hold::Match => {}
+            Hold::PerPlayer => {
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(self.hero_hash_key(hero)).hash_into(&mut h);
+                }
+            }
+            Hold::Slow => {
+                Value::Num(f64::from(oracle::slow_epoch(v, self.tick))).hash_into(&mut h);
+            }
+            Hold::PerTick => {
+                Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
+                let tick = match self.viewer_tick {
+                    Some(t) if v == super::recurring::local_player() => t,
+                    _ => self.tick,
+                };
+                Value::Num(f64::from(tick)).hash_into(&mut h);
+            }
+        }
+        if ps.capacity() != 0 {
+            self.players_named = ps;
+        }
+        let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
-        let n = self.world.len() as u64;
+        // Before the players join, the oracle names none of them; while
+        // they are joining, only those seated (the first `seated`).
+        let n = if self.seated >= self.present {
+            self.world.len()
+        } else {
+            self.seated
+        } as u64;
         let pick_enum = |e: overrust_catalog::EnumId| {
+            if e == self.sp.hero_enum {
+                // Not a hero added since the results were set (`oracle`).
+                let older = oracle::older_heroes(e);
+                return Value::Enum(e, older[(h % older.len().max(1) as u64) as usize]);
+            }
             let k = catalog().enum_(e).variants.len().max(1) as u64;
             Value::Enum(e, (h % k) as u16)
         };
@@ -1032,10 +1527,18 @@ where
                 let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
                 return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
             }
-            return Value::Opaque(h);
+            return oracle::list(v, h, self.seed, self.sp.hero_enum);
         }
         match ret.base {
-            BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),
+            BaseTy::Number => {
+                let n = match spec.map_or(super::held::Range::Any, |s| s.range) {
+                    super::held::Range::Any => (h % 2001) as f64 / 10.0 - 100.0,
+                    super::held::Range::Whole(lo, hi) => {
+                        f64::from(lo) + (h % (u64::from(hi - lo) + 1)) as f64
+                    }
+                };
+                Value::num(n)
+            }
             BaseTy::Bool => Value::Bool(h & 1 == 1),
             BaseTy::Vector => {
                 Value::vector([0, 21, 42].map(|s| ((h >> s) % 2001) as f64 / 10.0 - 100.0))
@@ -1051,6 +1554,15 @@ where
             BaseTy::String => Value::Str(format!("<{:04x}>", h & 0xffff).into()),
             _ => Value::Opaque(h),
         }
+    }
+
+    /// A player's hero as a number to hash: its key among the older heroes
+    /// (see `oracle::hero_key`), and a missing one stays as it was.
+    pub(crate) fn hero_hash_key(&self, hero: u16) -> f64 {
+        if hero == u16::MAX {
+            return f64::from(hero);
+        }
+        oracle::hero_key(self.sp.hero_enum, self.sp.hero_enum, hero) as f64
     }
 
     pub(crate) fn var_name(&self, s: VarScope, i: u16) -> String {
@@ -1086,19 +1598,37 @@ pub(crate) fn append(a: &Value, b: &Value) -> Value {
 }
 
 /// `Remove From Array`: removes every element equal to the value, or to
-/// any element of an array value.
-pub(crate) fn remove(a: &Value, b: &Value) -> Value {
+/// any element of an array value; and whether a verdict rested on the
+/// `==` band.
+pub(crate) fn remove(a: &Value, b: &Value) -> (Value, bool) {
     let drop = match b {
         Value::Array(x) => x.as_ref().clone(),
         x => vec![x.clone()],
     };
+    let mut banded = false;
     let out = a
         .items()
         .iter()
-        .filter(|x| !drop.iter().any(|d| d.loose_eq(x)))
+        .filter(|x| {
+            !drop.iter().any(|d| {
+                let (eq, b) = d.eq_banded(x);
+                banded |= b;
+                eq
+            })
+        })
         .cloned()
         .collect();
-    Value::array(out)
+    (Value::array(out), banded)
+}
+
+/// The `Off` constant of `Line of Sight Check`, as (enum, variant).
+fn los_off() -> Option<(overrust_catalog::EnumId, u16)> {
+    static T: OnceLock<Option<(overrust_catalog::EnumId, u16)>> = OnceLock::new();
+    *T.get_or_init(|| {
+        let c = catalog();
+        let e = c.enum_by_name("LosCheck")?;
+        Some((e, c.enum_(e).variant("Off")?))
+    })
 }
 
 #[cfg(test)]
@@ -1126,11 +1656,58 @@ mod tests {
     #[test]
     fn array_helpers() {
         let a = Value::array(vec![Value::Num(1.0), Value::Num(2.0), Value::Num(1.0)]);
-        assert_eq!(remove(&a, &Value::Num(1.0)).to_string(), "{2}");
+        assert_eq!(remove(&a, &Value::Num(1.0)).0.to_string(), "{2}");
         assert_eq!(
             append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
             "{1, 2, 1, 4}"
         );
         assert_eq!(append(&Value::Null, &Value::Num(4.0)).to_string(), "{4}");
+    }
+
+    /// One operation computed in f64 and rounded to 32 bits equals the
+    /// 32-bit operation (f64 has more than twice f32's precision plus two
+    /// bits), so only values made of several operations can differ from
+    /// the game's 32-bit arithmetic (the f32 audit, S2).
+    #[test]
+    fn single_operations_round_as_32_bit_arithmetic() {
+        use super::super::value::f32_num;
+        let mut s: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |wide: bool| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            let bits = (s >> 32) as u32;
+            if wide {
+                f32::from_bits(bits)
+            } else {
+                (bits as f32 / u32::MAX as f32 - 0.5) * 20_000.0
+            }
+        };
+        let mut checked = 0;
+        for i in 0..400_000 {
+            let (a, b) = (next(i % 2 == 0), next(i % 3 == 0));
+            if !a.is_finite() || !b.is_finite() {
+                continue;
+            }
+            let mut cases = vec![
+                (Arith::Add, a + b),
+                (Arith::Sub, a - b),
+                (Arith::Mul, a * b),
+                (Arith::Min, a.min(b)),
+                (Arith::Max, a.max(b)),
+            ];
+            if b != 0.0 {
+                cases.push((Arith::Div, a / b));
+                cases.push((Arith::Mod, a % b));
+            }
+            for (op, want) in cases {
+                let got = f32_num(arith(op, f64::from(a), f64::from(b)));
+                assert_eq!(got, f32_num(f64::from(want)), "{a} {b}");
+                checked += 1;
+            }
+            let root = f32_num(f64::from(a.abs()).sqrt());
+            assert_eq!(root, f32_num(f64::from(a.abs().sqrt())), "sqrt {a}");
+        }
+        assert!(checked > 1_000_000, "{checked}");
     }
 }

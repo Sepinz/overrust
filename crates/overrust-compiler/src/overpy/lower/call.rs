@@ -125,10 +125,11 @@ fn subst_stmt(s: &ast::Stmt, map: &[(Box<str>, ast::Expr)]) -> ast::Stmt {
 
 const MAX_MACRO_DEPTH: u32 = 32;
 
-/// A translated string (`_("...")`, `t"..."`): OverPy refuses one without
-/// `#!translations` (observed), and OverRust has no translation system.
-pub(super) const TRANSLATION: &str = "translated strings (`_(...)`, `t\"...\"`) are not \
-     supported: OverRust has no translation system yet; write the string in one language";
+/// A translated string (`_("...")`, `t"..."`) without `#!translations`:
+/// OverPy refuses it (observed); or `_` given something other than one
+/// string.
+pub(super) const TRANSLATION: &str = "a translated string (`_(\"...\")`, `t\"...\"`) needs \
+     `#!translations` listing the languages, and `_` takes one string literal";
 
 impl Lower<'_> {
     pub(super) fn find_macro(
@@ -237,26 +238,23 @@ impl Lower<'_> {
         Some(out)
     }
 
-    /// E0954, E0971 for an OverPy helper OverRust refuses, or E0973 for a
-    /// translated string.
+    /// E0954, or E0973 for a translated string.
     fn unknown_function(&mut self, n: &str, span: Span) {
+        if n == "_" && self.translating {
+            self.err(
+                "E0973",
+                "`_` of something other than a string literal (or a macro that is one) \
+                 translates a value at run time, which OverRust does not do: it translates \
+                 literal text when it compiles",
+                span,
+            );
+            return;
+        }
         if n == "_" {
             self.err("E0973", TRANSLATION, span);
             return;
         }
-        match super::super::prelude::UNSUPPORTED
-            .iter()
-            .find(|(u, _)| *u == n)
-        {
-            Some((_, hint)) => self.err(
-                "E0971",
-                format!(
-                    "OverPy's debugging helper `{n}` is not supported by OverRust; instead, {hint}"
-                ),
-                span,
-            ),
-            None => self.err("E0954", format!("unknown function `{n}`"), span),
-        }
+        self.err("E0954", format!("unknown function `{n}`"), span);
     }
 
     pub(super) fn expand_macro_expr(
@@ -478,6 +476,14 @@ impl Lower<'_> {
         match n {
             "hudHeader" | "hudSubheader" | "hudSubtext" => {
                 self.hud(n, args, span, out);
+                true
+            }
+            "debug" => {
+                self.debug_stmt(args, span, out);
+                true
+            }
+            "createCasedProgressBarIwt" => {
+                self.cased_bar(args, span, out);
                 true
             }
             "chase" | "chaseAtRate" | "chaseOverTime" => {
@@ -922,51 +928,78 @@ impl Lower<'_> {
                 return self.lambda_call(f, arr, args.get(1), span);
             }
             "createWorkshopSetting" => return self.workshop_setting(args, span),
-            // OverPy packs the array into strings to save elements; the
-            // values are the same written plainly.
-            "compressed" if args.len() == 1 => {
-                self.warn(
-                    "W0906",
-                    "`compressed(...)` is written as the plain array (same values, more elements)",
+            "arrayToString" => return self.array_to_string(args, span),
+            "buttonToString" => return self.button_to_string(args, span),
+            "debug" => {
+                self.err(
+                    "E0957",
+                    "`debug` is an action: it shows a HUD text and has no value",
                     span,
                 );
-                return self.expr(&args[0].value, Ty::ANY);
+                return self.b.null();
+            }
+            // OverPy packs the array into strings to save elements; so
+            // does OverRust, in an encoding of its own (`compressed.rs`),
+            // and writes the plain array only where that saves nothing.
+            "compressed" if args.len() == 1 => {
+                return self.compressed(&args[0].value, span, "compressed");
             }
             // `compress` gives the array as it is (W0906), so decompressing
             // it gives it back unchanged: the two always come as a pair.
+            // Written together, `decompressNumbers(compress([...]))` is
+            // `compressed([...])`.
             "compress" if args.len() == 1 => {
                 self.warn(
                     "W0906",
-                    "`compress(...)` is written as the plain array (same values, more elements); \
-                     `decompressNumbers`/`decompressVectors` then give it back as it is",
+                    "`compress(...)` is written as the plain array (same values, more elements);                      `decompressNumbers`/`decompressVectors` then give it back as it is.                      Written inside `decompressNumbers(...)` or `decompressVectors(...)`, it is compressed",
                     span,
                 );
                 return self.expr(&args[0].value, Ty::ANY);
             }
             "decompressNumbers" | "decompressVectors" if args.len() == 1 => {
+                if let E::Call(callee, inner) = &args[0].value.k
+                    && matches!(&callee.k, E::Name(c) if &**c == "compress")
+                    && inner.len() == 1
+                    && self.find_macro("compress", false, None).is_none()
+                {
+                    return self.compressed(&inner[0].value, span, n);
+                }
                 return self.expr(&args[0].value, Ty::ANY);
             }
-            "spacesForString"
-            | "spacesForLength"
-            | "strVisualLength"
-            | "createCasedProgressBarIwt" => {
-                let d = Diagnostic::error(
-                    "E0977",
-                    format!("`{n}` is not supported"),
+            "strVisualLength" | "spacesForString" | "spacesForLength" => {
+                return self.width_value(n, args, span);
+            }
+            "createCasedProgressBarIwt" => {
+                self.err(
+                    "E0957",
+                    "`createCasedProgressBarIwt` is an action: it creates text and has no value",
                     span,
-                )
-                .with_note("it works from the width of every character in the game's Blizzard Global font, a table OverPy has and OverRust does not")
-                .with_help("write the padding or the text out as it should appear");
-                self.diags.push(d);
+                );
                 return self.b.null();
             }
             "__script__" => {
-                self.err(
-                    "E0970",
-                    "`__script__` runs JavaScript while compiling; OverRust does not run scripts \
-                     (generate the file once with OverPy and include its output instead)",
-                    span,
-                );
+                let d = if self.scripts {
+                    // Observed: OverPy runs it only as a whole macro body.
+                    Diagnostic::error(
+                        "E0970",
+                        "`__script__` is run only as the whole body of a `#!define`, as in OverPy",
+                        span,
+                    )
+                    .with_help(
+                        "write `#!define name(args) __script__(\"file.js\")` and use `name(...)`",
+                    )
+                } else {
+                    Diagnostic::error(
+                        "E0970",
+                        "`__script__` runs JavaScript while compiling, and scripts are not allowed",
+                        span,
+                    )
+                    .with_help(
+                        "compile with `--allow-scripts` to run it with Node.js, \
+                         or generate its output once and include that",
+                    )
+                };
+                self.diags.push(d);
                 return self.b.null();
             }
             "range" => {
@@ -1047,7 +1080,32 @@ impl Lower<'_> {
         {
             let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
             let t = self.prefixed_text(prefix, text, span);
-            return self.template(&t, &xs, span);
+            let written = self.template(&t, &xs, span);
+            if !prefix.contains('t') {
+                return written;
+            }
+            return self.per_viewer(written, |l| {
+                let t = l.prefixed_text(prefix, text, span);
+                l.template(&t, &xs, span)
+            });
+        }
+        // `_("...").format(...)`: the translation, formatted.
+        if name == "format"
+            && self
+                .underscore_parts(obj)
+                .is_some_and(|(_, _, _, fargs)| fargs.is_empty())
+            && let Some(u) = self.underscore_string(obj)
+        {
+            let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
+            let t = self.prefixed_text(&u.prefix, &u.text, span);
+            let written = self.template(&t, &xs, span);
+            return self.per_viewer(written, |l| match l.underscore_string(obj) {
+                Some(u) => {
+                    let t = l.prefixed_text(&u.prefix, &u.text, span);
+                    l.template(&t, &xs, span)
+                }
+                None => written,
+            });
         }
         // `l"{0}: {1}".format(a, b)`: the game's string with its arguments.
         if name == "format"
@@ -1342,6 +1400,7 @@ impl Lower<'_> {
                 }
             }
         }
+        let given: Vec<bool> = xs.iter().map(Option::is_some).collect();
         let mut out = Vec::with_capacity(params.len());
         for (k, x) in xs.into_iter().enumerate() {
             let x = match x {
@@ -1369,6 +1428,18 @@ impl Lower<'_> {
                 }
             };
             out.push(x);
+        }
+        if let Some(d) = crate::refused::refused(
+            c,
+            &self.b,
+            func,
+            crate::refused::Args {
+                exprs: &out,
+                given: &given,
+            },
+            span,
+        ) {
+            self.diags.push(d);
         }
         out
     }

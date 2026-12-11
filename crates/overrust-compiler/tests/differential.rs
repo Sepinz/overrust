@@ -1271,8 +1271,13 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
     }
     writeln!(src, "{kw} {grid}: Array<Array<Number>> = [];").unwrap();
     for (f, func) in fns.iter().enumerate() {
-        let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: Number")).collect();
-        writeln!(src, "fn {prefix}f{f}({}) -> Number {{", ps.join(", ")).unwrap();
+        // Every other function is generic over its parameters' type, which
+        // every call gives as Number: it must behave as the plain one.
+        let generic = (idx + f) % 2 == 1 && !func.params.is_empty();
+        let pty = if generic { "T" } else { "Number" };
+        let tp = if generic { "<T>" } else { "" };
+        let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: {pty}")).collect();
+        writeln!(src, "fn {prefix}f{f}{tp}({}) -> Number {{", ps.join(", ")).unwrap();
         for s in &func.body {
             ssrc(s, &prefix, 1, &mut src);
         }
@@ -1385,13 +1390,12 @@ fn check(ok: Bool, name: String) {
 "#;
 
 /// `e` as a function's last line: a result that is one parenthesised `if`
-/// is written bare, so that it ends the function as a statement (the tail
-/// form, whose branches may call functions with effects). This release has
-/// no tail `match`, so a `match` stays parenthesised.
+/// or `match` is written bare, so that it ends the function as a statement
+/// (the tail forms, whose branches may call functions with effects).
 fn as_tail(e: &str) -> &str {
     let inner = e.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
     let Some(inner) = inner else { return e };
-    if !inner.starts_with("if ") {
+    if !(inner.starts_with("if ") || inner.starts_with("match ")) {
         return e;
     }
     // A branch that is itself a bare `if` is not a value branch.

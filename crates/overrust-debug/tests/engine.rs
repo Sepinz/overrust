@@ -808,3 +808,485 @@ fn a_local_array_of_structs_lists_its_elements() {
     let first = d.children(&elems[0]);
     assert_eq!(named(&first, "radius").value, "5");
 }
+
+const POOLED: &str = "\
+global out: Number = 0;
+
+#[subroutine(global)]
+fn inner(y: Number) {
+    out += y;
+}
+
+#[subroutine(global)]
+fn outer(x: Number) {
+    out += x;
+    inner(out + 100);
+}
+
+#[test]
+fn pooled() {
+    outer(1);
+    outer(2);
+    assert_eq(out, 308);
+}
+";
+
+/// The locals of frame `index` (0 is the innermost) as `name = value`.
+fn frame_locals(d: &Driver, thread: u32, index: usize) -> Vec<(String, String)> {
+    let Reply::Stack(frames) = d.s.query(Query::Stack { thread }) else {
+        panic!()
+    };
+    let Reply::Scopes(scopes) = d.s.query(Query::Scopes {
+        frame: frames[index].id,
+    }) else {
+        panic!()
+    };
+    let sc = scopes.iter().find(|s| s.name == "Locals").expect("Locals");
+    match d.s.query(Query::Variables {
+        reference: sc.reference,
+    }) {
+        Reply::Variables(v) => v.into_iter().map(|v| (v.name, v.value)).collect(),
+        r => panic!("{r:?}"),
+    }
+}
+
+#[test]
+fn a_callers_parameter_never_shows_a_pooled_callees_value() {
+    // Neither subroutine waits, so their parameter slots are pooled:
+    // `x` is dead before the call, and `inner`'s `y` reuses its slot. Paused in `inner`, `outer`'s frame must show `x` as it
+    // was, or as not live, never `y`'s value.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("pooled")
+        };
+        let mut d = start(POOLED, target, &[5]);
+        for (x, y) in [(1, 101), (2, 204)] {
+            let s = d.stop().unwrap_or_else(|| panic!("a stop for x = {x}"));
+            let stack = d.stack(s.thread);
+            assert_eq!(stack[0].0, "inner", "{stack:?}");
+            assert_eq!(stack[1].0, "outer", "{stack:?}");
+            let inner = frame_locals(&d, s.thread, 0);
+            assert!(
+                inner.contains(&("y".to_string(), y.to_string())),
+                "{inner:?}"
+            );
+            let outer = frame_locals(&d, s.thread, 1);
+            let shown = outer.iter().find(|(n, _)| n == "x").map(|(_, v)| v.clone());
+            assert!(
+                shown
+                    .as_deref()
+                    .is_none_or(|v| v == x.to_string() || v.contains("not live")),
+                "optimize {optimize}: `x` shows {shown:?} (y = {y}): {outer:?}"
+            );
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+const SPILL: &str = "\
+global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    let r = fact(n - one);
+    n * r
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    out = fact(3);
+    assert_eq(out, 6);
+}
+";
+
+/// The value of local `name` in frame `index` of the stop's thread.
+fn local_of(d: &Driver, thread: u32, index: usize, name: &str) -> Option<String> {
+    let locals = frame_locals(d, thread, index);
+    locals.into_iter().find(|(n, _)| n == name).map(|(_, v)| v)
+}
+
+#[test]
+fn outer_recursive_frames_show_the_values_their_call_saved() {
+    // `fact`'s `n` is live across the call back into `fact`, so each call
+    // saves it on the stack (A3) and the callee's `n` overwrites the
+    // variable. Paused at the base case, frame k out shows `n = k + 1`.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL, target, &[7]);
+        let s = d.stop().expect("a stop at the base case");
+        let stack = d.stack(s.thread);
+        let names: Vec<&str> = stack.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(names, ["fact", "fact", "fact", "spill"], "{stack:?}");
+        for (k, n) in [(0, "1"), (1, "2"), (2, "3")] {
+            assert_eq!(
+                local_of(&d, s.thread, k, "n").as_deref(),
+                Some(n),
+                "optimize {optimize}: frame {k}: {:?}",
+                frame_locals(&d, s.thread, k)
+            );
+        }
+        // Evaluated in an outer frame, `n` is the saved value too.
+        let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+            panic!()
+        };
+        match d.s.query(Query::Evaluate {
+            text: "n * 10".into(),
+            frame: Some(frames[2].id),
+        }) {
+            Reply::Value(v) => assert_eq!(v.value, "30", "optimize {optimize}"),
+            r => panic!("optimize {optimize}: {r:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_frame_restoring_its_values_reads_them_from_the_stack() {
+    // Stepping out of the base case returns into `fact(2)` before it has
+    // popped its saved `n`: the variable still holds the callee's 1, and
+    // the frame must show 2. Its caller, `fact(3)`, shows 3.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL, target, &[7]);
+        let _ = d.stop().expect("a stop at the base case");
+        let s = d.go(Resume::StepOut).expect("a stop in the caller");
+        assert_eq!(Driver::line(&Some(s.clone())), 9, "optimize {optimize}");
+        let stack = d.stack(s.thread);
+        assert_eq!(stack.len(), 3, "{stack:?}");
+        assert_eq!(
+            local_of(&d, s.thread, 0, "n").as_deref(),
+            Some("2"),
+            "optimize {optimize}: {:?}",
+            frame_locals(&d, s.thread, 0)
+        );
+        assert_eq!(local_of(&d, s.thread, 1, "n").as_deref(), Some("3"));
+    }
+}
+
+/// As [`SPILL`], but `n` is read before the call: the compiler saves that
+/// read, a temporary, and `n` itself is dead across the call.
+const SPILL_TEMP: &str = "global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    n * fact(n - one)
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    out = fact(3);
+    assert_eq(out, 6);
+}
+";
+
+#[test]
+fn a_value_saved_through_a_copy_shows_in_outer_frames() {
+    // `n * fact(n - one)` saves the compiler's copy of `n`, not `n`
+    // (`DebugSpilled::copy_of`): the outer frames show it as `n`.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL_TEMP, target, &[7]);
+        let s = d.stop().expect("a stop at the base case");
+        let ns: Vec<_> = (0..3).map(|k| local_of(&d, s.thread, k, "n")).collect();
+        assert_eq!(
+            ns,
+            [Some("1".into()), Some("2".into()), Some("3".into())],
+            "optimize {optimize}"
+        );
+    }
+}
+
+/// The saved value is computed from `n`, not a copy of it.
+const SPILL_COMPUTED: &str = "global one: Number = 0;
+global two: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact2(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    (n * two) * fact2(n - one)
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    two = 2;
+    out = fact2(3);
+    assert_eq(out, 24);
+}
+";
+
+#[test]
+fn a_local_dead_across_a_recursive_call_is_not_shown_as_the_callees() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL_COMPUTED, target, &[8]);
+        let s = d.stop().expect("a stop at the base case");
+        assert_eq!(local_of(&d, s.thread, 0, "n").as_deref(), Some("1"));
+        for k in [1, 2] {
+            let n = local_of(&d, s.thread, k, "n");
+            assert!(
+                n.as_deref().is_some_and(|v| v.contains("not live")),
+                "optimize {optimize}: frame {k} shows n = {n:?}"
+            );
+        }
+    }
+}
+
+const SPILL_MORE: &str = "\
+global zero: Number = 0;
+global one: Number = 0;
+global walked: Number = 0;
+player mine: Number = 0;
+player summed: Number = 0;
+
+struct P {
+    x: Number,
+    y: Number,
+}
+
+#[subroutine(global)]
+fn walk(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let p = P { x: n, y: n * 2 };
+    let r = walk(n - one);
+    r + p.x * 10 + p.y
+}
+
+#[subroutine(player)]
+fn psum(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let k = n * mine;
+    let r = psum(n - one);
+    k + r
+}
+
+rule \"Setup\" {
+    zero = 0;
+    one = 1;
+}
+
+rule \"Walk\" {
+    wait(0.1);
+    walked = walk(2);
+}
+
+rule \"Players\" on each_player(team: All, player: All) {
+    wait(0.2);
+    mine = slot_of(event_player()) + one;
+    summed = psum(2);
+}
+";
+
+#[test]
+fn saved_struct_fields_and_player_stacks_show_in_outer_frames() {
+    for optimize in [false, true] {
+        // Semantics test, not join timing: the players join 0.96 s in, so
+        // the run is long enough for the Players rule's wait after that.
+        let target = Target {
+            optimize,
+            seconds: Some(2.0),
+            ..Default::default()
+        };
+        // Both base cases: `return zero;` of walk (line 15) and of psum
+        // (line 25).
+        let mut d = start(SPILL_MORE, target, &[15, 25]);
+        // walk(0): frame 1 is walk(1), frame 2 walk(2); `p` saved field by
+        // field.
+        let s = d.stop().expect("walk's base case");
+        assert_eq!(d.stack(s.thread)[0].0, "walk");
+        let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+            panic!()
+        };
+        for (k, x, y) in [(1, "1", "2"), (2, "2", "4")] {
+            for (e, want) in [("p.x", x), ("p.y", y)] {
+                match d.s.query(Query::Evaluate {
+                    text: e.into(),
+                    frame: Some(frames[k].id),
+                }) {
+                    Reply::Value(v) => {
+                        assert_eq!(v.value, want, "optimize {optimize}: frame {k} {e}")
+                    }
+                    r => panic!("optimize {optimize}: frame {k} {e}: {r:?}"),
+                }
+            }
+        }
+        d.s.resume(Resume::Continue);
+        // psum(0) of some player: frame 1 is psum(1) with k = mine, frame
+        // 2 psum(2) with k = 2 * mine, read from that player's stack.
+        let s = d.stop().expect("psum's base case");
+        assert_eq!(d.stack(s.thread)[0].0, "psum");
+        let k1: f64 = local_of(&d, s.thread, 1, "k")
+            .expect("k")
+            .parse()
+            .expect("a number");
+        let k2: f64 = local_of(&d, s.thread, 2, "k")
+            .expect("k")
+            .parse()
+            .expect("a number");
+        assert!(
+            k1 >= 1.0 && k2 == 2.0 * k1,
+            "optimize {optimize}: k {k1}, {k2}"
+        );
+    }
+}
+
+/// Packed structs (A5): a global, a local, and a local dead across a
+/// recursive call (one live across it is refused: E0464), each one array
+/// variable.
+const PACKED: &str = "#[packed]
+struct P {
+    x: Number,
+    y: Number,
+}
+global g: P = P { x: 1, y: 2 };
+global zero: Number = 0;
+global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn walk(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let p = P { x: n, y: n * 2 };
+    let t = p.x * 10 + p.y;
+    let r = walk(n - one);
+    r + t
+}
+
+#[test]
+fn packed() {
+    zero = 0;
+    one = 1;
+    let q = P { x: 5, y: 6 };
+    out = q.x + g.y;
+    out = out + q.y + walk(2);
+}
+";
+
+/// The children of the variable `name` in scope `scope` of the top frame,
+/// and that variable's own children reference.
+fn fields_of(d: &Driver, thread: u32, scope: &str, name: &str) -> (u32, Vec<VarOut>) {
+    let vars = d.scope(thread, scope);
+    let v = named(&vars, name);
+    (v.reference, d.children(v))
+}
+
+#[test]
+fn packed_fields_show_and_can_be_set_on_their_own() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("packed")
+        };
+        let mut d = start(PACKED, target, &[27, 28]);
+        let s = d.stop().expect("a stop on line 27");
+        for (scope, name, x, y) in [("Globals", "g", "1", "2"), ("Locals", "q", "5", "6")] {
+            let (r, fields) = fields_of(&d, s.thread, scope, name);
+            assert_eq!(named(&fields, "x").value, x, "optimize {optimize}: {name}");
+            assert_eq!(named(&fields, "y").value, y, "optimize {optimize}: {name}");
+            // A field is set on its own: its sibling keeps its value.
+            let set = d.s.query(Query::SetVariable {
+                reference: r,
+                name: "y".into(),
+                value: "40".into(),
+            });
+            assert!(
+                matches!(set, Reply::Value(_)),
+                "optimize {optimize}: {name}: {set:?}"
+            );
+            let (_, fields) = fields_of(&d, s.thread, scope, name);
+            assert_eq!(named(&fields, "x").value, x, "optimize {optimize}: {name}");
+            assert_eq!(
+                named(&fields, "y").value,
+                "40",
+                "optimize {optimize}: {name}"
+            );
+            // A watch is on a variable, and a field is not one.
+            let w = d.s.query(Query::WatchTarget {
+                reference: r,
+                name: "y".into(),
+            });
+            assert!(
+                matches!(w, Reply::Watch(None)),
+                "optimize {optimize}: {name}: {w:?}"
+            );
+        }
+        // The program sees the values set, and so does a replay.
+        let next = d.go(Resume::Next).expect("line 28");
+        assert_eq!(Driver::line(&Some(next)), 28);
+        assert_eq!(d.eval("out"), "45", "optimize {optimize}");
+        d.go(Resume::StepBack).expect("back to 27");
+        d.go(Resume::Next).expect("28 again");
+        assert_eq!(d.eval("out"), "45", "optimize {optimize}");
+        assert_eq!(d.eval("q.y"), "40", "optimize {optimize}");
+    }
+}
+
+#[test]
+fn a_packed_local_in_an_outer_recursive_frame_is_not_the_callees() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("packed")
+        };
+        let mut d = start(PACKED, target, &[14]);
+        let s = d.stop().expect("walk's base case");
+        // Frame k out is walk(k): its `p` is dead across the call, so not
+        // live there (the callee's `p` is in its variable), and `t` was
+        // saved: 10k + 2k.
+        for (k, t) in [(1, "12"), (2, "24")] {
+            assert_eq!(
+                local_of(&d, s.thread, k, "t").as_deref(),
+                Some(t),
+                "optimize {optimize}"
+            );
+            let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+                panic!()
+            };
+            for e in ["p.x", "p.y"] {
+                let got = match d.s.query(Query::Evaluate {
+                    text: e.into(),
+                    frame: Some(frames[k].id),
+                }) {
+                    Reply::Value(v) => v.value,
+                    Reply::Error(e) => e,
+                    r => panic!("{r:?}"),
+                };
+                assert!(
+                    got.contains("not live"),
+                    "optimize {optimize}: frame {k} {e} = {got}"
+                );
+            }
+        }
+    }
+}

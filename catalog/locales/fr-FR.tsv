@@ -1,0 +1,1276 @@
+# aligned from statistic-2026-12-08/observed/fr-FR.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/fr-FR.txt
+k:settings	paramètres
+k:variables	variables
+k:global	globale
+k:player	de joueur
+k:subroutines	sous-programmes
+ev:ongoing_global	Toute la partie - Tout le monde
+ev:ongoing_each_player	Toute la partie - Chaque joueur
+ev:player_earned_elimination	Un joueur obtient une élimination
+ev:player_dealt_final_blow	Un joueur inflige un coup de grâce
+ev:player_dealt_damage	Un joueur inflige des dégâts
+ev:player_took_damage	Un joueur subit des dégâts
+ev:player_died	Un joueur meurt
+ev:player_dealt_healing	Un joueur a prodigué des soins
+ev:player_received_healing	Un joueur a reçu des soins
+ev:player_joined_match	Un joueur a rejoint la partie
+ev:player_left_match	Un joueur a quitté la partie
+ev:player_dealt_knockback	Un joueur a infligé un recul
+ev:player_received_knockback	Un joueur a reçu un recul
+ev:subroutine	Sous-programme
+a:wait	Attente
+a:wait_until	Attendre jusqu’à
+a:abort	Interrompre
+a:abort_if	Interrompre si
+a:abort_if_condition_is_false	Interrompre si la condition est fausse
+a:abort_if_condition_is_true	Interrompre si la condition est vraie
+a:loop	Boucle
+a:loop_if	Boucle si
+a:loop_if_condition_is_false	Boucle si la condition est fausse
+a:loop_if_condition_is_true	Boucle si la condition est vraie
+a:skip	Passer
+a:skip_if	Passer si
+a:if	Si
+a:else_if	Sinon Si
+a:else	Sinon
+a:end	Fin
+a:while	Tant que
+a:for_global_var	Pour variable globale
+a:for_player_var	Pour variable de joueur
+a:break	Arrêter
+a:continue	Continuer
+a:call_subroutine	Sous-programme à appeler
+a:start_rule	Lancer la règle
+a:set_global_var	infix: Global.p0 = Global.p1
+a:set_global_var_at_index	infix: Global.p0[Global.p1] = Global.p2
+a:modify_global_var	Modifier une variable globale
+a:modify_global_var_at_index	Modifier une variable globale à l’index
+a:chase_global_var_at_rate	Modifier une variable globale selon une cadence
+a:chase_global_var_over_time	Modifier une variable globale sur la durée
+a:stop_chasing_global_var	Arrêter de modifier une variable globale
+a:set_player_var	infix: Global.p0.p1 = Global.p2
+a:set_player_var_at_index	infix: Global.p0.p1[Global.p2] = Global.p3
+a:modify_player_var	Modifier une variable de joueur
+a:modify_player_var_at_index	Modifier une variable de joueur à l’index
+a:chase_player_var_at_rate	Modifier une variable de joueur selon une cadence
+a:chase_player_var_over_time	Modifier une variable de joueur sur la durée
+a:stop_chasing_player_var	Arrêter de modifier une variable de joueur
+a:big_message	Message en grand
+a:small_message	Message en petit
+a:create_hud_text	Créer du texte d’interface
+a:create_in_world_text	Créer du texte en jeu
+a:create_progress_bar_hud_text	Créer du texte d’interface de barre de progression
+a:create_progress_bar_in_world_text	Créer du texte de barre de progression en jeu
+a:destroy_hud_text	Détruire du texte d’interface
+a:destroy_all_hud_text	Détruire tous les textes d’interface
+a:destroy_in_world_text	Détruire du texte en jeu
+a:destroy_all_in_world_text	Détruire tous les textes en jeu
+a:destroy_progress_bar_hud_text	Détruire le texte d’interface de barre de progression
+a:destroy_all_progress_bar_hud_text	Détruire tous les textes d’interface de barre de progression
+a:destroy_progress_bar_in_world_text	Détruire du texte de barre de progression en jeu
+a:destroy_all_progress_bar_in_world_text	Détruire tous les textes de barre de progression en jeu
+a:set_objective_description	Définir la description d’objectif
+a:log_to_inspector	Enregistrer une entrée avec le contrôleur
+a:enable_inspector_recording	Activer l’enregistrement du contrôleur
+a:disable_inspector_recording	Désactiver l’enregistrement du contrôleur
+a:communicate	Communiquer
+a:create_effect	Créer un effet
+a:create_beam_effect	Créer un effet de rayon
+a:play_effect	Jouer un effet
+a:create_icon	Créer une icône
+a:destroy_effect	Détruire un effet
+a:destroy_all_effects	Détruire tous les effets
+a:destroy_icon	Détruire une icône
+a:destroy_all_icons	Détruire toutes les icônes
+a:create_projectile	Créer un projectile
+a:create_homing_projectile	Créer un projectile autoguidé
+a:create_projectile_effect	Créer un effet de projectile
+a:damage	Infliger des dégâts
+a:heal	Soigner
+a:kill	Tuer
+a:resurrect	Ressusciter
+a:respawn	Réapparaître
+a:set_player_health	Définir les points de vie d’un joueur
+a:set_max_health	Définir les points de vie maximum
+a:add_health_pool_to_player	Ajouter une réserve de points de vie à un joueur
+a:remove_health_pool_from_player	Supprimer une réserve de points de vie d’un joueur
+a:remove_all_health_pools_from_player	Retirer toutes les réserves de points de vie d’un joueur
+a:set_status	Définir un statut
+a:clear_status	Effacer le statut
+a:start_damage_over_time	Infliger des dégâts sur la durée
+a:stop_damage_over_time	Arrêter des dégâts sur la durée
+a:stop_all_damage_over_time	Arrêter tous les dégâts sur la durée
+a:start_heal_over_time	Prodiguer des soins sur la durée
+a:stop_heal_over_time	Arrêter des soins sur la durée
+a:stop_all_heal_over_time	Arrêter tous les soins sur la durée
+a:start_damage_modification	Lancer la modification des dégâts
+a:stop_damage_modification	Arrêter la modification des dégâts
+a:stop_all_damage_modifications	Arrêter toutes les modifications de dégâts
+a:start_healing_modification	Lancer la modification des soins
+a:stop_healing_modification	Terminer la modification de soins
+a:stop_all_healing_modifications	Terminer toutes les modifications de soins
+a:start_assist	Lancer le soutien
+a:stop_assist	Arrêter le soutien
+a:stop_all_assists	Arrêter tous les soutiens
+a:set_environment_credit_player	Définir l’auteur en cas de mort due à l’environnement
+a:set_damage_dealt	Définir les dégâts infligés
+a:set_damage_received	Définir les dégâts subis
+a:set_healing_dealt	Définir les soins prodigués
+a:set_healing_received	Définir les soins reçus
+a:set_knockback_dealt	Définir le recul infligé
+a:set_knockback_received	Définir le recul subi
+a:set_invisible	Définir l’invisibilité
+a:teleport	Téléportation
+a:apply_impulse	Appliquer une impulsion
+a:set_move_speed	Définir la vitesse de déplacement
+a:set_gravity	Définir la gravité
+a:set_jump_vertical_speed	Définir la vitesse de saut verticale
+a:set_aim_speed	Définir la vitesse de visée
+a:set_projectile_speed	Définir la vitesse des projectiles
+a:set_projectile_gravity	Définir la gravité des projectiles
+a:set_facing	Définir la direction du regard
+a:start_facing	Regarder vers
+a:stop_facing	Arrêter de regarder vers
+a:start_accelerating	Accélérer
+a:stop_accelerating	Arrêter l’accélération
+a:start_forcing_player_position	Forcer la position du joueur
+a:stop_forcing_player_position	Arrêter de forcer la position du joueur
+a:start_throttle_in_direction	Commencer l’accélération directionnelle
+a:stop_throttle_in_direction	Arrêter l’accélération directionnelle
+a:start_forcing_throttle	Forcer l’accélération
+a:stop_forcing_throttle	Arrêter de forcer l’accélération
+a:start_transforming_throttle	Début de modification de l’accélération
+a:stop_transforming_throttle	Arrêt de modification de l’accélération
+a:start_camera	Lancer la caméra
+a:stop_camera	Arrêter la caméra
+a:attach_players	Attacher les joueurs
+a:detach_players	Détacher les joueurs
+a:start_scaling_player	Redimensionner le joueur
+a:stop_scaling_player	Arrêter de redimensionner le joueur
+a:start_scaling_barriers	Redimensionner les barrières
+a:stop_scaling_barriers	Arrêter de redimensionner les barrières
+a:set_slow_motion	Définir un ralenti
+a:disable_movement_collision_with_environment	Désactiver la collision des mouvements avec l’environnement
+a:enable_movement_collision_with_environment	Activer la collision des mouvements avec l’environnement
+a:disable_movement_collision_with_players	Désactiver la collision des mouvements avec les joueurs
+a:enable_movement_collision_with_players	Activer la collision des mouvements avec les joueurs
+a:allow_button	Autoriser un bouton
+a:disallow_button	Interdire le bouton
+a:press_button	Appuyer sur un bouton
+a:start_holding_button	Maintenir un bouton enfoncé
+a:stop_holding_button	Arrêter de maintenir un bouton enfoncé
+a:cancel_primary_action	Annuler l’action principale
+a:set_ability_cooldown	Définir le temps de recharge de la capacité
+a:set_ability_charge	Définir la charge de la capacité
+a:set_ability_resource	Définir la ressource de la capacité
+a:set_ability_1_enabled	Définir l’activation de la capacité 1
+a:set_ability_2_enabled	Définir l’activation de la capacité 2
+a:set_primary_fire_enabled	Définir l’activation du tir principal
+a:set_secondary_fire_enabled	Définir l’activation du tir secondaire
+a:set_ultimate_ability_enabled	Définir l’activation de la capacité ultime
+a:set_melee_enabled	Définir l’activation de Mêlée
+a:set_jump_enabled	Définir l’activation de Sauter
+a:set_crouch_enabled	Définir l’activation de S’accroupir
+a:set_reload_enabled	Définir l’activation de Recharger
+a:set_ultimate_charge	Définir la charge de la capacité ultime
+a:set_ammo	Définir les munitions
+a:set_max_ammo	Définir les munitions maximum
+a:set_weapon	Définir l’arme
+a:create_dummy_bot	Créer une I.A.
+a:destroy_dummy_bot	Détruire une I.A.
+a:destroy_all_dummy_bots	Détruire toutes les I.A.
+a:start_forcing_dummy_bot_name	Forcer le nom de l’I.A.
+a:stop_forcing_dummy_bot_name	Arrêter de forcer le nom de l’I.A.
+a:preload_hero	Précharger un héros
+a:start_forcing_player_to_be_hero	Forcer un héros
+a:stop_forcing_player_to_be_hero	Arrêter de forcer un héros
+a:set_player_allowed_heroes	Définir les héros autorisés pour un joueur
+a:reset_player_hero_availability	Réinitialiser la disponibilité du héros pour un joueur
+a:move_player_to_team	Déplacer un joueur vers l’équipe
+a:remove_player	Supprimer un joueur
+a:set_respawn_max_time	Définir la durée maximum avant réapparition
+a:start_forcing_spawn_room	Forcer une salle d’apparition
+a:stop_forcing_spawn_room	Arrêter de forcer une salle d’apparition
+a:start_forcing_player_outlines	Forcer le contour des joueurs
+a:stop_forcing_player_outlines	Arrêter de forcer le contour des joueurs
+a:start_modifying_hero_voice_lines	Modifier les répliques du héros
+a:stop_modifying_hero_voice_lines	Arrêter de modifier les répliques du héros
+a:disable_nameplates	Désactiver les noms
+a:enable_nameplates	Activer les noms
+a:disable_death_spectate_all_players	Empêcher d’observer n’importe qui après la mort
+a:enable_death_spectate_all_players	Permettre d’observer n’importe qui après la mort
+a:disable_death_spectate_target_hud	Empêcher de voir l’interface de la cible après la mort
+a:enable_death_spectate_target_hud	Permettre de voir l’interface de la cible après la mort
+a:disable_game_mode_hud	Désactiver l’interface du mode de jeu
+a:enable_game_mode_hud	Activer l’interface du mode de jeu
+a:disable_game_mode_in_world_ui	Désactiver l’interface en jeu du mode de jeu
+a:enable_game_mode_in_world_ui	Activer l’interface en jeu du mode de jeu
+a:disable_hero_hud	Désactiver l’interface du héros
+a:enable_hero_hud	Activer l’interface du héros
+a:disable_kill_feed	Désactiver le journal d’action
+a:enable_kill_feed	Activer le journal d’action
+a:disable_messages	Désactiver les messages
+a:enable_messages	Activer les messages
+a:disable_scoreboard	Désactiver l’écran des scores
+a:enable_scoreboard	Activer l’écran des scores
+a:disable_text_chat	Désactiver la discussion écrite
+a:enable_text_chat	Activer la discussion écrite
+a:disable_voice_chat	Désactiver la discussion audio
+a:enable_voice_chat	Activer la discussion audio
+a:disable_built_in_game_mode_announcer	Désactiver l’annonceur prédéfini par le mode de jeu
+a:enable_built_in_game_mode_announcer	Activer l’annonceur prédéfini par le mode de jeu
+a:disable_built_in_game_mode_completion	Désactiver l’accomplissement prédéfini par le mode de jeu
+a:enable_built_in_game_mode_completion	Activer l’accomplissement prédéfini par le mode de jeu
+a:disable_built_in_game_mode_music	Désactiver la musique prédéfinie par le mode de jeu
+a:enable_built_in_game_mode_music	Activer la musique prédéfinie par le mode de jeu
+a:disable_built_in_game_mode_respawning	Désactiver la réapparition prédéfinie par le mode de jeu
+a:enable_built_in_game_mode_respawning	Activer la réapparition prédéfinie par le mode de jeu
+a:disable_built_in_game_mode_scoring	Désactiver le calcul des points prédéfini par le mode de jeu
+a:enable_built_in_game_mode_scoring	Activer le calcul des points prédéfini par le mode de jeu
+a:declare_match_draw	Déclarer le match nul
+a:declare_player_victory	Déclarer la victoire d’un joueur
+a:declare_round_draw	Déclarer la manche nulle
+a:declare_round_victory	Déclarer la victoire de la manche
+a:declare_team_victory	Déclarer la victoire d’une équipe
+a:go_to_assemble_heroes	Aller à Choisissez vos héros
+a:start_game_mode	Lancer le mode de jeu
+a:restart_match	Redémarrer la partie
+a:return_to_lobby	Retour au salon
+a:pause_match_time	Mettre en pause le temps de jeu
+a:unpause_match_time	Reprendre le temps de jeu
+a:set_match_time	Définir le temps de jeu
+a:modify_player_score	Modifier le score d’un joueur
+a:set_player_score	Définir le score d’un joueur
+a:modify_team_score	Modifier le score de l’équipe
+a:set_team_score	Définir le score d’une équipe
+v:number	infix: 12345
+v:abs	Valeur absolue
+v:add	infix: Global.p0 + Global.p1
+v:subtract	infix: Global.p0 - Global.p1
+v:multiply	infix: Global.p0 * Global.p1
+v:divide	infix: Global.p0 / Global.p1
+v:modulo	infix: Global.p0 % Global.p1
+v:raise_to_power	infix: Global.p0 ^ Global.p1
+v:sqrt	Racine carrée
+v:min	Minimum
+v:max	Maximum
+v:round_to_integer	Arrondir à l’entier
+v:sin_deg	Sinus en degrés
+v:sin_rad	Sinus en radians
+v:cos_deg	Cosinus en degrés
+v:cos_rad	Cosinus en radians
+v:tan_deg	Tangente en degrés
+v:tan_rad	Tangente en radians
+v:asin_deg	Arc sinus en degrés
+v:asin_rad	Arc sinus en radians
+v:acos_deg	Arc cosinus en degrés
+v:acos_rad	Arc cosinus en radians
+v:atan_deg	Arc tangente en degrés
+v:atan_rad	Arc tangente en radians
+v:random_integer	Nombre entier aléatoire
+v:random_real	Nombre réel aléatoire
+v:random_value_in_array	Valeur aléatoire dans le tableau
+v:randomized_array	Tableau aléatoire
+v:true	Vrai
+v:false	Faux
+v:null	Non applicable
+v:and	infix: Global.p0 && Global.p1
+v:or	infix: Global.p0 || Global.p1
+v:not	infix: !Global.p0
+v:compare	infix: Global.p0 == Global.p2
+v:if_then_else	infix: Global.p0 ? Global.p1 : Global.p2
+v:evaluate_once	Évaluer une fois
+v:update_every_frame	Actualiser à chaque image
+v:array	Tableau
+v:empty_array	Tableau vide
+v:append_to_array	Ajouter au tableau
+v:remove_from_array	Supprimer du tableau
+v:array_contains	Contenu du tableau
+v:array_slice	Section de tableau
+v:count_of	Décompte de
+v:first_of	Premier de
+v:last_of	Dernier
+v:index_of_array_value	Index de la valeur de tableau
+v:value_in_array	infix: Global.p0[Global.p1]
+v:filtered_array	Tableau filtré
+v:mapped_array	Tableau appliqué
+v:sorted_array	Tableau trié
+v:is_true_for_all	Vrai pour tous
+v:is_true_for_any	Vrai pour n’importe qui
+v:vector	Vecteur
+v:up	Haut
+v:down	Bas
+v:left	Gauche
+v:right	Droite
+v:forward	Avant
+v:backward	Arrière
+v:x_component_of	Composante X de
+v:y_component_of	Composante Y de
+v:z_component_of	Composante Z de
+v:vector_towards	Vecteur vers
+v:direction_towards	Direction
+v:direction_from_angles	Direction depuis des angles
+v:distance_between	Distance entre
+v:dot_product	Produit scalaire
+v:cross_product	Produit croisé
+v:normalize	Normalisation
+v:magnitude_of	Ampleur de
+v:angle_between_vectors	Angle entre deux vecteurs
+v:angle_difference	Différence entre angles
+v:horizontal_angle_from_direction	Angle horizontal depuis une direction
+v:vertical_angle_from_direction	Angle vertical depuis une direction
+v:horizontal_angle_towards	Angle horizontal vers
+v:vertical_angle_towards	Angle vertical vers
+v:world_vector_of	Vecteur mondial de
+v:local_vector_of	Vecteur local de
+v:nearest_walkable_position	Position la plus proche en marchant
+v:ray_cast_hit_position	Position d’impact du rayon émis
+v:ray_cast_hit_normal	Surface intersectée par le rayon émis
+v:ray_cast_hit_player	Joueur intersecté par le rayon émis
+v:is_in_line_of_sight	Dans la ligne de vue
+v:closest_player_to	Joueur le plus proche de
+v:farthest_player_from	Joueur le plus éloigné de
+v:players_within_radius	Joueurs dans un rayon
+v:players_in_view_angle	Joueurs dans le champ de vision
+v:is_in_view_angle	Dans le champ de vision
+v:player_closest_to_reticle	Joueur le plus proche du réticule
+v:position_of	Position de
+v:eye_position	Position des yeux
+v:facing_direction_of	Regard en direction de
+v:horizontal_facing_angle_of	Angle horizontal du regard de
+v:vertical_facing_angle_of	Angle vertical du regard de
+v:throttle_of	Accélération de
+v:velocity_of	Vélocité de
+v:speed_of	Vitesse de
+v:speed_of_in_direction	Vitesse dans la direction donnée de
+v:horizontal_speed_of	Vitesse horizontale de
+v:vertical_speed_of	Vitesse verticale de
+v:altitude_of	Altitude de
+v:host_player	Joueur hôte
+v:local_player	Joueur local
+v:all_players	Tous les joueurs
+v:all_living_players	Tous les joueurs en vie
+v:all_dead_players	Tous les joueurs morts
+v:all_players_on_objective	Tous les joueurs sur l’objectif
+v:all_players_not_on_objective	Tous les joueurs éloignés de l’objectif
+v:players_on_hero	Joueurs sur le héros
+v:players_in_slot	Joueurs dans l’emplacement
+v:player_carrying_flag	Joueur portant le drapeau
+v:number_of_players	Nombre de joueurs
+v:number_of_living_players	Nombre de joueurs en vie
+v:number_of_dead_players	Nombre de joueurs morts
+v:number_of_players_on_objective	Nombre de joueurs sur l’objectif
+v:number_of_slots	Nombre d’emplacements
+v:number_of_heroes	Nombre de héros
+v:is_alive	En vie
+v:is_dead	Mort
+v:has_spawned	Apparition
+v:is_on_ground	Au sol
+v:is_in_air	Dans les airs
+v:is_on_wall	Sur le mur
+v:is_standing	Debout
+v:is_crouching	Accroupi
+v:is_jumping	Utilise Saut
+v:is_moving	Se déplace
+v:is_meleeing	Utilise Mêlée
+v:is_reloading	Utilise Recharger
+v:is_firing_primary	Tir principal
+v:is_firing_secondary	Tir secondaire
+v:is_using_ability_1	Capacité 1 utilisée
+v:is_using_ability_2	Capacité 2 utilisée
+v:is_using_ultimate	Capacité ultime utilisée
+v:is_in_alternate_form	Est dans une forme alternative
+v:is_button_held	Bouton maintenu enfoncé
+v:is_communicating	Communication
+v:is_communicating_any	N’importe quelle communication
+v:is_communicating_any_emote	Communication par emote
+v:is_communicating_any_spray	Communication par tag
+v:is_communicating_any_voice_line	Communication par réplique
+v:is_hero_being_played	Héros joué
+v:is_dummy_bot	Est une I.A.
+v:is_duplicating	Effectue une duplication
+v:hero_being_duplicated	Héros dupliqué
+v:is_portrait_on_fire	Portrait « en feu »
+v:is_on_objective	Sur l’objectif
+v:is_in_spawn_room	Dans la salle d’apparition
+v:has_status	Statut
+v:health	Points de vie
+v:max_health	Points de vie maximum
+v:normalized_health	Points de vie normalisés
+v:health_of_type	Points de vie par type
+v:max_health_of_type	Points de vie maximum par type
+v:ultimate_charge_percent	Pourcentage de charge de la capacité ultime
+v:ability_cooldown	Temps de recharge de la capacité
+v:ability_charge	Charge de la capacité
+v:ability_resource	Ressource de la capacité
+v:ammo	Munitions
+v:max_ammo	Munitions maximum
+v:weapon	Arme
+v:hero_of	Héroïsme de
+v:team_of	Équipe de
+v:slot_of	Emplacement de
+v:score_of	Score de
+v:allowed_heroes	Héros autorisés
+v:number_of_deaths	Nombre de morts
+v:number_of_eliminations	Nombre d’éliminations
+v:number_of_final_blows	Nombre de coups de grâce
+v:player_stat	Stats de joueur
+v:player_hero_stat	Statistiques du personnage
+v:last_created_entity	Dernière entité créée
+v:last_text_id	Dernier identifiant de texte
+v:last_damage_modification_id	Dernier identifiant de modification de dégâts
+v:last_healing_modification_id	Dernier identifiant de modification de soins
+v:last_heal_over_time_id	Dernier identifiant de soins sur la durée
+v:last_damage_over_time_id	Dernier identifiant de dégâts sur la durée
+v:last_created_health_pool	Dernière réserve de points de vie créée
+v:last_assist_id	Dernier identifiant de soutien
+v:entity_exists	Existence de l’entité
+v:entity_count	Nombre d’entités
+v:text_count	Nombre de textes
+v:damage_modification_count	Nombre de modifications de dégâts
+v:healing_modification_count	Nombre de modifications de soins
+v:damage_over_time_count	Nombre de dégâts sur la durée
+v:heal_over_time_count	Nombre de soins sur la durée
+v:assist_count	Nombre de soutiens
+v:global_var	infix: Global.p0
+v:player_var	infix: Global.p0.p1
+v:custom_string	Chaîne personnalisée
+v:string	Chaîne de texte
+v:string_contains	Contenu de la chaîne
+v:string_length	Longueur de la chaîne
+v:string_slice	Section de la chaîne
+v:string_replace	Remplacement de la chaîne
+v:string_split	Division de la chaîne
+v:char_in_string	Caractère dans la chaîne
+v:index_of_string_char	Index de la chaîne de caractère
+v:input_binding_string	Chaîne de liaison d’entrée
+v:hero_icon_string	Chaîne d’icône du héros
+v:ability_icon_string	Chaîne d’icône de la capacité
+v:icon_string	Chaîne d’icône
+v:hero	Personnage
+v:button	Bouton
+v:map	Carte
+v:game_mode	Mode de jeu
+v:color	Couleur
+v:team	infix: Toutes les équipes
+v:custom_color	Couleur personnalisée
+v:all_heroes	Tous les personnages
+v:all_tank_heroes	Tous les héros tanks
+v:all_damage_heroes	Tous les héros de dégâts
+v:all_support_heroes	Tous les héros de soutien
+v:current_map	Carte actuelle
+v:current_game_mode	Mode de jeu actuel
+v:is_game_in_progress	Partie en cours
+v:is_in_setup	Dans les paramètres
+v:is_assembling_heroes	Phase de choix de héros
+v:is_waiting_for_players	En attente de joueurs
+v:is_match_complete	Partie terminée
+v:is_between_rounds	Entre deux manches
+v:match_round	Manche de la partie
+v:match_time	Temps de jeu
+v:total_time_elapsed	Temps total écoulé
+v:server_load	Charge du serveur
+v:server_load_average	Charge moyenne du serveur
+v:server_load_peak	Pic de charge du serveur
+v:is_team_on_offense	Équipe en attaque
+v:is_team_on_defense	Équipe en défense
+v:opposite_team_of	Équipe opposée à
+v:team_score	Score de l’équipe
+v:spawn_points	Points d’apparition
+v:is_control_mode_point_locked	Point de contrôle verrouillé
+v:control_mode_scoring_team	Équipe contrôlant le point en mode Contrôle
+v:control_mode_scoring_percentage	Pourcentage du score en mode Contrôle
+v:objective_index	Index de l’objectif
+v:objective_position	Position de l’objectif
+v:is_objective_complete	Objectif accompli
+v:payload_position	Position du convoi
+v:payload_progress_percentage	Pourcentage de progression du convoi
+v:point_capture_percentage	Pourcentage de capture du point
+v:flag_position	Position du drapeau
+v:is_flag_at_base	Drapeau à la base
+v:is_flag_being_carried	Drapeau transporté
+v:is_ctf_mode_in_sudden_death	Capture du drapeau en mort subite
+v:workshop_setting_integer	Paramètre entier de la Forge
+v:workshop_setting_real	Paramètre réel de la Forge
+v:workshop_setting_toggle	Activerdésactiver le paramètre de la Forge
+v:workshop_setting_combo	Paramètre combo de la Forge
+v:workshop_setting_hero	Paramètre héros de la Forge
+v:current_array_element	Élément de tableau actuel
+v:current_array_index	Index de tableau actuel
+v:event_player	Joueur exécutant
+v:attacker	Attaquant
+v:victim	Victime
+v:healer	Soigneur
+v:healee	Soigné
+v:event_damage	Dégâts d’évènement
+v:event_healing	Évènement soin
+v:event_was_critical_hit	L’évènement était un coup critique
+v:event_was_health_pack	L’évènement était un kit de soins
+v:event_was_environment	L’évènement était une élimination due à l’environnement
+v:event_ability	Capacité d’évènement
+v:event_direction	Direction de l’évènement
+c:Hero:Ana	Ana
+c:Hero:Anran	Anran
+c:Hero:Ashe	Ashe
+c:Hero:Baptiste	Baptiste
+c:Hero:Bastion	Bastion
+c:Hero:Brigitte	Brigitte
+c:Hero:Cassidy	Cassidy
+c:Hero:DMon	D.Mon
+c:Hero:Doctrine	Doctrine
+c:Hero:Domina	Domina
+c:Hero:Doomfist	Doomfist
+c:Hero:Dva	D.Va
+c:Hero:Echo	Écho
+c:Hero:Emre	Emre
+c:Hero:Freja	Freja
+c:Hero:Genji	Genji
+c:Hero:Hanzo	Hanzo
+c:Hero:Hazard	Danger
+c:Hero:Illari	Illari
+c:Hero:JetpackCat	Jetpack Cat
+c:Hero:JunkerQueen	Reine des Junkers
+c:Hero:Junkrat	Chacal
+c:Hero:Juno	Juno
+c:Hero:Kiriko	Kiriko
+c:Hero:Lifeweaver	Vital
+c:Hero:Lucio	Lúcio
+c:Hero:Mauga	Mauga
+c:Hero:Mei	Mei
+c:Hero:Mercy	Ange
+c:Hero:Mizuki	Mizuki
+c:Hero:Moira	Moira
+c:Hero:Orisa	Orisa
+c:Hero:Pharah	Pharah
+c:Hero:Ramattra	Ramattra
+c:Hero:Reaper	Faucheur
+c:Hero:Reinhardt	Reinhardt
+c:Hero:Roadhog	Chopper
+c:Hero:Shion	Shion
+c:Hero:Sierra	Sierra
+c:Hero:Sigma	Sigma
+c:Hero:Sojourn	Sojourn
+c:Hero:Soldier76	Soldat : 76
+c:Hero:Sombra	Sombra
+c:Hero:Symmetra	Symmetra
+c:Hero:Torbjorn	Torbjörn
+c:Hero:Tracer	Tracer
+c:Hero:Vendetta	Vendetta
+c:Hero:Venture	Venture
+c:Hero:Widowmaker	Fatale
+c:Hero:Winston	Winston
+c:Hero:WreckingBall	Bouldozer
+c:Hero:Wuyang	Wuyang
+c:Hero:Zarya	Zarya
+c:Hero:Zenyatta	Zenyatta
+c:Map:Aatlis	Aatlis
+c:Map:AntarcticPeninsula	Péninsule Antarctique
+c:Map:ArenaVictoriae	Arena victoriae
+c:Map:Ayutthaya	Ayutthaya
+c:Map:BlackForest	Forêt-Noire
+c:Map:BlackForestWinter	Forêt-Noire hiver
+c:Map:BlizzardWorld	Blizzard World
+c:Map:BlizzardWorldWinter	Blizzard World hiver
+c:Map:Busan	Busan
+c:Map:BusanSanctuaryLunarNewYear	Busan - Sanctuaire Nouvel An lunaire
+c:Map:Castillo	Castillo
+c:Map:ChateauGuillard	Château Guillard
+c:Map:ChateauGuillardHalloween	Château Guillard Halloween
+c:Map:CircuitRoyal	Circuit royal
+c:Map:Colosseo	Colosseo
+c:Map:Dorado	Dorado
+c:Map:EcopointAntarctica	Écolab : Antarctique
+c:Map:EcopointAntarcticaWinter	Écolab : Antarctique hiver
+c:Map:Eichenwalde	Eichenwalde
+c:Map:Esperanca	Esperança
+c:Map:Gogadoro	Gogadoro
+c:Map:Grimsvotn	Grímsvötn
+c:Map:Hanamura	Hanamura
+c:Map:HanamuraWinter	Hanamura hiver
+c:Map:Hanaoka	Hanaoka
+c:Map:Havana	La Havane
+c:Map:Hollywood	Hollywood
+c:Map:HollywoodHalloween	Hollywood Halloween
+c:Map:HorizonLunarColony	Colonie lunaire Horizon
+c:Map:Ilios	Ilios
+c:Map:IliosLighthouse	Ilios - Phare
+c:Map:IliosRuins	Ilios - Ruines
+c:Map:IliosWell	Ilios - Puits
+c:Map:JunkensteinsRevenge	La vengeance du Dr Schakalstein
+c:Map:Junkertown	Junkertown
+c:Map:Kanezaka	Kanezaka
+c:Map:KingsRow	King’s Row
+c:Map:KingsRowWinter	King's Row hiver
+c:Map:LijiangControlCenter	Lijiang - Centre de contrôle
+c:Map:LijiangControlCenterLunarNewYear	Lijiang - Centre de contrôle Nouvel An lunaire
+c:Map:LijiangGarden	Lijiang - Jardin
+c:Map:LijiangGardenLunarNewYear	Lijiang - Jardin Nouvel An lunaire
+c:Map:LijiangNightMarket	Lijiang - Marché de nuit
+c:Map:LijiangNightMarketLunarNewYear	Lijiang - Marché de nuit Nouvel An lunaire
+c:Map:LijiangTower	Tour de Lijiang
+c:Map:LijiangTowerLunarNewYear	Tour de Lijiang Nouvel An lunaire
+c:Map:Malevento	Malevento
+c:Map:Midtown	Midtown
+c:Map:Necropolis	Nécropole
+c:Map:NeonJunction	NEON JUNCTION
+c:Map:Nepal	Népal
+c:Map:NepalSanctum	Népal - Sanctuaire
+c:Map:NepalShrine	Népal - Autel
+c:Map:NepalVillage	Népal - Village
+c:Map:NepalVillageWinter	Népal - Village hiver
+c:Map:NewJunkCity	New Junk City
+c:Map:NewQueenStreet	New Queen Street
+c:Map:Numbani	Numbani
+c:Map:Oasis	Oasis
+c:Map:OasisCityCenter	Oasis - Centre-ville
+c:Map:OasisGardens	Oasis - Jardins
+c:Map:OasisUniversity	Oasis - Université
+c:Map:Paraiso	Paraíso
+c:Map:Paris	Paris
+c:Map:Petra	Petra
+c:Map:PlaceLacroix	Place Lacroix
+c:Map:PracticeRange	Champ de tir
+c:Map:RedwoodDam	Barrage de Redwood
+c:Map:Rialto	Rialto
+c:Map:Route66	Route 66
+c:Map:Runasapi	Runasapi
+c:Map:Samoa	Samoa
+c:Map:ShambaliMonastery	Monastère shambali
+c:Map:Suravasa	Suravasa
+c:Map:TempleOfAnubis	Temple d’Anubis
+c:Map:ThroneOfAnubis	Trône d’Anubis
+c:Map:VolskayaIndustries	Usine Volskaya
+c:Map:WatchpointGibraltar	Observatoire : Gibraltar
+c:Map:WorkshopChamber	Salle de la Forge
+c:Map:WorkshopExpanse	Étendue de la Forge
+c:Map:WorkshopExpanseNight	Étendue de la Forge Nuit
+c:Map:WorkshopGreenScreen	Écran vert de la Forge
+c:Map:WorkshopIsland	Île de la Forge
+c:Map:WorkshopIslandNight	Île de la Forge Nuit
+c:GameMode:Assault	Attaque
+c:GameMode:BountyHunter	Chasseur de primes
+c:GameMode:CaptureTheFlag	Capture du drapeau
+c:GameMode:Clash	Clash
+c:GameMode:Control	Point de contrôle
+c:GameMode:Deathmatch	Combat à mort
+c:GameMode:Elimination	Élimination
+c:GameMode:Escort	Escorte
+c:GameMode:Flashpoint	Point chaud
+c:GameMode:FreezethawElimination	Congélimination
+c:GameMode:Hybrid	Hybride
+c:GameMode:JunkensteinsRevenge	La vengeance du Dr Schakalstein
+c:GameMode:MeisSnowballOffensive	Opération Boule de neige
+c:GameMode:PracticeRange	Champ de tir
+c:GameMode:Push	Avancée
+c:GameMode:Skirmish	Échauffement
+c:GameMode:SnowballDeathmatch	Combat à mort de boules de neige
+c:GameMode:StadiumPracticeRange	Stadium
+c:GameMode:TeamDeathmatch	Combat à mort par équipe
+c:GameMode:YetiHunter	Chasse au yéti
+c:GameMode:ControlBalancedOverwatch	Contrôle
+c:GameMode:EscortBalancedOverwatch	Escorte
+c:GameMode:HybridBalancedOverwatch	Hybride
+c:GameMode:PushBalancedOverwatch	Avancée
+c:Color:White	Blanc
+c:Color:Yellow	Jaune
+c:Color:Green	Vert
+c:Color:Purple	Violet
+c:Color:Red	Rouge
+c:Color:Blue	Bleu
+c:Color:Aqua	Cyan
+c:Color:Orange	Orange
+c:Color:SkyBlue	Bleu ciel
+c:Color:Turquoise	Turquoise
+c:Color:LimeGreen	Citron vert
+c:Color:Black	Noir
+c:Color:Gray	Gris
+c:Color:Rose	Rose
+c:Color:Violet	Mauve
+c:Color:Team1	Équipe 1
+c:Color:Team2	Équipe 2
+c:Button:PrimaryFire	Tir principal
+c:Button:SecondaryFire	Tir secondaire
+c:Button:Ability1	Capacité 1
+c:Button:Ability2	Capacité 2
+c:Button:Ultimate	Capacité ultime
+c:Button:Interact	Interaction
+c:Button:Jump	Sauter
+c:Button:Crouch	S’accroupir
+c:Button:Melee	Mêlée
+c:Button:Reload	Rechargement
+c:Team:AllTeams	Toutes les équipes
+c:Team:Team1	Équipe 1
+c:Team:Team2	Équipe 2
+c:EventTeam:All	Les deux
+c:EventTeam:Team1	Équipe 1
+c:EventTeam:Team2	Équipe 2
+c:PlayerSlot:All	Tout
+c:PlayerSlot:Slot0	Emplacement 0
+c:PlayerSlot:Slot1	Emplacement 1
+c:PlayerSlot:Slot2	Emplacement 2
+c:PlayerSlot:Slot3	Emplacement 3
+c:PlayerSlot:Slot4	Emplacement 4
+c:PlayerSlot:Slot5	Emplacement 5
+c:PlayerSlot:Slot6	Emplacement 6
+c:PlayerSlot:Slot7	Emplacement 7
+c:PlayerSlot:Slot8	Emplacement 8
+c:PlayerSlot:Slot9	Emplacement 9
+c:PlayerSlot:Slot10	Emplacement 10
+c:PlayerSlot:Slot11	Emplacement 11
+c:Icon:ArrowDown	Flèche bas
+c:Icon:ArrowLeft	Flèche gauche
+c:Icon:ArrowRight	Flèche droite
+c:Icon:ArrowUp	Flèche haut
+c:Icon:Asterisk	Astérisque
+c:Icon:Bolt	Boulon
+c:Icon:Checkmark	Coche
+c:Icon:Circle	Cercle
+c:Icon:Club	Trèfle
+c:Icon:Diamond	Carreau
+c:Icon:Dizzy	Étourdi
+c:Icon:ExclamationMark	Point d’exclamation
+c:Icon:Eye	Œil
+c:Icon:Fire	Flamme
+c:Icon:Flag	Drapeau
+c:Icon:Halo	Halo
+c:Icon:Happy	Smiley content
+c:Icon:Heart	Cœur
+c:Icon:Moon	Lune
+c:Icon:No	Interdit
+c:Icon:Plus	Plus
+c:Icon:Poison	Poison
+c:Icon:Poison2	Poison 2
+c:Icon:QuestionMark	Point d’interrogation
+c:Icon:Radioactive	Radioactif
+c:Icon:Recycle	Recyclage
+c:Icon:RingThick	Anneau épais
+c:Icon:RingThin	Anneau fin
+c:Icon:Sad	Smiley triste
+c:Icon:Skull	Crâne
+c:Icon:Spade	Pique
+c:Icon:Spiral	Spirale
+c:Icon:Stop	Stop
+c:Icon:Trashcan	Poubelle
+c:Icon:Warning	Avertissement
+c:Icon:X	Croix
+c:HealthType:Health	Vie
+c:HealthType:Armor	Armure
+c:HealthType:Shields	Bouclier
+c:Operator:Eq	infix: Global.p0 == Global.p2
+c:Operator:Ne	infix: Global.p0 != Global.p2
+c:Operator:Lt	infix: Global.p0 < Global.p2
+c:Operator:Le	infix: Global.p0 <= Global.p2
+c:Operator:Gt	infix: Global.p0 > Global.p2
+c:Operator:Ge	infix: Global.p0 >= Global.p2
+c:Rounding:Up	Au-dessus
+c:Rounding:Down	En dessous
+c:Rounding:ToNearest	Au plus près
+c:Transform:Rotation	Rotation
+c:Transform:RotationAndTranslation	Rotation et Translation
+c:BarrierLos:EnemyBarriersBlock	Les barrières ennemies bloquent la ligne de vue
+c:BarrierLos:AllBarriersBlock	Toutes les barrières bloquent la ligne de vue
+c:BarrierLos:BarriersDoNotBlock	Les barrières ne bloquent pas la ligne de vue
+c:LosCheck:Off	Désactivé
+c:LosCheck:Surfaces	Surfaces
+c:LosCheck:SurfacesAndEnemyBarriers	Surfaces et barrières ennemies
+c:LosCheck:SurfacesAndAllBarriers	Surfaces et toutes les barrières
+c:Status:Asleep	Endormi
+c:Status:Burning	Enflammé
+c:Status:Frozen	Gelé
+c:Status:Hacked	Piraté
+c:Status:Invincible	Invincible
+c:Status:KnockedDown	Renversé
+c:Status:PhasedOut	Déphasé
+c:Status:Rooted	Immobilisé
+c:Status:Stunned	Étourdi
+c:Status:Unkillable	Intuable
+c:Communication:Acknowledge	Bien reçu
+c:Communication:Attacking	J’attaque
+c:Communication:Countdown	Compte à rebours
+c:Communication:Defending	Je défends
+c:Communication:EmoteDown	Emote bas
+c:Communication:EmoteLeft	Emote gauche
+c:Communication:EmoteRight	Emote droite
+c:Communication:EmoteUp	Emote haut
+c:Communication:FallBack	Repli
+c:Communication:Go	On y va
+c:Communication:GoingIn	J’y vais
+c:Communication:Goodbye	Au revoir
+c:Communication:GroupUp	Regroupement
+c:Communication:Hello	Bonjour
+c:Communication:Incoming	En approche
+c:Communication:NeedHealing	Besoin de soins
+c:Communication:NeedHelp	À l’aide
+c:Communication:No	Non
+c:Communication:OnMyWay	J’arrive
+c:Communication:PressTheAttack	Poursuivons l’offensive
+c:Communication:PushForward	En avant
+c:Communication:Ready	Prête
+c:Communication:Sorry	Désolé
+c:Communication:SprayDown	Tag bas
+c:Communication:SprayLeft	Tag gauche
+c:Communication:SprayRight	Tag droite
+c:Communication:SprayUp	Tag haut
+c:Communication:Thanks	Merci
+c:Communication:UltimateStatus	Statut de l’ulti
+c:Communication:VoiceLineDown	Réplique bas
+c:Communication:VoiceLineLeft	Réplique gauche
+c:Communication:VoiceLineRight	Réplique droite
+c:Communication:VoiceLineUp	Réplique haut
+c:Communication:WithYou	Je te suis
+c:Communication:Yes	Oui
+c:Communication:YouAreWelcome	C’est tout naturel
+c:LocalizedString:Hello	Bonjour
+c:LocalizedString:Goodbye	Au revoir
+c:LocalizedString:Ready	Prêt(e)
+c:LocalizedString:Score	Points
+c:LocalizedString:Round	Manche
+c:LocalizedString:Victory	Victoire
+c:LocalizedString:Defeat	Défaite
+c:LocalizedString:Empty	
+c:LocalizedString:Pair	{0} {1}
+c:LocalizedString:Colon	{0} : {1}
+c:LocalizedString:Versus	{0} vs {1}
+c:WaitBehavior:IgnoreCondition	Ignorer la condition
+c:WaitBehavior:AbortWhenFalse	Interrompre quand faux
+c:WaitBehavior:RestartWhenTrue	Redémarrer quand vrai
+c:StartRuleBehavior:RestartRule	Relancer la règle
+c:StartRuleBehavior:DoNothing	Ne rien faire
+c:Operation:Add	infix: Global.p0 += Global.p2
+c:Operation:Subtract	infix: Global.p0 -= Global.p2
+c:Operation:Multiply	infix: Global.p0 *= Global.p2
+c:Operation:Divide	infix: Global.p0 /= Global.p2
+c:Operation:Modulo	infix: Global.p0 %= Global.p2
+c:Operation:RaiseToPower	infix: Global.p0 ^= Global.p2
+c:Operation:Min	Minimum
+c:Operation:Max	Maximum
+c:Operation:AppendToArray	Ajouter au tableau
+c:Operation:RemoveFromArrayByValue	Supprimer du tableau par valeur
+c:Operation:RemoveFromArrayByIndex	Supprimer du tableau par index
+c:ChaseRateReevaluation:DestinationAndRate	Destination et Taux
+c:ChaseRateReevaluation:None	Aucune
+c:ChaseTimeReevaluation:DestinationAndDuration	Destination et Durée
+c:ChaseTimeReevaluation:None	Aucune
+c:HudLocation:Left	Gauche
+c:HudLocation:Top	Haut
+c:HudLocation:Right	Droite
+c:SpectatorVisibility:DefaultVisibility	Visibilité par défaut
+c:SpectatorVisibility:VisibleAlways	Toujours visible
+c:SpectatorVisibility:VisibleNever	Jamais visible
+c:HudReevaluation:VisibleToAndString	Visible pour et Chaîne de texte
+c:HudReevaluation:String	Chaîne de texte
+c:HudReevaluation:None	Aucune
+c:HudReevaluation:Color	Couleur
+c:HudReevaluation:StringAndColor	Chaîne de texte et Couleur
+c:HudReevaluation:VisibleTo	Visible pour
+c:HudReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:HudReevaluation:VisibleToStringAndColor	Visible pour Chaîne de texte et Couleur
+c:HudReevaluation:SortOrder	Tri
+c:HudReevaluation:SortOrderAndColor	Tri et Couleur
+c:HudReevaluation:SortOrderAndString	Tri et Chaîne de texte
+c:HudReevaluation:SortOrderStringAndColor	Tri Chaîne de texte et Couleur
+c:HudReevaluation:VisibleToAndSortOrder	Visible pour et Tri
+c:HudReevaluation:VisibleToSortOrderAndColor	Visible pour Tri et Couleur
+c:HudReevaluation:VisibleToSortOrderAndString	Visible pour Tri et Chaîne de texte
+c:HudReevaluation:VisibleToSortOrderStringAndColor	Visible pour Tri Chaîne de texte et Couleur
+c:InWorldTextReevaluation:VisibleToPositionAndString	Visible pour Position et Chaîne de texte
+c:InWorldTextReevaluation:VisibleToPositionStringAndColor	Visible pour Position Chaîne de texte et Couleur
+c:InWorldTextReevaluation:VisibleToPositionAndColor	Visible pour Position et Couleur
+c:InWorldTextReevaluation:VisibleToAndPosition	Visible pour et Position
+c:InWorldTextReevaluation:VisibleToAndString	Visible pour et Chaîne de texte
+c:InWorldTextReevaluation:VisibleToStringAndColor	Visible pour Chaîne de texte et Couleur
+c:InWorldTextReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:InWorldTextReevaluation:VisibleTo	Visible pour
+c:InWorldTextReevaluation:String	Chaîne de texte
+c:InWorldTextReevaluation:StringAndColor	Chaîne de texte et Couleur
+c:InWorldTextReevaluation:Color	Couleur
+c:InWorldTextReevaluation:None	Aucune
+c:ProgressBarHudReevaluation:VisibleToValuesAndColor	Visible pour Valeurs et Couleur
+c:ProgressBarHudReevaluation:VisibleToAndValues	Visible pour et Valeurs
+c:ProgressBarHudReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:ProgressBarHudReevaluation:VisibleTo	Visible pour
+c:ProgressBarHudReevaluation:ValuesAndColor	Valeurs et Couleur
+c:ProgressBarHudReevaluation:Values	Valeurs
+c:ProgressBarHudReevaluation:Color	Couleur
+c:ProgressBarHudReevaluation:None	Aucune
+c:ProgressBarInWorldReevaluation:VisibleToPositionValuesAndColor	Visible pour Position Valeurs et Couleur
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndValues	Visible pour Position et Valeurs
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndColor	Visible pour Position et Couleur
+c:ProgressBarInWorldReevaluation:VisibleToAndPosition	Visible pour et Position
+c:ProgressBarInWorldReevaluation:VisibleToValuesAndColor	Visible pour Valeurs et Couleur
+c:ProgressBarInWorldReevaluation:VisibleToAndValues	Visible pour et Valeurs
+c:ProgressBarInWorldReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:ProgressBarInWorldReevaluation:VisibleTo	Visible pour
+c:ProgressBarInWorldReevaluation:PositionValuesAndColor	Position Valeurs et Couleur
+c:ProgressBarInWorldReevaluation:PositionAndValues	Position et Valeurs
+c:ProgressBarInWorldReevaluation:PositionAndColor	Position et Couleur
+c:ProgressBarInWorldReevaluation:Position	Position
+c:ProgressBarInWorldReevaluation:ValuesAndColor	Valeurs et Couleur
+c:ProgressBarInWorldReevaluation:Values	Valeurs
+c:ProgressBarInWorldReevaluation:Color	Couleur
+c:ProgressBarInWorldReevaluation:None	Aucune
+c:Clipping:ClipAgainstSurfaces	Masquer derrière les surfaces
+c:Clipping:DoNotClip	Ne pas masquer
+c:IconReevaluation:VisibleToAndPosition	Visible pour et Position
+c:IconReevaluation:VisibleToPositionAndColor	Visible pour Position et Couleur
+c:IconReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:IconReevaluation:VisibleTo	Visible pour
+c:IconReevaluation:PositionAndColor	Position et Couleur
+c:IconReevaluation:Position	Position
+c:IconReevaluation:Color	Couleur
+c:IconReevaluation:None	Aucune
+c:EffectReevaluation:VisibleToPositionAndRadius	Visible pour Position et Rayon
+c:EffectReevaluation:VisibleToPositionRadiusAndColor	Visible pour Position Rayon et Couleur
+c:EffectReevaluation:VisibleToAndColor	Visible pour et Couleur
+c:EffectReevaluation:VisibleTo	Visible pour
+c:EffectReevaluation:PositionAndRadius	Position et Rayon
+c:EffectReevaluation:PositionRadiusAndColor	Position Rayon et Couleur
+c:EffectReevaluation:Color	Couleur
+c:EffectReevaluation:None	Aucune
+c:ProjectileEffectReevaluation:VisibleToPositionDirectionAndSize	Visible pour Position Direction et Taille
+c:ProjectileEffectReevaluation:PositionDirectionAndSize	Position Direction et Taille
+c:ProjectileEffectReevaluation:VisibleTo	Visible pour
+c:ProjectileEffectReevaluation:None	Aucune
+c:ProjectileEffectReevaluation:VisibleToFriendlyToPositionDirectionAndSize	Visible pour Amical envers Position Direction et Taille
+c:ProjectileEffectReevaluation:FriendlyToPositionDirectionAndSize	Amical envers Position Direction et Taille
+c:ProjectileEffectReevaluation:VisibleToFriendlyTo	Visible pour Amical envers
+c:ProjectileEffectReevaluation:FriendlyTo	Amical envers
+c:Effect:Sphere	Sphère
+c:Effect:GoodAura	Bonne aura
+c:Effect:BadAura	Mauvaise aura
+c:Effect:Ring	Anneau
+c:Effect:LightShaft	Puits de lumière
+c:Effect:Orb	Orbe
+c:Effect:Cloud	Nuage
+c:Effect:Sparkles	Etincelles
+c:Effect:GoodAuraSound	Son de bonne aura
+c:Effect:BadAuraSound	Son de mauvaise aura
+c:Effect:BeaconSound	Son de balise
+c:Effect:DecalSound	Son de décal
+c:Effect:EnergySound	Son de l’énergie
+c:Effect:PickUpSound	Son de ramassage
+c:Effect:SmokeSound	Son de la fumée
+c:Effect:SparklesSound	Son des étincelles
+c:BeamEffect:GoodBeam	Bon rayon
+c:BeamEffect:BadBeam	Mauvais rayon
+c:BeamEffect:GrappleBeam	Rayon du grappin
+c:PlayEffect:GoodExplosion	Bonne explosion
+c:PlayEffect:BadExplosion	Mauvaise explosion
+c:PlayEffect:RingExplosion	Explosion concentrique
+c:PlayEffect:GoodPickupEffect	Bon effet de ramassage
+c:PlayEffect:BadPickupEffect	Mauvais effet de ramassage
+c:PlayEffect:ExplosionSound	Son de l’explosion
+c:PlayEffect:RingExplosionSound	Son d’explosion concentrique
+c:PlayEffect:BuffExplosionSound	Son d’explosion d’amélioration
+c:PlayEffect:BuffImpactSound	Son d’impact d’amélioration
+c:PlayEffect:DebuffImpactSound	Son d’impact d’affaiblissement
+c:ProjectileEffect:OrbProjectile	Projectile d’Orbe
+c:ModifyHealthType:Damage	Dégâts
+c:ModifyHealthType:Heal	Soins
+c:Relative:ToWorld	Au monde
+c:Relative:ToPlayer	Au joueur
+c:Motion:CancelContraryMotion	Annuler le mouvement contraire
+c:Motion:CancelContraryMotionXyz	Annuler le mouvement contraire XYZ
+c:Motion:IncorporateContraryMotion	Incorporer un mouvement contraire
+c:ThrottleBehavior:ReplaceExistingThrottle	Remplacer l’accélération existante
+c:ThrottleBehavior:AddToExistingThrottle	Ajouter à l’accélération existante
+c:ThrottleReevaluation:DirectionAndMagnitude	Direction et ampleur
+c:ThrottleReevaluation:None	Aucune
+c:FacingReevaluation:DirectionAndTurnRate	Direction et Taux de rotation
+c:FacingReevaluation:None	Aucune
+c:AccelerationReevaluation:DirectionRateAndMaxSpeed	Direction Taux et Vitesse maximum
+c:AccelerationReevaluation:None	Aucune
+c:DamageModificationReevaluation:ReceiversDamagersAndDamagePercent	Récepteurs de dégâts émetteurs de dégâts et pourcentage de dégâts
+c:DamageModificationReevaluation:ReceiversAndDamagers	Récepteurs et émetteurs de dégâts
+c:DamageModificationReevaluation:None	Aucune
+c:HealingModificationReevaluation:ReceiversHealersAndHealingPercent	Récepteurs de soins soigneurs et pourcentage de soins
+c:HealingModificationReevaluation:ReceiversAndHealers	Récepteurs de soins et soigneurs
+c:HealingModificationReevaluation:None	Aucune
+c:AssistReevaluation:AssistersAndTargets	Soutiens et cibles
+c:AssistReevaluation:None	Aucune
+c:InvisibleTo:All	Tous
+c:InvisibleTo:Enemies	Ennemis
+c:InvisibleTo:None	Aucune
+c:OutlineType:Default	Par défaut
+c:OutlineType:Occluded	Obstrué
+c:OutlineType:Always	Toujours
+c:CommunicateType:Acknowledge	Bien reçu
+c:CommunicateType:Attacking	J’attaque
+c:CommunicateType:Countdown	Compte à rebours
+c:CommunicateType:Defending	Je défends
+c:CommunicateType:EmoteDown	Emote bas
+c:CommunicateType:EmoteLeft	Emote gauche
+c:CommunicateType:EmoteRight	Emote droite
+c:CommunicateType:EmoteUp	Emote haut
+c:CommunicateType:FallBack	Repli
+c:CommunicateType:Go	On y va
+c:CommunicateType:GoingIn	J’y vais
+c:CommunicateType:Goodbye	Au revoir
+c:CommunicateType:GroupUp	Regroupement
+c:CommunicateType:Hello	Bonjour
+c:CommunicateType:Incoming	En approche
+c:CommunicateType:NeedHealing	Besoin de soins
+c:CommunicateType:NeedHelp	À l’aide
+c:CommunicateType:No	Non
+c:CommunicateType:OnMyWay	J’arrive
+c:CommunicateType:PressTheAttack	Poursuivons l’offensive
+c:CommunicateType:PushForward	En avant
+c:CommunicateType:Ready	Prête
+c:CommunicateType:Sorry	Désolé
+c:CommunicateType:SprayDown	Tag bas
+c:CommunicateType:SprayLeft	Tag gauche
+c:CommunicateType:SprayRight	Tag droite
+c:CommunicateType:SprayUp	Tag haut
+c:CommunicateType:Thanks	Merci
+c:CommunicateType:UltimateStatus	Statut de l’ulti
+c:CommunicateType:VoiceLineDown	Réplique bas
+c:CommunicateType:VoiceLineLeft	Réplique gauche
+c:CommunicateType:VoiceLineRight	Réplique droite
+c:CommunicateType:VoiceLineUp	Réplique haut
+c:CommunicateType:WithYou	Je te suis
+c:CommunicateType:Yes	Oui
+c:CommunicateType:YouAreWelcome	C’est tout naturel
+c:ProjectileEffect:BaptisteBioticLauncher	Bio-lanceur de Baptiste
+c:ProjectileEffect:BastionA36TacticalGrenade	Grenade tactique A-36 de Bastion
+c:ProjectileEffect:EchoStickyBomb	Bombe collante d’Écho
+c:ProjectileEffect:GenjiShuriken	Shuriken de Genji
+c:ProjectileEffect:LucioSonicAmplifier	Ampli de Lúcio
+c:ProjectileEffect:MeiIcicle	Stalactite de Mei
+c:ProjectileEffect:MercyCaduceusBlaster	Miséricorde d’Ange
+c:ProjectileEffect:MoiraDamageOrb	Orbe de dégâts de Moira
+c:ProjectileEffect:MoiraHealOrb	Orbe de soins de Moira
+c:ProjectileEffect:OrisaFusionDriver	Canon à fusion d’Orisa
+c:ProjectileEffect:PharahRocket	Roquette de Pharah
+c:ProjectileEffect:ReinhardtFireStrike	Frappe de feu de Reinhardt
+c:ProjectileEffect:RoadhogScrap	Déferrailleur de Chopper
+c:ProjectileEffect:RoadhogScrapBall	Boule de ferraille de Chopper
+c:ProjectileEffect:SigmaHypersphere	Hypersphère de Sigma
+c:ProjectileEffect:SymmetraPhotonProjector	Projecteur à photons de Symmetra
+c:ProjectileEffect:RamattraRavenousVortexSphere	Sphère du Vortex vorace de Ramattra
+c:ProjectileEffect:ZaryaGraviton	Orbe à gravitons de Zarya
+c:ProjectileEffect:ZaryaParticleCannon	Canon à particules de Zarya
+c:Effect:OrisaAmplifierSound	Son de Surchargeur d’Orisa
+c:Effect:OrisaHaltTendrilSound	Son d’attraction de Halte d’Orisa
+c:Effect:MercyBoostBeamSound	Son du rayon d’augmentation des dégâts d’Ange
+c:Effect:MercyHealBeamSound	Son du rayon de soin d’Ange
+c:Effect:JunkratTrapChainSound	Son de chaîne du Piège de Chacal
+c:Effect:EchoFocusingBeamSound	Son du Rayon focalisé d’Écho
+c:Effect:MoiraGraspConnectedSound	Son de connexion d’Emprise de Moira
+c:Effect:MoiraOrbDamageSound	Son de dégâts d’Orbe de Moira
+c:Effect:MoiraOrbHealSound	Son de soin d’Orbe de Moira
+c:Effect:MoiraCoalescenceSound	Son de Coalescence de Moira
+c:Effect:ZaryaParticleBeamSound	Son du Rayon à particules de Zarya
+c:Effect:OmnicSlicerBeamSound	Son du Rayon de Laserateur omniaque
+c:Effect:WinstonTeslaCannonSound	Son de Canon Tesla de Winston
+c:Effect:SymmetraProjectorSound	Son de Projecteur de Symmetra
+c:Effect:AnaNanoBoostedSound	Son de Nanoboost d’Ana
+c:Effect:BaptisteImmortalityFieldProtectedSound	Son de protégé de Champ d’immortalité de Baptiste
+c:Effect:EchoCloningSound	Son de Clonage d’Écho
+c:Effect:LucioSoundBarrierProtectedSound	Son de protégé de Mur de son de Lúcio
+c:Effect:MeiFrozenSound	Son de Gelé de Mei
+c:Effect:MercyDamageBoostedSound	Son de Dégâts augmentés d’Ange
+c:Effect:SigmaGraviticFluxTargetSound	Son de cible de Flux gravitationnel de Sigma
+c:Effect:SombraHackingSound	Son de Piratage de Sombra
+c:Effect:SombraHackedSound	Son de Piraté de Sombra
+c:Effect:TorbjornOverloadingSound	Son de Surchauffe de Torbjörn
+c:Effect:WidowmakerVenomMineTargetSound	Son de cible de Mine venimeuse de Fatale
+c:Effect:WinstonTeslaCannonTargetSound	Son de cible de Canon Tesla de Winston
+c:Effect:WinstonPrimalRageSound	Son de Rage primordiale de Winston
+c:Effect:WreckingBallAdaptiveShieldTargetSound	Son de cible de Bouclier dynamique de Bouldozer
+c:Effect:WreckingBallPiledriverFireSound	Son de feu de Pilonnage de Bouldozer
+c:Effect:ZenyattaOrbOfDiscordTargetSound	Son de cible d’Orbe de discorde de Zenyatta
+c:Effect:HealTargetActiveEffect	Effet actif de cible de soin
+c:Effect:HealTargetEffect	Effet de cible de soin
+c:Effect:AnaBioticGrenadeIncreasedHealingEffect	Effet d’augmentation des soins de Grenade biotique d’Ana
+c:Effect:AnaNanoBoostedEffect	Effet de Nanoboost d’Ana
+c:Effect:BaptisteImmortalityFieldProtectedEffect	Effet de protégé de Champ d’immortalité de Baptiste
+c:Effect:EchoCloningEffect	Effet de Clonage d’Écho
+c:Effect:LucioSoundBarrierProtectedEffect	Effet de protégé de Mur de son de Lúcio
+c:Effect:MercyDamageBoostedEffect	Effet de Dégâts augmentés d’Ange
+c:Effect:ReaperWraithFormEffect	Effet de Forme spectrale de Faucheur
+c:Effect:Soldier76SprintingEffect	Effet de Sprint de Soldat : 76
+c:Effect:TorbjornOverloadingEffect	Effet de Surchauffe de Torbjörn
+c:Effect:WinstonPrimalRageEffect	Effet de Rage primordiale de Winston
+c:Effect:WreckingBallAdaptiveShieldTargetEffect	Effet de cible de Bouclier dynamique de Bouldozer
+c:Effect:WreckingBallPiledriverFireEffect	Effet de feu de Pilonnage de Bouldozer
+c:Effect:AnaBioticGrenadeNoHealingEffect	Effet d’incapacité de soin de Grenade biotique d’Ana
+c:Effect:AnaSleepingEffect	Effet d’Endormissement d’Ana
+c:Effect:AsheDynamiteBurningParticleEffect	Effet des particules d’Enflammé de Dynamite d’Ashe
+c:Effect:AsheDynamiteBurningMaterialEffect	Effet matériel d’Enflammé de Dynamite d’Ashe
+c:Effect:CassidyFlashbangStunnedEffect	Effet d’Étourdi de Grenade flash de Cassidy
+c:Effect:MeiFrozenEffect	Effet de Gelé de Mei
+c:Effect:SigmaGraviticFluxTargetEffect	Effet de cible de Flux gravitationnel de Sigma
+c:Effect:SombraHackedLoopingEffect	Effet de texte de hacker de Piraté de Sombra
+c:Effect:WidowmakerVenomMineTargetEffect	Effet de cible de Mine venimeuse de Fatale
+c:Effect:WinstonTeslaCannonTargetEffect	Effet de cible de Canon Tesla de Winston
+c:Effect:ZenyattaOrbOfDiscordTargetEffect	Effet de cible d’Orbe de discorde de Zenyatta
+c:BeamEffect:BrigitteFlailChainBeam	Rayon de chaîne du Fléau de Brigitte
+c:BeamEffect:EchoFocusingBeam	Rayon focalisé d’Écho
+c:BeamEffect:JunkratTrapChainBeam	Rayon de chaîne du Piège de Chacal
+c:BeamEffect:MercyHealBeam	Rayon de soin d’Ange
+c:BeamEffect:MercyBoostBeam	Rayon d’augmentation des dégâts d’Ange
+c:BeamEffect:MoiraOrbHealBeam	Rayon de soin d’Orbe de Moira
+c:BeamEffect:MoiraOrbDamageBeam	Rayon de dégâts d’Orbe de Moira
+c:BeamEffect:MoiraGraspConnectedBeam	Rayon de connexion d’Emprise de Moira
+c:BeamEffect:MoiraCoalescenceBeam	Rayon de Coalescence de Moira
+c:BeamEffect:OrisaHaltTendrilBeam	Rayon d’attraction de Halte d’Orisa
+c:BeamEffect:OrisaAmplifierBeam	Rayon de Surchargeur d’Orisa
+c:BeamEffect:SymmetraProjectorBeam	Rayon de Projecteur de Symmetra
+c:BeamEffect:SymmetraTurretBeam	Rayon de Tourelle de Symmetra
+c:BeamEffect:TorbjornTurretSightBeam	Rayon de visée de la Tourelle de Torbjörn
+c:BeamEffect:WinstonTeslaCannonBeam	Rayon de Canon Tesla de Winston
+c:BeamEffect:ZaryaParticleBeam	Rayon à particules de Zarya
+c:BeamEffect:OmnicSlicerBeam	Rayon de Laserateur omniaque
+c:PlayEffect:AnaBioticGrenadeIncreasedHealingSound	Son d’augmentation des soins de Grenade biotique d’Ana
+c:PlayEffect:AnaBioticGrenadeNoHealingSound	Son d’incapacité de soin de Grenade biotique d’Ana
+c:PlayEffect:AnaSleepingSound	Son d’Endormissement d’Ana
+c:PlayEffect:ReaperWraithFormSound	Son de Forme spectrale de Faucheur
+c:PlayEffect:SombraTranslocatingSound	Son de Transduction de Sombra
+c:PlayEffect:Soldier76SprintStartSound	Son de début de Sprint de Soldat : 76
+c:PlayEffect:HealTargetActiveEffect	Effet actif de cible de soin
+c:PlayEffect:SombraTranslocatingMaterialEffect	Effet matériel de Transduction de Sombra
+c:PlayEffect:CassidyFlashbangStunnedEffect	Effet d’Étourdi de Grenade flash de Cassidy
+c:PlayEffect:SombraHackedStartingEffect	Effet de démarrage de Piraté de Sombra
+c:PlayEffect:BrigitteRepairPackImpactEffect	Effet d’impact de Module de réparation de Brigitte
+c:PlayEffect:BrigitteRepairPackArmorEffect	Effet d’armure de Module de réparation de Brigitte
+c:PlayEffect:BrigitteWhipShotHealAreaEffect	Effet de zone de soin de Fléau cinglant de Brigitte
+c:PlayEffect:DvaMicroMissilesExplosionEffect	Effet d’explosion de Micro-missiles de D.Va
+c:PlayEffect:DvaSelfDestructExplosionEffect	Effet d’explosion d’Autodestruction de D.Va
+c:PlayEffect:EchoStickyBombExplosionEffect	Effet d’explosion de Bombe collante d’Écho
+c:PlayEffect:HanzoSonicArrowInitialPulseEffect	Effet d’impulsion initiale de Flèche sonique de Hanzo
+c:PlayEffect:LucioSoundBarrierCastEffect	Effet de lancement de Mur de son de Lúcio
+c:PlayEffect:MoiraFadeDisappearEffect	Effet de disparition de Volatilité de Moira
+c:PlayEffect:MoiraFadeReappearEffect	Effet de réapparition de Volatilité de Moira
+c:PlayEffect:OrisaHaltImplosionEffect	Effet d’implosion de Halte d’Orisa
+c:PlayEffect:SigmaHypersphereImplosionEffect	Effet d’implosion d’Hypersphère de Sigma
+c:PlayEffect:SombraLogoEffect	Effet de logo de Sombra
+c:PlayEffect:SombraTranslocatorDisappearEffect	Effet de disparition de Transducteur de Sombra
+c:PlayEffect:SombraTranslocatorReappearEffect	Effet de réapparition de Transducteur de Sombra
+c:PlayEffect:SombraEmpExplosionEffect	Effet d’explosion d’IEM de Sombra
+c:PlayEffect:SymmetraTeleporterReappearEffect	Effet de réapparition de Téléporteur de Symmetra
+c:PlayEffect:TracerRecallDisappearEffect	Effet de disparition de Rappel de Tracer
+c:PlayEffect:TracerRecallReappearEffect	Effet de réapparition de Rappel de Tracer
+c:PlayEffect:ZaryaParticleCannonExplosionEffect	Effet d’explosion de Canon à particules de Zarya
+c:PlayEffect:AnaBioticGrenadeExplosionSound	Son d’explosion de Grenade biotique d’Ana
+c:PlayEffect:AsheDynamiteExplosionSound	Son d’explosion de Dynamite d’Ashe
+c:PlayEffect:BaptisteBioticLauncherExplosionSound	Son d’explosion de Bio-lanceur de Baptiste
+c:PlayEffect:BastionTankCannonExplosionSound	Son d’explosion du canon de Tank de Bastion
+c:PlayEffect:BrigitteWhipShotHealAreaSound	Son de zone de soin de Fléau cinglant de Brigitte
+c:PlayEffect:BrigitteRepairPackImpactSound	Son d’impact de Module de réparation de Brigitte
+c:PlayEffect:BrigitteRepairPackArmorSound	Son d’armure de Module de réparation de Brigitte
+c:PlayEffect:DvaMicroMissilesExplosionSound	Son d’explosion de Micro-missiles de D.Va
+c:PlayEffect:DvaSelfDestructExplosionSound	Son d’explosion d’Autodestruction de D.Va
+c:PlayEffect:DoomfistRisingUppercutLeapSound	Son de saut d’Uppercut de Doomfist
+c:PlayEffect:DoomfistRisingUppercutImpactSound	Son d’impact d’Uppercut de Doomfist
+c:PlayEffect:DoomfistMeteorStrikeImpactSound	Son d’impact de Frappe météore de Doomfist
+c:PlayEffect:EchoStickyBombExplosionSound	Son d’explosion de Bombe collante d’Écho
+c:PlayEffect:JunkratFragLauncherExplosionSound	Son d’explosion de Lance-grenades de Chacal
+c:PlayEffect:JunkratConcussionMineExplosionSound	Son d’explosion de Mine incapacitante de Chacal
+c:PlayEffect:JunkratRipTireExplosionSound	Son d’explosion de Pneumastic de Chacal
+c:PlayEffect:HanzoSonicArrowInitialPulseSound	Son d’impulsion initiale de Flèche sonique de Hanzo
+c:PlayEffect:LucioSoundBarrierCastSound	Son de lancement de Mur de son de Lúcio
+c:PlayEffect:CassidyFlashbangExplosionSound	Son d’explosion de Grenade flash de Cassidy
+c:PlayEffect:MoiraFadeDisappearSound	Son de disparition de Volatilité de Moira
+c:PlayEffect:MoiraFadeReappearSound	Son de réapparition de Volatilité de Moira
+c:PlayEffect:OrisaHaltImplosionSound	Son d’implosion de Halte d’Orisa
+c:PlayEffect:PharahRocketLauncherExplosionSound	Son d’explosion de Lance-roquettes de Pharah
+c:PlayEffect:PharahConcussiveBlastSound	Son de Conflagration de Pharah
+c:PlayEffect:PharahBarrageExplosionSound	Son d’explosion de Barrage de Pharah
+c:PlayEffect:ReinhardtFireStrikeTargetImpactSound	Son d’impact de cible de Frappe de feu de Reinhardt
+c:PlayEffect:SigmaHypersphereImplosionSound	Son d’implosion d’Hypersphère de Sigma
+c:PlayEffect:SigmaAccretionImpactSound	Son d’impact de Concrétion de Sigma
+c:PlayEffect:SombraLogoSound	Son de logo de Sombra
+c:PlayEffect:SombraTranslocatorDisappearSound	Son de disparition de Transducteur de Sombra
+c:PlayEffect:SombraTranslocatorReappearSound	Son de réapparition de Transducteur de Sombra
+c:PlayEffect:SombraEmpExplosionSound	Son d’explosion d’IEM de Sombra
+c:PlayEffect:SymmetraTeleporterReappearSound	Son de réapparition de Téléporteur de Symmetra
+c:PlayEffect:TracerRecallDisappearSound	Son de disparition de Rappel de Tracer
+c:PlayEffect:TracerRecallReappearSound	Son de réapparition de Rappel de Tracer
+c:PlayEffect:WidowmakerVenomMineExplosionSound	Son d’explosion de Mine venimeuse de Fatale
+c:PlayEffect:WinstonJumpPackLandingSound	Son d’atterrissage de Propulseurs de Winston
+c:PlayEffect:WreckingBallPiledriverImpactSound	Son d’impact de Pilonnage de Bouldozer
+c:PlayEffect:WreckingBallMinefieldExplosionSound	Son d’explosion de Champ de mines de Bouldozer
+c:PlayEffect:ZaryaParticleCannonExplosionSound	Son d’explosion de Canon à particules de Zarya
+c:PlayEffect:AnaBioticGrenadeExplosionEffect	Effet d’explosion de Grenade biotique d’Ana
+c:PlayEffect:AsheDynamiteExplosionEffect	Effet d’explosion de Dynamite d’Ashe
+c:PlayEffect:BaptisteBioticLauncherExplosionEffect	Effet d’explosion de Bio-lanceur de Baptiste
+c:PlayEffect:BastionTankCannonExplosionEffect	Effet d’explosion du canon de Tank de Bastion
+c:PlayEffect:DoomfistRisingUppercutLeapEffect	Effet de saut d’Uppercut de Doomfist
+c:PlayEffect:DoomfistRisingUppercutImpactEffect	Effet d’impact d’Uppercut de Doomfist
+c:PlayEffect:DoomfistMeteorStrikeImpactEffect	Effet d’impact de Frappe météore de Doomfist
+c:PlayEffect:JunkratFragLauncherExplosionEffect	Effet d’explosion de Lance-grenades de Chacal
+c:PlayEffect:JunkratConcussionMineExplosionEffect	Effet d’explosion de Mine incapacitante de Chacal
+c:PlayEffect:JunkratRipTireExplosionEffect	Effet d’explosion de Pneumastic de Chacal
+c:PlayEffect:CassidyFlashbangExplosionEffect	Effet d’explosion de Grenade flash de Cassidy
+c:PlayEffect:PharahRocketLauncherExplosionEffect	Effet d’explosion de Lance-roquettes de Pharah
+c:PlayEffect:PharahConcussiveBlastEffect	Effet de Conflagration de Pharah
+c:PlayEffect:PharahBarrageExplosionEffect	Effet d’explosion de Barrage de Pharah
+c:PlayEffect:ReinhardtFireStrikeTargetImpactEffect	Effet d’impact de cible de Frappe de feu de Reinhardt
+c:PlayEffect:SigmaAccretionImpactEffect	Effet d’impact de Concrétion de Sigma
+c:PlayEffect:WidowmakerVenomMineExplosionEffect	Effet d’explosion de Mine venimeuse de Fatale
+c:PlayEffect:WinstonJumpPackLandingEffect	Effet d’atterrissage de Propulseurs de Winston
+c:PlayEffect:WreckingBallPiledriverImpactEffect	Effet d’impact de Pilonnage de Bouldozer
+c:PlayEffect:WreckingBallMinefieldExplosionEffect	Effet d’explosion de Champ de mines de Bouldozer
+c:Statistic:AllDamageDealt	Dégâts infligés tous
+c:Statistic:BarrierDamageDealt	Dégâts infligés aux écrans
+c:Statistic:DamageBlocked	Dégâts bloqués
+c:Statistic:DamageTaken	Dégâts subis
+c:Statistic:Deaths	Morts
+c:Statistic:DefensiveAssists	Soutiens défensifs
+c:Statistic:Eliminations	Éliminations
+c:Statistic:EnvironmentalDeaths	Morts dues à l’environnement
+c:Statistic:EnvironmentalKills	Victimes dues à l’environnement
+c:Statistic:FinalBlows	Coups de grâce
+c:Statistic:HealingDealt	Soins prodigués
+c:Statistic:HeroDamageDealt	Dégâts infligés aux personnages
+c:Statistic:MultikillBest	Victimes simultanées maximum
+c:Statistic:Multikills	Victimes simultanées
+c:Statistic:ObjectiveKills	Victimes sur objectif
+c:Statistic:OffensiveAssists	Soutiens offensifs
+c:Statistic:SoloKills	Victimes en solo
+c:Statistic:UltimatesEarned	Capacités ultimes obtenues
+c:Statistic:UltimatesUsed	Capacités ultimes utilisées
+c:Statistic:WeaponAccuracy	Précision
+c:Statistic:HealingReceived	Soins reçus
+c:Statistic:SelfHealing	Soins personnels
+c:Statistic:ShotsFired	Tirs
+c:Statistic:ShotsHit	Tirs réussis
+c:Statistic:ShotsMissed	Tirs manqués
+c:Statistic:CriticalHits	Coups critiques
+c:Statistic:CriticalHitAccuracy	Précision des coups critiques
+c:Statistic:ScopedAccuracy	Précision à la lunette
+c:Statistic:ScopedCriticalHitAccuracy	Précision des coups critiques à la lunette
+c:Statistic:ScopedCriticalHitKills	Victimes de coups critiques à la lunette
+c:Statistic:ScopedCriticalHits	Coups critiques à la lunette
+c:Statistic:ScopedHits	Tirs réussis à la lunette
+c:Statistic:ScopedShots	Tirs à la lunette
+k:rule	règle
+k:event	évènement
+k:conditions	conditions
+k:actions	actions
+k:global_prefix	Global
+k:number	12345.678
+k:disabled_action	désactivé
+k:disabled_condition	désactivé
+k:syntax:0:0	Toute la partie - Chaque joueur
+k:syntax:0:1	Les deux
+k:syntax:0:2	Tout
+k:syntax:1:0	Global.p0 == Vrai
+k:syntax:1:1	Global.p1 != Faux
+k:syntax:1:2	Global.p2 < 1.500
+k:syntax:1:3	Global.p3 <= -0.250
+k:syntax:1:4	Global.p4 > 1000000
+k:syntax:1:5	Global.p5 >= 0.001
+k:syntax:1:6	Joueur exécutant.p6 == Non applicable
+k:syntax:1:7	désactivé Joueur exécutant.p6 == Non applicable
+k:comment:2:0	k:comment
+k:syntax:2:0	Global.out = 12345.678
+k:syntax:2:1	Global.out += 1
+k:syntax:2:2	Global.out -= 2
+k:syntax:2:3	Global.out *= 3
+k:syntax:2:4	Global.out /= 4
+k:syntax:2:5	désactivé Global.out /= 4
+k:syntax:2:6	Joueur exécutant.p7 = Vecteur(1.500, -2.250, 3)
+k:syntax:2:7	Global.p8[2] = 0.500
+k:disabled_rule	désactivé règle

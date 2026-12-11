@@ -23,9 +23,10 @@
 //! * A parameter no call site needs costs nothing: one the body never
 //!   names has no slot, and one every call passes the same literal (that
 //!   the body never assigns) is that literal in the body.
-//! * Recursion is allowed when static slots are enough: no local, parameter
-//!   or result of a subroutine in the cycle may be live across a call back
-//!   into the cycle (E0464). There is no call stack.
+//! * A call back into the subroutine's own recursion cycle saves what is
+//!   live across it on a stack and restores it after (`spill.rs`, A3).
+//!   Every other call keeps static slots. A live array value cannot be
+//!   saved yet (E0464).
 
 use super::stmt::{Place, PlaceBase};
 use super::*;
@@ -221,6 +222,7 @@ impl<'a> Lowerer<'a> {
                         self.cur_impl
                             .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
                     }
+                    (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
                     (None, Some(t)) => self.resolve_type(t),
                     (None, None) => Type::ANY,
                 };
@@ -296,6 +298,9 @@ impl<'a> Lowerer<'a> {
             start: 0,
             end: 1,
             ephemeral: false,
+            call_yield: false,
+            conv: true,
+            reeval: false,
             pinned: true,
             removed: false,
             alias: None,
@@ -378,14 +383,20 @@ impl<'a> Lowerer<'a> {
         fi: usize,
         recv: Option<Val>,
         args: &[Arg],
-    ) -> Vec<Option<(Val, Span)>> {
+        span: Span,
+        ct: super::generics::CallTypes,
+    ) -> CallArgs {
         let f = self.fn_decl(fi);
+        // Type arguments: what the call writes, then what its arguments give.
+        let mut infer = self.begin_infer(fi, ct, span);
         let mut vals: Vec<Option<(Val, Span)>> = vec![None; f.params.len()];
+        // The closures given to closure parameters, by parameter.
+        let mut closures: Vec<Option<u32>> = vec![None; f.params.len()];
         let mut next = 0;
         if let Some(v) = recv
             && !vals.is_empty()
         {
-            let rest: Vec<AstExpr> = args.iter().map(|a| a.value).collect();
+            let rest = self.value_args(args);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
             vals[0] = Some((v, f.name.span));
@@ -432,12 +443,30 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             self.cur_impl = self.fns[fi].of_struct;
-            let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            if let Some(t) = f.params[idx].ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                // A closure is not evaluated here: it is substituted where
+                // the function calls it.
+                let ci = self.closure_arg(a.value, t, saved_impl);
+                self.cur_impl = saved_impl;
+                closures[idx] = Some(ci);
+                vals[idx] = Some((Val::S(self.b.null(), Type::ERROR), self.span_of(a.value)));
+                continue;
+            }
+            let expected = match (&infer, f.params[idx].ty.as_ref()) {
+                (Some(inf), Some(t)) => self.expected_param(inf, t),
+                (None, Some(t)) => Some(self.resolve_type(t)),
+                _ => None,
+            };
             self.cur_impl = saved_impl;
             let mut m = self.mark();
             let v = self.val(a.value, expected);
             if let Some(et) = expected {
                 self.check_val(et, &v, self.span_of(a.value));
+            }
+            if let (Some(inf), Some(t)) = (infer.as_mut(), f.params[idx].ty.as_ref()) {
+                self.infer_from(t, v.ty(), inf);
             }
             // Arguments are evaluated left to right: what this one's
             // statements change, the earlier ones read before them.
@@ -446,12 +475,28 @@ impl<'a> Lowerer<'a> {
                     *slot = Some((self.settle_val(&mut m, w), sp));
                 }
             }
-            let rest: Vec<AstExpr> = args[k + 1..].iter().map(|g| g.value).collect();
+            let rest = self.value_args(&args[k + 1..]);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
             vals[idx] = Some((v, self.span_of(a.value)));
         }
-        vals
+        if let Some(inf) = infer {
+            self.finish_infer(fi, inf, span);
+        }
+        (vals, closures)
+    }
+
+    /// The arguments that are evaluated where the call is: not a closure,
+    /// which is lowered where the function calls it.
+    fn value_args(&self, args: &[Arg]) -> Vec<AstExpr> {
+        args.iter()
+            .map(|a| a.value)
+            .filter(|&v| match &self.ast.expr(v).kind {
+                ExprKind::Lambda { .. } => false,
+                ExprKind::Name(n) => !matches!(self.lookup(n.sym), Some(Binding::Closure(_))),
+                _ => true,
+            })
+            .collect()
     }
 
     /// A call of subroutine `fi`: writes the parameter slots, calls, and
@@ -483,7 +528,7 @@ impl<'a> Lowerer<'a> {
                 .with_help(format!("declare its result type: `fn {n}(...) -> Type`"));
             return None;
         }
-        let vals = self.call_args(fi, recv, args);
+        let (vals, _) = self.call_args(fi, recv, args, span, Default::default());
         // Defaults are evaluated without the caller's locals.
         let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
@@ -532,11 +577,29 @@ impl<'a> Lowerer<'a> {
                 writes[k].1 = self.force_snapshot(writes[k].1, writes[k].2);
             }
         }
+        let first = self.pos;
+        let before = self.blocks.last().map_or(0, Vec::len);
+        let any_writes = !writes.is_empty();
         for (s, e, t) in writes {
             self.write_slot(s, e, t);
         }
+        // In a subroutine, the call may re-enter its own cycle (known once
+        // every body is lowered): mark where a spill would push (before
+        // the argument writes, which may write the caller's own
+        // parameters) and pop (after the call).
+        let in_sub = self.cur_sub.is_some();
+        let mut push_marked = false;
+        if in_sub
+            && any_writes
+            && let Some(s) = self.blocks.last_mut().and_then(|b| b.get_mut(before))
+        {
+            super::spill::mark(s, self.sub_calls.len(), "p");
+            push_marked = true;
+        }
         let r = self.b.add(Expr::SubRef(sub));
-        self.mark_yield();
+        self.mark_call();
+        let ci = self.sub_calls.len();
+        self.call_span.push((first, self.pos + 1));
         let outer = self.loop_starts.first().copied();
         if outer.is_none()
             && let Some(f) = self.flow_frames.last_mut()
@@ -545,7 +608,11 @@ impl<'a> Lowerer<'a> {
         }
         self.sub_calls.push((self.owner, self.pos, fi, span, outer));
         self.sub_flow.push(CallFlow::default());
-        self.emit(action(self.sp.call_subroutine, &[r]));
+        let mut call = action(self.sp.call_subroutine, &[r]);
+        if in_sub {
+            super::spill::mark(&mut call, ci, if push_marked { "c" } else { "pc" });
+        }
+        self.emit(call);
         let Some((rt, slots)) = sig.ret else {
             return Some(Val::S(self.b.null(), Type::VOID));
         };
@@ -567,6 +634,7 @@ impl<'a> Lowerer<'a> {
                 ty: t,
             }));
         }
+        self.call_span[ci].1 = self.pos;
         Some(if rt.is_struct() {
             Val::A(rt, leaves)
         } else {
@@ -585,8 +653,12 @@ impl<'a> Lowerer<'a> {
             let item = self.fn_item(fi);
             let f = self.fn_decl(fi);
             let ctx = self.fns[fi].ctx;
+            self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
             self.owner = SUB_OWNER_BASE + fi as u32;
+            let fname = self.name(f.name.sym).to_string();
+            self.owners
+                .insert(self.owner, (format!("fn {fname}"), item.span));
             self.in_subroutine = true;
             self.cur_sub = Some(fi);
             self.cur_impl = self.fns[fi].of_struct;
@@ -598,14 +670,7 @@ impl<'a> Lowerer<'a> {
             self.in_subroutine = false;
             self.cur_sub = None;
             self.cur_impl = None;
-            if self.fns[fi].mixed {
-                self.warn_shared_locals(first, fi, f.name.span);
-            } else {
-                let waiting = self.params_across_waits(fi);
-                if !waiting.is_empty() {
-                    self.waiting_params.push((fi, waiting));
-                }
-            }
+            self.sub_checks.push((fi, first, self.locals.len()));
             let disabled = item.attr(self.sym.disabled).is_some();
             if f.body.stmts.is_empty() && !disabled {
                 // Declared with no rule, as the game's own exports have
@@ -625,6 +690,7 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+        self.cur_item = None;
     }
 
     fn bind_sub_params(&mut self, fi: usize) {
@@ -633,6 +699,15 @@ impl<'a> Lowerer<'a> {
             return;
         };
         for (p, sp) in f.params.iter().zip(&sig.params) {
+            // E0534 was reported for the declaration: no more errors for
+            // the body's calls of it.
+            if let Some(t) = p.ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                let ci = self.closure_missing(t);
+                self.bind_at(p.name, Binding::Closure(ci), true);
+                continue;
+            }
             if let Some(k) = sp.konst {
                 self.bind_value(p.name, k, sp.ty, sp.ty, true);
                 continue;
@@ -700,6 +775,15 @@ impl<'a> Lowerer<'a> {
                     self.store_result(v, s.span);
                     ends_with_value = true;
                 }
+                (StmtKind::Match { .. }, Some((rt, _)))
+                    if last && !rt.is_struct() && super::call::is_value_match(s) =>
+                {
+                    let (e, t) = self.match_tail(s, Some(*rt));
+                    let v = Val::S(e, t);
+                    self.check_val(*rt, &v, s.span);
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
                 _ => {
                     if last && super::scan::always_returns(s) {
                         ends_with_value = true;
@@ -715,11 +799,14 @@ impl<'a> Lowerer<'a> {
             let n = self.name(f.name.sym).to_string();
             let t = self.ty_str(rt);
             let sp = stmts.last().map_or(f.name.span, |s| s.span);
-            self.err(
+            let d = self.err(
                 "E0462",
                 format!("`{n}` must end with a value of type `{t}`"),
                 sp,
             );
+            if rt.is_struct() && stmts.last().is_some_and(super::call::is_value_match) {
+                d.help.push(super::call::STRUCT_TAIL_MATCH.into());
+            }
         }
     }
 
@@ -781,12 +868,144 @@ impl<'a> Lowerer<'a> {
         self.emit(action(self.sp.abort, &[]));
     }
 
+    /// Settles which subroutine calls are waits, once every body is
+    /// lowered: a call is one if the subroutine may wait, that is, it
+    /// waits, calls one that may, or is recursive (a cycle has no bound on
+    /// its slots). Locals live only across calls that are not stay
+    /// ephemeral. Then runs the checks that depend on it (W0106, and the
+    /// parameters W0109 looks at). Returns `reach[a][b]`: subroutine `a`
+    /// calls `b`, directly or not.
+    pub(crate) fn settle_calls(&mut self) -> Vec<Vec<bool>> {
+        let n = self.fns.len();
+        let sub_of = |o: u32| -> Option<usize> {
+            (o >= SUB_OWNER_BASE)
+                .then(|| (o - SUB_OWNER_BASE) as usize)
+                .filter(|&f| f < n)
+        };
+        let mut reach = vec![vec![false; n]; n];
+        for &(o, _, g, _, _) in &self.sub_calls {
+            if let Some(f) = sub_of(o) {
+                reach[f][g] = true;
+            }
+        }
+        // Transitive closure (Warshall).
+        for k in 0..n {
+            let via = reach[k].clone();
+            for row in reach.iter_mut() {
+                if row[k] {
+                    for (r, &v) in row.iter_mut().zip(&via) {
+                        *r |= v;
+                    }
+                }
+            }
+        }
+        let mut waits = vec![false; n];
+        for &(o, _) in &self.all_yields {
+            if let Some(f) = sub_of(o) {
+                waits[f] = true;
+            }
+        }
+        // Subroutines that really wait (a `wait`, or a call of one that
+        // does): what concurrent runs can interleave on. A recursion cycle
+        // with no wait runs atomically, as its spills assume (A3).
+        let really: Vec<bool> = (0..n)
+            .map(|f| waits[f] || (0..n).any(|g| reach[f][g] && waits[g]))
+            .collect();
+        let mut real: Vec<(u32, u32)> = self.all_yields.clone();
+        real.extend(
+            (self.sub_calls.iter())
+                .filter(|c| really[c.2])
+                .map(|c| (c.0, c.1)),
+        );
+        real.sort_unstable();
+        real.dedup();
+        self.real_wait_points = real;
+        self.really_waits = really;
+        for (f, w) in waits.iter_mut().enumerate() {
+            *w |= reach[f][f];
+        }
+        let may_wait: Vec<bool> = (0..n)
+            .map(|f| waits[f] || (0..n).any(|g| reach[f][g] && waits[g]))
+            .collect();
+        // Every wait, by owner and position.
+        let mut at: Vec<(u32, u32)> = self.all_yields.clone();
+        at.extend(
+            (self.sub_calls.iter())
+                .filter(|c| may_wait[c.2])
+                .map(|c| (c.0, c.1)),
+        );
+        at.sort_unstable();
+        at.dedup();
+        self.wait_points = at;
+        for i in 0..self.locals.len() {
+            let l = &self.locals[i];
+            if l.call_yield {
+                let wait = self.waits_within(l.owner, l.start, l.end);
+                let l = &mut self.locals[i];
+                l.ephemeral = !wait;
+                l.call_yield = false;
+            }
+        }
+        self.nonwaiting_calls = (self.sub_calls.iter().zip(&self.call_span))
+            .filter(|(c, _)| !may_wait[c.2])
+            .map(|(c, &(lo, hi))| (c.0, lo, hi, SUB_OWNER_BASE + c.2 as u32))
+            .collect();
+        // The parameters and results of a subroutine that never waits are
+        // live only during a call, which the allocator keeps clear of
+        // the caller's locals: they join the subroutine's ephemeral
+        // locals, live for its whole body.
+        for fi in (0..n).filter(|&f| !may_wait[f]) {
+            let Some(sig) = &self.sub_sigs[fi] else {
+                continue;
+            };
+            let slots: Vec<u32> = (sig.params.iter())
+                .flat_map(|p| p.slots.iter().flatten().copied())
+                .chain(sig.ret.iter().flat_map(|(_, v)| v.iter().copied()))
+                .collect();
+            for s in slots {
+                let l = &mut self.locals[s as usize];
+                if l.conv && !l.reeval {
+                    l.pinned = false;
+                    l.ephemeral = true;
+                    (l.start, l.end) = (0, u32::MAX);
+                }
+            }
+        }
+        for (fi, first, last) in std::mem::take(&mut self.sub_checks) {
+            if self.fns[fi].mixed {
+                let span = self.fn_decl(fi).name.span;
+                self.warn_shared_locals(first..last, fi, span);
+            } else {
+                let waiting = self.params_across_waits(fi);
+                if !waiting.is_empty() {
+                    self.waiting_params.push((fi, waiting));
+                }
+            }
+        }
+        reach
+    }
+
+    /// Whether a wait (or a call of a subroutine that may wait) of `owner`
+    /// falls in `[start, end)`. Valid after [`Self::settle_calls`].
+    fn waits_within(&self, owner: u32, start: u32, end: u32) -> bool {
+        let i = self.wait_points.partition_point(|&p| p < (owner, start));
+        (self.wait_points.get(i)).is_some_and(|&(o, y)| o == owner && y < end)
+    }
+
+    /// Whether a real wait (not only a recursive call) of `owner` falls in
+    /// `[start, end)`: where another rule can run in between.
+    fn real_waits_within(&self, owner: u32, start: u32, end: u32) -> bool {
+        let w = &self.real_wait_points;
+        let i = w.partition_point(|&p| p < (owner, start));
+        (w.get(i)).is_some_and(|&(o, y)| o == owner && y < end)
+    }
+
     /// A subroutine called from player and global rules keeps its locals
     /// in global variables; one that lives across a wait is then shared by
     /// every player running the subroutine at the same time. Its parameter
     /// and result slots are too.
-    /// The parameters of subroutine `fi` live across a wait in its body
-    /// (just lowered), as "`name`".
+    /// The parameters of subroutine `fi` live across a wait in its body,
+    /// as "`name`".
     fn params_across_waits(&self, fi: usize) -> Vec<String> {
         let Some(sig) = &self.sub_sigs[fi] else {
             return Vec::new();
@@ -796,7 +1015,7 @@ impl<'a> Lowerer<'a> {
         for (p, sp) in f.params.iter().zip(&sig.params) {
             let crosses = sp.slots.iter().flatten().any(|&s| {
                 let l = &self.locals[s as usize];
-                self.yields.iter().any(|&y| y >= l.start && y < l.end)
+                self.real_waits_within(l.owner, l.start, l.end)
             });
             if crosses {
                 out.push(format!("`{}`", self.name(p.name.sym)));
@@ -846,10 +1065,12 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn warn_shared_locals(&mut self, first: usize, fi: usize, span: Span) {
-        let mut shared: Vec<String> = self.locals[first..]
+    fn warn_shared_locals(&mut self, locals: std::ops::Range<usize>, fi: usize, span: Span) {
+        let mut shared: Vec<String> = self.locals[locals]
             .iter()
-            .filter(|l| !l.ephemeral && !l.removed)
+            .filter(|l| {
+                !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, l.end)
+            })
             .map(|l| format!("`{}`", self.name(l.name)))
             .collect();
         shared.extend(self.params_across_waits(fi));
@@ -915,36 +1136,25 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub(crate) fn check_recursion(&mut self) {
+    /// `reach[a][b]`: subroutine `a` calls `b`, directly or not (from
+    /// [`Self::settle_calls`]).
+    /// Re-entering calls save what is live across them (A3, `spill.rs`);
+    /// E0464 remains for live array values, which a stack of single values
+    /// cannot hold yet. Returns the spills: call index and the locals it
+    /// saves, in push order.
+    pub(crate) fn check_recursion(&mut self, reach: &[Vec<bool>]) -> Vec<(usize, Vec<u32>)> {
         let n = self.fns.len();
         let sub_of = |o: u32| -> Option<usize> {
             (o >= SUB_OWNER_BASE)
                 .then(|| (o - SUB_OWNER_BASE) as usize)
                 .filter(|&f| f < n)
         };
-        // reach[a][b]: a calls b, directly or not.
-        let mut reach = vec![vec![false; n]; n];
-        for &(o, _, g, _, _) in &self.sub_calls {
-            if let Some(f) = sub_of(o) {
-                reach[f][g] = true;
-            }
-        }
-        // Transitive closure (Warshall).
-        for k in 0..n {
-            let via = reach[k].clone();
-            for row in reach.iter_mut() {
-                if row[k] {
-                    for (r, &v) in row.iter_mut().zip(&via) {
-                        *r |= v;
-                    }
-                }
-            }
-        }
-        self.warn_waiting_params(&reach);
+        self.warn_waiting_params(reach);
         let ret_slots: Vec<u32> = (self.sub_sigs.iter().flatten())
             .flat_map(|s| s.ret.iter().flat_map(|(_, v)| v.clone()))
             .collect();
         let mut done: Vec<u32> = Vec::new();
+        let mut spills = Vec::new();
         let calls = self.sub_calls.clone();
         let flows = self.sub_flow.clone();
         for (ci, (o, y, g, span, outer)) in calls.into_iter().enumerate() {
@@ -957,13 +1167,24 @@ impl<'a> Lowerer<'a> {
                 .map(|(id, l)| (id as u32, l))
                 .filter(|&(id, l)| {
                     l.owner == o
+                        && !l.removed
                         && !ret_slots.contains(&id)
-                        && !done.contains(&id)
                         && y >= l.start
                         && self.read_after(id, y, outer, &flows[ci])
                 })
                 .map(|(id, _)| id)
                 .collect();
+            if live.is_empty() {
+                continue;
+            }
+            let arrays: Vec<u32> = (live.iter().copied())
+                .filter(|&id| self.locals[id as usize].ty.depth > 0)
+                .collect();
+            if arrays.is_empty() {
+                spills.push((ci, live));
+                continue;
+            }
+            let live: Vec<u32> = arrays.into_iter().filter(|id| !done.contains(id)).collect();
             if live.is_empty() {
                 continue;
             }
@@ -996,14 +1217,80 @@ impl<'a> Lowerer<'a> {
             self.err(
                 "E0464",
                 format!(
-                    "{} {} live across {what} and would be overwritten",
+                    "{} {} live across {what} and would be overwritten: array values are not saved",
                     names.join(", "),
                     if names.len() == 1 { "is" } else { "are" },
                 ),
                 span,
             )
-            .with_note("a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them")
-            .with_help("use the value before the call, pass it on as an argument, or keep a stack in an array variable");
+            .with_note("values live across a re-entering call are saved on a stack, but an array value is not yet: the game's limit on arrays nested in an array is not measured")
+            .with_help("use the array before the call, pass it on as an argument, or keep it in a global or player variable");
+        }
+        self.warn_waiting_spills(&spills, reach);
+        spills
+    }
+
+    /// W0110: a recursion that saves values on the stack and waits while
+    /// they are saved, entered from more than one rule. Runs that overlap
+    /// push and pop in between each other's frames (one stack per scope;
+    /// per player for player subroutines).
+    fn warn_waiting_spills(&mut self, spills: &[(usize, Vec<u32>)], reach: &[Vec<bool>]) {
+        let n = self.fns.len();
+        let sub_of = |o: u32| {
+            (o >= SUB_OWNER_BASE)
+                .then(|| (o - SUB_OWNER_BASE) as usize)
+                .filter(|&f| f < n)
+        };
+        // Each waiting cycle that spills: a member, the stack's scope, and
+        // the callers that enter it from outside.
+        let mut cycles: Vec<(usize, VarScope, Vec<u32>)> = Vec::new();
+        for (ci, locals) in spills {
+            let (o, _, g, _, _) = self.sub_calls[*ci];
+            if !self.really_waits.get(g).copied().unwrap_or(false) {
+                continue;
+            }
+            let Some(f) = sub_of(o) else { continue };
+            let in_cycle = |h: usize| h == f || (reach[f][h] && reach[h][f]);
+            if cycles.iter().any(|c| in_cycle(c.0)) {
+                continue;
+            }
+            let mut entries: Vec<u32> = (self.sub_calls.iter())
+                .filter(|c| in_cycle(c.2) && sub_of(c.0).is_none_or(|h| !in_cycle(h)))
+                .map(|c| c.0)
+                .collect();
+            entries.sort_unstable();
+            entries.dedup();
+            let scope = self.locals[locals[0] as usize].scope;
+            cycles.push((f, scope, entries));
+        }
+        for (f, scope, _) in &cycles {
+            // Every rule that runs a waiting, spilling recursion on this
+            // stack.
+            let mut all: Vec<u32> = (cycles.iter())
+                .filter(|c| c.1 == *scope)
+                .flat_map(|c| c.2.iter().copied())
+                .collect();
+            all.sort_unstable();
+            all.dedup();
+            if all.len() < 2 {
+                continue;
+            }
+            let fd = self.fn_decl(*f);
+            let (name, span) = (self.name(fd.name.sym).to_string(), fd.name.span);
+            self.warn(
+                "W0110",
+                format!(
+                    "`{name}` saves values on the stack across a recursive call that waits, and {} callers start recursion that does: runs that overlap mix their saved values",
+                    all.len()
+                ),
+                span,
+            )
+            .with_note("recursive calls keep the caller's values on one stack (per player for `#[subroutine(player)]`)")
+            .with_help("make sure only one rule runs it at a time, or wait only outside the recursion");
         }
     }
 }
+
+/// What [`Lowerer::call_args`] gives: each parameter's argument, and the
+/// closure given to each closure parameter.
+pub(crate) type CallArgs = (Vec<Option<(Val, Span)>>, Vec<Option<u32>>);

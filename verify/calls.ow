@@ -27,21 +27,20 @@ variables
 		9: seen_b
 		10: after_inner
 		11: _tmp0
-		12: _tmp1
-		13: detail
-		14: detail_2
-		15: detail_3
-		16: detail_4
-		17: detail_5
-		18: t0
-		19: slow_sum_a
-		20: slow_sum_ret
-		21: outer_ret
-		22: inner_x
-		23: inner_ret
-		24: descend_n
-		25: hold_x
-		26: hold_ret
+		12: outer_ret
+		13: inner_x
+		14: inner_ret
+		15: detail
+		16: detail_2
+		17: detail_3
+		18: detail_4
+		19: detail_5
+		20: t0
+		21: slow_sum_a
+		22: slow_sum_ret
+		23: descend_n
+		24: hold_x
+		25: hold_ret
 }
 
 subroutines
@@ -100,9 +99,9 @@ rule("OverRust call verification")
 		Global.slow_sum_a = Global.one;
 		Call Subroutine(slow_sum);
 		Global._tmp0 = Global.slow_sum_ret;
-		Global._tmp1 = Total Time Elapsed - Global.t0;
-		Global.detail = Custom String("result {0} (3)   caller waited {1} s (0.5)", Global._tmp0, Global._tmp1);
-		If((Global._tmp0 == 3) && (Global._tmp1 >= 0.45));
+		Global.outer_ret = Total Time Elapsed - Global.t0;
+		Global.detail = Custom String("result {0} (3)   caller waited {1} s (0.5)", Global._tmp0, Global.outer_ret);
+		If((Global._tmp0 == 3) && (Global.outer_ret >= 0.45));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   C1  a waiting subroutine holds up its caller"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

@@ -40,6 +40,8 @@ pub(crate) struct EventData {
     pub other: Option<u8>,
     /// `Event Damage` or `Event Healing`.
     pub amount: f64,
+    /// A death that `Kill` caused (unconfirmed in game, check A1).
+    pub kill: bool,
 }
 
 /// An event an action caused, for the rules of the next tick.
@@ -54,12 +56,19 @@ pub(crate) struct Fired {
 #[derive(Default)]
 pub(crate) struct Script {
     pub on: bool,
+    /// The bot world (`Config::bots`): only the bot actions and
+    /// `Is Dummy Bot` are applied, in a world not scripted.
+    pub bots: bool,
     /// Events fired this tick, delivered in the next.
     pub queue: Vec<Fired>,
     /// Events being delivered this tick.
     pub delivering: Vec<Fired>,
     /// Players added this tick, whose rule instances are still to be made.
     pub joined: Vec<u8>,
+    /// The bot the last `Create Dummy Bot` made, with the count of
+    /// `Last Created Entity` creations it is: while no other creation
+    /// follows, `Last Created Entity` is that bot (`world.bot-entity`).
+    pub last_bot: Option<(u32, u8)>,
     /// Per player: has left the match (a destroyed bot).
     pub gone: Vec<bool>,
     pub bot: Vec<bool>,
@@ -185,7 +194,8 @@ impl<const OBS: bool> Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
 {
-    /// Sets up the test world: every player of the world joins.
+    /// Sets up the test world. Every player of the world joins when the
+    /// run seats them ([`Sim::seat`]).
     pub(crate) fn script_init(&mut self) {
         let n = self.world.len();
         self.script = Script {
@@ -196,12 +206,113 @@ where
             score: vec![0.0; n],
             ..Script::default()
         };
-        for k in 0..n {
+    }
+
+    /// The players present at the start up to `upto` join: from now on rules
+    /// see them. In the test world each fires `Player Joined Match`,
+    /// delivered this tick. Elsewhere the join rules fire once on their own,
+    /// at their first check (`Instance::once`).
+    pub(crate) fn seat(&mut self, upto: usize) {
+        let from = self.seated;
+        let upto = upto.min(self.present);
+        if upto <= from {
+            return;
+        }
+        self.seated = upto;
+        for k in from..upto.min(self.world.len()) {
+            self.make_room(k);
+        }
+        self.world_changed(super::memo::Fault::Join);
+        if let Some(w) = self.watch.as_deref_mut() {
+            w.reseat();
+        }
+        if !self.script.on {
+            return;
+        }
+        let at = self.script.queue.len();
+        for k in from..upto.min(self.world.len()) {
             self.fire("player_joined_match", k, None, 0.0);
+        }
+        let joined = self.script.queue.split_off(at);
+        self.script.delivering.extend(joined);
+    }
+
+    /// A player not yet seated holds no slot, so a dummy bot made before
+    /// they join may take theirs. The game removes that bot when the player
+    /// joins, and the player takes their slot; bots in other slots stay.
+    /// Measured for the host in Team 1 (`sched.join-slot`:
+    /// `evidence/join-tick-2026-12-07`, S), for any other player's slot,
+    /// Team 2 included (`sched.join-slot-other`, O), and for the `Player
+    /// Left Match` the bot fires (`sched.join-slot-left`, O). The game
+    /// removes the bot a tick or two after the join; here it goes in the
+    /// join's tick (`sched.join-slot-tick`, assumed).
+    fn make_room(&mut self, k: usize) {
+        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER, JOIN_SLOT_TICK};
+        let (team, slot) = (self.world[k].team, self.world[k].slot);
+        let taken: Vec<usize> = (self.present..self.world.len())
+            .filter(|&j| {
+                let p = &self.world[j];
+                p.team == team && p.slot == slot && !self.is_gone(j)
+            })
+            .collect();
+        if taken.is_empty() {
+            return;
+        }
+        // The starting players are the first in the world: the host is 0.
+        let rule = if k == 0 && team == 1 {
+            JOIN_SLOT
+        } else {
+            JOIN_SLOT_OTHER
+        };
+        let left = self.script.on && self.handles("player_left_match");
+        for j in taken {
+            self.leave(j);
+            self.rely(rule.dep());
+            self.rely(JOIN_SLOT_TICK.dep());
+            if left {
+                self.rely(JOIN_SLOT_LEFT.dep());
+            }
         }
     }
 
+    /// Whether a compiled rule of the program runs on player event `event`.
+    fn handles(&self, event: &str) -> bool {
+        let Some(event) = self.cat.event_by_ident(event) else {
+            return false;
+        };
+        self.prog.rules.iter().enumerate().any(|(i, r)| {
+            self.rule_code[i].is_some()
+                && matches!(&r.event, crate::ir::EventHeader::Player { event: e, .. } if *e == event)
+        })
+    }
+
+    /// Player `k`, present at the start, has not joined yet.
+    pub(crate) fn unseated(&self, k: usize) -> bool {
+        (self.seated..self.present).contains(&k)
+    }
+
+    /// Sets up the bot world: the configured players are present and
+    /// none is a bot. Nothing fires: the world's events stay synthetic.
+    pub(crate) fn bots_init(&mut self) {
+        let n = self.world.len();
+        self.script = Script {
+            bots: true,
+            gone: vec![false; n],
+            bot: vec![false; n],
+            held: vec![0; n],
+            score: vec![0.0; n],
+            ..Script::default()
+        };
+    }
+
+    /// Player `k` is not in the match for the rules: not yet seated, or
+    /// left.
     pub(crate) fn is_gone(&self, k: usize) -> bool {
+        self.unseated(k) || self.has_left(k)
+    }
+
+    /// Player `k` has left the match (a player not yet seated has not).
+    pub(crate) fn has_left(&self, k: usize) -> bool {
         self.script.gone.get(k).copied().unwrap_or(false)
     }
 
@@ -218,6 +329,7 @@ where
             data: EventData {
                 other: other.and_then(|o| u8::try_from(o).ok()),
                 amount,
+                kill: false,
             },
         });
     }
@@ -237,6 +349,9 @@ where
     /// healing with no source change health but fire no event, as the
     /// game showed on 2026-11-28 (`verify.ovr`, check A1).
     pub(crate) fn damaged(&mut self, victim: usize, by: Option<usize>, dealt: f64) {
+        if dealt > 0.0 {
+            self.held.dealt(victim, by);
+        }
         let Some(a) = by.filter(|_| dealt > 0.0) else {
             return;
         };
@@ -245,6 +360,9 @@ where
     }
 
     pub(crate) fn healed(&mut self, healee: usize, by: Option<usize>, healed: f64) {
+        if healed > 0.0 {
+            self.held.dealt(healee, by);
+        }
         let Some(h) = by.filter(|_| healed > 0.0) else {
             return;
         };
@@ -255,8 +373,11 @@ where
     /// With no killer, `Attacker` is the victim: the game's `Kill(p, Null)`
     /// gives a `Player Died` whose `Attacker` is not null (check T5,
     /// 2026-12-01).
-    pub(crate) fn died(&mut self, victim: usize, by: Option<usize>) {
+    pub(crate) fn died(&mut self, victim: usize, by: Option<usize>, kill: bool) {
         self.fire("player_died", victim, by.or(Some(victim)), 0.0);
+        if let Some(f) = self.script.queue.last_mut() {
+            f.data.kill = kill;
+        }
         if let Some(a) = by.filter(|&a| a != victim) {
             self.fire("player_dealt_final_blow", a, Some(victim), 0.0);
             self.fire("player_earned_elimination", a, Some(victim), 0.0);
@@ -332,7 +453,20 @@ where
             Act::ForceHero => {
                 let Some(hero) = variant(&arg(1)) else { return };
                 for k in present(self, players(&arg(0))) {
+                    if self.world[k].hero != hero {
+                        self.held.hero_changed(k);
+                        // The new hero's pools, full, at the same share of
+                        // the hero's maximum (`world.health-pools`).
+                        let pl = &mut self.world[k];
+                        let pct = pl.max_health / super::heroes::max_health(pl.hero);
+                        pl.max_health = super::heroes::max_health(hero) * pct;
+                        if pl.alive {
+                            pl.health = pl.max_health;
+                        }
+                        self.rely(super::fidelity::HEALTH_POOLS.dep());
+                    }
                     self.world[k].hero = hero;
+                    self.world_changed(super::memo::Fault::Hero);
                 }
             }
             Act::MoveToTeam => {
@@ -343,6 +477,7 @@ where
                 }
             }
             Act::SetScore | Act::AddScore => {
+                self.rely(super::fidelity::SCORE_ACTIONS.dep());
                 let n = arg(1).to_num();
                 for k in present(self, players(&arg(0))) {
                     let s = &mut self.script.score[k];
@@ -394,6 +529,7 @@ where
             let p = &mut self.world[k];
             p.team = team;
             p.slot = slot;
+            self.world_changed(super::memo::Fault::Team);
         }
     }
 
@@ -428,17 +564,13 @@ where
         if k >= 255 {
             return;
         }
-        self.world.push(SimPlayer {
-            slot,
-            team,
-            hero,
-            alive: true,
-            health: super::world::BASE_MAX_HEALTH,
-            max_health: super::world::BASE_MAX_HEALTH,
-            position: pos,
-        });
+        self.world.push(SimPlayer::new(slot, team, hero, pos));
         self.respawn_at.push(None);
+        self.respawning.push(super::world::Respawning::default());
+        self.modifiers.push(super::world::Modifiers::default());
         self.died_now.push(false);
+        self.killed.push(false);
+        self.killed_now.push(false);
         self.death_pending.push(false);
         self.pvars.push(Vec::new());
         let s = &mut self.script;
@@ -447,14 +579,29 @@ where
         s.held.push(0);
         s.score.push(0.0);
         s.joined.push(k as u8);
+        // The creation is counted after this action (`entities::Live`).
+        s.last_bot = Some((self.live.made(0) + 1, k as u8));
+        self.world_changed(super::memo::Fault::Join);
+        self.held.joined(k);
+        // The bot fires `Player Joined Match` in every world that adds it
+        // (row 2j D9, measured 2026-12-07).
         self.fire("player_joined_match", k, None, 0.0);
+        if !self.script.on {
+            self.rely(super::fidelity::BOT_BEHAVIOUR.dep());
+        }
     }
 
     /// Player `k` leaves the match: `Player Left Match` fires for it, and
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
         self.script.gone[k] = true;
-        self.fire("player_left_match", k, None, 0.0);
+        if self.live.leave(k as u8) > 0 {
+            self.rely(super::fidelity::ENTITY_AFTER_LEAVE.dep());
+        }
+        self.world_changed(super::memo::Fault::Leave);
+        if self.script.on {
+            self.fire("player_left_match", k, None, 0.0);
+        }
     }
 
     /// The rule instances of a player who joined after the start, in rule
@@ -493,10 +640,11 @@ where
                 once: false,
                 spent: false,
                 filter: refilter.then_some(f),
+                last_cond: None,
                 thread: None,
             });
         }
-        out
+        self.join_rules_first(out)
     }
 
     /// A value the test world answers, from its evaluated arguments.

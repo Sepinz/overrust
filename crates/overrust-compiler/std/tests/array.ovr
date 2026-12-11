@@ -1,0 +1,46 @@
+//! std::array: closures over arrays, read from the caller's variables.
+use std::array::*;
+
+global limit: Number = 4;
+
+#[test]
+fn counts_elements_that_pass() {
+    let xs = [1, 5, 9, 3];
+    assert_eq(count_where(xs, |x| x > 4), 2);
+    assert_eq(count_where(xs, |x| x > limit), 2);
+    assert_eq(count_where(xs, |x| x > 100), 0);
+    let floor = 3;
+    assert_eq(count_where(xs, |x| x >= floor && x < limit + 2), 2);
+}
+
+#[test]
+fn any_and_all() {
+    let xs = [1, 5, 9, 3];
+    assert(any_where(xs, |x| x == 9));
+    assert(!any_where(xs, |x| x == 4));
+    assert(all_where(xs, |x| x > 0));
+    assert(!all_where(xs, |x| x > 1));
+    let none: [Number] = [];
+    assert(all_where(none, |x| x > 1));
+    assert(!any_where(none, |x| x > 1));
+}
+
+#[test]
+fn sums_a_key() {
+    let xs = [1, 5, 9, 3];
+    assert_eq(sum_by(xs, |x| x), 18);
+    assert_eq(sum_by(xs, |x| x * limit), 72);
+    let x = 10;
+    assert_eq(sum_by(xs, |v| v + x), 58);
+}
+
+#[test(players: 3)]
+fn works_over_players() {
+    let everyone = all_players();
+    assert_eq(count_where(everyone, |p| is_alive(p)), 3);
+    assert(all_where(everyone, |p| is_alive(p)));
+    assert_eq(sum_by(everyone, |p| 2), 6);
+    kill(everyone[0], everyone[1]);
+    wait(0.1);
+    assert_eq(count_where(everyone, |p| is_alive(p)), 2);
+}

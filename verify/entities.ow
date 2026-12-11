@@ -1,0 +1,199 @@
+settings
+{
+    main {
+        Description: "OverRust entity verification. Wait about 30 seconds and watch the N1 to N3 texts; then read the report."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: host
+		2: bot
+		3: bot_team
+		4: made
+		5: fresh
+		6: last_id
+		7: e0
+		8: effects_after_200
+		9: effects_fresh
+		10: icons_after_200
+		11: icons_fresh
+		12: beams_after_200
+		13: beams_fresh
+		14: label
+		15: detail
+		16: label_2
+		17: detail_2
+		18: label_3
+		19: detail_3
+		20: i
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.bot_team = Null;
+		Global.last_id = Null;
+	}
+}
+
+rule("probe: N2 took damage")
+{
+	event
+	{
+		Player Took Damage;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.bot;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("N2  made for {0}   damage {1}", Event Player, Event Damage), Custom String("watch: the name and damage now, and after a second (simulator: the bot's name, damage 0 on later ticks)"), Null, Left, 2, Color(White), Color(White), Color(White), String, Default Visibility);
+	}
+}
+
+rule("probe: N3 bot text")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("N3  made by the bot, time {0}", Total Time Elapsed), Custom String("watch: the time after the bot leaves (the game, 2026-12-09, and the simulator: the text goes with the bot)"), Null, Left, 3, Color(White), Color(White), Color(White), String, Default Visibility);
+	}
+}
+
+rule("entities")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Create HUD Text(All Players(All Teams), Custom String("N1  re-evaluated: {0}", Total Time Elapsed), Custom String("watch: this time counts on (simulator: re-evaluated every tick)"), Null, Left, 1, Color(White), Color(White), Color(White), String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("N1  fixed: {0}", Total Time Elapsed), Custom String("watch: this time stays (no re-evaluation)"), Null, Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 2;
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Damage(Global.bot, Global.host, 30);
+		Wait(3, Ignore Condition);
+		Destroy Dummy Bot(Global.bot_team, 4);
+		Wait(1, Ignore Condition);
+		Global.stage = 3;
+		Global.e0 = Entity Count;
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Null;
+		For Global Variable(i, 0, 200, 1);
+			Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+			If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 10) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.effects_after_200 = Entity Count - Global.e0;
+		Global.effects_fresh = Global.fresh;
+		Destroy All Effects;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 4;
+		Global.e0 = Entity Count;
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Null;
+		For Global Variable(i, 0, 200, 1);
+			Create Icon(Null, Vector(0, 0, 0), Flag, None, Color(White), True);
+			If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 10) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.icons_after_200 = Entity Count - Global.e0;
+		Global.icons_fresh = Global.fresh;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 5;
+		Global.e0 = Entity Count;
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Null;
+		For Global Variable(i, 0, 200, 1);
+			Create Beam Effect(Null, Good Beam, Vector(0, 0, 0), Left, Color(Red), None);
+			If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 10) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.beams_after_200 = Entity Count - Global.e0;
+		Global.beams_fresh = Global.fresh;
+		Destroy All Effects;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 6;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust entity verification"), Custom String("stage {0}   watch N1 to N3 on the left; INFO rows on the right", Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.label = Custom String("N4  effects that exist after creating 200: {0}", Global.effects_after_200);
+		Global.detail = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.effects_fresh);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_2 = Custom String("N5  icons that exist after creating 200: {0}", Global.icons_after_200);
+		Global.detail_2 = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.icons_fresh);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Global.detail_2, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_3 = Custom String("N6  beam effects that exist after creating 200: {0}", Global.beams_after_200);
+		Global.detail_3 = Custom String("new ids {0} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", Global.beams_fresh);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Global.detail_3, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}

@@ -2,7 +2,7 @@
   "name": "overrust",
   "displayName": "OverRust",
   "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting, a source-level debugger and one-command export to the game",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "publisher": "sepinz",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -23,7 +23,8 @@
     "onLanguage:overrust",
     "onLanguage:overpy",
     "onDebugResolve:overrust",
-    "onDebugDynamicConfigurations:overrust"
+    "onDebugDynamicConfigurations:overrust",
+    "workspaceContains:**/*.ovr"
   ],
   "contributes": {
     "languages": [
@@ -93,9 +94,19 @@
       {
         "command": "overrust.debugTest",
         "title": "OverRust: Debug Test..."
+      },
+      {
+        "command": "overrust.runTest",
+        "title": "OverRust: Run Test"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "overrust.runTest",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "overrust.copyWorkshop",
@@ -133,7 +144,7 @@
         "overrust.elementHints": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Workshop elements each line costs at the end of the line, and what it costs unoptimised when that differs."
+          "description": "Show the Workshop elements each line costs at the end of the line, and what it costs unoptimised when that differs. Type and parameter-name hints follow editor.inlayHints.enabled."
         },
         "overrust.simulateSeconds": {
           "type": "number",
@@ -251,6 +262,10 @@
   "scripts": {
     "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr ../../verify/calls.ovr ../../crates/overrust-compiler/tests/behaviour/structs.ovr ../../crates/overrust-compiler/tests/behaviour/subroutines.ovr",
     "test:server": "node test/server.js",
-    "test:debug": "node test/debug.js"
+    "test:debug": "node test/debug.js",
+    "test:report": "node test/report.js",
+    "test:explorer": "node test/explorer.js",
+    "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:report && npm run test:explorer",
+    "test:vscode": "node test/vscode.js"
   }
 }

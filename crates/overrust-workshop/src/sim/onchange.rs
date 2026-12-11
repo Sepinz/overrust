@@ -21,9 +21,10 @@
 //! Nothing here writes to the simulation's state.
 
 use super::SimPlayer;
-use super::eval::Op;
+use super::eval::{Life, Op};
+use super::oracle::Hold;
 use crate::ir::{Expr, ExprId, Program};
-use overrust_catalog::{Tags, catalog};
+use overrust_catalog::{BaseTy, Tags, catalog};
 
 /// What a rule's conditions read.
 #[derive(Clone, Debug, Default)]
@@ -53,18 +54,32 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     let f = catalog().value(v);
     match op {
         Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,
-        Op::Oracle
-        | Op::RandInt
+        // How long the stand-in holds (`oracle.rs`). A static one with a
+        // vector parameter may be given a player, whose position it reads;
+        // a per-player one changes when an action sets it, in any rule.
+        Op::Oracle => match super::oracle::hold(v) {
+            Hold::Static if !f.params.iter().any(|p| p.ty.base == BaseTy::Vector) => Kind::Stable,
+            Hold::Phase => Kind::Event,
+            _ => Kind::Volatile,
+        },
+        Op::RandInt
         | Op::RandReal
         | Op::RandValue
         | Op::Randomized
         | Op::TotalTime
         | Op::PositionOf
+        // Where players stand, and with a line-of-sight check the oracle.
+        | Op::Nearest(_)
+        | Op::WithinRadius
         | Op::Health
         | Op::MaxHealth
         | Op::NormalizedHealth
         | Op::Last(_)
-        | Op::Count(_) => Kind::Volatile,
+        | Op::Count(_)
+        // Where players stand (`Sim::on_objective`).
+        | Op::OnObjective
+        | Op::Players(Life::OnObjective | Life::OffObjective)
+        | Op::CountPlayers(Life::OnObjective | Life::OffObjective) => Kind::Volatile,
         Op::Script(q) => match q {
             super::script::Query::IsBot | super::script::Query::Host => Kind::Event,
             _ => Kind::Volatile,
@@ -78,7 +93,8 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::HeroOf
         | Op::InSlot
         | Op::OnHero
-        | Op::CountOnHero => Kind::Event,
+        | Op::CountOnHero
+        | Op::HeroPlayed => Kind::Event,
         _ => match f.ident {
             "update_every_frame" => Kind::Volatile,
             "has_spawned" | "is_game_in_progress" => Kind::Event,
@@ -143,6 +159,57 @@ impl Deps {
             _ => {}
         }
     }
+}
+
+/// How the game notices a change in what a rule's conditions read, for
+/// values that change without an event (check A20).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Sampling {
+    /// Variables, events and constants only: re-checked on every change
+    /// (checks A18, A19), as the simulator does.
+    #[default]
+    OnChange,
+    /// A value that may change at any time and whose sampling is not
+    /// measured (time, random values, facing, health ...).
+    Unmeasured,
+    /// `Position Of` or a ray cast outside `Update Every Frame`: the game
+    /// saw only 0.24 and 0.20 of their rises (check A20).
+    Sampled,
+}
+
+impl Sampling {
+    /// The worst sampling among a rule's conditions.
+    pub(crate) fn of(prog: &Program, ops: &[Op], conds: &[ExprId]) -> Sampling {
+        conds
+            .iter()
+            .map(|&c| sampling(prog, ops, c))
+            .max()
+            .unwrap_or_default()
+    }
+}
+
+fn sampling(prog: &Program, ops: &[Op], e: ExprId) -> Sampling {
+    let (v, args) = match prog.expr(e) {
+        Expr::Player(p, _) => return sampling(prog, ops, *p),
+        Expr::Value(v, args) => (*v, args),
+        _ => return Sampling::OnChange,
+    };
+    let op = ops[usize::from(v.0)];
+    let here = match catalog().value(v).ident {
+        // Checked every frame: the game saw 0.99 of the rises (A20).
+        "update_every_frame" => return Sampling::OnChange,
+        "ray_cast_hit_position" | "ray_cast_hit_normal" | "ray_cast_hit_player" => {
+            Sampling::Sampled
+        }
+        _ if matches!(op, Op::PositionOf) => Sampling::Sampled,
+        _ if !matches!(op, Op::GlobalVar | Op::PlayerVar) && kind(op, v) == Kind::Volatile => {
+            Sampling::Unmeasured
+        }
+        _ => Sampling::OnChange,
+    };
+    args.iter()
+        .map(|&a| sampling(prog, ops, a))
+        .fold(here, Sampling::max)
 }
 
 /// Stamps of the last write and the last change of a variable.
@@ -280,11 +347,17 @@ impl Watch {
     }
 
     /// Notes the world's event-driven state; stamps a change.
-    fn see_events(&mut self, world: &[SimPlayer], gone: &[bool], bot: &[bool]) {
+    fn see_events(
+        &mut self,
+        world: &[SimPlayer],
+        gone: &[bool],
+        bot: &[bool],
+        unseated: std::ops::Range<usize>,
+    ) {
         let state = world.iter().enumerate().map(|(k, p)| {
             let flag = |v: &[bool]| u64::from(v.get(k).copied().unwrap_or(false));
             u64::from(p.alive)
-                | flag(gone) << 1
+                | (flag(gone) | u64::from(unseated.contains(&k))) << 1
                 | flag(bot) << 2
                 | u64::from(p.team) << 8
                 | u64::from(p.slot) << 16
@@ -314,6 +387,11 @@ impl Watch {
         self.last.get_mut(rule * self.stride + slot)
     }
 
+    /// The players were seated: the next check looks at the world again.
+    pub(crate) fn reseat(&mut self) {
+        self.seen_at = None;
+    }
+
     /// The next check of this instance counts whatever its inputs did (its
     /// event fired).
     pub(crate) fn forget(&mut self, rule: usize, ev: Option<u8>) {
@@ -333,15 +411,15 @@ impl Watch {
     /// Counts a check that evaluated `values` values, under the model and
     /// its strict variant, if they would have made it; records it as the
     /// instance's previous check. `world` is the players, who has left and
-    /// who is a bot.
+    /// who is a bot, and how many of the first players are not yet seated.
     pub(crate) fn check(
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        world: (&[SimPlayer], &[bool], &[bool]),
+        world: (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
         when: (u32, u64),
         values: u64,
-    ) {
+    ) -> (bool, bool) {
         let (due, strict) = self.due(rule, ev, world, when);
         if let Some(c) = self.counts.get_mut(rule) {
             if due {
@@ -353,13 +431,14 @@ impl Watch {
                 c[3] += values;
             }
         }
+        (due, strict)
     }
 
     fn due(
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        (world, gone, bot): (&[SimPlayer], &[bool], &[bool]),
+        (world, gone, bot, unseated): (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
         when: (u32, u64),
     ) -> (bool, bool) {
         let Some(d) = self.deps.get(rule) else {
@@ -370,7 +449,7 @@ impl Watch {
         }
         if d.event && self.seen_at != Some(when) {
             self.seen_at = Some(when);
-            self.see_events(world, gone, bot);
+            self.see_events(world, gone, bot, unseated);
         }
         let stamp = self.stamp;
         let Some(last) = self.last_mut(rule, ev).map(|l| std::mem::replace(l, stamp)) else {
@@ -400,5 +479,41 @@ impl Watch {
             see(self.any_player.get(usize::from(v)));
         }
         (due[0], due[1])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(s: &str) -> overrust_catalog::ValueId {
+        catalog().value_by_ident(s).unwrap()
+    }
+
+    #[test]
+    fn oracle_values_are_marked_by_how_long_they_hold() {
+        // Static with no position parameter: a function of its arguments.
+        assert!(kind(Op::Oracle, id("current_map")) == Kind::Stable);
+        assert!(kind(Op::Oracle, id("all_tank_heroes")) == Kind::Stable);
+        // Static, but a vector parameter may be given a player.
+        assert!(kind(Op::Oracle, id("nearest_walkable_position")) == Kind::Volatile);
+        // Set by actions in any rule.
+        assert!(kind(Op::Oracle, id("max_ammo")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("max_health_of_type")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("allowed_heroes")) == Kind::Volatile);
+        // Phases follow `Is Game In Progress`.
+        assert!(kind(Op::Oracle, id("is_between_rounds")) == Kind::Event);
+        assert!(kind(Op::Oracle, id("match_round")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("eye_position")) == Kind::Volatile);
+    }
+
+    #[test]
+    fn the_geometry_values_are_marked() {
+        // Where players stand changes at any time; the angles are pure.
+        assert!(kind(Op::Nearest(false), id("closest_player_to")) == Kind::Volatile);
+        assert!(kind(Op::Nearest(true), id("farthest_player_from")) == Kind::Volatile);
+        assert!(kind(Op::WithinRadius, id("players_within_radius")) == Kind::Volatile);
+        assert!(kind(Op::AngleBetween, id("angle_between_vectors")) == Kind::Stable);
+        assert!(kind(Op::AngleDiff, id("angle_difference")) == Kind::Stable);
     }
 }

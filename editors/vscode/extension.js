@@ -7,10 +7,13 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { LanguageClient } = require('vscode-languageclient/node');
+const { activateTests } = require('./test-explorer');
+const { rejectsExact, exitProblem } = require('./test-report');
 
 let client;
 let output;
 let extensionPath;
+let tests;
 
 function config() {
   return vscode.workspace.getConfiguration('overrust');
@@ -59,10 +62,18 @@ function startClient(context) {
         ...(config().get('overpy') ? [{ language: 'overpy' }] : []),
       ],
       outputChannel: output,
+      // .ovr files changed on disk (another tool, a branch switch): the
+      // server forgets which program each file belongs to, so a `mod` line
+      // added or removed outside the editor is seen.
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.ovr') },
       middleware: {
-        // Element costs at the end of each line, unless turned off.
-        provideInlayHints: (document, range, token, next) =>
-          config().get('elementHints') ? next(document, range, token) : [],
+        // Element costs at the end of each line, unless turned off. They
+        // are the hints with no kind; the type and parameter-name hints
+        // (kinds 1 and 2) follow VS Code's own `editor.inlayHints` setting.
+        provideInlayHints: async (document, range, token, next) => {
+          const hints = (await next(document, range, token)) || [];
+          return config().get('elementHints') ? hints : hints.filter((h) => h.kind !== undefined);
+        },
       },
     }
   );
@@ -128,7 +139,42 @@ async function report(cmd, timed = true) {
   output.show(true);
 }
 
-function activate(context) {
+/**
+ * The "Run test" lens above a `#[test]` function: runs `overrust test` for
+ * that test and shows the report in the OverRust output channel.
+ * @param {string} root the program's root file
+ * @param {string} name the test's name
+ */
+async function runTest(root, name) {
+  const editor = vscode.window.activeTextEditor;
+  if (editor) await editor.document.save();
+  output.clear();
+  output.show(true);
+  const run = (exact) =>
+    new Promise((resolve) => {
+      const args = ['test', root, '--color', 'never', '--filter', name, ...(exact ? ['--exact'] : [])];
+      execFile(
+        command(),
+        args,
+        { cwd: path.dirname(root), maxBuffer: 64 << 20, timeout: 120000, killSignal: 'SIGKILL' },
+        (err, stdout, stderr) => resolve({ err, stdout, stderr })
+      );
+    });
+  let exact = true;
+  let r = await run(exact);
+  // An overrust older than `--exact` refuses it: run with `--filter` alone.
+  if (rejectsExact(r.stderr)) {
+    exact = false;
+    r = await run(exact);
+  }
+  output.appendLine(`overrust test ${path.basename(root)} --filter ${name}${exact ? ' --exact' : ''}`);
+  output.append(r.stdout);
+  if (r.stderr) output.append(r.stderr);
+  const problem = exitProblem(r.err, command());
+  if (problem) output.appendLine(problem);
+}
+
+async function activate(context) {
   extensionPath = context.extensionPath;
   output = vscode.window.createOutputChannel('OverRust');
   context.subscriptions.push(
@@ -149,22 +195,40 @@ function activate(context) {
       output.show(true);
     }),
     vscode.commands.registerCommand('overrust.debugTest', debugTest),
+    vscode.commands.registerCommand('overrust.runTest', runTest),
     vscode.debug.registerDebugAdapterDescriptorFactory('overrust', {
       createDebugAdapterDescriptor: () => new vscode.DebugAdapterExecutable(command(), ['dap']),
     }),
     vscode.debug.registerDebugConfigurationProvider('overrust', { resolveDebugConfiguration }),
     vscode.commands.registerCommand('overrust.restart', async () => {
       if (client) await client.stop();
-      await startClient(context);
+      await startAndDiscover(context);
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (e.affectsConfiguration('overrust.path')) {
         if (client) await client.stop();
-        await startClient(context);
+        await startAndDiscover(context);
       }
     })
   );
-  return startClient(context);
+  // The Test Explorer: tests listed by the language server, run by `overrust test`.
+  tests = activateTests(context, {
+    client: () => (client && client.isRunning() ? client : undefined),
+    command,
+    log: (line) => output.appendLine(line),
+  });
+  await startAndDiscover(context);
+  // For the integration test (test/integration): the Test Explorer's handles.
+  return { tests };
+}
+
+/**
+ * Starts the language server, then lists the workspace's tests with it in
+ * the background (activation does not wait for the list).
+ */
+async function startAndDiscover(context) {
+  await startClient(context);
+  if (tests) tests.discoverAll().catch(() => undefined);
 }
 
 /**

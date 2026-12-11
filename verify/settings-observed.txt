@@ -1,0 +1,18 @@
+# What the game did with settings-block entries on import ("Import Settings
+# From Clipboard"), one row per entry:
+#   STATUS | kind | entry | detail
+# STATUS is ACCEPTED or REFUSED; kind is hero-setting, map, maps-list or
+# value argument (an argument of a rule value rather than a settings entry).
+# For a refusal, the detail is the message the game showed. Readings come
+# from pastes that were otherwise valid, so the entry named is the one the
+# game stopped at.
+#
+# Sitting of 2026-12-10 (Overwatch 2.26.0.0, English client, Invite Only lobby;
+# evidence in C:\OverRust-durable\evidence\batch-ct-load-2026-12-10, NOTES.md and shots/).
+REFUSED | hero-setting | Roadhog: secondaryFireMaximumTime% | Expected a setting after '66.6666666666666%' (a W0912 key passed through from the source)
+REFUSED | hero-setting | Roadhog: secondaryFireRechargeRate% | refused with the key above; the two were removed together, and the import then stopped at Sombra (next row)
+REFUSED | hero-setting | Sombra: Hack Cooldown Time | Expected a setting after 'Sombra {'
+REFUSED | map | Blizzard World Winter | Expected a map name after 'World' (W0510 accepted it)
+ACCEPTED | map | Blizzard World | the same list with the winter name replaced imported
+REFUSED | maps-list | Skirmish enabled maps { } (empty) | No Map Selected. You must fix or discard your changes.
+REFUSED | value argument | Workshop Setting Combo options read from a variable | The Options parameter of Workshop Setting Combo value must be set to a non-empty Array of Custom Strings.

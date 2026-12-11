@@ -1,0 +1,52 @@
+variables
+{
+	global:
+		0: out
+		1: flag
+		2: v1
+		3: _hoist3
+
+	player:
+		0: _tmp0
+		1: _tmp1
+		2: _tmp2
+		3: _tmp3
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.flag = False;
+		Global.v1 = Vector(1, 2, 3);
+	}
+}
+
+rule("R")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player._tmp0 = 3;
+		Event Player._tmp1 = 1;
+		Event Player._tmp2 = 5;
+		Event Player._tmp3 = 0;
+		Global._hoist3 = Event Player._tmp0 + Event Player._tmp1;
+		Global.out = (Global._hoist3 > (Event Player._tmp2 + Event Player._tmp3)) ? Event Player._tmp0 : Event Player._tmp2;
+		Global.out = 9;
+		Global.out = (((Global._hoist3 + (Global._hoist3 * 2)) + 0) + 28) + ((X Component Of(Global.v1) + (X Component Of(Global.v1) * 2)) + 0);
+		Global.flag = Distance Between(Position Of(Event Player), Vector(0, 0, 0)) > 10;
+		Global.out = 5;
+	}
+}

@@ -5,10 +5,9 @@
 //! compiles to the same elements; `bench/opy_snippets.py` checks this.
 //! User macros of the same name win.
 //!
-//! Three documented helpers are not here: `debug`, `arrayToString`
-//! and `buttonToString` are debugging aids whose output
-//! OverPy builds from long element chains of its own design. They are
-//! refused with a diagnostic (E0971) instead of being approximated.
+//! Three documented helpers are not here: `debug`, `arrayToString` and
+//! `buttonToString` are designed from the game's measured text rendering
+//! rather than from OverPy's output (`lower/debug.rs`).
 
 use super::ast::Item;
 use super::lex::{Mode, lex};
@@ -51,19 +50,6 @@ const MACROS: &[&str] = &[
     // Documented as `Opposite Team Of(Team Of(p))`; OverPy 9.7 itself
     // fails on the method form (observed: "Unknown function '$self'").
     "macro Player.getOppositeTeam(): getOppositeTeam(self.getTeam())",
-];
-
-/// OverPy's documented helpers this front end refuses (see above).
-pub const UNSUPPORTED: &[(&str, &str)] = &[
-    (
-        "debug",
-        "show the value with `hudText(getAllPlayers(), \"{}\".format(value))`",
-    ),
-    (
-        "arrayToString",
-        "format the elements you need, e.g. `\"{}, {}\".format(a[0], a[1])`",
-    ),
-    ("buttonToString", "use `inputBindingString(button)`"),
 ];
 
 /// `print(value)`: a HUD text on the left, padded with em spaces (125

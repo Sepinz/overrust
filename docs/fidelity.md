@@ -1,0 +1,300 @@
+# What the simulator knows of the game
+
+<!-- Generated from `crates/overrust-workshop/src/sim/fidelity.rs`:
+`BLESS=1 cargo test -p overrust-workshop fidelity` rewrites it. -->
+
+`overrust simulate`, `test`, `cost` and `compare` run programs in a
+simulator, not in the game. Where the simulator has to choose a
+behaviour that is not measured in game, a run records it, and the
+commands report what each run rested on:
+
+* *contradicted*: the game is known to behave otherwise;
+* *unknown*: there is no basis for the choice;
+* *assumed*: a choice applied the same way everywhere, reasonable
+  but not checked.
+
+`overrust test --fidelity strict` fails a test that passes only by
+relying on something contradicted or unknown. Measured and derived
+behaviour is not reported. A test that relies on the rule order
+(`sched.order-mixed`) or on when a condition sees a sampled value
+(`cond.sampled`, `cond.volatile`) is run again under the
+alternative (player rules first; such conditions re-checked every
+4 ticks): it fails if its verdict changes, and that reliance no
+longer fails it if the verdict holds. A test with players in its
+world is always run again with them joining at the earliest and
+at the latest delay measured in game, 49 and 84 ticks after the
+first pass (`sched.join-tick`): the recorded reliance sees only
+some of the ways a run can depend on the join tick, so strict does
+not wait for it.
+
+## Behaviours
+
+| Identifier | Evidence | What the simulator does | Basis |
+|---|---|---|---|
+| `num.eq-tolerance` | unknown | `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute) | check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; check X9 (2026-12-09): `1 + 0.0001`, `1 + 0.001` and `1000 + 0.01` are not. An absolute band in [1.0014e-5, 1e-4) fits all of them, a band relative to the larger number does not (it holds 1000 + 0.01 equal); its exact size and its form at large magnitudes are not measured |
+| `num.order-tolerance` | derived | `<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`) | numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked |
+| `num.modulo-negative-divisor` | measured | a modulo by a negative number took the sign of the dividend (truncated) | check I1 measured `-7 % 3` (-1, truncated); numerics.ow N1 (2026-12-09, again 2026-12-10): `7 % -3` showed 1 and `-7 % -3` -1 |
+| `num.zero-to-zero` | measured | `Raise To Power(0, 0)` gave 0 | numerics.ow N2 (2026-12-09): `Raise To Power(0, 0)` showed 0 |
+| `num.overflow` | contradicted | a result beyond the 32-bit range (about 3.4e38) became 0 | numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; what the value is (a number shown capped, or one held) is not measured: the next sitting's probe asks |
+| `num.subnormal` | derived | a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0 | numerics.ow N5 (2026-12-09): `1e-20 * 1e-20` (1e-40), scaled back by 1e40, showed 0; other results between the least subnormal (1.4e-45) and the least normal number are flushed the same way, not checked |
+| `num.trig-domain` | contradicted | an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1, exactly | numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, so the argument is clamped, but neither equals 90 or 180 (`==` False, and shown with decimals): the game's result is near, not exact, by an amount not measured |
+| `num.coercion` | unknown | a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0) | null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not |
+| `array.set-past-end` | measured | a write past an array's end filled the gap with 0 | numerics.ow N13 (2026-12-09, again 2026-12-10): a write at index 3 of an empty array gave length 4, `arr[1]` 0; arrays.ow R7: a write at index 2 of 0 gave 0, 0, 5 |
+| `array.negative-index` | measured | a negative index read 0 | numerics.ow N12 (2026-12-09, again 2026-12-10): `arr[-1]` read 0 (reads out of range are 0: check A6) |
+| `array.negative-write` | unknown | a write at a negative index did nothing | not checked in game (a read at a negative index is 0: numerics.ow N12) |
+| `array.fractional-index` | derived | a fractional index was read rounded to the nearest, halves away from zero | numerics.ow N12 (2026-12-09): index 1.5 read index 2; arrays.ow R5: a slice from 1.5 began at index 2; rounding to the nearest, halves away from zero as `Round To Integer` (check X8), fits both; other fractions are not checked |
+| `array.fractional-write` | unknown | a write at a fractional index was rounded as a read is, to the nearest | not checked in game (reads: numerics.ow N12) |
+| `array.index-non-array` | derived | Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself | arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked |
+| `array.count-non-array` | derived | `Count Of` of a value that is not an array and not a player, number or null gave 0 | nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked |
+| `text.array` | measured | an array written into a Custom String showed its first element (an array's own first, and so on), or nothing when empty | render.ow V1 to V4 (2026-12-05): `{1, 2, 3}` showed `1`, `{5}` `5`, an empty array nothing, `{{1, 2}, {3}}` `1` |
+| `text.vector` | measured | a vector written into a Custom String showed each component with two decimals | render.ow V6 (2026-12-05): `Up` and `First Of(Up)` showed `(0.00, 1.00, 0.00)`; V5: 3 showed `3` and 0.5 `0.50`, so only a vector's components always have two decimals. Not checked: negative zero (the simulator writes -0.0 and -0.001 as `-0.00`) and rounding at the third decimal (the simulator rounds its f64 at .xx5, where the game's f32 may differ) |
+| `text.pattern` | derived | a vector or an array given to `String Split` or `String Replace` as a separator, pattern or replacement was taken as its text in a Custom String | render.ow V13 to V15 (2026-12-05): `String Split` on `First Of(Up)` split at `(0.00, 1.00, 0.00)`, on `Empty Array` left the text whole, and `String Replace` by `Empty Array` removed the pattern; a non-empty array taken as its first element's text (V1) is not checked |
+| `text.punctuation` | measured | `Char In String`, `Index Of String Char` and `String Split` read a text with ASCII punctuation other than { } \ " < > in it one character at a time, as for letters, with each character kept and told from every other | compressed.ow K1 to K16 (2026-12-11, the three-rule paste of p2/compressed-split): all passed. K2 to K5 read the 26 marks ! ? . , : ; ' ( ) [ ] * + - / = ^ _ # $ % & @ | ~ ` back through `Char In String`, `Index Of String Char` and `String Split`; K6 to K8 told them and the digits 1 to 9, and every pair of the 35, apart. Letters, digits and spaces were read before (checks A13, I9; render.ow V13 to V15). The other six ASCII marks are `text.punctuation-other` |
+| `text.punctuation-other` | assumed | `Char In String`, `Index Of String Char` and `String Split` read a text with { } \ " < > in it one character at a time, as for letters, with each character kept and told from every other | not checked in game: compressed.ow leaves out { } \ " < > (the compiler's alphabet avoids them: a placeholder, escapes, a text tag), so only the other 26 ASCII marks were read (`text.punctuation`) |
+| `compare.empty-array` | measured | a number or Null compared with an empty array was not equal to it | render.ow V8 (2026-12-05): 0, 7 and Null are not equal to `Empty Array` |
+| `logic.operand` | derived | `And` or `Or` gave one of its operands rather than True or False | render.ow V9 (2026-12-05): `Or(3, 0)` showed 3, `Or(0, 5)` 5, `And(True, 5)` 5 and `And(False, 5)` False: each gave an operand, the first that decides (`Or` a true one, `And` a false one) or else the second; other operands are taken the same way, not checked |
+| `array.slice-bounds` | derived | an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is | arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked |
+| `array.slice-count` | unknown | an Array Slice had a negative or fractional length: rounded down, and a negative one taken as 0 | not checked in game |
+| `array.compare-arrays` | contradicted | `==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element | arrays.ow R4 (2026-12-09): `Array Contains` found the row `[5, 6]` in `[[1, 2], [5, 6], [7]]`, but `Index Of Array Value` gave 2, not 1; the rule is not established (a search of the flattened elements would give 2): the next sitting's probe asks |
+| `array.nested-cap` | unknown | an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit | the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not |
+| `array.write-cap` | assumed | a write at index 65,536 or more stopped the run (the simulator's limit, not the game's) | appends keep 1,000 elements (check L4); what a write at a larger index does is not checked |
+| `sched.tick-budget` | assumed | a tick stopped when its work passed the simulator's provisional budget | the game closes a server on work inside one tick (v0.9 load sittings); the prices (an action 1 unit, a value 0.25) and the budget (100,000 units) are provisional, not fitted: S7 fits them from load sitting 2 |
+| `sched.action-cap` | assumed | a tick stopped after the simulator's action limit | the game closes a server on work inside one tick, not on an action count (v0.9 load sittings) |
+| `sched.join-tick` | assumed | a rule's outcome depended on the tick the players joined in, which in the game varies from run to run | evidence/join-tick-2026-12-07 (J): the host joined 49 to 84 ticks after the global rules' first pass in eight runs, lobby AI over the 21 to 26 ticks after; the simulator joins the host a fixed 60 ticks after, each further player one tick later |
+| `sched.join-slot` | measured | a dummy bot made before the players joined held the host's slot in Team 1: it left the match when the host joined | evidence/join-tick-2026-12-07 (S): a dummy bot made in the first pass in a starting player's slot is gone once the player joins and the player holds that slot; bots in other slots stay |
+| `sched.join-slot-other` | measured | a dummy bot made before the players joined held the slot of a starting player other than the host, or a Team 2 slot: it left the match when that player joined, as the host's does | evidence/join-tick-2026-12-07 (O, runs o1 to o6): first-pass bots in Team 1 slot 1 and Team 2 slot 0 are gone once lobby AI joins those slots, as the host's is; with the host alone they stay |
+| `sched.join-slot-left` | measured | a dummy bot that gave way to a joining player fired `Player Left Match`, which a rule of the program handles | evidence/join-tick-2026-12-07 (O, runs o1 to o6): `Player Left Match` fires once for each bot that gives way; its `Event Player` is already a missing entity (`Is Dummy Bot` False, `Hero Of` 0, `Team Of` All Teams, `Slot Of` 0); the probe's rule had no team or hero filter, and a filtered rule is not checked |
+| `sched.join-slot-tick` | assumed | a dummy bot gave way to a joining player in the tick the player joined, where the game removes it a tick or two later | evidence/join-tick-2026-12-07 (O5, O6): the bot leaves 1 tick (16 ms, the host) to 2 ticks (31 ms, lobby AI) after the player joins, so for that time both are present; the simulator removes it in the join's own tick, and what the game shows in between is not measured |
+| `sched.order-mixed` | derived | a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player | global rules run in list order (check E9); schedule.ow Q2 (2026-12-09, again 2026-12-10): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked |
+| `cond.sampled` | contradicted | a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened | check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99 |
+| `cond.volatile` | unknown | a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health ...), seen in the tick it happened | checks A18 and A19 show conditions re-checked when a variable changes; how the game samples other values that change without an event is not checked |
+| `sched.restart-event-rule` | derived | a player-event rule waited with Restart When True: it was not restarted, the wait running out as with Ignore Condition | schedule.ow Q3 (2026-12-09): a waiting `Player Joined Match` rule whose condition fell and rose again was not restarted (1 start, 1 finish); other events are taken the same way, not checked |
+| `event.synthetic` | assumed | a player event fired on the default world's random schedule | stand-in world: events on a pseudo-random schedule, not caused by players |
+| `event.synthetic-death` | assumed | a player died on the default world's random schedule | stand-in world |
+| `event.kill-death` | measured | `Kill` fired `Player Died` | verify.ow A1 (2026-12-09): the death event from `Kill` fired (Kill PASS; it had not in the three earlier runs, F6); events.ow T4 to T6 measured its Attacker and credit |
+| `world.respawn-time` | assumed | a dead player respawned after 2 s | the game's respawn time depends on mode and settings |
+| `world.bot-behaviour` | assumed | a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules | the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled |
+| `world.bot-entity` | measured | `Last Created Entity` after `Create Dummy Bot` was the new bot | events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406) |
+| `world.damage-modifiers` | unknown | a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0) | not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine |
+| `world.respawn-settings` | unknown | a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay) | not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending |
+| `world.heal-amount` | contradicted | a `Heal` restored its whole amount (up to the maximum), where the game healed 0.7 of it in T3 | events.ow T3 (2026-12-01 and 2026-12-09): `Heal(bot, host, 20)` with 30 missing healed 14, as both healing events reported, with no modifier set (a factor of 0.7); the cause (the mode, the healer, the hero, a cap) is not established |
+| `world.score-actions` | contradicted | `Set Player Score` and `Modify Player Score` set and added to `Score Of` as written | events.ow T14 (2026-12-09, Team Deathmatch): `Set Player Score` 5 then `Modify Player Score` +2 read back 1 (`Modify Team Score` worked); Score Of before the actions was not read, so the rule is not established |
+| `world.set-health` | unknown | `Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive | not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0 |
+| `world.hero-health` | measured | a player's maximum health, and `Max Health Of Type`, were their hero's measured pools | heroes.ow (2026-12-09, build 2.26.0.0 - 135905.1, row 2g): `Max Health` and the health, armour and shield pools of all 55 heroes, each Max Health the sum of its pools (verify/heroes-observed.txt) |
+| `world.health-pools` | assumed | `Damage` or `Heal` on a hero with armour or shields was taken from the total, without armour's reduction, or a hero change gave the new hero's pools full | the pools' sizes are measured (heroes.ow); armour's damage reduction, the order in which damage and healing take the pools, and the health after a hero change are not |
+| `entity.reevaluation` | assumed | a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown | the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; entities.ow N1 (2026-12-09, two runs): a text re-evaluating its string showed the time counting on, the same text with None kept its creation time, as assumed; entities.ow N2 (2026-12-11, row 2t): a text a bot's damage rule made showed the bot's name and the damage, 30, from its creation until the bot left 2.7 s later, so it re-evaluates in its creator's context with that run's event values; that it is every tick and the cost are not measured |
+| `entity.after-leave` | derived | a player left the match, and the texts, effects and icons their own rules had made went with them | entities.ow N3 (2026-12-09, run 2): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; effects, beams, icons and in-world texts are taken to go the same way, not checked |
+| `chase.reevaluation` | assumed | a re-evaluating chase evaluated its destination and rate every tick, before the rules, from the tick after it started (the game may reuse the start's evaluation for its first step) until a stop: it never ends on arrival; counted as `reevaluation` work for the rule that started it | not checked in game: when a chase re-evaluates its destination and rate, and whether it ends on arrival |
+| `entity.ongoing-reevaluation` | assumed | a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work | the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled |
+| `entity.exists-destroyed` | derived | `Entity Exists` of a destroyed effect, icon or other entity an action made was True | nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); icons, beams and other entities made by actions are taken the same way, not checked |
+| `entity.cap` | derived | an effect, beam effect or icon was refused over the 128 alive at once, counting all three kinds together, and `Last Created Entity` read null | entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); that the three kinds share the 128, as texts share theirs (L1), and that the refused value is null, are taken, not checked |
+| `geom.zero-vector` | measured | `Angle Between Vectors` of a zero vector was taken as of normalized vectors, the zero vector staying zero (as `Normalize`): 90 | geometry.ow G1 (2026-12-09, again 2026-12-10): `Angle Between Vectors` of a zero vector and forward showed 90 |
+| `geom.half-turn` | measured | `Angle Difference` of a half turn was +180 (the result lies in (-180, 180]) | geometry.ow G2 (2026-12-09, again 2026-12-10): `Angle Difference(0, 180)` and `(0, -180)` showed 180 |
+| `world.nearest-player` | unknown | `Closest Player To` or `Farthest Player From` chose among players at the same distance (the first in player order), or met a distance that is not a number | Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); geometry.ow (2026-12-09, again 2026-12-10) measured that a dead player counts (G6) and that an empty team gives null (G7; `Farthest Player From` is taken the same way); a tie (it needs two players) is not checked |
+| `world.within-radius` | unknown | `Players Within Radius` without a line-of-sight check met a player near the radius but not at it (within 0.1% of the larger, at least 0.001; counted only if strictly inside) had a negative radius (nobody), or met a radius or distance that is not a number | Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); a player exactly at the radius does not count (geometry.ow G5, 2026-12-09: the distance taken as the radius left the host out, 0.01 more took them in); a dead player counts (G6); within float noise of the radius and a negative radius are not checked; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured) |
+
+## Entity limits
+
+How many of each kind of entity the simulator lets be alive at once.
+Where the game's limit is not measured the simulator applies none;
+a run with more than 128 effects, beam effects and icons alive
+records `entity.cap`.
+
+| Entity | Limit | Basis |
+|---|---|---|
+| HUD text | 128, with the other texts | measured (check L1, 2026-12-01) |
+| in-world text | 128, with the other texts | measured (check L1, 2026-12-01) |
+| progress bar HUD text | 128, with the other texts | measured (check L1, 2026-12-01) |
+| progress bar in-world text | 128, with the other texts | measured (check L1, 2026-12-01) |
+| effect | 128, with effects, beams and icons (shared: taken) | measured (check N4 and N6, 2026-12-09) |
+| icon | 128, with effects, beams and icons (shared: taken) | measured (check N5, 2026-12-09) |
+| damage modification | none applied | not measured |
+| healing modification | none applied | not measured |
+| damage over time | none applied | ends by itself; not tracked |
+| heal over time | none applied | ends by itself; not tracked |
+| health pool | none applied | not measured |
+| assist | none applied | not measured |
+
+## Unmodelled values (`oracle:<value>`, unknown)
+
+A value the simulator does not compute, such as `Ultimate Charge
+Percent`, gets a deterministic stand-in drawn from the value, its
+arguments and the seed. The identifier names the value as the
+catalog does (`oracle:ultimate_charge_percent`). How long a draw
+holds is the simulator's reading of what the value is, not a
+measurement (`sim/oracle.rs`): *static* for the run (no action sets
+it); *per player* (of each player argument and the hero it plays);
+*not while the game is in progress* (false: the simulator's game is
+always in progress, and the documentation's phases exclude one
+another; declaring a victory or a draw changes neither, and the run
+records the action as ignored, so code waiting on a phase, such as
+`Wait Until(Is Match Complete)`, never runs); *slow* (drawn again
+about every 5 seconds, each value at its own tick, the same for
+every player); or *per tick*. A value given a player where it
+expects a position is drawn per tick. The ledger does not record
+that a draw held: a rule gated on a held stand-in fires, or not, for
+the whole run, by the seed.
+
+Held values follow the state they depend on (`sim/held.rs`, the
+tables below): an action that gives a value sets it; one whose
+result is not known draws it again for the players it names, or the
+match; `Entity Exists`, `Max Health of Type` and the death counts
+are derived from state the simulator models; and a change the
+simulator does not follow is recorded as an ignored action.
+
+List stand-ins keep a list's shape, by assumption, not as game
+facts: `All Heroes` holds every hero, and `Allowed Heroes` too until
+an action sets it; the role lists split every hero in three by the
+seed; lists of players hold some of the players; other lists hold 1
+to 8 opaque elements (8 is arbitrary).
+
+* Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number Of Slots`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
+* Per player: `Max Health Of Type`, `Max Ammo`, `Allowed Heroes`.
+* Not while the game is in progress: `Is In Setup`, `Is Assembling Heroes`, `Is Waiting For Players`, `Is Match Complete`, `Is Between Rounds`.
+* Held for the match, until an action changes it: `Player Carrying Flag`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
+* Slow: `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number Of Deaths`, `Number Of Eliminations`, `Number Of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`.
+* Per tick: `Horizontal Angle Towards`, `Vertical Angle Towards`, `World Vector Of`, `Local Vector Of`, `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player`, `Is In Line of Sight`, `Players in View Angle`, `Is In View Angle`, `Player Closest To Reticle`, `Eye Position`, `Facing Direction Of`, `Horizontal Facing Angle Of`, `Vertical Facing Angle Of`, `Throttle Of`, `Velocity Of`, `Speed Of`, `Speed Of In Direction`, `Horizontal Speed Of`, `Vertical Speed Of`, `Altitude Of`, `Local Player`, `Is On Ground`, `Is In Air`, `Is On Wall`, `Is Standing`, `Is Crouching`, `Is Jumping`, `Is Moving`, `Is Meleeing`, `Is Reloading`, `Is Firing Primary`, `Is Firing Secondary`, `Is Using Ability 1`, `Is Using Ability 2`, `Is Using Ultimate`, `Is In Alternate Form`, `Is Communicating`, `Is Communicating Any`, `Is Communicating Any Emote`, `Is Communicating Any Spray`, `Is Communicating Any Voice line`, `Health Of Type`, `Ultimate Charge Percent`, `Ability Cooldown`, `Ability Charge`, `Ability Resource`, `Ammo`, `Damage Over Time Count`, `Heal Over Time Count`, `Match Time`, `Server Load`, `Server Load Average`, `Server Load Peak`, `Control Mode Scoring Percentage`, `Payload Position`, `Payload Progress Percentage`, `Point Capture Percentage`, `Flag Position`.
+
+What each held value is kept for, the numbers a draw takes (bounds are arbitrary unless the definition gives them), and where it comes from (`sim/held.rs`). A value is kept for each player it names, each entity, or the match, and for each variant (a status, a clip); an action reaches only the values its row below names, for the players of its first argument, or the match.
+
+| Value | Kept for | Numbers | Per hero | Source |
+|---|---|---|---|---|
+| `Max Health Of Type` | Player | - | yes | derived |
+| `Max Ammo` | Player | whole, 0 to 50 | yes | drawn |
+| `Weapon` | Player | whole, 1 to 2 | yes | drawn |
+| `Allowed Heroes` | Player | - | - | drawn |
+| `Has Status` | Player | - | - | drawn |
+| `Number Of Deaths` | Player | - | - | drawn with Counts |
+| `Number Of Eliminations` | Player | - | - | drawn with Counts |
+| `Number Of Final Blows` | Player | - | - | drawn with Counts |
+| `Player Stat` | Player | - | - | derived |
+| `Player Hero Stat` | Player | - | - | derived |
+| `Is Duplicating` | Player | - | yes | drawn with Duplicate |
+| `Hero Being Duplicated` | Player | - | yes | drawn with Duplicate |
+| `Is Portrait On Fire` | Player | - | - | drawn |
+| `Entity Exists` | Entity | - | - | derived |
+| `Match Round` | Match | whole, 1 to 5 | - | drawn |
+| `Is Team On Offense` | Match | - | - | drawn with Sides |
+| `Is Team On Defense` | Match | - | - | drawn with Sides |
+| `Is Control Mode Point Locked` | Match | - | - | drawn |
+| `Control Mode Scoring Team` | Match | - | - | drawn |
+| `Objective Index` | Match | whole, 0 to 2 | - | drawn |
+| `Objective Position` | Match | - | - | drawn |
+| `Is Objective Complete` | Match | - | - | drawn |
+| `Is Flag At Base` | Match | - | - | drawn with Flag |
+| `Is Flag Being Carried` | Match | - | - | drawn with Flag |
+| `Player Carrying Flag` | Match | - | - | drawn with Flag |
+| `Is CTF Mode In Sudden Death` | Match | - | - | drawn |
+
+| Action | Value | Change |
+|---|---|---|
+| `Set Max Ammo` | `Max Ammo` | sets it to argument 3, for argument 2, until the hero changes |
+| `Set Player Allowed Heroes` | `Allowed Heroes` | sets it to argument 2, until set again |
+| `Reset Player Hero Availability` | `Allowed Heroes` | sets it to every hero, until set again |
+| `Set Status` | `Has Status` | sets it to true, for argument 3, for argument 4 seconds, then false until set again |
+| `Clear Status` | `Has Status` | sets it to false, for argument 2, until set again |
+| `Set Weapon` | `Weapon` | sets it to argument 2, until the hero changes |
+| `Set Max Health` | `Max Health Of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Add Health Pool To Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove Health Pool From Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove All Health Pools From Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Damage` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Heal` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Kill` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Damage Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
+| `Start Heal Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
+| `Start Forcing Player To Be Hero` | `Max Health Of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Max Ammo` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Weapon` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Is Duplicating` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Hero Being Duplicated` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Stop Forcing Player To Be Hero` | `Max Health Of Type` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Max Ammo` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Weapon` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Is Duplicating` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Hero Being Duplicated` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Create Dummy Bot` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Destroy Dummy Bot` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Destroy All Dummy Bots` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Remove Player` | `Entity Exists` | not followed, recorded as ignored: the world keeps the player in the match: the world ignores it |
+| `Move Player to Team` | `Is Flag At Base` | drawn again (the result is not known) |
+| `Move Player to Team` | `Is Flag Being Carried` | drawn again (the result is not known) |
+| `Move Player to Team` | `Player Carrying Flag` | drawn again (the result is not known) |
+| `Declare Round Victory` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Declare Round Draw` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Declare Match Draw` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Declare Player Victory` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Declare Team Victory` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Go To Assemble Heroes` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Restart Match` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Start Game Mode` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Return to Lobby` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Restart Match` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
+| `Start Game Mode` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
+| `Return to Lobby` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
+| `Declare Round Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Round Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Match Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Player Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Team Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Go To Assemble Heroes` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Restart Match` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Start Game Mode` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Return to Lobby` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Enable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Disable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+
+Creating and destroying the entities the simulator tracks changes `Entity Exists`. A death the world makes adds one death to the victim and (assumed) one elimination and one final blow to the player credited; the world's damage, healing and deaths draw `Player Stat` and `Player Hero Stat` again for the players involved, every statistic (which ones move is not modelled). `Set Player Allowed Heroes` leaving out the hero a player plays is recorded as ignored: the game would change the hero. Held values no action changes (play the simulator does not model changes them): `Is Portrait On Fire`; and every static value.
+
+Every other action was reviewed against every held value and changes none in the simulator:
+
+* `Wait`, `Wait Until`, `Abort`, `Abort If`, `Abort If Condition Is False`, `Abort If Condition Is True`, `Loop`, `Loop If`, `Loop If Condition Is False`, `Loop If Condition Is True`, `Skip`, `Skip If`, `If`, `Else If`, `Else`, `End`, `While`, `For Global Variable`, `For Player Variable`, `Break`, `Continue`, `Call Subroutine`, `Start Rule`: control flow, waits, subroutines and rules: no game state.
+* `Set Global Variable`, `Set Global Variable At Index`, `Modify Global Variable`, `Modify Global Variable At Index`, `Chase Global Variable At Rate`, `Chase Global Variable Over Time`, `Stop Chasing Global Variable`, `Set Player Variable`, `Set Player Variable At Index`, `Modify Player Variable`, `Modify Player Variable At Index`, `Chase Player Variable At Rate`, `Chase Player Variable Over Time`, `Stop Chasing Player Variable`: variables and chases: the workshop's own state.
+* `Big Message`, `Small Message`, `Create HUD Text`, `Create In-World Text`, `Create Progress Bar HUD Text`, `Create Progress Bar In-World Text`, `Destroy HUD Text`, `Destroy All HUD Text`, `Destroy In-World Text`, `Destroy All In-World Text`, `Destroy Progress Bar HUD Text`, `Destroy All Progress Bar HUD Text`, `Destroy Progress Bar In-World Text`, `Destroy All Progress Bar In-World Text`, `Set Objective Description`, `Log To Inspector`, `Enable Inspector Recording`, `Disable Inspector Recording`, `Communicate`, `Create Effect`, `Create Beam Effect`, `Play Effect`, `Create Icon`, `Destroy Effect`, `Destroy All Effects`, `Destroy Icon`, `Destroy All Icons`: messages, texts, icons and effects, and the inspector: what players see; `Entity Exists` of the entities the simulator tracks follows their creation and destruction (`entities.rs`), and no other held value.
+* `Create Projectile`, `Create Homing Projectile`, `Create Projectile Effect`: projectiles: one ends by itself, untracked; its `Entity Exists` is one held draw.
+* `Resurrect`, `Respawn`, `Set Player Health`, `Stop Damage Over Time`, `Stop All Damage Over Time`, `Stop Heal Over Time`, `Stop All Heal Over Time`: health and life, modelled by the world without a statistic: setting health is neither damage nor healing (assumed); what a death, resurrection or respawn clears in game (statuses, a set maximum, duplication) is not established and not modelled; not recorded as ignored, since the world runs these actions, and a held value read after one is still `oracle:<value>`.
+* `Start Damage Modification`, `Stop Damage Modification`, `Stop All Damage Modifications`, `Start Healing Modification`, `Stop Healing Modification`, `Stop All Healing Modifications`, `Set Environment Credit Player`, `Set Damage Dealt`, `Set Damage Received`, `Set Healing Dealt`, `Set Healing Received`, `Set Knockback Dealt`, `Set Knockback Received`: how much damage, healing and knockback amount to: a statistic grows by a drawn step whatever the amount (assumed), and the world credits no environmental kills.
+* `Start Assist`, `Stop Assist`, `Stop All Assists`: assists: `Assist Count` is modelled (`entities.rs`); the assist statistics are drawn and do not follow them (not modelled; not recorded as ignored, since the world runs these actions, and a statistic read is still `oracle:<value>`).
+* `Set Invisible`, `Teleport`, `Apply Impulse`, `Set Move Speed`, `Set Gravity`, `Set Jump Vertical Speed`, `Set Aim Speed`, `Set Projectile Speed`, `Set Projectile Gravity`, `Set Facing`, `Start Facing`, `Stop Facing`, `Start Accelerating`, `Stop Accelerating`, `Start Forcing Player Position`, `Stop Forcing Player Position`, `Start Throttle In Direction`, `Stop Throttle In Direction`, `Start Forcing Throttle`, `Stop Forcing Throttle`, `Start Transforming Throttle`, `Stop Transforming Throttle`, `Start Camera`, `Stop Camera`, `Attach Players`, `Detach Players`, `Start Scaling Player`, `Stop Scaling Player`, `Start Scaling Barriers`, `Stop Scaling Barriers`, `Set Slow Motion`, `Disable Movement Collision With Environment`, `Enable Movement Collision With Environment`, `Disable Movement Collision With Players`, `Enable Movement Collision With Players`: movement, facing, camera and scale: values that change per tick.
+* `Allow Button`, `Disallow Button`, `Press Button`, `Start Holding Button`, `Stop Holding Button`, `Cancel Primary Action`, `Set Ability Cooldown`, `Set Ability Charge`, `Set Ability Resource`, `Set Ability 1 Enabled`, `Set Ability 2 Enabled`, `Set Primary Fire Enabled`, `Set Secondary Fire Enabled`, `Set Ultimate Ability Enabled`, `Set Melee Enabled`, `Set Jump Enabled`, `Set Crouch Enabled`, `Set Reload Enabled`, `Set Ultimate Charge`, `Set Ammo`: buttons, abilities, ultimate charge and ammunition: values that change per tick (`Max Ammo` is not the ammunition held).
+* `Start Forcing Dummy Bot Name`, `Stop Forcing Dummy Bot Name`, `Preload Hero`, `Set Respawn Max Time`, `Start Forcing Spawn Room`, `Stop Forcing Spawn Room`, `Disable Built-In Game Mode Respawning`, `Enable Built-In Game Mode Respawning`: a bot's name, a hero preloaded, where and when players respawn: no held value.
+* `Start Forcing Player Outlines`, `Stop Forcing Player Outlines`, `Start Modifying Hero Voice Lines`, `Stop Modifying Hero Voice Lines`, `Disable Nameplates`, `Enable Nameplates`, `Disable Death Spectate All Players`, `Enable Death Spectate All Players`, `Disable Death Spectate Target HUD`, `Enable Death Spectate Target HUD`, `Disable Game Mode HUD`, `Enable Game Mode HUD`, `Disable Game Mode In-World UI`, `Enable Game Mode In-World UI`, `Disable Hero HUD`, `Enable Hero HUD`, `Disable Kill Feed`, `Enable Kill Feed`, `Disable Messages`, `Enable Messages`, `Disable Scoreboard`, `Enable Scoreboard`, `Disable Text Chat`, `Enable Text Chat`, `Disable Voice Chat`, `Enable Voice Chat`, `Disable Built-In Game Mode Announcer`, `Enable Built-In Game Mode Announcer`, `Disable Built-In Game Mode Music`, `Enable Built-In Game Mode Music`: what players see and hear: no held value.
+* `Disable Built-In Game Mode Scoring`, `Enable Built-In Game Mode Scoring`, `Pause Match Time`, `Unpause Match Time`, `Set Match Time`, `Modify Player Score`, `Set Player Score`, `Modify Team Score`, `Set Team Score`: the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not modelled. The score actions are run by the scripted world and recorded as ignored in the others (`SCRIPTED_ONLY`); the match-time and scoring toggles are neither run nor recorded. In every world a match value read afterwards is still `oracle:<value>`).
+
+## Ignored actions (`ignored:<action>`, contradicted)
+
+These actions change state the simulator models, and it does not
+apply them:
+
+* `Add Health Pool To Player`
+* `Remove Health Pool From Player`
+* `Remove All Health Pools From Player`
+* `Start Damage Modification`
+* `Start Healing Modification`
+* `Start Damage Over Time`
+* `Start Heal Over Time`
+* `Set Status`
+* `Clear Status`
+* `Apply Impulse`
+* `Start Accelerating`
+* `Set Move Speed`
+* `Set Gravity`
+* `Start Forcing Player Position`
+* `Attach Players`
+* `Start Throttle In Direction`
+* `Start Forcing Throttle`
+* `Remove Player`
+
+The scripted world of OverRust's own conformance tests and load
+harness (`sim/script.rs`) applies these; the world the commands use
+ignores them:
+
+* `Create Dummy Bot`
+* `Destroy Dummy Bot`
+* `Destroy All Dummy Bots`
+* `Start Forcing Player To Be Hero`
+* `Move Player to Team`
+* `Set Player Score`
+* `Modify Player Score`
+* `Set Team Score`
+* `Modify Team Score`

@@ -1,0 +1,107 @@
+//! OverRust hero health readings (Phase II S4, behaviour sitting 1).
+//!
+//! Not a pass/fail mode: it reads, for every hero, what the game reports
+//! as the host's health when the host is forced to that hero, so the
+//! simulator's health model can take per-hero pools from the game instead
+//! of one 200-point pool (`world.hero-health`). Each line shows the hero,
+//! `Max Health`, and `Max Health Of Type` for health, armour and shields,
+//! read once the hero is in play at full health.
+//!
+//! The simulator predicts nothing here: `All Heroes`, `Max Health Of
+//! Type` and forcing a hero are not modelled, and `Max Health` is its one
+//! 200-point pool, the assumption the readings replace. Each hero's line
+//! is one HUD text, about 50 in all (under the game's 128, check L1), so
+//! W0605's warning about texts created in a loop is expected.
+//!
+//! Start it, stay out of the spawn room's hero select, and read the lines
+//! after the counter reaches the number of heroes (about 1.5 s per hero).
+
+settings {
+    main {
+        Description: "OverRust hero health readings. Lines appear as each hero is read (about 1.5 s per hero)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global heroes: [Hero] = [];
+global read: Number = 0;
+global host = null;
+
+/// One hero's line, in one of three columns so all heroes fit on screen.
+fn show(i: Number, line: String) {
+    if i % 3 == 0 {
+        create_hud_text(
+            visible_to: all_players(),
+            header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
+            location: HudLocation::Left,
+            sort_order: i,
+            header_color: Color::White,
+        );
+    } else if i % 3 == 1 {
+        create_hud_text(
+            visible_to: all_players(),
+            header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
+            location: HudLocation::Top,
+            sort_order: i,
+            header_color: Color::White,
+        );
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
+            location: HudLocation::Right,
+            sort_order: i,
+            header_color: Color::White,
+        );
+    }
+}
+
+rule "OverRust hero health readings" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust hero health   {} of {} read", read, heroes.len()),
+        subheader: "hero: max health / health, armour, shields",
+        location: HudLocation::Top,
+        sort_order: -1,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait_until(host_player() != null && is_alive(host_player()), 9999);
+    host = host_player();
+    heroes = all_heroes();
+    while read < heroes.len() {
+        let h = heroes[read];
+        start_forcing_player_to_be_hero(host, h);
+        wait_until(hero_of(host) == h && is_alive(host), 5);
+        wait(1);
+        show(
+            read,
+            format!(
+                "{}: {} / {}, {}, {}",
+                h,
+                max_health(host),
+                max_health_of_type(host, HealthType::Health),
+                max_health_of_type(host, HealthType::Armor),
+                max_health_of_type(host, HealthType::Shields)
+            ),
+        );
+        read += 1;
+    }
+    stop_forcing_player_to_be_hero(host);
+}

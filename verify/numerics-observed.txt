@@ -1,0 +1,58 @@
+# What the game showed for numerics.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `N1  modulo by a negative number is truncated`).
+#
+# Batch of 2026-12-10 (Overwatch 2.26.0.0 - 155905, English client, Invite Only lobby; pastes from phase2/main 5bd6247; evidence in C:\OverRust-durable\evidence\batch-2026-12-09b, NOTES.md and shots/).
+# The current paste (N9 through a variable) imported as is. 11 passed 2 failed, report code 12, stage 99.
+# The rows corrected in p2s/sim-corrections (N2, N5, N8, N9, N12) now pass in game: the [judged] lines are replaced by the game's own. N3 and N4 fail as before.
+# N1 and N2: the detail is partly or wholly behind the report title; N1's visible part matches 2026-12-09, N2's is written *.
+#
+# The 2026-12-09 sitting, kept for the record (its rows superseded by the run above):
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# The paste was refused on import (Absolute Value of a vector literal at
+# line 183: 'a value of an incompatible type'); the run used a copy that
+# puts the vector in a variable first (copies/numerics-n9var.ow).
+# 6 passed 7 failed, report code 2462, stage 99. The FAIL rows are the
+# game's answers where the simulator still differs; numerics_mode.rs pins
+# them as known contradictions until the simulator is corrected. Detail:
+# game value (predicted value). N3: the shown values match to two places,
+# but the row's own test failed. N9 ran via a variable (see above).
+#
+# Corrected since (p2s/sim-corrections): the simulator follows the game for
+# N2, N5, N8, N9 and N12, and those rows now predict what the game showed.
+# Their lines below are the 2026-12-09 values judged against the corrected
+# prediction, marked [judged]; the game's own lines, against the earlier
+# prediction, are kept as comments. A re-run of the current paste replaces
+# them. N9's paste now goes through a variable, as the run's copy did.
+#   2026-12-09: PASS | N1  modulo by a negative number is truncated | 7 % -3 = 1 (1)   -7 % -3 = -1 (-1)
+#   2026-12-09: PASS | N6  != and vector == use the == tolerance | 1 != 1.00001 FALSE (FALSE)   vector == TRUE (TRUE)
+#   2026-12-09: PASS | N7  Contains, Index Of and Remove use the == tolerance | contains TRUE (TRUE)   index 0 (0)   left 1 (1)
+#   2026-12-09: PASS | N10 Round Up and Down of -2.5, and 2.4999 | up -2 (-2)   down -3 (-3)   nearest 2.4999 2 (2)
+#   2026-12-09: PASS | N11 -7 / 0 is 0 | -7 / 0 = 0 (0)
+#   2026-12-09: PASS | N13 writing past the end pads with 0 | length 4 (4)   arr[1] = 0 (0)
+# as shown: FAIL | N2  0 to the power 0 is 1 | 0^0 = 0 (1)
+#   2026-12-09: PASS | N2  0 to the power 0 is 0 | 0 ^ 0 = 0 (0) [judged]
+#   2026-12-09: FAIL | N3  arcsine and arccosine clamp to [-1, 1] | ASIN(2) = 90.00 (90)   ACOS(-2) = 180.00 (180)
+#   2026-12-09: FAIL | N4  a result past 3.4e38 becomes 0 | 3E38 * 10 = 100000000 (0)
+# as shown: FAIL | N5  numbers below 1.2e-38 are kept | 1E-40 * 1E40 = 0 (about 1; 0 if flushed)
+#   2026-12-09: PASS | N5  numbers below 1.2e-38 are flushed to 0 | 1e-40 * 1e40 = 0 (0; about 1 if kept) [judged]
+# as shown: FAIL | N8  < and >= compare exactly | 1 < 1.00001 FALSE (TRUE)   1 >= 1.00001 TRUE (FALSE)
+#   2026-12-09: PASS | N8  < and >= use the == tolerance | 1 < 1.00001 False (False)   1 >= 1.00001 True (True) [judged]
+# as shown: FAIL | N9  Absolute Value of a vector is of its X | abs(vector(-3,4,0)) = 5 (3)
+#   2026-12-09: PASS | N9  Absolute Value of a vector is its length | abs(vector(-3, 4, 0)) = 5 (5) [judged]
+# as shown: FAIL | N12 indices -1 and 1.5 | arr[-1] = 0 (0)   arr[1.5] = 30 (20)
+#   2026-12-09: PASS | N12 indices -1 and 1.5 | arr[-1] = 0 (0)   arr[1.5] = 30 (30) [judged]
+PASS | N1  modulo by a negative number is truncated | 7 % -3 = 1 (1)   -7 % -3 = -1 (-1)
+PASS | N2  0 to the power 0 is 0 | *
+FAIL | N3  arcsine and arccosine clamp to [-1, 1] | ASIN(2) = 90.00 (90)   ACOS(-2) = 180.00 (180)
+FAIL | N4  a result past 3.4e38 becomes 0 | 3E38 * 10 = 100000000 (0)
+PASS | N5  numbers below 1.2e-38 are flushed to 0 | 1E-40 * 1E40 = 0 (0; about 1 if kept)
+PASS | N6  != and vector == use the == tolerance | 1 != 1.00001 FALSE (FALSE)   vector == TRUE (TRUE)
+PASS | N7  Contains, Index Of and Remove use the == tolerance | contains TRUE (TRUE)   index 0 (0)   left 1 (1)
+PASS | N8  < and >= use the == tolerance | 1 < 1.00001 FALSE (FALSE)   1 >= 1.00001 TRUE (TRUE)
+PASS | N9  Absolute Value of a vector is its length | abs(vector(-3, 4, 0)) = 5 (5)
+PASS | N10 Round Up and Down of -2.5, and 2.4999 | up -2 (-2)   down -3 (-3)   nearest 2.4999 2 (2)
+PASS | N11 -7 / 0 is 0 | -7 / 0 = 0 (0)
+PASS | N12 indices -1 and 1.5 | arr[-1] = 0 (0)   arr[1.5] = 30 (30)
+PASS | N13 writing past the end pads with 0 | length 4 (4)   arr[1] = 0 (0)

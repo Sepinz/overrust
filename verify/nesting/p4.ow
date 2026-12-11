@@ -1,0 +1,79 @@
+settings
+{
+    main {
+        Description: "OverRust nesting probe p4: in a While condition. If it imports, one line of text reads the value."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: r
+		3: result
+		4: ready
+}
+
+rule("setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Array(1, 2, 3, 4, 5);
+		Global.b = Array(2, 4);
+		Global.r = Array(3, 5, 2);
+		Global.ready = 1;
+	}
+}
+
+rule("probe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.ready == 1;
+	}
+
+	actions
+	{
+		While(Count Of(Filtered Array(Global.a, Count Of(Filtered Array(Global.b, Current Array Element > 2)) > 0)) < 3);
+			Wait(0.25, Ignore Condition);
+		End;
+		Global.result = 1;
+	}
+}
+
+rule("report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.ready == 1;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("probe p4   reads {0}   expected 1", Global.result), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

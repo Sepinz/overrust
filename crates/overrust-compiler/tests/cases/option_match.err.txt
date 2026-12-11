@@ -1,0 +1,84 @@
+error[E0483]: a pattern of a `match` on an option is `Some(name)` or `None`
+ --> option_match.err.ovr:9:9
+  |
+9 |         host_player() => {
+  |         ^^^^^^^^^^^^^
+  |
+  = help: match what it holds inside the arm: `Some(x) => if x == .. { .. }`
+
+error[E0483]: an arm of a `match` on an option takes one pattern
+  --> option_match.err.ovr:16:9
+   |
+16 |         Some(x) | None => {
+   |         ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: write `Some(x) => ..`, `None => ..` and `_ => ..` as separate arms
+
+warning[W0104]: unreachable match arm: this case is matched above
+  --> option_match.err.ovr:25:9
+   |
+25 |         None => {
+   |         ^^^^^^^^^
+
+warning[W0104]: unreachable match arm: `Some` and `None` are both matched above
+  --> option_match.err.ovr:38:9
+   |
+38 |         _ => {
+   |         ^^^^^^
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> option_match.err.ovr:46:9
+   |
+46 |     n = match p {
+   |         ^^^^^^^^^
+   |
+   = help: add an arm for `None`, or `_ => value` as the last arm
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> option_match.err.ovr:49:9
+   |
+49 |     n = match p {
+   |         ^^^^^^^^^
+   |
+   = help: add an arm for `Some(..)`, or `_ => value` as the last arm
+
+warning[W0108]: unused variable `x`
+  --> option_match.err.ovr:54:14
+   |
+54 |         Some(x) => 3,
+   |              ^
+   |
+   = help: it is never read; remove it, or name it `_x` if that is deliberate
+
+error[E0410]: cannot find `x` in this scope
+  --> option_match.err.ovr:55:20
+   |
+55 |         None => if x == host_player() { 4 } else { 5 },
+   |                    ^ not found
+   |
+   = help: did you mean `n`?
+
+error[E0493]: `match` of an option whose type is not known
+  --> option_match.err.ovr:61:11
+   |
+61 |     match q {
+   |           ^
+   |
+   = help: declare what it holds, e.g. `let x: Option<Player> = None;`
+
+error[E0491]: `if let Some(..)` needs an `Option`, found `Number`
+  --> option_match.err.ovr:75:26
+   |
+75 |     n = if let Some(x) = n { x } else { 0 };
+   |                          ^
+   |
+   = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
+
+error[E0335]: an `if let` cannot produce a struct value yet
+  --> option_match.err.ovr:77:19
+   |
+77 |     let z: Zone = if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } };
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use an `if let` statement that assigns a variable
+

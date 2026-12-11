@@ -1,0 +1,54 @@
+//! Player variables with an initialiser are set when the player joins,
+//! before the program's own `joined` rules: a `joined` rule's write stays
+//! (in-game sitting 2026-12-06, row 2j: an Ongoing - Each Player
+//! initialiser ran after Player Joined Match and wiped it). Run in the
+//! simulator in every optimisation mode (tests/simulate.rs), which runs a
+//! player's join rules before their other rules, as the game did: with the
+//! initialiser on Ongoing - Each Player every check fails there. In game
+//! (request `s1-init-joined.ow` of that sitting, in the durable evidence
+//! folder) it shows `DONE ok` only with the fix.
+
+global checks: Number = 0;
+global failures: Number = 0;
+global seen: Number = 0;
+
+const EXPECTED: Number = 4;
+
+player lengths: [Number] = [];
+player level: Number = 3;
+player marks: [Number] = [];
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Joined" on joined(team: All, player: All) {
+    // The initialiser has already run.
+    if event_player().level == 3 && event_player().marks.len() == 0 {
+        seen += 1;
+    }
+    event_player().lengths = [5, 7, 7, 6];
+    event_player().level = 9;
+}
+
+rule "Checks" {
+    wait(1);
+    let p = host_player();
+    check(seen == all_players().len(), "the initialiser runs before a joined rule");
+    check(p.lengths.len() == 4 && p.lengths[3] == 6, "an array a joined rule sets stays");
+    check(p.level == 9, "a number a joined rule sets stays");
+    check(all_players().filter(|q| q.level != 9).len() == 0, "every player");
+}
+
+rule "Report" {
+    wait(1.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

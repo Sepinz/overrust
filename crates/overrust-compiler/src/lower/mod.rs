@@ -9,20 +9,30 @@
 
 mod bare;
 pub(crate) mod call;
+mod closure;
 mod cont;
 mod effects;
+mod exhaust;
 mod expr;
+mod generics;
+mod option;
 mod order;
+mod payload;
 mod scan;
+pub(crate) mod spill;
 pub(crate) mod stmt;
+mod struct_arrays;
 pub(crate) mod structs;
 mod subcall;
+mod sum;
 mod testing;
 
 pub use structs::{AggBind, Hazard, Leaf, StructDef, StructVar, Val};
 pub use subcall::{SUB_OWNER_BASE, SubSig};
 
-pub use testing::{MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests};
+pub use testing::{
+    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests,
+};
 pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};
@@ -56,6 +66,8 @@ pub enum ItemRef {
     /// A `global` or `player` variable of a struct type (or an array of
     /// one): one Workshop variable per leaf field.
     StructVar(u16),
+    /// A trait.
+    Trait(u16),
 }
 
 pub struct VarInfo {
@@ -91,6 +103,12 @@ pub struct FnInfo {
     pub inner: Option<usize>,
     /// The struct whose `impl` declares it.
     pub of_struct: Option<u16>,
+    /// The built-in type (or plain enum) whose `impl` declares it: what
+    /// `Self` names there.
+    pub self_ty: Option<Type>,
+    /// The `impl` item it belongs to (a method, a provided method too):
+    /// its type parameters and their bounds.
+    pub impl_at: Option<usize>,
     pub sub: Option<SubIdx>,
     /// Storage context of a subroutine's locals.
     pub ctx: Context,
@@ -102,6 +120,7 @@ pub struct FnInfo {
 /// Scopes taken by [`Lowerer::take_scopes`].
 pub(crate) struct SavedScopes {
     scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    scope_names: FxHashMap<Sym, u32>,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
 }
@@ -117,9 +136,20 @@ pub struct Local {
     /// Live range in statement positions within the owner.
     pub start: u32,
     pub end: u32,
-    /// True if the live range contains no yield point (wait / subroutine call),
-    /// so the slot may be shared with other rules.
+    /// True if the live range contains no yield point (a wait, or a call
+    /// of a subroutine that may wait), so the slot may be shared with
+    /// other rules.
     pub ephemeral: bool,
+    /// While lowering: not ephemeral only because a subroutine call falls
+    /// in the live range. Settled once every subroutine is lowered and it
+    /// is known which of them may wait ([`Lowerer::settle_calls`]).
+    pub call_yield: bool,
+    /// A subroutine's parameter or result slot. Pinned while lowering;
+    /// pooled with the subroutine's ephemeral locals if it never waits.
+    pub conv: bool,
+    /// Read by an action that keeps re-evaluating its arguments: stays
+    /// pinned.
+    pub reeval: bool,
     /// Read by an action that keeps re-evaluating its arguments (HUD text,
     /// effects, ...). Such a local gets a slot no other local ever uses, so
     /// the displayed value stays the local's value.
@@ -145,6 +175,9 @@ pub enum Binding {
     /// A struct value: an entry of [`Lowerer::agg_binds`], one binding
     /// per leaf field.
     Agg(u32),
+    /// A closure parameter of an inlined function: an entry of
+    /// [`Lowerer::closures`] (see `closure.rs`).
+    Closure(u32),
 }
 
 /// Short names for rule events (`rule "x" on died`), and the catalog
@@ -176,6 +209,9 @@ pub struct Lowerer<'a> {
     pub sm: &'a SourceMap,
     pub diags: &'a mut Diagnostics,
     pub b: Builder,
+    /// Every name some statement assigns or passes to a call
+    /// (`Lowerer::assigned_later`), collected on first use.
+    pub(crate) assigned: std::cell::OnceCell<FxHashMap<Sym, ()>>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -218,6 +254,39 @@ pub struct Lowerer<'a> {
     pub(crate) cur_sub: Option<usize>,
     /// The struct whose method is being lowered (what `Self` names).
     pub(crate) cur_impl: Option<u16>,
+    /// The types the type parameters of the function being lowered (and
+    /// `Self`, in an `impl` of a built-in type) stand for.
+    pub(crate) tenv: Vec<(Sym, Type)>,
+    /// The traits of the program.
+    pub(crate) traits: Vec<generics::TraitDef>,
+    /// The traits each type implements: (trait, the type or, for an
+    /// instance of a generic struct, the struct it is an instance of).
+    pub(crate) trait_impls: std::collections::HashSet<(u16, Type)>,
+    /// The methods of `impl` blocks of types that are not structs (built-in
+    /// types and plain enums), by type.
+    pub(crate) plain_methods: FxHashMap<Type, Vec<(Sym, usize)>>,
+    /// The receiver of the method call being lowered, when it was lowered
+    /// already to find its type: (the expression, its lowering).
+    pub(crate) pre_recv: Option<(overrust_syntax::ast::ExprId, ExprId, Type)>,
+    /// Instances of generic structs made so far, by template and type
+    /// arguments.
+    pub(crate) inst_cache: FxHashMap<(u16, Vec<Type>), u16>,
+    /// Instances made before every `impl` was collected: their bounds are
+    /// checked once it was.
+    pub(crate) inst_pending: Vec<(u16, Vec<Type>, Span)>,
+    pub(crate) impls_ready: bool,
+    /// Instances being laid out inside one another (see [`MAX_INSTANCE_DEPTH`]).
+    pub(crate) inst_depth: u32,
+    /// Type arguments written on a struct in a path (`Pool::<Number>::new`).
+    pub(crate) pending_struct_targs: Option<Vec<Type>>,
+    /// The type the call being lowered is expected to give.
+    pub(crate) call_expected: Option<Type>,
+    /// The instance of a generic struct the callee is a method of.
+    pub(crate) inferred_self: Option<u16>,
+    /// Type arguments written at the call being lowered (`f::<Number>`).
+    pub(crate) pending_targs: Option<Vec<Type>>,
+    /// What a call's arguments gave its callee's type parameters.
+    pub(crate) inferred_env: Option<Vec<(Sym, Type)>>,
     /// Inside an inlined function returning a struct early: the locals of
     /// its result's leaves.
     pub(crate) fn_exit_agg: Option<(Type, Vec<u32>)>,
@@ -228,6 +297,15 @@ pub struct Lowerer<'a> {
     pub(crate) vis: Vec<VisNode>,
     /// Names and scopes are recorded only for debug information.
     debug_info: bool,
+    /// `--experimental packed-structs`: every struct-typed global and
+    /// player variable is packed (A5).
+    pub(crate) packed_all: bool,
+    /// The table `tr!` reads (`Options::translation`).
+    pub(crate) translation: Option<&'static crate::po::Translation>,
+    /// The tables `tr!` chooses among per player (`Options::per_player`).
+    pub(crate) per_player: Option<&'static crate::viewer::PerPlayer>,
+    /// W0438 was reported (once per program).
+    pub(crate) per_player_noted: bool,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
@@ -237,6 +315,9 @@ pub struct Lowerer<'a> {
     /// Names in scope, with where each was declared (`None` for names the
     /// compiler introduces).
     scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    /// How many bindings in `scopes` each name has: a name with none is
+    /// found without scanning them (a long rule's many locals).
+    scope_names: FxHashMap<Sym, u32>,
     /// Name resolutions, when an index was requested (language server).
     pub index: Option<crate::index::Index>,
     /// Output blocks; statements are appended to the last one.
@@ -251,18 +332,63 @@ pub struct Lowerer<'a> {
     /// The call an inlined function body is being lowered for: the parent
     /// of the origins of its statements.
     pub(super) frame: Src,
-    /// Positions at which a yield (wait / subroutine call) was emitted.
+    /// Positions in the current body of the actions that may wait.
     yields: Vec<u32>,
+    /// Positions in the current body of subroutine calls.
+    call_pos: Vec<u32>,
+    /// Every action that may wait, as (owner, position).
+    pub(crate) all_yields: Vec<(u32, u32)>,
+    /// Calls of subroutines that never wait ([`Lowered::calls`]).
+    pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
+    /// The positions each entry of `sub_calls` spans in its caller, from
+    /// the first argument written to one past the last result copied.
+    pub(crate) call_span: Vec<(u32, u32)>,
+    /// Subroutines whose wait checks (W0106, W0109) wait until it is known
+    /// which calls wait: (function, its first local, one past its last).
+    pub(crate) sub_checks: Vec<(usize, usize, usize)>,
+    /// Every wait, and call of a subroutine that may wait, as (owner,
+    /// position), sorted ([`Self::settle_calls`]).
+    pub(crate) wait_points: Vec<(u32, u32)>,
+    /// Like `wait_points`, without the calls that only recurse: the waits
+    /// another rule can run in (for W0106, W0109 and W0110).
+    pub(crate) real_wait_points: Vec<(u32, u32)>,
+    /// By function: the subroutine waits, or calls one that does.
+    pub(crate) really_waits: Vec<bool>,
     /// Above 0 while the arguments of an action the game keeps evaluating
     /// are lowered (a HUD, an effect, `chase_*`, `wait_until`). Their reads
     /// stay live, so [`Self::settle`] copies nothing into a temporary there.
     /// Statements lowered meanwhile (an inlined body) run once, in order,
     /// and set it back to 0 for themselves.
     live_args: u32,
+    /// [`Self::live_args`] where the innermost inlined function began: its
+    /// own statements run once, before the action that holds the call.
+    live_base: u32,
+    /// Set inside an inlined body that a live argument called: the
+    /// function whose statements run once where the game keeps evaluating
+    /// (`Some(None)` when it is not a plain function).
+    live_outer: Option<Option<usize>>,
     /// The item being lowered where statements have no source origin of
     /// their own (a variable's initial value): where errors about them go.
     item_at: Option<Span>,
+    /// The item being lowered, to say which `#[each]` copy a diagnostic is
+    /// about.
+    cur_item: Option<usize>,
+    /// The item that declared each name, for E0303.
+    decl_item: FxHashMap<(u16, Sym), usize>,
     lambda_depth: u32,
+    /// Closure parameters bound so far (B4).
+    pub(crate) closures: Vec<closure::ClosureInfo>,
+    /// The scopes of every inlined call being lowered, oldest first: where
+    /// a closure literal passed to that call was written.
+    pub(crate) closure_scopes: Vec<SavedScopes>,
+    /// Above 0 while a closure passed to an inlined function is lowered
+    /// where it is called.
+    pub(crate) closure_body: u32,
+    /// Closure bodies lowered since the outermost inlined call began (see
+    /// [`closure::MAX_EXPANSIONS`]).
+    pub(crate) closure_expansions: u32,
+    /// Calls of functions that take a closure being lowered.
+    pub(crate) closure_active: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
     /// run-once loop the body is wrapped in.
@@ -280,6 +406,9 @@ pub struct Lowerer<'a> {
     inlined: u32,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
+    /// Set by `block` before a `let Some(..) = .. else`: whether the rest
+    /// of the block keeps the variable it tests (see `let_else`).
+    let_rest: Option<bool>,
     /// Loop nesting depth (for `break`/`continue` validation).
     loop_depth: u32,
     /// Lowering a condition: statements cannot be emitted.
@@ -293,6 +422,13 @@ pub struct Lowerer<'a> {
     pub(crate) read_decls: std::collections::HashSet<Span>,
     pub rules: Vec<Rule>,
     owner_counter: u32,
+    /// [`Lowered::owners`].
+    owners: FxHashMap<u32, (String, Span)>,
+    /// The spill stack of each scope (global, player), once one is needed.
+    stacks: [Option<u32>; 2],
+    /// Locals that hold a packed struct (A5), with their number of leaves.
+    pub(crate) packed_locals: FxHashMap<u32, usize>,
+    spills: Vec<spill::Spill>,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
@@ -309,11 +445,13 @@ pub struct Lowerer<'a> {
 pub struct Syms {
     pub subroutine: Sym,
     pub index: Sym,
+    pub packed: Sym,
     pub disabled: Sym,
     pub team: Sym,
     pub player: Sym,
     pub format: Sym,
     pub self_: Sym,
+    pub self_ty: Sym,
     pub underscore: Sym,
     pub global: Sym,
     pub test: Sym,
@@ -355,6 +493,9 @@ pub struct Visibility {
     /// each leaf of a struct stands for (while the expressions exist).
     pub consts: Vec<Option<String>>,
     pub leaf_consts: Vec<Vec<Option<String>>>,
+    /// Per node: for each leaf of a struct stored at a constant index of a
+    /// local (a packed struct local, A5), that index.
+    pub leaf_index: Vec<Vec<Option<u32>>>,
     /// Per node: the variable a value binding reads, when it is one (an
     /// inlined function's parameter given a variable).
     pub aliases: Vec<Option<crate::debuginfo::Alias>>,
@@ -373,24 +514,59 @@ pub struct Lowered {
     pub vis: Visibility,
     /// The Workshop variable each local was given (`alloc.rs`), by local.
     pub local_slots: Vec<Option<u16>>,
+    /// Calls of subroutines that never wait, as (caller's owner, first
+    /// and one past the last position of the call, callee's owner). The
+    /// call runs from the first argument written to the last result
+    /// copied. The caller's ephemeral locals live during it keep their
+    /// slots, so the allocator gives the callee's ephemeral locals, and
+    /// its parameters and results, other ones.
+    pub calls: Vec<(u32, u32, u32, u32)>,
+    /// What each owner of locals is in the source (`rule "x"`, `fn f`)
+    /// and where, for diagnostics that name the locals of a body.
+    pub owners: FxHashMap<u32, (String, Span)>,
+    /// Re-entering calls that save values on a stack (A3).
+    pub spills: Vec<spill::Spill>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, None, false).0
+    lower_impl(ast, int, sm, diags, Mode::default()).0
 }
 
 /// Lowers the program with its `test`-th `#[test]` function (in
 /// [`tests`] order) compiled into a final `Ongoing - Global` rule; with
-/// `debug_info`, also what the debugger needs ([`Lowered::vis`]).
+/// `debug_info`, also what the debugger needs ([`Lowered::vis`]); with
+/// `packed_all`, every struct packed (`--experimental packed-structs`).
 pub fn lower_with_test(
     ast: &Ast,
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
-    test: Option<usize>,
-    debug_info: bool,
+    with: With,
 ) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, test, debug_info).0
+    let mode = Mode {
+        test: with.test,
+        debug_info: with.debug_info,
+        packed_all: with.packed_all,
+        translation: with.translation,
+        per_player: with.per_player,
+        ..Mode::default()
+    };
+    lower_impl(ast, int, sm, diags, mode).0
+}
+
+/// What [`lower_with_test`] lowers with.
+#[derive(Clone, Copy, Default)]
+pub struct With {
+    /// The `#[test]` function compiled into a final rule.
+    pub test: Option<usize>,
+    /// Record names and scopes for the debugger.
+    pub debug_info: bool,
+    /// `--experimental packed-structs`.
+    pub packed_all: bool,
+    /// The table `tr!` translates with.
+    pub translation: Option<&'static crate::po::Translation>,
+    /// The tables `tr!` chooses among per player.
+    pub per_player: Option<&'static crate::viewer::PerPlayer>,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -400,8 +576,24 @@ pub fn lower_indexed(
     sm: &SourceMap,
     diags: &mut Diagnostics,
 ) -> (Lowered, crate::index::Index) {
-    let (l, ix) = lower_impl(ast, int, sm, diags, true, None, false);
+    let mode = Mode {
+        indexed: true,
+        ..Mode::default()
+    };
+    let (l, ix) = lower_impl(ast, int, sm, diags, mode);
     (l, ix.unwrap_or_default())
+}
+
+/// How [`lower_impl`] lowers: recording an index, with a test, with
+/// debug information, packing every struct variable.
+#[derive(Clone, Copy, Default)]
+struct Mode {
+    indexed: bool,
+    test: Option<usize>,
+    debug_info: bool,
+    packed_all: bool,
+    translation: Option<&'static crate::po::Translation>,
+    per_player: Option<&'static crate::viewer::PerPlayer>,
 }
 
 fn lower_impl(
@@ -409,18 +601,26 @@ fn lower_impl(
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
-    indexed: bool,
-    test: Option<usize>,
-    debug_info: bool,
+    mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
+    let Mode {
+        indexed,
+        test,
+        debug_info,
+        packed_all,
+        translation,
+        per_player,
+    } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
         index: int.intern("index"),
+        packed: int.intern("packed"),
         disabled: int.intern("disabled"),
         team: int.intern("team"),
         player: int.intern("player"),
         format: int.intern("format"),
         self_: int.intern("self"),
+        self_ty: int.intern("Self"),
         underscore: int.intern("_"),
         global: int.intern("global"),
         test: int.intern("test"),
@@ -434,6 +634,7 @@ fn lower_impl(
         sm,
         diags,
         b: Builder::new(),
+        assigned: std::cell::OnceCell::new(),
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),
@@ -447,6 +648,14 @@ fn lower_impl(
         agg_binds: Vec::new(),
         sub_sigs: Vec::new(),
         sub_calls: Vec::new(),
+        call_pos: Vec::new(),
+        all_yields: Vec::new(),
+        nonwaiting_calls: Vec::new(),
+        call_span: Vec::new(),
+        sub_checks: Vec::new(),
+        wait_points: Vec::new(),
+        real_wait_points: Vec::new(),
+        really_waits: Vec::new(),
         sub_flow: Vec::new(),
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
@@ -455,11 +664,30 @@ fn lower_impl(
         fn_calls_sub: Vec::new(),
         cur_sub: None,
         cur_impl: None,
+        tenv: Vec::new(),
+        traits: Vec::new(),
+        trait_impls: Default::default(),
+        plain_methods: FxHashMap::default(),
+        pre_recv: None,
+        inst_cache: FxHashMap::default(),
+        inst_pending: Vec::new(),
+        impls_ready: false,
+        inst_depth: 0,
+        pending_struct_targs: None,
+        call_expected: None,
+        inferred_self: None,
+        pending_targs: None,
+        inferred_env: None,
         fn_exit_agg: None,
         locals: Vec::new(),
         scopes: Vec::new(),
+        scope_names: FxHashMap::default(),
         vis: Vec::new(),
         debug_info,
+        packed_all,
+        translation,
+        per_player,
+        per_player_noted: false,
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),
@@ -472,8 +700,17 @@ fn lower_impl(
         frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
+        live_base: 0,
+        live_outer: None,
         item_at: None,
+        cur_item: None,
+        decl_item: FxHashMap::default(),
         lambda_depth: 0,
+        closures: Vec::new(),
+        closure_scopes: Vec::new(),
+        closure_body: 0,
+        closure_expansions: 0,
+        closure_active: 0,
         fn_exit: None,
         extensions_on: ast
             .items
@@ -488,6 +725,7 @@ fn lower_impl(
         inline_stack: Vec::new(),
         inlined: 0,
         emits_memo: Default::default(),
+        let_rest: None,
         loop_depth: 0,
         in_condition: false,
         in_subroutine: false,
@@ -495,6 +733,10 @@ fn lower_impl(
         read_decls: Default::default(),
         rules: Vec::new(),
         owner_counter: 0,
+        owners: FxHashMap::default(),
+        stacks: [None; 2],
+        packed_locals: FxHashMap::default(),
+        spills: Vec::new(),
         loop_starts: Vec::new(),
         owner_first_local: 0,
         test,
@@ -514,7 +756,9 @@ fn lower_impl(
     l.lower_rules();
     l.lower_subroutines();
     l.lower_tests();
-    l.check_recursion();
+    let reach = l.settle_calls();
+    let spills = l.check_recursion(&reach);
+    l.place_spills(spills);
     if indexed {
         l.index_functions();
     }
@@ -538,6 +782,9 @@ fn lower_impl(
             allows: l.allows,
             vis,
             local_slots: Vec::new(),
+            calls: l.nonwaiting_calls,
+            owners: l.owners,
+            spills: l.spills,
         },
         index,
     )
@@ -557,7 +804,7 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) -> &mut Diagnostic {
         self.diags.push(Diagnostic::error(code, msg, span));
-        self.diags.list.last_mut().unwrap()
+        self.copy_note()
     }
 
     pub fn warn(
@@ -567,7 +814,35 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) -> &mut Diagnostic {
         self.diags.push(Diagnostic::warning(code, msg, span));
-        self.diags.list.last_mut().unwrap()
+        self.copy_note()
+    }
+
+    /// The diagnostic just pushed, noting the alternatives of the
+    /// `#[each]` copy it is about.
+    fn copy_note(&mut self) -> &mut Diagnostic {
+        let note = self
+            .cur_item
+            .and_then(|i| self.ast.expanded.get(&i))
+            .map(|e| format!("in the copy made with {}", e.label));
+        // Inside a generic function: which types it was lowered with.
+        let with: Vec<String> = self
+            .tenv
+            .iter()
+            .filter(|(n, _)| *n != self.sym.self_ty)
+            .map(|(n, t)| {
+                let mut s = self.ty_str(*t);
+                if s.chars().count() > 60 {
+                    s = s.chars().take(57).collect::<String>() + "...";
+                }
+                format!("{} = {}", self.name(*n), s)
+            })
+            .collect();
+        let inst =
+            (!with.is_empty()).then(|| format!("in the instantiation with {}", with.join(", ")));
+        let d = self.diags.list.last_mut().unwrap();
+        d.notes.extend(note);
+        d.notes.extend(inst);
+        d
     }
 
     /// The item declaring function `fi` (for a method, its own item in
@@ -577,7 +852,7 @@ impl<'a> Lowerer<'a> {
         let info = &self.fns[fi];
         let it = &ast.items[info.item];
         match (info.inner, &it.kind) {
-            (Some(j), ItemKind::Impl { items, .. }) => &items[j],
+            (Some(j), ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. }) => &items[j],
             _ => it,
         }
     }
@@ -604,9 +879,24 @@ impl<'a> Lowerer<'a> {
 
     pub fn resolve_type(&mut self, t: &overrust_syntax::ast::Type) -> Type {
         match &t.kind {
-            TypeKind::Array(inner) => self.resolve_type(inner).array(),
+            TypeKind::Array(inner) => self.resolve_array(inner),
+            TypeKind::Option(inner) => self.resolve_option(inner),
+            TypeKind::Generic { name, args } => self.resolve_generic(t, *name, args),
+            TypeKind::Fn { .. } => {
+                self.err(
+                    "E0532",
+                    "a closure type can only be the type of a parameter of an inlined function",
+                    t.span,
+                )
+                .with_note("closures are substituted where the function is called; none is stored at run time")
+                .with_help("pass the closure straight to a function: `count_where(arr, |x| x > 3)`");
+                Type::ERROR
+            }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();
+                if let Some(t) = self.tenv_get(id.sym) {
+                    return t;
+                }
                 if let Some(t) = builtin_type(&n) {
                     return t;
                 }
@@ -616,21 +906,47 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Some(ItemRef::Struct(si)) = self.item(id).copied() {
                     self.note_item(id.span, ItemRef::Struct(si));
+                    if !self.structs[si as usize].generics.is_empty() {
+                        return self.needs_type_args(id, si);
+                    }
                     return Type::of(Base::Struct(si));
                 }
                 if n == "Self"
-                    && let Some(si) = self.cur_impl
+                    && let Some(t) = self.self_type()
                 {
-                    return Type::of(Base::Struct(si));
+                    return t;
                 }
                 let cands = [
-                    "Any", "Number", "Bool", "String", "Vector", "Player", "Team", "Hero",
-                    "Button", "Color", "Map", "GameMode",
+                    "Any",
+                    "Number",
+                    "Bool",
+                    "String",
+                    "Vector",
+                    "Player",
+                    "Team",
+                    "Hero",
+                    "Button",
+                    "Color",
+                    "Map",
+                    "GameMode",
+                    "EntityId",
+                    "TextId",
+                    "DamageModId",
+                    "HealModId",
+                    "DamageOverTimeId",
+                    "HealOverTimeId",
+                    "HealthPoolId",
                 ];
                 let s = suggest(&n, cands);
+                let is_trait = matches!(self.item(id), Some(ItemRef::Trait(_)));
                 let d = self.err("E0301", format!("unknown type `{n}`"), id.span);
+                if is_trait {
+                    d.help.push(format!(
+                        "`{n}` is a trait, not a type: write a type parameter, `fn f<T: {n}>(x: T)`"
+                    ));
+                }
                 if let Some(s) = s {
-                    d.help.push(format!("did you mean `{s}`?"));
+                    d.did_you_mean(s);
                 }
                 Type::ERROR
             }
@@ -728,7 +1044,7 @@ impl<'a> Lowerer<'a> {
             self.note_sub_reads(e);
         }
         // A `For` reads its counter on every iteration, after the body: a
-        // recursive call in the body overwrites it (E0464).
+        // call in the body must not lose it (A3 saves it; E0464 before).
         if let Stmt::For { var, .. } = s
             && var.0 >= VIRTUAL_BASE
             && var.0 != u16::MAX
@@ -796,14 +1112,34 @@ impl<'a> Lowerer<'a> {
         }
         self.touch_local(id);
         let l = &self.locals[id as usize];
-        let (start, end) = (l.start, l.end);
-        if l.ephemeral && self.yields.iter().any(|&y| y >= start && y < end) {
-            self.locals[id as usize].ephemeral = false;
+        if l.ephemeral || l.call_yield {
+            let (wait, call) = self.crossings(l.start, l.end);
+            let l = &mut self.locals[id as usize];
+            l.ephemeral &= !wait && !call;
+            l.call_yield = !wait && call;
         }
     }
 
+    /// Whether a wait, and whether a subroutine call, of the current body
+    /// falls in `[start, end)`.
+    fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
+        let within = |&y: &u32| y >= start && y < end;
+        (
+            self.yields.iter().any(within),
+            self.call_pos.iter().any(within),
+        )
+    }
+
+    /// A wait (or an action that may wait) at the current position.
     pub fn mark_yield(&mut self) {
         self.yields.push(self.pos);
+        self.all_yields.push((self.owner, self.pos));
+    }
+
+    /// A call of a subroutine at the current position: a wait if the
+    /// subroutine may wait, which is known once all are lowered.
+    pub fn mark_call(&mut self) {
+        self.call_pos.push(self.pos);
     }
 
     pub fn push_scope(&mut self) {
@@ -847,7 +1183,26 @@ impl<'a> Lowerer<'a> {
             .collect();
         let mut const_ix = Vec::with_capacity(self.vis.len());
         let mut leaf_ix = Vec::with_capacity(self.vis.len());
+        let mut leaf_index: Vec<Vec<Option<u32>>> = Vec::with_capacity(self.vis.len());
         for n in &self.vis {
+            leaf_index.push(match n.binding {
+                Binding::Agg(a) => self.agg_binds.get(a as usize).map_or_else(Vec::new, |agg| {
+                    (agg.leaves.iter())
+                        .map(|leaf| match leaf {
+                            structs::Leaf::P(stmt::Place {
+                                base: stmt::PlaceBase::Local(_),
+                                index: Some(i),
+                                ..
+                            }) => match self.b.get(*i) {
+                                Expr::Num(k) if *k >= 0.0 && k.fract() == 0.0 => Some(*k as u32),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect()
+                }),
+                _ => Vec::new(),
+            });
             const_ix.push(match n.binding {
                 Binding::Value(e, _) => want(self, e),
                 _ => None,
@@ -910,12 +1265,14 @@ impl<'a> Lowerer<'a> {
                 fields: self
                     .leaf_paths(sv.ty)
                     .into_iter()
-                    .zip(&sv.leaves)
-                    .map(|((path, lt), v)| {
+                    .enumerate()
+                    .map(|(k, (path, lt))| {
                         let path: Vec<&str> = path.iter().map(|&p| self.int.resolve(p)).collect();
-                        (path.join("."), debug_ty(self, lt), v.0)
+                        let at = if sv.packed { k as u16 } else { sv.leaves[k].0 };
+                        (path.join("."), debug_ty(self, lt), at)
                     })
                     .collect(),
+                packed: sv.packed.then(|| sv.leaves[0].0),
             })
             .collect();
         let enums = self
@@ -941,6 +1298,7 @@ impl<'a> Lowerer<'a> {
             enums,
             consts,
             leaf_consts,
+            leaf_index,
             aliases,
         }
     }
@@ -948,7 +1306,11 @@ impl<'a> Lowerer<'a> {
     /// Drops the innermost scope without finalising its locals (a
     /// closure's scope, which holds none).
     pub(crate) fn drop_scope(&mut self) {
-        self.scopes.pop();
+        if let Some(scope) = self.scopes.pop() {
+            for (sym, _, _) in scope {
+                self.unname(sym);
+            }
+        }
         self.vis_top = self.vis_saved.pop().flatten();
     }
 
@@ -957,6 +1319,7 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn take_scopes(&mut self) -> SavedScopes {
         SavedScopes {
             scopes: std::mem::take(&mut self.scopes),
+            scope_names: std::mem::take(&mut self.scope_names),
             vis_top: self.vis_top.take(),
             vis_saved: std::mem::take(&mut self.vis_saved),
         }
@@ -964,6 +1327,7 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn put_scopes(&mut self, s: SavedScopes) {
         self.scopes = s.scopes;
+        self.scope_names = s.scope_names;
         self.vis_top = s.vis_top;
         self.vis_saved = s.vis_saved;
     }
@@ -980,7 +1344,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn note_visible(&mut self, name: Sym, binding: Binding, decl: Option<Span>) {
-        if !self.debug_info || matches!(binding, Binding::Lambda { .. }) {
+        if !self.debug_info || matches!(binding, Binding::Lambda { .. } | Binding::Closure(_)) {
             return;
         }
         self.vis.push(VisNode {
@@ -1000,6 +1364,7 @@ impl<'a> Lowerer<'a> {
         self.vis_top = self.vis_saved.pop().flatten();
         if let Some(scope) = self.scopes.pop() {
             for (sym, b, span) in scope {
+                self.unname(sym);
                 if let Some(span) = span
                     && !matches!(b, Binding::Lambda { .. })
                     && !self.read_decls.contains(&span)
@@ -1016,10 +1381,10 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Binding::Local(id) = b {
                     let l = &self.locals[id as usize];
-                    let (start, end) = (l.start, l.end);
-                    let crosses = self.yields.iter().any(|&y| y >= start && y < end);
-                    let pinned = self.locals[id as usize].pinned;
-                    self.locals[id as usize].ephemeral = !crosses && !pinned;
+                    let (wait, call) = self.crossings(l.start, l.end);
+                    let l = &mut self.locals[id as usize];
+                    l.ephemeral = !wait && !call && !l.pinned;
+                    l.call_yield = !wait && call && !l.pinned;
                 }
             }
         }
@@ -1037,6 +1402,7 @@ impl<'a> Lowerer<'a> {
                     }
                     if let Some(l) = self.locals.get_mut(local) {
                         l.pinned = true;
+                        l.reeval = true;
                     }
                 }
                 Expr::Player(p, _) => stack.push(*p),
@@ -1089,6 +1455,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind(&mut self, name: Sym, b: Binding) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name, b, None));
+            *self.scope_names.entry(name).or_default() += 1;
             self.note_visible(name, b, None);
         }
     }
@@ -1098,6 +1465,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
+            *self.scope_names.entry(name.sym).or_default() += 1;
             self.note_visible(name.sym, b, Some(name.span));
         }
         if self.index.is_some() {
@@ -1107,12 +1475,25 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// A binding of `sym` left the scopes.
+    fn unname(&mut self, sym: Sym) {
+        if let Some(n) = self.scope_names.get_mut(&sym) {
+            *n -= 1;
+            if *n == 0 {
+                self.scope_names.remove(&sym);
+            }
+        }
+    }
+
     pub fn lookup(&self, name: Sym) -> Option<Binding> {
         self.lookup_decl(name).map(|(b, _)| b)
     }
 
     /// A binding and where it was declared.
     pub fn lookup_decl(&self, name: Sym) -> Option<(Binding, Option<Span>)> {
+        if !self.scope_names.contains_key(&name) {
+            return None;
+        }
         self.scopes
             .iter()
             .rev()
@@ -1127,6 +1508,7 @@ impl<'a> Lowerer<'a> {
             Binding::Value(_, t) => t,
             Binding::Lambda { ty, .. } => ty,
             Binding::Agg(a) => self.agg_binds[a as usize].ty,
+            Binding::Closure(_) => Type::ANY,
         }
     }
 
@@ -1143,7 +1525,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
                 ItemKind::Const { name, .. } | ItemKind::Enum { name, .. } => Some(*name),
                 ItemKind::Fn(f) => Some(f.name),
-                ItemKind::Struct { name, .. } => Some(*name),
+                ItemKind::Struct { name, .. } | ItemKind::Trait { name, .. } => Some(*name),
                 _ => None,
             })
             .filter_map(|n| self.item(&n).map(|r| (n, *r)))
@@ -1235,6 +1617,9 @@ impl<'a> Lowerer<'a> {
             start: self.pos,
             end: self.pos + 1,
             ephemeral: false,
+            call_yield: false,
+            conv: false,
+            reeval: false,
             pinned: false,
             removed: false,
             alias: None,
@@ -1286,11 +1671,13 @@ impl<'a> Lowerer<'a> {
         self.ctx = ctx;
         self.pos = 0;
         self.yields.clear();
+        self.call_pos.clear();
         self.loop_starts.clear();
         self.owner_first_local = self.locals.len();
         self.lambda_depth = 0;
         self.loop_depth = 0;
         self.scopes.clear();
+        self.scope_names.clear();
         self.vis_top = None;
         self.vis_saved.clear();
         self.flow_frames = vec![Vec::new()];
@@ -1302,6 +1689,18 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn end_body(&mut self) -> Vec<Stmt> {
         while !self.scopes.is_empty() {
             self.pop_scope();
+        }
+        // Temporaries bound to no name (a call's copied result, ...) are
+        // settled like the named locals `pop_scope` settles.
+        for id in self.owner_first_local..self.locals.len() {
+            let l = &self.locals[id];
+            if l.owner != self.owner || l.pinned || l.ephemeral || l.call_yield {
+                continue;
+            }
+            let (wait, call) = self.crossings(l.start, l.end);
+            let l = &mut self.locals[id];
+            l.ephemeral = !wait && !call;
+            l.call_yield = !wait && call;
         }
         self.blocks.pop().unwrap_or_default()
     }
@@ -1323,8 +1722,17 @@ impl<'a> Lowerer<'a> {
         let key = (self.ast.packages.of(id.span), id.sym);
         if self.items.contains_key(&key) {
             let n = self.name(id.sym).to_string();
-            self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            let first = self
+                .decl_item
+                .get(&key)
+                .and_then(|i| self.ast.expanded.get(i))
+                .map(|e| format!("`{n}` is also made by the copy with {}", e.label));
+            let d = self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            d.notes.extend(first);
             return;
+        }
+        if let Some(i) = self.cur_item {
+            self.decl_item.insert(key, i);
         }
         self.items.insert(key, r);
     }
@@ -1396,7 +1804,7 @@ impl<'a> Lowerer<'a> {
     fn check_attrs(&mut self) {
         let ast = self.ast;
         let methods = ast.items.iter().flat_map(|it| match &it.kind {
-            ItemKind::Impl { items, .. } => items.as_slice(),
+            ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } => items.as_slice(),
             _ => &[],
         });
         let all: Vec<(&Item, bool)> = (ast.items.iter().map(|it| (it, false)))
@@ -1410,8 +1818,9 @@ impl<'a> Lowerer<'a> {
                     "a function",
                     &["subroutine", "disabled", "test", "ignore", "allow"],
                 ),
-                ItemKind::Struct { .. } => ("a struct", &[]),
+                ItemKind::Struct { .. } => ("a struct", &["packed"]),
                 ItemKind::Impl { .. } => ("an `impl` block", &[]),
+                ItemKind::Trait { .. } => ("a trait", &[]),
                 ItemKind::Rule(_) => ("a rule", &["disabled", "allow"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
@@ -1530,11 +1939,13 @@ impl<'a> Lowerer<'a> {
             }
         }
         let (mut next_g, mut next_p) = (0usize, 0usize);
+        self.cur_item = None;
         for (i, global, pin) in pending_vars {
             let item = &ast.items[i];
             let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
                 continue;
             };
+            self.cur_item = Some(i);
             self.check_ident_name(d.name, "variable");
             let idx = match pin {
                 Some(p) => p,
@@ -1581,7 +1992,9 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        self.cur_item = None;
         for (i, item) in ast.items.iter().enumerate() {
+            self.cur_item = Some(i);
             match &item.kind {
                 ItemKind::Const { name, .. } => {
                     self.consts.push((i, ConstState::Pending));
@@ -1616,10 +2029,15 @@ impl<'a> Lowerer<'a> {
                         name: name.sym,
                         variants: vs,
                     });
-                    self.declare(*name, ItemRef::Enum(self.enums.len() as u16 - 1));
+                    match self.structs.iter().position(|s| s.is_enum && s.item == i) {
+                        // An enum with payloads was declared as a struct
+                        // type (`collect_struct_names`).
+                        Some(si) => self.structs[si].enum_idx = Some(self.enums.len() as u16 - 1),
+                        None => self.declare(*name, ItemRef::Enum(self.enums.len() as u16 - 1)),
+                    }
                 }
                 ItemKind::Fn(f) => {
-                    let sub = if item.attr(self.sym.subroutine).is_some() {
+                    let sub = if item.attr(self.sym.subroutine).is_some() && f.generics.is_empty() {
                         self.check_ident_name(f.name, "subroutine");
                         if self.subroutine_names.len() >= MAX_SUBROUTINES {
                             self.err(
@@ -1638,21 +2056,29 @@ impl<'a> Lowerer<'a> {
                     } else {
                         None
                     };
+                    self.check_closure_decl(f, sub.is_some());
+                    self.check_generic_decl(f, item.attr(self.sym.subroutine).is_some());
                     self.fns.push(FnInfo {
                         item: i,
                         inner: None,
                         of_struct: None,
+                        self_ty: None,
+                        impl_at: None,
                         sub,
                         ctx: Context::Global,
                         mixed: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
+                ItemKind::Trait { name, items } => self.collect_trait(i, *name, items),
                 _ => {}
             }
         }
+        self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.check_declared_bounds();
+        self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
         // Resolve deferred global/player types now that enums are known.
         for g in 0..self.globals.len() {
@@ -1829,7 +2255,13 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*value, out, seen);
             }
             K::Expr(e) => self.scan_calls_expr(*e, out, seen),
-            K::If { cond, then, els } => {
+            K::LetElse { init, els, .. } => {
+                self.scan_calls_expr(*init, out, seen);
+                self.scan_calls_block(els, out, seen);
+            }
+            K::If {
+                cond, then, els, ..
+            } => {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_block(then, out, seen);
                 match els {
@@ -1908,9 +2340,10 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*base, out, seen);
                 self.scan_calls_expr(*index, out, seen);
             }
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Cast { expr, .. } => {
-                self.scan_calls_expr(*expr, out, seen)
-            }
+            ExprKind::Unary { expr, .. }
+            | ExprKind::Paren(expr)
+            | ExprKind::Cast { expr, .. }
+            | ExprKind::Try(expr) => self.scan_calls_expr(*expr, out, seen),
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Range {
                 lo: lhs, hi: rhs, ..
@@ -1923,7 +2356,9 @@ impl<'a> Lowerer<'a> {
                     self.scan_calls_expr(x, out, seen);
                 }
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond, then, els, ..
+            } => {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_expr(*then, out, seen);
                 self.scan_calls_expr(*els, out, seen);
@@ -2024,7 +2459,7 @@ impl<'a> Lowerer<'a> {
             let s = suggest(&n, cands);
             let d = self.err("E0320", format!("unknown event `{n}`"), ev.name.span);
             if let Some(s) = s {
-                d.help.push(format!("did you mean `{s}`?"));
+                d.did_you_mean(s);
             }
             return None;
         };
@@ -2101,6 +2536,7 @@ impl<'a> Lowerer<'a> {
             let ItemKind::Rule(r) = &item.kind else {
                 continue;
             };
+            self.cur_item = Some(i);
             let Some(header) = self.rule_header(r, item.span) else {
                 continue;
             };
@@ -2120,7 +2556,10 @@ impl<'a> Lowerer<'a> {
                     }
                     n.clone()
                 }
-                None => self.default_rule_name(item.span, i),
+                None => {
+                    let suffix = ast.expanded.get(&i).map_or("", |e| e.suffix.as_str());
+                    format!("{}{suffix}", self.default_rule_name(item.span, i))
+                }
             };
             // A dependency's rules say whose they are in the game.
             let name = match self.ast.packages.of(item.span) {
@@ -2128,6 +2567,8 @@ impl<'a> Lowerer<'a> {
                 p => format!("{}: {name}", self.ast.packages.names[usize::from(p)]),
             };
             self.begin_body(ctx);
+            self.owners
+                .insert(self.owner, (format!("rule \"{name}\""), item.span));
             self.in_subroutine = false;
             self.rule_event = match &header {
                 EventHeader::Player { event, .. } => Some(*event),
@@ -2154,6 +2595,7 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+        self.cur_item = None;
     }
 
     fn default_rule_name(&self, span: Span, _i: usize) -> String {
@@ -2245,12 +2687,19 @@ impl<'a> Lowerer<'a> {
             };
             self.begin_body(ctx);
             let mut any = false;
-            for item in &ast.items {
+            for (at, item) in ast.items.iter().enumerate() {
+                self.cur_item = Some(at);
                 let d = match (&item.kind, global) {
                     (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
                     _ => continue,
                 };
-                let Some(init) = d.init else { continue };
+                let Some(init) = d.init else {
+                    // A packed struct variable is an array from the start.
+                    if let Some(ItemRef::StructVar(k)) = self.item(&d.name).copied() {
+                        any |= self.init_packed_zero(k);
+                    }
+                    continue;
+                };
                 let Some(r) = self.item(&d.name).copied() else {
                     continue;
                 };
@@ -2296,14 +2745,24 @@ impl<'a> Lowerer<'a> {
                 self.emit(s);
             }
             self.item_at = None;
+            self.cur_item = None;
             let actions = self.end_body();
             if any {
                 let all = "All";
                 let header = if global {
                     EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
                 } else {
+                    // Player Joined Match, listed after the globals'
+                    // initialiser and before every rule of the program: an
+                    // Ongoing - Each Player rule ran after a Player Joined
+                    // Match rule and wiped what it set. This runs before
+                    // the player's own rules, for the host at the start and
+                    // for a dummy bot alike (sitting 2026-12-06, row 2j: D4
+                    // and D9). Ongoing - Global rules make their first pass
+                    // before any player is in the match, so it reads the
+                    // globals' initialised values (request s1-init-order).
                     EventHeader::Player {
-                        event: self.cat.event_by_ident("ongoing_each_player").unwrap(),
+                        event: self.cat.event_by_ident("player_joined_match").unwrap(),
                         team: all.into(),
                         player: all.into(),
                     }
@@ -2330,11 +2789,14 @@ impl<'a> Lowerer<'a> {
             return true;
         }
         let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
-        self.err(
+        let d = self.err(
             "E0313",
             format!("mismatched types: expected `{es}`, found `{as_}`"),
             span,
         );
+        if let Some(h) = option::unwrap_help(expected, actual) {
+            d.help.push(h.into());
+        }
         false
     }
 }

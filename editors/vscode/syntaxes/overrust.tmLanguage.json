@@ -157,7 +157,7 @@
       "patterns": [
         {
           "name": "support.type.primitive.overrust",
-          "match": "\\b(Any|Number|Num|Bool|String|Str|Vector|Vec3|Player|Team|Hero|Button|Color|Map|GameMode|EntityId|TextId|Array)\\b"
+          "match": "\\b(Any|Number|Num|Bool|String|Str|Vector|Vec3|Player|Team|Hero|Button|Color|Map|GameMode|EntityId|TextId|DamageModId|HealModId|DamageOverTimeId|DotId|HealOverTimeId|HotId|HealthPoolId|Array)\\b"
         },
         { "name": "variable.other.constant.overrust", "match": "\\b[A-Z][A-Z0-9_]+\\b" },
         { "name": "entity.name.type.overrust", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }

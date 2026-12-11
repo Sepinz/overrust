@@ -6,6 +6,7 @@ use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::Program;
 use overrust_workshop::ir::Src;
+use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate};
 use std::fmt::Write;
 
@@ -81,6 +82,13 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
                 ),
                 tick,
             ),
+            Stop::WorkLimit { tick } => (
+                format!(
+                    "more work in one tick than the provisional budget of {} units (an action 1, a value 0.25)",
+                    cfg.tick_budget.unwrap_or(f64::INFINITY)
+                ),
+                tick,
+            ),
             Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
             Stop::ResourceLimit { tick } => (
                 "the simulator's memory bound was reached (an array of more than 65536 elements, or over a million actions on the game)"
@@ -123,5 +131,38 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
         c.peak_actions,
         c.peak_values
     );
+    reliance_section(&mut s, &o.reliance, &|src| at.of(src));
     s
+}
+
+/// What a run relied on that is not measured in game, one line each, most
+/// doubtful first (nothing when it relied on nothing).
+pub(crate) fn reliance_section(s: &mut String, r: &Reliance, at: &dyn Fn(Src) -> String) {
+    const SHOWN: usize = 20;
+    if r.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        s,
+        "\nnot measured in game (the run rests on these; see docs/fidelity.md):"
+    );
+    for item in r.items.iter().take(SHOWN) {
+        let place = match at(item.first_at) {
+            w if w.is_empty() => String::new(),
+            w => format!(" [{w}]"),
+        };
+        let _ = writeln!(
+            s,
+            "    {:<12} {}: {} time{}, first at {:.3}s{place}\n                 {}",
+            item.evidence().name(),
+            item.id(),
+            item.count,
+            if item.count == 1 { "" } else { "s" },
+            f64::from(item.first_tick) * TICK,
+            item.summary()
+        );
+    }
+    if r.items.len() > SHOWN {
+        let _ = writeln!(s, "    ... and {} more", r.items.len() - SHOWN);
+    }
 }

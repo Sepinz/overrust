@@ -1,0 +1,231 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("v:current_array_element")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Current Array Element);
+	}
+}
+
+rule("v:current_array_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Current Array Index);
+	}
+}
+
+rule("v:event_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Player);
+	}
+}
+
+rule("v:attacker")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Attacker);
+	}
+}
+
+rule("v:victim")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Victim);
+	}
+}
+
+rule("v:healer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Healer);
+	}
+}
+
+rule("v:healee")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Healee);
+	}
+}
+
+rule("v:event_damage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Damage);
+	}
+}
+
+rule("v:event_healing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Healing);
+	}
+}
+
+rule("v:event_was_critical_hit")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Was Critical Hit);
+	}
+}
+
+rule("v:event_was_health_pack")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Was Health Pack);
+	}
+}
+
+rule("v:event_was_environment")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Was Environment);
+	}
+}
+
+rule("v:event_ability")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Ability);
+	}
+}
+
+rule("v:event_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Event Direction);
+	}
+}
+

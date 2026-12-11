@@ -1,8 +1,9 @@
 //! `#[test]` functions: their settings, the rule a test is compiled into,
 //! and the checking of every test in ordinary builds.
 //!
-//! A test is lowered as the body of one more `Ongoing - Global` rule, the
-//! test function inlined into it, followed by a log of [`TEST_PASSED`].
+//! A test is lowered as the body of one more `Ongoing - Global` rule: a
+//! one-tick wait for the players, the test function inlined, then a log of
+//! [`TEST_PASSED`].
 //! In a build for one test (`Options::test`) that rule is kept, last. In
 //! every other build each test is lowered the same way and the rule is
 //! dropped: its diagnostics (and, for the language server, its name
@@ -36,6 +37,13 @@ pub struct TestInfo {
     /// player (none by default).
     pub events: Option<u32>,
 }
+
+/// Players in a test's match when it does not say (`players:`).
+pub const DEFAULT_TEST_PLAYERS: u8 = 4;
+
+/// Longest a test waits for its players to join, in seconds. They joined
+/// in about one second in the game (sitting 2026-12-07, row J).
+pub const JOIN_WAIT_SECONDS: f64 = 5.0;
 
 /// Most players a test's match may start with.
 pub const MAX_TEST_PLAYERS: u8 = 24;
@@ -213,8 +221,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The test `item` as the last rule: `Ongoing - Global`, named
-    /// `test: name`, its body inlined and followed by a log of
-    /// [`TEST_PASSED`].
+    /// `test: name`, a one-tick wait, its body inlined and followed by a
+    /// log of [`TEST_PASSED`].
     fn lower_test(&mut self, item: &Item) {
         let ItemKind::Fn(f) = &item.kind else {
             return;
@@ -252,6 +260,13 @@ impl<'a> Lowerer<'a> {
         self.rule_event = Some(global);
         self.cur_src = Src::NONE;
         self.frame = Src::NONE;
+        // The wait comes from the test's name.
+        self.cur_src = self.b.prog.origin(f.name.span, Src::NONE);
+        let players = test_info(self.ast, self.int, item, name.clone(), &mut |_, _, _| {})
+            .players
+            .unwrap_or(DEFAULT_TEST_PLAYERS);
+        self.wait_for_players(players);
+        self.cur_src = Src::NONE;
         self.user_call(fi as usize, None, &[], f.name.span, true);
         // The pass log comes from the test's closing brace.
         self.cur_src = self.b.prog.origin(
@@ -273,5 +288,52 @@ impl<'a> Lowerer<'a> {
             disabled: false,
             origin: Some(item.span),
         });
+    }
+
+    /// Waits until the test's `players` have joined, then one tick more:
+    /// a test acts on a match its players are in, after their own join
+    /// rules ran. The global rules' first pass runs before any player is
+    /// present (sitting 2026-12-07, `s1-init-order`), and the players join
+    /// about a second later, over several ticks with lobby bots (sitting
+    /// 2026-12-07, row J); the simulator seats them right after the first
+    /// pass. The wait ends after [`JOIN_WAIT_SECONDS`] even if they have not
+    /// all joined. Without players, the one tick only.
+    fn wait_for_players(&mut self, players: u8) {
+        // The catalog is built in: a rename must fail here, not drop the wait.
+        let c = self.cat;
+        let wait = c.action_by_ident("wait").expect("the catalog has Wait");
+        let (e, v) = c
+            .action(wait)
+            .params
+            .get(1)
+            .and_then(|p| match p.ty.base {
+                overrust_catalog::BaseTy::Literal(e) => {
+                    c.enum_(e).variant("IgnoreCondition").map(|v| (e, v))
+                }
+                _ => None,
+            })
+            .expect("Wait's second parameter has Ignore Condition");
+        if players > 0 {
+            let until = c
+                .action_by_ident("wait_until")
+                .expect("the catalog has Wait Until");
+            let count = c
+                .value_by_ident("number_of_players")
+                .expect("the catalog has Number Of Players");
+            let team = &c.value(count).params[0];
+            let all = team
+                .default
+                .and_then(|d| crate::defaults::lower_default(&mut self.b, d, team.ty))
+                .expect("Number Of Players defaults to All Teams");
+            let n = self.b.value(count, &[all]);
+            let want = self.b.num(f64::from(players));
+            let joined = self.b.compare(n, "Ge", want);
+            // Bounded: a build pasted into a lobby with fewer players still
+            // runs its test, as it did before the wait.
+            let limit = self.b.num(JOIN_WAIT_SECONDS);
+            self.emit(action(until, &[joined, limit]));
+        }
+        let (time, how) = (self.b.num(0.016), self.b.literal(e, v));
+        self.emit(action(wait, &[time, how]));
     }
 }

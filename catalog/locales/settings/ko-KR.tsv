@@ -1,0 +1,1024 @@
+# ko-KR settings, aligned from en-US-preset.txt ko-KR.txt en-US-1.txt ko-KR-1.txt en-US-2.txt ko-KR-2.txt en-US-3.txt ko-KR-3.txt en-US-4.txt ko-KR-4.txt en-US-5.txt ko-KR-5.txt en-US-g1.txt ko-KR-g1.txt en-US-g2.txt ko-KR-g2.txt en-US-g3.txt ko-KR-g3.txt en-US-g4.txt ko-KR-g4.txt en-US-m1.txt ko-KR-m1.txt en-US-m2.txt ko-KR-m2.txt en-US-m3.txt ko-KR-m3.txt en-US-m4.txt ko-KR-m4.txt en-US-m5.txt ko-KR-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and ko-KR copies; evidence sitting-2026-12-09/lists)
+word	-	disabled	disabled
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	heroes
+head	heroes/General	일반
+head	heroes/General/Ana	아나
+head	heroes/General/Anran	안란
+head	heroes/General/Ashe	애쉬
+head	heroes/General/Baptiste	바티스트
+head	heroes/General/Bastion	바스티온
+head	heroes/General/Brigitte	브리기테
+head	heroes/General/Cassidy	캐서디
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	독트린
+head	heroes/General/Domina	도미나
+head	heroes/General/Doomfist	둠피스트
+head	heroes/General/Echo	에코
+head	heroes/General/Emre	엠레
+head	heroes/General/Freja	프레야
+head	heroes/General/Genji	겐지
+head	heroes/General/Hanzo	한조
+head	heroes/General/Hazard	해저드
+head	heroes/General/Illari	일리아리
+head	heroes/General/Jetpack Cat	제트팩 캣
+head	heroes/General/Junker Queen	정커퀸
+head	heroes/General/Junkrat	정크랫
+head	heroes/General/Juno	주노
+head	heroes/General/Kiriko	키리코
+head	heroes/General/Lifeweaver	라이프위버
+head	heroes/General/Lúcio	루시우
+head	heroes/General/Mauga	마우가
+head	heroes/General/Mei	메이
+head	heroes/General/Mercy	메르시
+head	heroes/General/Mizuki	미즈키
+head	heroes/General/Moira	모이라
+head	heroes/General/Orisa	오리사
+head	heroes/General/Pharah	파라
+head	heroes/General/Ramattra	라마트라
+head	heroes/General/Reaper	리퍼
+head	heroes/General/Reinhardt	라인하르트
+head	heroes/General/Roadhog	로드호그
+head	heroes/General/Shion	시온
+head	heroes/General/Sierra	시에라
+head	heroes/General/Sigma	시그마
+head	heroes/General/Sojourn	소전
+head	heroes/General/Soldier: 76	솔저: 76
+head	heroes/General/Sombra	솜브라
+head	heroes/General/Symmetra	시메트라
+head	heroes/General/Torbjörn	토르비욘
+head	heroes/General/Tracer	트레이서
+head	heroes/General/Vendetta	벤데타
+head	heroes/General/Venture	벤처
+head	heroes/General/Widowmaker	위도우메이커
+head	heroes/General/Winston	윈스턴
+head	heroes/General/Wrecking Ball	레킹볼
+head	heroes/General/Wuyang	우양
+head	heroes/General/Zarya	자리야
+head	heroes/General/Zenyatta	젠야타
+head	heroes/General/disabled heroes	disabled heroes
+head	lobby	lobby
+head	main	main
+head	modes	modes
+head	modes/Assault	점령
+head	modes/Bounty Hunter	현상금 사냥꾼
+head	modes/Capture the Flag	깃발 뺏기
+head	modes/Clash	격돌
+head	modes/Clash 6v6	격돌 6대6
+head	modes/Control	쟁탈
+head	modes/Control 6v6	쟁탈 6대6
+head	modes/Deathmatch	데스매치
+head	modes/Elimination	섬멸전
+head	modes/Escort	호위
+head	modes/Escort 6v6	호위 6대6
+head	modes/Flashpoint	플래시포인트
+head	modes/Flashpoint 6v6	플래시포인트 6대6
+head	modes/General	일반
+head	modes/Hybrid	혼합
+head	modes/Hybrid 6v6	혼합 6대6
+head	modes/Mischief & Magic	꼭꼭 숨어라
+head	modes/Practice Range	훈련장
+head	modes/Push	밀기
+head	modes/Push 6v6	밀기 6대6
+head	modes/Skirmish	연습 전투
+head	modes/Skirmish/enabled maps	enabled maps
+head	modes/Stadium Practice Range	스타디움 훈련장
+head	modes/Team Deathmatch	팀 데스매치
+key	heroes/General	Ability Cooldown Time	기술 재사용 대기시간
+key	heroes/General	Ammunition Clip Size Scalar	탄창 크기 조정
+key	heroes/General	Damage Dealt	주는 피해
+key	heroes/General	Damage Received	받는 피해
+key	heroes/General	Healing Dealt	주는 치유
+key	heroes/General	Healing Received	받는 치유
+key	heroes/General	Health	생명력
+key	heroes/General	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General	Jump Vertical Speed	수직 점프 속도
+key	heroes/General	Movement Gravity	이동 중력
+key	heroes/General	Movement Speed	이동 속도
+key	heroes/General	No Ammunition Requirement	탄창 제한 없음
+key	heroes/General	Passive Health Regeneration	생명력 지속 재생
+key	heroes/General	Primary Fire	기본 발사
+key	heroes/General	Projectile Gravity	투사체 중력
+key	heroes/General	Projectile Speed	투사체 속도
+key	heroes/General	Quick Melee	빠른 근접 공격
+key	heroes/General	Receive Headshots Only	헤드샷만 허용
+key	heroes/General	Role Passives	역할 지속 능력
+key	heroes/General	Spawn With Ultimate Ready	궁극기 보유 상태로 시작
+key	heroes/General	Ultimate Ability	궁극기
+key	heroes/General	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Ana	Biotic Grenade	생체 수류탄
+key	heroes/General/Ana	No Automatic Fire	자동 사격 불가
+key	heroes/General/Ana	No Scope	조준경 사용 불가
+key	heroes/General/Ana	Sleep Dart	수면총
+key	heroes/General/Ana	Ultimate Ability Nano Boost	궁극기 나노 강화제
+key	heroes/General/Anran	Dancing Blaze	춤추는 불꽃
+key	heroes/General/Anran	Inferno Rush	맹염 질주
+key	heroes/General/Anran	Secondary Fire	보조 발사
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	궁극기 불사조 승천
+key	heroes/General/Ashe	Coach Gun	충격 샷건
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	충격 샷건으로 적 밀쳐내기 수준 조정
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	충격 샷건으로 자신 밀쳐내기 수준 조정
+key	heroes/General/Ashe	Dynamite	다이너마이트
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	다이너마이트 폭발 시간 조정
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	궁극기 B.O.B.
+key	heroes/General/Baptiste	Immortality Field	불사 장치
+key	heroes/General/Baptiste	Regenerative Burst	치유 파동
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	궁극기 증폭 매트릭스
+key	heroes/General/Bastion	A-36 Tactical Grenade	A-36 전술 수류탄
+key	heroes/General/Bastion	Reconfigure	재설정
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	궁극기 설정: 포격
+key	heroes/General/Brigitte	Barrier Shield	방벽 방패
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	방벽 방패 충전율
+key	heroes/General/Brigitte	Repair Pack	수리 팩
+key	heroes/General/Brigitte	Shield Bash	방패 밀쳐내기
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	방패 밀쳐내기 밀쳐내기 수준 조정
+key	heroes/General/Brigitte	Ultimate Ability Rally	궁극기 집결
+key	heroes/General/Brigitte	Whip Shot	도리깨 투척
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	도리깨 투척 밀쳐내기 수준 조정
+key	heroes/General/Cassidy	Combat Roll	구르기
+key	heroes/General/Cassidy	Flashbang	섬광탄
+key	heroes/General/Cassidy	Secondary Fire	보조 발사
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	궁극기 황야의 무법자
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	메카 호출 밀쳐내기 수준 조정
+key	heroes/General/D.Mon	Fusion Repeater	융합 연발총
+key	heroes/General/D.Mon	Power Barrier	파워 배리어
+key	heroes/General/D.Mon	Propulsors	추진기
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	추진기 밀쳐내기 수준 조정
+key	heroes/General/D.Mon	Propulsors Maximum Time	추진기 최대 시간
+key	heroes/General/D.Mon	Propulsors Recharge Rate	추진기 충전율
+key	heroes/General/D.Mon	Spawn Without Mech	메카 없이 시작
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	돌진 강타 밀쳐내기 수준 조정
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	궁극기 한계 돌파
+key	heroes/General/D.Va	Boosters	부스터
+key	heroes/General/D.Va	Boosters Knockback Scalar	부스터로 밀쳐내기 수준 조정
+key	heroes/General/D.Va	Call Mech Knockback Scalar	메카 호출 밀쳐내기 수준 조정
+key	heroes/General/D.Va	Defense Matrix	방어 매트릭스
+key	heroes/General/D.Va	Micro Missiles	마이크로 미사일
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	자폭 밀쳐내기 수준 조정
+key	heroes/General/D.Va	Spawn Without Mech	메카 없이 시작
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	궁극기 자폭
+key	heroes/General/Doctrine	Infuse	주입
+key	heroes/General/Doctrine	Invigorating Drones	활기 드론
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	활기 드론 지속 시간 조정
+key	heroes/General/Doctrine	Shrouded Momentum	추진형 장막
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	추진형 장막 지속 시간 조정
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	궁극기 구제
+key	heroes/General/Domina	Barrier Array	방벽 배열
+key	heroes/General/Domina	Crystal Charge	수정 발사
+key	heroes/General/Domina	Reconstruction Heal Scalar	재조립 치유 조정
+key	heroes/General/Domina	Sonic Repulsors	소닉 리펄서
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	소닉 리펄서 밀쳐내기 수준 조정
+key	heroes/General/Domina	Ultimate Ability Panopticon	궁극기 판옵티콘
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	궁극기 방벽 내구도 조정 판옵티콘
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	탄약 재생성 시간 조정
+key	heroes/General/Doomfist	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	파멸의 일격 밀쳐내기 수준 조정
+key	heroes/General/Doomfist	Power Block	파워 블락
+key	heroes/General/Doomfist	Power Block Charge Rate	파워 블락 충전율
+key	heroes/General/Doomfist	Rocket Punch	로켓 펀치
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	로켓 펀치 밀쳐내기 수준 조정
+key	heroes/General/Doomfist	Seismic Slam	지진 강타
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	궁극기 파멸의 일격
+key	heroes/General/Doomfist	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Echo	Flight	비행
+key	heroes/General/Echo	Focusing Beam	광선 집중
+key	heroes/General/Echo	Glide	활공
+key	heroes/General/Echo	Sticky Bombs	점착 폭탄
+key	heroes/General/Echo	Ultimate Ability Duplicate	궁극기 복제
+key	heroes/General/Emre	Cyber Frag	사이버 파편 수류탄
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	사이버 파편 수류탄 밀쳐내기 수준 조정
+key	heroes/General/Emre	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Emre	No Scope	조준경 사용 불가
+key	heroes/General/Emre	No Unscoped Fire	조준경 없이 발사 불가
+key	heroes/General/Emre	Override Protocol Knockback Scalar	오버라이드 프로토콜 밀쳐내기 수준 조정
+key	heroes/General/Emre	Siphon Blaster	사이펀 블라스터
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	사이펀 블라스터 지속 시간 조정
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	사이펀 블라스터 열 조정
+key	heroes/General/Emre	Ultimate Ability Override Protocol	궁극기 오버라이드 프로토콜
+key	heroes/General/Emre	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Freja	Quick Dash	재빠른 돌진
+key	heroes/General/Freja	Quick Dash Distance	재빠른 돌진 거리
+key	heroes/General/Freja	Take Aim	정조준
+key	heroes/General/Freja	Take Aim Duration	정조준 지속 시간
+key	heroes/General/Freja	Ultimate Ability Bola Shot	궁극기 올가미 사격
+key	heroes/General/Freja	Updraft	상승기류
+key	heroes/General/Freja	Updraft Height	상승기류 높이
+key	heroes/General/Genji	Deflect	튕겨내기
+key	heroes/General/Genji	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Genji	Secondary Fire	보조 발사
+key	heroes/General/Genji	Swift Strike	질풍참
+key	heroes/General/Genji	Ultimate Ability Dragonblade	궁극기 용검
+key	heroes/General/Genji	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Hanzo	Lunge	이단뛰기
+key	heroes/General/Hanzo	Lunge Cooldown Time	이단뛰기 재사용 대기시간
+key	heroes/General/Hanzo	Lunge Distance Scalar	이단뛰기 거리 조정
+key	heroes/General/Hanzo	Projectile Gravity	투사체 중력
+key	heroes/General/Hanzo	Sonic Arrow	음파 화살
+key	heroes/General/Hanzo	Storm Arrows	폭풍 화살
+key	heroes/General/Hanzo	Storm Arrows Quantity	폭풍 화살 갯수
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	궁극기 용의 일격
+key	heroes/General/Hazard	Jagged Wall	가시벽
+key	heroes/General/Hazard	Jagged Wall Health	가시벽 내구도
+key	heroes/General/Hazard	Jagged Wall Knockback	가시벽 밀쳐내기 수준
+key	heroes/General/Hazard	Spike Guard	날카로운 저항
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	날카로운 저항 이동 속도 불이익
+key	heroes/General/Hazard	Spike Guard Resource Cost	날카로운 저항 자원 소모량
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	날카로운 저항 자원 재생량
+key	heroes/General/Hazard	Ultimate Ability Downpour	궁극기 가시 소나기
+key	heroes/General/Hazard	Violent Leap	덤벼들기
+key	heroes/General/Hazard	Violent Leap Distance	덤벼들기 거리
+key	heroes/General/Illari	Healing Pylon	치유의 태양석
+key	heroes/General/Illari	Outburst	분출
+key	heroes/General/Illari	Projectile Gravity	투사체 중력
+key	heroes/General/Illari	Secondary Fire	보조 발사
+key	heroes/General/Illari	Solar Energy Maximum	태양 에너지 최대 수치
+key	heroes/General/Illari	Solar Energy Recharge Rate	태양 에너지 충전률
+key	heroes/General/Illari	Ultimate Ability Captive Sun	궁극기 태양 작렬
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	생체 냥냥탄 사거리
+key	heroes/General/Jetpack Cat	Frenetic Flight	정신 없는 비행
+key	heroes/General/Jetpack Cat	Lifeline	생명줄
+key	heroes/General/Jetpack Cat	Purr	골골대기
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	궁극기 납치한다냥
+key	heroes/General/Junker Queen	Carnage	도륙
+key	heroes/General/Junker Queen	Commanding Shout	지휘의 외침
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Jagged Blade Delay Before Automatic Recall
+key	heroes/General/Junker Queen	Jagged Blade Gracie	톱니칼그레이시
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Jagged Blade Knockback Scalar
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	궁극기 살육
+key	heroes/General/Junkrat	Concussion Mine	충격 지뢰
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	충격 지뢰 밀쳐내기 수준 조정
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	폭탄 발사기 밀쳐내기 수준 조정
+key	heroes/General/Junkrat	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Junkrat	Steel Trap	강철 덫
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	궁극기 죽이는 타이어
+key	heroes/General/Junkrat	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Juno	Glide Boost	글라이드 부스터
+key	heroes/General/Juno	Glide Boost Duration Scalar	글라이드 부스터 지속시간 조정
+key	heroes/General/Juno	Hyper Ring	하이퍼 링
+key	heroes/General/Juno	Martian Overboots	화성식 오버부츠
+key	heroes/General/Juno	Pulsar Torpedoes	펄사 어뢰
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	궁극기 궤도 광선
+key	heroes/General/Kiriko	Protection Suzu	정화의 방울
+key	heroes/General/Kiriko	Secondary Fire	보조 발사
+key	heroes/General/Kiriko	Swift Step	순보
+key	heroes/General/Kiriko	Swift Step Distance Scalar	순보 거리 조정
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	궁극기 여우길
+key	heroes/General/Lifeweaver	Life Grip	구원의 손길
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	구원의 손길와 치유의 꽃 사거리
+key	heroes/General/Lifeweaver	Petal Platform	연꽃 단상
+key	heroes/General/Lifeweaver	Petal Platform Health	연꽃 단상 생명력
+key	heroes/General/Lifeweaver	Rejuvenating Dash	산들 걸음
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	산들 걸음 재사용 대기 시간
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	산들 걸음으로 치유
+key	heroes/General/Lifeweaver	Tree of Life Health	생명의 나무 생명력
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	궁극기 생명의 나무
+key	heroes/General/Lifeweaver	Weapons Enabled	무기 사용
+key	heroes/General/Lúcio	Amp It Up	볼륨을 높여라!
+key	heroes/General/Lúcio	Crossfade	분위기 전환!
+key	heroes/General/Lúcio	Soundwave	소리 파동
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	소리 파동 밀쳐내기 수준 조정
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	궁극기 소리 방벽
+key	heroes/General/Mauga	Cardiac Overdrive	터질 듯한 심장
+key	heroes/General/Mauga	Cardiac Overdrive Healing	터질 듯한 심장으로 치유
+key	heroes/General/Mauga	Incendiary Chaingun	화염 기관포
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	화염 기관포 점화 피해
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	화염 기관포 점화 지속 시간
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	화염 기관포 점화율
+key	heroes/General/Mauga	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Mauga	Overrun	돌파
+key	heroes/General/Mauga	Overrun Knockback	돌파로 밀쳐내기
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	궁극기 케이지 혈투
+key	heroes/General/Mauga	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Mauga	Volatile Chaingun	촉발 기관포
+key	heroes/General/Mei	Blizzard Freeze Minimum	눈보라 빙결 최소
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	눈보라 빙결 수준 조정
+key	heroes/General/Mei	Cryo-Freeze	급속 빙결
+key	heroes/General/Mei	Freeze Stacking	빙결 중첩
+key	heroes/General/Mei	Ice Wall	빙벽
+key	heroes/General/Mei	Secondary Fire	보조 발사
+key	heroes/General/Mei	Ultimate Ability Blizzard	궁극기 눈보라
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	무기 빙결 지속시간 조정
+key	heroes/General/Mei	Weapon Freeze Minimum	무기 빙결 최소
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	무기 빙결 수준 조정
+key	heroes/General/Mercy	Angelic Descent	천사 강림
+key	heroes/General/Mercy	Flash Heal	빠른 치유
+key	heroes/General/Mercy	Guardian Angel	수호천사
+key	heroes/General/Mercy	Resurrect	부활
+key	heroes/General/Mercy	Secondary Fire	보조 발사
+key	heroes/General/Mercy	Sympathetic Recovery	연민의 치유
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	궁극기 발키리
+key	heroes/General/Mercy	Weapons Enabled	무기 사용
+key	heroes/General/Mizuki	Binding Chain	속박 사슬
+key	heroes/General/Mizuki	Healing Kasa	치유의 삿갓
+key	heroes/General/Mizuki	Katashiro Return	종이 인형 분신술
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	종이 인형 분신술 지속 시간 조정
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	궁극기 결계 성역
+key	heroes/General/Moira	Biotic Energy Maximum	생체 에너지 최대 수치
+key	heroes/General/Moira	Biotic Energy Recharge Rate	생체 에너지 충전률
+key	heroes/General/Moira	Biotic Orb	생체 구슬
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	생체 구슬 최대 피해량 조정
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	생체 구슬 최대 치유량 조정
+key	heroes/General/Moira	Fade	소멸
+key	heroes/General/Moira	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Moira	Secondary Fire	보조 발사
+key	heroes/General/Moira	Ultimate Ability Coalescence	궁극기 융화
+key	heroes/General/Moira	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Orisa	Energy Javelin	투창
+key	heroes/General/Orisa	Fortify	방어 강화
+key	heroes/General/Orisa	Javelin Spin	수호의 창
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	궁극기 대지의 창
+key	heroes/General/Pharah	Concussive Blast	충격탄
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	충격탄 밀쳐내기 수준 조정
+key	heroes/General/Pharah	Hover Jets	호버 추진기
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	호버 추진기 추가 연료 조정
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	호버 추진기 수직 속도 조정
+key	heroes/General/Pharah	Jet Dash	급속 추진
+key	heroes/General/Pharah	Jump Jet	점프 추진기
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	점프 추진기 가속 조정
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	점프 추진기 연료 충전 조정
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	로켓 런처 밀쳐내기 수준 조정
+key	heroes/General/Pharah	Ultimate Ability Barrage	궁극기 포화
+key	heroes/General/Ramattra	Block Nemesis Form	막기 네메시스 형태
+key	heroes/General/Ramattra	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Ramattra	Nemesis Form	네메시스 형태
+key	heroes/General/Ramattra	Ravenous Vortex	탐식의 소용돌이
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	궁극기 절멸
+key	heroes/General/Ramattra	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Ramattra	Void Barrier Omnic Form	공허 방벽 옴닉 형태
+key	heroes/General/Reaper	Shadow Step	그림자 밟기
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	궁극기 죽음의 꽃
+key	heroes/General/Reaper	Wraith Form	망령화
+key	heroes/General/Reinhardt	Barrier Field	방벽 방패
+key	heroes/General/Reinhardt	Charge	돌진
+key	heroes/General/Reinhardt	Charge Knockback Scalar	돌진 밀쳐내기 수준 조정
+key	heroes/General/Reinhardt	Fire Strike	화염 강타
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	로켓 해머 밀쳐내기 수준 조정
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	궁극기 대지분쇄
+key	heroes/General/Roadhog	Chain Hook	사슬 갈고리
+key	heroes/General/Roadhog	Take a Breather	숨 돌리기
+key	heroes/General/Roadhog	Take a Breather Maximum Time	숨 돌리기 최대 시간
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	숨 돌리기 충전율
+key	heroes/General/Roadhog	Trash Compactor	쓰레기 압축기
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	쓰레기 압축기 밀쳐내기 수준 조정
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	궁극기 돼재앙
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	돼재앙 밀쳐내기 수준 조정
+key	heroes/General/Shion	Evade	피하기
+key	heroes/General/Shion	Evade Distance Scalar	피하기 거리 조정
+key	heroes/General/Shion	Execution	처형
+key	heroes/General/Shion	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Shion	Joyride	조이라이드
+key	heroes/General/Shion	Joyride Duration Scalar	조이라이드 지속 시간 조정
+key	heroes/General/Shion	Joyride Infinite Duration	조이라이드 무한 지속 시간
+key	heroes/General/Shion	Joyride Knockback Scalar	조이라이드 밀쳐내기 수준 조정
+key	heroes/General/Shion	Joyride Speed Scalar	조이라이드 속도 조정
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	궁극기 광란의 살육
+key	heroes/General/Shion	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Sierra	Anchor Drone	앵커 드론
+key	heroes/General/Sierra	Tracking Shot	추적 사격
+key	heroes/General/Sierra	Tremor Charge	진동 폭약
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	진동 폭약 밀쳐내기 수준 조정
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	궁극기 개척자
+key	heroes/General/Sigma	Accretion	강착
+key	heroes/General/Sigma	Accretion Knockback Scalar	강착 넘어뜨림 수준 조정
+key	heroes/General/Sigma	Experimental Barrier	실험용 방벽
+key	heroes/General/Sigma	Kinetic Grasp	키네틱 손아귀
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	궁극기 중력 붕괴
+key	heroes/General/Sojourn	Charged Shot	충전된 사격
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	충전된 사격 에너지 충전률
+key	heroes/General/Sojourn	Disruptor Shot	분열 사격
+key	heroes/General/Sojourn	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Sojourn	Power Slide	파워 슬라이드
+key	heroes/General/Sojourn	Secondary Fire	보조 발사
+key	heroes/General/Sojourn	Ultimate Ability Overclock	궁극기 오버클럭
+key	heroes/General/Sojourn	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Soldier: 76	Biotic Field	생체장
+key	heroes/General/Soldier: 76	Helix Rockets	나선 로켓
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	나선 로켓 밀쳐내기 수준 조정
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Soldier: 76	Sprint	질주
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	궁극기 전술 조준경
+key	heroes/General/Soldier: 76	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Sombra	Cyberspace	사이버 스페이스
+key	heroes/General/Sombra	Hotfix	긴급 패치
+key	heroes/General/Sombra	Translocator	위치변환기
+key	heroes/General/Sombra	Ultimate Ability EMP	궁극기 EMP
+key	heroes/General/Symmetra	Secondary Fire	보조 발사
+key	heroes/General/Symmetra	Sentry Turret	감시 포탑
+key	heroes/General/Symmetra	Teleporter	순간이동기
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	궁극기 광자 방벽
+key	heroes/General/Torbjörn	Deploy Turret	포탑 설치
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Torbjörn	Overload	과부하
+key	heroes/General/Torbjörn	Overload Duration Scalar	과부하 지속시간 조정
+key	heroes/General/Torbjörn	Secondary Fire	보조 발사
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	궁극기 초고열 용광로
+key	heroes/General/Torbjörn	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Torbjörn	Weapons Enabled	무기 사용
+key	heroes/General/Tracer	Blink	점멸
+key	heroes/General/Tracer	Recall	시간 역행
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	궁극기 펄스 폭탄
+key	heroes/General/Vendetta	Projected Edge	칼날 투영
+key	heroes/General/Vendetta	Soaring Slice	치솟는 베기
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	궁극기 갈라내는 칼날
+key	heroes/General/Vendetta	Warding Stance	수호 태세
+key	heroes/General/Vendetta	Whirlwind Dash	소용돌이 질주
+key	heroes/General/Venture	Burrow	잠복
+key	heroes/General/Venture	Burrow Duration Scalar	잠복 지속시간 조정
+key	heroes/General/Venture	Drill Dash	드릴 돌진
+key	heroes/General/Venture	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	궁극기 지각 충격
+key	heroes/General/Venture	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Widowmaker	Grappling Hook	갈고리 발사
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Widowmaker	No Automatic Fire	자동 사격 불가
+key	heroes/General/Widowmaker	No Scope	조준경 사용 불가
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	궁극기 적외선 투시
+key	heroes/General/Widowmaker	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Widowmaker	Venom Mine	맹독 지뢰
+key	heroes/General/Winston	Barrier Projector	방벽 생성기
+key	heroes/General/Winston	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Winston	Jump Pack	점프 팩
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	점프 팩 가속 조정
+key	heroes/General/Winston	Jump Pack Knockback Scalar	점프 팩 밀쳐내기 수준 조정
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	원시의 분노 밀쳐내기 수준 조정
+key	heroes/General/Winston	Secondary Fire	보조 발사
+key	heroes/General/Winston	Ultimate Ability Primal Rage	궁극기 원시의 분노
+key	heroes/General/Winston	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Wrecking Ball	Adaptive Shield	적응형 보호막
+key	heroes/General/Wrecking Ball	Grappling Claw	갈고리 고정
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	갈고리 고정 밀쳐내기 수준 조정
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	궁극기 지속시간 무한
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	지뢰밭 밀쳐내기 수준 조정
+key	heroes/General/Wrecking Ball	Piledriver	파일드라이버
+key	heroes/General/Wrecking Ball	Roll	구르기
+key	heroes/General/Wrecking Ball	Roll Always Active	구르기 항상 활성화
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	궁극기 지뢰밭
+key	heroes/General/Wrecking Ball	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Wuyang	Guardian Wave	수호의 파도
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	수호의 파도 밀쳐내기 수준 조정
+key	heroes/General/Wuyang	Restorative Stream	회복의 물결
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	회복의 물결 흡수율
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	회복의 물결 충전율
+key	heroes/General/Wuyang	Rushing Torrent	격류
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	격류 지속시간 조정
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	궁극기 해일 폭발
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	현무 지팡이 구슬 최대 제어 시간
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	현무 지팡이 구슬 회전율
+key	heroes/General/Zarya	Particle Barrier	입자 방벽
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	입자탄 밀쳐내기 수준 조정
+key	heroes/General/Zarya	Projected Barrier	방벽 씌우기
+key	heroes/General/Zarya	Secondary Fire	보조 발사
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	궁극기 중력자탄
+key	heroes/General/Zenyatta	Orb of Discord	부조화의 구슬
+key	heroes/General/Zenyatta	Orb of Harmony	조화의 구슬
+key	heroes/General/Zenyatta	Secondary Fire	보조 발사
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	궁극기 초월
+key	lobby	Allow Players Who Are In Queue	대기열에 등록된 플레이어들도 허용
+key	lobby	Map Rotation	전장 전환
+key	lobby	Match Voice Chat	경기 음성 대화
+key	lobby	Max Spectators	최대 관전자 수
+key	lobby	Max Team 1 Players	최대 1팀 플레이어 수
+key	lobby	Max Team 2 Players	최대 2팀 플레이어 수
+key	lobby	Minimum Latency milliseconds	최소 지연 시간 밀리초
+key	lobby	Pause Game On Player Disconnect	플레이어 연결 끊겼을 때 게임 일시정지
+key	lobby	Return To Lobby	대기실로 돌아가기
+key	lobby	Swap Teams After Match	경기 후 팀 전환
+key	lobby	Team Balancing	팀 밸런스 조정
+key	main	Description	설명
+key	modes/Assault	Capture Speed Modifier	점령 속도 조정
+key	modes/Assault	Competitive Rules	경쟁전 규칙
+key	modes/Assault	Enable Perks	특전 활성화
+key	modes/Assault	Perk Elimination Catchup Level Amount	특전 처치로 따라잡는 레벨 수치
+key	modes/Assault	Perk Generation	특전 재생
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	무법자를 처치하여 얻는 기본 점수
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	무법자일 때 적을 처치하면 증가하는 현상금
+key	modes/Bounty Hunter	Score per Kill	처치당 점수
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	무법자로 처치당 점수
+key	modes/Capture the Flag	Blitz Flag Locations	속공전 깃발 위치
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	피해 받으면 깃발 집기 취소
+key	modes/Capture the Flag	Flag Carrier Abilities	기수 기술
+key	modes/Capture the Flag	Flag Dropped Lock Time	깃발 다시 집기 제한 시간
+key	modes/Capture the Flag	Flag Pickup Time	깃발 집기 시간
+key	modes/Capture the Flag	Flag Return Time	깃발 원위치 시간
+key	modes/Capture the Flag	Flag Score Respawn Time	깃발 득점 후 재생성 대기 시간
+key	modes/Capture the Flag	Game Length Minutes	게임 시간분
+key	modes/Capture the Flag	Respawn Speed Buff Duration	부활 속도 강화 지속 시간
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	득점에 우리팀 깃발 필요
+key	modes/Clash	Capture Speed Modifier	점령 속도 조정
+key	modes/Control	Limit Valid Control Points	점령 가능한 거점 제한
+key	modes/Control	Score To Win	승점
+key	modes/Control	Scoring Speed Modifier	점수 획득 속도 조정
+key	modes/Elimination	Capture Objective Tiebreaker	점령 지점 승자 결정전
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	승자 결정전이 없을 시 경기 시간 지난 후에 무승부
+key	modes/Elimination	Hero Selection	영웅 선택
+key	modes/Elimination	Hero Selection Time	영웅 선택 시간
+key	modes/Elimination	Limited Choice Pool	선택 폭 제한
+key	modes/Elimination	Restrict Previously Used Heroes	기존 사용 영웅 제한
+key	modes/Elimination	Reveal Heroes	영웅 드러나기
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	경기 시간 지난 후에 영웅 드러나기
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	경기 시간 지난 후에 승자 결정전
+key	modes/Elimination	Time To Capture	점령할 시간
+key	modes/Escort	Competitive Rules	경쟁전 규칙
+key	modes/Escort	Payload Speed Modifier	화물 속도 조정
+key	modes/Flashpoint	Control Point A	A 거점
+key	modes/Flashpoint	Control Point B	B 거점
+key	modes/Flashpoint	Control Point C	C 거점
+key	modes/Flashpoint	Control Point D	D 거점
+key	modes/Flashpoint	First Active Control Point	첫 번째 활성 거점
+key	modes/Flashpoint	Score To Win	승점
+key	modes/General	Allow Hero Switching	영웅 변경 허용
+key	modes/General	Enemy Health Bars	적 생명력 막대
+key	modes/General	Game Mode Start	게임 모드 시작
+key	modes/General	Hero Limit	영웅 제한
+key	modes/General	Kill Cam	처치 영상
+key	modes/General	Kill Feed	실시간 처치 정보
+key	modes/General	Limit Roles	역할 제한
+key	modes/General	Random Hero Role Limit Per Team	팀당 무작위 영웅 역할 제한
+key	modes/General	Respawn As Random Hero	무작위 영웅으로 부활
+key	modes/General	Respawn Time Scalar	부활 시간 조정
+key	modes/General	Skins	스킨
+key	modes/General	Spawn Health Packs	생명력 팩 생성
+key	modes/General	Tank Role Passive Health Bonus	돌격 역할 생명력 보너스 지속 능력
+key	modes/General	Team Overlay	팀 오버레이
+key	modes/Practice Range	Spawn Training Bots	훈련용 봇 생성
+key	modes/Practice Range	Training Bot Respawn Time Scalar	훈련용 봇 재생성 시간 조정
+key	modes/Practice Range	Training Partner	훈련 상대
+key	modes/Push	TS-1 Push Speed Modifier	TS-1 밀기 속도 조정
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1 걸음 속도 조정
+key	modes/Skirmish	Allow Hero Switching	영웅 변경 허용
+key	modes/Skirmish	Enemy Health Bars	적 생명력 막대
+key	modes/Skirmish	Game Mode Start	게임 모드 시작
+key	modes/Skirmish	Hero Limit	영웅 제한
+key	modes/Skirmish	Kill Cam	처치 영상
+key	modes/Skirmish	Kill Feed	실시간 처치 정보
+key	modes/Skirmish	Limit Roles	역할 제한
+key	modes/Skirmish	Random Hero Role Limit Per Team	팀당 무작위 영웅 역할 제한
+key	modes/Skirmish	Respawn As Random Hero	무작위 영웅으로 부활
+key	modes/Skirmish	Respawn Time Scalar	부활 시간 조정
+key	modes/Skirmish	Skins	스킨
+key	modes/Skirmish	Spawn Health Packs	생명력 팩 생성
+key	modes/Skirmish	Tank Role Passive Health Bonus	돌격 역할 생명력 보너스 지속 능력
+key	modes/Skirmish	Team Overlay	팀 오버레이
+key	modes/Team Deathmatch	Enable Perks	특전 활성화
+key	modes/Team Deathmatch	Game Length In Minutes	게임 진행 시간분
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	팀별 승점
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	메르시로 부활하면 처치 무효화
+key	modes/Team Deathmatch	Score To Win	승점
+key	modes/Team Deathmatch	Self Initiated Respawn	직접 부활
+key	modes/Team Deathmatch	Team 1 Score To Win	1팀 승점
+key	modes/Team Deathmatch	Team 2 Score To Win	2팀 승점
+value	heroes/General|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General|No Ammunition Requirement	On	활성화
+value	heroes/General|Passive Health Regeneration	Disabled	비활성화
+value	heroes/General|Passive Health Regeneration	Enabled	활성화
+value	heroes/General|Primary Fire	Disabled	비활성화
+value	heroes/General|Quick Melee	Disabled	비활성화
+value	heroes/General|Receive Headshots Only	Enabled	활성화
+value	heroes/General|Role Passives	Disabled	비활성화
+value	heroes/General|Spawn With Ultimate Ready	Enabled	활성화
+value	heroes/General|Ultimate Ability	Disabled	비활성화
+value	heroes/General/Ana|Biotic Grenade	Disabled	비활성화
+value	heroes/General/Ana|No Automatic Fire	Enabled	활성화
+value	heroes/General/Ana|No Scope	Enabled	활성화
+value	heroes/General/Ana|Sleep Dart	Disabled	비활성화
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	비활성화
+value	heroes/General/Anran|Dancing Blaze	Disabled	비활성화
+value	heroes/General/Anran|Inferno Rush	Disabled	비활성화
+value	heroes/General/Anran|Secondary Fire	Disabled	비활성화됨
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	비활성화
+value	heroes/General/Ashe|Coach Gun	Disabled	비활성화
+value	heroes/General/Ashe|Dynamite	Disabled	비활성화
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	비활성화
+value	heroes/General/Baptiste|Immortality Field	Disabled	비활성화
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	비활성화
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	비활성화
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	비활성화
+value	heroes/General/Bastion|Reconfigure	Disabled	비활성화
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	비활성화
+value	heroes/General/Brigitte|Barrier Shield	Disabled	비활성화
+value	heroes/General/Brigitte|Repair Pack	Disabled	비활성화
+value	heroes/General/Brigitte|Shield Bash	Disabled	비활성화
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	비활성화
+value	heroes/General/Brigitte|Whip Shot	Disabled	비활성화
+value	heroes/General/Cassidy|Combat Roll	Disabled	비활성화
+value	heroes/General/Cassidy|Flashbang	Disabled	비활성화
+value	heroes/General/Cassidy|Secondary Fire	Disabled	비활성화
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	비활성화
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	비활성화
+value	heroes/General/D.Mon|Power Barrier	Disabled	비활성화됨
+value	heroes/General/D.Mon|Propulsors	Disabled	비활성화
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	활성화됨
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	비활성화
+value	heroes/General/D.Va|Boosters	Disabled	비활성화
+value	heroes/General/D.Va|Defense Matrix	Disabled	비활성화
+value	heroes/General/D.Va|Micro Missiles	Disabled	비활성화
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	활성화
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	비활성화
+value	heroes/General/Doctrine|Infuse	Disabled	비활성화됨
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	비활성화
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	비활성화
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	비활성화
+value	heroes/General/Domina|Barrier Array	Disabled	비활성화됨
+value	heroes/General/Domina|Crystal Charge	Disabled	비활성화
+value	heroes/General/Domina|Sonic Repulsors	Disabled	비활성화
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	비활성화
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Doomfist|Power Block	Disabled	비활성화
+value	heroes/General/Doomfist|Rocket Punch	Disabled	비활성화
+value	heroes/General/Doomfist|Seismic Slam	Disabled	비활성화
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	비활성화
+value	heroes/General/Echo|Flight	Disabled	비활성화
+value	heroes/General/Echo|Focusing Beam	Disabled	비활성화
+value	heroes/General/Echo|Glide	Disabled	비활성화
+value	heroes/General/Echo|Sticky Bombs	Disabled	비활성화
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	비활성화
+value	heroes/General/Emre|Cyber Frag	Disabled	비활성화
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Emre|No Scope	Enabled	활성화됨
+value	heroes/General/Emre|No Unscoped Fire	Enabled	활성화됨
+value	heroes/General/Emre|Siphon Blaster	Disabled	비활성화
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	비활성화
+value	heroes/General/Freja|Quick Dash	Disabled	비활성화
+value	heroes/General/Freja|Take Aim	Disabled	비활성화
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	비활성화
+value	heroes/General/Freja|Updraft	Disabled	비활성화
+value	heroes/General/Genji|Deflect	Disabled	비활성화
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Genji|Secondary Fire	Disabled	비활성화
+value	heroes/General/Genji|Swift Strike	Disabled	비활성화
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	비활성화
+value	heroes/General/Hanzo|Lunge	Disabled	비활성화
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	비활성화
+value	heroes/General/Hanzo|Storm Arrows	Disabled	비활성화
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	비활성화
+value	heroes/General/Hazard|Jagged Wall	Disabled	비활성화
+value	heroes/General/Hazard|Spike Guard	Disabled	비활성화
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	비활성화
+value	heroes/General/Hazard|Violent Leap	Disabled	비활성화
+value	heroes/General/Illari|Healing Pylon	Disabled	비활성화
+value	heroes/General/Illari|Outburst	Disabled	비활성화
+value	heroes/General/Illari|Secondary Fire	Disabled	비활성화
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	비활성화
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	비활성화
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	비활성화
+value	heroes/General/Jetpack Cat|Purr	Disabled	비활성화
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	비활성화
+value	heroes/General/Junker Queen|Carnage	Disabled	비활성화
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	비활성화
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	비활성화
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	비활성화
+value	heroes/General/Junkrat|Concussion Mine	Disabled	비활성화
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Junkrat|Steel Trap	Disabled	비활성화
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	비활성화
+value	heroes/General/Juno|Glide Boost	Disabled	비활성화
+value	heroes/General/Juno|Hyper Ring	Disabled	비활성화
+value	heroes/General/Juno|Martian Overboots	Disabled	비활성화
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	비활성화
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	비활성화
+value	heroes/General/Kiriko|Protection Suzu	Disabled	비활성화
+value	heroes/General/Kiriko|Secondary Fire	Disabled	비활성화
+value	heroes/General/Kiriko|Swift Step	Disabled	비활성화
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	비활성화
+value	heroes/General/Lifeweaver|Life Grip	Disabled	비활성화
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	비활성화
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	비활성화
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	비활성화
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	치유의 꽃만 가능
+value	heroes/General/Lúcio|Amp It Up	Disabled	비활성화
+value	heroes/General/Lúcio|Crossfade	Disabled	비활성화
+value	heroes/General/Lúcio|Soundwave	Disabled	비활성화
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	비활성화
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	비활성화
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	비활성화
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Mauga|Overrun	Disabled	비활성화
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	비활성화
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	비활성화
+value	heroes/General/Mei|Cryo-Freeze	Disabled	비활성화
+value	heroes/General/Mei|Freeze Stacking	Enabled	활성화
+value	heroes/General/Mei|Ice Wall	Disabled	비활성화
+value	heroes/General/Mei|Secondary Fire	Disabled	비활성화
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	비활성화
+value	heroes/General/Mercy|Angelic Descent	Disabled	비활성화
+value	heroes/General/Mercy|Flash Heal	Disabled	비활성화됨
+value	heroes/General/Mercy|Guardian Angel	Disabled	비활성화
+value	heroes/General/Mercy|Resurrect	Disabled	비활성화
+value	heroes/General/Mercy|Secondary Fire	Disabled	비활성화
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	비활성화
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	비활성화
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	카두세우스 블라스터만 허용
+value	heroes/General/Mizuki|Binding Chain	Disabled	비활성화
+value	heroes/General/Mizuki|Healing Kasa	Disabled	비활성화됨
+value	heroes/General/Mizuki|Katashiro Return	Disabled	비활성화
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	비활성화
+value	heroes/General/Moira|Biotic Orb	Disabled	비활성화
+value	heroes/General/Moira|Fade	Disabled	비활성화
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Moira|Secondary Fire	Disabled	비활성화
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	비활성화
+value	heroes/General/Orisa|Energy Javelin	Disabled	비활성화
+value	heroes/General/Orisa|Fortify	Disabled	비활성화
+value	heroes/General/Orisa|Javelin Spin	Disabled	비활성화
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	비활성화
+value	heroes/General/Pharah|Concussive Blast	Disabled	비활성화
+value	heroes/General/Pharah|Hover Jets	Disabled	비활성화
+value	heroes/General/Pharah|Jet Dash	Disabled	비활성화
+value	heroes/General/Pharah|Jump Jet	Disabled	비활성화
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	비활성화
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	비활성화
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Ramattra|Nemesis Form	Disabled	비활성화
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	비활성화
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	비활성화
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	비활성화
+value	heroes/General/Reaper|Shadow Step	Disabled	비활성화
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	비활성화
+value	heroes/General/Reaper|Wraith Form	Disabled	비활성화
+value	heroes/General/Reinhardt|Barrier Field	Disabled	비활성화
+value	heroes/General/Reinhardt|Charge	Disabled	비활성화
+value	heroes/General/Reinhardt|Fire Strike	Disabled	비활성화
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	비활성화
+value	heroes/General/Roadhog|Chain Hook	Disabled	비활성화
+value	heroes/General/Roadhog|Take a Breather	Disabled	비활성화
+value	heroes/General/Roadhog|Trash Compactor	Disabled	비활성화
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	비활성화
+value	heroes/General/Shion|Evade	Disabled	비활성화
+value	heroes/General/Shion|Execution	Disabled	비활성화됨
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Shion|Joyride	Disabled	비활성화
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	활성화됨
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	비활성화
+value	heroes/General/Sierra|Anchor Drone	Disabled	비활성화
+value	heroes/General/Sierra|Tracking Shot	Disabled	비활성화됨
+value	heroes/General/Sierra|Tremor Charge	Disabled	비활성화
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	비활성화
+value	heroes/General/Sigma|Accretion	Disabled	비활성화
+value	heroes/General/Sigma|Experimental Barrier	Disabled	비활성화
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	비활성화
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	비활성화
+value	heroes/General/Sojourn|Charged Shot	Disabled	비활성화
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	비활성화
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Sojourn|Power Slide	Disabled	비활성화
+value	heroes/General/Sojourn|Secondary Fire	Disabled	비활성화
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	비활성화
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	비활성화
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	비활성화
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Soldier: 76|Sprint	Disabled	비활성화
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	비활성화
+value	heroes/General/Sombra|Cyberspace	Disabled	비활성화
+value	heroes/General/Sombra|Hotfix	Disabled	비활성화
+value	heroes/General/Sombra|Translocator	Disabled	비활성화
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	비활성화
+value	heroes/General/Symmetra|Secondary Fire	Disabled	비활성화
+value	heroes/General/Symmetra|Sentry Turret	Disabled	비활성화
+value	heroes/General/Symmetra|Teleporter	Disabled	비활성화
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	비활성화
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	비활성화
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Torbjörn|Overload	Disabled	비활성화
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	비활성화
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	비활성화
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	대장간 망치만 허용
+value	heroes/General/Tracer|Blink	Disabled	비활성화
+value	heroes/General/Tracer|Recall	Disabled	비활성화
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	비활성화
+value	heroes/General/Vendetta|Projected Edge	Disabled	비활성화
+value	heroes/General/Vendetta|Soaring Slice	Disabled	비활성화
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	비활성화
+value	heroes/General/Vendetta|Warding Stance	Disabled	비활성화
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	비활성화
+value	heroes/General/Venture|Burrow	Disabled	비활성화
+value	heroes/General/Venture|Drill Dash	Disabled	비활성화
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	비활성화
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	비활성화
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	활성화
+value	heroes/General/Widowmaker|No Scope	Enabled	활성화
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	비활성화
+value	heroes/General/Widowmaker|Venom Mine	Disabled	비활성화
+value	heroes/General/Winston|Barrier Projector	Disabled	비활성화
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Winston|Jump Pack	Disabled	비활성화
+value	heroes/General/Winston|Secondary Fire	Disabled	비활성화
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	비활성화
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	비활성화
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	비활성화
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	활성화
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	비활성화
+value	heroes/General/Wrecking Ball|Roll	Disabled	비활성화
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	활성화
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	비활성화
+value	heroes/General/Wuyang|Guardian Wave	Disabled	비활성화
+value	heroes/General/Wuyang|Restorative Stream	Disabled	비활성화됨
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	비활성화
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	비활성화
+value	heroes/General/Zarya|Particle Barrier	Disabled	비활성화
+value	heroes/General/Zarya|Projected Barrier	Disabled	비활성화
+value	heroes/General/Zarya|Secondary Fire	Disabled	비활성화
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	비활성화
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	비활성화
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	비활성화
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	비활성화
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	비활성화
+value	lobby|Allow Players Who Are In Queue	Yes	네
+value	lobby|Map Rotation	Paused	일시정지
+value	lobby|Match Voice Chat	Enabled	활성화
+value	lobby|Pause Game On Player Disconnect	Yes	네
+value	lobby|Return To Lobby	Never	안 함
+value	lobby|Swap Teams After Match	No	아니요
+value	lobby|Team Balancing	After A Game	공격 수비 중 하나가 끝나면
+value	modes/Assault|Competitive Rules	Enabled	활성화
+value	modes/Assault|Enable Perks	Off	비활성화
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	네
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	활성화
+value	modes/Capture the Flag|Flag Carrier Abilities	None	비활성화
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	필요
+value	modes/Control|Limit Valid Control Points	Second	두 번째
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	비활성화
+value	modes/Elimination|Hero Selection	Limited	선택 제한
+value	modes/Elimination|Limited Choice Pool	Team Size	팀 규모
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	라운드 승리 후
+value	modes/Elimination|Reveal Heroes	Enabled	활성화
+value	modes/Escort|Competitive Rules	On	활성화
+value	modes/Flashpoint|Control Point A	Disabled	비활성화
+value	modes/Flashpoint|Control Point B	Disabled	비활성화
+value	modes/Flashpoint|Control Point C	Disabled	비활성화
+value	modes/Flashpoint|Control Point D	Disabled	비활성화
+value	modes/Flashpoint|First Active Control Point	Random	무작위
+value	modes/General|Allow Hero Switching	Disabled	비활성화
+value	modes/General|Enemy Health Bars	Disabled	비활성화
+value	modes/General|Game Mode Start	Immediately	즉시
+value	modes/General|Hero Limit	2 Per Game	게임당 2명
+value	modes/General|Kill Cam	Disabled	비활성화
+value	modes/General|Kill Feed	Disabled	비활성화
+value	modes/General|Limit Roles	2 Of Each Role Per Team	팀당 역할별로 2명
+value	modes/General|Respawn As Random Hero	Enabled	활성화
+value	modes/General|Skins	Disabled	비활성화
+value	modes/General|Spawn Health Packs	Disabled	비활성화
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	항상 활성화
+value	modes/General|Team Overlay	Enabled	활성화
+value	modes/Practice Range|Spawn Training Bots	Disabled	비활성화
+value	modes/Practice Range|Training Partner	Disabled	비활성화
+value	modes/Skirmish|Allow Hero Switching	Disabled	비활성화
+value	modes/Skirmish|Enemy Health Bars	Disabled	비활성화
+value	modes/Skirmish|Game Mode Start	Immediately	즉시
+value	modes/Skirmish|Hero Limit	2 Per Game	게임당 2명
+value	modes/Skirmish|Kill Cam	Disabled	비활성화
+value	modes/Skirmish|Kill Feed	Disabled	비활성화
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	팀당 역할별로 2명
+value	modes/Skirmish|Respawn As Random Hero	Enabled	활성화
+value	modes/Skirmish|Skins	Disabled	비활성화
+value	modes/Skirmish|Spawn Health Packs	Disabled	비활성화
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	항상 활성화
+value	modes/Skirmish|Team Overlay	Enabled	활성화
+value	modes/Team Deathmatch|Enable Perks	On	활성화
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	활성화
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	비활성화
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	비활성화
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	아나
+name	-	Workshop Expanse	워크샵 개활지
+head	modes/Assault/disabled maps	disabled maps
+head	modes/Capture the Flag/disabled maps	disabled maps
+head	modes/Control/disabled maps	disabled maps
+head	modes/Deathmatch/disabled maps	disabled maps
+head	modes/Elimination/disabled maps	disabled maps
+head	modes/Escort/disabled maps	disabled maps
+head	modes/Flashpoint/disabled maps	disabled maps
+head	modes/Hybrid/disabled maps	disabled maps
+head	modes/Push/disabled maps	disabled maps
+head	modes/Skirmish/disabled maps	disabled maps
+head	modes/Team Deathmatch/disabled maps	disabled maps
+name	-	Aatlis	아틀리스
+name	-	Anran	안란
+name	-	Antarctic Peninsula	남극 반도
+name	-	Ashe	애쉬
+name	-	Ayutthaya	아유타야
+name	-	Baptiste	바티스트
+name	-	Bastion	바스티온
+name	-	Black Forest	검은 숲
+name	-	Black Forest Winter	검은 숲 겨울
+name	-	Blizzard World	블리자드 월드
+name	-	Brigitte	브리기테
+name	-	Busan	부산
+name	-	Busan Sanctuary Lunar New Year	부산 사찰 설날
+name	-	Cassidy	캐서디
+name	-	Castillo	카스티요
+name	-	Château Guillard	샤토 기야르
+name	-	Château Guillard Halloween	샤토 기야르 할로윈
+name	-	Circuit royal	서킷 로얄
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.Va
+name	-	Doctrine	독트린
+name	-	Domina	도미나
+name	-	Doomfist	둠피스트
+name	-	Dorado	도라도
+name	-	Echo	에코
+name	-	Ecopoint: Antarctica	탐사 기지: 남극
+name	-	Ecopoint: Antarctica Winter	탐사 기지: 남극 겨울
+name	-	Eichenwalde	아이헨발데
+name	-	Emre	엠레
+name	-	Freja	프레야
+name	-	Genji	겐지
+name	-	Hanamura	하나무라
+name	-	Hanamura Winter	하나무라 겨울
+name	-	Hanzo	한조
+name	-	Havana	하바나
+name	-	Hazard	해저드
+name	-	Hollywood	할리우드
+name	-	Hollywood Halloween	할리우드 할로윈
+name	-	Horizon Lunar Colony	호라이즌 달 기지
+name	-	Ilios	일리오스
+name	-	Ilios Lighthouse	일리오스 등대
+name	-	Ilios Ruins	일리오스 폐허
+name	-	Ilios Well	일리오스 우물
+name	-	Illari	일리아리
+name	-	Jetpack Cat	제트팩 캣
+name	-	Junker Queen	정커퀸
+name	-	Junkertown	쓰레기촌
+name	-	Junkrat	정크랫
+name	-	Juno	주노
+name	-	Kanezaka	카네자카
+name	-	King's Row	왕의 길
+name	-	King's Row Winter	왕의 길 겨울
+name	-	Kiriko	키리코
+name	-	Lifeweaver	라이프위버
+name	-	Lijiang Control Center	리장 관제 센터
+name	-	Lijiang Control Center Lunar New Year	리장 관제 센터 설날
+name	-	Lijiang Garden	리장 정원
+name	-	Lijiang Garden Lunar New Year	리장 정원 설날
+name	-	Lijiang Night Market	리장 야시장
+name	-	Lijiang Night Market Lunar New Year	리장 야시장 설날
+name	-	Lijiang Tower	리장 타워
+name	-	Lijiang Tower Lunar New Year	리장 타워 설날
+name	-	Lúcio	루시우
+name	-	Malevento	말레벤토
+name	-	Mauga	마우가
+name	-	Mei	메이
+name	-	Mercy	메르시
+name	-	Midtown	미드타운
+name	-	Mizuki	미즈키
+name	-	Moira	모이라
+name	-	NEON JUNCTION	네온 교차로
+name	-	Necropolis	네크로폴리스
+name	-	Nepal	네팔
+name	-	Nepal Sanctum	네팔 성소
+name	-	Nepal Shrine	네팔 제단
+name	-	Nepal Village	네팔 마을
+name	-	New Junk City	뉴 정크 시티
+name	-	New Queen Street	뉴 퀸 스트리트
+name	-	Numbani	눔바니
+name	-	Oasis	오아시스
+name	-	Oasis City Center	오아시스 도심
+name	-	Oasis Gardens	오아시스 정원
+name	-	Oasis University	오아시스 대학
+name	-	Orisa	오리사
+name	-	Paraíso	파라이수
+name	-	Paris	파리
+name	-	Petra	페트라
+name	-	Pharah	파라
+name	-	Ramattra	라마트라
+name	-	Reaper	리퍼
+name	-	Reinhardt	라인하르트
+name	-	Rialto	리알토
+name	-	Roadhog	로드호그
+name	-	Route 66	66번 국도
+name	-	Runasapi	루나사피
+name	-	Shambali Monastery	샴발리 수도원
+name	-	Shion	시온
+name	-	Sierra	시에라
+name	-	Sigma	시그마
+name	-	Sojourn	소전
+name	-	Soldier: 76	솔저: 76
+name	-	Sombra	솜브라
+name	-	Suravasa	수라바사
+name	-	Symmetra	시메트라
+name	-	Temple of Anubis	아누비스 신전
+name	-	Torbjörn	토르비욘
+name	-	Tracer	트레이서
+name	-	Vendetta	벤데타
+name	-	Venture	벤처
+name	-	Volskaya Industries	볼스카야 인더스트리
+name	-	Watchpoint: Gibraltar	감시 기지: 지브롤터
+name	-	Widowmaker	위도우메이커
+name	-	Winston	윈스턴
+name	-	Workshop Chamber	워크샵 방
+name	-	Workshop Expanse Night	워크샵 개활지 밤
+name	-	Workshop Green Screen	워크샵 그린 스크린
+name	-	Workshop Island	워크샵 섬
+name	-	Workshop Island Night	워크샵 섬 밤
+name	-	Wrecking Ball	레킹볼
+name	-	Wuyang	우양
+name	-	Zarya	자리야
+name	-	Zenyatta	젠야타

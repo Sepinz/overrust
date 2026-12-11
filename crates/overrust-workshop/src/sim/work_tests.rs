@@ -15,7 +15,7 @@ fn run(src: &str, ticks: u32) -> Outcome {
     let cfg = Config {
         ticks,
         event_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     };
     simulate(&parse(src), &cfg)
 }
@@ -24,10 +24,12 @@ const VARS: &str = "variables { global: 0: a 1: b 2: never 3: same 4: moving pla
 
 #[test]
 fn each_class_counts_what_it_says() {
-    // One tick of work, then the rule ends (4 players).
+    // One tick of work, once the players have joined, then the rule ends
+    // (4 players).
     let src = format!(
         r#"{VARS}
 rule("work") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(0.016, Ignore Condition);
     Global.a = Custom String("{{0}}", Custom String("x"));
     Global.b = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
     Global.b = Is True For Any(All Players(All Teams), Current Array Element == Players In Slot(0, Team 1));
@@ -125,7 +127,7 @@ rule("set p of player 0") {{ event {{ Ongoing - Global; }} actions {{
     let cfg = Config {
         ticks,
         event_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate_on_change(&p, &cfg);
     assert_eq!(simulate(&p, &cfg).cost.on_change, None);
@@ -153,11 +155,30 @@ rule("set p of player 0") {{ event {{ Ongoing - Global; }} actions {{
     assert_eq!(oc("written, same value"), (t, 1));
     assert_eq!(oc("changing"), (t, t));
     assert_eq!(oc("volatile"), (t, t));
-    // Nobody dies: only the first check.
-    assert_eq!(oc("event-driven"), (1, 1));
-    // Four instances; only player 0's variable is written, each tick.
+    // Nobody dies: the first check, and the one after the players join
+    // (the first pass saw nobody, so no living player).
+    assert_eq!(oc("event-driven"), (2, 2));
+    // Four instances; only player 0's variable is written, each tick from
+    // tick 1 (the writer's first pass saw no player). Its wait resumes
+    // before the check (`Order::ResumedFirst`); in list order the write
+    // comes after the check, and one check fewer sees it changed.
     assert_eq!(r("mine").condition_checks, 4 * t);
     assert_eq!(oc("mine"), (t + 3, t + 3));
+    let listed = Config {
+        schedule: Schedule {
+            order: Order::Listed,
+            ..cfg.schedule
+        },
+        ..cfg.clone()
+    };
+    let l = simulate_on_change(&p, &listed).rules[rule_named(&p, "mine")];
+    assert_eq!(
+        (
+            l.on_change.unwrap().checks,
+            l.on_change_strict.unwrap().checks
+        ),
+        (t + 2, t + 2)
+    );
     // Values follow the checks counted.
     let n = r("volatile");
     assert_eq!(n.on_change.unwrap().values, n.condition_values);
@@ -182,7 +203,7 @@ rule("event-driven") {{ event {{ Ongoing - Global; }} conditions {{ Number Of Li
         ticks: 400,
         event_period: 0,
         death_period: 50,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate_on_change(&p, &cfg);
     let w = o.rules[0];
@@ -205,12 +226,12 @@ rule("r") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ Event Pl
     );
     let p = parse(&src);
     for cfg in [
-        Config::default(),
+        Config::from_start(),
         Config {
             scripted: true,
             event_period: 20,
             death_period: 60,
-            ..Config::default()
+            ..Config::from_start()
         },
     ] {
         let a = simulate_on_change(&p, &cfg);

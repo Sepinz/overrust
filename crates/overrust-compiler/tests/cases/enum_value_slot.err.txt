@@ -160,12 +160,3 @@ error[E0451]: `HudLocation::Right` is used as a value, but the game has no value
    = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
    = help: pass the constant directly to the argument that takes it
 
-error[E0451]: `HudLocation::Right` is used as a value, but the game has no value of `HudLocation`
-  --> enum_value_slot.err.ovr:77:5
-   |
-77 |     let here = HudLocation::Right;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
-   = help: pass the constant directly to the argument that takes it
-

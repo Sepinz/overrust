@@ -1,9 +1,0 @@
-error[E0464]: `i` is live across this recursive call to `rep` and would be overwritten
-  --> recursion-for-counter.err.ovr:16:9
-   |
-16 |         rep();
-   |         ^^^^^
-   |
-   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
-   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
-

@@ -70,7 +70,14 @@ pub struct Place {
 
 impl<'a> Lowerer<'a> {
     pub fn block(&mut self, b: &Block) {
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
+            if let StmtKind::LetElse { name, init, .. } = &s.kind {
+                // The name of a `let Some(x) = v else` is read for the rest
+                // of the block: may it read `v` itself rather than a copy?
+                self.let_rest = self
+                    .plain_variable(*init)
+                    .map(|src| self.keeps_variable(&b.stmts[i + 1..], src, name.sym));
+            }
             self.stmt(s);
         }
     }
@@ -119,7 +126,14 @@ impl<'a> Lowerer<'a> {
         // A statement inside a live argument (an inlined body) runs once,
         // in Rust order: settling applies again.
         let live = std::mem::take(&mut self.live_args);
+        let base = std::mem::take(&mut self.live_base);
+        let outer_live = self.live_outer;
+        if live > 0 && outer_live.is_none() {
+            self.live_outer = Some(self.inline_stack.last().copied());
+        }
         self.stmt_at(s);
+        self.live_outer = outer_live;
+        self.live_base = base;
         self.live_args = live;
         self.cur_src = outer;
     }
@@ -175,10 +189,37 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
-            StmtKind::If { cond, then, els } => {
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: None,
+            } => {
                 self.if_stmt(*cond, then, els.as_ref());
                 self.returns_on_every_path(s);
             }
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: Some(name),
+                ..
+            } => {
+                self.if_let(*name, *cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: Some(pat),
+            } => {
+                self.enum_if_let(*pat, *cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
+            StmtKind::LetElse { name, init, els } => self.let_else(*name, *init, els, s.span),
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
@@ -425,6 +466,28 @@ impl<'a> Lowerer<'a> {
             self.check_assign(d, t, self.span_of(init));
         }
         let ty = declared.unwrap_or(t);
+        // A constant-only enum (`HudLocation::Left`) has no value in the
+        // game: it can be named, never stored.
+        if let Base::Literal(_) = ty.base
+            && ty.depth == 0
+        {
+            // Bound as a constant: assigning to it later is E0475. (Not
+            // `assigned_later`, which counts passing it to a call.)
+            if matches!(self.b.get(v), Expr::Literal(..)) {
+                self.bind_value(name, v, t, ty, false);
+            } else {
+                let s = self.ty_str(ty);
+                self.err(
+                    "E0451",
+                    format!("a `{s}` constant cannot be stored in a variable"),
+                    self.span_of(init),
+                )
+                .with_help("write the constant where it is used, or bind one constant with `let` and never assign it");
+                let null = self.b.null();
+                self.bind_value(name, null, Type::ERROR, Type::ERROR, false);
+            }
+            return;
+        }
         // Immutable constants need no variable at all.
         if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
             self.bind_value(name, v, t, ty, false);
@@ -439,48 +502,67 @@ impl<'a> Lowerer<'a> {
     /// We don't track positions, so any assignment anywhere in the enclosing
     /// item disables constant binding.
     fn assigned_later(&self, sym: Sym) -> bool {
-        // The whole AST is scanned only for items containing this name; cheap
-        // enough because names are interned integers.
-        fn scan(ast: &Ast, b: &Block, sym: Sym) -> bool {
-            b.stmts.iter().any(|s| scan_stmt(ast, s, sym))
+        // The answer depends on the name only, so every assigned name is
+        // collected once: scanning every body for each `let` was quadratic
+        // in a long rule.
+        type Names = overrust_syntax::FxHashMap<Sym, ()>;
+        fn scan(ast: &Ast, b: &Block, out: &mut Names) {
+            b.stmts.iter().for_each(|s| scan_stmt(ast, s, out));
         }
-        fn target_is(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+        /// The name an assignment target's place starts from.
+        fn root(ast: &Ast, e: AstExpr) -> Option<Sym> {
             match &ast.expr(e).kind {
-                ExprKind::Name(id) => id.sym == sym,
+                ExprKind::Name(id) => Some(id.sym),
                 ExprKind::Index { base, .. }
                 | ExprKind::Paren(base)
-                | ExprKind::Field { base, .. } => target_is(ast, *base, sym),
-                _ => false,
+                | ExprKind::Field { base, .. } => root(ast, *base),
+                _ => None,
             }
         }
-        fn mutates(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+        fn mutates(ast: &Ast, e: AstExpr, out: &mut Names) {
             match &ast.expr(e).kind {
-                ExprKind::MethodCall { recv, .. } => target_is(ast, *recv, sym),
-                ExprKind::Call { args, .. } => args.iter().any(|a| target_is(ast, a.value, sym)),
-                _ => false,
+                ExprKind::MethodCall { recv, .. } => out.extend(root(ast, *recv).map(|s| (s, ()))),
+                ExprKind::Call { args, .. } => out.extend(
+                    args.iter()
+                        .filter_map(|a| root(ast, a.value))
+                        .map(|s| (s, ())),
+                ),
+                _ => {}
             }
         }
-        fn scan_stmt(ast: &Ast, s: &overrust_syntax::ast::Stmt, sym: Sym) -> bool {
+        fn scan_stmt(ast: &Ast, s: &overrust_syntax::ast::Stmt, out: &mut Names) {
             match &s.kind {
-                StmtKind::Assign { target, .. } => target_is(ast, *target, sym),
-                StmtKind::Expr(e) => mutates(ast, *e, sym),
+                StmtKind::Assign { target, .. } => out.extend(root(ast, *target).map(|s| (s, ()))),
+                StmtKind::Expr(e) => mutates(ast, *e, out),
                 StmtKind::If { then, els, .. } => {
-                    scan(ast, then, sym)
-                        || match els {
-                            Some(Else::Block(b)) => scan(ast, b, sym),
-                            Some(Else::If(s)) => scan_stmt(ast, s, sym),
-                            None => false,
-                        }
+                    scan(ast, then, out);
+                    match els {
+                        Some(Else::Block(b)) => scan(ast, b, out),
+                        Some(Else::If(s)) => scan_stmt(ast, s, out),
+                        None => {}
+                    }
                 }
-                StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-                    scan(ast, body, sym)
+                StmtKind::While { body, .. }
+                | StmtKind::Loop { body }
+                | StmtKind::LetElse { els: body, .. }
+                | StmtKind::Block(body) => scan(ast, body, out),
+                StmtKind::For { var, body, .. } => {
+                    out.insert(var.sym, ());
+                    scan(ast, body, out)
                 }
-                StmtKind::For { var, body, .. } => var.sym == sym || scan(ast, body, sym),
-                StmtKind::Match { arms, .. } => arms.iter().any(|a| scan(ast, &a.body, sym)),
-                _ => false,
+                StmtKind::Match { arms, .. } => arms.iter().for_each(|a| scan(ast, &a.body, out)),
+                _ => {}
             }
         }
-        self.all_bodies().iter().any(|b| scan(self.ast, b, sym))
+        self.assigned
+            .get_or_init(|| {
+                let mut out = Names::default();
+                self.all_bodies()
+                    .iter()
+                    .for_each(|b| scan(self.ast, b, &mut out));
+                out
+            })
+            .contains_key(&sym)
     }
 
     /// Resolves an assignment target.
@@ -505,7 +587,7 @@ impl<'a> Lowerer<'a> {
                         _ => {
                             let n = self.name(id.sym).to_string();
                             self.err("E0475", format!("cannot assign to `{n}`"), span)
-                                .with_note("function parameters bound to constants, loop elements and closure parameters are read-only");
+                                .with_note("function parameters bound to constants, loop elements, closure parameters and `let`s of a constant-only enum (`HudLocation::Left`) are read-only");
                             None
                         }
                     };
@@ -583,11 +665,14 @@ impl<'a> Lowerer<'a> {
                 let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
                 if !Type::of(Base::Players).accepts(pt) {
                     let s = self.ty_str(pt);
-                    self.err(
+                    let d = self.err(
                         "E0419",
                         format!("player variable assigned on a value of type `{s}`"),
                         self.span_of(*base),
                     );
+                    if let Some(h) = super::option::unwrap_help(Type::of(Base::Players), pt) {
+                        d.help.push(h.into());
+                    }
                 }
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1058,11 +1143,15 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn expr_stmt(&mut self, e: AstExpr) {
+    pub(crate) fn expr_stmt(&mut self, e: AstExpr) {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                self.expr(e, None);
+                self.warn("W0103", "expression statement has no effect", span);
+            }
             ExprKind::Call { callee, args } => {
-                if let Some((_, t)) = self.call_expr(*callee, args, span, true)
+                if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
                 {
@@ -1109,12 +1198,20 @@ impl<'a> Lowerer<'a> {
                     cur = None;
                 }
                 Else::If(s) => {
-                    let StmtKind::If { cond, then, els } = &s.kind else {
+                    let StmtKind::If {
+                        cond,
+                        then,
+                        els,
+                        bind,
+                        pat,
+                    } = &s.kind
+                    else {
                         unreachable!()
                     };
                     // A condition that calls a subroutine runs its call
-                    // first: only in the `else` branch.
-                    if self.calls_sub(*cond) {
+                    // first: only in the `else` branch. So does the test
+                    // of an `else if let`, after its copy.
+                    if bind.is_some() || pat.is_some() || self.calls_sub(*cond) {
                         self.blocks.push(Vec::new());
                         self.push_scope();
                         self.stmt(s);
@@ -1293,14 +1390,8 @@ impl<'a> Lowerer<'a> {
             }
             (ForBind::Player(p), Some(ItemRef::Player(pi))) => {
                 let (pe, pt) = self.expr(p, Some(Type::PLAYER));
-                if !Type::PLAYER.accepts(pt) {
-                    let s = self.ty_str(pt);
-                    self.err(
-                        "E0419",
-                        format!("player variable `{n}` accessed on a value of type `{s}`"),
-                        self.span_of(p),
-                    );
-                }
+                let ps = self.span_of(p);
+                self.expect_player_base(pt, &n, ps);
                 Some((Some(pe), self.players[pi as usize].idx))
             }
             (ForBind::Global, _) => {
@@ -1356,7 +1447,20 @@ impl<'a> Lowerer<'a> {
     }
 
     fn match_stmt(&mut self, scrutinee: AstExpr, arms: &[MatchArm], span: Span) {
+        if let Some(si) = self
+            .peek_struct(scrutinee)
+            .and_then(|t| self.enum_of_type(t))
+        {
+            self.enum_match_stmt(si, scrutinee, arms, span);
+            return;
+        }
         let (s, st) = self.expr(scrutinee, None);
+        if self
+            .option_match_stmt(s, st, scrutinee, arms, span)
+            .is_some()
+        {
+            return;
+        }
         self.push_scope();
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s
@@ -1370,6 +1474,7 @@ impl<'a> Lowerer<'a> {
         let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
         let mut default: Option<Vec<Stmt>> = None;
         let (mut arm_calls, mut arm_ends) = (Vec::new(), Vec::new());
+        let mut pats: Vec<ExprId> = Vec::new();
         for (ai, arm) in arms.iter().enumerate() {
             if arm.wildcard {
                 if ai + 1 != arms.len() {
@@ -1392,6 +1497,7 @@ impl<'a> Lowerer<'a> {
                         self.span_of(p),
                     );
                 }
+                pats.push(pv);
                 let c = self.b.compare(s, "Eq", pv);
                 cond = Some(match cond {
                     None => c,
@@ -1413,6 +1519,15 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.skip_other_arms(&arm_calls, &arm_ends);
+        // A `match` statement that names some cases of an enum or `Bool`
+        // and has no `_` leaves the others unhandled: W0111.
+        if default.is_none()
+            && !branches.is_empty()
+            && self.literal_patterns(&pats)
+            && let Some(missing) = self.missing_cases(st, &pats)
+        {
+            self.warn_unmatched(&missing, span);
+        }
         if branches.is_empty() {
             if let Some(d) = default {
                 for st in d {

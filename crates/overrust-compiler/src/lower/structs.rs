@@ -36,7 +36,7 @@ pub struct LeafDef {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Layout {
+pub(super) enum Layout {
     Pending,
     InProgress,
     Done,
@@ -50,7 +50,30 @@ pub struct StructDef {
     pub leaves: Vec<LeafDef>,
     /// Functions of its `impl` blocks, by name.
     pub methods: Vec<(Sym, usize)>,
-    layout: Layout,
+    pub(super) layout: Layout,
+    /// `#[packed]`: a variable of this type keeps its leaves in one array
+    /// variable (Phase II A5).
+    pub packed: bool,
+    /// An enum with payloads (Phase II B3): leaf 0 is its tag, the others
+    /// are slots its variants' fields share. See `payload.rs`.
+    pub is_enum: bool,
+    /// Index of the enum in `Lowerer::enums`, once registered.
+    pub enum_idx: Option<u16>,
+    /// The variants of an enum, once laid out.
+    pub variants: Vec<super::payload::VariantDef>,
+    /// The type parameters of a generic struct: it is a template, laid out
+    /// only as the instances that name it.
+    pub generics: Vec<Sym>,
+    /// For an instance (`Pool<Number>`): the template it was made from.
+    pub template: Option<u16>,
+    /// For an instance: what each type parameter stands for.
+    pub env: Vec<(Sym, Type)>,
+}
+
+impl StructDef {
+    pub(super) fn set_laid_out(&mut self) {
+        self.layout = Layout::Done;
+    }
 }
 
 /// A `global` or `player` variable of a struct type.
@@ -59,8 +82,10 @@ pub struct StructVar {
     /// The struct type, or an array of it.
     pub ty: Type,
     pub global: bool,
-    /// One Workshop variable per leaf.
+    /// One Workshop variable per leaf; for a packed variable, the one
+    /// variable that holds every leaf, leaf `k` at index `k`.
     pub leaves: Vec<VarIdx>,
+    pub packed: bool,
     pub span: Span,
 }
 
@@ -87,6 +112,10 @@ pub struct AggBind {
     pub leaves: Vec<Leaf>,
     /// `&self`, a `for` element: not assignable.
     pub readonly: bool,
+    /// The closure depth of an array-of-structs closure's element (its
+    /// fields read `Current Array Element`), or 0: a nested closure cannot
+    /// read it (E0406).
+    pub lambda: u32,
 }
 
 /// A lowered value: a single value or a struct's leaves.
@@ -113,7 +142,36 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn collect_struct_names(&mut self) {
         let ast = self.ast;
         for (i, item) in ast.items.iter().enumerate() {
-            let ItemKind::Struct { name, fields } = &item.kind else {
+            if let ItemKind::Enum { name, variants } = &item.kind
+                && variants.iter().any(|v| v.has_fields())
+            {
+                self.structs.push(StructDef {
+                    name: name.sym,
+                    span: name.span,
+                    item: i,
+                    fields: Vec::new(),
+                    leaves: Vec::new(),
+                    methods: Vec::new(),
+                    layout: Layout::Pending,
+                    packed: false,
+                    is_enum: true,
+                    enum_idx: None,
+                    variants: Vec::new(),
+                    generics: Vec::new(),
+                    template: None,
+                    env: Vec::new(),
+                });
+                // Declared as the struct type it is stored as: its name is
+                // a type like a struct's (`ItemRef::Struct`).
+                self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
+                continue;
+            }
+            let ItemKind::Struct {
+                name,
+                fields,
+                generics,
+            } = &item.kind
+            else {
                 continue;
             };
             let mut seen: Vec<Sym> = Vec::new();
@@ -135,7 +193,18 @@ impl<'a> Lowerer<'a> {
                 fields: Vec::new(),
                 leaves: Vec::new(),
                 methods: Vec::new(),
-                layout: Layout::Pending,
+                layout: if generics.is_empty() {
+                    Layout::Pending
+                } else {
+                    Layout::Done
+                },
+                packed: item.attr(self.sym.packed).is_some(),
+                is_enum: false,
+                enum_idx: None,
+                variants: Vec::new(),
+                generics: generics.iter().map(|g| g.name.sym).collect(),
+                template: None,
+                env: Vec::new(),
             });
             self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
         }
@@ -146,6 +215,12 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
+            TypeKind::Generic { name, .. } => {
+                matches!(self.item(name), Some(ItemRef::Struct(_)))
+            }
+            // An option of a struct is refused (E0490).
+            TypeKind::Option(_) => false,
+            TypeKind::Fn { .. } => false,
         }
     }
 
@@ -155,9 +230,16 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn layout(&mut self, si: usize) {
+    pub(super) fn layout(&mut self, si: usize) {
         match self.structs[si].layout {
             Layout::Done => return,
+            Layout::InProgress if self.structs[si].is_enum => {
+                let n = self.name(self.structs[si].name).to_string();
+                self.err("E0497", format!("enum `{n}` contains itself"), self.structs[si].span)
+                    .with_note("an enum with payloads is stored as a tag and the fields of its variants, so no variant can hold a value of the enum itself")
+                    .with_help("store an index into an array instead");
+                return;
+            }
             Layout::InProgress => {
                 let n = self.name(self.structs[si].name).to_string();
                 self.err(
@@ -174,12 +256,19 @@ impl<'a> Lowerer<'a> {
             Layout::Pending => {}
         }
         self.structs[si].layout = Layout::InProgress;
+        if self.structs[si].is_enum {
+            self.layout_enum(si);
+            return;
+        }
         let ast: &'a Ast = self.ast;
         let ItemKind::Struct { fields, .. } = &ast.items[self.structs[si].item].kind else {
             unreachable!("struct items")
         };
         let mut defs = Vec::new();
         let mut leaves = Vec::new();
+        // An instance of a generic struct reads its fields with its type
+        // parameters bound.
+        let saved_env = std::mem::replace(&mut self.tenv, self.structs[si].env.clone());
         for f in fields {
             let ty = self.resolve_type(&f.ty);
             let first = leaves.len();
@@ -217,90 +306,11 @@ impl<'a> Lowerer<'a> {
                 span: f.name.span,
             });
         }
+        self.tenv = saved_env;
         let s = &mut self.structs[si];
         s.fields = defs;
         s.leaves = leaves;
         s.layout = Layout::Done;
-    }
-
-    /// Registers the functions of `impl` blocks as methods.
-    pub(crate) fn collect_impls(&mut self) {
-        let ast = self.ast;
-        for (i, item) in ast.items.iter().enumerate() {
-            let ItemKind::Impl { ty, items } = &item.kind else {
-                continue;
-            };
-            let si = match self.item(ty).copied() {
-                Some(ItemRef::Struct(si)) => si,
-                other => {
-                    let n = self.name(ty.sym).to_string();
-                    let msg = if other.is_some() {
-                        format!("`{n}` is not a struct")
-                    } else {
-                        format!("cannot find struct `{n}`")
-                    };
-                    self.err("E0330", msg, ty.span)
-                        .with_help("`impl` blocks add methods to a `struct`");
-                    continue;
-                }
-            };
-            self.note_item(ty.span, ItemRef::Struct(si));
-            for (j, m) in items.iter().enumerate() {
-                let ItemKind::Fn(f) = &m.kind else { continue };
-                if self.structs[si as usize]
-                    .methods
-                    .iter()
-                    .any(|(s, _)| *s == f.name.sym)
-                {
-                    let n = self.name(f.name.sym).to_string();
-                    self.err(
-                        "E0303",
-                        format!("`{n}` is defined more than once"),
-                        f.name.span,
-                    );
-                    continue;
-                }
-                let sub = if m.attr(self.sym.subroutine).is_some() {
-                    let full = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
-                    if full.len() > MAX_NAME_LEN {
-                        self.err(
-                            "E0302",
-                            format!("subroutine name `{full}` is not a valid Workshop name"),
-                            f.name.span,
-                        )
-                        .with_note(format!("a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"));
-                    }
-                    if self.subroutine_names.len() >= MAX_SUBROUTINES {
-                        self.err(
-                            "E0309",
-                            format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
-                            f.name.span,
-                        );
-                        None
-                    } else {
-                        self.subroutine_names.push(Some(full));
-                        Some(SubIdx(self.subroutine_names.len() as u8 - 1))
-                    }
-                } else {
-                    None
-                };
-                for p in f.params.iter().skip(1) {
-                    if p.receiver.is_some() {
-                        self.err("E0115", "`self` must be the first parameter", p.name.span);
-                    }
-                }
-                self.fns.push(FnInfo {
-                    item: i,
-                    inner: Some(j),
-                    of_struct: Some(si),
-                    sub,
-                    ctx: Context::Global,
-                    mixed: false,
-                });
-                let fi = self.fns.len() - 1;
-                self.structs[si as usize].methods.push((f.name.sym, fi));
-            }
-        }
     }
 
     /// Gives the leaves of struct-typed `global`/`player` variables their
@@ -334,8 +344,18 @@ impl<'a> Lowerer<'a> {
                     d.ty.as_ref().map_or(d.name.span, |t| t.span),
                 );
             }
+            // `--experimental packed-structs` packs every struct variable
+            // (not locals, which share variables anyway).
+            let packed = ty.depth == 0
+                && (self.packed_all || self.struct_of(ty).is_some_and(|sd| sd.packed));
+            // A packed variable: one Workshop variable for every leaf.
+            let paths = if packed {
+                vec![(Vec::new(), Type::ANY.array())]
+            } else {
+                self.leaf_paths(ty)
+            };
             let mut leaves = Vec::new();
-            for (k, (path, lt)) in self.leaf_paths(ty).into_iter().enumerate() {
+            for (k, (path, lt)) in paths.into_iter().enumerate() {
                 let (used, next) = if global {
                     (&mut *used_g, &mut next_g)
                 } else {
@@ -395,6 +415,7 @@ impl<'a> Lowerer<'a> {
                 ty,
                 global,
                 leaves,
+                packed,
                 span: d.name.span,
             });
             self.declare(
@@ -470,18 +491,50 @@ impl<'a> Lowerer<'a> {
 
     /// A type written in the source, resolved without reporting errors
     /// (`None` if it names nothing). `Self` is the struct `self_ty`.
-    fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<u16>) -> Option<Type> {
+    pub(crate) fn quiet_type(
+        &self,
+        t: &overrust_syntax::ast::Type,
+        self_ty: Option<Type>,
+        env: &[(Sym, Type)],
+    ) -> Option<Type> {
         match &t.kind {
-            TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Array(inner) => self.quiet_type(inner, self_ty, env).map(Type::array),
+            TypeKind::Option(inner) => {
+                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty, env)?)?;
+                Some(Type::of(Base::Option(o)))
+            }
+            TypeKind::Fn { .. } => None,
+            TypeKind::Generic { name, args } => match self.item(name) {
+                Some(ItemRef::Struct(s)) => {
+                    // The instance, if it was made; else the generic struct,
+                    // which is as much as the source says (it is a struct).
+                    let tys: Option<Vec<Type>> = args
+                        .iter()
+                        .map(|a| self.quiet_type(a, self_ty, env))
+                        .collect();
+                    let inst = tys.and_then(|t| self.inst_cache.get(&(*s, t)).copied());
+                    Some(Type::of(Base::Struct(inst.unwrap_or(*s))))
+                }
+                _ => None,
+            },
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
+                if n == "Self" && self_ty.is_some() {
+                    return self_ty;
+                }
+                if let Some((_, t)) = env.iter().rev().find(|(s, _)| *s == id.sym) {
+                    return Some(*t);
+                }
+                if let Some(t) = self.tenv_get(id.sym) {
+                    return Some(t);
+                }
                 if let Some(t) = builtin_type(n) {
                     return Some(t);
                 }
                 match self.item(id) {
                     Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
                     Some(ItemRef::Enum(e)) => Some(Type::of(Base::Enum(*e))),
-                    _ if n == "Self" => self_ty.map(|s| Type::of(Base::Struct(s))),
+                    _ if n == "Self" => self_ty,
                     _ => None,
                 }
             }
@@ -489,9 +542,21 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The declared result type of function `fi`.
-    fn fn_ret_type(&self, fi: usize) -> Option<Type> {
+    pub(crate) fn fn_ret_type(&self, fi: usize) -> Option<Type> {
         let f = self.fn_decl(fi);
-        self.quiet_type(f.ret.as_ref()?, self.fns[fi].of_struct)
+        let r = f.ret.as_ref()?;
+        // A result that names the function's own type parameters is the
+        // type its call gives them, which is not known from the source.
+        let mut names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
+        names.extend(self.impl_params(fi));
+        if self.type_mentions(r, &names) {
+            return None;
+        }
+        let info = &self.fns[fi];
+        let own = info
+            .self_ty
+            .or_else(|| info.of_struct.map(|s| Type::of(Base::Struct(s))));
+        self.quiet_type(r, own, &[])
     }
 
     /// The struct type of `e` if it is a struct value, found from the
@@ -502,9 +567,15 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn peek_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
+            ExprKind::Struct {
+                owner: Some(owner), ..
+            } => self
+                .enum_named(*owner)
+                .map(|si| Type::of(Base::Struct(si as u16))),
             ExprKind::Struct { name, .. } => self.struct_named(*name),
+            ExprKind::Path(segs) => self.enum_of_path(segs),
             ExprKind::Paren(x) => self.peek_type(*x),
-            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
+            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.self_type(), &[]),
             ExprKind::Name(id) => match self.lookup(id.sym) {
                 Some(b) => Some(self.binding_type(b)),
                 None => match self.item(id) {
@@ -530,23 +601,34 @@ impl<'a> Lowerer<'a> {
                 let bt = self.peek_type(*base)?;
                 (bt.depth > 0).then(|| bt.elem())
             }
-            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+            ExprKind::Call { callee, args } => match &self.ast.expr(*callee).kind {
                 ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, *callee, None, args),
                     _ => None,
                 },
-                ExprKind::Path(segs) => self.fn_ret_type(self.path_fn(segs)?),
+                ExprKind::Path(segs) => match self.enum_of_path(segs) {
+                    Some(t) => Some(t),
+                    None => self.fn_ret_peek(self.path_fn(segs)?, *callee, None, args),
+                },
                 _ => None,
             },
-            ExprKind::MethodCall { recv, method, .. } => {
-                if let Some(rt) = self.peek_struct(*recv)
-                    && rt.depth == 0
-                {
-                    let fi = self.method_of(rt, method.sym)?;
-                    return self.fn_ret_type(fi);
+            ExprKind::MethodCall { recv, method, args } => {
+                if let Some(rt) = self.peek_struct(*recv) {
+                    if rt.depth == 0 {
+                        let fi = self.method_of(rt, method.sym)?;
+                        return self.fn_ret_peek(fi, e, Some(*recv), args);
+                    }
+                    // Array-of-structs methods that give structs.
+                    return match self.name(method.sym) {
+                        "filter" | "sort_by" | "shuffled" | "slice" => Some(rt),
+                        "first" | "last" | "random" | "find" | "min_by" | "max_by" => {
+                            Some(rt.elem())
+                        }
+                        _ => None,
+                    };
                 }
                 match self.item(method) {
-                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_peek(*fi as usize, e, Some(*recv), args),
                     _ => None,
                 }
             }
@@ -562,15 +644,14 @@ impl<'a> Lowerer<'a> {
     fn struct_named(&self, id: Ident) -> Option<Type> {
         match self.item(&id) {
             Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
-            _ if self.name(id.sym) == "Self" => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+            _ if self.name(id.sym) == "Self" => self.self_type(),
             _ => None,
         }
     }
 
     /// The method `name` of the struct `t`.
     pub fn method_of(&self, t: Type, name: Sym) -> Option<usize> {
-        self.struct_of(t)?
-            .methods
+        self.methods_of_type(t)?
             .iter()
             .find(|(m, _)| *m == name)
             .map(|(_, f)| *f)
@@ -635,6 +716,14 @@ impl<'a> Lowerer<'a> {
                 "a struct is stored as its fields; the Workshop has no value holding them all",
             )
             .with_help("use one of its fields, or pass it to a function or variable of its type");
+            if self.instance_args(t).is_some() {
+                let s = self.ty_str(t);
+                if let Some(d) = self.diags.list.last_mut() {
+                    d.help.push(format!(
+                        "if this is the result of a generic function or method, annotate the `let` with its type: `let x: {s} = ..`"
+                    ));
+                }
+            }
         }
         (self.b.null(), Type::ERROR)
     }
@@ -760,9 +849,15 @@ impl<'a> Lowerer<'a> {
                 self.check_assign(t, at, span);
                 Some((t, l))
             }
-            ExprKind::Struct { name, fields, base } => {
-                self.struct_literal(*name, fields, *base, span)
-            }
+            ExprKind::Struct {
+                owner: Some(owner),
+                name,
+                fields,
+                ..
+            } => self.variant_literal(*owner, *name, fields, span),
+            ExprKind::Struct {
+                name, fields, base, ..
+            } => self.struct_literal(*name, fields, *base, span, expected),
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
                 if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
@@ -771,15 +866,8 @@ impl<'a> Lowerer<'a> {
                 {
                     self.note_item(field.span, ItemRef::StructVar(k));
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
-                    if !Type::PLAYER.accepts(pt) {
-                        let s = self.ty_str(pt);
-                        let n = self.name(field.sym).to_string();
-                        self.err(
-                            "E0419",
-                            format!("player variable `{n}` accessed on a value of type `{s}`"),
-                            span,
-                        );
-                    }
+                    let n = self.name(field.sym).to_string();
+                    self.expect_player_base(pt, &n, span);
                     return Some(self.struct_var_leaves(k, Some(p)));
                 }
                 let (bt, leaves) = self.agg(*base, None)?;
@@ -814,7 +902,11 @@ impl<'a> Lowerer<'a> {
                 }
                 Some((bt.elem(), out))
             }
+            ExprKind::Path(_) | ExprKind::Call { .. } if self.is_variant_ctor(e) => {
+                self.variant_value(e).map(|(t, l, _)| (t, l))
+            }
             ExprKind::Call { callee, args } => {
+                self.call_expected = expected;
                 let v = self.call_val(*callee, args, span)?;
                 self.expect_agg(v, expected, span)
             }
@@ -822,7 +914,22 @@ impl<'a> Lowerer<'a> {
                 let v = self.method_call_val(*recv, *method, args, span, false)?;
                 self.expect_agg(v, expected, span)
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If { bind: Some(_), .. } | ExprKind::If { pat: Some(_), .. } => {
+                self.err(
+                    "E0335",
+                    "an `if let` cannot produce a struct value yet",
+                    span,
+                )
+                .with_help("use an `if let` statement that assigns a variable");
+                None
+            }
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: None,
+            } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(span);
                 }
@@ -899,6 +1006,18 @@ impl<'a> Lowerer<'a> {
             self.note_binding(id, b, decl);
             if let Binding::Agg(a) = b {
                 let ab = &self.agg_binds[a as usize];
+                if ab.lambda != 0 && ab.lambda != self.lambda_depth {
+                    let n = self.name(id.sym).to_string();
+                    self.err(
+                        "E0406",
+                        format!("`{n}` belongs to an outer closure and cannot be used here"),
+                        id.span,
+                    )
+                    .with_note("the Workshop's `Current Array Element` always refers to the innermost array operation")
+                    .with_help("store the outer value in a `let` before the inner closure");
+                    return None;
+                }
+                let ab = &self.agg_binds[a as usize];
                 return Some((ab.ty, ab.leaves.clone()));
             }
         } else if let Some(ItemRef::StructVar(k)) = self.item(&id).copied() {
@@ -940,6 +1059,24 @@ impl<'a> Lowerer<'a> {
         let ty = sv.ty;
         let idxs = sv.leaves.clone();
         let tys = self.leaf_types(ty);
+        if sv.packed {
+            // Leaf `k` is element `k` of the one variable.
+            let v = idxs[0];
+            let leaves = (tys.into_iter().enumerate())
+                .map(|(k, t)| {
+                    let i = self.b.num(k as f64);
+                    Leaf::P(Place {
+                        base: match p {
+                            None => PlaceBase::Global(v),
+                            Some(p) => PlaceBase::Player(p, v),
+                        },
+                        index: Some(i),
+                        ty: t,
+                    })
+                })
+                .collect();
+            return (ty, leaves);
+        }
         let leaves = idxs
             .iter()
             .zip(tys)
@@ -965,9 +1102,11 @@ impl<'a> Lowerer<'a> {
         field: Ident,
     ) -> Option<(Type, Vec<T>)> {
         let fname = self.name(field.sym).to_string();
+        let is_enum = self.struct_of(bt).is_some_and(|s| s.is_enum);
         let found = (bt.depth == 0)
             .then(|| self.struct_of(bt))
             .flatten()
+            .filter(|s| !s.is_enum)
             .and_then(|s| s.fields.iter().find(|f| f.name == field.sym))
             .map(|f| (f.ty, f.first, f.count));
         let Some((ty, first, count)) = found else {
@@ -977,6 +1116,7 @@ impl<'a> Lowerer<'a> {
             let s = self.ty_str(bt);
             let cands: Vec<String> = self
                 .struct_of(bt)
+                .filter(|s| !s.is_enum)
                 .map(|s| {
                     s.fields
                         .iter()
@@ -991,7 +1131,12 @@ impl<'a> Lowerer<'a> {
                 field.span,
             );
             if let Some(sug) = sug {
-                d.help.push(format!("did you mean `{sug}`?"));
+                d.did_you_mean(&sug);
+            }
+            if is_enum {
+                d.help.push(
+                    "the fields of an enum's variants are read with `match` or `if let`".into(),
+                );
             }
             return None;
         };
@@ -1023,6 +1168,7 @@ impl<'a> Lowerer<'a> {
         fields: &[FieldInit],
         base: Option<AstExpr>,
         span: Span,
+        expected: Option<Type>,
     ) -> Option<(Type, Vec<Leaf>)> {
         let Some(ty) = self.struct_named(name) else {
             let n = self.name(name.sym).to_string();
@@ -1044,6 +1190,7 @@ impl<'a> Lowerer<'a> {
         if let Base::Struct(si) = ty.base {
             self.note_item(name.span, ItemRef::Struct(si));
         }
+        let ty = self.literal_instance(ty, name, fields, expected, span)?;
         let n = self.struct_of(ty).map_or(0, |s| s.leaves.len());
         let mut out: Vec<Option<Leaf>> = vec![None; n];
         let mut given: Vec<Sym> = Vec::new();
@@ -1305,7 +1452,9 @@ impl<'a> Lowerer<'a> {
                     && self.peek_struct(*base).is_none()
                 {
                     self.note_item(field.span, ItemRef::StructVar(k));
-                    let (p, _) = self.expr(*base, Some(Type::PLAYER));
+                    let (p, pt) = self.expr(*base, Some(Type::PLAYER));
+                    let fname = self.name(field.sym).to_string();
+                    self.expect_player_base(pt, &fname, self.span_of(*base));
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
                 }
@@ -1428,9 +1577,24 @@ impl<'a> Lowerer<'a> {
         // As in Rust, the value first, then the place; the value's leaves
         // are kept from what lowering the place did.
         let expected = self.peek_struct(target);
-        let Some((vt, leaves)) = self.agg(value, expected) else {
-            self.place_leaves(target);
-            return;
+        // A variant written as a value leaves the slots it does not use
+        // alone (`filler`).
+        let (vt, leaves, filler) = if self.is_variant_ctor(value) {
+            match self.variant_value(value) {
+                Some(r) => r,
+                None => {
+                    self.place_leaves(target);
+                    return;
+                }
+            }
+        } else {
+            match self.agg(value, expected) {
+                Some((t, l)) => (t, l, Vec::new()),
+                None => {
+                    self.place_leaves(target);
+                    return;
+                }
+            }
         };
         let mut m = self.mark();
         let Some((pt, places)) = self.place_leaves(target) else {
@@ -1442,7 +1606,79 @@ impl<'a> Lowerer<'a> {
         let mut held: Vec<Option<Leaf>> = leaves.into_iter().map(Some).collect();
         self.settle_leaves(&mut m, &mut held);
         let leaves: Vec<Leaf> = held.into_iter().flatten().collect();
+        // A whole packed variable: one write instead of one per leaf.
+        if let Some(to) = self.packed_whole(&places)
+            && leaves.len() == places.len()
+        {
+            let value = match self.packed_whole_leaves(&leaves) {
+                Some(from) => self.leaf_read(&Leaf::P(from)),
+                None => {
+                    let reads: Vec<ExprId> = leaves.iter().map(|l| self.leaf_read(l)).collect();
+                    self.b.value(self.sp.array, &reads)
+                }
+            };
+            let t = Type::ANY.array();
+            self.assign_place(AssignOp::Set, &to, value, t, span, span);
+            return;
+        }
+        if filler.len() == places.len() && filler.iter().any(|&f| f) {
+            let (places, leaves): (Vec<Place>, Vec<Leaf>) = places
+                .iter()
+                .zip(&leaves)
+                .zip(&filler)
+                .filter(|(_, f)| !**f)
+                .map(|((p, l), _)| (*p, *l))
+                .unzip();
+            self.store_leaves(&places, &leaves, span);
+            return;
+        }
         self.store_leaves(&places, &leaves, span);
+    }
+
+    /// When `places` are every leaf of one packed struct variable, in
+    /// order (leaf `k` at index `k`), that variable as a place.
+    fn packed_whole(&self, places: &[Place]) -> Option<Place> {
+        let first = places.first()?;
+        let n = match first.base {
+            PlaceBase::Global(v) | PlaceBase::Player(_, v) => {
+                let global = matches!(first.base, PlaceBase::Global(_));
+                let sv = (self.struct_vars.iter())
+                    .find(|sv| sv.packed && sv.global == global && sv.leaves[0] == v)?;
+                self.leaf_types(sv.ty).len()
+            }
+            PlaceBase::Local(id) => *self.packed_locals.get(&id)?,
+        };
+        if n != places.len() {
+            return None;
+        }
+        for (k, p) in places.iter().enumerate() {
+            let same = match (&p.base, &first.base) {
+                (PlaceBase::Global(a), PlaceBase::Global(b)) => a == b,
+                (PlaceBase::Player(pa, a), PlaceBase::Player(pb, b)) => a == b && pa == pb,
+                (PlaceBase::Local(a), PlaceBase::Local(b)) => a == b,
+                _ => false,
+            };
+            let at = p.index.map(|i| self.b.get(i));
+            if !same || !matches!(at, Some(Expr::Num(n)) if *n == k as f64) {
+                return None;
+            }
+        }
+        Some(Place {
+            base: first.base,
+            index: None,
+            ty: Type::ANY.array(),
+        })
+    }
+
+    /// [`Self::packed_whole`] for the leaves of a value.
+    fn packed_whole_leaves(&self, leaves: &[Leaf]) -> Option<Place> {
+        let places: Vec<Place> = (leaves.iter())
+            .map(|l| match l {
+                Leaf::P(p) => Some(*p),
+                Leaf::V(..) => None,
+            })
+            .collect::<Option<_>>()?;
+        self.packed_whole(&places)
     }
 
     /// `let name = value` for a struct value: a local per leaf, none for a
@@ -1458,6 +1694,10 @@ impl<'a> Lowerer<'a> {
             self.check_assign(d, t, self.span_of(init));
         }
         let ty = declared.unwrap_or(t);
+        if ty.depth == 0 && self.struct_of(ty).is_some_and(|sd| sd.packed) {
+            self.let_packed(name, ty, leaves);
+            return;
+        }
         let writes = self.struct_writes(name.sym);
         let paths = self.leaf_paths(ty);
         let mut out = Vec::with_capacity(leaves.len());
@@ -1496,6 +1736,28 @@ impl<'a> Lowerer<'a> {
         self.bind_at(name, Binding::Agg(a), false);
     }
 
+    /// `let name = value` for a packed struct (A5): one local holding every
+    /// leaf, written whole (`p = Array(...)`), leaf `k` at index `k`.
+    fn let_packed(&mut self, name: Ident, ty: Type, leaves: Vec<Leaf>) {
+        let reads: Vec<ExprId> = leaves.iter().map(|l| self.leaf_read(l)).collect();
+        let arr = self.b.value(self.sp.array, &reads);
+        let id = self.new_local(name.sym, Type::ANY.array());
+        self.write_local(id, arr);
+        self.packed_locals.insert(id, leaves.len());
+        let out = (self.leaf_types(ty).into_iter().enumerate())
+            .map(|(k, lt)| {
+                let i = self.b.num(k as f64);
+                Leaf::P(Place {
+                    base: PlaceBase::Local(id),
+                    index: Some(i),
+                    ty: lt,
+                })
+            })
+            .collect();
+        let a = self.new_agg(ty, out, false);
+        self.bind_at(name, Binding::Agg(a), false);
+    }
+
     /// The initialiser of a struct-typed `global`/`player` variable:
     /// stores its leaves, skipping zeros (variables start at 0). True if
     /// it stored any.
@@ -1512,6 +1774,10 @@ impl<'a> Lowerer<'a> {
             return false;
         }
         let exprs: Vec<ExprId> = vals.iter().map(|l| self.leaf_read(l)).collect();
+        if self.struct_vars[k as usize].packed {
+            self.write_packed_whole(k, p, exprs, span);
+            return true;
+        }
         let mut any = false;
         for ((pl, e), l) in places.iter().zip(exprs).zip(&vals) {
             if matches!(self.b.get(e), Expr::Num(n) if *n == 0.0) {
@@ -1524,11 +1790,51 @@ impl<'a> Lowerer<'a> {
         any
     }
 
+    /// Writes every leaf of packed struct variable `k` (of player `p`) in
+    /// one action: `v = Array(e0, ..., en)`. A packed variable is always
+    /// written whole first, so that later field writes are in range.
+    pub(crate) fn write_packed_whole(
+        &mut self,
+        k: u16,
+        p: Option<ExprId>,
+        exprs: Vec<ExprId>,
+        span: Span,
+    ) {
+        let v = self.struct_vars[k as usize].leaves[0];
+        let arr = self.b.value(self.sp.array, &exprs);
+        let place = Place {
+            base: match p {
+                None => PlaceBase::Global(v),
+                Some(p) => PlaceBase::Player(p, v),
+            },
+            index: None,
+            ty: Type::ANY.array(),
+        };
+        self.assign_place(AssignOp::Set, &place, arr, Type::ANY.array(), span, span);
+    }
+
+    /// The first write of a packed struct variable declared without an
+    /// initialiser: every leaf 0 (`v = Array(0, ..., 0)`), so that it is an
+    /// array of the right length before any field is read or written.
+    pub(crate) fn init_packed_zero(&mut self, k: u16) -> bool {
+        let sv = &self.struct_vars[k as usize];
+        if !sv.packed {
+            return false;
+        }
+        let (ty, global, span) = (sv.ty, sv.global, sv.span);
+        let p = (!global).then(|| self.b.value0(self.sp.event_player));
+        let n = self.leaf_types(ty).len();
+        let zeros: Vec<ExprId> = (0..n).map(|_| self.b.num(0.0)).collect();
+        self.write_packed_whole(k, p, zeros, span);
+        true
+    }
+
     pub(crate) fn new_agg(&mut self, ty: Type, leaves: Vec<Leaf>, readonly: bool) -> u32 {
         self.agg_binds.push(AggBind {
             ty,
             leaves,
             readonly,
+            lambda: 0,
         });
         self.agg_binds.len() as u32 - 1
     }
@@ -1541,6 +1847,9 @@ impl<'a> Lowerer<'a> {
         r: AstExpr,
         span: Span,
     ) -> (ExprId, Type) {
+        if let Some(done) = self.enum_eq(ne, l, r, span) {
+            return done;
+        }
         let Some((at, al)) = self.agg(l, None) else {
             self.val(r, None);
             return (self.b.null(), Type::ERROR);
@@ -1562,6 +1871,10 @@ impl<'a> Lowerer<'a> {
         if at != bt {
             let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
             self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
+            return (self.b.null(), Type::ERROR);
+        }
+        if self.holds_enum(at) {
+            self.refuse_enum_compare(at, "cannot compare values of", span);
             return (self.b.null(), Type::ERROR);
         }
         if at.depth > 0 {
@@ -1588,7 +1901,8 @@ impl<'a> Lowerer<'a> {
 
     // ------------------------------------------------------ struct arrays
 
-    /// Methods of an array of structs: `push`, `remove_at`, `len`.
+    /// Methods of an array of structs: `push`, `remove_at`, `len`, and
+    /// those of [`super::struct_arrays::METHODS`].
     pub(crate) fn struct_array_method(
         &mut self,
         recv: AstExpr,
@@ -1606,6 +1920,9 @@ impl<'a> Lowerer<'a> {
                         format!("`.{m}()` takes exactly one argument"),
                         span,
                     );
+                    return None;
+                }
+                if self.captured_write(recv, args, span) {
                     return None;
                 }
                 let (_, places) = self.place_leaves(recv)?;
@@ -1664,11 +1981,14 @@ impl<'a> Lowerer<'a> {
                 };
                 Some(Val::S(n, Type::NUMBER))
             }
+            m if super::struct_arrays::METHODS.contains(&m) => {
+                self.struct_array_closure_method(recv, m, args, span)
+            }
             _ => {
                 let s = self.ty_str(at);
                 self.err("E0335", format!("`.{m}()` is not supported on `{s}`"), span)
                     .with_note("an array of structs is one array per field")
-                    .with_help("arrays of structs support `push`, `remove_at`, `len`, indexing and `for` loops");
+                    .with_help("arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `find`, `min_by`, `max_by`, `sum_by`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops");
                 None
             }
         }

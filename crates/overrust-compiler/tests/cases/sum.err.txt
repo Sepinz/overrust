@@ -1,0 +1,116 @@
+error[E0537]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+  --> sum.err.ovr:11:23
+   |
+11 | rule "Condition" when xs.sum() > 3 {
+   |                       ^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
+
+error[E0537]: `.sum_by()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+  --> sum.err.ovr:16:11
+   |
+16 |     while xs.sum_by(|x| x) < 10 {
+   |           ^^^^^^^^^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum_by(|x| ..);`) and use `total` here
+
+error[E0537]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+  --> sum.err.ovr:22:27
+   |
+22 |     hit = xs.any(|x| x == xs.sum());
+   |                           ^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
+
+error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect, `wait_until`): the loop would run once and leave the value stale
+  --> sum.err.ovr:26:70
+   |
+26 |     create_hud_text(visible_to: all_players(), header: format!("{}", xs.sum()), location: HudLocation::Left, sort_order: 1);
+   |                                                                      ^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
+
+error[E0463]: `.sum()` takes 0 arguments
+  --> sum.err.ovr:30:13
+   |
+30 |     total = xs.sum(|x| x);
+   |             ^^^^^^^^^^^^^
+
+error[E0463]: `.sum_by()` takes 1 argument
+  --> sum.err.ovr:31:13
+   |
+31 |     total = xs.sum_by();
+   |             ^^^^^^^^^^^
+
+error[E0463]: `.sum_by()` takes 1 argument
+  --> sum.err.ovr:32:13
+   |
+32 |     total = zs.sum_by(|z| z.r, 2);
+   |             ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0313]: mismatched types: expected `[Number]`, found `[Bool]`
+  --> sum.err.ovr:36:13
+   |
+36 |     total = flags.sum();
+   |             ^^^^^
+
+error[E0313]: mismatched types: expected `Number`, found `Bool`
+  --> sum.err.ovr:37:27
+   |
+37 |     total = xs.sum_by(|x| x > 1);
+   |                           ^^^^^
+
+error[E0335]: an array of structs has no `.sum()`
+  --> sum.err.ovr:41:13
+   |
+41 |     total = zs.sum();
+   |             ^^^^^^^^
+   |
+   = help: add up one field: `.sum_by(|z| z.field)`
+
+error[E0335]: `.sum_by()` takes a closure (`|x| ...`)
+  --> sum.err.ovr:45:23
+   |
+45 |     total = xs.sum_by(total);
+   |                       ^^^^^
+
+error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect, `wait_until`) (it runs in `total_plus_one`): the loop would run once and leave the value stale
+  --> sum.err.ovr:49:13
+   |
+49 |     let t = xs.sum();
+   |             ^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
+
+error[E0537]: `.sum_by()` is a loop, and cannot run in a constant, which is computed at compile time
+  --> sum.err.ovr:57:24
+   |
+57 | const SUM_BY: Number = [4, 5].sum_by(|x| x);
+   |                        ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: a sum of a literal array of numbers is folded (`[4, 5, 6].sum()` is 15); otherwise use a `global` and sum it in a rule
+
+error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
+  --> sum.err.ovr:64:14
+   |
+64 |     total = ["a", 1].sum();
+   |              ^^^
+
+error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
+  --> sum.err.ovr:65:17
+   |
+65 |     total = [1, null].sum();
+   |                 ^^^^
+
+error[E0313]: mismatched types: `.sum_by()` adds up numbers, and this closure gives something else
+  --> sum.err.ovr:66:27
+   |
+66 |     total = xs.sum_by(|x| null);
+   |                           ^^^^
+

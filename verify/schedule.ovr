@@ -1,0 +1,186 @@
+//! OverRust scheduling verification mode (Phase II, S3).
+//!
+//! Checks, inside the real game, the scheduling behaviours the simulator
+//! relies on but nobody has measured. Every row states what the simulator
+//! predicts: PASS means the game agrees; FAIL means the simulator must
+//! change, and the detail line says how. The mode also runs in the
+//! simulator, where every row must pass
+//! (crates/overrust-compiler/tests/schedule_mode.rs). See verify/README.md.
+//!
+//! Rows are `Q*`. The rows count players, so they hold with one player
+//! (a solo custom game) as with the simulator's four.
+
+settings {
+    main {
+        Description: "OverRust scheduling verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+/// Markers in the order rules ran: 1 the first global rule, 100 a player
+/// rule (once per player), 2 the second global rule.
+global first: Array<Number> = [];
+global later: Array<Number> = [];
+global go: Number = 0;
+
+global gate: Number = 0;
+global starts: Number = 0;
+global finishes: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// Did both global rules run before any player rule? The global rules'
+/// first pass runs with no player present (`s1-init-order`, 2026-12-07);
+/// the players join after it, in that tick or the next.
+fn globals_first(seq: Array<Number>) -> Bool {
+    seq.len() == all_players().len() + 2
+        && seq[0] == 1
+        && seq[1] == 2
+        && seq.filter(|m| m == 100).len() == all_players().len()
+}
+
+/// Did the rules run as listed: the first global rule, every player rule,
+/// then the second global rule?
+fn in_list_order(seq: Array<Number>) -> Bool {
+    seq.len() == all_players().len() + 2
+        && seq[0] == 1
+        && seq[seq.len() - 1] == 2
+        && seq.filter(|m| m == 100).len() == all_players().len()
+}
+
+// ------------------------------------------------------------ Q1: the first tick
+
+// Three rules with no condition, listed global, player, global. The global
+// rules' first pass runs before any player is present (`s1-init-order`,
+// 2026-12-07), so both global rules run before the player rule (check A23).
+rule "Q1 first global" {
+    first.push(1);
+}
+
+rule "Q1 each player" on each_player(team: All, player: All) {
+    first.push(100);
+}
+
+rule "Q1 second global" {
+    first.push(2);
+}
+
+// ------------------------------------------------------------ Q2: a later tick
+
+// The same three rules, started together by one write of `go` (the
+// bound only keeps the array short if `go` ever flickered). The game ran
+// both global rules before the player rule (sitting of 2026-12-09, again
+// 2026-12-10). The simulator now does too: the main rule's wait resumes
+// first in the tick, then the global rules' conditions are checked, then
+// the player rules' (`sched.order-mixed`). The row asks for list order, so
+// it shows FAIL in both.
+rule "Q2 first global" when go == 1 {
+    if later.len() < 50 {
+        later.push(1);
+    }
+}
+
+rule "Q2 each player" on each_player(team: All, player: All) when go == 1 {
+    if later.len() < 50 {
+        later.push(100);
+    }
+}
+
+rule "Q2 second global" when go == 1 {
+    if later.len() < 50 {
+        later.push(2);
+    }
+}
+
+// ------------------------------------------------------------ Q3: Restart When True
+
+// A player-event rule waiting with Restart When True. Its condition goes
+// false and true again during the wait, and the rule is not restarted
+// (sitting of 2026-12-09): each player counts one start and one finish.
+rule "Q3 joined" on joined(team: All, player: All) when gate == 0 {
+    starts += 1;
+    wait(1.5, WaitBehavior::RestartWhenTrue);
+    finishes += 1;
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust scheduling verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust scheduling verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+
+    stage = 1;
+    // Q3's toggles, once the join has started the rule for every player.
+    wait_until(starts >= all_players().len(), 10);
+    wait(0.3);
+    gate = 1;
+    wait(0.3);
+    gate = 0;
+
+    stage = 2;
+    wait(0.5);
+    go = 1;
+    wait(2.5);
+
+    stage = 3;
+    report(1, 1, "Q1  first tick: both global rules run before the player rule",
+        globals_first(first),
+        format!("order {} (1, 2, then 100 per player)   players {}", first, all_players().len()));
+    report(2, 2, "Q2  a later tick: global, player, global rules run as listed",
+        in_list_order(later),
+        format!("order {} (1, then 100 per player, then 2)   players {}", later, all_players().len()));
+    report(3, 4, "Q3  Restart When True does not restart a player-event rule",
+        finishes == all_players().len() && starts == finishes,
+        format!("starts {} (1 per player)   finishes {} (1 per player)   players {}",
+            starts, finishes, all_players().len()));
+
+    stage = 99;
+}

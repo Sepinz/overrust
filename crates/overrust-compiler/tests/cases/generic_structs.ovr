@@ -1,0 +1,52 @@
+// Generic structs: instances laid out per use, methods lowered per instance.
+global out: Number = 0;
+global flag: Bool = false;
+
+struct Pool<T> {
+    items: [T],
+    cap: Number,
+}
+
+impl<T> Pool<T> {
+    fn new(cap: Number) -> Self {
+        Pool { items: [], cap }
+    }
+    fn full(&self) -> Bool {
+        self.items.len() >= self.cap
+    }
+    fn add(&mut self, x: T) {
+        if !self.full() {
+            self.items.push(x);
+        }
+    }
+    fn first(&self) -> T {
+        self.items[0]
+    }
+    fn size(&self) -> Number { self.items.len() }
+}
+
+struct Pair<A, B> { a: A, b: B }
+
+impl<A, B> Pair<A, B> {
+    fn swap(self) -> Pair<B, A> { Pair { a: self.b, b: self.a } }
+    fn left(self) -> A { self.a }
+}
+
+global ps: Pool<Number> = Pool::<Number>::new(2);
+global pp: Pool<Player>;
+
+rule "R" on each_player(team: All, player: All) {
+    ps.add(5);
+    ps.add(6);
+    ps.add(7);
+    out = ps.size() + ps.first();
+    pp.add(event_player());
+    let q: Pool<Vector> = Pool::new(3);
+    out = q.size();
+    let w = Pair { a: 1, b: true };
+    let s = w.swap();
+    flag = s.a;
+    out = s.b + w.left();
+    let l = Pool::<Number>::new(1);
+    out = l.full() as Number;
+}

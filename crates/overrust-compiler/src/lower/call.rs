@@ -75,29 +75,48 @@ impl<'a> Lowerer<'a> {
         args: &[Arg],
         span: Span,
         stmt: bool,
+        expected: Option<Type>,
     ) -> Option<(ExprId, Type)> {
         if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
             && let Some(fi) = self.path_fn(segs)
         {
+            self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
+        }
+        if let Some(r) = self.try_closure_call(callee, args, span, stmt) {
+            return r;
         }
         if let ExprKind::Name(name) = self.ast.expr(callee).kind
             && self.lookup(name.sym).is_none()
             && let Some(ItemRef::Fn(fi)) = self.item(&name).copied()
         {
             self.note_item(name.span, ItemRef::Fn(fi));
+            self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
+        }
+        if let ExprKind::Name(name) = self.ast.expr(callee).kind
+            && self.name(name.sym) == "Some"
+            && self.lookup(name.sym).is_none()
+            && self.item(&name).is_none()
+        {
+            return Some(self.some_value(args, span, expected));
         }
         self.call_expr_other(callee, args, span, stmt)
     }
 
     /// A call that may produce a struct: of a user function or method.
     pub(crate) fn call_val(&mut self, callee: AstExpr, args: &[Arg], span: Span) -> Option<Val> {
+        if let Some(r) = self.try_closure_call(callee, args, span, false) {
+            return r.map(|(e, t)| Val::S(e, t));
+        }
         match &self.ast.expr(callee).kind {
             ExprKind::Path(segs) => {
                 if let Some(fi) = self.path_fn(segs) {
+                    self.set_targs(callee);
                     return self.user_call_val(fi, None, args, span, false);
                 }
                 let n: Vec<&str> = segs.iter().map(|s| self.name(s.sym)).collect();
@@ -109,6 +128,7 @@ impl<'a> Lowerer<'a> {
                 match self.item(name).copied() {
                     Some(ItemRef::Fn(fi)) => {
                         self.note_item(name.span, ItemRef::Fn(fi));
+                        self.set_targs(callee);
                         self.user_call_val(fi as usize, None, args, span, false)
                     }
                     _ => self
@@ -129,6 +149,18 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
+        if self.ast.turbofish.contains_key(&callee) {
+            let n = match &self.ast.expr(callee).kind {
+                ExprKind::Name(id) => self.name(id.sym).to_string(),
+                _ => "this function".to_string(),
+            };
+            self.err(
+                "E0538",
+                format!("`{n}` takes no type arguments"),
+                self.span_of(callee),
+            )
+            .with_note("only a function declared with type parameters (`fn f<T>(..)`) takes them");
+        }
         let ExprKind::Name(name) = self.ast.expr(callee).kind else {
             // `kit::f()` with no package `kit`: the paths that name a
             // package were resolved before lowering.
@@ -321,7 +353,7 @@ impl<'a> Lowerer<'a> {
             .err("E0443", format!("cannot find function `{n}`"), span)
             .with_label("not found");
         if let Some(s) = s.or(wn.map(str::to_string)) {
-            d.help.push(format!("did you mean `{s}`?"));
+            d.did_you_mean(&s);
         }
     }
 
@@ -338,9 +370,21 @@ impl<'a> Lowerer<'a> {
             let v = self.method_call_val(recv, method, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
+        if self.is_plain_method(method.sym)
+            && let Some(r) = self.plain_method_call(recv, method, args, span, stmt)
+        {
+            return r;
+        }
         let m = self.name(method.sym).to_string();
+        if matches!(m.as_str(), "is_some" | "is_none" | "unwrap_or") && self.item(&method).is_none()
+        {
+            return Some(self.option_method(recv, &m, args, span));
+        }
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
+            if self.captured_write(recv, args, span) {
+                return Some((self.b.null(), Type::VOID));
+            }
             self.array_mutation(recv, &m, args, span);
             return Some((self.b.null(), Type::VOID));
         }
@@ -348,7 +392,7 @@ impl<'a> Lowerer<'a> {
             && self.fns[fi as usize].sub.is_none()
         {
             self.note_item(method.span, ItemRef::Fn(fi));
-            let r = self.expr(recv, None);
+            let r = self.recv_expr(recv, None);
             let v = self.user_call_val(
                 fi as usize,
                 Some(Recv::Val(Val::S(r.0, r.1))),
@@ -357,6 +401,12 @@ impl<'a> Lowerer<'a> {
                 stmt,
             )?;
             return Some(self.scalar(v, span));
+        }
+        if matches!(m.as_str(), "sum" | "sum_by") {
+            return self.sum_method(recv, &m, args, span);
+        }
+        if matches!(m.as_str(), "find" | "min_by" | "max_by") {
+            return self.pick_method(recv, &m, args, span, method.span, stmt);
         }
         let alias = METHOD_ALIASES
             .iter()
@@ -379,7 +429,7 @@ impl<'a> Lowerer<'a> {
                 }
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
-                let r = self.expr(recv, Some(expected));
+                let r = self.recv_expr(recv, Some(expected));
                 let arr_ty = r.1;
                 let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
                 if matches!(m.as_str(), "with" | "without") {
@@ -388,7 +438,7 @@ impl<'a> Lowerer<'a> {
                 return out;
             }
         }
-        let (_, rt) = self.expr(recv, None);
+        let (_, rt) = self.recv_expr(recv, None);
         let ts = self.ty_str(rt);
         let mut cands: Vec<&str> = METHOD_ALIASES.iter().map(|(a, _)| *a).collect();
         cands.extend(
@@ -408,6 +458,40 @@ impl<'a> Lowerer<'a> {
             d.help.push(format!("did you mean `.{s}()`?"));
         }
         None
+    }
+
+    /// `a.find(|x| ..)`, `a.min_by(|x| ..)` and `a.max_by(|x| ..)` on a
+    /// plain array: `First Of(Filtered Array(a, ..))`, and `First Of` or
+    /// `Last Of` of `Sorted Array(a, ..)`. On an empty array, or when
+    /// nothing matches, they give what `First Of` of an empty array gives,
+    /// `x[0]` of it (check A4), as `first()` does. Which of several
+    /// elements with the least or greatest key is given depends on how the
+    /// game orders ties, which is not checked.
+    fn pick_method(
+        &mut self,
+        recv: AstExpr,
+        m: &str,
+        args: &[Arg],
+        span: Span,
+        name_span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        // The catalog would fill a missing condition with its default.
+        if args.len() != 1 {
+            self.err("E0463", format!("`.{m}()` takes 1 argument"), span);
+            return None;
+        }
+        let (by, of) = match m {
+            "find" => ("filtered_array", self.sp.first_of),
+            "min_by" => ("sorted_array", self.sp.first_of),
+            _ => ("sorted_array", self.sp.last_of),
+        };
+        let callee = Callee::Value(self.cat.value_by_ident(by)?);
+        let expected =
+            Type::from_catalog(self.cat.value(self.cat.value_by_ident(by)?).params[0].ty);
+        let r = self.expr(recv, Some(expected));
+        let (sel, t) = self.catalog_call(callee, Some(r), args, span, name_span, stmt)?;
+        Some((self.b.value(of, &[sel]), t.elem()))
     }
 
     /// `recv.method(args)` where it may produce a struct: a method of the
@@ -530,6 +614,9 @@ impl<'a> Lowerer<'a> {
             next = 1;
         }
         let mut arr_ty = recv.map(|r| r.1);
+        // The source of each argument given (`custom_string` reads its
+        // text, and names the arguments its placeholders leave out).
+        let mut srcs: Vec<Option<AstExpr>> = vec![None; f.params.len()];
         // The game keeps evaluating these arguments: nothing in them is
         // copied to a temporary (see `live_args`).
         let live = is_action && reevaluates(f);
@@ -622,6 +709,9 @@ impl<'a> Lowerer<'a> {
             if idx == 0 {
                 arr_ty = Some(lowered.1);
             }
+            if let Some(s) = srcs.get_mut(idx) {
+                *s = Some(a.value);
+            }
             // Arguments are evaluated left to right, except where the game
             // keeps evaluating them: there they stay live reads.
             if !reevaluates(f) {
@@ -663,6 +753,18 @@ impl<'a> Lowerer<'a> {
             }
         }
         out.extend(extra.iter().map(|x| x.0));
+        if let Some(d) = crate::refused::refused(
+            self.cat,
+            &self.b,
+            f,
+            crate::refused::Args {
+                exprs: &out,
+                given: &[],
+            },
+            span,
+        ) {
+            self.diags.push(d);
+        }
         match callee {
             Callee::Action(a) => {
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
@@ -676,12 +778,124 @@ impl<'a> Lowerer<'a> {
                 self.emit(action(a, &out));
                 Some((self.b.null(), Type::VOID))
             }
+            Callee::Value(v) if v == self.sp.custom_string => {
+                Some((self.custom_string_call(&srcs, &out, span), Type::STRING))
+            }
+            // `Number(..)` and `Team(..)` take only a constant written in
+            // place, and the game writes that constant bare (`Team(All)`
+            // reads back as `All Teams`; `Number(Global.x)` and
+            // `Team(All Teams)` are refused, sitting 2026-12-06 row 2h): the
+            // argument is the value.
+            Callee::Value(v) if matches!(f.ident, "number" | "team") && out.len() == 1 => {
+                let ret = self.refine_return(v, f, &tys, &extra);
+                Some((out[0], ret))
+            }
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
                 Some((self.b.value(v, &out), ret))
             }
         }
+    }
+
+    /// `custom_string("{0} of {1}", a, b)`: the game's own placeholders,
+    /// filled from the arguments, as a text the string builder writes
+    /// (split at the length limit, other braces kept). Its first argument
+    /// must be written as a text: the game takes no other.
+    /// `custom_string("{0} of {1}", a, b)`: the game's own Custom String,
+    /// with its own rules: `{0}`, `{1}` and `{2}` show the arguments, and
+    /// every other brace is text (no `{{` escapes, unlike `format!`). Each
+    /// argument is evaluated once: one shown twice that changes each time
+    /// it is read is drawn once, into a temporary.
+    fn custom_string_call(
+        &mut self,
+        srcs: &[Option<AstExpr>],
+        out: &[ExprId],
+        span: Span,
+    ) -> ExprId {
+        use super::strings::Piece;
+        let first = srcs.first().copied().flatten();
+        let text = match first.map(|a| &self.ast.expr(a).kind) {
+            Some(overrust_syntax::ast::ExprKind::Str(sym)) => self.name(*sym).to_string(),
+            _ => {
+                let sp = first.map_or(span, |a| self.span_of(a));
+                self.err(
+                    "E0451",
+                    "argument `string` of `custom_string` must be a text, written as one",
+                    sp,
+                )
+                .with_help("build a text from values with `format!(\"{} of {}\", a, b)`");
+                return self.b.null();
+            }
+        };
+        let c: Vec<char> = text.chars().collect();
+        let mut pieces = Vec::new();
+        // Which argument (0 to 2) each `Piece::Arg` shows.
+        let mut shows: Vec<(usize, usize)> = Vec::new();
+        let mut buf = String::new();
+        let mut i = 0;
+        while i < c.len() {
+            let slot = (i + 2 < c.len() && c[i] == '{' && c[i + 2] == '}')
+                .then(|| c[i + 1].to_digit(10))
+                .flatten()
+                .filter(|&d| d <= 2)
+                .map(|d| d as usize);
+            match slot {
+                Some(d) => {
+                    if !buf.is_empty() {
+                        pieces.push(Piece::Text(std::mem::take(&mut buf)));
+                    }
+                    shows.push((pieces.len(), d));
+                    let arg = out.get(d + 1).copied().unwrap_or_else(|| self.b.null());
+                    pieces.push(Piece::Arg(arg));
+                    i += 3;
+                }
+                None => {
+                    buf.push(c[i]);
+                    i += 1;
+                }
+            }
+        }
+        if !buf.is_empty() {
+            pieces.push(Piece::Text(buf));
+        }
+        let given = |d: usize| srcs.get(d + 1).copied().flatten();
+        let text_span = first.map_or(span, |a| self.span_of(a));
+        for d in 0..3 {
+            let at: Vec<usize> = shows.iter().filter(|s| s.1 == d).map(|s| s.0).collect();
+            match (at.is_empty(), given(d)) {
+                (true, Some(a)) => {
+                    let sp = self.span_of(a);
+                    self.err("E0435", "argument never shown by the text", sp)
+                        .with_help(format!("show it with `{{{d}}}`, or remove it"));
+                }
+                (false, None) => {
+                    self.err(
+                        "E0433",
+                        format!(
+                            "the text shows `{{{d}}}`, but argument {} is not given",
+                            d + 1
+                        ),
+                        text_span,
+                    )
+                    .with_note("the game shows a missing argument as 0");
+                }
+                _ => {}
+            }
+            if at.len() > 1
+                && let Some(&e) = out.get(d + 1)
+                && crate::opt::nondeterministic(&self.b, e)
+            {
+                let n = self.int.intern("_arg");
+                let l = self.new_local(n, Type::ANY);
+                self.write_local(l, e);
+                let t = self.read_local(l);
+                for k in at {
+                    pieces[k] = Piece::Arg(t);
+                }
+            }
+        }
+        self.build_string(pieces)
     }
 
     pub fn signature(&self, f: &Func) -> String {
@@ -714,11 +928,15 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) {
         // A constant-only slot takes the constant itself: `x as Any` must
-        // not smuggle in a value (`Hero(Ana)` where `Ana` is required).
+        // not smuggle in a value (`Hero(Ana)` where `Ana` is required),
+        // nor may an `if`, a `match` or a variable choose between
+        // constants: the game has no value of these types, so an
+        // `If-Then-Else` of them is not a valid argument (folding would
+        // hide that only when optimising).
         let constant = matches!(self.b.get(e), Expr::Literal(..) | Expr::Text(_));
         if let Base::Literal(_) = expected.base
             && expected.depth == 0
-            && actual.is_any()
+            && (actual.is_any() || actual == expected)
             && !actual.is_error()
             && !constant
         {
@@ -732,6 +950,30 @@ impl<'a> Lowerer<'a> {
                 ),
                 span,
             );
+            return;
+        }
+        // An option where an array function takes any value: appending
+        // one, or searching for one, would put or look for Null in the
+        // array, which waits on the in-game check, as arrays of options do.
+        if expected.is_any()
+            && actual.option().is_some()
+            && f.params.iter().any(|q| Type::from_catalog(q.ty).depth > 0)
+        {
+            let p = &f.params[idx];
+            let as_ = self.ty_str(actual);
+            self.err(
+                "E0490",
+                format!(
+                    "argument `{}` of `{}` cannot be an `{as_}` yet",
+                    p.name, f.ident
+                ),
+                span,
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("take the player out first with `if let Some(x) = ...` and pass `x`");
             return;
         }
         // The Workshop uses a player's position wherever a vector is
@@ -767,7 +1009,7 @@ impl<'a> Lowerer<'a> {
                     en.variants.first().map(|v| v.ident).unwrap_or("Variant")
                 ))
             }
-            _ => None,
+            _ => super::option::unwrap_help(expected, actual).map(str::to_string),
         };
         let d = self.err("E0451", msg, span);
         if let Some(h) = hint {
@@ -826,6 +1068,13 @@ impl<'a> Lowerer<'a> {
     /// A closure argument of an array value: binds the parameter(s) to
     /// `Current Array Element` / `Current Array Index`.
     fn lambda_arg(&mut self, arg: AstExpr, arr_ty: Type) -> (ExprId, Type) {
+        // A closure parameter of the enclosing function, passed on.
+        if let Some(info) = self.closure_for_array(arg, arr_ty) {
+            let span = self.span_of(arg);
+            return self.lower_closure_for_array(&info, span, |l, params, body| {
+                l.lambda_with(params, body, arr_ty)
+            });
+        }
         let ExprKind::Lambda { params, body } = &self.ast.expr(arg).kind else {
             // A plain expression (may use `current_array_element` directly).
             self.lambda_depth += 1;
@@ -840,6 +1089,16 @@ impl<'a> Lowerer<'a> {
                 self.span_of(arg),
             );
         }
+        self.lambda_with(params, *body, arr_ty)
+    }
+
+    /// An array closure with the given parameters and body.
+    pub(crate) fn lambda_with(
+        &mut self,
+        params: &[overrust_syntax::ast::Ident],
+        body: AstExpr,
+        arr_ty: Type,
+    ) -> (ExprId, Type) {
         self.lambda_depth += 1;
         self.push_scope();
         let depth = self.lambda_depth;
@@ -868,7 +1127,7 @@ impl<'a> Lowerer<'a> {
             );
         }
         let saved = std::mem::replace(&mut self.in_condition, true);
-        let r = self.expr(*body, None);
+        let r = self.expr(body, None);
         self.in_condition = saved;
         // Closure scopes hold no locals; drop without touching live ranges.
         self.drop_scope();
@@ -998,7 +1257,14 @@ impl<'a> Lowerer<'a> {
         stmt: bool,
     ) -> Option<Val> {
         let f = self.fn_decl(fi);
+        let targs = self.pending_targs.take();
+        let struct_targs = self.pending_struct_targs.take();
+        let expected = self.call_expected.take();
         if self.fns[fi].sub.is_some() {
+            if targs.is_some() {
+                let n = self.name(f.name.sym).to_string();
+                self.err("E0538", format!("`{n}` takes no type arguments"), span);
+            }
             let recv = match recv {
                 Some(Recv::Val(v)) => Some(v),
                 Some(Recv::Place(e)) => Some(self.val(e, None)),
@@ -1024,6 +1290,16 @@ impl<'a> Lowerer<'a> {
         }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
+            if self.has_closure_param(fi) {
+                self.err(
+                    "E0534",
+                    format!("recursive call to `{n}`, which takes a closure"),
+                    span,
+                )
+                .with_note("a function with a closure parameter is always inlined, and an inlined function cannot call itself")
+                .with_help("use a loop, or take no closure");
+                return None;
+            }
             self.err("E0459", format!("recursive call to `{n}`"), span)
                 .with_note("functions are inlined; recursion is not supported")
                 .with_help("make it a `#[subroutine]` (see E0464 for what recursion allows), or use a loop");
@@ -1035,7 +1311,27 @@ impl<'a> Lowerer<'a> {
             Some(Recv::Place(e)) => {
                 let named = target_root(self.ast, e);
                 match if named { self.place_leaves(e) } else { None } {
-                    Some(p) => recv_places = Some(p),
+                    Some(p) => {
+                        if self.closure_body > 0
+                            && p.1
+                                .iter()
+                                .any(|pl| matches!(pl.base, super::stmt::PlaceBase::Local(_)))
+                        {
+                            self.mark_read(e);
+                            for a in args {
+                                self.mark_read(a.value);
+                            }
+                            self.err(
+                                "E0533",
+                                "a closure cannot change a variable it captures",
+                                self.span_of(e),
+                            )
+                            .with_note("a closure reads the locals of the code that passes it, and this method takes `&mut self`")
+                            .with_help("do the change in the function that takes the closure, or keep the value in a `global`");
+                            return None;
+                        }
+                        recv_places = Some(p)
+                    }
                     None => {
                         self.err(
                             "E0337",
@@ -1051,18 +1347,47 @@ impl<'a> Lowerer<'a> {
             Some(Recv::Val(v)) => Some(v),
             None => None,
         };
+        let recv_ty = match (&recv_places, &recv_val) {
+            (Some((t, _)), _) => Some(*t),
+            (None, Some(v)) => Some(v.ty()),
+            _ => None,
+        };
         // Evaluate arguments in the caller's scope. A `&mut self` receiver
         // holds the first parameter: a placeholder stands for it.
         let recv_val = match (&recv_places, recv_val) {
             (Some(_), _) => Some(Val::S(self.b.null(), Type::ERROR)),
             (None, v) => v,
         };
-        let mut vals = self.call_args(fi, recv_val, args);
+        let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
+            .as_ref()
+            .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
+        let (mut vals, closure_args) = self.call_args(
+            fi,
+            recv_val,
+            args,
+            span,
+            super::generics::CallTypes {
+                targs,
+                struct_targs,
+                recv_ty,
+                expected,
+            },
+        );
+        let env = self.inferred_env.take();
+        let inst = self.inferred_self.take();
+        if !recv_bases.is_empty() {
+            let guard = self.receiver_vars(&recv_bases);
+            for &ci in closure_args.iter().flatten() {
+                self.closures[ci as usize]
+                    .guard
+                    .extend(guard.iter().copied());
+            }
+        }
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,
                 overrust_syntax::ast::StmtKind::Expr(_)
-            ) || is_value_if(&f.body.stmts[0]))
+            ) || is_value_tail(&f.body.stmts[0]))
             && f.ret.is_some();
         if !expr_fn && self.in_condition {
             let n = self.name(f.name.sym).to_string();
@@ -1080,16 +1405,49 @@ impl<'a> Lowerer<'a> {
         // (they run first), and not when the argument reads a closure's
         // element and the body has a closure of its own (the element would
         // be that closure's).
-        let body_emits = expr_fn && self.fn_emits(fi);
+        let body_emits = expr_fn && self.fn_emits_with(fi, &closure_args);
         let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
-        let saved_scopes = self.take_scopes();
+        // The caller's scopes are kept where a closure passed to this call
+        // can find them.
+        // A generic function is lowered with its type parameters bound; it
+        // does not see the caller's.
+        let saved_tenv = std::mem::replace(&mut self.tenv, env.unwrap_or_default());
+        let caller_scopes = self.take_scopes();
+        self.closure_scopes.push(caller_scopes);
+        // The budget is per call that takes a closure and is not inside
+        // another such call: its closures' bodies, and what they inline,
+        // count together; a plain helper's several calls count apart.
+        let takes_closure = self.has_closure_param(fi);
+        if takes_closure {
+            if self.closure_active == 0 {
+                self.closure_expansions = 0;
+            }
+            self.closure_active += 1;
+        }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
-        let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
+        let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
+
+        let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
+            if let Some(t) = p.ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                let ci = match closure_args[i] {
+                    Some(ci) => ci,
+                    None => {
+                        let pn = self.name(p.name.sym).to_string();
+                        let n = self.name(f.name.sym).to_string();
+                        self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
+                        self.closure_missing(t)
+                    }
+                };
+                self.bind_at(p.name, Binding::Closure(ci), true);
+                continue;
+            }
             let declared = match p.receiver {
-                Some(_) => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+                Some(_) => self.self_type(),
                 None => p.ty.as_ref().map(|t| self.resolve_type(t)),
             };
             if i == 0
@@ -1104,7 +1462,14 @@ impl<'a> Lowerer<'a> {
                 Some(v) => v,
                 None => match p.default {
                     // Defaults are evaluated without caller locals.
-                    Some(d) => (self.val(d, declared), span),
+                    // The function is on the stack meanwhile: a default that calls
+                    // it (`fn f(x = f())`) is a recursive call, not an endless one.
+                    Some(d) => {
+                        self.inline_stack.push(fi);
+                        let v = self.val(d, declared);
+                        self.inline_stack.pop();
+                        (v, span)
+                    }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
@@ -1184,6 +1549,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.push(fi);
+        let saved_item = self.cur_item.replace(self.fns[fi].item);
+        let saved_live = std::mem::replace(&mut self.live_base, self.live_args);
         // The body's statements are inlined into the current statement.
         let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
@@ -1192,7 +1559,7 @@ impl<'a> Lowerer<'a> {
         let early = stmts.iter().enumerate().any(|(i, s)| {
             let tail =
                 i + 1 == stmts.len() && matches!(s.kind, overrust_syntax::ast::StmtKind::Return(_));
-            !tail && returns(s)
+            (!tail && returns(s)) || self.has_try(&s.kind)
         });
         let saved_exit = self.fn_exit.take();
         let saved_exit_agg = self.fn_exit_agg.take();
@@ -1218,6 +1585,13 @@ impl<'a> Lowerer<'a> {
                     {
                         result = self.value_if_val(s, ret_ty);
                     }
+                    // `match x { .. }` as the final value.
+                    overrust_syntax::ast::StmtKind::Match { .. }
+                        if last && ret_ty.is_some_and(|t| !t.is_struct()) && is_value_match(s) =>
+                    {
+                        let (e, t) = self.match_tail(s, ret_ty);
+                        result = Val::S(e, t);
+                    }
                     overrust_syntax::ast::StmtKind::Return(None) => {}
                     _ => self.stmt(s),
                 }
@@ -1230,11 +1604,14 @@ impl<'a> Lowerer<'a> {
             let sp = stmts.last().map(|s| s.span).unwrap_or(span);
             if result.ty() == Type::VOID {
                 let n = self.name(f.name.sym).to_string();
-                self.err(
+                let d = self.err(
                     "E0462",
                     format!("`{n}` must end with a value of type `{}`", self.ty_str(rt)),
                     sp,
                 );
+                if rt.is_struct() && stmts.last().is_some_and(is_value_match) {
+                    d.help.push(STRUCT_TAIL_MATCH.into());
+                }
             } else {
                 self.check_val(rt, &result, sp);
                 result = match result {
@@ -1244,12 +1621,23 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.pop();
+        self.cur_item = saved_item;
+        self.live_base = saved_live;
         self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();
-        self.put_scopes(saved_scopes);
+        let caller_scopes = self
+            .closure_scopes
+            .pop()
+            .expect("pushed with the callee's scope");
+        self.put_scopes(caller_scopes);
         self.loop_depth = saved_loop;
+        self.closure_body = saved_closure_body;
+        if takes_closure {
+            self.closure_active -= 1;
+        }
         self.cur_impl = saved_impl;
+        self.tenv = saved_tenv;
         Some(result)
     }
 
@@ -1338,7 +1726,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether a leaf reads the element or index of the closure being
     /// lowered.
-    fn leaf_reads_closure(&self, l: &Leaf) -> bool {
+    pub(crate) fn leaf_reads_closure(&self, l: &Leaf) -> bool {
         match l {
             Leaf::V(e, _) => self.reads_closure_element(*e),
             Leaf::P(p) => {
@@ -1377,6 +1765,12 @@ impl<'a> Lowerer<'a> {
                 StmtKind::Expr(e) if last && ret_ty.is_some() => Some(self.val(*e, ret_ty)),
                 StmtKind::If { .. } if last && ret_ty.is_some() && is_value_if(s) => {
                     Some(self.value_if_val(s, ret_ty))
+                }
+                StmtKind::Match { .. }
+                    if last && ret_ty.is_some_and(|t| !t.is_struct()) && is_value_match(s) =>
+                {
+                    let (e, t) = self.match_tail(s, ret_ty);
+                    Some(Val::S(e, t))
                 }
                 _ => None,
             };
@@ -1471,7 +1865,10 @@ impl<'a> Lowerer<'a> {
             return Val::S(e, t);
         }
         use overrust_syntax::ast::{Else, StmtKind};
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond, then, els, ..
+        } = &s.kind
+        else {
             unreachable!("value ifs")
         };
         let single = |b: &overrust_syntax::ast::Block| match &b.stmts[0].kind {
@@ -1529,7 +1926,7 @@ fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
             block(body)
         }
         StmtKind::Match { arms, .. } => arms.iter().any(|a| block(&a.body)),
-        StmtKind::Block(b) => block(b),
+        StmtKind::Block(b) | StmtKind::LetElse { els: b, .. } => block(b),
         _ => false,
     }
 }
@@ -1661,7 +2058,13 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
     match &s.kind {
-        StmtKind::If { then, els, .. } => {
+        StmtKind::If {
+            then,
+            els,
+            bind: None,
+            pat: None,
+            ..
+        } => {
             single(then)
                 && match els {
                     Some(Else::Block(b)) => single(b),
@@ -1673,7 +2076,55 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     }
 }
 
+/// True if `s` is a `match` whose every arm is a single expression, so it
+/// can end a function as its value (like [`is_value_if`]); whether it
+/// covers every case is checked when it is lowered (E0489).
+pub(crate) fn is_value_match(s: &overrust_syntax::ast::Stmt) -> bool {
+    use overrust_syntax::ast::StmtKind;
+    match &s.kind {
+        StmtKind::Match { arms, .. } => !arms.is_empty()
+            && arms.iter().all(
+                |a| matches!(a.body.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_))),
+            ),
+        _ => false,
+    }
+}
+
+/// Help for a function returning a struct that ends with a `match`.
+pub(crate) const STRUCT_TAIL_MATCH: &str = "a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead";
+
+/// An `if` or a `match` that can end a function as its value.
+pub(crate) fn is_value_tail(s: &overrust_syntax::ast::Stmt) -> bool {
+    is_value_if(s) || is_value_match(s)
+}
+
 impl Lowerer<'_> {
+    /// Lowers a `match` accepted by [`is_value_match`] as a `match`
+    /// expression.
+    pub(crate) fn match_tail(
+        &mut self,
+        s: &overrust_syntax::ast::Stmt,
+        expected: Option<Type>,
+    ) -> (ExprId, Type) {
+        use overrust_syntax::ast::{MatchExprArm, StmtKind};
+        let StmtKind::Match { scrutinee, arms } = &s.kind else {
+            unreachable!("checked by is_value_match")
+        };
+        let arms: Vec<MatchExprArm> = arms
+            .iter()
+            .map(|a| MatchExprArm {
+                patterns: a.patterns.clone(),
+                wildcard: a.wildcard,
+                value: match a.body.stmts[0].kind {
+                    StmtKind::Expr(e) => e,
+                    _ => unreachable!("checked by is_value_match"),
+                },
+                span: a.span,
+            })
+            .collect();
+        self.match_value(*scrutinee, &arms, expected, s.span)
+    }
+
     /// Lowers an `if` accepted by [`is_value_if`] to `If-Then-Else`, or, when
     /// a branch has statements, to an `If` that computes it into a local.
     fn if_value(
@@ -1686,7 +2137,10 @@ impl Lowerer<'_> {
             StmtKind::Expr(e) => e,
             _ => unreachable!("checked by is_value_if"),
         };
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond, then, els, ..
+        } = &s.kind
+        else {
             unreachable!("checked by is_value_if")
         };
         let (c, ct) = self.expr(*cond, Some(Type::BOOL));

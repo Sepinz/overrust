@@ -1,0 +1,29 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 0"
+	}
+
+	modes
+	{
+		Skirmish
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Gogadoro
+				Junkenstein's Revenge
+				Place Lacroix
+				Practice Range
+				Redwood Dam
+				Workshop Chamber
+				Workshop Expanse
+				Workshop Expanse Night
+				Workshop Green Screen
+				Workshop Island
+				Workshop Island Night
+			}
+		}
+	}
+}

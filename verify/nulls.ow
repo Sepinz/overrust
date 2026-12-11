@@ -1,0 +1,139 @@
+settings
+{
+    main {
+        Description: "OverRust Null readings. The rows appear after about 4 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: one
+		1: host
+		2: bot
+		3: bot_team
+		4: effect
+		5: text
+		6: damage_mod
+		7: heal_mod
+		8: dot
+		9: hot
+		10: pool
+		11: zero_vector
+		12: some_vector
+		13: empty_text
+		14: a_text
+		15: value
+		16: value_2
+		17: value_3
+		18: value_4
+		19: value_5
+		20: value_6
+		21: value_7
+		22: value_8
+		23: value_9
+		24: value_10
+		25: value_11
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.bot_team = Null;
+		Global.effect = Null;
+		Global.text = Null;
+		Global.damage_mod = Null;
+		Global.heal_mod = Null;
+		Global.dot = Null;
+		Global.hot = Null;
+		Global.pool = Null;
+		Global.zero_vector = Null;
+		Global.some_vector = Null;
+		Global.empty_text = Null;
+		Global.a_text = Null;
+	}
+}
+
+rule("Readings")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Global.one = 1;
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Create Effect(All Players(All Teams), Sphere, Color(Red), Vector(0, -100, 0), 1, None);
+		Global.effect = Last Created Entity;
+		Create HUD Text(Null, Custom String("hidden"), Null, Null, Top, 99, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.text = Last Text ID;
+		Start Damage Modification(Global.host, Global.bot, 100, Receivers Damagers and Damage Percent);
+		Global.damage_mod = Last Damage Modification ID;
+		Start Healing Modification(Global.host, Global.bot, 100, Receivers Healers and Healing Percent);
+		Global.heal_mod = Last Healing Modification ID;
+		Start Damage Over Time(Global.host, Global.bot, 1, 0);
+		Global.dot = Last Damage Over Time ID;
+		Start Heal Over Time(Global.host, Global.bot, 1, 0);
+		Global.hot = Last Heal Over Time ID;
+		Add Health Pool To Player(Global.bot, Armor, 10 * Global.one, True, True);
+		Global.pool = Last Created Health Pool;
+		Global.zero_vector = Vector(0, 0, 0) * Global.one;
+		Global.some_vector = Vector(Global.one, 0, 0);
+		Global.empty_text = Custom String("");
+		Global.a_text = Custom String("a");
+		Create HUD Text(All Players(All Teams), Custom String("Nulls"), Custom String("U1 to U7, U14   "), Null, Left, 0, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Nulls"), Custom String("U8 to U13   "), Null, Right, 0, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value = Custom String("<{0}> <{1}>", Global.host == Null, Global.host == (0 * Global.one));
+		Create HUD Text(All Players(All Teams), Custom String("U1"), Custom String("the host == Null, == 0   {0}", Global.value), Null, Left, 1, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_2 = Custom String("<{0}> <{1}>", Global.bot == Null, Global.bot == (0 * Global.one));
+		Create HUD Text(All Players(All Teams), Custom String("U2"), Custom String("a bot == Null, == 0   {0}", Global.value_2), Null, Left, 2, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_3 = Custom String("<{0}> <{1}> <{2}>", Global.effect == Null, Global.effect == (0 * Global.one), Global.effect);
+		Create HUD Text(All Players(All Teams), Custom String("U3"), Custom String("an effect's id == Null, == 0; its id as text   {0}", Global.value_3), Null, Left, 3, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_4 = Custom String("<{0}> <{1}> <{2}>", Global.text == Null, Global.text == (0 * Global.one), Global.text);
+		Create HUD Text(All Players(All Teams), Custom String("U4"), Custom String("a text's id == Null, == 0; its id as text   {0}", Global.value_4), Null, Left, 4, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_5 = Custom String("<{0}> <{1}> <{2}", Global.damage_mod == Null, Global.damage_mod == (0 * Global.one), Custom String("{0}> <{1}>", Global.heal_mod == Null, Global.heal_mod == (0 * Global.one)));
+		Create HUD Text(All Players(All Teams), Custom String("U5"), Custom String("damage, healing modification ids == Null, == 0   {0}", Global.value_5), Null, Left, 5, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_6 = Custom String("<{0}> <{1}> <{2}", Global.dot == Null, Global.dot == (0 * Global.one), Custom String("{0}> <{1}>", Global.hot == Null, Global.hot == (0 * Global.one)));
+		Create HUD Text(All Players(All Teams), Custom String("U6"), Custom String("damage, heal over time ids == Null, == 0   {0}", Global.value_6), Null, Left, 6, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_7 = Custom String("<{0}> <{1}>", Global.pool == Null, Global.pool == (0 * Global.one));
+		Create HUD Text(All Players(All Teams), Custom String("U7"), Custom String("a health pool's id == Null, == 0   {0}", Global.value_7), Null, Left, 7, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_8 = Custom String("<{0}> <{1}> <{2}>", Count Of(Filtered Array(All Heroes, Current Array Element == Null)), Count Of(Filtered Array(All Heroes, Current Array Element == (0 * Global.one))), Count Of(All Heroes));
+		Create HUD Text(All Players(All Teams), Custom String("U8"), Custom String("heroes equal to Null, to 0, of all heroes   {0}", Global.value_8), Null, Right, 8, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("U9"), Custom String("All Teams, Team 1, Team 2 == Null   <{0}> <{1}> <{2}>", All Teams == Null, Team 1 == Null, Team 2 == Null), Null, Right, 9, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("U10"), Custom String("Primary Fire, Interact, Jump == Null   <{0}> <{1}> <{2}>", Button(Primary Fire) == Null, Button(Interact) == Null, Button(Jump) == Null), Null, Right, 10, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("U11"), Custom String("White, Red, Team 1 colour == Null   <{0}> <{1}> <{2}>", Color(White) == Null, Color(Red) == Null, Color(Team 1) == Null), Null, Right, 11, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_9 = Custom String("<{0}> <{1}> <{2}", Global.zero_vector == Null, Global.some_vector == Null, Custom String("{0}> <{1}>", Current Map == Null, Current Game Mode == Null));
+		Create HUD Text(All Players(All Teams), Custom String("U12"), Custom String("vector(0,0,0), vector(1,0,0) == Null; the map, the mode == Null   {0}", Global.value_9), Null, Right, 12, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Global.value_10 = Custom String("<{0}> <{1}>", Global.empty_text == Null, Global.a_text == Null);
+		Create HUD Text(All Players(All Teams), Custom String("U13"), Custom String("an empty and a non-empty custom string == Null   {0}", Global.value_10), Null, Right, 13, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+		Wait(1, Ignore Condition);
+		Destroy Dummy Bot(Global.bot_team, 4);
+		Destroy Effect(Global.effect);
+		Wait(1, Ignore Condition);
+		Global.value_11 = Custom String("<{0}> <{1}> <{2}", Global.bot == Null, Global.bot == (0 * Global.one), Custom String("{0}> <{1}> <{2}", Entity Exists(Global.bot), Global.effect == Null, Custom String("{0}> <{1}>", Global.effect == (0 * Global.one), Entity Exists(Global.effect))));
+		Create HUD Text(All Players(All Teams), Custom String("U14"), Custom String("after leaving: the bot == Null, exists; the destroyed effect == Null, exists   {0}", Global.value_11), Null, Left, 14, Color(White), Color(Yellow), Color(White), None, Default Visibility);
+	}
+}

@@ -1,0 +1,53 @@
+variables
+{
+	global:
+		0: out
+		1: pos
+		2: ph
+		3: pl
+		4: _hoist4
+		5: _hoist5
+		6: _hoist6
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.pos = Vector(0, 0, 0);
+	}
+}
+
+rule("R")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Global._hoist6 = Vector(3, 4, 5);
+		Global.pos = Vector(X Component Of(Global._hoist6), 0, Z Component Of(Global._hoist6));
+		Global.out = (X Component Of(Global.pos) * X Component Of(Global.pos)) + (Z Component Of(Global.pos) * Z Component Of(Global.pos));
+		Global.out = 16 + (((Global.out * Global.out) < 0) ? 0 : (((Global.out * Global.out) > 1) ? 1 : (Global.out * Global.out)));
+		Global.ph = (((Global.ph == 0) ? 1 : 2) == 0) ? 1 : 2;
+		Global.out = Global.ph == 2;
+		Global._hoist4 = Vector(0, 0, 0);
+		Global.pos = Vector(X Component Of(Vector(X Component Of(Global._hoist4) + 1, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4))), 0, Z Component Of(Vector(X Component Of(Global._hoist4) + 1, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4))));
+		Global.out = 9;
+		If(Health(Event Player) > 500);
+			Global.pl = Event Player;
+		End;
+		Global.pos = Vector(X Component Of(Global._hoist4) + 2, Y Component Of(Global._hoist4), Z Component Of(Global._hoist4));
+		Global._hoist5 = Vector(X Component Of(Position Of(Event Player)), 0, Z Component Of(Position Of(Event Player)));
+		Global.out = (X Component Of(Global._hoist5) * X Component Of(Global._hoist5)) + (Z Component Of(Global._hoist5) * Z Component Of(Global._hoist5));
+	}
+}

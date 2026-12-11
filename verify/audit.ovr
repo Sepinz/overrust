@@ -170,7 +170,9 @@ rule "OverRust audit verification" {
     stage = 9;
     // X9: how close two numbers must be for the game's `==` to call them
     // equal. An information row: it always passes, and the detail line is
-    // what to record. The simulator compares exactly, so it shows all False.
+    // what to record. The simulator holds numbers within 1/65536
+    // (absolute) equal: it shows False for every sum here and True for the
+    // `<`, as the game did on 2026-12-09.
     let e1 = one == one + 0.0001 * one;
     let e2 = one == one + 0.001 * one;
     let e3 = one == one + 0.01 * one;

@@ -2,6 +2,7 @@
 
 Every diagnostic has a stable code. Codes are never reused; a retired
 code stays listed as retired. `…` stands for a name or value filled in.
+`overrust --explain CODE` prints a code's entry and note from this page.
 
 ## Lexer
 
@@ -23,7 +24,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0106 | invalid number literal |
 | E0107 | unknown escape sequence |
 | E0108 | `if` expression requires an `else` branch |
-| E0109 | expected expression, found … |
+| E0109 | expected expression, found …; or an operator after the braces of a closure body (`|x| { x } + 1`), which is the whole body |
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
 | E0119 | too many errors; stopped reporting after 1000 |
@@ -38,7 +39,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0301 | unknown type `…` |
 | E0302 | … name `…` is not a valid Workshop name |
-| E0303 | `…` is defined more than once |
+| E0303 | `…` is defined more than once. Also a method that an `impl` writes or a trait provides when the type already has one of that name, from an inherent `impl` or another trait, in whatever order: the note says which |
 | E0304 | `#[index(n)]` requires an integer 0..=127 |
 | E0305 | variable index … is pinned twice |
 | E0306 | too many … variables (the Workshop allows …) |
@@ -61,11 +62,18 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0331 | missing field `…` in `…`: a struct literal gives every field, or takes the rest from `..base` |
 | E0332 | field `…` is declared twice, or given twice in a literal |
 | E0333 | a `…` cannot be used as a single value here: a struct is one Workshop variable per field, so it cannot be an action's argument, a message, an `Any` or an operand |
-| E0334 | struct `…` contains itself |
-| E0335 | an operation structs do not support: `.…()` on an array of structs other than `push`, `remove_at`, `len`; comparing arrays of structs; a struct-valued `match` expression |
+| E0334 | struct `…` contains itself, or a generic struct whose instances need instances of itself with other type arguments past 32 levels (`struct L<T> { b: L<L<T>> }`) |
+| E0335 | an operation structs do not support: an array method an array of structs lacks (`sorted()` without a key, `sum()` without a field, `map` to a struct), `random()`/`shuffled()` of one where no temporary can hold the choice; comparing arrays of structs; a struct-valued `match` or `if let` expression |
 | E0336 | `#[index]` cannot place a struct variable |
 | E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
 | E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
+| E0340 | `#[each]` has no parameter `…`: a `{name}` in a rule's title or an identifier names one the attribute does not declare |
+| E0341 | `#[each]` parameter `…` has no alternatives |
+| E0342 | `…` is made by two copies of an `#[each]` item, or by two `#[each]` items |
+| E0343 | a `{name}` placeholder outside an `#[each]` item |
+| E0344 | an `#[each]` alternative must be a constant |
+| E0345 | `#[each]` would make … copies; the most is 64 |
+| E0346 | a malformed `#[each]`: on an item it does not apply to, a parameter given twice, a local named like a parameter, an alternative that cannot be part of a name, or an unclosed `{` in a rule's title |
 
 ## Expressions, calls and statements
 
@@ -73,7 +81,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0401 | cannot index into a value of type `…` |
 | E0402 | array index must be a `Number`, found `…` |
-| E0403 | closures can only be passed to array methods |
+| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes no closure is E0532 too) |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
 | E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
@@ -82,7 +90,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0409 | `…` takes arguments |
 | E0410 | cannot find `…` in this scope |
 | E0411 | paths must have the form `Enum::Variant` |
-| E0412 | no variant `…` in enum `…`: the nearest variant, or the list of variants when the enum is small |
+| E0412 | no variant `…` in enum `…`: the nearest variant, or the list of variants when the enum is small; for a variant an earlier release had (`Statistic::MeleeFinalBlows`), that it was removed and why |
 | E0413 | unknown enum `…`; or `m::x` for an item of `mod m` (items of every file share one namespace: write `x`) |
 | E0414 | arrays are limited to 1000 elements in the Workshop |
 | E0415 | cannot negate a value of type `…` |
@@ -93,12 +101,12 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0420 | no field `…` on type `…` |
 | E0421 | unknown macro `…!` |
 | E0422 | `element_count!` takes no arguments |
-| E0430 | `format!` requires a format string |
-| E0431 | the first argument of `format!` must be a string literal |
+| E0430 | `format!` (or `tr!`) requires a format string |
+| E0431 | the first argument of `format!` (or `tr!`) must be a string literal |
 | E0432 | unclosed `{` in format string |
-| E0433 | format string uses argument … (counting from 1), but only … given. Once per string |
+| E0433 | format string uses argument … (counting from 1), but only … given. Once per string; also a `custom_string` text that shows `{n}` without its argument |
 | E0434 | unmatched `}` in format string |
-| E0435 | argument never used in format string |
+| E0435 | argument never used in format string, or never shown by a `custom_string` text |
 | E0440 | only named functions can be called |
 | E0441 | `…` is a variable, not a function |
 | E0442 | `…` is not a function |
@@ -110,7 +118,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value. Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
+| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values). Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |
@@ -120,10 +128,10 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0458 | (retired in 0.3: subroutines take arguments) |
 | E0459 | recursive call to `…` |
 | E0460 | `…` contains statements and cannot be used in a condition or closure; or it reads a parameter more than once and is given a random value there, which would be drawn each time |
-| E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
+| E0461 | `return` or `?` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` or `?` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
-| E0464 | `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: subroutine variables are not a call stack |
+| E0464 | the array `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: array values are not saved on the stack |
 | E0465 | `start_rule` or `call_subroutine` on a subroutine that takes arguments or returns a value |
 | E0466 | a subroutine call in a part of an expression the Workshop evaluates only sometimes: the right side of `&&`/`\|\|`, an arm of an `if` or `match` expression |
 | E0470 | invalid assignment target |
@@ -143,9 +151,45 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0485 | `for p.…` needs a declared player variable |
 | E0486 | only a range can be counted in a variable: `for global i in a..b` |
 | E0487 | `skip`/`skip_if` in a loop that uses `continue` (compiling `continue` moves the statements a skip counts) |
-| E0483 | pattern of type `…` cannot match `…` |
+| E0483 | pattern of type `…` cannot match `…`; in a `match` on an option, a pattern other than `Some(name)` or `None`, or an arm with more than one pattern |
 | E0488 | a `match` expression on a random value in a condition or closure, where it cannot be stored first: each arm would draw its own value |
-| E0489 | a `match` used as a value has no `_` arm |
+| E0489 | a `match` used as a value has no `_` arm, and its arms do not name every variant of its enum or both `true` and `false`, or, on an option, both `Some(..)` and `None`; the help lists the cases left out |
+| E0490 | `Option<…>` cannot hold this type: numbers, booleans, enums and `Any` (Null is equal to 0 and False in the game), arrays, structs and options; other types, arrays of options (as a type or a literal) and an option given to an array function that takes any value (`with`, `without`, `contains`, `index_of`) wait on the in-game Null readings |
+| E0491 | `if let Some(..)`, `let Some(..)`, `?`, `is_some`, `is_none` or `unwrap_or` needs an `Option`; or `unwrap_or` of a value that changes each time it is read |
+| E0492 | the `else` of `let Some(..) = .. else` can finish (it must `return`, `break` or `continue`) |
+| E0493 | `if let`, `let .. else`, `match`, `?` or a method of an option whose type is not known (`let x = None;`): declare it |
+| E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
+| E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
+| E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
+| E0497 | an enum with payloads contains itself: a variant holds a value of the enum, directly or through a struct or another enum; it is stored as a tag and the fields of its variants, so it has no finite size |
+| E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields, or `==`, `!=`, `contains` or `index_of` on a struct or array whose type holds such an enum (the slots a variant does not use hold old values): only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
+| E0499 | a variant of an enum with payloads used wrongly: written without its fields (`State::Cooldown` as a value or a pattern, `State::Idle(3)`), with the wrong number or kind of fields (tuple fields written as named, or the reverse), a pattern that leaves fields out without `..`, binds something other than a name or `_`, or joins variants that bind names with `|` |
+
+## Closure parameters
+
+A function parameter of type `fn(A, B) -> R` takes a closure (phase II B4;
+see [language.md](language.md#closure-parameters)).
+
+| Code | Message |
+|---|---|
+| E0530 | the closure and the type it is given as disagree: a closure with another number of parameters than the type has, one whose body gives another type than the declared result, something that is not a closure (a number, or a function by name), or a function that calls its closure with the wrong number or types of arguments, or uses the result of a closure that gives no value |
+| E0531 | a closure parameter used as a value: stored in a `let`, returned, compared, added, or put in an array. It can only be called, `f(x)`, or passed to an array method or to another function's closure parameter |
+| E0532 | a runtime closure: a closure literal that is stored in a variable or an array, returned, or otherwise not an argument of a function that takes a closure or of an array method; or a closure type (`fn(Number) -> Bool`) anywhere but as a parameter type of an inlined function (a variable, a field, a result) |
+| E0533 | a closure that changes a variable it captures: its body calls `push`, `remove`, `remove_at` or a `&mut self` method on a local (or a struct or array in one) of the code that passes it. A closure only reads the caller's locals. Also a closure given to a `&mut self` method that reads the variable the method is called on: the method has changed it before the closure runs |
+| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself; or one call expands over 256 closure bodies (a closure's body is lowered at each call of it, so closures that call closures multiply) |
+| E0535 | an array operation with a closure (`filter`, `map`, `sort_by`, `any`, `all`, `find`, `min_by`, `max_by` and the Workshop's `Filtered Array`, `Mapped Array`, `Sorted Array`, `Is True For Any/All`) inside the closure of another, which the compiler cannot move out. The game refuses a paste with one ("Cannot nest more than 1 level for some of the values in this script"), so the compiler computes an inner one that does not read the outer element into a temporary global before the statement, and refuses what it cannot: an inner operation that reads the outer element or index in its array argument, or that draws a random value; and a place with no action before it, or one evaluated again and again: a rule condition, a `while` condition, `wait_until`, the range of a `for` loop, the arguments of a HUD, effect or other action that keeps re-evaluating them, and a rule that skips by counting actions. Compute the inner value in a `let` before the statement. See [phase2-nesting](qualification/phase2-nesting.md) |
+| E0536 | a `Vector` or a `String` where a `Number` goes, or a bare `Number` literal (such as `(2 + 0) as Any` folds to) where a `String` goes (the pairs of types the game refused on import, 2026-12-09 and 2026-12-10; a `Number` in a `String` place, 2026-12-10: "Encountered a value of an incompatible type after 'Global._hoist71,'"; a probe the same day imported `2 + 0`, `Update Every Frame(2)`, a variable and `Custom String("{0}", 2)` there, so only a literal is moved), which the compiler cannot assign to a variable first. The game checks the declared type of a value against the type its place takes when it imports, and refuses ("Encountered a value of an incompatible type after 'Value('", seen 2026-12-09) a mode that puts a `Vector` where a `Number` goes, as `abs(vector(..) as Number)` does; a variable has no declared type, so the compiler assigns the value to one in the action before. It cannot where no action can come before: a rule condition, a `while` condition, `wait_until`, the range of a `for` loop, the arguments of a HUD, effect or other action that keeps evaluating them, a part of a closure that reads `Current Array Element`, and a rule that skips by counting actions. Assign the value to a `let` in a statement before. A part that reads `Local Player` is never moved into a variable (the game accepts a local value only in a visual or HUD action), so it is E0548 where a nest or a type fix would have to move it. A player is accepted where a vector goes, as the Workshop's own defaults do |
+| E0537 | `sum` or `sum_by` where a loop cannot run: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary, and a loop is a statement. Refused in a rule condition, a `while` condition, an `else if` condition, the closure of an array function, and an argument the game keeps evaluating (a HUD text, an effect), where the loop would run once and leave the value stale. Compute it in a `let` before the statement. See [phase2-A4-sum](qualification/phase2-A4-sum.md) |
+| E0538 | the wrong number of type arguments for a function (a Workshop function takes none, `abs::<Number>(x)`): `f::<A, B>(..)` where `f` has one type parameter, or `f::<A>(..)` where it has none. Type arguments are inferred from the arguments, so they are usually not written. See [phase2-F-generics](qualification/phase2-F-generics.md) |
+| E0539 | a generic struct named with the wrong number of type arguments (`Pool`, `Pool<A, B>` for `Pool<T>`), a type argument list on a struct that has no type parameters, or an `impl` of a generic struct that does not name its parameters once each (`impl<T> Pool<T>`; `impl Pool { .. }` and `impl Pool<Number> { .. }` are refused) |
+| E0540 | a type parameter that nothing gives a type: no argument has it, no `::<..>` writes it, and the type the result is expected to have does not say (`let z = zero();` for `fn zero<T>() -> T`); write it, `zero::<Number>()`. The same for the type arguments of a generic struct (`let p = Pool::new(3);`, `Pool { items: [], cap: 1 }`): give the `let` a type, or write `Pool::<Number>::new(3)`. An argument of type `Any` makes the parameter `Any`, which is E0540 too when the parameter has a trait bound (`cannot pick an impl of `Measured` for `Any``) |
+| E0541 | a trait bound that the type does not satisfy: `fn best<T: Scored>(a: T, ..)` called with a type that has no `impl Scored for ..`. The help gives the `impl` that would fix it. A type of `Any` is E0540 (no impl can be picked for it) |
+| E0542 | a trait that is not declared, in a bound (`T: Scored`) or after `impl` |
+| E0543 | an `impl Trait for Type` that does not fit its trait: a required method left out, a method the trait does not have, a method with another `self` or number of parameters than the trait gives it, or the same trait implemented twice for a type |
+| E0544 | a generic or trait form that is not supported: a generic `#[subroutine]` (or a `#[subroutine]` method of a generic struct) (a subroutine is one copy of the code, a generic function one per type), a closure type that names a type parameter (`fn f<T>(g: fn(T) -> Bool)`), a type parameter declared twice, a `#[subroutine]` method in a trait or in an `impl` of a built-in type or enum, `&mut self` in an `impl` of a built-in type (a value is not a place), a method named like one the compiler gives arrays and options (`push`, `sum`, `find`, `is_some`, ...), `impl Any`, or `impl<T>` on a type with no type parameters |
+| E0545 | `dyn Trait`: there is no run-time dispatch (a value is never stored with its type); write a type parameter, `fn f<T: Trait>(x: T)` |
+| E0546 | `impl Trait` as the type of a parameter; write a type parameter, `fn f<T: Trait>(x: T)` |
+| E0547 | type arguments on a method call (`x.f::<T>()`, not supported), or written twice in one path (`Pool::<A>::new::<B>()`) |
 
 ## Program limits and modules
 
@@ -166,10 +210,12 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
 | E0518 | cannot load package `…`: its entry file is missing or unreadable. |
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
+| E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, a `settings` block holds a setting, value or list name the language's settings table lacks, or a decimal where that language's copies drop the decimal point, or the language gives the element the same name as another one that takes the same arguments (tr-TR `Hız` is both Speed Of and Velocity Of), so the text could not be read back as written; a Balanced Overwatch mode named like its base mode (de-DE `Eskorte`) reads back as the base mode, which the game holds it as, so it is refused and the base mode is written instead. The output would mix languages, or say something else, and the game would refuse it or misread it. A `settings` block is translated into the words the game's own copies write, except that a percentage is written `n%` in every language (the only form the game imports) and a mode or hero switch written `On` or `Off` takes the language's `On`/`Off` word, but only where a paste with that word has imported (fr-FR, it-IT, ko-KR, pl-PL, ru-RU); in the other languages such a switch is E0520 (the switch word is not proven to import). A switch written `Enabled` or `Disabled` is translated as copied, and the game refuses it on import wherever that word differs from its `Off`/`On` (English included). |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
+| E0548 | a part that reads `Local Player` where the compiler would have to move it into a temporary global, to fix a nest (E0535) or a type the game refuses (E0536). The game accepts a local value only inside a visual or HUD action ("Local values may only be used in visual or HUD actions", seen 2026-12-10), never in a variable, so the compiler leaves it where it is written and refuses the statement. Compute the part that reads `local_player()` outside the nested or mistyped place, or write it directly in the HUD or visual action |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
 | W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
 | W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on each_player`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
@@ -187,6 +233,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0706 | an `End` with no block open, which the game writes into its own exports: dropped, assumed to do nothing (in-game check) |
 | W0707 | a constant without its value (`White`, `Interact`), as older exports wrote it: read as `Color(White)`, `Button(Interact)` |
 | W0705 | an `Else` or `Else If` with no `If` open (OverPy writes one for a stray `elif`): assumed to jump to its `End`, so nothing up to that `End` is kept (in-game check) |
+| W0708 | Workshop text in another text language: its `settings` block is kept as written, because a name or value in it is not in the language's settings table, or it holds a number and the language's copies drop the decimal point (or are not known to keep it). The warning names the first such line. |
+| W0709 | Workshop text in another text language: an event filter, or a game string in `String("…")`, the language table does not have, kept as written |
+| W0710 | Workshop text that fits two of the text languages offered equally (the same keywords and event names, and as many of the text's names known): read as the first |
 
 ## OverPy front end
 
@@ -223,7 +272,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0944 | unknown member |
 | E0945 | unknown enum member, or one that refers to itself |
 | E0946 | unsupported operator |
-| E0947 | a format string with a bad field, or too few arguments |
+| E0947 | a format string with a bad field (one a define makes several lines, too), or too few arguments |
 | E0948 | a `b"..."` (big letters) string with no character that can be enlarged (OverPy refuses it too) |
 | E0949 | `Texture.NAME`: OverPy writes a `<TX...>` tag from its own id table, which OverRust does not have; write the tag in a string with `#!setupTags` |
 | E0950 | a macro given the wrong number of arguments |
@@ -231,26 +280,33 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0952 | a block macro used as a value |
 | E0953 | an expression whose value is unused |
 | E0954 | unknown function or member function |
-| E0955 | wrong arguments to an OverPy built-in |
+| E0955 | wrong arguments to an OverPy built-in (`debug`, `arrayToString` and `buttonToString` take one value) |
 | E0956 | `range` outside a `for` loop |
-| E0957 | an action or subroutine used as a value |
+| E0957 | an action or subroutine used as a value (also `debug(...)`, which shows a HUD text) |
 | E0958 | a lambda without a parameter |
 | E0959 | unknown workshop setting type |
 | E0960 | an argument that must be a variable |
-| E0970 | `__script__`: OverRust does not run scripts |
-| E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
+| E0970 | `__script__` without `--allow-scripts` (it runs JavaScript while compiling), or with it but not as the whole body of a `#!define` (OverPy runs it only there) |
+| E0971 | (retired in Phase II D2: `debug`, `arrayToString` and `buttonToString` compile, built from the measured text rendering; `print` already did) |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
-| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
+| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` without `--allow-hooks` (it runs JavaScript on the output), `#!translateWithPlayerVar` (a language per player), a translated string (`_("...")`, `t"..."`) without `#!translations` (OverPy refuses it too), `_` of a value that is not a string literal or a macro that is one (translated at run time) |
 | E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
 | E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
 | E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
-| E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
+| E0977 | a character with no measured width in `strVisualLength`, `spacesForString` or `spacesForLength` (the table has the 368 characters read in game on 2026-12-11; nothing is guessed), or a lowercase letter in `createCasedProgressBarIwt`, which OverPy lays out with look-alike glyphs whose widths are not measured. The message names the character |
+| E0978 | `#!translations` lists no language |
+| E0979 | a second `#!rulePrefixTemplate` (OverPy refuses it too) |
+| E0980 | a `#!rulePrefixTemplate` that does not give a rule name: not one expression, a value that is not a constant string, or a `$name` that is not a template variable |
+| E0981 | a `__script__` macro's script cannot be read or fails: it throws, does not end within the time limit, does not end with a string, or Node.js cannot be run |
+| E0982 | a second `#!postCompileHook` (OverPy refuses it), or one without a file name |
+| E0983 | the post-compile hook cannot be read or fails: the compilation writes no output |
+| E0984 | an argument of `strVisualLength`, `spacesForString`, `spacesForLength` or `createCasedProgressBarIwt` that is not a literal (OverPy refuses it too: the result is worked out when compiling), a text with a newline in the first three, a count of texts outside 2 to 6 or not whole, a length that is NaN or infinite, or a padding of more than 2,000 characters |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |
 | W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
 | W0905 | an empty block or a `switch` without cases |
-| W0906 | a feature written in a simpler form (`compressed`, `compress`, `tabular` compression) |
+| W0906 | a feature written in a simpler form: `compressed` (or `decompress...(compress(...))`) when it cannot be compressed or would not save elements (the message says why), `compress` alone, `tabular` compression |
 | W0907 | a file included again: it is not included twice |
 | W0908 | `elif` / `else` without an `if` before it: the block never runs |
 | W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |
@@ -259,6 +315,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0912 | a lobby setting, value, map, hero or extension OverRust's table of OverPy settings lacks: written as given |
 | W0913 | a value before `not` with no operator between them: ignored, as OverPy ignores it |
 | W0914 | a HUD with no text (each text null or `""`): left out, as OverPy leaves it out |
+| W0915 | `#!translations` without `--per-player-language`: the translated strings are written in one language, the first listed or the `--translation` table's when `#!translations` lists it; OverPy shows each player their own language |
+| W0916 | `#!translations` with `--per-player-language`: a table whose language it does not list is not used, or a language it lists has no table (its players see the first language listed) |
 
 ## Warnings
 
@@ -273,7 +331,12 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
+| W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
+| W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
 | W0119 | too many warnings; stopped reporting after 1000 |
+| W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
+| W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
+| W0438 | `--per-player-language`: what the run-time choice of a table cannot do as the tables say, said once per program: a ko-KR table is never chosen (ko-KR writes the game's strings in English, so nothing measured tells its players from en-US players; they see the `en` table, else the text as written), and a table is shown to players of a language it does not name that the test cannot tell from its own (ko-KR with `en`, es-MX with `es_ES`, zh-TW with `zh_CN`) |
 
 ## Static analysis
 
@@ -293,6 +356,13 @@ between waits. In JSON each one has a `"confidence"`.
 `#[allow(W0605)]` on a rule or function silences codes inside it (E0117
 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
+
+A finding in a function is shown once, at the function's line. A label
+at each rule's call says which rules it was found in. When one function
+calls another, the label is on the call in the rule's own body. The first
+five calls are labelled and the rest counted. A call in another file is
+named in a note. In JSON the labels are the diagnostic's `"related"`
+places.
 
 | Code | Problem | Confidence |
 |---|---|---|
@@ -343,13 +413,44 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 
 ## Notes on selected codes
 
+* **E0340**: `#[each(team: Team1 | Team2)]` makes one copy of a rule,
+  variable, function or constant per alternative (see "Expansion with
+  `#[each]`" in docs/language.md). A `{name}` in a rule's title or an
+  identifier must name one of the attribute's parameters; the help lists
+  the ones it has. An error inside a copy is shown at the source, with a
+  note naming the alternatives of the copy it was found in; when several
+  copies have the same error, the first is shown.
+* **E0341**: a parameter of `#[each]` needs at least one alternative,
+  written `name: a | b`.
+* **E0342**: two copies of an `#[each]` item would have the same name.
+  Either the item's name holds no `{param}` (`global score` under
+  `#[each(team: ..)]`), or the alternatives repeat (`1 | 1`), or two
+  `#[each]` items make the same name. Write the parameters in the name,
+  as in `score_{team}`.
+* **E0343**: a `{name}` placeholder in an identifier (`score_{team}`) on
+  an item that has no `#[each]`. Put the attribute on the item, or write
+  the name out.
+* **E0344**: an `#[each]` alternative is a literal, a name, a path
+  (`Team::Team1`) or arithmetic on those, never a call, an index or a
+  field.
+* **E0345**: one `#[each]` item makes at most 64 copies, the product of
+  its parameters' alternatives.
+* **E0346**: the `#[each]` is malformed. It is on an item it does not
+  apply to (only `rule`, `global`, `player`, `fn` and `const` take it),
+  a parameter is given twice, a local variable or function parameter in
+  the item has a parameter's name (the parameter would replace it), a
+  declared item of the file has it, a local has the name an alternative
+  starts with (it would capture it), an
+  alternative cannot be written in an identifier (use a name, a path, a
+  whole number or a string of letters, digits and `_`), or a `{` in a
+  rule's title is never closed (`{{` writes a brace).
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.
-* **E0464**: recursion is allowed when nothing of the subroutine is used
-  after the call that re-enters it (tail calls, or work finished before
-  the call). `n * fact(n - 1)` needs `n` after the inner call has set it
-  to `n - 1`. Outside loops the check follows control flow: a read after
+* **E0464**: a call that re-enters its own subroutine saves the scalar
+  values read after it on a stack (Phase II A3), so `n * fact(n - 1)`
+  compiles. Arrays are not saved: an array local or parameter read after
+  such a call is this error. Outside loops the check follows control flow: a read after
   a `return` that always follows the call (or an `if` with an `else`, or
   a `match` with a `_` arm, that returns in every arm), or in another
   arm of the `if`/`match` the call is in, does not count. A
@@ -358,7 +459,34 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **W0109**: a subroutine's parameters are variables of the subroutine,
   one set (per player, for `#[subroutine(player)]`). Two rules running it
   at once share them across its waits. The game check C5
-  (`verify/calls.ow`) shows it.
+  (`verify/calls.ow`) shows it. Recursion that never waits is not a wait
+  here.
+* **W0110**: a recursive subroutine saves values on one stack per scope
+  (one global stack, or one per player). If it waits and two rules run it
+  at once, their pushes and pops interleave and each restores the
+  other's values. Call it from one rule, or make the calls take turns.
+* **E0497**, **E0498**, **E0499**: enums with payloads (Phase II B3).
+  An enum with payloads is stored as a tag and slots its variants'
+  fields share (see [language.md](language.md#enums-with-payloads)).
+  E0497 refuses a variant holding the enum itself: store an index into an
+  array instead. E0498 refuses `==` between two values, and any comparison of a struct or array that holds one (`contains`, `index_of`, struct `==`): the tag says
+  which variant it is, not what it holds, so compare with a variant that
+  carries nothing, or `match`. E0499 covers the shape of a variant where
+  it is built or matched: `State::Cooldown(3)` and
+  `State::Chasing { target: p }` give every field, a pattern names every
+  field or ends with `..`, and each field is bound to a name or `_`.
+  Other mistakes use the codes of structs: E0412 (no such variant),
+  E0420 (no such field, also reading `state.target`: read it with
+  `match` or `if let`), E0331 (a field missing), E0332 (given twice),
+  E0335 (an array of structs as a field, or an `if let`, `match` or
+  function that would produce an enum value), E0462.
+* **W0111**: a `match` statement with no `_` that does not name every
+  variant of its enum (or `true` and `false`, or `Some` and `None`)
+  does nothing for the others, which is often a forgotten case. Add the
+  arms, or `_ => {}` when ignoring them is meant. Numbers, strings and
+  catalog enums have no finite set of cases and are not checked. A
+  `match` used as a value is E0489 instead.
+
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.
@@ -366,7 +494,13 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   warnings are reported; an error is never hidden by warnings. A line
   longer than 160 characters is shown as a window around the problem.
 * **E0500**: locals that stay live across `wait()` need their own Workshop
-  variable. Shorten their lifetimes or move them into fewer rules.
+  variable. Shorten their lifetimes or move them into fewer rules. The
+  error points at the rule or subroutine that holds the most, and its
+  notes say how many variables the declarations take, how many the
+  shared pool takes, and, for the three bodies that hold the most, which
+  locals they keep. A local marked `(shown)` is read by an action that
+  keeps re-evaluating (HUD text, effects), so it keeps its variable for
+  the whole rule.
 * **E0501**: the element count uses the cost model in
   `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
@@ -374,3 +508,36 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not
   reported; its work counts towards W0602 instead.
+
+## Fixes
+
+A diagnostic can carry fixes: edits of the source that remove its cause.
+They are data and never part of the text above: a diagnostic renders the
+same with or without one. `overrust check --fix` (or `compile --fix`)
+writes them back to the files of the program's own folder and reports what
+is left; the language server offers them as quick fixes.
+
+A fix is certain when it is the only sensible reading of the problem, and a
+guess when it is the nearest of several. `--fix` applies the certain ones;
+`--fix-guesses` applies the guesses too. The editor offers both and marks
+only a certain first fix as preferred.
+
+Certain: E0100 for `=` in a condition (writes `==`), and E0100 for a missing
+`;` when what follows plainly begins something new: a statement keyword
+(`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`,
+`match`), `}` or the end of the file, or, on a line of its own, a name or a
+literal. Otherwise the `;` is a guess: `let a = 1 2;` is missing an operator
+as likely as a `;`, and a line that starts with `else`, `,` or `=>` continues
+the statement before it. Guesses, where the help line says "did you mean":
+E0301 (a type), E0320 (an event), E0410 (a name), E0420 (a field) and E0443
+(a function); the fix replaces the misspelt name with the suggestion. Other
+"did you mean" suggestions (a variant written `Enum::Variant`, settings
+names) have no fix yet; the editor still offers the ones it can read from
+the message.
+
+A fix is applied whole or not at all: one whose edits overlap each other, or
+an edit of an earlier fix, is left out. `--fix` computes the fixed text of
+every file first, writes each to a temporary file beside it, and only when
+all are written renames them over the originals (keeping their permissions);
+if a write fails no file is changed. It then compiles again, up to four
+times, since one fix can uncover the next problem.

@@ -1,0 +1,3 @@
+# Maps each mode takes, one line each: MODE: MAP (from the first English copy,
+# or the lobby's map list). A mode with no line here takes every catalog map.
+# Read by bench/settings_list_presets.py.

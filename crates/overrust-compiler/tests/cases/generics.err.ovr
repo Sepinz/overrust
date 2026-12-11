@@ -1,0 +1,30 @@
+global out: Number = 0;
+
+fn largest<T>(a: T, b: T) -> T {
+    if a > b { a } else { b }
+}
+
+fn zero<T>() -> T {
+    0 as T
+}
+
+fn plain(x: Number) -> Number {
+    x
+}
+
+#[subroutine]
+fn shared<T>(x: T) -> T {
+    x
+}
+
+fn takes<T>(f: fn(T) -> Bool) -> Bool {
+    f(1)
+}
+
+rule "Errors" {
+    out = largest(1, true);
+    out = largest::<Number, Bool>(1, 2);
+    out = plain::<Number>(1);
+    let z = zero();
+    out = largest([], []).len();
+}

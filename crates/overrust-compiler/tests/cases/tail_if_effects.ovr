@@ -1,11 +1,15 @@
-// A function ending with an `if` whose branch has side effects runs those
-// only when the branch is taken. Branches without statements stay an
-// `If-Then-Else` value (`pure_if`).
+// A function ending with an `if` or a `match` whose branch has side effects
+// runs those only when the branch is taken. Branches without statements stay
+// an `If-Then-Else` value (`pure_if`, `pure_match`).
 global c: Number = 0;
 global hits: Number = 0;
 global other: Number = 0;
 global out: Number = 0;
 global flag: Bool = false;
+global target: Option<Player> = None;
+global ph: Phase = Phase::Lobby;
+
+enum Phase { Lobby, Playing, Ended }
 
 struct Pt {
     x: Number,
@@ -39,12 +43,27 @@ fn pure_if() -> Number {
     if c == 1 { 5 } else { 0 }
 }
 
+fn pure_match() -> Number {
+    match c {
+        1 => 5,
+        _ => 0,
+    }
+}
+
 fn tail_if() -> Number {
     if c == 1 { f() } else { 0 }
 }
 
 fn tail_chain() -> Number {
     if c == 1 { f() } else if c == 2 { h() } else { 0 }
+}
+
+fn tail_match() -> Number {
+    match c {
+        1 => f(),
+        2 => h(),
+        _ => 0,
+    }
 }
 
 fn nested() -> Number {
@@ -61,6 +80,21 @@ fn tail_and() -> Bool {
 
 fn tail_if_bool() -> Bool {
     if c == 1 { f() == 5 } else { false }
+}
+
+fn tail_match_opt(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == p { f() } else { 0 },
+        None => h(),
+    }
+}
+
+fn tail_match_enum(p: Phase) -> Number {
+    match p {
+        Phase::Lobby => f(),
+        Phase::Playing => 7,
+        Phase::Ended => h(),
+    }
 }
 
 fn method_tail(k: Number) -> Number {
@@ -82,12 +116,16 @@ fn sub_tail() -> Number {
 
 rule "go" {
     out = pure_if();
+    out = pure_match();
     out = tail_if();
     out = tail_chain();
+    out = tail_match();
     out = nested();
     out = with_args(c, all_players()[0]);
     flag = tail_and();
     flag = tail_if_bool();
+    out = tail_match_opt(target);
+    out = tail_match_enum(ph);
     out = method_tail(c);
     let p = tail_struct();
     out = p.x + p.y;

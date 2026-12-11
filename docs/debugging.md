@@ -39,9 +39,12 @@ There are four ways in:
   element by element with their fields), the event player
   and the event's other values, the action about to run and its
   arguments, the globals, and each player's variables. The compiler's
-  own variables are grouped apart.
+  own variables are grouped apart. A `#[packed]` struct shows by field
+  like any other, and a field can be set on its own; a packed local
+  shows as not live where its variable may hold another local's fields.
 - **Watchpoints**: stop when a variable changes, showing its old and
-  new value.
+  new value. A watchpoint is on a whole variable, so a packed struct's
+  field cannot have one of its own.
 - **Exception stops**: before an action that would crash the server
   (too many actions in one tick), a call that would nest too deeply, a
   failed `assert` in a test, or (when switched on) any `Log To
@@ -120,6 +123,19 @@ whose lifetimes do not overlap. A local's value is shown from its first
 assignment until another local takes its variable (until its last use,
 for a variable that other rules share between their waits). Elsewhere it
 shows as `<not live here>`, never as the other local's value.
+
+In recursion, a subroutine that calls back into itself (or into a
+function that calls it) saves the values it still needs on a stack
+before the call, and restores them after it. The callee reuses the
+caller's variables. So each caller's frame shows its saved values from
+the stack, read from the top down, one frame at a time. In
+`n * fact(n - 1)` the call saves a copy of `n` the expression made, and
+the frame shows it as `n`. Its other locals, and values the call saved
+only as part of a larger expression (`(n * 2) * fact(n - 1)`), show as
+`<not live here>`. A saved value can be read and used
+in expressions, but not set. A frame stopped while saving or
+restoring (on the call's line, between the save and the end of the
+restore) also reads its values from the stack.
 
 ## VS Code
 

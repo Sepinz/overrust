@@ -380,7 +380,7 @@ mod tests {
     fn counts_become_number_of() {
         let src = rule("n = all_players(Team::AllTeams).filter(|p| is_alive(p)).len();");
         let out = build(&src, true);
-        assert!(out.contains("Number of Living Players(All Teams)"), "{out}");
+        assert!(out.contains("Number Of Living Players(All Teams)"), "{out}");
     }
 
     #[test]

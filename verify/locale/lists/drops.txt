@@ -1,0 +1,5 @@
+# Maps dropped from the presets, one line each: MAP (every mode) or MODE: MAP.
+# Read by every run of bench/settings_list_presets.py; --drop adds a line.
+Skirmish: Grímsvötn
+Grímsvötn
+Blizzard World Winter

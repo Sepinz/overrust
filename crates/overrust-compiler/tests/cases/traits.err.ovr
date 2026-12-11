@@ -1,0 +1,39 @@
+// Errors of traits, impls and bounds.
+global out: Number = 0;
+
+struct Zone { radius: Number }
+
+trait Scored {
+    fn score(self) -> Number;
+    fn double(self) -> Number { self.score() * 2 }
+}
+
+trait Named { fn name_of(self) -> Number; }
+
+impl Scored for Zone {
+    fn score(self) -> Number { self.radius }
+    fn extra(self) -> Number { 0 }
+}
+
+impl Scored for Number { }
+
+impl Scored for Vector {
+    fn score(self) -> Number { self.x }
+    fn double(&mut self) -> Number { 1 }
+}
+
+impl Scored for Zone { fn score(self) -> Number { 1 } }
+impl Missing for Zone { }
+
+fn best<T: Scored>(a: T, b: T) -> T { a }
+fn other<T: Unknown>(a: T) -> T { a }
+
+impl Player { fn push(self) -> Number { 0 } fn bump(&mut self) {} }
+impl Any { }
+
+rule "R" {
+    let z = Zone { radius: 1 };
+    out = best(true, false).len();
+    out = z.nothing();
+    out = best(z, z).radius;
+}

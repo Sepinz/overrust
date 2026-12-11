@@ -1,11 +1,14 @@
 # Status
 
-_Last updated: 2026-12-02, for 1.0.0-rc.1, released that day as a
-pre-release: versions 0.1.1 to 0.9.0 and the website. The initial
-roadmap is concluded; what comes next is in [ROADMAP.md](ROADMAP.md).
-How it was checked:
-[qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
-version added: the reports in [qualification/](qualification/)._
+_Last updated: 2026-12-11, for 1.0.0-rc.4: Phase II, on top of
+1.0.0-rc.3. How Phase II was qualified, with every accepted limitation,
+deferred feature and trade-off:
+[qualification/phase2-final.md](qualification/phase2-final.md); the
+release checks: [qualification/v1.0.0-rc.4.md](qualification/v1.0.0-rc.4.md).
+1.0.0-rc.1 (2026-12-02) released versions 0.1.1 to 0.9.0 and the website
+([qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md)); what
+comes next is in [ROADMAP.md](ROADMAP.md); what each version added: the
+reports in [qualification/](qualification/)._
 
 1.0.0-rc.3 (2026-12-09) fixes a miscompile of rc.1 and rc.2: a
 conditional value could run statements of the branch not taken
@@ -17,6 +20,14 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
+  generic functions and structs, traits with default methods, and `impl`
+  on built-in types ([F](qualification/phase2-F-generics.md)); `Option`
+  with `if let`, `let .. else`, `match` and `?`, for `Option<Player>` only
+  ([B2](qualification/phase2-B2.md)); enums with payloads and exhaustive
+  `match` ([B3](qualification/phase2-B3-part2.md)); closure parameters on
+  inlined functions ([B4](qualification/phase2-B4.md)); `#[each(...)]` on
+  rules, variables, functions and constants ([B5](qualification/phase2-B5.md)).
 * New in v0.7 (details in the [qualification report](qualification/v0.7.0.md)):
   * **Packages** ([packages.md](packages.md)): `overrust new`, `add`,
     `remove`, `update`, `fetch` and `tree`; Git (https and ssh) and folder
@@ -222,15 +233,17 @@ counter live across a recursive call in the loop is now E0464
   saving: a better condition order; an each-player rule whose conditions
   do not depend on the event player (checked once per player); a loop that
   waits every tick.
-* Experimental `long-strings` (check A15, `verify/strings-numbers.ow`):
+* `long-strings` (check A15, `verify/strings-numbers.ow`), a default
+  pass since Phase II ([promotion](qualification/phase2-long-strings.md);
+  `--no-opt=long-strings` turns it off):
   custom strings are filled to the documented 128 characters instead of
   125, by merging a nested string back into its parent where the result
   keeps to 128 characters and 3 fields, as OverPy writes them. The
   behaviour is the same on every corpus program; the OverPy corpus loses
   3,310 elements in all (989,964 → 986,654), and the bots example
   8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
-  (2026-12-01): the game keeps 128 characters. Making it a default waits
-  for the release after the v1.0 feature freeze.
+  (2026-12-01): the game keeps 128 characters. It was made a default in
+  Phase II, the period after the v1.0 feature freeze.
 * Experimental `f32-fold` (check A16, same file): number arithmetic on
   literals is folded when the result is exact in 32-bit precision, the
   precision check I2 measured, instead of only when 32- and 64-bit agree
@@ -249,7 +262,10 @@ counter live across a recursive call in the loop is now E0464
   rule conditions per second, skirmish / full): King of the Hill 8,292 →
   7,789 / 17,829 → 17,324; the 1,000-rule workload 454,982 → 446,482 /
   1,168,521 → 1,160,021. Most hand-written rules already put a cheap
-  condition first; the gain is small but free.
+  condition first; the gain is small but free. Since Phase II S3 its
+  profiles count only the checks the game makes (the strict on-change
+  model, check A19s), which changes its decision for 127 of about 3,650
+  reordered rules ([qualification](qualification/phase2-condition-order-strict.md)).
 * Promoted to defaults on 2026-11-29, after checks A9 and A12 passed in
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
@@ -268,6 +284,10 @@ counter live across a recursive call in the loop is now E0464
     `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
     documented no-op), `no-churn` (O7, never `Start Accelerating` or
     `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
+    `packed-structs` (Phase II A5) keeps each struct variable in one
+    array variable, as `#[packed]` does for one struct; `const-tables`
+    (Phase II B6) sets each constant array written more than once in one
+    global at the start (the in-game load check did not show it neutral);
     `loop-builtins` adds the first-rule case to the default O6. What
     each rewrites, what it assumes and which check decides it:
     [optimisation.md](optimisation.md). The simulator finds every one
@@ -327,6 +347,14 @@ counter live across a recursive call in the loop is now E0464
   `Max Health`, `Normalized Health`, `Position Of`, `Is Alive` and the
   player lists. Before it, an optimisation that moved a `Health` read
   across a `Damage` passed every test; now it fails (planted and caught).
+* From the sitting of 2026-12-09 and the batch of 2026-12-10, the
+  simulator gives each hero its measured health, armour and shields
+  (55 heroes); keeps at most 128 effects, beams and icons (taken to be shared);
+  removes a bot's own entities when it leaves; and resumes the waits that
+  end in a tick before it checks the global and then the player rules'
+  conditions (schedule.ow Q2). How armour reduces damage, the movement
+  actions (ignored), and the server-load prices stay out of Phase II;
+  `docs/fidelity.md` lists what each rests on.
 * Numbers are 32-bit in the simulator, and text shows non-integers with
   two decimals, as measured in game (checks I2, I4).
 * The simulator is checked against the game: `verify/observed.txt` holds
@@ -553,7 +581,9 @@ Sitting of 2026-12-01 (Overwatch 2.25.1.0.155284):
 * The game's `==` has a tolerance: `1 + 0.00001 == 1` is True (A16). The
   optimiser folds a comparison of two different constants only when they
   are at least 1 (or 1 %) apart; the size of the tolerance is X9 in
-  `audit.ow`. The simulator still compares exactly.
+  `audit.ow`: the 2026-12-09 sitting bounds it to [1.0e-5, 1e-4),
+  absolute. The simulator holds numbers within 1/65536 equal, and `<`,
+  `<=`, `>` and `>=` take numbers within it as equal (N8).
 * Every power of a negative base is 0 (A17, even `(-2) ** 2`), `Skip`
   counts disabled actions (P1), a `For` with step 0 loops forever (F1),
   and an array keeps 1,000 elements (L4). The simulator now does all
@@ -578,63 +608,119 @@ on either.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
-  not priced as server load until the heavier calibration runs; the
-  128-text and 1,000-element limits are community figures (L1, L4).
+  not priced as server load until the heavier calibration runs. The
+  128-text and 1,000-element limits were measured on 2026-12-01 (L1, L4;
+  for arrays of arrays the 1,000 is not measured: `array.nested-cap`).
   Event values read after a wait (W0610) are checked in the rule's own
   actions, not in subroutines it calls.
-* The default analysis costs about 1.8 ms per compile on 1,000 rules
-  (7% end to end), over the 3% the design aimed for. `--no-analysis`
-  skips it. Code inlined from a function into several rules gives one
-  finding, which names none of the rules. Conditional recursion is found
-  only in simulated games (W0653).
+* The static analysis measured 1.8% and 4.3% of a compile in two noisy
+  runs (Phase II E4), against the 3% the design aimed for; the target is
+  not settled. `--no-analysis` skips it. Code inlined from a function into
+  several rules gives one finding that names the rules it was found in
+  (Phase II E3). Conditional recursion is found only in simulated games
+  (W0653).
 * `overrust load` from the roadmap was not built: `overrust cost` already
   reports the work per scenario, and pricing it as server load waits for
   the calibration.
 * Subroutine parameters are variables of the subroutine, not of each
-  call: recursion that needs a value after its own call is an error
-  (E0464), and two rules running a subroutine that waits share its
-  parameters (W0109). The game nests at least 1,001 calls (check
-  C6, 2026-12-01); the simulator stops a program at 10,000.
+  call. Recursion that needs a value after its own call saves it on a
+  stack (Phase II A3); an array needed after the call
+  is still an error (E0464). Two rules running a subroutine that waits
+  share its parameters (W0109), and its stack if it recurses (W0110).
+  The stack holds 1,000 values; only simulated games check the depth
+  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01);
+  the simulator stops a program at 10,000.
+* Fixed: 1.0.0-rc.1 miscompiled a `for` loop whose counter is live
+  across a recursive call in its body (rc.2 refused it, E0464); since
+  Phase II A3 the counter is saved.
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
-  `remove_at`, `len`, indexing and `for`; other array methods are errors
-  (E0335). A packed representation is not implemented.
-* E0464 is cautious in two places. Inside a loop, a read anywhere in
-  the loop counts as after a call in it, even in an arm that cannot run
-  in the same iteration. And a local assigned again after the call,
-  before it is read, still counts as live. Both reject correct programs
-  only; move the work out of the loop, or into a new `let`. (A `return`
+  `remove_at`, `len`, indexing, `for`, and the array methods `filter`,
+  `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`,
+  `all`, `contains`, `index_of`, `find`, `min_by`, `max_by`, `sum`,
+  `sum_by` and `map` to a value (Phase II A4; the
+  in-game check of `sum` is pending). `#[packed]` puts a struct's fields
+  in one array (Phase II A5, opt-in); arrays of structs are not packed.
+* The recursion stack is cautious in two places. Inside a loop, a read
+  anywhere in the loop counts as after a call in it, even in an arm that
+  cannot run in the same iteration. And a local assigned again after the
+  call, before it is read, still counts as live. Both save a value that
+  is not needed (for an array, E0464 rejects a correct program); move
+  the work out of the loop, or into a new `let`. (A `return`
   in every arm of a later `if` with an `else`, or of a `match` with a
   `_` arm, counts as a `return`.)
 * The decompiler renames a subroutine whose name is also a catalog name
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
-* Expression functions duplicate expensive arguments when inlined.
-* No localisation: output uses English Workshop names.
-* `E0500` (out of variables) does not yet point at the locals responsible.
+* Expression functions duplicate an expensive argument when inlined,
+  unless the hoisting pass takes a temporary for it. Under `--goal speed`
+  a temporary is taken only when every copy runs once per entry; with a
+  copy in a branch of an `If-Then-Else`, the move is priced as before
+  (Phase II E3).
+* Localisation: `compile --workshop-language` writes the 15 text
+  languages, and `decompile` reads them all (Phase II C2, C3). Not covered:
+  the playground (English only), hero and map list names in a settings
+  block (they need presets of their own), and the per-viewer choice of
+  `--per-player-language`, which stays opt-in (C4).
+* Phase II limits (each in
+  [qualification/phase2-final.md](qualification/phase2-final.md)):
+  * `Option` holds only `Player`, and an option cannot go in an array (B2).
+  * A `match` or `if let` that produces an enum value, and `let` patterns
+    (`let State::X(a) = s;`), are not supported (B3).
+  * `#[each]` is not taken by methods, structs or enums, and `{param}` is
+    not replaced inside a string (B5).
+  * Generics use static dispatch: no associated types, const generics,
+    generic enums, `where` or `dyn` (E0545, E0546).
+  * A language whose measured names clash cannot be written (E0520, 6
+    programs); `Hero::Hudson` has no name yet in the 14 other languages.
+  * `Texture` names, OverPy's game strings and string entities are
+    deferred: `Texture.NAME` stays E0949 (D1).
+  * Lowercase letters in `createCasedProgressBarIwt` are refused (E0977).
+  * The game refuses a rule over about 98 KB as it measures it; the
+    compiler does not check this.
+  * Compile time is 4-22% and memory 3-8% above 1.0.0-rc.1, accepted as
+    the new baseline ([bench/results/2026-12-11-phase2.md](../bench/results/2026-12-11-phase2.md)).
+  * Not yet read in game, so resting on the simulator and tests: the
+    recursion stack (`recursion-spill.ow`, on by default), `sum` on arrays
+    of structs, `Option` (`nulls.ow`) and two clients in different
+    languages (`translations.ow`).
+* `E0500` (out of variables) names the bodies and the locals that hold
+  the variables (Phase II A2). Folding the hoisting pool into the shared
+  pool, and refining liveness, are deferred: the first could save at most
+  60 temporaries over 1,068 programs.
 * The Workshop parser drops disabled conditions (with a warning): the IR
   has no place for them. The game counts them, so an imported mode with
   disabled conditions counts a few elements fewer than the editor shows.
-  It does not read localised (non-English) text.
+  Workshop text in the 15 languages is read back (Phase II C3).
 * `overrust stats` on Workshop text reports the program as OverRust would
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
-  is unmeasured: `==` compares exactly (the game's has a tolerance of
-  unknown size, X9); a wait lasts at least one tick; `For` re-evaluates its
+  is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
+  inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
+  comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array; `And`/`Or` evaluate both operands; a rule's
-  conditions are checked every tick and stop at the first false one
-  (runtime calibration S12 to S14); the string functions are computed
-  on known texts (edge cases: check A13). Values the world does not model
-  (facing, ultimate charge, ...) are deterministic stand-ins, damage
-  ignores armour and modifiers, dummy bots are recorded but not added to
-  the world, and HUDs and effects record their arguments once, when
-  created.
-* Hoisting costs about 11 ms on the 87,602-element stress program (at
-  most about 4 ms within the Workshop's 32,768); the search rescans each
-  block after every move.
+  a one-element array; `And`/`Or` evaluate both operands. A rule's
+  conditions stop at the first false one (S12, measured); their work is
+  counted only when what they read changes (A18, A19), and a rule that
+  the game may see change late is recorded (`cond.sampled`,
+  `cond.volatile`). The string functions are computed on known texts
+  (edge cases: checks A13, I9). Values the world does not model (facing,
+  ultimate charge, ...) are deterministic stand-ins that hold by the
+  value's nature (per tick, slow, per player, the match, static);
+  each hero has its measured health, armour and shields
+  (`world.hero-health`), but damage takes them as one total
+  (`world.health-pools`); dummy bots join only in the bot world
+  (`--scenario bots`) and in `overrust test`, and the standard worlds
+  ignore them; texts, effects and icons made with a re-evaluating option
+  re-evaluate once a tick (`entity.reevaluation`, assumed). Each such
+  choice is a ledger entry, listed in [fidelity.md](fidelity.md), and a
+  run reports the ones it rested on.
+* Hoisting rescans only what a move changes (Phase II E4). On a rule of
+  32,000 statements, hoisting alone takes about 30 ms, from about 100 ms.
+  The earlier figure for the 87,602-element stress program (11 ms) is not
+  re-measured.
 * Profiling in three scenarios costs time when a decision needs it (the
   `speed` goal, the `outline` and `condition-order` flags): the 1,000-rule
   workload (24,638 elements) compiles in about 72 ms with `--goal speed`
@@ -647,10 +733,10 @@ on either.
   deliberately dense in events (an event per player every 0.75 s, a
   death every 10 s) to
   exercise event rules in the differential tests.
-* Language server: finding the program a file belongs to reads the
-  sibling `.ovr` files on each request (no cache yet). A panic in the
-  compiler ends the server, because release builds abort on panic; VS Code
-  restarts it. Signature help does not skip parentheses inside strings.
+* Language server: a compile that has begun is not interrupted;
+  cancellation applies to work not yet started. A panic fails one request,
+  not the server (Phase II E1). Signature help does not skip parentheses
+  inside strings.
   Renaming checks for clashes with items and with the locals of the same
   item, not with every scope a use sits in.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
@@ -697,19 +783,20 @@ Order chosen by dependency: each step builds on the one before it.
    then a server-load estimate from simulated work once the runtime
    calibration has run.
 6. ~~Language server~~ and ~~VS Code extension~~: done (2026-11-28).
-   Next: semantic tokens, inlay hints for argument names and types,
-   workspace symbols, an index cache if large programs need one.
+   Semantic tokens, inlay hints for argument names and types, workspace
+   symbols, folding, call hierarchy, a Run test lens, an index cache and
+   a panic-proof request loop followed in Phase II
+   ([qualification](qualification/phase2-E1-E2.md)).
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
    Lobby settings and extensions in the output: done (2026-11-30), each
    settings block the one OverPy writes on the corpus.
-   Next (v0.6, by how many corpus programs each blocks): translations
-   (`#!translations`, `_("...")`), OverPy's debugging helpers
-   (`debug()`), `__script__`, `Texture`, `compressed`; the remaining
-   differences on the corpus (see overpy.md), the full list of the game's
-   own strings (`string("...")` accepts any literal for now), `x = x op
-   c` as one Modify where OverPy's types allow it, and `migrate` writing
-   OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as
-   a `match` instead of the raw `skip(...)` and `r#else()` actions it
-   writes now.
+   Next (v0.6, by how many corpus programs each blocks): done in Phase II
+   are translations (`#!translations`, `_("...")`, C4), OverPy's debugging
+   helpers (`debug()`, D2), `__script__` and post-compile hooks (D3, behind
+   `--allow-scripts` and `--allow-hooks`), `compressed` (D4, passed in game) and `migrate` writing OverPy's `switch` as a `match` (D5).
+   `Texture` is deferred (D1). Left: the remaining differences on the
+   corpus (see overpy.md), the full list of the game's own strings
+   (`string("...")` accepts any literal for now), and `x = x op c` as one
+   Modify where OverPy's types allow it.
 8. Large original game mode as a stress test, feeding missing features
    and optimisation opportunities back into the compiler.

@@ -5,9 +5,12 @@ mod cost;
 mod cost_load;
 mod debugging;
 mod explain;
+mod explain_code;
+mod fixwrite;
 mod help;
 mod json;
 mod mcp;
+mod node;
 mod pkgcmd;
 mod project;
 mod simulate;
@@ -25,7 +28,7 @@ use std::time::{Duration, Instant};
 
 fn main() -> ExitCode {
     // `overrust fmt - | head` closes standard output early: `print!` then
-    // panics, which with `panic = "abort"` would abort the process. Stop
+    // panics (the build unwinds, for the language server's sake). Stop
     // quietly instead, as an output error (exit code 2).
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -73,8 +76,16 @@ fn real_main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
-        Ok(Parsed::Decompile { input, output }) => decompile(&input, output.as_deref()),
-        Ok(Parsed::Migrate { input, output }) => migrate(&input, output.as_deref()),
+        Ok(Parsed::Decompile {
+            input,
+            output,
+            languages,
+        }) => decompile(&input, output.as_deref(), &languages),
+        Ok(Parsed::Migrate {
+            input,
+            output,
+            scripts,
+        }) => migrate(&input, output.as_deref(), scripts),
         Ok(Parsed::Compare {
             a,
             b,
@@ -88,12 +99,7 @@ fn real_main() -> ExitCode {
         Ok(Parsed::Mcp) => mcp::serve(),
         Ok(Parsed::Pkg(cmd, flags)) => pkgcmd::run(&cmd, flags),
         Ok(Parsed::Lsp) => {
-            let stdin = std::io::stdin();
-            match overrust_lsp::run_with(
-                stdin.lock(),
-                std::io::stdout(),
-                Some(project::editor_packages()),
-            ) {
+            match overrust_lsp::run_stdio(std::io::stdout(), Some(project::editor_packages())) {
                 // The protocol's exit code: 0 only after `shutdown`.
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
@@ -201,15 +207,110 @@ fn compile_file(
             let prog = overrust_workshop::parse_workshop(&f.text, f.base, &mut diags);
             from_ir(prog, diags, opts)
         }
-        Language::OverPy => {
-            let mut diags = overrust_syntax::Diagnostics::new();
-            let mut load = overrust_compiler::overpy::disk_loader();
-            let prog =
-                overrust_compiler::overpy::compile(&mut sm, root, path, &mut load, &mut diags);
-            from_ir(prog, diags, opts)
-        }
+        Language::OverPy => compile_overpy(&mut sm, root, path, opts),
     };
     Ok((c, sm))
+}
+
+/// How many times `--fix` compiles again after writing fixes: a fix can
+/// uncover the next problem (a missing `;` hides what follows it).
+const FIX_ROUNDS: usize = 4;
+
+/// `--fix`: compiles, writes the fixes the diagnostics carry to the files
+/// of the program's own folder, and compiles again until nothing more is
+/// fixed. Returns the last compilation, whose diagnostics are what is left.
+fn fix_and_compile(args: &Args, opts: Options) -> Result<(Compilation, SourceMap), String> {
+    if args.input.as_os_str() == "-" {
+        return Err("`--fix` needs a file, not standard input".into());
+    }
+    for _ in 0..FIX_ROUNDS {
+        let (c, sm) = compile_file(&args.input, opts, args.flags)?;
+        let fixed = overrust_syntax::fix::apply(&sm, &c.diags.list, args.fix_guesses);
+        let home = std::fs::canonicalize(&args.input).ok().map(|p| {
+            if p.is_dir() {
+                p
+            } else {
+                p.parent().map(std::path::Path::to_path_buf).unwrap_or(p)
+            }
+        });
+        // Every file's fixed text is known; only now is anything written.
+        let own: Vec<_> = fixed
+            .iter()
+            .filter(|f| {
+                // Dependencies and the standard library are not this
+                // program's to change.
+                std::fs::canonicalize(&f.file)
+                    .ok()
+                    .zip(home.as_ref())
+                    .is_some_and(|(p, h)| p.starts_with(h))
+            })
+            .collect();
+        let list: Vec<_> = own
+            .iter()
+            .map(|f| fixwrite::Replacement {
+                path: std::path::Path::new(&f.file),
+                text: &f.text,
+            })
+            .collect();
+        fixwrite::write_all(&list)?;
+        let mut wrote = 0;
+        for f in &own {
+            eprintln!("fixed {} problem{} in {}", f.edits, plural(f.edits), f.file);
+            wrote += f.edits;
+        }
+        if wrote == 0 {
+            return Ok((c, sm));
+        }
+    }
+    compile_file(&args.input, opts, args.flags)
+}
+
+/// Compiles an OverPy program, running its scripts and its post-compile
+/// hook as `--allow-scripts` and `--allow-hooks` allow.
+fn compile_overpy(
+    sm: &mut SourceMap,
+    root: overrust_syntax::FileId,
+    path: &std::path::Path,
+    opts: Options,
+) -> Compilation {
+    use overrust_compiler::overpy::{Scripting, Scripts};
+    let mut diags = overrust_syntax::Diagnostics::new();
+    let mut load = overrust_compiler::overpy::disk_loader();
+    let mut node = node::Node::new();
+    let scripting = Scripting {
+        scripts: opts.allow_scripts.then_some(&mut node as &mut dyn Scripts),
+        hooks: opts.allow_hooks,
+    };
+    let r = overrust_compiler::overpy::compile_with(
+        sm,
+        root,
+        path,
+        &mut load,
+        match opts.per_player {
+            Some(pp) => overrust_compiler::viewer::Tables::PerPlayer(pp),
+            None => opts.translation.into(),
+        },
+        scripting,
+        &mut diags,
+    );
+    let mut c = from_ir(r.program, diags, opts);
+    if let (Some((hook, span)), Some(out)) = (r.post_compile_hook, &c.output) {
+        let ran = std::fs::read_to_string(&hook)
+            .map_err(|e| format!("cannot read it: {e}"))
+            .and_then(|code| node.hook(&hook, &code, out));
+        match ran {
+            Ok(text) => c.output = Some(text),
+            Err(e) => {
+                c.diags.push(overrust_syntax::Diagnostic::error(
+                    "E0983",
+                    format!("the post-compile hook `{}` failed: {e}", hook.display()),
+                    span,
+                ));
+                c.output = None;
+            }
+        }
+    }
+    c
 }
 
 /// The index of the test named `name` among the program's tests, found by
@@ -272,7 +373,12 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
-    let (c, sm) = match compile_file(&args.input, opts, args.flags) {
+    let compiled = if args.fix {
+        fix_and_compile(args, opts)
+    } else {
+        compile_file(&args.input, opts, args.flags)
+    };
+    let (c, sm) = match compiled {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
@@ -380,16 +486,22 @@ fn run(args: &Args) -> ExitCode {
             }
             let o = testing::RunOptions {
                 filter: args.filter.as_deref(),
+                exact: args.exact,
                 seconds: args.seconds,
                 seed: args.seed,
                 ignored: args.ignored,
+                strict: args.strict,
             };
             let ran = testing::run_all(&c.tests, &o, args.opts, &|o| {
                 compile_file(&args.input, o, args.flags)
             });
             if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
                 // A misspelt filter must not pass a CI job.
-                eprintln!("error: no test name contains `{f}`");
+                if o.exact {
+                    eprintln!("error: no test is named `{f}`");
+                } else {
+                    eprintln!("error: no test name contains `{f}`");
+                }
                 return ExitCode::from(2);
             }
             if args.json {
@@ -432,12 +544,17 @@ fn compare(
     scenarios: overrust_workshop::sim::scenario::ScenarioSet,
     no_opt: bool,
 ) -> ExitCode {
-    let read = |p: &std::path::Path| -> Result<overrust_workshop::Program, String> {
+    type Declared = Option<Vec<(overrust_workshop::VarScope, String)>>;
+    let read = |p: &std::path::Path| -> Result<(overrust_workshop::Program, Declared), String> {
         // Workshop text is run as it is: optimising it first would hide
         // the optimiser's own mistakes from the comparison. Source files
-        // run as they would ship (optimised) unless `--no-opt`.
+        // run as they would ship (optimised) unless `--no-opt`. OverRust
+        // source says which variables it declares: only those are state
+        // (a parameter or pooled slot ends as whatever the build left).
+        let lang = Language::of(p);
         let opts = Options {
-            optimize: !no_opt && Language::of(p) != Language::Workshop,
+            optimize: !no_opt && lang != Language::Workshop,
+            debug_info: lang == Language::OverRust,
             ..Options::default()
         };
         let (c, sm) = compile_file(p, opts, project::Flags::default())?;
@@ -450,9 +567,13 @@ fn compare(
             return Err(format!("`{}` does not compile", p.display()));
         };
         let mut d = overrust_syntax::Diagnostics::new();
-        Ok(overrust_workshop::parse_workshop(&out, 0, &mut d))
+        let declared = c
+            .debug
+            .filter(|_| lang == Language::OverRust)
+            .map(|i| i.state);
+        Ok((overrust_workshop::parse_workshop(&out, 0, &mut d), declared))
     };
-    let (pa, pb) = match (read(a), read(b)) {
+    let ((pa, da), (pb, db)) = match (read(a), read(b)) {
         (Ok(x), Ok(y)) => (x, y),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("error: {e}");
@@ -463,7 +584,9 @@ fn compare(
         .round()
         .clamp(1.0, 1e7) as u32;
     let worlds = scenarios.list();
-    match overrust_workshop::sim::compare::compare(&pa, &pb, &worlds, ticks) {
+    let declared = [da.as_deref(), db.as_deref()];
+    let c = overrust_workshop::sim::compare::compare_declared(&pa, &pb, declared, &worlds, ticks);
+    let code = match &c.difference {
         None => {
             let names: Vec<&str> = worlds.iter().map(|w| w.name).collect();
             println!("same behaviour in {} ({seconds} s each)", names.join(", "));
@@ -473,7 +596,14 @@ fn compare(
             println!("different in `{world}`: {why}");
             ExitCode::FAILURE
         }
+    };
+    // A verdict is only as sure as what the simulator relied on.
+    for (path, r) in [a, b].iter().zip(&c.reliance) {
+        if let Some(line) = r.line(4) {
+            println!("`{}` {line}", path.display());
+        }
     }
+    code
 }
 
 /// What a source file is written in, by its extension.
@@ -555,7 +685,7 @@ fn from_ir(
 /// `overrust migrate`: an OverPy project to OverRust source, through the
 /// Workshop IR (what the program does is kept; OverPy macros and defines
 /// are expanded in the result).
-fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+fn migrate(input: &std::path::Path, output: Option<&std::path::Path>, scripts: bool) -> ExitCode {
     let text = match std::fs::read_to_string(input) {
         Ok(t) => t,
         Err(e) => {
@@ -567,7 +697,23 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
     let root = sm.add(input.to_string_lossy().into_owned(), text);
     let mut diags = overrust_syntax::Diagnostics::new();
     let mut load = overrust_compiler::overpy::disk_loader();
-    let prog = overrust_compiler::overpy::compile(&mut sm, root, input, &mut load, &mut diags);
+    let mut node = node::Node::new();
+    // The result of each macro script is written into the migrated
+    // program. A post-compile hook is refused: it edits Workshop text.
+    let scripting = overrust_compiler::overpy::Scripting {
+        scripts: scripts.then_some(&mut node as &mut dyn overrust_compiler::overpy::Scripts),
+        hooks: false,
+    };
+    let prog = overrust_compiler::overpy::compile_with(
+        &mut sm,
+        root,
+        input,
+        &mut load,
+        overrust_compiler::viewer::Tables::None,
+        scripting,
+        &mut diags,
+    )
+    .program;
     let color = auto_color();
     for x in &diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
@@ -592,7 +738,11 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
 }
 
 /// `overrust decompile`: Workshop text to OverRust source.
-fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+fn decompile(
+    input: &std::path::Path,
+    output: Option<&std::path::Path>,
+    languages: &[&'static overrust_catalog::locale::Lang],
+) -> ExitCode {
     let stdin = input.as_os_str() == "-";
     let text = if stdin {
         let mut s = String::new();
@@ -607,7 +757,21 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
             return ExitCode::from(2);
         }
     };
-    let d = overrust_compiler::decompile::decompile_workshop(&text);
+    // English is always read; a table of English adds nothing. With no
+    // language named, every built-in language is read.
+    let builtins: Vec<&'static overrust_catalog::locale::Lang>;
+    let languages = if languages.is_empty() {
+        builtins = overrust_catalog::locale::Lang::builtins().iter().collect();
+        &builtins
+    } else {
+        languages
+    };
+    let refs: Vec<&overrust_workshop::Reader> = languages
+        .iter()
+        .filter(|l| !l.is_english())
+        .map(|l| overrust_workshop::Reader::of(l))
+        .collect();
+    let d = overrust_compiler::decompile::decompile_workshop_in(&text, &refs);
     let mut sm = SourceMap::new();
     sm.add(input.to_string_lossy().into_owned(), text);
     let color = auto_color();
@@ -947,7 +1111,10 @@ fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(Stri
 }
 
 /// For `explain`: the program compiled with each pass that ran turned off,
-/// default passes first, then the experimental ones enabled.
+/// default passes first, then the experimental ones enabled. A default
+/// pass that was a flag (`living-players`, `long-strings`) is turned off
+/// with its flag too, which would otherwise turn it back on; the flag's
+/// own line then shows what the flag adds to the pass.
 #[allow(clippy::type_complexity)]
 fn explain_without(
     input: &std::path::Path,
@@ -959,8 +1126,11 @@ fn explain_without(
     let mut out = Vec::new();
     for p in overrust_compiler::passes::PASSES {
         if opts.passes.is_on(p.name) {
+            let mut x = opts.experimental;
+            x.disable(p.name);
             let o = Options {
                 passes: opts.passes.without(p.name),
+                experimental: x,
                 ..opts
             };
             out.push((
@@ -1021,9 +1191,26 @@ mod tests {
         assert!(args("compile a.ovr --bogus").is_err());
         assert!(args("compile a.ovr --color sometimes").is_err());
         assert!(matches!(args(""), Ok(Parsed::Help(_))));
+        assert!(matches!(args("--explain E0464"), Ok(Parsed::Help(t)) if t.starts_with("E0464")));
+        assert!(args("--explain E9999").is_err());
+        assert!(
+            matches!(args("--explain --help"), Ok(Parsed::Help(t)) if t.starts_with("overrust --explain"))
+        );
+        assert!(matches!(args("--explain w0601"), Ok(Parsed::Help(t)) if t.starts_with("W0601")));
+        assert!(args("--explain").is_err());
+        assert!(args("--explain E0464 more").is_err());
         assert!(args("compile a.ovr --experimental nope").is_err());
         assert!(args("compile a.ovr --experimental").is_err());
         assert!(args("compile a.ovr --message-format xml").is_err());
+        match args("test a.ovr --filter add --exact") {
+            Ok(Parsed::Run(a)) => assert!(a.exact && a.filter.as_deref() == Some("add")),
+            other => panic!("{other:?}"),
+        }
+        assert!(args("compile a.ovr --exact").is_err());
+        match args("test a.ovr --exact") {
+            Err(e) => assert_eq!(e, "`--exact` needs `--filter`"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
@@ -1096,7 +1283,7 @@ mod tests {
         assert!(check);
         assert_eq!(files, vec![PathBuf::from("a.ovr"), PathBuf::from("b.ovr")]);
         assert!(args("fmt").is_err());
-        let Ok(Parsed::Decompile { input, output }) = args("decompile a.ow -o b.ovr") else {
+        let Ok(Parsed::Decompile { input, output, .. }) = args("decompile a.ow -o b.ovr") else {
             panic!()
         };
         assert_eq!(input, PathBuf::from("a.ow"));
@@ -1131,7 +1318,7 @@ mod tests {
         let Ok(Parsed::Run(d)) = args("cost a.ovr") else {
             panic!()
         };
-        assert_eq!(d.conditions, ConditionModel::EveryTick);
+        assert_eq!(d.conditions, ConditionModel::OnChangeStrict);
         assert!(args("cost a.ovr --conditions sometimes").is_err());
         for other in [
             "compile a.ovr --json",
@@ -1140,6 +1327,36 @@ mod tests {
         ] {
             assert!(args(other).is_err(), "{other}");
         }
+    }
+
+    #[test]
+    fn explain_turns_a_promoted_pass_off_with_its_flag() {
+        // With `--experimental long-strings`, turning off only the pass
+        // left the flag running it: the pass's line showed +0.
+        let dir = std::env::temp_dir().join(format!("overrust-explain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.ovr");
+        let text = "x".repeat(127);
+        std::fs::write(
+            &path,
+            format!("rule \"r\" {{ small_message(all_players(Team::AllTeams), \"{text}\"); }}"),
+        )
+        .unwrap();
+        let mut opts = Options::default();
+        opts.experimental.long_strings = true;
+        let strings = |c: &Compilation| {
+            c.output
+                .as_deref()
+                .expect("compiles")
+                .matches("Custom String(")
+                .count()
+        };
+        let full = compile_file(&path, opts, project::Flags::default()).unwrap();
+        assert_eq!(strings(&full.0), 1);
+        let without = explain_without(&path, opts).unwrap();
+        let pass = without.iter().find(|w| w.0 == "long-strings").unwrap();
+        assert_eq!(strings(&pass.2.0), 2, "the pass is off with its flag");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1224,10 +1441,9 @@ mod tests {
             .unwrap();
         let none = overrust_compiler::srcmap::SourceLines::default();
         let r = simulate::report(&out, &none, 1.0).unwrap();
-        assert!(
-            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)\n"),
-            "{r}"
-        );
+        // The global rules' first pass runs before any player is present
+        // (`s1-init-order`, 2026-12-07): the message reaches nobody.
+        assert!(r.contains("0.000s  Small Message({}, hello)\n"), "{r}");
         assert!(r.contains("work: "), "{r}");
     }
 

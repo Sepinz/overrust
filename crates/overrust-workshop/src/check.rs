@@ -107,6 +107,143 @@ pub fn event_values_in_global_rule(prog: &Program, rule: &Rule) -> Vec<ValueId> 
     found
 }
 
+/// The array functions whose second argument runs once per element, with
+/// `Current Array Element` and `Current Array Index` bound to it.
+pub const LAMBDA_FUNCTIONS: &[&str] = &[
+    "filtered_array",
+    "mapped_array",
+    "sorted_array",
+    "is_true_for_all",
+    "is_true_for_any",
+];
+
+/// The values a per-element argument reads its element and index with.
+pub const LAMBDA_CONTEXT: &[&str] = &["current_array_element", "current_array_index"];
+
+fn ids_of(names: &[&str]) -> Vec<ValueId> {
+    let c = catalog();
+    names.iter().map(|n| c.must_value(n)).collect()
+}
+
+/// [`LAMBDA_FUNCTIONS`] as catalog ids.
+pub fn lambda_functions() -> &'static [ValueId] {
+    static V: OnceLock<Vec<ValueId>> = OnceLock::new();
+    V.get_or_init(|| ids_of(LAMBDA_FUNCTIONS))
+}
+
+/// [`LAMBDA_CONTEXT`] as catalog ids.
+pub fn lambda_context() -> &'static [ValueId] {
+    static V: OnceLock<Vec<ValueId>> = OnceLock::new();
+    V.get_or_init(|| ids_of(LAMBDA_CONTEXT))
+}
+
+/// The array functions in `rule` that stand inside the per-element argument
+/// of another, at any depth, each once, in the order found. The game
+/// refuses a paste with one: "Cannot nest more than 1 level for some of
+/// the values in this script" (seen 2026-12-09). An array function in the
+/// array argument of another (`Filtered Array(Mapped Array(a, ..), ..)`)
+/// is not one.
+pub fn nested_lambdas_in_rule(prog: &Program, rule: &Rule) -> Vec<ExprId> {
+    NestScan::default().rule(prog, rule)
+}
+
+/// [`nested_lambdas_in_rule`] for many rules of one program: the marks of
+/// the expressions seen are kept between rules (a generation number says
+/// which rule made one), so a program of N rules does not clear N tables
+/// as long as its expressions.
+#[derive(Default)]
+pub struct NestScan {
+    /// Per place (outside, inside a per-element argument): the generation
+    /// of the rule that last saw each expression.
+    seen: [Vec<u32>; 2],
+    generation: u32,
+    /// The program has fewer than two array functions with a per-element
+    /// argument, so none can stand inside another's.
+    none: bool,
+    /// Work lists, kept between rules to be reused.
+    todo: Vec<(ExprId, bool)>,
+    roots: Vec<ExprId>,
+}
+
+impl NestScan {
+    /// A scan of the rules of `prog`, and of no other program: it finds
+    /// nothing without looking where `prog` has fewer than two array
+    /// functions with a per-element argument (an inner one is a second).
+    pub fn for_program(prog: &Program) -> NestScan {
+        let lambdas = lambda_functions();
+        let some = prog
+            .exprs
+            .iter()
+            .filter(|e| matches!(e, Expr::Value(v, _) if lambdas.contains(v)))
+            .nth(1)
+            .is_some();
+        NestScan {
+            none: !some,
+            ..NestScan::default()
+        }
+    }
+
+    /// The array functions in `rule` inside another's per-element
+    /// argument, as [`nested_lambdas_in_rule`] finds them.
+    pub fn rule(&mut self, prog: &Program, rule: &Rule) -> Vec<ExprId> {
+        if self.none {
+            return Vec::new();
+        }
+        let lambdas = lambda_functions();
+        self.generation = match self.generation.checked_add(1) {
+            Some(g) => g,
+            None => {
+                self.seen.iter_mut().for_each(|v| v.fill(0));
+                1
+            }
+        };
+        let n = prog.exprs.len();
+        for v in &mut self.seen {
+            if v.len() < n {
+                v.resize(n, 0);
+            }
+        }
+        let mut found = Vec::new();
+        let mut todo = std::mem::take(&mut self.todo);
+        let mut roots = std::mem::take(&mut self.roots);
+        todo.clear();
+        roots.clear();
+        todo.extend(rule.conditions.iter().map(|&c| (c, false)));
+        stmt_exprs(&rule.actions, &mut roots);
+        todo.extend(roots.iter().map(|&e| (e, false)));
+        while let Some((e, in_slot)) = todo.pop() {
+            let Some(done) = self.seen[usize::from(in_slot)].get_mut(e.0 as usize) else {
+                continue;
+            };
+            if std::mem::replace(done, self.generation) == self.generation {
+                continue;
+            }
+            match prog.expr(e) {
+                Expr::Value(v, args) => {
+                    let lambda = lambdas.contains(v);
+                    if lambda && in_slot && !found.contains(&e) {
+                        found.push(e);
+                    }
+                    for (i, &a) in args.iter().enumerate() {
+                        todo.push((a, in_slot || (lambda && i >= 1)));
+                    }
+                }
+                Expr::Player(p, _) => todo.push((*p, in_slot)),
+                _ => {}
+            }
+        }
+        (self.todo, self.roots) = (todo, roots);
+        found
+    }
+}
+
+/// How many array functions in all of `prog` stand inside the per-element
+/// argument of another (see [`nested_lambdas_in_rule`]).
+pub fn nested_lambda_count(prog: &Program) -> usize {
+    let mut scan = NestScan::for_program(prog);
+    prog.rules.iter().map(|r| scan.rule(prog, r).len()).sum()
+}
+
 fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
     for s in stmts {
         match s {

@@ -4,49 +4,9 @@ variables
 		0: c
 		1: out
 		2: _tmp0
-		3: ctr_n
-		4: _t
-		5: ctr_n_2
-		6: _t_2
-		7: ctr_n_3
-		8: _t_3
-		9: ctr_n_4
-		10: _t_4
-		11: ctr_n_5
-		12: _t_5
-		13: ctr_n_6
-		14: _t_6
-		15: _t_7
-		16: ctr_n_7
-		17: _t_8
-		18: _t_9
-		19: ctr_n_8
-		20: _t_10
-		21: ctr_n_9
-		22: _t_11
-		23: ctr_n_10
-		24: _t_12
-		25: ctr_n_11
-		26: _t_13
-		27: _t_14
-		28: ctr_n_12
-		29: _t_15
-		30: _t_16
-		31: ctr_n_13
-		32: _t_17
-		33: ctr_n_14
-		34: _t_18
-		35: ctr_n_15
-		36: _t_19
-		37: _t_20
-		38: _t_21
-		39: bag_items
-		40: _t_22
-		41: bag_items_2
-		42: bag_last
-		43: _t_23
-		44: cs_n
-		45: _t_24
+		3: _tmp1
+		4: _tmp2
+		5: _tmp3
 }
 
 rule("if value")
@@ -58,14 +18,14 @@ rule("if value")
 
 	actions
 	{
-		Global.ctr_n = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n += 1;
-			Global._t = 3;
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._t = 0;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._t * 100) + Global.ctr_n;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -78,14 +38,14 @@ rule("tail if")
 
 	actions
 	{
-		Global.ctr_n_2 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_2 += 1;
-			Global._t_2 = 3;
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._t_2 = 0;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._t_2 * 100) + Global.ctr_n_2;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -98,14 +58,34 @@ rule("match value")
 
 	actions
 	{
-		Global.ctr_n_3 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_3 += 1;
-			Global._t_3 = 3;
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._t_3 = 0;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._t_3 * 100) + Global.ctr_n_3;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
+	}
+}
+
+rule("tail match")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -118,14 +98,14 @@ rule("and")
 
 	actions
 	{
-		Global.ctr_n_4 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_4 += 1;
-			Global._t_4 = True;
+			Global._tmp0 += 1;
+			Global._tmp1 = True;
 		Else;
-			Global._t_4 = False;
+			Global._tmp1 = False;
 		End;
-		Global.out = (Global._t_4 ? 100 : 0) + Global.ctr_n_4;
+		Global.out = (Global._tmp1 ? 100 : 0) + Global._tmp0;
 	}
 }
 
@@ -138,14 +118,14 @@ rule("tail and")
 
 	actions
 	{
-		Global.ctr_n_5 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_5 += 1;
-			Global._t_5 = True;
+			Global._tmp0 += 1;
+			Global._tmp1 = True;
 		Else;
-			Global._t_5 = False;
+			Global._tmp1 = False;
 		End;
-		Global.out = (Global._t_5 ? 100 : 0) + Global.ctr_n_5;
+		Global.out = (Global._tmp1 ? 100 : 0) + Global._tmp0;
 	}
 }
 
@@ -171,20 +151,20 @@ rule("else-if chain")
 
 	actions
 	{
-		Global.ctr_n_6 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_6 += 1;
-			Global._t_6 = 1;
+			Global._tmp0 += 1;
+			Global._tmp1 = 1;
 		Else;
 			If(Global.c == 2);
-				Global.ctr_n_6 += 1;
-				Global._t_7 = 2;
+				Global._tmp0 += 1;
+				Global._tmp2 = 2;
 			Else;
-				Global._t_7 = 0;
+				Global._tmp2 = 0;
 			End;
-			Global._t_6 = Global._t_7;
+			Global._tmp1 = Global._tmp2;
 		End;
-		Global.out = (Global._t_6 * 100) + Global.ctr_n_6;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -197,20 +177,20 @@ rule("tail else-if chain")
 
 	actions
 	{
-		Global.ctr_n_7 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_7 += 1;
-			Global._t_8 = 1;
+			Global._tmp0 += 1;
+			Global._tmp1 = 1;
 		Else;
 			If(Global.c == 2);
-				Global.ctr_n_7 += 1;
-				Global._t_9 = 2;
+				Global._tmp0 += 1;
+				Global._tmp2 = 2;
 			Else;
-				Global._t_9 = 0;
+				Global._tmp2 = 0;
 			End;
-			Global._t_8 = Global._t_9;
+			Global._tmp1 = Global._tmp2;
 		End;
-		Global.out = (Global._t_8 * 100) + Global.ctr_n_7;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -223,14 +203,14 @@ rule("else-if condition that writes")
 
 	actions
 	{
-		Global.ctr_n_8 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global._t_10 = 1;
+			Global._tmp1 = 1;
 		Else;
-			Global.ctr_n_8 += 1;
-			Global._t_10 = 2;
+			Global._tmp0 += 1;
+			Global._tmp1 = 2;
 		End;
-		Global.out = (Global._t_10 * 100) + Global.ctr_n_8;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -243,14 +223,14 @@ rule("tail else-if condition that writes")
 
 	actions
 	{
-		Global.ctr_n_9 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global._t_11 = 1;
+			Global._tmp1 = 1;
 		Else;
-			Global.ctr_n_9 += 1;
-			Global._t_11 = 2;
+			Global._tmp0 += 1;
+			Global._tmp1 = 2;
 		End;
-		Global.out = (Global._t_11 * 100) + Global.ctr_n_9;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -263,14 +243,14 @@ rule("else only")
 
 	actions
 	{
-		Global.ctr_n_10 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global._t_12 = 0;
+			Global._tmp1 = 0;
 		Else;
-			Global.ctr_n_10 += 1;
-			Global._t_12 = 3;
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
 		End;
-		Global.out = (Global._t_12 * 100) + Global.ctr_n_10;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -283,16 +263,16 @@ rule("struct if")
 
 	actions
 	{
-		Global.ctr_n_11 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_11 += 1;
-			Global._t_14 = 3;
-			Global._t_13 = 1;
+			Global._tmp0 += 1;
+			Global._tmp2 = 3;
+			Global._tmp1 = 1;
 		Else;
-			Global._t_14 = 0;
-			Global._t_13 = 2;
+			Global._tmp2 = 0;
+			Global._tmp1 = 2;
 		End;
-		Global.out = (Global._t_14 * 100) + Global.ctr_n_11;
+		Global.out = (Global._tmp2 * 100) + Global._tmp0;
 	}
 }
 
@@ -305,16 +285,16 @@ rule("struct tail if")
 
 	actions
 	{
-		Global.ctr_n_12 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			Global.ctr_n_12 += 1;
-			Global._t_16 = 3;
-			Global._t_15 = 1;
+			Global._tmp0 += 1;
+			Global._tmp2 = 3;
+			Global._tmp1 = 1;
 		Else;
-			Global._t_16 = 0;
-			Global._t_15 = 2;
+			Global._tmp2 = 0;
+			Global._tmp1 = 2;
 		End;
-		Global.out = (Global._t_16 * 100) + Global.ctr_n_12;
+		Global.out = (Global._tmp2 * 100) + Global._tmp0;
 	}
 }
 
@@ -327,14 +307,14 @@ rule("tail or")
 
 	actions
 	{
-		Global.ctr_n_13 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 0);
-			Global._t_17 = True;
+			Global._tmp1 = True;
 		Else;
-			Global.ctr_n_13 += 1;
-			Global._t_17 = True;
+			Global._tmp0 += 1;
+			Global._tmp1 = True;
 		End;
-		Global.out = (Global._t_17 ? 100 : 0) + Global.ctr_n_13;
+		Global.out = (Global._tmp1 ? 100 : 0) + Global._tmp0;
 	}
 }
 
@@ -347,21 +327,21 @@ rule("loops in a branch")
 
 	actions
 	{
-		Global.ctr_n_14 = 0;
+		Global._tmp0 = 0;
 		If(Global.c == 1);
-			For Global Variable(_tmp0, 0, 3, 1);
-				Global.ctr_n_14 += 1;
-			End;
-			Global._tmp0 = 0;
-			While(Global._tmp0 < 2);
-				Global.ctr_n_14 += 10;
+			For Global Variable(_tmp1, 0, 3, 1);
 				Global._tmp0 += 1;
 			End;
-			Global._t_18 = 5;
+			Global._tmp1 = 0;
+			While(Global._tmp1 < 2);
+				Global._tmp0 += 10;
+				Global._tmp1 += 1;
+			End;
+			Global._tmp2 = 5;
 		Else;
-			Global._t_18 = 0;
+			Global._tmp2 = 0;
 		End;
-		Global.out = (Global._t_18 * 100) + Global.ctr_n_14;
+		Global.out = (Global._tmp2 * 100) + Global._tmp0;
 	}
 }
 
@@ -374,24 +354,24 @@ rule("three levels")
 
 	actions
 	{
-		Global.ctr_n_15 = 0;
+		Global._tmp0 = 0;
 		If(Global.c >= 1);
 			If(Global.c >= 2);
 				If(Global.c >= 3);
-					Global.ctr_n_15 += 1;
-					Global._t_19 = 3;
+					Global._tmp0 += 1;
+					Global._tmp1 = 3;
 				Else;
-					Global._t_19 = 0;
+					Global._tmp1 = 0;
 				End;
-				Global._t_20 = Global._t_19;
+				Global._tmp2 = Global._tmp1;
 			Else;
-				Global._t_20 = 0;
+				Global._tmp2 = 0;
 			End;
-			Global._t_21 = Global._t_20;
+			Global._tmp3 = Global._tmp2;
 		Else;
-			Global._t_21 = 0;
+			Global._tmp3 = 0;
 		End;
-		Global.out = (Global._t_21 * 100) + Global.ctr_n_15;
+		Global.out = (Global._tmp3 * 100) + Global._tmp0;
 	}
 }
 
@@ -404,14 +384,14 @@ rule("field array remove")
 
 	actions
 	{
-		Global.bag_items = Array(4, 5);
+		Global._tmp0 = Array(4, 5);
 		If(Global.c == 1);
-			Modify Global Variable(bag_items, Remove From Array By Index, 0);
-			Global._t_22 = 5;
+			Modify Global Variable(_tmp0, Remove From Array By Index, 0);
+			Global._tmp1 = 5;
 		Else;
-			Global._t_22 = 0;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._t_22 * 100) + Count Of(Global.bag_items);
+		Global.out = (Global._tmp1 * 100) + Count Of(Global._tmp0);
 	}
 }
 
@@ -424,16 +404,16 @@ rule("field array element and field")
 
 	actions
 	{
-		Global.bag_items_2 = Array(4, 5);
-		Global.bag_last = 0;
+		Global._tmp0 = Array(4, 5);
+		Global._tmp1 = 0;
 		If(Global.c == 1);
-			Global.bag_items_2[0] = 9;
-			Global.bag_last = 7;
-			Global._t_23 = 5;
+			Global._tmp0[0] = 9;
+			Global._tmp1 = 7;
+			Global._tmp2 = 5;
 		Else;
-			Global._t_23 = 0;
+			Global._tmp2 = 0;
 		End;
-		Global.out = ((Global._t_23 * 100) + First Of(Global.bag_items_2)) + Global.bag_last;
+		Global.out = ((Global._tmp2 * 100) + First Of(Global._tmp0)) + Global._tmp1;
 	}
 }
 
@@ -446,13 +426,13 @@ rule("struct array")
 
 	actions
 	{
-		Global.cs_n = Array(0, 0);
+		Global._tmp0 = Array(0, 0);
 		If(Global.c == 1);
-			Global.cs_n[1] += 1;
-			Global._t_24 = 3;
+			Global._tmp0[1] += 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._t_24 = 0;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._t_24 * 100) + Global.cs_n[1];
+		Global.out = (Global._tmp1 * 100) + Global._tmp0[1];
 	}
 }

@@ -1,0 +1,40 @@
+ayarlar
+{
+    ana {
+        Açıklama: "OverRust import check C"
+    }
+    lobi {
+        Maks. İzleyici: 2
+        Maks. 1. Takım Oyuncusu: 5
+    }
+    modlar {
+        devre dışı Bayrak Kapmaca {
+            Bayrak Kaldırma Süresi: 2
+            Oyun Süresi Dakika: 10
+        }
+        Müsademe {
+            Oyun Modu Başlangıcı: Anında
+            Öldürme Tekrarı: Kapalı
+            Görünümler: Kapalı
+            Takım Arayüzü: Açık
+            Kahraman Sınırı: Oyun Başına 2
+            Rolleri Sınırla: Takım Başına Her Rolden 2 Tane
+            Takım Başına Rastgele Kahraman Rol Sınırı: 4
+            Yeniden Doğma Süre Skaleri: 58%
+            Tank Rolü Pasif Can Bonusu: Her Zaman Etkin
+        }
+    }
+}
+
+kural("Import check")
+{
+	etkinlik
+	{
+		Devam Eden - Küresel;
+	}
+
+	eylemler
+	{
+		Bekle(1, Koşulu Dikkate Alma);
+	}
+}

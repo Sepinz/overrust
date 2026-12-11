@@ -495,7 +495,7 @@ rule("OverRust v0.9 behaviour checks")
 				Global.hero_wrong += Global._tmp3;
 			End;
 			Global.samples += 1;
-			If(Number of Dead Players(All Teams) > 0);
+			If(Number Of Dead Players(All Teams) > 0);
 				Global.with_dead += 1;
 			End;
 			If(Count Of(All Players On Objective(All Teams)) > 0);

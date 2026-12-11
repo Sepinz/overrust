@@ -3,9 +3,11 @@ use overrust_compiler::compile_str;
 
 const RUN: RunOptions = RunOptions {
     filter: None,
+    exact: false,
     seconds: 10.0,
     seed: None,
     ignored: false,
+    strict: false,
 };
 
 fn results(src: &str, o: RunOptions) -> (String, String, bool) {
@@ -44,7 +46,7 @@ fn passes_fails_and_names_the_failing_line() {
     let (r, ok) = report(GAME, None);
     assert!(!ok, "{r}");
     assert!(r.starts_with("running 3 tests\n"), "{r}");
-    assert!(r.contains("test adds ... ok (0.1"), "{r}");
+    assert!(r.contains("test adds ... ok (1.15 s)"), "{r}");
     assert!(
         r.contains("test wrong ... FAILED\n    t.ovr:13: one is not two\n"),
         "{r}"
@@ -61,7 +63,9 @@ fn a_failure_shows_the_last_actions_on_the_game() {
     let src = "#[test]\nfn t() {\n    small_message(all_players(), \"hello\");\n    wait(0.5);\n    assert(false, \"no\");\n}\n";
     let (r, _) = report(src, None);
     assert!(r.contains("last actions on the game:"), "{r}");
-    assert!(r.contains("0.00 s  Small Message("), "{r}");
+    // The test starts once its four players have joined (the host 0.96 s
+    // in, the others one tick apart), and one tick after.
+    assert!(r.contains("1.02 s  Small Message("), "{r}");
     assert!(r.contains("[t.ovr:3]"), "{r}");
     // The test's own Inspector logs are not listed.
     assert!(!r.contains("Log To Inspector"), "{r}");
@@ -83,6 +87,45 @@ fn a_filter_picks_tests_by_name() {
     let (r, ok) = report(GAME, Some("add"));
     assert!(ok, "{r}");
     assert!(r.contains("1 passed; 0 failed; 2 filtered out"), "{r}");
+}
+
+#[test]
+fn an_exact_filter_picks_one_name_only() {
+    let src = "#[test]
+fn add() {}
+#[test]
+fn add_more() {
+    assert(false);
+}
+";
+    // A substring filter runs both: `add` is part of `add_more`.
+    let (r, ok) = report(src, Some("add"));
+    assert!(!ok && r.contains("1 passed; 1 failed"), "{r}");
+    let exact = |f| {
+        results(
+            src,
+            RunOptions {
+                filter: Some(f),
+                exact: true,
+                ..RUN
+            },
+        )
+    };
+    let (r, json, ok) = exact("add");
+    assert!(ok, "{r}");
+    assert!(r.contains("1 passed; 0 failed; 1 filtered out"), "{r}");
+    assert!(
+        json.contains("\"name\":\"add\"") && !json.contains("add_more"),
+        "{json}"
+    );
+    let (r, _, ok) = exact("add_more");
+    assert!(
+        !ok && r.contains("0 passed; 1 failed; 1 filtered out"),
+        "{r}"
+    );
+    // A part of a name matches nothing.
+    let (r, _, _) = exact("ad");
+    assert!(r.contains("0 passed; 0 failed; 2 filtered out"), "{r}");
 }
 
 #[test]
@@ -120,7 +163,7 @@ fn damage_fires_both_events_with_their_values() {
         "global took: Number = 0;\nglobal dealt: Number = 0;\nglobal ok: Number = 0;\n\
          rule \"took\" on took_damage { took = event_damage(); if attacker() == players_in_slot(0, Team::Team2) && victim() == event_player() { ok += 1; } }\n\
          rule \"dealt\" on dealt_damage { dealt = event_damage(); if victim() == players_in_slot(0, Team::Team1) && attacker() == event_player() { ok += 1; } }\n\
-         #[test]\nfn hit() {\n    damage(players_in_slot(0, Team::Team1), players_in_slot(0, Team::Team2), 30);\n    wait(0.1);\n    assert_eq(took, 30);\n    assert_eq(dealt, 30);\n    assert_eq(ok, 2);\n    assert_eq(health(players_in_slot(0, Team::Team1)), 170);\n}\n",
+         #[test]\nfn hit() {\n    damage(players_in_slot(0, Team::Team1), players_in_slot(0, Team::Team2), 30);\n    wait(0.1);\n    assert_eq(took, 30);\n    assert_eq(dealt, 30);\n    assert_eq(ok, 2);\n    assert_eq(health(players_in_slot(0, Team::Team1)), max_health(players_in_slot(0, Team::Team1)) - 30);\n}\n",
     );
 }
 
@@ -132,7 +175,7 @@ fn damage_past_zero_counts_what_was_left_and_kills() {
          rule \"died\" on died { died_by = attacker(); }\n\
          rule \"blow\" on final_blow { blows += 1; }\n\
          rule \"elim\" on elimination { elims += 1; }\n\
-         #[test]\nfn overkill() {\n    let a = players_in_slot(0, Team::Team2);\n    damage(players_in_slot(0, Team::Team1), a, 500);\n    wait(0.1);\n    assert_eq(took, 200);\n    assert(died_by == a);\n    assert_eq(blows, 1);\n    assert_eq(elims, 1);\n    assert(is_dead(players_in_slot(0, Team::Team1)));\n}\n",
+         #[test]\nfn overkill() {\n    let a = players_in_slot(0, Team::Team2);\n    let left = health(players_in_slot(0, Team::Team1));\n    damage(players_in_slot(0, Team::Team1), a, 900);\n    wait(0.1);\n    assert_eq(took, left);\n    assert(died_by == a);\n    assert_eq(blows, 1);\n    assert_eq(elims, 1);\n    assert(is_dead(players_in_slot(0, Team::Team1)));\n}\n",
     );
 }
 
@@ -143,7 +186,7 @@ fn damage_and_healing_without_a_source_fire_no_event() {
         "global n: Number = 0;\n\
          rule \"took\" on took_damage { n += 1; }\n\
          rule \"got\" on received_healing { n += 1; }\n\
-         #[test]\nfn sourceless() {\n    let p = players_in_slot(0, Team::Team1);\n    damage(p, null, 50);\n    heal(p, null, 20);\n    wait(0.1);\n    assert_eq(n, 0);\n    assert_eq(health(p), 170);\n}\n",
+         #[test]\nfn sourceless() {\n    let p = players_in_slot(0, Team::Team1);\n    damage(p, null, 50);\n    heal(p, null, 20);\n    wait(0.1);\n    assert_eq(n, 0);\n    assert_eq(health(p), max_health(p) - 30);\n}\n",
     );
 }
 
@@ -162,7 +205,7 @@ fn healing_fires_events_only_when_it_heals() {
     passes(
         "global got: Number = 0;\nglobal n: Number = 0;\nglobal healer_ok: Number = 0;\n\
          rule \"got\" on received_healing { got = event_healing(); n += 1; if healer() == players_in_slot(1, Team::Team1) { healer_ok = 1; } }\n\
-         #[test]\nfn heals() {\n    let p = players_in_slot(0, Team::Team1);\n    heal(p, null, 50);\n    wait(0.1);\n    assert_eq(n, 0, \"full health: nothing healed\");\n    damage(p, null, 80);\n    heal(p, players_in_slot(1, Team::Team1), 50);\n    wait(0.1);\n    assert_eq(got, 50);\n    assert_eq(healer_ok, 1);\n    assert_eq(health(p), 170);\n}\n",
+         #[test]\nfn heals() {\n    let p = players_in_slot(0, Team::Team1);\n    heal(p, null, 50);\n    wait(0.1);\n    assert_eq(n, 0, \"full health: nothing healed\");\n    damage(p, null, 80);\n    heal(p, players_in_slot(1, Team::Team1), 50);\n    wait(0.1);\n    assert_eq(got, 50);\n    assert_eq(healer_ok, 1);\n    assert_eq(health(p), max_health(p) - 30);\n}\n",
     );
 }
 
@@ -279,6 +322,50 @@ fn a_test_build_ends_with_the_test_rule_and_its_inspector_logs() {
     assert!(!out.contains("test: adds"), "{out}");
 }
 
+/// The test rule's opening actions, up to its first call.
+fn test_start(src: &str) -> String {
+    let opts = Options {
+        test: Some(0),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", src, opts);
+    let out = c.output.unwrap();
+    let rule = &out[out.rfind("rule(").unwrap()..];
+    let actions = &rule[rule.find("actions").unwrap()..];
+    let lines: Vec<&str> = actions.lines().skip(2).take(2).map(str::trim).collect();
+    lines.join("\n")
+}
+
+#[test]
+fn a_test_waits_for_its_players_to_join() {
+    let wait = "Wait(0.016, Ignore Condition);";
+    let until = |n: u8| format!("Wait Until(Number Of Players(All Teams) >= {n}, 5);\n{wait}");
+    let body = "fn t() {\n    assert(true);\n}\n";
+    assert_eq!(test_start(&format!("#[test]\n{body}")), until(4));
+    assert_eq!(
+        test_start(&format!("#[test(players: 2)]\n{body}")),
+        until(2)
+    );
+    let none = test_start(&format!("#[test(players: 0)]\n{body}"));
+    assert!(
+        none.starts_with(wait) && !none.contains("Wait Until"),
+        "{none}"
+    );
+}
+
+#[test]
+fn a_test_starts_after_its_players_join_rules() {
+    let src = "global joined: Number = 0;\n\
+         rule \"join\" on joined { joined += 1; }\n\
+         #[test(players: 3)]\nfn t() {\n    assert_eq(joined, 3);\n}\n";
+    // Whatever tick the test world seats the players in. While they are
+    // seated within the first tick, a one-tick wait passes too; this
+    // guards the wait once the world joins them later, as the game does.
+    passes(src);
+    let (r, ok) = strict(src);
+    assert!(ok, "{r}");
+}
+
 fn codes(src: &str) -> Vec<&'static str> {
     let (c, _) = compile_str("t.ovr", src, Options::default());
     c.diags.list.iter().map(|d| d.code).collect()
@@ -328,7 +415,7 @@ fn json_lines_report_each_test_and_the_totals() {
     assert_eq!(lines.len(), 4, "{j}");
     assert!(
         lines[0].starts_with(
-            "{\"type\":\"test\",\"name\":\"adds\",\"result\":\"passed\",\"seconds\":0.1"
+            "{\"type\":\"test\",\"name\":\"adds\",\"result\":\"passed\",\"seconds\":1.152"
         ),
         "{j}"
     );
@@ -439,4 +526,136 @@ fn tests_count_the_entities_alive() {
              assert_eq(entity_count(), 0);\n\
          }\n",
     );
+}
+
+/// Passes only because the simulator's `==` has no tolerance (the game's
+/// has one, check A16).
+const NEAR: &str = "global x: Number = 1.0005;\n\
+    #[test]\nfn differs() {\n    assert(x != 1, \"x is not 1\");\n}\n\
+    #[test]\nfn plain() {\n    assert_eq(x * 2, 2.001);\n}\n";
+
+#[test]
+fn a_test_says_what_it_rests_on() {
+    let (h, j, ok) = results(NEAR, RUN);
+    assert!(ok, "{h}");
+    assert!(
+        h.contains("test differs ... ok (1.04 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
+        "{h}"
+    );
+    assert!(!h.contains("test plain ... ok (1.04 s)\n    rests"), "{h}");
+    assert!(
+        h.contains("1 test relies on behaviour the simulator does not know"),
+        "{h}"
+    );
+    assert!(
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":64,"),
+        "{j}"
+    );
+    assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");
+}
+
+#[test]
+fn strict_fidelity_fails_a_test_that_rests_on_the_unknown() {
+    let (h, _, ok) = results(
+        NEAR,
+        RunOptions {
+            strict: true,
+            ..RUN
+        },
+    );
+    assert!(!ok, "{h}");
+    assert!(
+        h.contains("test differs ... FAILED\n    t.ovr:4: passes only by relying on behaviour the simulator does not know (num.eq-tolerance)"),
+        "{h}"
+    );
+    assert!(h.contains("test plain ... ok"), "{h}");
+}
+
+/// A global and a player rule started together by `go`: the global rule
+/// copies what the player rule writes in the same tick.
+const ORDER: &str = "global go: Number = 0;\nglobal a: Number = 0;\nglobal b: Number = 0;\n\
+    rule \"g\" when go == 1 { b = a; }\n\
+    rule \"p\" on each_player(team: All, player: All) when go == 1 { a = 5; }\n";
+
+fn strict(src: &str) -> (String, bool) {
+    let (h, _, ok) = results(
+        src,
+        RunOptions {
+            strict: true,
+            ..RUN
+        },
+    );
+    (h, ok)
+}
+
+#[test]
+fn strict_fails_a_test_whose_verdict_changes_with_the_rule_order() {
+    let src = format!(
+        "{ORDER}#[test]\nfn listed() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 0);\n}}\n"
+    );
+    passes(&src);
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when player rules run before global rules"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_passes_a_test_that_holds_in_either_rule_order() {
+    let src = format!(
+        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert(b == 0 || b == 5);\n}}\n"
+    );
+    let (r, ok) = strict(&src);
+    assert!(ok, "{r}");
+    // It still says what it relied on.
+    let (_, json, _) = results(&src, RUN);
+    assert!(json.contains("sched.order-mixed"), "{json}");
+}
+
+/// Each player's join rule stamps the time (the last of the four joins at
+/// 1.008 s by default, 0.832 s at the earliest measured delay, 1.392 s at
+/// the latest); the test reads it after, long after the join window
+/// `sched.join-tick` watches.
+const STAMP: &str = "global joined_at: Number = -1;\n\
+    rule \"stamp\" on joined { joined_at = total_time_elapsed(); }\n";
+
+#[test]
+fn strict_fails_a_test_that_needs_the_players_early() {
+    let src =
+        format!("{STAMP}#[test]\nfn first() {{\n    wait(1);\n    assert(joined_at < 1.01);\n}}\n");
+    passes(&src);
+    // The detector does not see it...
+    let (_, json, _) = results(&src, RUN);
+    assert!(!json.contains("sched.join-tick"), "{json}");
+    // ...strict runs the measured extremes anyway, and names the one
+    // that fails.
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when the players join at the latest measured delay (84 ticks"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_fails_a_test_that_needs_the_players_late() {
+    let src =
+        format!("{STAMP}#[test]\nfn late() {{\n    wait(1);\n    assert(joined_at > 0.9);\n}}\n");
+    passes(&src);
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when the players join at the earliest measured delay (49 ticks"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_passes_a_test_that_holds_at_either_join_tick() {
+    let src =
+        format!("{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 1.5);\n}}\n");
+    let (r, ok) = strict(&src);
+    assert!(ok, "{r}");
 }

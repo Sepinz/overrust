@@ -58,6 +58,7 @@ global b_joined: Number = 0;
 global b_left: Number = 0;
 global b_presses: Number = 0;
 global b_busy: Number = 0;
+global b_made = null;
 global took_at: Number = 0;
 
 /// One result row. `row` orders the rows on screen; `bit` is the row's bit
@@ -172,8 +173,13 @@ rule "probe: busy" on took_damage(team: All, player: All) when event_player() ==
 /// Creates the bot in the other team from the host, next to the host.
 fn make_bot(slot: Number) {
     create_dummy_bot(Hero::Ana, bot_team, slot, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    b_made = last_created_entity();
     wait(1);
     bot = players_in_slot(slot, bot_team);
+    // A new bot took no damage or healing a second after it was made
+    // (T1 to T3, sitting 2026-12-06): wait until it can.
+    wait_until(has_spawned(bot) && is_alive(bot), 10);
+    wait(1);
 }
 
 rule "OverRust event verification" {
@@ -205,6 +211,8 @@ rule "OverRust event verification" {
     // T7: creating a bot fires Player Joined Match for it.
     make_bot(4);
     report(7, 64, "T7  a new bot joins the match", b_joined == 1, format!("joined events: {}", b_joined));
+    // T18: Last Created Entity right after Create Dummy Bot is the new bot.
+    report(18, 131072, "T18 Last Created Entity is the new bot", b_made == bot, format!("last created: {}   bot: {}", b_made, bot));
 
     stage = 2;
     // T1, T2: Damage with a source fires both damage events with its

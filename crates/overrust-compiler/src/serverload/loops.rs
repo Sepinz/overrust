@@ -4,10 +4,11 @@
 //!
 //! The default form does not use what the first rule sets
 //! ([`FirstTick::NotAssumed`]): that the first rule runs before any other
-//! in the first tick is not verified in game (E9 saw a later global rule
-//! read the value; whether an `Each Player` rule can run first was not
-//! exercised). `--experimental loop-builtins` adds it
-//! ([`FirstTick::Assumed`]).
+//! in the first tick. E9 saw a later global rule read the value, and
+//! `s1-init-order` (2026-12-07) that the global rules' first pass runs
+//! before any player is present, so before any player rule. Both are
+//! measured now, but the form has not been promoted:
+//! `--experimental loop-builtins` adds it ([`FirstTick::Assumed`]).
 //!
 //! The loop is `For(v, 0, Count Of(A), 1)` (a global variable, or a
 //! variable of the event player) whose body reads the array only as
@@ -936,6 +937,7 @@ impl Kinds {
                                     | BaseTy::HealModId
                                     | BaseTy::HealOverTimeId
                                     | BaseTy::DamageOverTimeId
+                                    | BaseTy::HealthPoolId
                             )
                     }
                 }

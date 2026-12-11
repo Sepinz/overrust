@@ -1,0 +1,105 @@
+error[E0100]: expected `;`, found `{`
+  --> each.err.ovr:26:15
+   |
+26 | global lonely_{x}: Number;
+   |               ^ expected `;`
+
+error[E0102]: expected an item, found `:`
+  --> each.err.ovr:26:18
+   |
+26 | global lonely_{x}: Number;
+   |                  ^ expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `struct`, `impl`, `settings`, `mod` or `use`
+
+error[E0343]: a `{name}` placeholder outside an `#[each]` item
+  --> each.err.ovr:26:8
+   |
+26 | global lonely_{x}: Number;
+   |        ^^^^^^^^^^ only read inside an item with `#[each]`
+   |
+   = help: put `#[each(name: a | b)]` on the item; to write a struct literal on a name ending in `_`, put a space before `{`
+
+error[E0340]: `#[each]` has no parameter `side`
+ --> each.err.ovr:5:6
+  |
+5 | rule "{side} scores" {
+  |      ^^^^^^^^^^^^^^^
+  |
+  = help: the parameters here are `team`
+
+error[E0341]: `#[each]` parameter `team` has no alternatives
+  --> each.err.ovr:10:8
+   |
+10 | #[each(team: )]
+   |        ^^^^
+   |
+   = help: write `team: a | b`
+
+error[E0342]: `score` is made by two copies of this item (team = Team1; team = Team2)
+  --> each.err.ovr:17:1
+   |
+17 | global score: Number;
+   | ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: write the parameter in the name, as in `score_{team}`
+
+error[E0342]: `shared_2` is made by two `#[each]` items (n = 2; n = 2)
+  --> each.err.ovr:23:1
+   |
+20 | global shared_{n}: Number;
+   | -------------------------- the other one
+...
+23 | global shared_{n}: Number;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: write the parameters in the names so that no two copies share one
+
+error[E0344]: an `#[each]` alternative must be a constant
+  --> each.err.ovr:29:11
+   |
+29 | #[each(n: wait(1) | 2)]
+   |           ^^^^^^^
+   |
+   = help: use a number, a string, a name or a path such as `Team::Team1`, or arithmetic on those
+
+error[E0345]: `#[each]` would make 128 copies; the most is 64
+  --> each.err.ovr:36:1
+   |
+36 | rule "many" {
+   | ^^^^^^^^^^^^^
+   |
+   = help: split the alternatives over two items, or drop a parameter
+
+error[E0346]: `#[each]` does not apply to this item
+  --> each.err.ovr:42:1
+   |
+42 | enum Phase { A }
+   | ^^^^^^^^^^^^^^^^
+   |
+   = help: it goes on a `rule`, a `global` or `player` variable, a `fn` or a `const`
+
+error[E0346]: `#[each]` parameter `n` is given twice
+  --> each.err.ovr:44:18
+   |
+44 | #[each(n: 1 | 2, n: 3)]
+   |                  ^
+   |
+   = help: several parameters make every combination; each needs its own name
+
+error[E0346]: `n` is an `#[each]` parameter, so a local cannot be named `n`
+  --> each.err.ovr:51:9
+   |
+51 |     let n = 5;
+   |         ^
+   |
+   = help: rename the local or the parameter
+
+error[E0346]: the alternative for `n` cannot be part of a name
+  --> each.err.ovr:56:8
+   |
+55 | #[each(n: 0.5 | 2)]
+   |           --- this one
+56 | global half_{n}: Number;
+   |        ^^^^^^^^
+   |
+   = help: in a name, use a name, a path, a whole number or a string of letters and digits
+

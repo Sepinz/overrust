@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import random
 import re
 import sys
@@ -23,9 +24,10 @@ sys.path.insert(0, str(HERE))
 import decode  # noqa: E402
 import gen  # noqa: E402
 import probe  # noqa: E402
+import refit  # noqa: E402
 import stats  # noqa: E402
 import wrap  # noqa: E402
-from experiments import session  # noqa: E402
+from experiments import LOAD2, LOAD2_RERUNS, SESSIONS, session  # noqa: E402
 from harness import Options, plan, program  # noqa: E402
 
 PATTERN = "ABBAABBA"
@@ -311,6 +313,13 @@ class DecodeParsing(unittest.TestCase):
         self.assertTrue(any("Inspector arrays ignored (bf)" in w for w in s.warnings))
         self.assertFalse(any("typo" in w for w in s.warnings), s.warnings)
 
+    def test_capital_n_as_the_hud_shows_it(self):
+        # The HUD draws every letter upper-case (load sitting 2, 2026-12-09).
+        s = decode.parse("P:action N=1000 | 20.1 22.5 19.9 20 | 20.0 22.1 22.6 21 | d 2.3\n")
+        self.assertEqual(s.lines["P:action"].n, 1000)
+        s = decode.parse("P:raycast  N = 160 | 1 2 3 4 | 1 2 3 4 | d 0\n")
+        self.assertEqual(s.lines["P:raycast"].n, 160)
+
     def test_number_forms(self):
         s = decode.parse("S12 | .5 \u22121 -0.5 +2 | 1 2 3 4 | d \u22120.1\n")
         self.assertEqual(s.lines["S12"].values[:4], [0.5, -1.0, -0.5, 2.0])
@@ -437,11 +446,11 @@ class Generator(unittest.TestCase):
 
     @staticmethod
     def committed():
-        return sorted((HERE / "calibration").glob("*.ow")) + sorted((HERE / "optimisations").glob("*.ow"))
+        return [p for name in SESSIONS for p in sorted((HERE / name).glob("*.ow"))]
 
     def test_one_paste_per_experiment(self):
         names = {f"{p.parent.name}/{p.name}" for p in self.committed()}
-        want = {f"{s}/{gen.file_name(e.id)}" for s in ("calibration", "optimisations") for e in session(s)}
+        want = {f"{s}/{gen.file_name(e.id)}" for s in SESSIONS for e in session(s)}
         self.assertEqual(names, want)
 
     def test_rule_budget(self):
@@ -449,7 +458,7 @@ class Generator(unittest.TestCase):
             n = gen.rule_count(p.read_text(encoding="utf-8"))
             self.assertLessEqual(n, gen.RULE_BUDGET, p.name)
         # the largest experiments, at their caps, stay under the budget
-        for name in ("calibration", "optimisations"):
+        for name in SESSIONS:
             for e in session(name):
                 text = program(plan([e], Options(target=1e9)), Options(target=1e9))
                 self.assertLessEqual(gen.rule_count(text), gen.RULE_BUDGET, e.id)
@@ -573,8 +582,50 @@ rule("game")
         self.assertTrue(out.startswith(self.PROGRAM.split("}\n")[0]))
         self.assertIn("load v2 build B", out)
         self.assertIn('rule("game")', out)
-        self.assertIn("\t\t3: olh_m", out)
+        self.assertIn("\t\t3: olh_s\n", out)
         self.assertNotIn("Subroutine", out)
+
+    def test_wrap_needs_one_free_slot(self):
+        full = "variables\n{\n\tglobal:\n" + "".join(f"\t\t{k}: v{k}\n" for k in range(127)) + "}\n"
+        out = wrap.wrap(full, "B", peaks=True)
+        self.assertIn("\t\t127: olh_s\n", out)
+        with self.assertRaises(ValueError):
+            wrap.wrap(full.replace("}\n", "\t\t127: v127\n}\n"), "B")
+
+    def test_wrap_tag_and_bots(self):
+        out = wrap.wrap(self.PROGRAM, "A", tag="U3", bots=4, bot_team="teams")
+        self.assertIn("U3 load v2 build A", out)
+        self.assertEqual(out.count("Create Dummy Bot("), 4)
+        self.assertEqual(out.count("Team 1, -1"), 2)
+        self.assertEqual(out.count("Team 2, -1"), 2)
+        self.assertIn("players", out)
+        ffa = wrap.wrap(self.PROGRAM, "B", bots=3, bot_team="ffa")
+        self.assertEqual(ffa.count("All Teams, -1"), 3)
+        # The bots exist before the warm-up, so every block sees them.
+        self.assertLess(ffa.index("Create Dummy Bot("), ffa.index("Wait(30"))
+        # Without bots or a tag the sampler is as before.
+        plain = wrap.wrap(self.PROGRAM, "A")
+        self.assertNotIn("Create Dummy Bot", plain)
+        self.assertIn('Custom String("load v2 build A")', plain)
+
+    def test_wrap_peaks(self):
+        out = wrap.wrap(self.PROGRAM, "A", tag="U1", peaks=True)
+        # A second rule samples Server Load Peak every quarter second from the start.
+        self.assertEqual(out.count("rule("), 3)
+        self.assertIn("Server Load Peak", out)
+        self.assertIn("Wait(0.250, Ignore Condition);", out)
+        self.assertIn("peak {", out)
+        self.assertIn("Global.olh_s[6] = Max(Global.olh_s[6], Server Load Peak);", out)
+        self.assertNotIn("Server Load Peak", wrap.wrap(self.PROGRAM, "A"))
+
+    def test_decode_wrap_skips_the_peaks(self):
+        line = "U1 load v2 build {} | 30 31 30 | 30 | block 4 of 4, players 5, peak 41.0 start 88.5\n"
+        self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap("".join(line.format(k) for k in "ABBAABBA")))
+
+    def test_decode_wrap_reads_tagged_lines_and_skips_the_status(self):
+        line = "U3 load v2 build {} | 30 31 30 | 30 31 30 | block 6 of 6, players 5\n"
+        eight = "".join(line.format(k) for k in "ABBAABBA")
+        self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap(eight))
 
     def test_decode_wrap_needs_eight_pastes(self):
         four = "A | 30 31 30\nB | 26 27 26\nB | 26 26 27\nA | 31 30 30\n"
@@ -590,6 +641,347 @@ rule("game")
     def test_decode_wrap_is_strict(self):
         with self.assertRaises(decode.InputError):
             decode.decode_wrap("A | 30 3O 30\n")
+
+
+class Refit(unittest.TestCase):
+    def test_nnls_matches_least_squares_when_the_answer_is_positive(self):
+        x = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+        y = [2.0, 3.0, 5.0]
+        p = refit.nnls(x, y)
+        self.assertAlmostEqual(p[0], 2.0, places=9)
+        self.assertAlmostEqual(p[1], 3.0, places=9)
+
+    def test_nnls_holds_a_price_at_zero_instead_of_going_negative(self):
+        # Unconstrained: p = (3, -1). Non-negative: p1 = 0, p0 fits alone.
+        x = [[1.0, 1.0], [1.0, 0.0]]
+        y = [2.0, 3.0]
+        p = refit.nnls(x, y)
+        self.assertEqual(p[1], 0.0)
+        self.assertAlmostEqual(p[0], 2.5, places=9)
+
+    def test_nnls_survives_a_column_no_row_moves(self):
+        p = refit.nnls([[1.0, 0.0], [2.0, 0.0]], [1.0, 2.0])
+        self.assertAlmostEqual(p[0], 1.0, places=9)
+        self.assertEqual(p[1], 0.0)
+
+    def test_block_means_drop_each_blocks_start_and_split_runs(self):
+        cols = refit.CLASSES
+        head = ["tick", "kind", "gk"] + [c for c in cols if c != "entity_pair"] + [
+            "entity_create", "entity_destroy", "strict_check", "strict_value"]
+        rows = []
+        # A: ticks 0..299 with 1 action, then B: 300..599 with 1 action
+        # until tick 549 and 5 after; then A again at 1000.., 3 actions.
+        for t, kind, act in ([(t, 1, 1) for t in range(300)]
+                             + [(t, 2, 1 if t < 550 else 5) for t in range(300, 600)]
+                             + [(t, 1, 3) for t in range(1000, 1300)]):
+            r = {h: "0" for h in head}
+            r.update(tick=str(t), kind=str(kind), gk=str(kind), action=str(act), strict_check="7")
+            rows.append("\t".join(r[h] for h in head))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "calibration-T.tsv"
+            path.write_text("\t".join(head) + "\n" + "\n".join(rows) + "\n")
+            m = refit.block_means(path, "every-tick")
+            self.assertEqual([b["action"] for b in m["1"]], [1.0, 3.0])
+            self.assertEqual([b["action"] for b in m["2"]], [5.0])  # only ticks 550..599 kept
+            strict = refit.block_means(path, "on-change-strict")
+            self.assertEqual(strict["1"][0]["condition_check"], 7.0)
+            dw = refit.differences(Path(d), "every-tick")
+            self.assertEqual(dw["T"]["action"], 3.0)  # 5 - (1 + 3) / 2
+
+    @staticmethod
+    def _dw(**moved: float) -> dict[str, float]:
+        d = {c: 0.0 for c in refit.CLASSES + refit.PAIR_PARTS}
+        d.update(moved)
+        return d
+
+    def test_a_fit_recovers_known_prices_and_pins_a_collinear_column(self):
+        # raycast moves exactly as value does: the data cannot tell them
+        # apart, so one of them is held at 0 and reported as not identified.
+        dws = {
+            "E1": self._dw(action=1000.0),
+            "E2": self._dw(value=1000.0, raycast=1000.0),
+            "E3": self._dw(action=500.0, value=500.0, raycast=500.0),
+            "E4": self._dw(action=200.0, value=800.0, raycast=800.0),
+        }
+        price = {"action": 0.002, "value": 0.004}
+        obs = [refit.Obs(e, 1, sum(price.get(c, 0.0) * v for c, v in d.items()), 1.0)
+               for e, d in dws.items()]
+        model = refit.Model("t", ["action", "value", "raycast"])
+        f = refit.run(model, dws, obs, draws=20, rng=random.Random(1))
+        self.assertAlmostEqual(f.p[0], 0.002, places=9)
+        self.assertAlmostEqual(f.p[1] + f.p[2], 0.004, places=9)
+        self.assertEqual(sorted(f.identified(j) for j in (1, 2)), [False, True])
+        self.assertAlmostEqual(f.chi2, 0.0, places=9)
+        self.assertEqual(f.dof, 4 - 2)
+        pinned = 1 if f.p[1] == 0.0 else 2
+        # Its upper bound: it can take over the other's whole price.
+        self.assertGreaterEqual(f.bounds[pinned], 0.004)
+        self.assertEqual(f.left, [])
+
+    def test_a_left_out_figure_is_kept_in_the_second_chi2_only(self):
+        dws = {"E1": self._dw(value=1000.0), "O7": self._dw(value=10.0)}
+        obs = [refit.Obs("E1", 1, 4.0, 1.0), refit.Obs("O7", 1, -90.0, 1.0)]
+        f = refit.run(refit.Model("t", ["value"]), dws, obs, draws=5, rng=random.Random(1))
+        self.assertEqual([o.exp for o in f.left], ["O7"])
+        self.assertAlmostEqual(f.chi2, 0.0, places=9)
+        self.assertAlmostEqual(f.chi2_all, (90.0 + 0.04) ** 2, places=6)
+
+    def test_inflation_says_which_classes_can_be_separated(self):
+        dws = {
+            "E1": self._dw(action=1000.0, value=1000.0),
+            "E2": self._dw(action=500.0, value=500.0, raycast=10.0),
+            "E3": self._dw(raycast=100.0),
+        }
+        got = refit.inflation(dws, ["action", "value", "raycast", "start_rule"], sorted(dws))
+        self.assertTrue(math.isinf(got["action"]))  # moves exactly as value does
+        self.assertTrue(math.isinf(got["value"]))
+        self.assertLess(got["raycast"], 1.1)
+        self.assertIsNone(got["start_rule"])
+        # One experiment that moves action without value separates them.
+        dws["E4"] = self._dw(action=1000.0, value=-1000.0)
+        got = refit.inflation(dws, ["action", "value"], sorted(dws))
+        self.assertLess(got["action"], 2.0)
+
+    def test_one_experiment_in_two_sessions_must_have_one_work(self):
+        cols = refit.CLASSES
+        head = ["tick", "kind", "gk"] + [c for c in cols if c != "entity_pair"] + [
+            "entity_create", "entity_destroy", "strict_check", "strict_value"]
+
+        def paste(path: Path, act: int) -> None:
+            rows = []
+            for t, kind, a in [(t, 1, 0) for t in range(300)] + [(t, 2, act) for t in range(300, 600)]:
+                r = {h: "0" for h in head}
+                r.update(tick=str(t), kind=str(kind), gk=str(kind), action=str(a))
+                rows.append("\t".join(r[h] for h in head))
+            path.write_text("\t".join(head) + "\n" + "\n".join(rows) + "\n")
+
+        with tempfile.TemporaryDirectory() as d:
+            paste(Path(d) / "calibration-X-team.tsv", 0)
+            paste(Path(d) / "optimisations-X-team.tsv", 0)
+            self.assertEqual(refit.differences(Path(d), "every-tick")["X-team"]["action"], 0.0)
+            paste(Path(d) / "optimisations-X-team.tsv", 5)
+            with self.assertRaises(ValueError):
+                refit.differences(Path(d), "every-tick")
+
+    def test_creates_and_destroys_that_differ_are_reported(self):
+        dws = {"E1": self._dw(entity_create=96.0, entity_destroy=96.0),
+               "E2": self._dw(entity_create=96.0, entity_destroy=0.0)}
+        self.assertEqual(refit.unpaired(dws), ["E2"])
+
+
+class SeriesBlocksAndProposed(unittest.TestCase):
+    """The series' block column and the proposed classes (sim::proposed)."""
+
+    HEAD = (["tick", "kind", "gk", "block"] + [c for c in refit.CLASSES if c != "entity_pair"]
+            + ["entity_create", "entity_destroy", "strict_check", "strict_value"] + refit.PROPOSED)
+
+    def write(self, d: str, rows: list[dict[str, str]], head: list[str] | None = None) -> Path:
+        head = head or self.HEAD
+        path = Path(d) / "calibration-T.tsv"
+        lines = ["\t".join(head)]
+        for r in rows:
+            full = {h: "0" for h in head}
+            full.update(r)
+            lines.append("\t".join(full[h] for h in head))
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def test_two_blocks_of_one_kind_in_a_row_are_two_blocks(self):
+        # B, B (blocks 1 and 2, consecutive ticks): each starts with 300
+        # ticks of 9 actions (a hook's transient), then 1 action.
+        rows = []
+        t = 0
+        for block in ("1", "2"):
+            for k in range(600):
+                rows.append({"tick": str(t), "kind": "2", "block": block, "action": "9" if k < 300 else "1"})
+                t += 1
+        with tempfile.TemporaryDirectory() as d:
+            m = refit.block_means(self.write(d, rows), "every-tick")
+            self.assertEqual(len(m["2"]), 2)
+            # Each block drops its own first 250 ticks: 50 of 9, 300 of 1.
+            for b in m["2"]:
+                self.assertAlmostEqual(b["action"], (50 * 9 + 300 * 1) / 350)
+            # Without the block column the run is one block: the second
+            # block's transient is kept.
+            head = [h for h in self.HEAD if h != "block"]
+            m = refit.block_means(self.write(d, [{k: v for k, v in r.items() if k != "block"} for r in rows], head),
+                                  "every-tick")
+            self.assertEqual(len(m["2"]), 1)
+
+    def test_proposed_columns_are_read_and_default_to_zero(self):
+        rows = ([{"tick": str(t), "kind": "1", "block": "0"} for t in range(300)]
+                + [{"tick": str(t), "kind": "2", "block": "1", "state_issue": "4", "bots_present": "2"}
+                   for t in range(300, 600)])
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, rows)
+            dw = refit.differences(Path(d), "every-tick")["T"]
+            self.assertEqual((dw["state_issue"], dw["array_length"], dw["bots_present"]), (4.0, 0.0, 2.0))
+            head = [h for h in self.HEAD if h not in refit.PROPOSED]
+            self.write(d, [{k: v for k, v in r.items() if k not in refit.PROPOSED} for r in rows], head)
+            dw = refit.differences(Path(d), "every-tick")["T"]
+            self.assertEqual([dw[c] for c in refit.PROPOSED], [0.0, 0.0, 0.0])
+
+    def test_proposed_model_is_opt_in_and_covers_its_experiments(self):
+        self.assertEqual([m.name for m in refit.models()], ["generic+surcharge", "per-class", "per-class+bots"])
+        extra = refit.models(proposed=True)[-1]
+        self.assertEqual(extra.name, "per-class+proposed")
+        self.assertEqual(extra.terms[-3:], refit.PROPOSED)
+        # Whatever the default models leave out, the proposed model fits
+        # the experiments its classes describe; the default models' own
+        # choices are theirs.
+        per_class = refit.models()[1]
+        for exp in refit.PROPOSED_COVERS:
+            self.assertTrue(extra.uses(exp))
+            self.assertEqual(extra.uses(exp) and not per_class.uses(exp), exp in refit.EXCLUDED)
+        self.assertEqual(refit.models(proposed=True)[:3], refit.models())
+
+
+GOLDEN = HERE / "testdata" / "golden"
+GOLDEN_DRAWS = 40
+
+
+def golden_series(d: Path) -> None:
+    """A small fixed series: a few published experiments with known work,
+    in the old layout (no `block` column), with the proposed columns
+    filled so that a default fit is seen to ignore them."""
+    head = (["tick", "kind", "gk"] + [c for c in refit.CLASSES if c != "entity_pair"]
+            + ["entity_create", "entity_destroy", "strict_check", "strict_value"] + refit.PROPOSED)
+    moved = {
+        "calibration-P-value": {"value": 3200},
+        "calibration-P-action": {"action": 1000, "value": 1000},
+        "calibration-P-condition_value": {"condition_value": 2000, "strict_value": 2000},
+        "calibration-P-raycast": {"value": 800, "raycast": 800},
+        "calibration-A18": {"action": 3, "value": 3, "condition_value": 600},
+        "calibration-S12": {"condition_value": 1200},
+        "calibration-S13": {"bots_present": 4},
+        "optimisations-O7": {"action": -4, "value": -24, "state_issue": -16},
+        "optimisations-O6": {"action": -488, "value": -968, "array_element": 400},
+    }
+    rng = random.Random(3)
+    for name, b in moved.items():
+        rows = ["\t".join(head)]
+        t = 0
+        for kind in "1221":
+            for _ in range(400):
+                r = {h: "0" for h in head}
+                r.update(tick=str(t), kind=kind, gk=kind, value=str(50 + rng.randrange(3)),
+                         action=str(20 + rng.randrange(2)), strict_check="5", condition_check="5")
+                if kind == "2":
+                    for c, v in b.items():
+                        r[c] = str(int(float(r[c]) + v))
+                rows.append("\t".join(r[h] for h in head))
+                t += 1
+            t += 7  # a gap: blocks of one kind in a row are split by tick
+        (d / f"{name}.tsv").write_text("\n".join(rows) + "\n")
+
+
+class GoldenOutput(unittest.TestCase):
+    """refit.py's default output on a fixed series, byte for byte, as
+    phase2/main c414e6a (before the proposed classes) wrote it."""
+
+    def test_default_refit_and_design_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            golden_series(Path(d))
+            for args, name in [([d, "--draws", str(GOLDEN_DRAWS), "--seed", "7"], "refit.md"),
+                               ([d, "--design"], "design.md")]:
+                with self.subTest(name), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(refit.main(args), 0)
+                got = out.getvalue().replace(Path(d).name, "SERIES")
+                self.assertEqual(got, (GOLDEN / name).read_text(encoding="utf-8"))
+
+
+class LoadSitting2(unittest.TestCase):
+    """Load sitting 2 (verify/GUIDE.md row 8): parsing its ids, decoding it
+    with its re-runs, and handing its figures to refit.py."""
+
+    def write(self, d: str, **files: str) -> list[str]:
+        out = []
+        for name, text in files.items():
+            p = Path(d) / f"{name}.txt"
+            p.write_text(text, encoding="utf-8")
+            out.append(str(p))
+        return out
+
+    def test_every_load2_id_parses(self):
+        rng = random.Random(8)
+        for e in LOAD2:
+            with self.subTest(id=e.id):
+                s = decode.parse(screen_line(e.id, synthetic_values(rng, 1.0, 0.1)))
+                self.assertIn(e.id, s.lines)
+                # as transcribed in lower case too
+                s = decode.parse(screen_line(e.id.lower(), synthetic_values(rng, 1.0, 0.1)))
+                self.assertIn(e.id, s.lines)
+
+    def test_row_8_decodes_with_its_reruns(self):
+        rng = random.Random(9)
+        ids = ["L2:action_value", "X:team", "L2:checks_values"] + list(LOAD2_RERUNS)
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, one="\n".join(screen_line(i, synthetic_values(rng, 1.0, 0.1)) for i in ids[:4]),
+                               two="\n".join(screen_line(i, synthetic_values(rng, 1.0, 0.1)) for i in ids[4:]))
+            s = decode.read_inputs(paths)
+        self.assertEqual(set(s.lines), set(ids))
+
+    def test_reruns_without_load2_lines_are_still_two_sessions(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, cal="S12 | 1 2 3 4 | 5 6 7 8\n", opt="O7 | 1 2 3 4 | 5 6 7 8\n")
+            with self.assertRaises(decode.InputError) as cm:
+                decode.read_inputs(paths)
+        self.assertIn("calibration, optimisations", "\n".join(cm.exception.messages))
+
+    def test_checks_values_is_corrected_by_x_team(self):
+        rng = random.Random(10)
+        text = "\n".join([screen_line("L2:checks_values", synthetic_values(rng, 5.0, 0.01), None),
+                          screen_line("X:team", synthetic_values(rng, 3.0, 0.01), None)])
+        _, by_id, _ = run(text)
+        cv = by_id["L2:checks_values"]
+        self.assertAlmostEqual(cv.est.mean, 8.0, delta=0.1)  # its B has the bots in team 2
+        self.assertIn("X:team", cv.note)
+
+    def test_figures_reach_refit(self):
+        rng = random.Random(11)
+        text = "\n".join(screen_line(i, synthetic_values(rng, eff, 0.05), None)
+                         for i, eff in [("L2:action_value", 2.0), ("X:team", 1.0), ("L2:checks_values", 4.0)])
+        s = decode.parse(text)
+        results, _ = decode.decode(s)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "load2.tsv"
+            path.write_text(decode.figures_file(results, 3), encoding="utf-8")
+            rows = refit.read_figures(path)
+            dup = Path(d) / "dup.tsv"
+            dup.write_text(path.read_text(encoding="utf-8") + "L2-action_value\t3\t1\t0\t2\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                refit.observations({}, refit.read_figures(dup))
+        by_exp = {r[0]: r for r in rows}
+        self.assertEqual(set(by_exp), {"L2-action_value", "X-team", "L2-checks_values"})
+        self.assertTrue(all(r[1] == 3 for r in rows))
+        self.assertAlmostEqual(by_exp["L2-checks_values"][2], 5.0, delta=0.2)
+        for _, _, y, lo, hi in rows:
+            self.assertLessEqual(lo, y)
+            self.assertLessEqual(y, hi)
+
+    def test_figures_outside_their_interval_are_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "bad.tsv"
+            path.write_text("L2-action_value\t3\t5\t0\t2\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                refit.read_figures(path)
+
+    def test_depth_2_writes_as_overrust_writes_them(self):
+        text = (HERE / "load2" / "L2-index_write2.ow").read_text(encoding="utf-8")
+        for line in ["Global.t2 = Global.arr2[3];", "Global.t2[7] = Global.a;", "Global.arr2[3] = Global.t2;"]:
+            self.assertIn(line, text)
+        declared = re.findall(r"^\t\t\d+: (\w+)$", text, re.MULTILINE)
+        self.assertIn("arr2", declared)
+        self.assertIn("t2", declared)
+
+    def test_residual_share_does_not_depend_on_column_order(self):
+        u, v, w = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+        # A repeated column first or last: the span is the same.
+        self.assertAlmostEqual(refit.residual_share(w, [u, [2.0, 0.0, 0.0], w]), 0.0)
+        self.assertAlmostEqual(refit.residual_share(w, [w, u, [2.0, 0.0, 0.0]]), 0.0)
+        self.assertAlmostEqual(refit.residual_share(v, [u, [2.0, 0.0, 0.0], w]), 1.0)
+        mixed = [1.0, 1.0, 0.0]
+        self.assertAlmostEqual(refit.residual_share(mixed, [u, u]), 0.5)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@
 /// and counting player lists with the `Number Of` values (A12) on
 /// 2026-11-29; `living-players` (O9) and the conservative
 /// `loop-builtins` (O6) after the v0.9 promotion audit on 2026-12-01
-/// (now default passes in `crate::passes`; their flags stay accepted).
+/// (now default passes in `crate::passes`; their flags stay accepted);
+/// `long-strings` (A15, passed on 2026-12-01) in Phase II, likewise.
 /// A new unverified optimisation gets a field here, an entry in
 /// [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,7 +29,9 @@ pub struct Experimental {
     /// the first false condition.
     pub condition_order: bool,
     /// Write custom strings up to the documented 128 characters instead of
-    /// 125, merging nested strings back into their parent (A15).
+    /// 125, merging nested strings back into their parent (A15). A
+    /// default pass since Phase II; the flag turns it back on after
+    /// `--no-opt=long-strings`.
     pub long_strings: bool,
     /// Fold number arithmetic whose result is exact in 32-bit precision
     /// only (A16).
@@ -54,6 +57,14 @@ pub struct Experimental {
     pub living_players: bool,
     /// Disable Inspector recording in modes that never enable it (v0.9).
     pub inspector_off: bool,
+    /// Keep the fields of every struct-typed global and player variable in
+    /// one array variable, as `#[packed]` does (Phase II A5); locals stay
+    /// one variable per field.
+    pub packed_structs: bool,
+    /// Set each constant array written more than once in one global, at
+    /// the start of the globals' initialisation, and read it there, where
+    /// that saves elements (Phase II B6).
+    pub const_tables: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -71,7 +82,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "long-strings",
         "A15",
-        "fill custom strings to 128 characters, as OverPy does",
+        "default since Phase II (`--no-opt=long-strings` turns it off); the flag only turns it back on",
     ),
     (
         "f32-fold",
@@ -118,6 +129,16 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "load O10",
         "disable Inspector recording in modes that never enable it",
     ),
+    (
+        "packed-structs",
+        "arrays R6, R7",
+        "keep the fields of every struct-typed global and player variable in one array variable, as `#[packed]` does",
+    ),
+    (
+        "const-tables",
+        "T1 to T7",
+        "set each constant array written more than once in one global at the start, where that saves elements",
+    ),
 ];
 
 /// `(flag name, what is not yet known)`, in the order of [`FLAGS`]: why
@@ -139,9 +160,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "long-strings",
-        "The Workshop is documented to take 128 characters in a custom \
-         string, and OverPy writes 128, but OverRust has not yet seen the \
-         game accept one (A15). Without it, strings stop at 125 characters.",
+        "A default since Phase II: the game pasted two custom strings of \
+         exactly 128 characters, one plain and one ending in a `{0}` field, \
+         and kept every character (A15, 2026-12-01). The flag only turns \
+         the pass back on after `--no-opt=long-strings`; without the pass, \
+         strings stop at 125 characters.",
     ),
     (
         "f32-fold",
@@ -160,11 +183,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "global-rules",
-        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; when the first player is present is part of A23). See docs/optimisation.md.",
+        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; and the global rules' first pass runs before any player is present, measured in game). See docs/optimisation.md.",
     ),
     (
         "loop-builtins",
-        "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick, which was not verified in game for `Each Player` rules; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
+        "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick: global rules run in list order (E9), and the global rules' first pass runs before any player is present, so before any player rule (`s1-init-order`, 2026-12-07). Both are measured, but the case has not been promoted; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
     ),
     (
         "no-churn",
@@ -181,6 +204,14 @@ pub const LIMITS: &[(&str, &str)] = &[
     (
         "inspector-off",
         "Changes nothing the players see; left out of programs that log to the Inspector or switch its recording, and of test builds. The in-game help says it reduces load, which is not yet seen on the game's own reading (load experiment O10).",
+    ),
+    (
+        "packed-structs",
+        "A language choice more than an optimisation: one array variable per struct variable instead of one per field (fewer variables), with every field read a `Value In Array` and every field write a `Set Variable At Index` (more elements). Whole copies are one action; `==` stays field by field (comparing arrays is not measured). Every packed variable is written whole before use, so writes stay in range; reading one before its first write (a rule running before the initialisation) rests on arrays R6, which passed in game on 2026-12-10. The server cost of indexed reads and writes is not measured (load sitting 2, S7b). Locals are not packed by the flag (they share variables anyway, and a packed local live across a recursive call is an array, which A3 does not save: E0464); `#[packed]` packs them too.",
+    ),
+    (
+        "const-tables",
+        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). T1 to T7 passed in game on 2026-12-10 (verify/const-tables.ovr). The in-game load A/B of the same day did not show the tables neutral, so the flag stays off by default (docs/qualification/phase2-B6.md). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
     ),
 ];
 
@@ -208,6 +239,8 @@ impl Experimental {
             "reevaluation" => &mut self.reevaluation,
             "living-players" => &mut self.living_players,
             "inspector-off" => &mut self.inspector_off,
+            "packed-structs" => &mut self.packed_structs,
+            "const-tables" => &mut self.const_tables,
             _ => return None,
         })
     }
@@ -244,6 +277,15 @@ impl Experimental {
         x
     }
 
+    /// The flags with the default passes that were flags folded in:
+    /// `long-strings` runs if its pass is on or its flag is given.
+    pub fn with_passes(self, passes: crate::passes::Passes) -> Self {
+        Experimental {
+            long_strings: self.long_strings || passes.long_strings(),
+            ..self
+        }
+    }
+
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
         let on = [
@@ -259,6 +301,8 @@ impl Experimental {
             self.reevaluation,
             self.living_players,
             self.inspector_off,
+            self.packed_structs,
+            self.const_tables,
         ];
         FLAGS
             .iter()

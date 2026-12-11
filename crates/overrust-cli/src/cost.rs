@@ -21,6 +21,7 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::EmitOptions;
 use overrust_workshop::emit::emit_expr;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
+use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::prices::Prices;
 use overrust_workshop::sim::scenario::{Scenario, ScenarioSet};
 use overrust_workshop::sim::{ConditionModel, Outcome, Profile, TICK, profile_on_change};
@@ -135,7 +136,7 @@ pub fn report(
         .list()
         .into_iter()
         .map(|scenario| {
-            let (outcome, profile) = profile_on_change(&p, &scenario.config(ticks));
+            let (outcome, profile) = profile_on_change(&p, &scenario.config_for_decisions(ticks));
             let seconds = profile.seconds;
             Run {
                 scenario,
@@ -164,6 +165,13 @@ pub fn report(
     conditions(&mut s, &p, &runs, &places, &cx);
     actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs, &cx);
+    let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
+    if let Some(line) = all.line(4) {
+        let _ = writeln!(
+            s,
+            "\nsimulated figures: {line}\n(not measured in game: `overrust simulate` lists where; see docs/fidelity.md)"
+        );
+    }
     Ok(s)
 }
 

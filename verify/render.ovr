@@ -1,0 +1,158 @@
+//! OverRust text rendering readings (Phase II, D2).
+//!
+//! OverPy's `debug`, `arrayToString` and `buttonToString` compile to
+//! Workshop code that relies on how the game writes values into a Custom
+//! String, and on elements given values they were not made for (`And`
+//! returning an operand, `String Split` on a vector, `Mapped Array` of a
+//! string). Nobody has measured these, so OverRust refuses the three
+//! (E0971). Every row is information: its title says what it computes,
+//! and the game's result is shown between `<` and `>`. Nothing passes or
+//! fails. See verify/README.md.
+//!
+//! Rows are `V*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away. V1 to V9 are on the left, V10 to V16 on
+//! the right, and V17 to V22, each player's own (in an Each Player rule,
+//! as OverPy evaluates `buttonToString`), at the top.
+
+settings {
+    main {
+        Description: "OverRust text rendering readings. The rows appear after about 2 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global one: Number = 0;
+global three: Array<Number> = [];
+global single: Array<Number> = [];
+global empty: Array<Number> = [];
+global nested: Array<Array<Number>> = [];
+global seven: Number = 0;
+
+/// One reading: the row id as the header, the question and the values in
+/// the smaller subheader. Long headers in the large font ran across the
+/// other columns and under the match clock at 2560x1440 (sitting of
+/// 2026-12-09, shot 2k-render).
+fn row(order: Number, id: String, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: id,
+        subheader: format!("{}   {}", label, value),
+        location: HudLocation::Left,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+}
+
+fn row_right(order: Number, id: String, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: id,
+        subheader: format!("{}   {}", label, value),
+        location: HudLocation::Right,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+}
+
+rule "Inputs" {
+    one = 1;
+    three = [one, 2 * one, 3 * one];
+    single = [5 * one];
+    empty = [];
+    nested = [[one, 2 * one], [3 * one]];
+    seven = 7 * one;
+}
+
+rule "Values" {
+    wait(1);
+    // Column titles, above the readings and clear of the match clock.
+    row(0, "Render", "V1 to V9, V17 to V19", "");
+    row_right(0, "Render", "V10 to V16, V20 to V22", "");
+    // How values are written: a whole array or its first element?
+    row(1, "V1", "{1, 2, 3} as text", format!("<{}>", three as Any));
+    row(2, "V2", "{5} as text", format!("<{}>", single as Any));
+    row(3, "V3", "an empty array as text", format!("<{}>", empty as Any));
+    row(4, "V4", "{{1, 2}, {3}} as text", format!("<{}>", nested as Any));
+    row(5, "V5", "true, false, 3, 0.5, Null as text", format!("<{}> <{}> <{}> <{}> <{}>", (seven > 1) as Any, (seven < 1) as Any, 3 * one, one / 2, null as Any));
+    row(6, "V6", "Up, and First Of(Up), as text", format!("<{}> <{}>", up() as Any, first_of(up() as Any) as Any));
+    // Values of a kind an element was not made for.
+    row(7, "V7", "Count Of 7, of an empty array, of Null", format!("<{}> <{}> <{}>", count_of(seven as Any), count_of(empty), count_of(null as Any)));
+    row(8, "V8", "0, 7, Null == Empty Array; 0 != Null", format!("<{}> <{}> <{}> <{}>", (seven * 0) as Any == empty as Any, seven as Any == empty as Any, null as Any == empty as Any, (seven * 0) as Any != null as Any));
+    row(9, "V9", "Or(3, 0), Or(0, 5), And(True, 5), And(False, 5)", format!("<{}> <{}> <{}> <{}>", or(count_of(three) as Any, (0 * one) as Any) as Any, or(count_of(empty) as Any, (5 * one) as Any) as Any, and((seven > 1) as Any, (5 * one) as Any) as Any, and((seven < 1) as Any, (5 * one) as Any) as Any));
+    row_right(10, "V10", "First Of an empty array, of 7, of Null", format!("<{}> <{}> <{}>", first_of(empty) as Any, first_of(seven as Any) as Any, first_of(null as Any) as Any));
+    row_right(11, "V11", "{1, 2, 3}[7], 7[0], {1, 2, 3}[True]", format!("<{}> <{}> <{}>", value_in_array(three, 7 * one), value_in_array(seven as Any, 0 * one) as Any, value_in_array(three, (seven > 1) as Any)));
+    row_right(12, "V12", "If-Then-Else on 3, on First Of {}", format!("<{}> <{}>", if_then_else(count_of(three) as Any as Bool, "yes", "no"), if_then_else(first_of(empty) as Any as Bool, "yes", "no")));
+    // Strings.
+    row_right(13, "V13", "Split a(0.00, 1.00, 0.00)b on First Of(Up): count, [0], [1]", format!("<{}> <{}> <{}>", count_of(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String)), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), 0 * one), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), one)));
+    row_right(14, "V14", "Split x0y0z on First Of(Null), on {}: counts", format!("<{}> <{}>", count_of(string_split("x0y0z", first_of(null as Any) as Any as String)), count_of(string_split("x0y0z", empty as Any as String))));
+    row_right(15, "V15", "Replace in a, b, c; Slice abcdef (-2, 4) (2, 0) (2, -1) (9, 2)", format!("<{}> <{}> <{}> <{}> <{}>", string_replace("a, b, c", ", c", empty as Any as String), string_slice("abcdef", -2 * one, 4), string_slice("abcdef", 2 * one, 0), string_slice("abcdef", 2 * one, 0 - one), string_slice("abcdef", 9 * one, 2)));
+    row_right(16, "V16", "Six nested Custom Strings", format!("<{}>", format!("{}, {}, {}", one, 2 * one, format!("{}, {}, {}", 3 * one, 4 * one, format!("{}, {}, {}", 5 * one, 6 * one, format!("{}, {}, {}", 7 * one, 8 * one, format!("{}, {}, {}", 9 * one, 10 * one, format!("{}, {}, {}", 11 * one, 12 * one, 13 * one))))))));
+}
+
+rule "Bindings" on each_player(team: All, player: All) {
+    wait(1);
+    // Inline in the HUD, evaluated for the viewer, as OverPy writes them;
+    // below the other rows of each column.
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V17",
+        subheader: format!("{}   {}", "Bindings: Primary Fire, Jump, Crouch, Interact", format!("<{}> <{}> <{}> <{}>", input_binding_string(Button::PrimaryFire), input_binding_string(Button::Jump), input_binding_string(Button::Crouch), input_binding_string(Button::Interact))),
+        location: HudLocation::Left,
+        sort_order: 17,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V18",
+        subheader: format!("{}   {}", "Length of the binding, of \\ and 7 copies", format!("<{}> <{}>", string_length(input_binding_string(Button::PrimaryFire)), string_length(format!("\\{}{}{}{}{}{}{}", input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire))))),
+        location: HudLocation::Left,
+        sort_order: 18,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V19",
+        subheader: format!("{}   {}", "Mapped Array of the binding, its Count Of", format!("<{}> <{}>", mapped_array(input_binding_string(Button::PrimaryFire) as Any as Array<String>, current_array_element()) as Any, count_of(mapped_array(input_binding_string(Button::PrimaryFire) as Any as Array<String>, current_array_element())))),
+        location: HudLocation::Left,
+        sort_order: 19,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V20",
+        subheader: format!("{}   {}", "Split U+EC47 0 U+EC47 0 LSHIFT... on First Of(Null): count, binding's index", format!("<{}> <{}>", count_of(string_split("\u{EC47}0\u{EC47}0LSHIFT0LCONTROL0LALT", first_of(null as Any) as Any as String)), index_of_array_value(string_split("\u{EC47}0\u{EC47}0LSHIFT0LCONTROL0LALT", first_of(null as Any) as Any as String), input_binding_string(Button::PrimaryFire)))),
+        location: HudLocation::Right,
+        sort_order: 20,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V21",
+        subheader: format!("{}   {}", "Split {0}(0.00, 1.00, 0.00)[{0}] of the binding on First Of(Up): count, [0], [1]", format!("<{}> <{}> <{}>", count_of(string_split(format!("{}(0.00, 1.00, 0.00)[{}]", input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire)), first_of(up() as Any) as Any as String)), value_in_array(string_split(format!("{}(0.00, 1.00, 0.00)[{}]", input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire)), first_of(up() as Any) as Any as String), 0 * one), value_in_array(string_split(format!("{}(0.00, 1.00, 0.00)[{}]", input_binding_string(Button::PrimaryFire), input_binding_string(Button::PrimaryFire)), first_of(up() as Any) as Any as String), one))),
+        location: HudLocation::Right,
+        sort_order: 21,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    create_hud_text(
+        visible_to: event_player(),
+        header: "V22",
+        subheader: format!("{}   {}", "The viewer, and the host, as text", format!("<{}> <{}>", event_player(), host_player())),
+        location: HudLocation::Right,
+        sort_order: 22,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+}

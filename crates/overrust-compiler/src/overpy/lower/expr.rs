@@ -19,7 +19,16 @@ impl Lower<'_> {
             } => self.string(prefix, text, fargs, e.span),
             E::Name(n) => self.name(n, e.span),
             E::Member(obj, name) => self.member(obj, name, e.span),
-            E::Call(callee, args) => self.call_value(callee, args, e.span),
+            E::Call(callee, args) => match self.underscore_string(e) {
+                Some(u) => {
+                    let written = self.string(&u.prefix, &u.text, &u.fargs, e.span);
+                    self.per_viewer(written, |l| match l.underscore_string(e) {
+                        Some(u) => l.string(&u.prefix, &u.text, &u.fargs, e.span),
+                        None => written,
+                    })
+                }
+                None => self.call_value(callee, args, e.span),
+            },
             E::Index(a, i) => {
                 if let E::Dict(entries) = &a.k {
                     return self.dict_lookup(entries, i);
@@ -254,6 +263,22 @@ impl Lower<'_> {
                     return build_string(&mut self.b, vec![Piece::Text(t)]);
                 }
             }
+            // OverPy's colours the game has no name for (observed:
+            // written as these custom colours).
+            if &**en == "Color" {
+                let rgb = match name {
+                    "LIGHT_GRAY" => Some([168.0, 168.0, 168.0]),
+                    "LIGHT_RED" => Some([255.0, 112.0, 122.0]),
+                    "LIGHT_PURPLE" => Some([210.0, 127.0, 243.0]),
+                    "LIGHT_VIOLET" => Some([203.0, 135.0, 255.0]),
+                    _ => None,
+                };
+                if let Some([r, g, b]) = rgb {
+                    let args = [r, g, b, 255.0].map(|x| self.b.num(x));
+                    let f = self.val("custom_color");
+                    return self.b.value(f, &args);
+                }
+            }
             // `Vector.UP`: dotted built-in names.
             let dotted = format!("{en}.{name}");
             if let Some(fs) = self.n.free.get(dotted.as_str())
@@ -309,6 +334,19 @@ impl Lower<'_> {
             )
             .with_note("OverPy writes a texture as a `<TX...>` tag from its own table of texture ids, which OverRust does not have")
             .with_help("write the tag itself with `#!setupTags`, e.g. \"<TXC00000000020AF8>\" (ids: workshop.codes/wiki/articles/tx-reference-sheet)");
+            self.diags.push(d);
+            return self.b.null();
+        }
+        if let E::Name(o) = &obj.k
+            && REFUSED.contains(&format!("{o}.{name}").as_str())
+        {
+            let d = Diagnostic::error(
+                "E0944",
+                format!("`{o}.{name}` is not in the game: it refuses this constant"),
+                span,
+            )
+            .with_note("the game refused it when pasted (in-game sitting, 2026-12-06), so code that names it cannot be pasted")
+            .with_help("replace it with a current constant, or remove the code that uses it");
             self.diags.push(d);
             return self.b.null();
         }
@@ -495,10 +533,16 @@ impl Lower<'_> {
     /// letter, `w` widens every character (in that order, as OverPy does);
     /// `p` and `f` leave the text as it is.
     pub(super) fn prefixed_text(&mut self, prefix: &str, text: &str, span: Span) -> String {
+        // `t` first: the other prefixes apply to the translation.
+        let translated;
+        let text = if prefix.contains('t') {
+            translated = self.translated(text, span);
+            translated.as_str()
+        } else {
+            text
+        };
         for p in prefix.chars() {
-            if p == 't' {
-                self.err("E0973", super::call::TRANSLATION, span);
-            } else if !matches!(p, 'f' | 'w' | 'b' | 'p' | 'c') {
+            if !matches!(p, 'f' | 'w' | 'b' | 'p' | 'c' | 't') {
                 self.warn(
                     "W0906",
                     format!(
@@ -545,6 +589,15 @@ impl Lower<'_> {
     }
 
     fn string(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
+        let written = self.string_in(prefix, text, fargs, span);
+        if prefix.contains('t') && !prefix.contains('l') {
+            return self.per_viewer(written, |l| l.string_in(prefix, text, fargs, span));
+        }
+        written
+    }
+
+    /// [`Self::string`] in the language being built (`Lower::per_viewer`).
+    fn string_in(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
         if prefix.contains('l') {
             // The game's own (localized) strings.
             let t = self.b.text(text);
@@ -731,7 +784,7 @@ pub(super) fn fullwidth(s: &str) -> String {
 /// The first `{}` or `{n}` placeholder of a plain string: OverPy formats
 /// every string, so it refuses one with no arguments (observed). `{{` is a
 /// literal brace; other braces (`{b}`, `{ x }`) are kept as text.
-fn placeholder(text: &str) -> Option<usize> {
+pub(super) fn placeholder(text: &str) -> Option<usize> {
     let b = text.as_bytes();
     let mut i = 0;
     while i < b.len() {
@@ -753,3 +806,21 @@ fn placeholder(text: &str) -> Option<usize> {
     }
     None
 }
+
+/// OverPy constants of maps and modes the game refused when pasted (the
+/// in-game sitting of 2026-12-06, row 2h).
+const REFUSED: &[&str] = &[
+    "Map.BUSAN_DOWNTOWN_LNY",
+    "Map.BUSAN_DOWNTOWN_LUNAR_NEW_YEAR",
+    "Map.EICHENWALDE_HALLOWEEN",
+    "Gamemode.ASSAULT_BALANCED_OVERWATCH",
+    "Gamemode.CONTROL_APRIL_FOOLS",
+    "Gamemode.CONTROL_COMMUNITY",
+    "Gamemode.ESCORT_APRIL_FOOLS",
+    "Gamemode.ESCORT_COMMUNITY",
+    "Gamemode.FLASHPOINT_APRIL_FOOLS",
+    "Gamemode.HYBRID_APRIL_FOOLS",
+    "Gamemode.HYBRID_COMMUNITY",
+    "Gamemode.PUSH_APRIL_FOOLS",
+    "Gamemode.PUSH_COMMUNITY",
+];

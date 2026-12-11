@@ -1,0 +1,94 @@
+//! A `match` used as a value with no `_` arm, its arms naming every case
+//! (Phase II B3), run in the simulator in every optimisation mode
+//! (tests/simulate.rs). Each check is what Rust computes.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+enum Phase { Lobby, Playing, Ended }
+enum Gap { Low = 1, Mid = 5, High = 9 }
+enum Only { One }
+
+const START: Phase = Phase::Lobby;
+const EXPECTED: Number = 17;
+
+global phases: [Phase] = [];
+global gaps: [Gap] = [];
+global flags: [Bool] = [];
+global onlies: [Only] = [];
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn rank(p: Phase) -> Number {
+    match p { Phase::Lobby => 10, Phase::Playing => 20, Phase::Ended => 30 }
+}
+
+/// A subroutine ending with a `match`: its value is the result.
+#[subroutine]
+fn sub_rank(p: Phase) -> Number {
+    match p { Phase::Lobby => 1, Phase::Playing => 2, Phase::Ended => 3 }
+}
+
+/// A function ending with a `match` that has `_`.
+fn tens(x: Number) -> Number {
+    match x { 1 => 10, 2 => 20, _ => 0 }
+}
+
+rule "Setup" {
+    // Stored, so the compiler cannot fold the matches below.
+    phases = [Phase::Lobby, Phase::Playing, Phase::Ended];
+    gaps = [Gap::Low, Gap::Mid, Gap::High];
+    flags = [true, false];
+    onlies = [Only::One];
+}
+
+rule "Exhaustive" {
+    wait(0.016);
+    check(rank(phases[0]) == 10, "first variant");
+    check(rank(phases[1]) == 20, "middle variant");
+    check(rank(phases[2]) == 30, "last variant, taken without a test");
+
+    // Several patterns in one arm, and a constant as a pattern.
+    let late = match phases[2] { START => 0, Phase::Playing | Phase::Ended => 1 };
+    let early = match phases[0] { START => 0, Phase::Playing | Phase::Ended => 1 };
+    check(late == 1 && early == 0, "or-patterns and a constant pattern");
+
+    // Variants numbered by hand.
+    check(match gaps[0] { Gap::High => 3, Gap::Mid => 2, Gap::Low => 1 } == 1, "numbered, last arm");
+    check(match gaps[0] { Gap::Low => 1, Gap::Mid => 2, Gap::High => 3 } == 1, "numbered first");
+    check(match gaps[1] { Gap::Low => 1, Gap::Mid => 2, Gap::High => 3 } == 2, "numbered middle");
+    check(match gaps[2] { Gap::High => 3, Gap::Mid => 2, Gap::Low => 1 } == 3, "numbered, first arm of a reordered match");
+
+    // Booleans, in either order.
+    check(match flags[0] { true => 1, false => 2 } == 1, "true");
+    check(match flags[1] { true => 1, false => 2 } == 2, "false");
+    check(match flags[1] { false => 2, true => 1 } == 2, "false first");
+
+    check(sub_rank(phases[1]) == 2, "a subroutine ending with a match");
+    check(tens(phases.len() - 1) == 20 && tens(7) == 0, "a function ending with a match and _");
+
+    // One variant: the only arm, taken without a test.
+    check(match onlies[0] { Only::One => 7 } == 7, "a one-variant enum");
+    // An arm after every case is named is never taken.
+    check(match phases[0] { Phase::Lobby => 1, Phase::Playing => 2, Phase::Ended => 3, Phase::Lobby => 4 } == 1, "an arm after full coverage");
+    // A function ending with a match, called in a closure.
+    check(phases.filter(|p| rank(p) > 15).len() == 2, "a tail match in a closure");
+
+    // In a condition.
+    check(phases.filter(|p| match p { Phase::Ended => false, Phase::Lobby | Phase::Playing => true }).len() == 2, "in a closure");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

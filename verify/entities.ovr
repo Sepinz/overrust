@@ -1,0 +1,216 @@
+//! OverRust entity verification mode (Phase II, S6).
+//!
+//! Checks, inside the real game, what the simulator assumes about the
+//! entities a program creates (crates/overrust-workshop/src/sim/
+//! recurring.rs, entities.rs). Rows N1 to N3 are watched: what a text the
+//! game keeps re-evaluating shows can be seen, not read by a rule. Rows N4
+//! to N6 are INFO rows, like L1: how many effects, icons and beams the
+//! game keeps of 200 (check F19; 128 each, 2026-12-09, which the simulator
+//! now applies). See
+//! verify/README.md and verify/GUIDE.md.
+//!
+//! Each row's id is `N*`. Counts are differences, not absolute counts:
+//! the mode's own report rows are texts.
+
+settings {
+    main {
+        Description: "OverRust entity verification. Wait about 30 seconds and watch the N1 to N3 texts; then read the report."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global host = null;
+global bot = null;
+global bot_team = null;
+
+// N4 to N6
+global made: Number = 0;
+global fresh: Number = 0;
+global last_id = null;
+global e0: Number = 0;
+global effects_after_200: Number = 0;
+global effects_fresh: Number = 0;
+global icons_after_200: Number = 0;
+global icons_fresh: Number = 0;
+global beams_after_200: Number = 0;
+global beams_fresh: Number = 0;
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+        reevaluation: HudReevaluation::None,
+    );
+}
+
+// N2: a text made by a player-event rule, re-evaluating its string: whose
+// Event Player and which event values does it show on later ticks? (One
+// damage event: one text, kept on purpose.)
+#[allow(W0605)]
+rule "probe: N2 took damage" on took_damage(team: All, player: All) when event_player() == bot {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("N2  made for {}   damage {}", event_player(), event_damage()),
+        subheader: "watch: the name and damage now, and after a second (simulator: the bot's name, damage 0 on later ticks)",
+        location: HudLocation::Left,
+        sort_order: 2,
+        reevaluation: HudReevaluation::String,
+    );
+}
+
+// N3: a text made by the bot's own rule, re-evaluating its string: does it
+// go on after the bot leaves? (One bot: one text, kept on purpose.)
+#[allow(W0605)]
+rule "probe: N3 bot text" on each_player(team: All, player: All) when is_dummy_bot(event_player()) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("N3  made by the bot, time {}", total_time_elapsed()),
+        subheader: "watch: the time after the bot leaves (the game, 2026-12-09, and the simulator: the text goes with the bot)",
+        location: HudLocation::Left,
+        sort_order: 3,
+        reevaluation: HudReevaluation::String,
+    );
+}
+
+// N4 to N6 create 200 entities of a kind at once on purpose.
+rule "entities" {
+    disable_built_in_game_mode_completion();
+    wait(2);
+    // After the host spawns: the rows read on screen, and Is Alive is
+    // already true in hero select (sitting 2026-12-06).
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    // N1: the same string re-evaluated and fixed.
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("N1  re-evaluated: {}", total_time_elapsed()),
+        subheader: "watch: this time counts on (simulator: re-evaluated every tick)",
+        location: HudLocation::Left,
+        sort_order: 1,
+        reevaluation: HudReevaluation::String,
+    );
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("N1  fixed: {}", total_time_elapsed()),
+        subheader: "watch: this time stays (no re-evaluation)",
+        location: HudLocation::Left,
+        sort_order: 1,
+        reevaluation: HudReevaluation::None,
+    );
+
+    stage = 2;
+    // N2, N3: a bot to damage and to leave.
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(4, bot_team);
+    damage(bot, host, 30);
+    wait(3);
+    destroy_dummy_bot(bot_team, 4);
+    wait(1);
+
+    stage = 3;
+    // N4: 200 effects, ten a tick; how many exist after, how many got a
+    // new id.
+    e0 = entity_count();
+    made = 0;
+    fresh = 0;
+    last_id = null;
+    for i in 0..200 {
+        create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+        if last_created_entity() != last_id {
+            fresh += 1;
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 10 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.5);
+    effects_after_200 = entity_count() - e0;
+    effects_fresh = fresh;
+    destroy_all_effects();
+    wait(0.5);
+
+    stage = 4;
+    // N5: 200 icons.
+    e0 = entity_count();
+    made = 0;
+    fresh = 0;
+    last_id = null;
+    for i in 0..200 {
+        create_icon(visible_to: null, position: vector(0, 0, 0), icon: Icon::Flag, reevaluation: IconReevaluation::None);
+        if last_created_entity() != last_id {
+            fresh += 1;
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 10 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.5);
+    icons_after_200 = entity_count() - e0;
+    icons_fresh = fresh;
+    destroy_all_icons();
+    wait(0.5);
+
+    stage = 5;
+    // N6: 200 beam effects.
+    e0 = entity_count();
+    made = 0;
+    fresh = 0;
+    last_id = null;
+    for i in 0..200 {
+        create_beam_effect(visible_to: null, start_position: vector(0, 0, 0), end_position: vector(1, 0, 0), color: Color::Red, reevaluation: EffectReevaluation::None);
+        if last_created_entity() != last_id {
+            fresh += 1;
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 10 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.5);
+    beams_after_200 = entity_count() - e0;
+    beams_fresh = fresh;
+    destroy_all_effects();
+    wait(0.5);
+
+    stage = 6;
+    create_hud_text(
+        visible_to: all_players(),
+        header: "OverRust entity verification",
+        subheader: format!("stage {}   watch N1 to N3 on the left; INFO rows on the right", stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+        reevaluation: HudReevaluation::None,
+    );
+    info(4, format!("N4  effects that exist after creating 200: {}", effects_after_200),
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", effects_fresh));
+    info(5, format!("N5  icons that exist after creating 200: {}", icons_after_200),
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", icons_fresh));
+    info(6, format!("N6  beam effects that exist after creating 200: {}", beams_after_200),
+        format!("new ids {} of 200   (game 2026-12-09: 128, 129; the simulator: 128, 129)", beams_fresh));
+    stage = 99;
+}

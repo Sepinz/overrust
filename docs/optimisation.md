@@ -14,6 +14,10 @@ with the rest, `--no-opt=living-players` or `--no-opt=loop-builtins`
 turns one off alone (to diagnose or bisect a regression), and
 `overrust explain` lists them. The other six stay experimental.
 
+`long-strings` (A15) is a default pass too, since Phase II: it fills custom
+strings to 128 characters, as OverPy does. Check A15 passed in game on
+2026-12-01, and `--no-opt=long-strings` turns the pass off.
+
 What the defaults save was measured in game on synthetic workloads
 built from each pass's own pattern: O6 -3.8 and -4.3 load units at 8
 loops of 20 elements a tick, O9 -17.4 and -18.2 at 320 lists a tick
@@ -116,8 +120,9 @@ rule in three ways:
 * a player who joins while the conditions hold reruns the actions then;
   a rerun of `x = 5` undoes whatever another rule changed in between;
 * with no players it never runs, and its first run waits for the first
-  player, where a global rule runs at the start. When the first player is
-  present relative to the global rules' first tick is not known (A23).
+  player, where a global rule runs at the start: in game the global
+  rules' first pass runs before any player is present (`s1-init-order`,
+  2026-12-07), so a global rule's first run always comes first.
 
 The one case surviving all three (a constant written to state that no
 other rule writes, nor reads before a player exists) is too rare to
@@ -166,8 +171,10 @@ What the rewrite relies on, all checked by the compiler:
   there. With `--experimental loop-builtins` it also counts a global
   that every write in the program keeps such an array and that the
   first rule sets; that assumes the first rule runs before any other rule
-  in the first tick, which was seen for global rules (E9) but not
-  verified for `Each Player` rules, so it stays experimental;
+  in the first tick. Global rules run in list order (E9), and no player
+  rule runs in the global rules' first pass, since no player is present
+  yet (`s1-init-order`, 2026-12-07). Both halves are now measured; the
+  form stays experimental until it is promoted;
 * nothing appended can be Null: no player or id value (`Closest Player
   To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
   that `A` is set to. The loop's `Append To Array` with Null and `Mapped
@@ -193,6 +200,19 @@ variables, not a looser rule.
 
 Experimental. `Start Accelerating` (the game stacks a repeat) and `Set
 Status` (a repeat did not reproduce in game) are permanently excluded.
+
+It stays experimental by the user's decision of 2026-12-07, and turns on
+with `--experimental no-churn`. The game treats each rewrite the same
+(promotion audit), but no measurement shows that the rewrite saves load.
+The load experiment O7 re-issued `Start Scaling Player` and `Start
+Accelerating` eight times every 4 ticks: a different pattern, with an
+action the pass no longer touches. The pass removes only an immediate
+same-tick repeat, and no real program in the corpus contains one.
+
+Promotion is reconsidered only on statistically significant load
+measurements of exactly those same-tick repeats. Until then it does not
+hold up a release. A branch that made it a default (`p2/no-churn-default`,
+`1076d0c`) is kept unmerged for reference.
 
 Drops an action that sets a state the game keeps when it repeats the
 action just before it with the same arguments.
@@ -290,7 +310,7 @@ built-in list; a `Count Of` around it becomes the `Number Of` value:
 
 ```
 before: Count Of(Filtered Array(All Players(Team 1), Is Alive(Current Array Element)))
-after:  Number of Living Players(Team 1)
+after:  Number Of Living Players(Team 1)
 ```
 
 `!is_dead(p)` reaches the pass as `Is Alive` (the fold, check A9). Any
@@ -300,6 +320,52 @@ the `Number Of` values count their lists, A12). The simulator models both
 sides from the same player state, `Is On Objective` included (a
 pseudo-random choice per player and tick that all four on-objective
 values share).
+
+## `packed-structs` (A5)
+
+Keeps every struct-typed `global` and `player` variable in one array
+variable, as `#[packed]` does for one struct ([language.md](language.md#structs)).
+Locals keep one variable per field (they share variables anyway).
+
+```
+before: Global.z_x = 1; Global.z_r = 3;        Global.w_x = Global.z_x; ...
+after:  Global.z = Array(1, 0, 3);             Global.w = Global.z;
+```
+
+It is a trade, not a saving: fewer variables, more elements, and an
+indexed read or write per field access whose server cost is not
+measured (load sitting 2). It rests on reading `Value In Array` of a
+variable not yet written (arrays R6) and on the simulator's model of
+in-range indexed writes; every packed variable is written whole first,
+so no write goes past an array's end.
+
+## `const-tables` (Phase II B6)
+
+A constant array written more than once (a `const` array read in several
+places, or equal array literals) is set once in a global variable, as
+the first action of `OverRust: initialize globals`, and read from that
+variable wherever it was written:
+
+```
+before: Global.total += Array(10, 25, 40, 60, 85, 120)[Global.pick];   (and in two more rules)
+after:  rule("OverRust: initialize globals") { ... Global._table5 = Array(10, 25, 40, 60, 85, 120); ... }
+        Global.total += Global._table5[Global.pick];
+```
+
+A table is made only when the whole program then counts fewer elements,
+one table at a time, the largest first; the rule is created, first, when
+the program has no initialiser. Eight global variables stay free for
+hoisting's temporaries.
+
+It rests on the initialisation rule running before every other rule in
+the first tick, which every `global x = ...` initialiser already assumes
+and which was measured (E9, `s1-init-order`). Tables read in each place
+a read could come too early are checked by `verify/const-tables.ow`
+(T1 to T7). Those rows passed in game on 2026-12-10, but the load A/B of
+the same day did not show the table variant neutral, so the flag stays off
+under every goal ([decision](qualification/phase2-B6.md)).
+The server cost of reading a variable instead of building the array is
+not measured.
 
 ## `inspector-off` (O10)
 

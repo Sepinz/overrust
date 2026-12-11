@@ -11,10 +11,15 @@
 //! (`Special::counted_jumps`).
 
 mod call;
+mod compressed;
+mod debug;
 mod expr;
 mod jumps;
+mod rule_names;
 mod settings;
 mod tags;
+mod translations;
+mod widths;
 
 use super::ast::{self, Annotation, E, Item, MacroBody, S, SettingsBody};
 use super::names::{Names, names};
@@ -70,6 +75,19 @@ pub struct Lower<'a> {
     rule_conds: Vec<ast::Expr>,
     /// `#!setupTags` is on.
     setup_tags: bool,
+    /// `#!translations` was given: translated strings are accepted.
+    translating: bool,
+    /// `__script__` macros were run: one left is not a whole macro body.
+    scripts: bool,
+    /// The table they are written with, when its language is listed.
+    translation: Option<&'a crate::po::Translation>,
+    /// The tables they are chosen among for each player, those whose
+    /// languages are listed (`--per-player-language`).
+    per_player: Option<crate::viewer::PerPlayer>,
+    /// The choice of `per_player` being built (`Lower::per_viewer`).
+    lang: Option<usize>,
+    /// W0438 was reported.
+    per_player_noted: bool,
     /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
     /// HUD it positions gets OverPy's padding (see `push_action`).
     actually_left: bool,
@@ -89,12 +107,27 @@ pub(crate) fn default_index(name: &str) -> Option<u16> {
 }
 
 /// Compiles the items of an OverPy program.
-pub fn lower(
+pub fn lower<'a>(
     items: &[Item],
     options: &PreOptions,
+    tables: crate::viewer::Tables<'a>,
     sm: &SourceMap,
-    diags: &mut Diagnostics,
+    diags: &'a mut Diagnostics,
 ) -> Program {
+    use crate::viewer::Tables;
+    let (translation, per_player) = match (options.translations.as_ref(), tables) {
+        (None, _) => (None, None),
+        (Some((langs, span)), Tables::PerPlayer(pp)) => (
+            None,
+            Some(translations::per_player(langs, *span, pp, diags)),
+        ),
+        (Some((langs, span)), Tables::One(t)) => {
+            (translations::choose(langs, *span, Some(t), diags), None)
+        }
+        (Some((langs, span)), Tables::None) => {
+            (translations::choose(langs, *span, None, diags), None)
+        }
+    };
     let mut l = Lower {
         b: Builder::new(),
         diags,
@@ -115,9 +148,14 @@ pub fn lower(
         in_loop: 0,
         rule_conds: Vec::new(),
         setup_tags: options.setup_tags,
+        translating: options.translations.is_some(),
+        scripts: options.scripts,
+        translation,
+        per_player,
+        lang: None,
+        per_player_noted: false,
         actually_left: false,
     };
-    let _ = sm;
     l.declarations(items, options);
     if options.setup_tags {
         l.declare_var(false, tags::VAR, None, Span::new(0, 0));
@@ -145,26 +183,23 @@ pub fn lower(
     }
     let mut rules: Vec<Rule> = l.setup_tags_rule().into_iter().collect();
     rules.extend(l.initializers(items));
-    // Observed: `[prefix] name`, for rules and subroutines alike.
+    // Rules and subroutines alike are named by the template (`[prefix]
+    // name` without one).
+    let template = rule_names::Template::read(options.rule_template.as_ref(), l.diags);
+    let mut namer = rule_names::Namer::new(template, &options.root_dir);
     let mut prefix: Option<Box<str>> = None;
-    let prefixed = |p: &Option<Box<str>>, name: String| match p {
-        Some(p) => format!("[{p}] {name}"),
-        None => name,
-    };
     for it in items {
-        match it {
-            Item::RulePrefix(p) => prefix = p.clone(),
+        let (title, annotations, body, span, sub) = match it {
+            Item::RulePrefix(p) => {
+                prefix = p.clone();
+                continue;
+            }
             Item::Rule {
                 name,
                 annotations,
                 body,
                 span,
-            } => {
-                let name = prefixed(&prefix, l.rule_name(name));
-                if let Some(r) = l.rule(name, annotations, body, *span, None) {
-                    rules.push(r);
-                }
-            }
+            } => (l.rule_name(name), annotations, body, span, None),
             Item::Def {
                 name,
                 annotations,
@@ -179,12 +214,40 @@ pub fn lower(
                     .map(|v| l.rule_name(v))
                     // Observed: a `def` without `@Name` is "Subroutine name".
                     .unwrap_or_else(|| format!("Subroutine {name}"));
-                let title = prefixed(&prefix, title);
-                if let Some(r) = l.rule(title, annotations, body, *span, Some(idx)) {
-                    rules.push(r);
-                }
+                (title, annotations, body, span, Some(idx))
             }
-            _ => {}
+            _ => continue,
+        };
+        let has = |n: &str| annotations.iter().any(|a| &*a.name == n);
+        let file = sm.lookup(span.lo).map_or("", |f| sm.file(f).name.as_str());
+        let rule = rule_names::Rule {
+            name: &title,
+            prefix: prefix.as_deref(),
+            delimiter: has("Delimiter"),
+            file,
+        };
+        if has("NewPage") {
+            // Observed: `@NewPage` starts the rule on a new page of the
+            // editor's rule list (100 rules) with empty disabled rules, a
+            // whole page when it is the first rule. They are named with
+            // the template as rules without a name.
+            let pad = match rules.len() % 100 {
+                0 if !rules.is_empty() => 0,
+                n => 100 - n,
+            };
+            let filler = namer.name(
+                &rule_names::Rule {
+                    name: "",
+                    delimiter: false,
+                    ..rule
+                },
+                l.diags,
+            );
+            rules.extend((0..pad).map(|_| l.page_filler(filler.clone())));
+        }
+        let name = namer.name(&rule, l.diags);
+        if let Some(r) = l.rule(name, annotations, body, *span, sub) {
+            rules.push(r);
         }
     }
     let mut settings = None;
@@ -219,6 +282,7 @@ pub fn lower(
     let mut prog = std::mem::take(&mut l.b.prog);
     prog.rules = rules;
     prog.settings = settings;
+    prog.element_comments = options.debug_element_count;
     let names_of = |m: &FxHashMap<Box<str>, VarIdx>, used: &[bool; VARS]| {
         let mut v: Vec<Option<String>> = vec![None; VARS];
         for (n, i) in m {
@@ -545,6 +609,18 @@ impl Lower<'_> {
         }
     }
 
+    /// An empty disabled rule that `@NewPage` adds before a rule.
+    fn page_filler(&self, name: String) -> Rule {
+        Rule {
+            name,
+            event: EventHeader::Global(self.n.events["global"]),
+            conditions: Vec::new(),
+            actions: Vec::new(),
+            disabled: true,
+            origin: None,
+        }
+    }
+
     fn rule(
         &mut self,
         name: String,
@@ -593,7 +669,7 @@ impl Lower<'_> {
                     }
                 }
                 "Disabled" => disabled = true,
-                "Name" | "Delimiter" | "SuppressWarnings" => {}
+                "Name" | "Delimiter" | "SuppressWarnings" | "NewPage" => {}
                 other => self.warn("W0903", format!("unknown annotation `@{other}`"), a.span),
             }
         }
@@ -1254,6 +1330,8 @@ fn hero_by_word(w: &str) -> Option<&'static str> {
 /// The rule names and hidden state the lowering keeps, for tests.
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod width_tests;
 
 pub(crate) fn is_literal(ty: Ty) -> Option<EnumId> {
     match ty.base {

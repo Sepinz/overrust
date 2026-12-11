@@ -4,7 +4,10 @@
 //! first use (a few hundred microseconds; every string is a zero-copy slice of
 //! the embedded text). See `catalog/FORMAT.md` for the file format.
 
+pub mod locale;
+pub mod locale_settings;
 mod parse;
+pub mod probe;
 mod ty;
 
 pub use parse::{CatalogError, parse_catalog};
@@ -73,6 +76,11 @@ impl Func {
 pub struct Variant {
     pub ident: &'static str,
     pub wname: &'static str,
+    /// The variant the game holds this one as (`= Ident` in the catalog):
+    /// it accepts this one's name and reads it back as that one's, so the
+    /// two are one value in game (Balanced Overwatch modes, sitting
+    /// 2026-12-06 row 2h).
+    pub same: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +94,10 @@ pub struct Enum {
 impl Enum {
     pub fn variant(&self, ident: &str) -> Option<u16> {
         self.by_ident.get(ident).copied()
+    }
+    /// The variant the game holds `v` as, if it is another one.
+    pub fn same_as(&self, v: u16) -> Option<u16> {
+        self.variants[v as usize].same.and_then(|i| self.variant(i))
     }
     pub fn variant_by_wname(&self, wname: &str) -> Option<u16> {
         self.by_wname.get(wname).copied().or_else(|| {
@@ -245,6 +257,23 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("actions.def", include_str!("../../../catalog/actions.def")),
 ];
 
+/// Constants an earlier release knew and the game refuses, with why: a
+/// program using one is told so, rather than that the name is unknown.
+pub const REMOVED_VARIANTS: &[(&str, &str, &str)] = &[(
+    "Statistic",
+    "MeleeFinalBlows",
+    "the game's editor does not offer it and refuses a paste with it \
+     (statistic sitting 2026-12-08)",
+)];
+
+/// Why `Enum::Variant` was removed, if it was ([`REMOVED_VARIANTS`]).
+pub fn removed_variant(en: &str, var: &str) -> Option<&'static str> {
+    REMOVED_VARIANTS
+        .iter()
+        .find(|(e, v, _)| *e == en && *v == var)
+        .map(|r| r.2)
+}
+
 /// The global catalog, parsed on first use.
 pub fn catalog() -> &'static Catalog {
     static CAT: OnceLock<Catalog> = OnceLock::new();
@@ -286,6 +315,25 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "malformed parameter names: {bad:?}");
+    }
+
+    /// A constant's default is written as the game writes the constant:
+    /// the decompiler leaves out an argument whose text is the default.
+    #[test]
+    fn constant_defaults_are_spelled_as_their_variant() {
+        let c = catalog();
+        let mut bad = Vec::new();
+        for f in c.actions.iter().chain(c.values.iter()) {
+            for p in &f.params {
+                let (BaseTy::Literal(e), Some(d)) = (p.ty.base, p.default) else {
+                    continue;
+                };
+                if !c.enum_(e).variants.iter().any(|v| v.wname == d) {
+                    bad.push(format!("{}.{} = {d}", f.ident, p.name));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "defaults not spelled as a variant: {bad:?}");
     }
 
     #[test]

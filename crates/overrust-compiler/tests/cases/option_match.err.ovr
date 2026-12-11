@@ -1,0 +1,79 @@
+// `match` on an `Option<T>` (Phase II B2, second part): what it refuses.
+
+global n: Number = 0;
+global p: Option<Player> = None;
+
+rule "Patterns" {
+    // Only `Some(name)`, `None` and `_`.
+    match p {
+        host_player() => {
+            n = 1;
+        }
+        _ => {}
+    }
+    // One pattern per arm.
+    match p {
+        Some(x) | None => {
+            n = 2;
+        }
+    }
+    // The same case twice.
+    match p {
+        None => {
+            n = 3;
+        }
+        None => {
+            n = 4;
+        }
+        _ => {}
+    }
+    // `_` after both cases is never taken.
+    match p {
+        Some(_x) => {
+            n = 5;
+        }
+        None => {
+            n = 6;
+        }
+        _ => {
+            n = 7;
+        }
+    }
+}
+
+rule "Values" {
+    // A value needs both cases or `_`.
+    n = match p {
+        Some(_x) => 1,
+    };
+    n = match p {
+        None => 2,
+    };
+    // The bound name lives in its arm only.
+    n = match p {
+        Some(x) => 3,
+        None => if x == host_player() { 4 } else { 5 },
+    };
+}
+
+rule "Unknown option" {
+    let q = None;
+    match q {
+        Some(_x) => {
+            n = 8;
+        }
+        None => {}
+    }
+}
+
+struct Zone {
+    r: Number,
+}
+
+rule "If let values" {
+    // An `if let` value needs an option.
+    n = if let Some(x) = n { x } else { 0 };
+    // Not a struct value yet.
+    let z: Zone = if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } };
+    n = z.r;
+}

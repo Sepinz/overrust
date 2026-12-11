@@ -247,6 +247,12 @@ impl<'p> Paused<'_, 'p> {
         (self.sim.tick_actions, self.sim.max_actions)
     }
 
+    /// Work done so far in this tick, and the most a tick may do, in
+    /// provisional units ([`super::TICK_UNITS`]; infinite: no budget).
+    pub fn tick_work(&self) -> (f64, f64) {
+        (self.sim.tick_work(), self.sim.tick_budget)
+    }
+
     /// Actions run so far in the whole run.
     pub fn actions(&self) -> u64 {
         self.sim.cost.actions
@@ -394,6 +400,7 @@ impl Stop {
     pub fn tick(self) -> u32 {
         match self {
             Stop::ActionLimit { tick }
+            | Stop::WorkLimit { tick }
             | Stop::CallDepth { tick }
             | Stop::ResourceLimit { tick }
             | Stop::Halted { tick } => tick,

@@ -34,7 +34,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `@Event`, `@Team`, `@Hero`, `@Slot`, `@Condition` | 18 | Supported | | `events`; `conditions`; `event values` |
 | `@Disabled`, `@Delimiter`, `@Name` | 11 | Supported | | `disabled rule`; `delimiter`; `subroutines` |
 | `@SuppressWarnings` | 1 | Supported | Accepted; OverRust has its own warnings. | `new page and suppressed warnings` |
-| `@NewPage` | 0 | Partial | Accepted. OverPy adds empty disabled rules to start a page in the editor; OverRust does not. The program behaves the same. | `new page and suppressed warnings` |
+| `@NewPage` | 0 | Supported | As in OverPy: empty disabled rules before the rule start it on a new page (100 rules) of the editor's list. | `new page and suppressed warnings` |
 | `def` subroutines | 15 | Supported | | `subroutines` |
 | `globalvar` / `playervar` / `subroutine`, with indices | 16 | Supported | | `variable indices` |
 | Initial values (`globalvar x = v`) | 7 | Supported | | `variable initial values` |
@@ -98,7 +98,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `b"..."` (big letters) | 1 | Supported | | `big-letter and plain string prefixes`; `big-letter prefix in a format string`; `big-letter prefix with nothing to enlarge` |
 | `c"..."` (case-sensitive) | 2 | Supported | The look-alike letters OverPy writes. | `case-sensitive string prefix` |
 | `p"..."` (plain) | 1 | Supported | | `big-letter and plain string prefixes` |
-| `t"..."` (translated) | 1 | Unsupported | See Translations. | `translations` |
+| `t"..."` (translated) | 1 | Partial | See Translations. | `translations` |
 | `#!setupTags`, `<fg…>` and `<tx…>` tags | 3 | Supported | Only well-formed tags are rewritten, and short texture ids are written in full (`<tx2DD21>` is `<txC0000000002DD21>`), as OverPy does. | `texture tags`; `text tags as overpy reads them` |
 | `Texture.NAME` | 0 | Unsupported | OverPy's table of texture ids is its own (E0949); write the `<tx…>` tag. | `texture enum` |
 
@@ -110,7 +110,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `#!mainFile` | 11 | Supported | | test `the_current_folder_and_upper_case_names_include` |
 | `#!suppressWarnings` | 4 | Supported | Accepted. | `output-only directives` |
 | `#!allowMacroRedeclaration` | 1 | Supported | A `#!define` or `enum` given twice is an error without it (E0976), and the later one wins with it. A `macro` given twice is always an error, as in OverPy. | `define redeclaration`; `define redeclaration without the directive`; `macro redeclaration`; `enum redeclaration` |
-| `#!debugElementCount`, `#!writeToOutputFile` | 2 | Partial | Ignored: they change only OverPy's output file. `overrust stats` counts elements. | `output-only directives` |
+| `#!debugElementCount`, `#!writeToOutputFile` | 2 | Partial | `#!debugElementCount`: the output starts with the program's elements and each rule's, largest first, and each rule, condition and action is followed by its elements, as OverPy writes them (comments the game ignores); the counts are OverRust's, of the optimised program. `#!writeToOutputFile` is ignored: it changes only where OverPy writes its output. | `output-only directives` |
 | `#!disableOptimizations`, `#!optimizeForSize`, `#!optimizeStrict`, `#!enableOptimizations` | 7 | Partial | Ignored: the OverRust optimiser, which keeps behaviour exact, and `--goal` decide. | `output-only directives`; `scoped optimisation directives`; `optimize strict` |
 | `#!replace0By…`, `#!replace1ByMatchRound`, `#!replaceTeam1ByControlScoringTeam` | 0 | Partial | Ignored: the values are kept. OverPy's replacements are correct only while their stated conditions hold, so they can change behaviour. | `replacement directives` (`!differs`) |
 
@@ -121,13 +121,13 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `macro` constants and functions, defaults, keyword arguments | 7 | Supported | | `macro`; `macro defaults and keywords` |
 | Member macros (`macro Player.f(...)` with `self`) | 2 | Supported | | `member macro on variable` |
 | `#!define`, with parameters and `\` continuations | 12 | Supported | Textual, as in OverPy. | `define`; `define multi line`; `define parameter in an f-string`; `define with parameters used bare`; `define given too few arguments` |
-| JavaScript macros (`__script__`) | 2 | Unsupported | OverRust does not run scripts (E0970). | `script macro` |
+| JavaScript macros (`__script__`) | 2 | Partial | Run with `--allow-scripts`, by Node.js 22.13 or later, with the arguments and helpers OverPy gives (`vect`, `Hero`, ...) and the result read where the macro is used; refused without it (E0970). OverPy runs them in its own interpreter, which refuses some scripts Node.js accepts (a `\n` in a string). | `script macro` |
 | `enum`, auto-incremented members | 10 | Supported | | `enum` |
 | `len(Enum)`, `Enum.toArray()` | 0 | Supported | | `enum length and values` |
 | Extending a built-in enum (`enum Team:`) | 0 | Supported | Its own members stay. | `extending a built-in enum` |
-| `#!postCompileHook` | 3 | Unsupported | It runs JavaScript over OverPy's output (E0973). | `post-compile hook` |
+| `#!postCompileHook` | 3 | Partial | Run over the output with `--allow-hooks`, by Node.js 22.13 or later; refused without it (E0973). The hook sees OverRust's output, which is not OverPy's text: a hook that edits particular text may find other text. | `post-compile hook` |
 | `#!rulePrefix` | 1 | Supported | | `rule prefix` |
-| `#!rulePrefixTemplate` | 1 | Partial | Ignored: rule names use the default `[prefix] name`. Names do not change behaviour. | `rule prefix template` |
+| `#!rulePrefixTemplate` | 1 | Supported | Evaluated when the program is compiled, with OverPy's variables (`$rule`, `$prefix`, `$file`, `$path`, each also `…Upper`, `…Lower`, `…Title`, and `$isDelimiter`) and the constant expressions OverPy evaluates there (E0980 otherwise). One per program (E0979). Without it, a rule without a name or a `@Delimiter` rule takes no prefix, as in OverPy. | `rule prefix template` |
 
 ## Built-in macros and functions
 
@@ -136,25 +136,25 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `ruleCondition` | 14 | Supported | | `loop if and abort if forms` |
 | `hudHeader`, `hudSubheader`, `hudSubtext` | 15 | Supported | Positional or keyword arguments. | `huds and messages`; `named arguments` |
 | `HudPosition.ACTUALLY_LEFT` | 1 | Supported | `Left` with OverPy's padding after the subtext. | `actually-left HUDs` |
-| `createCasedProgressBarIwt` | 0 | Unsupported | Needs the width of every character of the game's font, which OverRust does not have (E0977). | `cased lowercase progress bar text` |
-| `spacesForString`, `spacesForLength`, `strVisualLength` | 0 | Unsupported | The same font widths (E0977). | `spaces for strings`; `visual string length` |
-| `compressed([...])` | 2 | Partial | Written as the plain array: same values, more elements (W0906). | `compressed arrays` (`!differs`, see below) |
-| `compress`, `decompressNumbers`, `decompressVectors` | 0 | Partial | `compress` gives the plain array (W0906) and the two decompressions give it back, so a value goes through the pair unchanged. | `string compression` (`!differs`) |
-| `#!useVariableForCompressionAlphabet` | 0 | Partial | Ignored: nothing is compressed. | `compression alphabet in a variable` |
+| `createCasedProgressBarIwt` | 0 | Partial | Written as OverPy writes it for a text with no lowercase letter; a lowercase letter needs the widths of its look-alike glyphs, which are not measured (E0977). | `cased uppercase progress bar text`; `cased lowercase progress bar text` (`!reject`) |
+| `spacesForString`, `spacesForLength`, `strVisualLength` | 0 | Partial | Worked out when compiling from the font widths read in game, not OverPy's: the numbers and the padding characters differ (E0977 for a character not measured, E0984 for a non-literal). | `spaces for strings` (`!differs`); `visual string length` (`!differs`) |
+| `compressed([...])` | 2 | Partial | Written as text in an encoding of OverRust's own, decoded at run time (the plain array with W0906 where it would not save elements or cannot be exact). Pending an in-game check of its characters. | `compressed arrays` (`!differs`, see below) |
+| `compress`, `decompressNumbers`, `decompressVectors` | 0 | Partial | `decompressNumbers(compress(...))` and `decompressVectors(compress(...))` are `compressed(...)`; `compress` alone gives the plain array (W0906) and the decompressions give it back, so a value goes through the pair unchanged. | `string compression` (`!differs`) |
+| `#!useVariableForCompressionAlphabet` | 0 | Partial | Ignored: OverRust's alphabet is fixed. | `compression alphabet in a variable` |
 | `splitDictArray`, `tabular` | 0 | Supported | `tabular`'s compression flag writes plain arrays (W0906). | `split dict array`; `tabular` |
 | 2d / 3d array assignment | 0 | Supported | | `nested array assignment` |
 | `Math.PI`, `Math.E`, `Math.INFINITY`, `Math.FUCKTON_OF_NEWLINES` | some | Supported | | `math`; `helper newlines` |
 | `getOppositeTeam`, `getEffectiveHero`, `getSign`, `lineIntersectsSphere` | 0 | Supported | (`player.getOppositeTeam()` fails in OverPy 9.7 itself.) | `helper getOppositeTeam as a member`; `helper getEffectiveHero`; `helper getSign`; `helper lineIntersectsSphere` |
 | `print`, `timeToString`, `hsl`, `log`, `.reverse()`, `.unique()` | 1 | Supported | | `helper print`; `helper timeToString`; `helper hsl`; `helper log`; `arrays` |
-| `debug`, `arrayToString`, `buttonToString` | 1 | Unsupported | Debugging aids built from long element chains of OverPy's own design (E0971); the message names a replacement. | `helper debug`; `helper arrayToString`; `helper buttonToString` |
+| `debug`, `arrayToString`, `buttonToString` | 1 | Partial | Designed from the measured text rendering (render.ow, 2026-12-05), not from OverPy's chains; the same meaning, with the differences listed in [overpy.md](overpy.md#partial) (a mouse button's icon is bracketed, modifier keys keep the game's names, `debug` writes one line). Not yet run in game: `verify/debug.ow`. | `helper debug`; `helper arrayToString`; `helper buttonToString` |
 | `chase`, `async`, `raycast`, `createWorkshopSetting`, real-player helpers | 7 | Supported | | `chase`; `chase player`; `raycast`; `workshop settings`; `helper real players` |
 
 ## Translations
 
 | Feature | Projects | Status | Notes | Snippets |
 |---|---|---|---|---|
-| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Unsupported | OverRust has no translation system yet (E0973). | `translations` |
-| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Unsupported | Part of the same system. | `translate with player variable` |
+| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Partial | Written in one language (W0915): the source's, or a `--translation FILE.po` table's; OverPy shows each player their own, as `--per-player-language` does (pending an in-game check; ko-KR sees English). `_` of a run-time value, `__()` and `___()` are refused. | `translations` |
+| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Partial | `#!translateWithPlayerVar` (a language held in a player variable) is refused (E0973); the other two change only OverPy's own output. | `translate with player variable` |
 
 ## Not compared
 
@@ -170,4 +170,6 @@ The `!differs` snippets for compression differ for a reason other than
 OverRust: OverPy's decompression code builds its values from control
 characters in strings, and OverRust's simulator does not reproduce the
 result the game gives (it computes nonsense values for OverPy's output).
-OverRust writes the plain arrays, so its own output is not affected.
+OverRust writes its own encoding of ASCII characters (see
+[the qualification note](qualification/phase2-D4-compressed.md)), which
+the simulator decodes, so its own output is not affected.

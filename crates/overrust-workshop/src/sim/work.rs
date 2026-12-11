@@ -12,6 +12,13 @@
 //! *surcharges*: a `Custom String` is also a value, a `Create Effect` also
 //! an action. A price for a surcharge class is the extra load over the
 //! generic class, so a total is the sum over every class.
+//!
+//! The last class, `reevaluation`, is work of its own that none of the
+//! others counts: the values a game keeps evaluating after an action has
+//! run (a HUD text's string, a chase's destination) on later ticks. It is
+//! counted apart so that it can be priced apart (S7) and so that the
+//! provisional tick budget, which knows only actions and values, does not
+//! move with it.
 
 use overrust_catalog::catalog;
 use std::sync::OnceLock;
@@ -53,10 +60,16 @@ pub enum Class {
     /// once (`Destroy HUD Text`, `Destroy All Effects`, ...): one per
     /// action, however many entities it removes (an action too).
     EntityDestroy,
+    /// A value re-evaluated on a tick after the action that asked for it:
+    /// the changeable parts of a living text, effect or icon (`recurring.rs`)
+    /// and the destination and rate (or duration) of a re-evaluating chase.
+    /// Not a value too: work of its own. A surcharge inside (a `Custom
+    /// String`, a ray cast) counts in its own class as well.
+    Reevaluation,
 }
 
 /// Number of classes.
-pub const CLASS_COUNT: usize = 12;
+pub const CLASS_COUNT: usize = 13;
 
 /// Every class, in report order.
 pub const CLASSES: [Class; CLASS_COUNT] = [
@@ -72,6 +85,7 @@ pub const CLASSES: [Class; CLASS_COUNT] = [
     Class::NearestWalkable,
     Class::EntityCreate,
     Class::EntityDestroy,
+    Class::Reevaluation,
 ];
 
 impl Class {
@@ -90,6 +104,7 @@ impl Class {
             Class::NearestWalkable => "nearest_walkable",
             Class::EntityCreate => "entity_create",
             Class::EntityDestroy => "entity_destroy",
+            Class::Reevaluation => "reevaluation",
         }
     }
 
@@ -99,7 +114,13 @@ impl Class {
 
     /// A surcharge on `action` or `value` rather than work of its own.
     pub fn is_surcharge(self) -> bool {
-        (self as usize) >= 4
+        !self.is_generic() && self != Class::Reevaluation
+    }
+
+    /// One of the four classes that split the work of the rules' own
+    /// runs (`action`, `value`, `condition_check`, `condition_value`).
+    pub fn is_generic(self) -> bool {
+        (self as usize) < 4
     }
 }
 
@@ -135,22 +156,25 @@ pub struct CondWork {
     pub values: u64,
 }
 
-/// How often the game evaluates rule conditions. The simulator always
-/// evaluates them every tick (behaviour never depends on the model); the
-/// other models only change what is counted. Which one is right is open
-/// until the in-game checks A18 to A20.
+/// How often the game evaluates rule conditions, for counting work. The
+/// simulator always evaluates them every tick (behaviour never depends on
+/// the model); the models only change what is counted. The default is
+/// `OnChangeStrict`, the model the v0.9 load sitting supports (A18: no
+/// load from a condition on a global never written; A19s: none from one
+/// rewritten with the same value; A19n: a new value every tick re-checks).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConditionModel {
     /// Every rule instance's conditions every tick: what the simulator
-    /// does.
-    #[default]
+    /// does, and the counting before S3.
     EveryTick,
     /// An instance's conditions only when an input may have changed since
     /// its previous check: a variable it reads was written (even with the
     /// same value), it reads a volatile value, or an event-driven input
     /// changed. What a Blizzard developer described (unverified).
     OnChange,
-    /// As `OnChange`, but a write counts only when it changed the value.
+    /// As `OnChange`, but a write counts only when it changed the value:
+    /// the default.
+    #[default]
     OnChangeStrict,
 }
 

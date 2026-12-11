@@ -6,7 +6,8 @@
 
 use crate::ir::*;
 use crate::special::Special;
-use overrust_catalog::{Catalog, catalog};
+use overrust_catalog::locale::{KEYWORDS, Kw, Lang};
+use overrust_catalog::{ActionId, Catalog, EnumId, EventId, ValueId, catalog};
 
 /// Emission options.
 #[derive(Clone, Copy, Debug)]
@@ -17,6 +18,8 @@ pub struct EmitOptions {
     /// Avoid forms the game reads but other Workshop tools may not (such
     /// as `^=`): `Raise To Power` modifications use the function form.
     pub portable: bool,
+    /// The text language to write in (Phase II C2); English when `None`.
+    pub lang: Option<&'static Lang>,
 }
 
 impl Default for EmitOptions {
@@ -24,6 +27,7 @@ impl Default for EmitOptions {
         EmitOptions {
             infix: true,
             portable: false,
+            lang: None,
         }
     }
 }
@@ -37,6 +41,15 @@ pub fn emit(p: &Program, opts: EmitOptions) -> String {
 /// output order. `If`, `Else If`, `Else` and `End` lines take the position
 /// of the statement they belong to.
 pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) {
+    let (out, lines, _) = emit_checked(p, opts);
+    (out, lines)
+}
+
+/// [`emit_mapped`], and what could not be written in `opts.lang`: an
+/// element the language's table has no name for (it was written in
+/// English), or a part of the program the tables do not cover yet. Always
+/// empty for English.
+pub fn emit_checked(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>, Vec<String>) {
     let mut e = Emitter {
         p,
         cat: catalog(),
@@ -44,9 +57,19 @@ pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) 
         out: String::with_capacity(p.exprs.len() * 16 + 4096),
         opts,
         marks: Vec::new(),
+        problems: Vec::new(),
+        reader: opts.lang.filter(|l| !l.is_english()).map(crate::Reader::of),
+        counter: p.element_comments.then(|| crate::count::Counter::new(p)),
     };
     e.program();
-    let Emitter { out, marks, .. } = e;
+    let Emitter {
+        out,
+        marks,
+        mut problems,
+        ..
+    } = e;
+    problems.sort();
+    problems.dedup();
     // Byte offsets to line numbers, in one pass: marks are in order.
     let mut lines = Vec::with_capacity(marks.len());
     let (mut line, mut at) = (0u32, 0usize);
@@ -58,7 +81,7 @@ pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) 
         at = offset;
         lines.push((line, src));
     }
-    (out, lines)
+    (out, lines, problems)
 }
 
 /// Emits a single expression (used by tests, the decompiler and diagnostics).
@@ -70,6 +93,9 @@ pub fn emit_expr(p: &Program, id: ExprId, opts: EmitOptions) -> String {
         out: String::new(),
         opts,
         marks: Vec::new(),
+        problems: Vec::new(),
+        reader: opts.lang.filter(|l| !l.is_english()).map(crate::Reader::of),
+        counter: None,
     };
     e.expr(id);
     e.out
@@ -83,6 +109,13 @@ struct Emitter<'a> {
     opts: EmitOptions,
     /// Output offsets where a line from a known source position starts.
     marks: Vec<(usize, Src)>,
+    /// What could not be written in `opts.lang`.
+    problems: Vec<String>,
+    /// The reader of `opts.lang`, to refuse what it could not read back;
+    /// none for English, whose names are all distinct.
+    reader: Option<&'static crate::Reader>,
+    /// Counts elements for [`Program::element_comments`].
+    counter: Option<crate::count::Counter<'a>>,
 }
 
 /// Writes a number the way the Workshop accepts it.
@@ -115,6 +148,125 @@ pub fn write_text(out: &mut String, s: &str) {
 }
 
 impl<'a> Emitter<'a> {
+    fn kw(&self, k: Kw) -> &'static str {
+        match self.opts.lang {
+            Some(l) => l.kw(k),
+            None => KEYWORDS[k as usize].2,
+        }
+    }
+
+    fn missing(&mut self, key: String, english: &'static str) -> &'static str {
+        self.problems
+            .push(format!("{key}: no name in the language table"));
+        english
+    }
+
+    fn action_name(&mut self, id: ActionId) -> &'static str {
+        let f = self.cat.action(id);
+        match self.opts.lang {
+            None => f.wname,
+            Some(l) => match l.action(id) {
+                Some(n) => {
+                    if let Some(p) = self.reader().and_then(|r| r.action_clash(id)) {
+                        self.problems.push(p.to_string());
+                    }
+                    n
+                }
+                None => self.missing(format!("a:{}", f.ident), f.wname),
+            },
+        }
+    }
+
+    fn value_name(&mut self, id: ValueId) -> &'static str {
+        let f = self.cat.value(id);
+        match self.opts.lang {
+            None => f.wname,
+            Some(l) => match l.value(id) {
+                Some(n) => {
+                    if let Some(p) = self.reader().and_then(|r| r.value_clash(id)) {
+                        self.problems.push(p.to_string());
+                    }
+                    n
+                }
+                None => self.missing(format!("v:{}", f.ident), f.wname),
+            },
+        }
+    }
+
+    fn event_name(&self, id: EventId) -> &'static str {
+        match self.opts.lang {
+            None => self.cat.event(id).wname,
+            Some(l) => l.event(id),
+        }
+    }
+
+    fn variant_name(&mut self, e: EnumId, v: u16) -> &'static str {
+        match self.opts.lang {
+            None => self.cat.enum_(e).variants[v as usize].wname,
+            Some(l) => {
+                let n = l.variant(e, v);
+                if let Some(p) = self.reader().and_then(|r| r.variant_clash(e, v)) {
+                    self.problems.push(p.to_string());
+                }
+                n
+            }
+        }
+    }
+
+    /// The reader of the language written, to refuse names it could not
+    /// read back; none for English, whose names are all distinct.
+    fn reader(&self) -> Option<&'static crate::Reader> {
+        self.reader
+    }
+
+    /// An action the emitter writes by itself (`If`, `End`, ...).
+    fn fixed_action(&mut self, ident: &str, english: &'static str) -> &'static str {
+        if self.opts.lang.is_none() {
+            return english;
+        }
+        match self.cat.action_by_ident(ident) {
+            Some(id) => self.action_name(id),
+            None => self.missing(format!("a:{ident}"), english),
+        }
+    }
+
+    /// A value the emitter writes by itself (`True`, `Compare`, ...).
+    fn fixed_value(&mut self, ident: &str, english: &'static str) -> &'static str {
+        if self.opts.lang.is_none() {
+            return english;
+        }
+        match self.cat.value_by_ident(ident) {
+            Some(id) => self.value_name(id),
+            None => self.missing(format!("v:{ident}"), english),
+        }
+    }
+
+    /// A team, or a slot or hero, in a player event, stored as English
+    /// text: the first of `enums` that has it.
+    fn filter_text(&mut self, enums: &[&str], text: &str) {
+        let Some(l) = self.opts.lang.filter(|l| !l.is_english()) else {
+            self.out.push_str(text);
+            return;
+        };
+        let found = enums.iter().find_map(|name| {
+            let e = self.cat.enum_by_name(name)?;
+            Some((e, self.cat.enum_(e).variant_by_wname(text)?))
+        });
+        match found {
+            Some((e, v)) => {
+                if let Some(p) = self.reader().and_then(|r| r.variant_clash(e, v)) {
+                    self.problems.push(p.to_string());
+                }
+                self.out.push_str(l.variant(e, v));
+            }
+            None => {
+                self.problems
+                    .push(format!("event filter {text:?}: not in the language table"));
+                self.out.push_str(text);
+            }
+        }
+    }
+
     fn tabs(&mut self, n: usize) {
         for _ in 0..n {
             self.out.push('\t');
@@ -138,34 +290,91 @@ impl<'a> Emitter<'a> {
         Self::name_of(&self.p.subroutine_names, s.0 as u16, "_")
     }
 
+    /// Ends a line: `;`, and with [`Program::element_comments`] the
+    /// elements `n` of what it writes.
+    fn line_end(&mut self, n: impl FnOnce(&crate::count::Counter) -> u32) {
+        self.out.push(';');
+        if let Some(c) = &self.counter {
+            let n = n(c);
+            let s = if n == 1 { "" } else { "s" };
+            self.out.push_str(&format!(" // {n} element{s}"));
+        }
+        self.out.push('\n');
+    }
+
+    /// With [`Program::element_comments`]: the program's elements and
+    /// each rule's, largest first, as OverPy's `#!debugElementCount`
+    /// writes them.
+    fn element_summary(&mut self) {
+        let Some(c) = &self.counter else {
+            return;
+        };
+        let mut rules: Vec<(u32, &str)> = self
+            .p
+            .rules
+            .iter()
+            .map(|r| (c.rule(r).elements, r.name.as_str()))
+            .collect();
+        let total: u32 = rules.iter().map(|r| r.0).sum();
+        rules.sort_by_key(|r| std::cmp::Reverse(r.0));
+        let width = rules.first().map_or(1, |r| r.0.to_string().len());
+        let mut text = format!("/* Element count: (total {total})\n\n");
+        for (n, name) in rules {
+            // A name must not end the comment.
+            let name = name.replace("*/", "* /");
+            text.push_str(&format!("   {n:>width$}: rule \"{name}\"\n"));
+        }
+        text.push_str("\n*/\n\n");
+        self.out.push_str(&text);
+    }
+
     fn program(&mut self) {
+        self.element_summary();
         if let Some(s) = &self.p.settings {
-            self.out.push_str("settings\n");
-            // The settings text is copied from the source: a file saved
-            // with Windows line endings must not put CR in the output.
-            self.out
-                .push_str(&s.trim().replace("\r\n", "\n").replace('\r', "\n"));
+            // The settings text is copied from the source (in English): a
+            // file saved with Windows line endings must not put CR in the
+            // output. In another language it is translated whole, by the
+            // language's settings table.
+            let mut text = s.trim().replace("\r\n", "\n").replace('\r', "\n");
+            if let Some(l) = self.opts.lang.filter(|l| !l.is_english()) {
+                match l.settings().map(|t| t.to_language(&text)) {
+                    Some(Ok(t)) => text = t,
+                    Some(Err(ps)) => self.problems.extend(ps),
+                    None => self
+                        .problems
+                        .push("settings: the language has no table of settings names".into()),
+                }
+            }
+            self.out.push_str(self.kw(Kw::Settings));
+            self.out.push('\n');
+            self.out.push_str(&text);
             self.out.push_str("\n\n");
         }
         let has_g = self.p.global_names.iter().any(Option::is_some);
         let has_p = self.p.player_names.iter().any(Option::is_some);
         if has_g || has_p {
-            self.out.push_str("variables\n{\n");
+            self.out.push_str(self.kw(Kw::Variables));
+            self.out.push_str("\n{\n");
             if has_g {
-                self.out.push_str("\tglobal:\n");
+                self.out.push('\t');
+                self.out.push_str(self.kw(Kw::Global));
+                self.out.push_str(":\n");
                 self.var_list(true);
             }
             if has_p {
                 if has_g {
                     self.out.push('\n');
                 }
-                self.out.push_str("\tplayer:\n");
+                self.out.push('\t');
+                self.out.push_str(self.kw(Kw::Player));
+                self.out.push_str(":\n");
                 self.var_list(false);
             }
             self.out.push_str("}\n\n");
         }
         if self.p.subroutine_names.iter().any(Option::is_some) {
-            self.out.push_str("subroutines\n{\n");
+            self.out.push_str(self.kw(Kw::Subroutines));
+            self.out.push_str("\n{\n");
             for (i, n) in self.p.subroutine_names.iter().enumerate() {
                 if let Some(n) = n {
                     self.out.push('\t');
@@ -203,16 +412,24 @@ impl<'a> Emitter<'a> {
     }
 
     fn rule(&mut self, r: &Rule) {
-        if r.disabled {
-            self.out.push_str("disabled ");
+        if let Some(c) = &self.counter {
+            let n = c.rule(r).elements;
+            self.out.push_str(&format!("//{n} elements\n"));
         }
-        self.out.push_str("rule(");
+        self.out.push_str(self.kw(if r.disabled {
+            Kw::DisabledRule
+        } else {
+            Kw::Rule
+        }));
+        self.out.push('(');
         write_text(&mut self.out, &r.name);
-        self.out.push_str(")\n{\n\tevent\n\t{\n");
+        self.out.push_str(")\n{\n\t");
+        self.out.push_str(self.kw(Kw::Event));
+        self.out.push_str("\n\t{\n");
         match &r.event {
             EventHeader::Global(ev) => {
                 self.out.push_str("\t\t");
-                self.out.push_str(self.cat.event(*ev).wname);
+                self.out.push_str(self.event_name(*ev));
                 self.out.push_str(";\n");
             }
             EventHeader::Player {
@@ -221,31 +438,44 @@ impl<'a> Emitter<'a> {
                 player,
             } => {
                 self.out.push_str("\t\t");
-                self.out.push_str(self.cat.event(*event).wname);
+                self.out.push_str(self.event_name(*event));
                 self.out.push_str(";\n\t\t");
-                self.out.push_str(team);
+                self.filter_text(&["EventTeam"], team);
                 self.out.push_str(";\n\t\t");
-                self.out.push_str(player);
+                self.filter_text(&["PlayerSlot", "Hero"], player);
                 self.out.push_str(";\n");
             }
             EventHeader::Subroutine(s) => {
-                self.out.push_str("\t\tSubroutine;\n\t\t");
+                let name = match self.opts.lang {
+                    None => "Subroutine",
+                    Some(l) => match self.cat.event_by_ident("subroutine") {
+                        Some(id) => l.event(id),
+                        None => self.missing("ev:subroutine".into(), "Subroutine"),
+                    },
+                };
+                self.out.push_str("\t\t");
+                self.out.push_str(name);
+                self.out.push_str(";\n\t\t");
                 self.out.push_str(self.sub_name(*s));
                 self.out.push_str(";\n");
             }
         }
         self.out.push_str("\t}\n");
         if !r.conditions.is_empty() {
-            self.out.push_str("\n\tconditions\n\t{\n");
+            self.out.push_str("\n\t");
+            self.out.push_str(self.kw(Kw::Conditions));
+            self.out.push_str("\n\t{\n");
             for &c in &r.conditions {
                 self.out.push_str("\t\t");
                 self.condition(c);
-                self.out.push_str(";\n");
+                self.line_end(|k| k.condition(c));
             }
             self.out.push_str("\t}\n");
         }
         if !r.actions.is_empty() {
-            self.out.push_str("\n\tactions\n\t{\n");
+            self.out.push_str("\n\t");
+            self.out.push_str(self.kw(Kw::Actions));
+            self.out.push_str("\n\t{\n");
             self.block(&r.actions, 2, self.p.omit_trailing_end);
             self.out.push_str("\t}\n");
         }
@@ -263,11 +493,18 @@ impl<'a> Emitter<'a> {
         }
         if self.opts.infix {
             self.operand(c);
-            self.out.push_str(" == True");
+            self.out.push_str(" == ");
+            let t = self.fixed_value("true", "True");
+            self.out.push_str(t);
         } else {
-            self.out.push_str("Compare(");
+            let compare = self.fixed_value("compare", "Compare");
+            self.out.push_str(compare);
+            self.out.push('(');
             self.expr(c);
-            self.out.push_str(", ==, True)");
+            self.out.push_str(", ==, ");
+            let t = self.fixed_value("true", "True");
+            self.out.push_str(t);
+            self.out.push(')');
         }
     }
 
@@ -289,7 +526,9 @@ impl<'a> Emitter<'a> {
         if !tail {
             self.mark(src);
             self.tabs(depth);
-            self.out.push_str("End;\n");
+            let end = self.fixed_action("end", "End");
+            self.out.push_str(end);
+            self.line_end(|_| 1);
         }
     }
 
@@ -299,7 +538,8 @@ impl<'a> Emitter<'a> {
         self.out.push_str(name);
         self.out.push('(');
         self.args(args);
-        self.out.push_str(");\n");
+        self.out.push(')');
+        self.line_end(|k| k.action(args));
     }
 
     fn stmt(&mut self, s: &Stmt, depth: usize, tail: bool) {
@@ -319,18 +559,20 @@ impl<'a> Emitter<'a> {
                 self.mark(*src);
                 self.tabs(depth);
                 if *disabled {
-                    self.out.push_str("disabled ");
+                    self.out.push_str(self.kw(Kw::DisabledAction));
+                    self.out.push(' ');
                 }
                 if !(self.opts.infix && self.infix_action(*id, args)) {
                     let f = self.cat.action(*id);
-                    self.out.push_str(f.wname);
+                    let name = self.action_name(*id);
+                    self.out.push_str(name);
                     if !f.params.is_empty() {
                         self.out.push('(');
                         self.args(args);
                         self.out.push(')');
                     }
                 }
-                self.out.push_str(";\n");
+                self.line_end(|k| k.action(args));
             }
             Stmt::If {
                 cond,
@@ -340,22 +582,27 @@ impl<'a> Emitter<'a> {
                 src,
             } => {
                 let (n, has_else) = (elifs.len(), els.is_some());
-                self.simple_action("If", &[*cond], depth, *src);
+                let name = self.fixed_action("if", "If");
+                self.simple_action(name, &[*cond], depth, *src);
                 self.block(then, depth + 1, tail && n == 0 && !has_else);
                 for (k, (c, b)) in elifs.iter().enumerate() {
-                    self.simple_action("Else If", &[*c], depth, *src);
+                    let name = self.fixed_action("else_if", "Else If");
+                    self.simple_action(name, &[*c], depth, *src);
                     self.block(b, depth + 1, tail && k + 1 == n && !has_else);
                 }
                 if let Some(b) = els {
                     self.mark(*src);
                     self.tabs(depth);
-                    self.out.push_str("Else;\n");
+                    let name = self.fixed_action("else", "Else");
+                    self.out.push_str(name);
+                    self.line_end(|_| 1);
                     self.block(b, depth + 1, tail);
                 }
                 self.end(depth, tail, *src);
             }
             Stmt::While { cond, body, src } => {
-                self.simple_action("While", &[*cond], depth, *src);
+                let name = self.fixed_action("while", "While");
+                self.simple_action(name, &[*cond], depth, *src);
                 // A loop body is never the rule's tail: its end loops back.
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
@@ -375,13 +622,17 @@ impl<'a> Emitter<'a> {
                 self.tabs(depth);
                 match player {
                     Some(p) => {
-                        self.out.push_str("For Player Variable(");
+                        let name = self.fixed_action("for_player_var", "For Player Variable");
+                        self.out.push_str(name);
+                        self.out.push('(');
                         self.expr(*p);
                         self.out.push_str(", ");
                         self.out.push_str(self.player_name(*var));
                     }
                     None => {
-                        self.out.push_str("For Global Variable(");
+                        let name = self.fixed_action("for_global_var", "For Global Variable");
+                        self.out.push_str(name);
+                        self.out.push('(');
                         self.out.push_str(self.global_name(*var));
                     }
                 }
@@ -389,7 +640,10 @@ impl<'a> Emitter<'a> {
                     self.out.push_str(", ");
                     self.expr(a);
                 }
-                self.out.push_str(");\n");
+                self.out.push(')');
+                let mut args = vec![*start, *stop, *step];
+                args.extend(*player);
+                self.line_end(|k| k.action(&args));
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
                 // (check A7 verified only `If`/`Else`).
@@ -443,7 +697,10 @@ impl<'a> Emitter<'a> {
                 self.operand(p);
                 self.out.push('.');
             }
-            None => self.out.push_str("Global."),
+            None => {
+                self.out.push_str(self.kw(Kw::GlobalPrefix));
+                self.out.push('.');
+            }
         }
         self.var_name(var);
         if let Some(i) = index {
@@ -505,19 +762,23 @@ impl<'a> Emitter<'a> {
             Expr::Num(n) => write_num(&mut self.out, *n),
             Expr::Text(t) => write_text(&mut self.out, t),
             // The game's strings are written quoted: `String("Hello")`.
-            Expr::Literal(e, v) if *e == self.sp.localized_string => write_text(
-                &mut self.out,
-                self.cat.enum_(*e).variants[*v as usize].wname,
-            ),
-            Expr::Literal(e, v) => self
-                .out
-                .push_str(self.cat.enum_(*e).variants[*v as usize].wname),
+            Expr::Literal(e, v) if *e == self.sp.localized_string => {
+                let text = self.variant_name(*e, *v);
+                write_text(&mut self.out, text)
+            }
+            Expr::Literal(e, v) => {
+                let name = self.variant_name(*e, *v);
+                self.out.push_str(name)
+            }
             Expr::Global(v) => {
                 if self.opts.infix {
-                    self.out.push_str("Global.");
+                    self.out.push_str(self.kw(Kw::GlobalPrefix));
+                    self.out.push('.');
                     self.out.push_str(self.global_name(*v));
                 } else {
-                    self.out.push_str("Global Variable(");
+                    let name = self.fixed_value("global_var", "Global Variable");
+                    self.out.push_str(name);
+                    self.out.push('(');
                     self.out.push_str(self.global_name(*v));
                     self.out.push(')');
                 }
@@ -528,7 +789,9 @@ impl<'a> Emitter<'a> {
                     self.out.push('.');
                     self.out.push_str(self.player_name(*v));
                 } else {
-                    self.out.push_str("Player Variable(");
+                    let name = self.fixed_value("player_var", "Player Variable");
+                    self.out.push_str(name);
+                    self.out.push('(');
                     self.expr(*pl);
                     self.out.push_str(", ");
                     self.out.push_str(self.player_name(*v));
@@ -585,7 +848,19 @@ impl<'a> Emitter<'a> {
             self.expr(args[0]);
             return;
         }
-        self.out.push_str(f.wname);
+        // `Number(5)`: the game writes the number alone and no table
+        // names the value (statistic sitting 2026-12-08); so is it written
+        // in a language that does not name it.
+        if f.ident == "number"
+            && let [n] = args
+            && matches!(self.p.expr(*n), Expr::Num(_))
+            && self.opts.lang.is_some_and(|l| l.value(v).is_none())
+        {
+            self.expr(*n);
+            return;
+        }
+        let name = self.value_name(v);
+        self.out.push_str(name);
         if f.params.is_empty() && !f.tags.has(overrust_catalog::Tags::VARIADIC) && args.is_empty() {
             return;
         }
@@ -597,8 +872,37 @@ impl<'a> Emitter<'a> {
             }
         }
         self.out.push('(');
-        self.args(&args[..n]);
+        if v == sp.string && n > 0 && self.game_string(args[0]) {
+            if n > 1 {
+                self.out.push_str(", ");
+                self.args(&args[1..n]);
+            }
+        } else {
+            self.args(&args[..n]);
+        }
         self.out.push(')');
+    }
+
+    /// The text of `String("...")` read from Workshop text, in another
+    /// language: the game's string under that language's text. Whether it
+    /// was written (`false`: left to the caller).
+    fn game_string(&mut self, arg: ExprId) -> bool {
+        let Some(l) = self.opts.lang.filter(|l| !l.is_english()) else {
+            return false;
+        };
+        let Expr::Text(t) = self.p.expr(arg) else {
+            return false;
+        };
+        let e = self.sp.localized_string;
+        match self.cat.enum_(e).variant_by_wname(t) {
+            Some(k) => write_text(&mut self.out, l.variant(e, k)),
+            None => {
+                self.problems
+                    .push(format!("the game string {t:?}: not in the language table"));
+                write_text(&mut self.out, t);
+            }
+        }
+        true
     }
 }
 

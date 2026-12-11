@@ -603,8 +603,8 @@ rule("OverRust v0.9 promotion audit O7")
 		Start Forcing Throttle(Global.one, 0, 0.3, 0, 1, 0, 1);
 		Start Forcing Throttle(Global.two, 0, 0.3, 0, 1, 0, 1);
 		Start Forcing Throttle(Global.two, 0, 0.3, 0, 1, 0, 1);
-		Start Throttle In Direction(Global.one, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
-		Start Throttle In Direction(Global.two, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.one, Forward, 1, To World, Replace existing throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.two, Forward, 1, To World, Replace existing throttle, Direction and Magnitude);
 		Global.p1 = Position Of(Global.one);
 		Global.p2 = Position Of(Global.two);
 		Wait(1, Ignore Condition);

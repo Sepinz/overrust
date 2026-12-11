@@ -1,0 +1,40 @@
+configurações
+{
+    principal {
+        Descrição: "OverRust import check C"
+    }
+    lobby {
+        Máximo de espectadores: 2
+        Máximo de jogadores de Equipe 1: 5
+    }
+    modos {
+        desabilitado Capture a Bandeira {
+            Tempo de recolhimento da bandeira: 2
+            Duração do jogo minutos: 10
+        }
+        Confronto {
+            Iniciar modo de jogo: Imediatamente
+            Câmera de abates: Desligado
+            Visuais: Desligado
+            Sobreposição de Equipe: Ligado
+            Limite de heróis: 2 por jogo
+            Limite de função: 2 de cada função por equipe
+            Limite de função de Herói Aleatório por equipe: 4
+            Tempo escalar de ressurgimento: 58%
+            Bônus de Vida Passivo da Função Tanque: Sempre Habilitado
+        }
+    }
+}
+
+regra("Import check")
+{
+	evento
+	{
+		Em andamento - Global;
+	}
+
+	ações
+	{
+		Esperar(1, Ignorar Condição);
+	}
+}

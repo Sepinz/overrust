@@ -1,0 +1,19 @@
+# translations.ow (--per-player-language), read 2026-12-11 (game 2.26.0.0;
+# paste from phase2/main 4907b1f; shots in C:/OverRust-durable/evidence/sitting-2026-12-10/shots/2p-*).
+# One client only: the two readings are one player in two text languages one after the
+# other, not two viewers at once. The English paste is not offered for import in a French
+# client, so the French reading used the same program compiled with --workshop-language fr-FR
+# (copies/translations-fr-FR.ow there).
+# row | en-US client | fr-FR client
+L1 hud | en-US | fr-FR
+L2 local | CHOCOMINT en-US | CHOCOMINT fr-FR
+L3 world | L3 world: en-US (follow-up check 2026-12-11, 4 m in front of the camera: PASS) | not read again
+L4 message | en-US | fr-FR
+L5 stored | L5 stored: en-US | L5 stored: fr-FR
+L6 lengths | 5 7 7 6 | 7 9 8 7
+L7 viewer | CHOCOMINT | CHOCOMINT
+# What it settles: each text chose the client's language, in a HUD, with Local Player, in a
+# message and in a text stored on the server. With one client, the viewer's language cannot
+# be told from the host's or the server's: two clients of different languages at once remain
+# unread, so --per-player-language stays opt-in. L3 now waits for the host and is drawn 4 m in
+# front of where the host looks; the follow-up check (2026-12-11, English client only) saw it.

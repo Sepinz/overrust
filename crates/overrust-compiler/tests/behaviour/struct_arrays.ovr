@@ -1,0 +1,182 @@
+//! Array methods on arrays of structs (Phase II A4), run in the simulator
+//! in every optimisation mode (tests/simulate.rs). Inputs are globals set
+//! at run time, so nothing folds away. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+
+struct Point {
+    x: Number,
+    y: Number,
+}
+
+struct Zone {
+    center: Point,
+    radius: Number,
+    owner: Number,
+}
+
+global zones: Array<Zone> = [];
+global picked: Array<Zone> = [];
+global seen: Number = 0;
+global no_numbers: Array<Number> = [];
+
+const EXPECTED: Number = 58;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    three = 3;
+    zones.push(Zone { center: Point { x: one, y: 0 }, radius: three, owner: 1 });
+    zones.push(Zone { center: Point { x: two, y: 5 }, radius: one, owner: 2 });
+    zones.push(Zone { center: Point { x: three, y: 9 }, radius: two, owner: 1 });
+    zones.push(Zone { center: Point { x: 4, y: 7 }, radius: 5, owner: 3 });
+}
+
+rule "Selections" {
+    wait(0.1);
+    let mine = zones.filter(|z| z.owner == one);
+    check(mine.len() == 2, "filter keeps the matching elements");
+    check(mine[0].center.x == 1 && mine[1].center.x == 3, "filter keeps order");
+    check(mine[1].center.y == 9 && mine[1].radius == 2, "filter keeps every field together");
+
+    let by_radius = zones.sort_by(|z| z.radius);
+    check(by_radius[0].radius == 1 && by_radius[0].center.x == 2, "sort_by sorts whole elements");
+    check(by_radius[3].radius == 5 && by_radius[3].owner == 3, "sort_by last");
+
+    let mid = zones.slice(one, two);
+    check(mid.len() == 2 && mid[0].center.x == 2 && mid[1].center.x == 3, "slice");
+
+    let by_index = zones.filter(|z, i| i >= two);
+    check(by_index.len() == 2 && by_index[0].center.x == 3, "the index parameter");
+
+    // A selection of a selection.
+    let small_mine = zones.filter(|z| z.owner == one).filter(|z| z.radius < three);
+    check(small_mine.len() == 1 && small_mine[0].center.x == 3, "chained filters");
+
+    picked = zones.filter(|z| z.center.y > 6);
+    check(picked.len() == 2 && picked[1].owner == 3, "assigned to a global");
+}
+
+rule "Elements" {
+    wait(0.2);
+    let f = zones.first();
+    check(f.center.x == 1 && f.radius == 3, "first");
+    let l = zones.last();
+    check(l.center.x == 4 && l.owner == 3, "last");
+    let r = zones.random();
+    check(r.center.x == r.radius || r.center.x != r.radius, "random gives an element");
+    // Every field of the random element comes from the same element.
+    check(zones.contains(r), "random gives one element, not a mix");
+    let s = zones.shuffled();
+    check(s.len() == 4 && s.contains(zones[2]), "shuffled keeps the elements");
+}
+
+rule "Values" {
+    wait(0.3);
+    check(zones.any(|z| z.radius == 5), "any");
+    check(!zones.any(|z| z.radius == 6), "any (none)");
+    check(zones.all(|z| z.radius > 0), "all");
+    check(zones.contains(Zone { center: Point { x: two, y: 5 }, radius: 1, owner: 2 }), "contains");
+    check(!zones.contains(Zone { center: Point { x: two, y: 5 }, radius: 1, owner: 3 }), "contains compares every field");
+    check(zones.index_of(Zone { center: Point { x: 3, y: 9 }, radius: 2, owner: 1 }) == 2, "index_of");
+    check(zones.index_of(Zone { center: Point { x: 9, y: 9 }, radius: 2, owner: 1 }) == -1, "index_of (missing)");
+    let radii = zones.map(|z| z.radius * 10);
+    check(radii[0] == 30 && radii[3] == 50 && radii.len() == 4, "map to a number");
+}
+
+rule "Chains" {
+    wait(0.4);
+    // Methods of a selection run over its indices.
+    let mine = zones.filter(|z| z.owner == one);
+    check(mine.first().center.x == 1 && mine.last().center.x == 3, "first and last of a selection");
+    check(mine.index_of(Zone { center: Point { x: 3, y: 9 }, radius: 2, owner: 1 }) == 1, "index_of in a selection is its position");
+    check(mine.filter(|z, i| i == 1)[0].center.x == 3, "the index parameter of a selection is its position");
+    let sorted_mine = zones.filter(|z| z.owner == one).sort_by(|z| z.radius);
+    check(sorted_mine[0].radius == 2 && sorted_mine[1].radius == 3, "sort_by of a selection");
+    check(zones.filter(|z| z.owner == one).map(|z| z.radius)[1] == 2, "map of a selection");
+    check(mine.contains(zones[2]) && !mine.contains(zones[1]), "contains in a selection");
+    let r = mine.random();
+    check(r.owner == 1, "random of a selection");
+    // An empty selection's elements read 0, not the array's first.
+    let none = zones.filter(|z| z.owner == 9).first();
+    check(none.center.x == 0 && none.radius == 0, "first of an empty selection");
+    let none_last = zones.filter(|z| z.owner == 9).last();
+    check(none_last.center.x == 0 && none_last.owner == 0, "last of an empty selection");
+    let nothing = zones.filter(|z| z.owner == 9);
+    let none_random = nothing.filter(|z| z.radius > 0).random();
+    check(none_random.center.x == 0 && none_random.radius == 0, "random of an empty selection");
+    check(picked.filter(|z| z.owner == 9).last().radius == 0, "last of an empty array of structs");
+}
+
+rule "Picks" {
+    wait(0.5);
+    // find, min_by and max_by (the keys differ, so ties do not matter).
+    let f = zones.find(|z| z.radius < three && z.owner == one);
+    check(f.center.x == 3 && f.center.y == 9 && f.radius == 2, "find gives the whole element");
+    check(zones.find(|z| z.owner == two).center.x == 2, "find gives the first match");
+    let lost = zones.find(|z| z.owner == 9);
+    check(lost.center.x == 0 && lost.radius == 0 && lost.owner == 0, "find of nothing reads 0");
+    let small = zones.min_by(|z| z.radius);
+    check(small.center.x == 2 && small.center.y == 5 && small.owner == 2, "min_by");
+    let big = zones.max_by(|z| z.radius);
+    check(big.center.x == 4 && big.radius == 5 && big.owner == 3, "max_by");
+    let mine = zones.filter(|z| z.owner == one);
+    check(mine.max_by(|z| z.center.y).radius == 2, "max_by of a selection");
+    check(mine.find(|z| z.radius == three).center.x == 1, "find in a selection");
+    check(picked.filter(|z| z.owner == 9).min_by(|z| z.radius).owner == 0, "min_by of an empty selection reads 0");
+    // On plain arrays.
+    let radii = zones.map(|z| z.radius);
+    check(radii.find(|r| r < three) == 1, "find on numbers");
+    check(radii.min_by(|r| r) == 1 && radii.max_by(|r| r) == 5, "min_by and max_by on numbers");
+    check(radii.max_by(|r| 0 - r) == 1, "max_by with a key");
+    // Inside another closure, and in a rule condition.
+    check(radii.any(|r| zones.max_by(|z| z.radius).radius == r), "max_by inside a closure");
+    check(radii.filter(|r| r == zones.find(|z| z.owner == two).radius).len() == 1, "find inside a closure");
+    check(seen == 1, "find and max_by in a rule condition");
+    // sum and sum_by: a loop over the indices that adds in index order.
+    check(zones.sum_by(|z| z.radius) == 11, "sum_by of a field of an array of structs");
+    check(mine.sum_by(|z| z.center.y) == 9, "sum_by of a selection");
+    check(radii.sum() == 11 && radii.sum_by(|r, i| r * i) == 20, "sum and sum_by on numbers");
+    check(no_numbers.sum() == 0 && zones.filter(|z| z.owner == 9).sum_by(|z| z.radius) == 0, "sum of nothing is 0");
+    check(radii.sum_by(|r| zones.filter(|z| z.radius > r).len()) == 6, "sum_by with an array function inside");
+    check(mine.min_by(|z| z.radius).center.x == 3, "min_by of a selection");
+    check(no_numbers.find(|n| n > 0) == 0 && no_numbers.max_by(|n| n) == 0, "find and max_by of an empty array of numbers");
+    let w = 0;
+    while zones.max_by(|z| z.radius).radius > w + 3 {
+        w += 1;
+    }
+    check(w == 2, "max_by in a while condition");
+    check(one == 2 && zones.find(|z| z.owner == 9).radius == 0 || zones.find(|z| z.owner == 3).radius == 5, "find in both sides of && and ||");
+    // The array changes between two picks.
+    picked = zones.filter(|z| z.owner == one);
+    let before = picked.max_by(|z| z.radius).radius;
+    picked.push(Zone { center: Point { x: 0, y: 0 }, radius: 7, owner: 1 });
+    check(before == 3 && picked.max_by(|z| z.radius).radius == 7, "max_by after a push");
+    check(all_players().find(|p| p == all_players()[0]) == all_players()[0], "find on players");
+}
+
+rule "Pick condition" when zones.find(|z| z.owner == 3).radius == 5 && zones.max_by(|z| z.center.y).owner == one {
+    seen += 1;
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

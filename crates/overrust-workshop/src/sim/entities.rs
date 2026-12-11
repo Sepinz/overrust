@@ -5,17 +5,32 @@
 //!
 //! What the game counts is partly unmeasured: `Text Count` is taken to
 //! count HUD, in-world and progress bar texts (check L2), and `Entity
-//! Count` effects, beam effects and icons (check L3). Players leaving do
-//! not remove what was made for them here (check L6). The game keeps at
+//! Count` effects, beam effects and icons (check L3). A player leaving
+//! does not remove what was made for them by another rule (check L6), but
+//! takes what their own rules made (entities.ow N3, 2026-12-09: a text
+//! made by a bot's player rule went when the bot left; effects and icons
+//! are taken to go the same way: [`Live::leave`]). The game keeps at
 //! most 128 texts: a creation beyond that makes nothing and leaves `Last
 //! Text ID` as it was (check L1, 2026-12-01). The simulator does the same;
 //! the analysis replays without the cap, to see how many were asked for.
+//! Effects, beam effects and icons stop at 128 as well (entities.ow N4
+//! to N6, 2026-12-09: 128 of 200 of each kind alone). There a refused
+//! creation does change `Last Created Entity`, once: 129 changes in 200
+//! creations, read here as null ([`Live::refused`]). That they share the
+//! 128, as texts do, is taken, not measured: a refusal records
+//! `fidelity::ENTITY_CAP`.
+//!
+//! Kinds that end by themselves (damage and heal over time, after their
+//! duration) are not tracked: nothing counts them and none re-evaluates.
+//! A tracked entity lives until a destroy action removes it; what it
+//! keeps evaluating meanwhile is `recurring.rs`.
 
 use super::eval::{CREATIONS, handle};
 use super::value::Value;
 use crate::ir::Src;
 use overrust_catalog::{ActionId, catalog};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
 
 /// What a kind of entity counts towards.
@@ -25,6 +40,9 @@ pub(crate) enum Counts {
     Entity,
     DamageModification,
     HealingModification,
+    /// `Assist Count`: the assists started and not stopped (taken to be
+    /// what it counts; not measured).
+    Assist,
     Other,
 }
 
@@ -36,14 +54,30 @@ pub(crate) struct Kind {
     pub destroys: &'static [&'static str],
     /// The game's limit, when known to OverRust.
     pub limit: Option<u32>,
+    /// The in-game check that measured `limit`; `None` where the game's
+    /// limit is not measured (the simulator then applies none).
+    pub limit_check: Option<&'static str>,
     /// The parameter holding a duration after which it ends by itself.
     pub duration: Option<usize>,
     pub counts: Counts,
 }
 
+impl Kind {
+    /// Whether its destroy-all names players: health pools.
+    pub(crate) fn player_owned(&self) -> bool {
+        self.creates == ["add_health_pool_to_player"]
+    }
+}
+
 /// The game's limit on HUD and in-world texts at once (check L1: 128 of
 /// 200 created, 2026-12-01).
 pub const TEXT_LIMIT: u32 = 128;
+
+/// The game's limit on effects, beam effects and icons at once
+/// (entities.ow N4 to N6, 2026-12-09: 128 of 200 created, each kind
+/// alone); shared by the three kinds as texts share theirs (taken, not
+/// measured: `fidelity::ENTITY_CAP`).
+pub const ENTITY_LIMIT: u32 = 128;
 
 pub(crate) const KINDS: &[Kind] = &[
     Kind {
@@ -51,6 +85,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_hud_text"],
         destroys: &["destroy_hud_text", "destroy_all_hud_text"],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -59,6 +94,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_in_world_text"],
         destroys: &["destroy_in_world_text", "destroy_all_in_world_text"],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -70,6 +106,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "destroy_all_progress_bar_hud_text",
         ],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -81,6 +118,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "destroy_all_progress_bar_in_world_text",
         ],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -88,7 +126,8 @@ pub(crate) const KINDS: &[Kind] = &[
         what: "effect",
         creates: &["create_effect", "create_beam_effect"],
         destroys: &["destroy_effect", "destroy_all_effects"],
-        limit: None,
+        limit: Some(ENTITY_LIMIT),
+        limit_check: Some("N4 and N6, 2026-12-09"),
         duration: None,
         counts: Counts::Entity,
     },
@@ -96,7 +135,8 @@ pub(crate) const KINDS: &[Kind] = &[
         what: "icon",
         creates: &["create_icon"],
         destroys: &["destroy_icon", "destroy_all_icons"],
-        limit: None,
+        limit: Some(ENTITY_LIMIT),
+        limit_check: Some("N5, 2026-12-09"),
         duration: None,
         counts: Counts::Entity,
     },
@@ -105,6 +145,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_damage_modification"],
         destroys: &["stop_damage_modification", "stop_all_damage_modifications"],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::DamageModification,
     },
@@ -116,6 +157,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "stop_all_healing_modifications",
         ],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::HealingModification,
     },
@@ -124,6 +166,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_damage_over_time"],
         destroys: &["stop_damage_over_time", "stop_all_damage_over_time"],
         limit: None,
+        limit_check: None,
         duration: Some(2),
         counts: Counts::Other,
     },
@@ -132,6 +175,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_heal_over_time"],
         destroys: &["stop_heal_over_time", "stop_all_heal_over_time"],
         limit: None,
+        limit_check: None,
         duration: Some(2),
         counts: Counts::Other,
     },
@@ -143,6 +187,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "remove_all_health_pools_from_player",
         ],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::Other,
     },
@@ -151,8 +196,9 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_assist"],
         destroys: &["stop_assist", "stop_all_assists"],
         limit: None,
+        limit_check: None,
         duration: None,
-        counts: Counts::Other,
+        counts: Counts::Assist,
     },
 ];
 
@@ -214,6 +260,38 @@ pub struct Live {
     made: Vec<u32>,
     /// Refuse creations over a kind's limit, as the game does.
     capped: bool,
+    /// Per kind of `CREATIONS`, whether its last creation was an effect,
+    /// beam or icon refused over the limit: `Last Created Entity` then
+    /// reads null until the next creation (N4 to N6).
+    refused: Vec<bool>,
+    /// The player whose rule is making entities now (set around
+    /// [`Self::apply`] by the simulator), and the player each text, effect
+    /// or icon was made by, where a player's rule made it.
+    pub(crate) maker: Option<u8>,
+    made_by: HashMap<u64, u8>,
+    /// Effects, beam effects and icons destroyed: they still "exist"
+    /// (nulls.ow U14). One entry per one destroyed, for the run, like
+    /// `tracked`'s byte per object made.
+    destroyed: HashSet<u64, BuildHasherDefault<Handles>>,
+    /// What the last [`Self::apply`] refused over a limit counts towards.
+    last_refused: Option<Counts>,
+    /// Per kind of `CREATIONS`, whether each object made was of a tracked
+    /// kind (one byte each: hashing every creation's handle into a set
+    /// cost more than the run's other work in programs that create
+    /// entities every tick). It grows by one byte per object made, for
+    /// the run: bounded by the actions the run may take (the action and
+    /// work limits), not by the entity limits.
+    tracked: Vec<Vec<bool>>,
+    /// The handles of [`Self::tracked`] objects, alive or not, filled in
+    /// only when `Entity Exists` asks ([`Self::catch_up`]), up to
+    /// `indexed` objects of each kind; it grows likewise, by one handle per
+    /// object made before the last such read.
+    seen: HashSet<u64, BuildHasherDefault<Handles>>,
+    indexed: Vec<u32>,
+    /// The players each health pool was added to: removing all of a
+    /// player's pools removes those added to that player (a pool added to
+    /// several players goes when any of them is named; not measured).
+    owners: HashMap<u64, Vec<u8>>,
 }
 
 impl Default for Live {
@@ -222,6 +300,15 @@ impl Default for Live {
             sets: vec![HashMap::new(); KINDS.len()],
             made: vec![0; CREATIONS.len()],
             capped: false,
+            refused: vec![false; CREATIONS.len()],
+            maker: None,
+            made_by: HashMap::new(),
+            destroyed: HashSet::default(),
+            last_refused: None,
+            tracked: vec![Vec::new(); CREATIONS.len()],
+            seen: HashSet::default(),
+            indexed: vec![0; CREATIONS.len()],
+            owners: HashMap::new(),
         }
     }
 }
@@ -239,6 +326,7 @@ impl Live {
     /// Applies action `id` with its evaluated arguments, made at `at`.
     /// Returns the `KINDS` kind it created, if any.
     pub(crate) fn apply(&mut self, id: ActionId, args: &[Value], at: Src) -> Option<usize> {
+        self.last_refused = None;
         match table().get(id.0 as usize).copied().unwrap_or(Does::Nothing) {
             Does::Nothing => None,
             Does::Create { handle: h, kind } => {
@@ -249,23 +337,166 @@ impl Live {
                         .limit
                         .is_some_and(|l| self.count(KINDS[k].counts) >= l as usize)
                 {
+                    self.last_refused = Some(KINDS[k].counts);
+                    // A refused text keeps `Last Text ID` (L1); a refused
+                    // effect, beam or icon changes `Last Created Entity`
+                    // (N4 to N6).
+                    self.refused[h] = KINDS[k].counts == Counts::Entity;
                     return None;
                 }
+                self.refused[h] = false;
                 self.made[h] += 1;
+                self.tracked[h].push(kind.is_some());
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);
+                if let Some(p) = self.maker
+                    && matches!(KINDS[k].counts, Counts::Text | Counts::Entity)
+                {
+                    self.made_by.insert(handle(h, self.made[h]), p);
+                }
+                if KINDS[k].player_owned() {
+                    let mut ps = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut ps);
+                    }
+                    self.owners.insert(handle(h, self.made[h]), ps);
+                }
                 Some(k)
             }
             Does::Destroy { kind, all } => {
+                if KINDS[usize::from(kind)].counts == Counts::Entity {
+                    let set = &self.sets[usize::from(kind)];
+                    if all {
+                        self.destroyed.extend(set.keys().copied());
+                    } else if let Some(Value::Opaque(h)) = args.first()
+                        && set.contains_key(h)
+                    {
+                        self.destroyed.insert(*h);
+                    }
+                }
                 let set = &mut self.sets[usize::from(kind)];
-                if all {
+                if all && KINDS[usize::from(kind)].player_owned() {
+                    // Only the pools of the players named.
+                    let mut named = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut named);
+                    }
+                    let owners = &self.owners;
+                    set.retain(|h, _| {
+                        !owners
+                            .get(h)
+                            .is_some_and(|ps| ps.iter().any(|p| named.contains(p)))
+                    });
+                    let set = &self.sets[usize::from(kind)];
+                    self.owners.retain(|h, _| set.contains_key(h));
+                } else if all {
+                    if !self.made_by.is_empty() {
+                        let made_by = &mut self.made_by;
+                        for h in set.keys() {
+                            made_by.remove(h);
+                        }
+                    }
                     set.clear();
+                    if KINDS[usize::from(kind)].player_owned() {
+                        self.owners.clear();
+                    }
                 } else if let Some(Value::Opaque(h)) = args.first() {
                     set.remove(h);
+                    self.owners.remove(h);
+                    self.made_by.remove(h);
                 }
                 None
             }
         }
+    }
+
+    /// The handle of the object action `id` created last, if it creates
+    /// objects of a tracked kind: after [`Self::apply`] returned a kind,
+    /// the entity it made.
+    pub(crate) fn last_made(&self, id: ActionId) -> Option<u64> {
+        match table().get(id.0 as usize).copied()? {
+            Does::Create {
+                handle: h,
+                kind: Some(_),
+            } => {
+                let h = usize::from(h);
+                Some(handle(h, self.made[h]))
+            }
+            _ => None,
+        }
+    }
+
+    /// Player `p` left the match: the texts, effects and icons their own
+    /// rules made go with them (N3). Returns how many went.
+    pub(crate) fn leave(&mut self, p: u8) -> usize {
+        if !self.made_by.values().any(|&q| q == p) {
+            return 0;
+        }
+        let mut gone = 0;
+        let made_by = &self.made_by;
+        for (k, set) in self.sets.iter_mut().enumerate() {
+            let before = set.len();
+            let entity = KINDS[k].counts == Counts::Entity;
+            let destroyed = &mut self.destroyed;
+            set.retain(|h, _| {
+                let keep = made_by.get(h) != Some(&p);
+                if !keep && entity {
+                    destroyed.insert(*h);
+                }
+                keep
+            });
+            gone += before - set.len();
+        }
+        self.made_by.retain(|_, q| *q != p);
+        gone
+    }
+
+    /// Whether the entity `handle` of kind `k` is alive.
+    pub(crate) fn alive(&self, k: usize, handle: u64) -> bool {
+        self.sets[k].contains_key(&handle)
+    }
+
+    /// Indexes the handles of the tracked objects made since the last
+    /// call: before [`Self::exists`].
+    pub(crate) fn catch_up(&mut self) {
+        for (h, made) in self.tracked.iter().enumerate() {
+            let from = self.indexed[h] as usize;
+            for (i, _) in made.iter().enumerate().skip(from).filter(|(_, t)| **t) {
+                self.seen.insert(handle(h, i as u32 + 1));
+            }
+            self.indexed[h] = made.len() as u32;
+        }
+    }
+
+    /// Whether the entity `handle` exists: `Some` for an entity of a
+    /// tracked kind this run made, `None` for any other; and whether the
+    /// answer is a destroyed effect, beam or icon's. Those still exist:
+    /// nulls.ow U14 (2026-12-09) read `Entity Exists` True a second after
+    /// `Destroy Effect` (`fidelity::EXISTS_DESTROYED`). Other kinds (health
+    /// pools, modifications) exist while alive. Indexed as of the last
+    /// [`Self::catch_up`].
+    pub(crate) fn exists(&self, handle: u64) -> Option<(bool, bool)> {
+        self.seen.contains(&handle).then(|| {
+            if self.sets.iter().any(|s| s.contains_key(&handle)) {
+                (true, false)
+            } else if self.destroyed.contains(&handle) {
+                (true, true)
+            } else {
+                (false, false)
+            }
+        })
+    }
+
+    /// What the last [`Self::apply`] refused over a limit counts towards,
+    /// if it refused a creation.
+    pub(crate) fn last_refused(&self) -> Option<Counts> {
+        self.last_refused
+    }
+
+    /// Whether the last creation of handle kind `h` was an effect, beam or
+    /// icon refused over the limit.
+    pub(crate) fn refused(&self, h: usize) -> bool {
+        self.refused[h]
     }
 
     /// Objects of handle kind `h` created so far.
@@ -286,5 +517,23 @@ impl Live {
     /// Entities of kind `k` alive, with where each was made.
     pub(crate) fn of(&self, k: usize) -> &HashMap<u64, Src> {
         &self.sets[k]
+    }
+}
+
+/// A hasher for handles, which are hashes already: no second mix.
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct Handles(u64);
+
+impl Hasher for Handles {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(b);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n;
     }
 }

@@ -17,7 +17,7 @@ use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::sim::scenario::by_name;
-use overrust_workshop::sim::{Config, Outcome, Value, simulate};
+use overrust_workshop::sim::{Config, Join, Outcome, Schedule, Value, simulate};
 use overrust_workshop::{EmitOptions, parse_workshop};
 use std::path::{Path, PathBuf};
 
@@ -66,7 +66,20 @@ fn declared(src: &str) -> Vec<String> {
 }
 
 fn run(text: &str) -> Outcome {
-    run_in(text, &Config::default())
+    run_in(text, &from_start(Config::default()))
+}
+
+/// `cfg` with the players present from the first tick
+/// (`Join::SameTick`).
+// Semantics test, not join timing; players present from the first tick.
+fn from_start(cfg: Config) -> Config {
+    Config {
+        schedule: Schedule {
+            join: Join::SameTick,
+            ..cfg.schedule
+        },
+        ..cfg
+    }
 }
 
 fn run_in(text: &str, cfg: &Config) -> Outcome {
@@ -298,6 +311,57 @@ fn messages(o: &Outcome) -> Vec<String> {
 /// which the comparison with unoptimised output cannot: every mode shares it.
 #[test]
 fn behaviour_checks_pass_in_every_mode() {
+    let failures = behaviour_failures(|src| Some(src.to_string()), &[]);
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
+}
+
+/// Packed structs (Phase II A5): every behaviour program with structs,
+/// each struct marked `#[packed]`, gives the same results in every mode.
+/// A packed struct local is an array, so one that is live across a
+/// recursive call keeps E0464 (`recursion_spill.ovr`'s `walk`).
+#[test]
+fn packed_structs_keep_behaviour_in_every_mode() {
+    let pack = |src: &str| {
+        src.contains(
+            "
+struct ",
+        )
+        .then(|| {
+            src.replace(
+                "
+struct ",
+                "
+#[packed]
+struct ",
+            )
+        })
+    };
+    let failures = behaviour_failures(pack, &["recursion_spill.ovr", "tail_if_field_array.ovr"]);
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/behaviour");
+    let src = std::fs::read_to_string(dir.join("recursion_spill.ovr")).unwrap();
+    let (c, _) = compile_str("p.ovr", &pack(&src).unwrap(), Options::default());
+    let codes: Vec<&str> = c.diags.list.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0464"), "{codes:?}");
+}
+
+/// Runs each behaviour program, as `transform` makes it (`None`: skipped),
+/// in every mode; `refused` must not compile. The failures, one per line.
+fn behaviour_failures(transform: impl Fn(&str) -> Option<String>, refused: &[&str]) -> Vec<String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/behaviour");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()
@@ -315,9 +379,16 @@ fn behaviour_checks_pass_in_every_mode() {
         },
     ));
     let mut failures = Vec::new();
+    let mut ran = 0;
     for p in files {
-        let src = std::fs::read_to_string(&p).unwrap();
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        let Some(src) = transform(&std::fs::read_to_string(&p).unwrap()) else {
+            continue;
+        };
+        if refused.contains(&name.as_str()) {
+            continue;
+        }
+        ran += 1;
         for (label, opts) in &modes {
             let (c, _) = compile_str(&name, &src, *opts);
             let Some(out) = c.output else {
@@ -340,14 +411,8 @@ fn behaviour_checks_pass_in_every_mode() {
             }
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{}",
-        failures.join(
-            "
-"
-        )
-    );
+    assert!(ran > 0, "no behaviour program ran");
+    failures
 }
 
 #[test]

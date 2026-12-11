@@ -1,0 +1,1024 @@
+# es-MX settings, aligned from en-US-preset.txt es-MX.txt en-US-1.txt es-MX-1.txt en-US-2.txt es-MX-2.txt en-US-3.txt es-MX-3.txt en-US-4.txt es-MX-4.txt en-US-5.txt es-MX-5.txt en-US-g1.txt es-MX-g1.txt en-US-g2.txt es-MX-g2.txt en-US-g3.txt es-MX-g3.txt en-US-g4.txt es-MX-g4.txt en-US-m1.txt es-MX-m1.txt en-US-m2.txt es-MX-m2.txt en-US-m3.txt es-MX-m3.txt en-US-m4.txt es-MX-m4.txt en-US-m5.txt es-MX-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and es-MX copies; evidence sitting-2026-12-09/lists)
+word	-	disabled	deshabilitado
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	héroes
+head	heroes/General	General
+head	heroes/General/Ana	Ana
+head	heroes/General/Anran	Anran
+head	heroes/General/Ashe	Ashe
+head	heroes/General/Baptiste	Baptiste
+head	heroes/General/Bastion	Bastion
+head	heroes/General/Brigitte	Brigitte
+head	heroes/General/Cassidy	Cassidy
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.VA
+head	heroes/General/Doctrine	Doctrine
+head	heroes/General/Domina	Domina
+head	heroes/General/Doomfist	Doomfist
+head	heroes/General/Echo	Echo
+head	heroes/General/Emre	Emre
+head	heroes/General/Freja	Freja
+head	heroes/General/Genji	Genji
+head	heroes/General/Hanzo	Hanzo
+head	heroes/General/Hazard	Hazard
+head	heroes/General/Illari	Illari
+head	heroes/General/Jetpack Cat	Jetpack Cat
+head	heroes/General/Junker Queen	Junker Queen
+head	heroes/General/Junkrat	Junkrat
+head	heroes/General/Juno	Juno
+head	heroes/General/Kiriko	Kiriko
+head	heroes/General/Lifeweaver	Lifeweaver
+head	heroes/General/Lúcio	Lúcio
+head	heroes/General/Mauga	Mauga
+head	heroes/General/Mei	Mei
+head	heroes/General/Mercy	Mercy
+head	heroes/General/Mizuki	Mizuki
+head	heroes/General/Moira	Moira
+head	heroes/General/Orisa	Orisa
+head	heroes/General/Pharah	Pharah
+head	heroes/General/Ramattra	Ramattra
+head	heroes/General/Reaper	Reaper
+head	heroes/General/Reinhardt	Reinhardt
+head	heroes/General/Roadhog	Roadhog
+head	heroes/General/Shion	Shion
+head	heroes/General/Sierra	Sierra
+head	heroes/General/Sigma	Sigma
+head	heroes/General/Sojourn	Sojourn
+head	heroes/General/Soldier: 76	Soldado: 76
+head	heroes/General/Sombra	Sombra
+head	heroes/General/Symmetra	Symmetra
+head	heroes/General/Torbjörn	Torbjörn
+head	heroes/General/Tracer	Tracer
+head	heroes/General/Vendetta	Vendetta
+head	heroes/General/Venture	Venture
+head	heroes/General/Widowmaker	Widowmaker
+head	heroes/General/Winston	Winston
+head	heroes/General/Wrecking Ball	Wrecking Ball
+head	heroes/General/Wuyang	Wuyang
+head	heroes/General/Zarya	Zarya
+head	heroes/General/Zenyatta	Zenyatta
+head	heroes/General/disabled heroes	héroes deshabilitados
+head	lobby	sala de espera
+head	main	principal
+head	modes	modos
+head	modes/Assault	Asalto
+head	modes/Bounty Hunter	Cazarrecompensas
+head	modes/Capture the Flag	Captura la bandera
+head	modes/Clash	Batalla
+head	modes/Clash 6v6	Batalla 6 vs. 6
+head	modes/Control	Control
+head	modes/Control 6v6	Control 6 vs. 6
+head	modes/Deathmatch	Combate a muerte
+head	modes/Elimination	Eliminación
+head	modes/Escort	Escolta
+head	modes/Escort 6v6	Escolta 6 vs. 6
+head	modes/Flashpoint	Punto crítico
+head	modes/Flashpoint 6v6	Punto crítico 6 vs. 6
+head	modes/General	General
+head	modes/Hybrid	Híbrido
+head	modes/Hybrid 6v6	Híbrido 6 vs. 6
+head	modes/Mischief & Magic	Travesuras y magia
+head	modes/Practice Range	Campo de pruebas
+head	modes/Push	Avance
+head	modes/Push 6v6	Avance 6 vs. 6
+head	modes/Skirmish	Escaramuza
+head	modes/Skirmish/enabled maps	mapas habilitados
+head	modes/Stadium Practice Range	Estadio Campo de pruebas
+head	modes/Team Deathmatch	Combate a muerte por equipos
+key	heroes/General	Ability Cooldown Time	Tiempo de reutilización de habilidad
+key	heroes/General	Ammunition Clip Size Scalar	Escalar el tamaño del cargador de munición
+key	heroes/General	Damage Dealt	Daño infligido
+key	heroes/General	Damage Received	Daño recibido
+key	heroes/General	Healing Dealt	Sanación realizada
+key	heroes/General	Healing Received	Sanación recibida
+key	heroes/General	Health	Salud
+key	heroes/General	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General	Jump Vertical Speed	Velocidad vertical de salto
+key	heroes/General	Movement Gravity	Gravedad del movimiento
+key	heroes/General	Movement Speed	Velocidad de movimiento
+key	heroes/General	No Ammunition Requirement	Sin requisitos de munición
+key	heroes/General	Passive Health Regeneration	Regeneración de salud pasiva
+key	heroes/General	Primary Fire	Disparo principal
+key	heroes/General	Projectile Gravity	Gravedad de proyectiles
+key	heroes/General	Projectile Speed	Velocidad de proyectil
+key	heroes/General	Quick Melee	Cuerpo a cuerpo rápido
+key	heroes/General	Receive Headshots Only	Solo recibir tiros a la cabeza
+key	heroes/General	Role Passives	Pasivas de rol
+key	heroes/General	Spawn With Ultimate Ready	Reaparece con la habilidad máxima lista
+key	heroes/General	Ultimate Ability	Habilidad máxima
+key	heroes/General	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Ana	Biotic Grenade	Granada biótica
+key	heroes/General/Ana	No Automatic Fire	Sin disparo automático
+key	heroes/General/Ana	No Scope	Sin mira
+key	heroes/General/Ana	Sleep Dart	Dardo tranquilizante
+key	heroes/General/Ana	Ultimate Ability Nano Boost	Habilidad máxima Nanopotenciamiento
+key	heroes/General/Anran	Dancing Blaze	Danza abrasadora
+key	heroes/General/Anran	Inferno Rush	Carga infernal
+key	heroes/General/Anran	Secondary Fire	Disparo secundario
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	Habilidad máxima Ascenso bermellón
+key	heroes/General/Ashe	Coach Gun	Escopeta de dos cañones
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	Escala de derribo de Escopeta de dos cañones enemigo
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	Escala de derribo de Escopeta de dos cañones uno mismo
+key	heroes/General/Ashe	Dynamite	Dinamita
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Escala de derribo de Mecha de dinamita
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	Habilidad máxima B.O.B.
+key	heroes/General/Baptiste	Immortality Field	Campo de inmortalidad
+key	heroes/General/Baptiste	Regenerative Burst	Energía regeneradora
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	Habilidad máxima Matriz de amplificación
+key	heroes/General/Bastion	A-36 Tactical Grenade	Granada táctica A-36
+key	heroes/General/Bastion	Reconfigure	Reconfiguración
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	Habilidad máxima Configuración: tanque
+key	heroes/General/Brigitte	Barrier Shield	Escudo barrera
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Velocidad de recarga de Escudo barrera
+key	heroes/General/Brigitte	Repair Pack	Kit de reparación
+key	heroes/General/Brigitte	Shield Bash	Azote de escudo
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	Escala de derribo de Azote de escudo
+key	heroes/General/Brigitte	Ultimate Ability Rally	Habilidad máxima Motivación
+key	heroes/General/Brigitte	Whip Shot	Azote de mangual
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	Escala de derribo de Azote de mangual
+key	heroes/General/Cassidy	Combat Roll	Voltereta de combate
+key	heroes/General/Cassidy	Flashbang	Granada aturdidora
+key	heroes/General/Cassidy	Secondary Fire	Disparo secundario
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	Habilidad máxima Tiro certero
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	Escala de repulsión de Llamar armadura robótica
+key	heroes/General/D.Mon	Fusion Repeater	Cañón automático de fusión
+key	heroes/General/D.Mon	Power Barrier	Barrera de energía
+key	heroes/General/D.Mon	Propulsors	Propulsores
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	Escala de repulsión de Propulsores
+key	heroes/General/D.Mon	Propulsors Maximum Time	Propulsores Tiempo máximo
+key	heroes/General/D.Mon	Propulsors Recharge Rate	Propulsores Velocidad de recarga
+key	heroes/General/D.Mon	Spawn Without Mech	Aparecer sin armadura robótica
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Escala de repulsión de Golpe de arremetida
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	Habilidad máxima Rompelímites
+key	heroes/General/D.Va	Boosters	Propulsores
+key	heroes/General/D.Va	Boosters Knockback Scalar	Escala de derribo de Propulsores
+key	heroes/General/D.Va	Call Mech Knockback Scalar	Escala de derribos de Llamar armadura robótica
+key	heroes/General/D.Va	Defense Matrix	Matriz de defensa
+key	heroes/General/D.Va	Micro Missiles	Micromisiles
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	Escala de derribo de Autodestrucción
+key	heroes/General/D.Va	Spawn Without Mech	Aparecer sin armadura robótica
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	Habilidad máxima Autodestrucción
+key	heroes/General/Doctrine	Infuse	Infusión
+key	heroes/General/Doctrine	Invigorating Drones	Drones revitalizantes
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	Escala de duración de Drones revitalizantes
+key	heroes/General/Doctrine	Shrouded Momentum	Impulso oculto
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	Escala de duración de Impulso oculto
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	Habilidad máxima Liberación
+key	heroes/General/Domina	Barrier Array	Matriz de barreras
+key	heroes/General/Domina	Crystal Charge	Carga de cristal
+key	heroes/General/Domina	Reconstruction Heal Scalar	Escala de sanación de Reconstrucción
+key	heroes/General/Domina	Sonic Repulsors	Repulsores sónicos
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Escala de derribo de Repulsores sónicos
+key	heroes/General/Domina	Ultimate Ability Panopticon	Habilidad máxima Panóptico
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	Escala de salud de barrera máxima panóptica
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Escala de tiempo de regeneración de municiones
+key	heroes/General/Doomfist	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	Escala de derribos con Golpe de meteoro
+key	heroes/General/Doomfist	Power Block	Bloqueo de poder
+key	heroes/General/Doomfist	Power Block Charge Rate	Tasa de carga de Bloqueo de poder
+key	heroes/General/Doomfist	Rocket Punch	Puño cohete
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	Escala de derribos con Puño cohete
+key	heroes/General/Doomfist	Seismic Slam	Embate sísmico
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	Habilidad máxima Golpe de meteoro
+key	heroes/General/Doomfist	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Echo	Flight	Vuelo
+key	heroes/General/Echo	Focusing Beam	Rayo de concentración
+key	heroes/General/Echo	Glide	Planeo
+key	heroes/General/Echo	Sticky Bombs	Bombas pegajosas
+key	heroes/General/Echo	Ultimate Ability Duplicate	Habilidad máxima Copia
+key	heroes/General/Emre	Cyber Frag	Cibergranada
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	Escala de derribos de Cibergranada
+key	heroes/General/Emre	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Emre	No Scope	Sin mira
+key	heroes/General/Emre	No Unscoped Fire	Disparos sin mira
+key	heroes/General/Emre	Override Protocol Knockback Scalar	Escala de derribo de Protocolo de control automático
+key	heroes/General/Emre	Siphon Blaster	Bláster de drenaje
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	Escala de duración de Bláster de drenaje
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	Escala de calor del Bláster de drenaje
+key	heroes/General/Emre	Ultimate Ability Override Protocol	Habilidad máxima Protocolo de control automático
+key	heroes/General/Emre	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Freja	Quick Dash	Aceleración
+key	heroes/General/Freja	Quick Dash Distance	Distancia de Aceleración
+key	heroes/General/Freja	Take Aim	Apuntar
+key	heroes/General/Freja	Take Aim Duration	Duración de Apuntar
+key	heroes/General/Freja	Ultimate Ability Bola Shot	Habilidad máxima Boleadora
+key	heroes/General/Freja	Updraft	Corriente
+key	heroes/General/Freja	Updraft Height	Altura de Corriente
+key	heroes/General/Genji	Deflect	Desviar
+key	heroes/General/Genji	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Genji	Secondary Fire	Disparo secundario
+key	heroes/General/Genji	Swift Strike	Golpe ágil
+key	heroes/General/Genji	Ultimate Ability Dragonblade	Habilidad máxima Hoja dragón
+key	heroes/General/Genji	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Hanzo	Lunge	Zancada
+key	heroes/General/Hanzo	Lunge Cooldown Time	Tiempo de reutilización de Zancada
+key	heroes/General/Hanzo	Lunge Distance Scalar	Escala de distancia de Zancada
+key	heroes/General/Hanzo	Projectile Gravity	Gravedad de proyectiles
+key	heroes/General/Hanzo	Sonic Arrow	Flecha sónica
+key	heroes/General/Hanzo	Storm Arrows	Tormenta de flechas
+key	heroes/General/Hanzo	Storm Arrows Quantity	Flechas de tormenta - Cantidad
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	Habilidad máxima Golpe dragón
+key	heroes/General/Hazard	Jagged Wall	Muro de púas
+key	heroes/General/Hazard	Jagged Wall Health	Salud de Muro de púas
+key	heroes/General/Hazard	Jagged Wall Knockback	Repulsión de Muro de púas
+key	heroes/General/Hazard	Spike Guard	Protección de púas
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Penalización de velocidad de movimiento de Protección de púas
+key	heroes/General/Hazard	Spike Guard Resource Cost	Costo de recursos de Protección de púas
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	Regeneración de recursos de Protección de púas
+key	heroes/General/Hazard	Ultimate Ability Downpour	Habilidad máxima Diluvio
+key	heroes/General/Hazard	Violent Leap	Salto violento
+key	heroes/General/Hazard	Violent Leap Distance	Distancia de Salto violento
+key	heroes/General/Illari	Healing Pylon	Torre de sanación
+key	heroes/General/Illari	Outburst	Estallido
+key	heroes/General/Illari	Projectile Gravity	Gravedad de proyectiles
+key	heroes/General/Illari	Secondary Fire	Disparo secundario
+key	heroes/General/Illari	Solar Energy Maximum	Energía solar máxima
+key	heroes/General/Illari	Solar Energy Recharge Rate	Velocidad de recarga de energía solar
+key	heroes/General/Illari	Ultimate Ability Captive Sun	Habilidad máxima Sol cautivo
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Alcance de Prrroyectiles bióticos
+key	heroes/General/Jetpack Cat	Frenetic Flight	Miauniobra de vuelo
+key	heroes/General/Jetpack Cat	Lifeline	Línea vital
+key	heroes/General/Jetpack Cat	Purr	Ronroneo
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	Habilidad máxima Michirrapto
+key	heroes/General/Junker Queen	Carnage	Masacre
+key	heroes/General/Junker Queen	Commanding Shout	Alarido dominante
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Retraso de Hoja dentada antes de la recuperación automática
+key	heroes/General/Junker Queen	Jagged Blade Gracie	Hoja dentada Gracie
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Escala de repulsión de Hoja dentada
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	Habilidad máxima Desenfreno
+key	heroes/General/Junkrat	Concussion Mine	Mina de conmoción
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Escala de derribo de Mina de conmoción
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Escala de derribo de Lanzagranadas de fragmentación
+key	heroes/General/Junkrat	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Junkrat	Steel Trap	Trampa de acero
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	Habilidad máxima Neumático desgarrador
+key	heroes/General/Junkrat	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Juno	Glide Boost	Potenciamiento de planeo
+key	heroes/General/Juno	Glide Boost Duration Scalar	Escala de duración de Potenciamiento de planeo
+key	heroes/General/Juno	Hyper Ring	Hiperanillo
+key	heroes/General/Juno	Martian Overboots	Cubrebotas marcianas
+key	heroes/General/Juno	Pulsar Torpedoes	Torpedos de púlsar
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	Habilidad máxima Rayo orbital
+key	heroes/General/Kiriko	Protection Suzu	Suzu de protección
+key	heroes/General/Kiriko	Secondary Fire	Disparo secundario
+key	heroes/General/Kiriko	Swift Step	Paso ágil
+key	heroes/General/Kiriko	Swift Step Distance Scalar	Escala de distancia de Paso ágil
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	Habilidad máxima Arremetida de kitsune
+key	heroes/General/Lifeweaver	Life Grip	Agarre salvavidas
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Alcance de Agarre salvavidas y Flor sanadora
+key	heroes/General/Lifeweaver	Petal Platform	Plataforma de pétalos
+key	heroes/General/Lifeweaver	Petal Platform Health	Salud de Plataforma de pétalos
+key	heroes/General/Lifeweaver	Rejuvenating Dash	Carrera revitalizante
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	Tiempo de reutilización de Carrera revitalizante
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	Sanación de Carrera revitalizante
+key	heroes/General/Lifeweaver	Tree of Life Health	Salud del Árbol de la vida
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	Habilidad máxima Árbol de la vida
+key	heroes/General/Lifeweaver	Weapons Enabled	Armas habilitadas
+key	heroes/General/Lúcio	Amp It Up	Sube el volumen
+key	heroes/General/Lúcio	Crossfade	Mezclador
+key	heroes/General/Lúcio	Soundwave	Onda sonora
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	Escala de derribo de Onda sonora
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	Habilidad máxima Barrera de sonido
+key	heroes/General/Mauga	Cardiac Overdrive	Sobrecarga cardíaca
+key	heroes/General/Mauga	Cardiac Overdrive Healing	Sanación de Sobrecarga cardíaca
+key	heroes/General/Mauga	Incendiary Chaingun	Cañón de cadena incendiario
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	Daño de incendio de Cañón de cadena incendiario
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	Duración de incendio de Cañón de cadena incendiario
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Tasa de incendio de Cañón de cadena incendiario
+key	heroes/General/Mauga	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Mauga	Overrun	Embestida
+key	heroes/General/Mauga	Overrun Knockback	Sobrescribir Embestida
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	Habilidad máxima Lucha en la jaula
+key	heroes/General/Mauga	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Mauga	Volatile Chaingun	Cañón de cadena volátil
+key	heroes/General/Mei	Blizzard Freeze Minimum	Mínimo de congelación por Ventisca
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	Escala de la tasa de congelación por Ventisca
+key	heroes/General/Mei	Cryo-Freeze	Criocongelación
+key	heroes/General/Mei	Freeze Stacking	Congelación acumulada
+key	heroes/General/Mei	Ice Wall	Muro de hielo
+key	heroes/General/Mei	Secondary Fire	Disparo secundario
+key	heroes/General/Mei	Ultimate Ability Blizzard	Habilidad máxima Ventisca
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	Escala de duración de congelación de arma
+key	heroes/General/Mei	Weapon Freeze Minimum	Mínimo de congelación de arma
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	Escala de la tasa de congelación de armas
+key	heroes/General/Mercy	Angelic Descent	Descenso angelical
+key	heroes/General/Mercy	Flash Heal	Sanación rápida
+key	heroes/General/Mercy	Guardian Angel	Ángel guardián
+key	heroes/General/Mercy	Resurrect	Resurrección
+key	heroes/General/Mercy	Secondary Fire	Disparo secundario
+key	heroes/General/Mercy	Sympathetic Recovery	Recuperación empática
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	Habilidad máxima Valquiria
+key	heroes/General/Mercy	Weapons Enabled	Armas habilitadas
+key	heroes/General/Mizuki	Binding Chain	Vincular alma
+key	heroes/General/Mizuki	Healing Kasa	Kasa sanador
+key	heroes/General/Mizuki	Katashiro Return	Retorno a katashiro
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	Escala de duración de Retorno a katashiro
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	Habilidad máxima Santuario kekkai
+key	heroes/General/Moira	Biotic Energy Maximum	Energía biótica máxima
+key	heroes/General/Moira	Biotic Energy Recharge Rate	Velocidad de recarga de energía biótica
+key	heroes/General/Moira	Biotic Orb	Orbe biótico
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	Escala de daño máximo de Orbe biótico
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	Escala de sanación máxima de Orbe biótico
+key	heroes/General/Moira	Fade	Evanescencia
+key	heroes/General/Moira	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Moira	Secondary Fire	Disparo secundario
+key	heroes/General/Moira	Ultimate Ability Coalescence	Habilidad máxima Coalescencia
+key	heroes/General/Moira	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Orisa	Energy Javelin	Jabalina de energía
+key	heroes/General/Orisa	Fortify	Fortificar
+key	heroes/General/Orisa	Javelin Spin	Giro de lanza
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	Habilidad máxima Impacto terrestre
+key	heroes/General/Pharah	Concussive Blast	Explosión conmocionante
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	Escala de derribo de Explosión conmocionante
+key	heroes/General/Pharah	Hover Jets	Propulsores levitantes
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Escalar de combustible adicional de Propulsores levitantes
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	Escala de velocidad vertical de Propulsores levitantes
+key	heroes/General/Pharah	Jet Dash	Propulsores de impulso
+key	heroes/General/Pharah	Jump Jet	Propulsor aéreo
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	Escala de aceleración de Propulsor aéreo
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	Escalar de reabastecimiento de combustible de Propulsor aéreo
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	Escala de derribo de Lanzacohetes
+key	heroes/General/Pharah	Ultimate Ability Barrage	Habilidad máxima Bombardeo
+key	heroes/General/Ramattra	Block Nemesis Form	Bloqueo Forma de némesis
+key	heroes/General/Ramattra	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Ramattra	Nemesis Form	Forma de némesis
+key	heroes/General/Ramattra	Ravenous Vortex	Vórtice voraz
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	Habilidad máxima Aniquilación
+key	heroes/General/Ramattra	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Ramattra	Void Barrier Omnic Form	Barrera del vacío Forma de ómnico
+key	heroes/General/Reaper	Shadow Step	Paso sombrío
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	Habilidad máxima Liberación de almas
+key	heroes/General/Reaper	Wraith Form	Forma espectral
+key	heroes/General/Reinhardt	Barrier Field	Campo de escudo
+key	heroes/General/Reinhardt	Charge	Carga
+key	heroes/General/Reinhardt	Charge Knockback Scalar	Escala de derribo de Carga
+key	heroes/General/Reinhardt	Fire Strike	Ataque ígneo
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Escala de derribos de Martillo propulsado
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	Habilidad máxima Quebrantasuelos
+key	heroes/General/Roadhog	Chain Hook	Gancho con cadena
+key	heroes/General/Roadhog	Take a Breather	Toma un respiro
+key	heroes/General/Roadhog	Take a Breather Maximum Time	Toma un respiro Tiempo máximo
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	Toma un respiro Velocidad de recarga
+key	heroes/General/Roadhog	Trash Compactor	Compactador de basura
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	Escala de derribo de Compactador de basura
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	Habilidad máxima A todo jabalí
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	Escala de derribo de A todo jabalí
+key	heroes/General/Shion	Evade	Evadir
+key	heroes/General/Shion	Evade Distance Scalar	Escala de distancia de Evadir
+key	heroes/General/Shion	Execution	Ejecución
+key	heroes/General/Shion	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Shion	Joyride	Paseo
+key	heroes/General/Shion	Joyride Duration Scalar	Escala de duración de Paseo
+key	heroes/General/Shion	Joyride Infinite Duration	Duración infinita de Paseo
+key	heroes/General/Shion	Joyride Knockback Scalar	Escala de repulsión de Paseo
+key	heroes/General/Shion	Joyride Speed Scalar	Escala de velocidad de Paseo
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	Habilidad máxima Matanza desenfrenada
+key	heroes/General/Shion	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Sierra	Anchor Drone	Dron de anclaje
+key	heroes/General/Sierra	Tracking Shot	Disparo rastreador
+key	heroes/General/Sierra	Tremor Charge	Carga sísmica
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Escala de repulsión de Carga sísmica
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	Habilidad máxima Abrecaminos
+key	heroes/General/Sigma	Accretion	Acreción
+key	heroes/General/Sigma	Accretion Knockback Scalar	Escala de derribo de Acreción
+key	heroes/General/Sigma	Experimental Barrier	Barrera experimental
+key	heroes/General/Sigma	Kinetic Grasp	Agarre cinético
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	Habilidad máxima Flujo gravitatorio
+key	heroes/General/Sojourn	Charged Shot	Disparo cargado
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Disparo cargado de tasa de carga de energía
+key	heroes/General/Sojourn	Disruptor Shot	Disparo disruptivo
+key	heroes/General/Sojourn	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Sojourn	Power Slide	Deslizamiento impulsor
+key	heroes/General/Sojourn	Secondary Fire	Disparo secundario
+key	heroes/General/Sojourn	Ultimate Ability Overclock	Habilidad máxima Overclock
+key	heroes/General/Sojourn	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Soldier: 76	Biotic Field	Campo biótico
+key	heroes/General/Soldier: 76	Helix Rockets	Cohetes Helix
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Escala de derribo de Cohetes Helix
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Soldier: 76	Sprint	Sprint
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	Habilidad máxima Visor táctico
+key	heroes/General/Soldier: 76	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Sombra	Cyberspace	Ciberespacio
+key	heroes/General/Sombra	Hotfix	Hotfix
+key	heroes/General/Sombra	Translocator	Translocalizador
+key	heroes/General/Sombra	Ultimate Ability EMP	Habilidad máxima PEM
+key	heroes/General/Symmetra	Secondary Fire	Disparo secundario
+key	heroes/General/Symmetra	Sentry Turret	Torreta centinela
+key	heroes/General/Symmetra	Teleporter	Transportador
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	Habilidad máxima Barrera de fotones
+key	heroes/General/Torbjörn	Deploy Turret	Desplegar torreta
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Torbjörn	Overload	Sobrecarga
+key	heroes/General/Torbjörn	Overload Duration Scalar	Escala de duración de Sobrecarga
+key	heroes/General/Torbjörn	Secondary Fire	Disparo secundario
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	Habilidad máxima Núcleo de magma
+key	heroes/General/Torbjörn	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Torbjörn	Weapons Enabled	Armas habilitadas
+key	heroes/General/Tracer	Blink	Traslación
+key	heroes/General/Tracer	Recall	Regresión
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	Habilidad máxima Bomba de pulso
+key	heroes/General/Vendetta	Projected Edge	Filo proyectado
+key	heroes/General/Vendetta	Soaring Slice	Corte volador
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	Habilidad máxima Espada desgarradora
+key	heroes/General/Vendetta	Warding Stance	Postura defensiva
+key	heroes/General/Vendetta	Whirlwind Dash	Torbellino arrasador
+key	heroes/General/Venture	Burrow	Enterrarse
+key	heroes/General/Venture	Burrow Duration Scalar	Escala de duración de Enterrarse
+key	heroes/General/Venture	Drill Dash	Ataque perforante
+key	heroes/General/Venture	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	Habilidad máxima Choque tectónico
+key	heroes/General/Venture	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Widowmaker	Grappling Hook	Arpeo
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Widowmaker	No Automatic Fire	Sin disparo automático
+key	heroes/General/Widowmaker	No Scope	Sin mira
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	Habilidad máxima Infravisión
+key	heroes/General/Widowmaker	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Widowmaker	Venom Mine	Mina venenosa
+key	heroes/General/Winston	Barrier Projector	Proyector de barrera
+key	heroes/General/Winston	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Winston	Jump Pack	Propulsores
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	Escala de aceleración de Propulsores
+key	heroes/General/Winston	Jump Pack Knockback Scalar	Escala de derribo de Propulsores
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	Escala de derribo cuerpo a cuerpo de Ira primigenia
+key	heroes/General/Winston	Secondary Fire	Disparo secundario
+key	heroes/General/Winston	Ultimate Ability Primal Rage	Habilidad máxima Ira primigenia
+key	heroes/General/Winston	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Wrecking Ball	Adaptive Shield	Escudo adaptable
+key	heroes/General/Wrecking Ball	Grappling Claw	Garra mecánica
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	Escala de derribo de Garra mecánica
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	Duración infinita de la habilidad máxima
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	Escala de derribo de Campo minado
+key	heroes/General/Wrecking Ball	Piledriver	Martinete
+key	heroes/General/Wrecking Ball	Roll	Rodar
+key	heroes/General/Wrecking Ball	Roll Always Active	Rodar - Siempre activa
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	Habilidad máxima Campo minado
+key	heroes/General/Wrecking Ball	Ultimate Duration	Duración de la habilidad máxima
+key	heroes/General/Wuyang	Guardian Wave	Ola guardiana
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	Escala de derribo de Ola guardiana
+key	heroes/General/Wuyang	Restorative Stream	Corriente restauradora
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	Tasa de drenado de Corriente restauradora
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	Tasa de recarga de Corriente restauradora
+key	heroes/General/Wuyang	Rushing Torrent	Torrente impetuoso
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	Escala de duración de Torrente impetuoso
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	Habilidad máxima Marea detonante
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	Tiempo de control máximo de orbe de Bastón de agua
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	Velocidad de giro de orbe de Bastón de agua
+key	heroes/General/Zarya	Particle Barrier	Barrera de partículas
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	Escala de derribo secundario de Cañón de partículas
+key	heroes/General/Zarya	Projected Barrier	Barrera proyectada
+key	heroes/General/Zarya	Secondary Fire	Disparo secundario
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	Habilidad máxima Oleada de gravitones
+key	heroes/General/Zenyatta	Orb of Discord	Orbe de discordancia
+key	heroes/General/Zenyatta	Orb of Harmony	Orbe de armonía
+key	heroes/General/Zenyatta	Secondary Fire	Disparo secundario
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	Habilidad máxima Trascendencia
+key	lobby	Allow Players Who Are In Queue	Permite jugadores en cola
+key	lobby	Map Rotation	Rotación de mapas
+key	lobby	Match Voice Chat	Chat de voz de partida
+key	lobby	Max Spectators	Cantidad máxima de espectadores
+key	lobby	Max Team 1 Players	Máximo de jugadores para Equipo 1
+key	lobby	Max Team 2 Players	Máximo de jugadores para Equipo 2
+key	lobby	Minimum Latency milliseconds	Latencia mínima milisegundos
+key	lobby	Pause Game On Player Disconnect	Pausar el juego si el jugador se desconecta
+key	lobby	Return To Lobby	Ir a sala de espera
+key	lobby	Swap Teams After Match	Cambiar equipos después de la partida
+key	lobby	Team Balancing	Optimización de equipos
+key	main	Description	Descripción
+key	modes/Assault	Capture Speed Modifier	Modificador de velocidad de captura
+key	modes/Assault	Competitive Rules	Reglas de Modo Competitivo
+key	modes/Assault	Enable Perks	Habilitar ventajas
+key	modes/Assault	Perk Elimination Catchup Level Amount	Cantidad de nivel de recuperación de ventajas por eliminación
+key	modes/Assault	Perk Generation	Generación de ventajas
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	Puntuación básica por eliminar a un objetivo de recompensa
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Incremento de recompensa por eliminación como objetivo de recompensa
+key	modes/Bounty Hunter	Score per Kill	Puntuación por eliminación
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	Puntuación por eliminación como objetivo de recompensa
+key	modes/Capture the Flag	Blitz Flag Locations	Ubicaciones de bandera Blitz
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	El daño interrumpe la interacción con la bandera
+key	modes/Capture the Flag	Flag Carrier Abilities	Habilidades del portador de la bandera
+key	modes/Capture the Flag	Flag Dropped Lock Time	Bloquear tiempo de bandera suelta
+key	modes/Capture the Flag	Flag Pickup Time	Tiempo de toma de la bandera
+key	modes/Capture the Flag	Flag Return Time	Tiempo de regreso de la bandera
+key	modes/Capture the Flag	Flag Score Respawn Time	Tiempo de reaparición de marcador de bandera
+key	modes/Capture the Flag	Game Length Minutes	Duración del partido minutos
+key	modes/Capture the Flag	Respawn Speed Buff Duration	Duración de potenciación de velocidad de reaparición
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	Los equipos necesitan la bandera en la base para anotar
+key	modes/Clash	Capture Speed Modifier	Modificador de velocidad de captura
+key	modes/Control	Limit Valid Control Points	Limitar puntos de control válidos
+key	modes/Control	Score To Win	Puntos para ganar
+key	modes/Control	Scoring Speed Modifier	Modificador de velocidad de anotación
+key	modes/Elimination	Capture Objective Tiebreaker	Desempate de captura el objetivo
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Empate después de terminarse el tiempo de la partida sin desempate
+key	modes/Elimination	Hero Selection	Selección de héroe
+key	modes/Elimination	Hero Selection Time	Tiempo de selección de héroe
+key	modes/Elimination	Limited Choice Pool	Grupo de selección limitada
+key	modes/Elimination	Restrict Previously Used Heroes	Restringir héroes usados previamente
+key	modes/Elimination	Reveal Heroes	Revelar héroes
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Revelar héroes después de terminarse el tiempo de la partida
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	Desempate después de terminarse el tiempo de la partida
+key	modes/Elimination	Time To Capture	Tiempo para capturar
+key	modes/Escort	Competitive Rules	Reglas de Modo Competitivo
+key	modes/Escort	Payload Speed Modifier	Modificador de velocidad de la carga
+key	modes/Flashpoint	Control Point A	Punto de control A
+key	modes/Flashpoint	Control Point B	Punto de control B
+key	modes/Flashpoint	Control Point C	Punto de control C
+key	modes/Flashpoint	Control Point D	Punto de control D
+key	modes/Flashpoint	First Active Control Point	Primer punto de control activo
+key	modes/Flashpoint	Score To Win	Puntos para ganar
+key	modes/General	Allow Hero Switching	Permitir cambio de héroe
+key	modes/General	Enemy Health Bars	Barras de salud de enemigos
+key	modes/General	Game Mode Start	Iniciar modo de juego
+key	modes/General	Hero Limit	Límite de héroes
+key	modes/General	Kill Cam	Cámara mortal
+key	modes/General	Kill Feed	Historial de eliminaciones
+key	modes/General	Limit Roles	Limitar roles
+key	modes/General	Random Hero Role Limit Per Team	Límite de roles de héroe aleatorio por equipo
+key	modes/General	Respawn As Random Hero	Reaparecer como héroe aleatorio
+key	modes/General	Respawn Time Scalar	Escala de tiempo de reaparición
+key	modes/General	Skins	Diseños
+key	modes/General	Spawn Health Packs	Suministros de salud
+key	modes/General	Tank Role Passive Health Bonus	Bonificación de salud para la pasiva del rol de tanque
+key	modes/General	Team Overlay	Superposición de equipo
+key	modes/Practice Range	Spawn Training Bots	Reaparición de robots de entrenamiento
+key	modes/Practice Range	Training Bot Respawn Time Scalar	Escala de tiempo de reaparición de robot de entrenamiento
+key	modes/Practice Range	Training Partner	Compañero de entrenamiento
+key	modes/Push	TS-1 Push Speed Modifier	Modificador de velocidad de avance de TS-1
+key	modes/Push	TS-1 Walk Speed Modifier	Modificador de velocidad para caminar de TS-1
+key	modes/Skirmish	Allow Hero Switching	Permitir cambio de héroe
+key	modes/Skirmish	Enemy Health Bars	Barras de salud de enemigos
+key	modes/Skirmish	Game Mode Start	Iniciar modo de juego
+key	modes/Skirmish	Hero Limit	Límite de héroes
+key	modes/Skirmish	Kill Cam	Cámara mortal
+key	modes/Skirmish	Kill Feed	Historial de eliminaciones
+key	modes/Skirmish	Limit Roles	Limitar roles
+key	modes/Skirmish	Random Hero Role Limit Per Team	Límite de roles de héroe aleatorio por equipo
+key	modes/Skirmish	Respawn As Random Hero	Reaparecer como héroe aleatorio
+key	modes/Skirmish	Respawn Time Scalar	Escala de tiempo de reaparición
+key	modes/Skirmish	Skins	Diseños
+key	modes/Skirmish	Spawn Health Packs	Suministros de salud
+key	modes/Skirmish	Tank Role Passive Health Bonus	Bonificación de salud para la pasiva del rol de tanque
+key	modes/Skirmish	Team Overlay	Superposición de equipo
+key	modes/Team Deathmatch	Enable Perks	Habilitar ventajas
+key	modes/Team Deathmatch	Game Length In Minutes	Duración de la partida en minutos
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	Puntos para ganar del Equipo no equilibrado
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	La Resurrección de Mercy contrarresta las muertes
+key	modes/Team Deathmatch	Score To Win	Puntos para ganar
+key	modes/Team Deathmatch	Self Initiated Respawn	Reaparición autoiniciada
+key	modes/Team Deathmatch	Team 1 Score To Win	Puntos para ganar del Equipo 1
+key	modes/Team Deathmatch	Team 2 Score To Win	Puntos para ganar del Equipo 2
+value	heroes/General|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General|No Ammunition Requirement	On	Activado
+value	heroes/General|Passive Health Regeneration	Disabled	Deshabilitado
+value	heroes/General|Passive Health Regeneration	Enabled	Habilitado
+value	heroes/General|Primary Fire	Disabled	Deshabilitado
+value	heroes/General|Quick Melee	Disabled	Deshabilitado
+value	heroes/General|Receive Headshots Only	Enabled	Habilitado
+value	heroes/General|Role Passives	Disabled	Deshabilitado
+value	heroes/General|Spawn With Ultimate Ready	Enabled	Habilitado
+value	heroes/General|Ultimate Ability	Disabled	Deshabilitado
+value	heroes/General/Ana|Biotic Grenade	Disabled	Deshabilitado
+value	heroes/General/Ana|No Automatic Fire	Enabled	Habilitado
+value	heroes/General/Ana|No Scope	Enabled	Habilitado
+value	heroes/General/Ana|Sleep Dart	Disabled	Deshabilitado
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	Deshabilitado
+value	heroes/General/Anran|Dancing Blaze	Disabled	Deshabilitado
+value	heroes/General/Anran|Inferno Rush	Disabled	Deshabilitado
+value	heroes/General/Anran|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	Deshabilitado
+value	heroes/General/Ashe|Coach Gun	Disabled	Deshabilitado
+value	heroes/General/Ashe|Dynamite	Disabled	Deshabilitado
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	Deshabilitado
+value	heroes/General/Baptiste|Immortality Field	Disabled	Deshabilitado
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	Deshabilitado
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	Deshabilitado
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	Deshabilitado
+value	heroes/General/Bastion|Reconfigure	Disabled	Deshabilitado
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	Deshabilitado
+value	heroes/General/Brigitte|Barrier Shield	Disabled	Deshabilitado
+value	heroes/General/Brigitte|Repair Pack	Disabled	Deshabilitado
+value	heroes/General/Brigitte|Shield Bash	Disabled	Deshabilitado
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	Deshabilitado
+value	heroes/General/Brigitte|Whip Shot	Disabled	Deshabilitado
+value	heroes/General/Cassidy|Combat Roll	Disabled	Deshabilitado
+value	heroes/General/Cassidy|Flashbang	Disabled	Deshabilitado
+value	heroes/General/Cassidy|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	Deshabilitado
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	Deshabilitado
+value	heroes/General/D.Mon|Power Barrier	Disabled	Deshabilitada
+value	heroes/General/D.Mon|Propulsors	Disabled	Deshabilitado
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	Habilitada
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	Deshabilitado
+value	heroes/General/D.Va|Boosters	Disabled	Deshabilitado
+value	heroes/General/D.Va|Defense Matrix	Disabled	Deshabilitado
+value	heroes/General/D.Va|Micro Missiles	Disabled	Deshabilitado
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	Habilitado
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	Deshabilitado
+value	heroes/General/Doctrine|Infuse	Disabled	Deshabilitado
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	Deshabilitado
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	Deshabilitado
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	Deshabilitado
+value	heroes/General/Domina|Barrier Array	Disabled	Deshabilitado
+value	heroes/General/Domina|Crystal Charge	Disabled	Deshabilitado
+value	heroes/General/Domina|Sonic Repulsors	Disabled	Deshabilitado
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	Deshabilitado
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Doomfist|Power Block	Disabled	Deshabilitado
+value	heroes/General/Doomfist|Rocket Punch	Disabled	Deshabilitado
+value	heroes/General/Doomfist|Seismic Slam	Disabled	Deshabilitado
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	Deshabilitado
+value	heroes/General/Echo|Flight	Disabled	Deshabilitado
+value	heroes/General/Echo|Focusing Beam	Disabled	Deshabilitado
+value	heroes/General/Echo|Glide	Disabled	Deshabilitado
+value	heroes/General/Echo|Sticky Bombs	Disabled	Deshabilitado
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	Deshabilitado
+value	heroes/General/Emre|Cyber Frag	Disabled	Deshabilitado
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Emre|No Scope	Enabled	Habilitado
+value	heroes/General/Emre|No Unscoped Fire	Enabled	Habilitado
+value	heroes/General/Emre|Siphon Blaster	Disabled	Deshabilitado
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	Deshabilitado
+value	heroes/General/Freja|Quick Dash	Disabled	Deshabilitado
+value	heroes/General/Freja|Take Aim	Disabled	Deshabilitado
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	Deshabilitado
+value	heroes/General/Freja|Updraft	Disabled	Deshabilitado
+value	heroes/General/Genji|Deflect	Disabled	Deshabilitado
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Genji|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Genji|Swift Strike	Disabled	Deshabilitado
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	Deshabilitado
+value	heroes/General/Hanzo|Lunge	Disabled	Deshabilitado
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	Deshabilitado
+value	heroes/General/Hanzo|Storm Arrows	Disabled	Deshabilitado
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	Deshabilitado
+value	heroes/General/Hazard|Jagged Wall	Disabled	Deshabilitado
+value	heroes/General/Hazard|Spike Guard	Disabled	Deshabilitado
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	Deshabilitado
+value	heroes/General/Hazard|Violent Leap	Disabled	Deshabilitado
+value	heroes/General/Illari|Healing Pylon	Disabled	Deshabilitado
+value	heroes/General/Illari|Outburst	Disabled	Deshabilitado
+value	heroes/General/Illari|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	Deshabilitado
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	Deshabilitado
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	Deshabilitado
+value	heroes/General/Jetpack Cat|Purr	Disabled	Deshabilitado
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	Deshabilitado
+value	heroes/General/Junker Queen|Carnage	Disabled	Deshabilitado
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	Deshabilitado
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	Deshabilitado
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	Deshabilitado
+value	heroes/General/Junkrat|Concussion Mine	Disabled	Deshabilitado
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Junkrat|Steel Trap	Disabled	Deshabilitado
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	Deshabilitado
+value	heroes/General/Juno|Glide Boost	Disabled	Deshabilitado
+value	heroes/General/Juno|Hyper Ring	Disabled	Deshabilitado
+value	heroes/General/Juno|Martian Overboots	Disabled	Deshabilitado
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	Deshabilitado
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	Deshabilitado
+value	heroes/General/Kiriko|Protection Suzu	Disabled	Deshabilitado
+value	heroes/General/Kiriko|Secondary Fire	Disabled	Deshabilitada
+value	heroes/General/Kiriko|Swift Step	Disabled	Deshabilitado
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	Deshabilitado
+value	heroes/General/Lifeweaver|Life Grip	Disabled	Deshabilitado
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	Deshabilitado
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	Deshabilitado
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	Deshabilitado
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	Solo Flor sanadora
+value	heroes/General/Lúcio|Amp It Up	Disabled	Deshabilitado
+value	heroes/General/Lúcio|Crossfade	Disabled	Deshabilitado
+value	heroes/General/Lúcio|Soundwave	Disabled	Deshabilitado
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	Deshabilitado
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	Deshabilitado
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	Deshabilitado
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Mauga|Overrun	Disabled	Deshabilitado
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	Deshabilitado
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	Deshabilitado
+value	heroes/General/Mei|Cryo-Freeze	Disabled	Deshabilitado
+value	heroes/General/Mei|Freeze Stacking	Enabled	Habilitado
+value	heroes/General/Mei|Ice Wall	Disabled	Deshabilitado
+value	heroes/General/Mei|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	Deshabilitado
+value	heroes/General/Mercy|Angelic Descent	Disabled	Deshabilitado
+value	heroes/General/Mercy|Flash Heal	Disabled	Deshabilitado
+value	heroes/General/Mercy|Guardian Angel	Disabled	Deshabilitado
+value	heroes/General/Mercy|Resurrect	Disabled	Deshabilitado
+value	heroes/General/Mercy|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	Deshabilitado
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	Deshabilitado
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	Solo Bláster caduceo
+value	heroes/General/Mizuki|Binding Chain	Disabled	Deshabilitado
+value	heroes/General/Mizuki|Healing Kasa	Disabled	Deshabilitado
+value	heroes/General/Mizuki|Katashiro Return	Disabled	Deshabilitado
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	Deshabilitado
+value	heroes/General/Moira|Biotic Orb	Disabled	Deshabilitado
+value	heroes/General/Moira|Fade	Disabled	Deshabilitado
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Moira|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	Deshabilitado
+value	heroes/General/Orisa|Energy Javelin	Disabled	Deshabilitado
+value	heroes/General/Orisa|Fortify	Disabled	Deshabilitado
+value	heroes/General/Orisa|Javelin Spin	Disabled	Deshabilitado
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	Deshabilitado
+value	heroes/General/Pharah|Concussive Blast	Disabled	Deshabilitado
+value	heroes/General/Pharah|Hover Jets	Disabled	Deshabilitado
+value	heroes/General/Pharah|Jet Dash	Disabled	Deshabilitado
+value	heroes/General/Pharah|Jump Jet	Disabled	Deshabilitado
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	Deshabilitado
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	Deshabilitado
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Ramattra|Nemesis Form	Disabled	Deshabilitado
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	Deshabilitado
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	Deshabilitado
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	Deshabilitado
+value	heroes/General/Reaper|Shadow Step	Disabled	Deshabilitado
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	Deshabilitado
+value	heroes/General/Reaper|Wraith Form	Disabled	Deshabilitado
+value	heroes/General/Reinhardt|Barrier Field	Disabled	Deshabilitado
+value	heroes/General/Reinhardt|Charge	Disabled	Deshabilitado
+value	heroes/General/Reinhardt|Fire Strike	Disabled	Deshabilitado
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	Deshabilitado
+value	heroes/General/Roadhog|Chain Hook	Disabled	Deshabilitado
+value	heroes/General/Roadhog|Take a Breather	Disabled	Deshabilitado
+value	heroes/General/Roadhog|Trash Compactor	Disabled	Deshabilitado
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	Deshabilitado
+value	heroes/General/Shion|Evade	Disabled	Deshabilitado
+value	heroes/General/Shion|Execution	Disabled	Deshabilitada
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Shion|Joyride	Disabled	Deshabilitado
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	Habilitada
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	Deshabilitado
+value	heroes/General/Sierra|Anchor Drone	Disabled	Deshabilitado
+value	heroes/General/Sierra|Tracking Shot	Disabled	Deshabilitada
+value	heroes/General/Sierra|Tremor Charge	Disabled	Deshabilitado
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	Deshabilitado
+value	heroes/General/Sigma|Accretion	Disabled	Deshabilitado
+value	heroes/General/Sigma|Experimental Barrier	Disabled	Deshabilitado
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	Deshabilitado
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	Deshabilitado
+value	heroes/General/Sojourn|Charged Shot	Disabled	Deshabilitada
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	Deshabilitado
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Sojourn|Power Slide	Disabled	Deshabilitado
+value	heroes/General/Sojourn|Secondary Fire	Disabled	Deshabilitada
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	Deshabilitado
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	Deshabilitado
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	Deshabilitado
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Soldier: 76|Sprint	Disabled	Deshabilitado
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	Deshabilitado
+value	heroes/General/Sombra|Cyberspace	Disabled	Deshabilitado
+value	heroes/General/Sombra|Hotfix	Disabled	Deshabilitado
+value	heroes/General/Sombra|Translocator	Disabled	Deshabilitado
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	Deshabilitado
+value	heroes/General/Symmetra|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Symmetra|Sentry Turret	Disabled	Deshabilitado
+value	heroes/General/Symmetra|Teleporter	Disabled	Deshabilitado
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	Deshabilitado
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	Deshabilitado
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Torbjörn|Overload	Disabled	Deshabilitado
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	Deshabilitado
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	Solo Martillo forjador
+value	heroes/General/Tracer|Blink	Disabled	Deshabilitado
+value	heroes/General/Tracer|Recall	Disabled	Deshabilitado
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	Deshabilitado
+value	heroes/General/Vendetta|Projected Edge	Disabled	Deshabilitado
+value	heroes/General/Vendetta|Soaring Slice	Disabled	Deshabilitado
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	Deshabilitado
+value	heroes/General/Vendetta|Warding Stance	Disabled	Deshabilitado
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	Deshabilitado
+value	heroes/General/Venture|Burrow	Disabled	Deshabilitado
+value	heroes/General/Venture|Drill Dash	Disabled	Deshabilitada
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	Deshabilitado
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	Deshabilitado
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	Habilitado
+value	heroes/General/Widowmaker|No Scope	Enabled	Habilitado
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	Deshabilitado
+value	heroes/General/Widowmaker|Venom Mine	Disabled	Deshabilitado
+value	heroes/General/Winston|Barrier Projector	Disabled	Deshabilitado
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Winston|Jump Pack	Disabled	Deshabilitado
+value	heroes/General/Winston|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	Deshabilitado
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	Deshabilitado
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	Deshabilitado
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	Habilitado
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	Deshabilitado
+value	heroes/General/Wrecking Ball|Roll	Disabled	Deshabilitado
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	Habilitado
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	Deshabilitado
+value	heroes/General/Wuyang|Guardian Wave	Disabled	Deshabilitado
+value	heroes/General/Wuyang|Restorative Stream	Disabled	Deshabilitado
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	Deshabilitado
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	Deshabilitado
+value	heroes/General/Zarya|Particle Barrier	Disabled	Deshabilitado
+value	heroes/General/Zarya|Projected Barrier	Disabled	Deshabilitado
+value	heroes/General/Zarya|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	Deshabilitado
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	Deshabilitado
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	Deshabilitado
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	Deshabilitado
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	Deshabilitado
+value	lobby|Allow Players Who Are In Queue	Yes	Sí
+value	lobby|Map Rotation	Paused	En pausa
+value	lobby|Match Voice Chat	Enabled	Habilitado
+value	lobby|Pause Game On Player Disconnect	Yes	Sí
+value	lobby|Return To Lobby	Never	Nunca
+value	lobby|Swap Teams After Match	No	No
+value	lobby|Team Balancing	After A Game	Después de una partida
+value	modes/Assault|Competitive Rules	Enabled	Habilitado
+value	modes/Assault|Enable Perks	Off	No
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	Sí
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	Habilitado
+value	modes/Capture the Flag|Flag Carrier Abilities	None	Ninguno
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	Sí
+value	modes/Control|Limit Valid Control Points	Second	Segundo
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	Deshabilitado
+value	modes/Elimination|Hero Selection	Limited	Limitado
+value	modes/Elimination|Limited Choice Pool	Team Size	Tamaño del equipo
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	Después de ronda ganada
+value	modes/Elimination|Reveal Heroes	Enabled	Habilitado
+value	modes/Escort|Competitive Rules	On	Activado
+value	modes/Flashpoint|Control Point A	Disabled	Deshabilitado
+value	modes/Flashpoint|Control Point B	Disabled	Deshabilitado
+value	modes/Flashpoint|Control Point C	Disabled	Deshabilitado
+value	modes/Flashpoint|Control Point D	Disabled	Deshabilitado
+value	modes/Flashpoint|First Active Control Point	Random	Aleatorio
+value	modes/General|Allow Hero Switching	Disabled	Deshabilitado
+value	modes/General|Enemy Health Bars	Disabled	Deshabilitado
+value	modes/General|Game Mode Start	Immediately	Inmediatamente
+value	modes/General|Hero Limit	2 Per Game	2 por partida
+value	modes/General|Kill Cam	Disabled	Deshabilitado
+value	modes/General|Kill Feed	Disabled	Deshabilitado
+value	modes/General|Limit Roles	2 Of Each Role Per Team	2 de cada rol por equipo
+value	modes/General|Respawn As Random Hero	Enabled	Habilitado
+value	modes/General|Skins	Disabled	Deshabilitado
+value	modes/General|Spawn Health Packs	Disabled	Deshabilitado
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Siempre habilitado
+value	modes/General|Team Overlay	Enabled	Habilitado
+value	modes/Practice Range|Spawn Training Bots	Disabled	Deshabilitado
+value	modes/Practice Range|Training Partner	Disabled	Deshabilitado
+value	modes/Skirmish|Allow Hero Switching	Disabled	Deshabilitado
+value	modes/Skirmish|Enemy Health Bars	Disabled	Deshabilitado
+value	modes/Skirmish|Game Mode Start	Immediately	Inmediatamente
+value	modes/Skirmish|Hero Limit	2 Per Game	2 por partida
+value	modes/Skirmish|Kill Cam	Disabled	Deshabilitado
+value	modes/Skirmish|Kill Feed	Disabled	Deshabilitado
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	2 de cada rol por equipo
+value	modes/Skirmish|Respawn As Random Hero	Enabled	Habilitado
+value	modes/Skirmish|Skins	Disabled	Deshabilitado
+value	modes/Skirmish|Spawn Health Packs	Disabled	Deshabilitado
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	Siempre habilitado
+value	modes/Skirmish|Team Overlay	Enabled	Habilitado
+value	modes/Team Deathmatch|Enable Perks	On	Activado
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	Activado
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	No
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	No
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	Ana
+name	-	Workshop Expanse	Expansión de Workshop
+head	modes/Assault/disabled maps	mapas deshabilitados
+head	modes/Capture the Flag/disabled maps	mapas deshabilitados
+head	modes/Control/disabled maps	mapas deshabilitados
+head	modes/Deathmatch/disabled maps	mapas deshabilitados
+head	modes/Elimination/disabled maps	mapas deshabilitados
+head	modes/Escort/disabled maps	mapas deshabilitados
+head	modes/Flashpoint/disabled maps	mapas deshabilitados
+head	modes/Hybrid/disabled maps	mapas deshabilitados
+head	modes/Push/disabled maps	mapas deshabilitados
+head	modes/Skirmish/disabled maps	mapas deshabilitados
+head	modes/Team Deathmatch/disabled maps	mapas deshabilitados
+name	-	Aatlis	Aatlis
+name	-	Anran	Anran
+name	-	Antarctic Peninsula	Península Antártica
+name	-	Ashe	Ashe
+name	-	Ayutthaya	Ayutthaya
+name	-	Baptiste	Baptiste
+name	-	Bastion	Bastion
+name	-	Black Forest	Selva negra
+name	-	Black Forest Winter	Selva Negra Invierno
+name	-	Blizzard World	Blizzard World
+name	-	Brigitte	Brigitte
+name	-	Busan	Busan
+name	-	Busan Sanctuary Lunar New Year	Santuario de Busan Año Nuevo Lunar
+name	-	Cassidy	Cassidy
+name	-	Castillo	Castillo
+name	-	Château Guillard	Château Guillard
+name	-	Château Guillard Halloween	Château Guillard Halloween
+name	-	Circuit royal	Circuit royal
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.VA
+name	-	Doctrine	Doctrine
+name	-	Domina	Domina
+name	-	Doomfist	Doomfist
+name	-	Dorado	Dorado
+name	-	Echo	Echo
+name	-	Ecopoint: Antarctica	Ecopunto: Antártida
+name	-	Ecopoint: Antarctica Winter	Ecopunto: Antártida Invierno
+name	-	Eichenwalde	Eichenwalde
+name	-	Emre	Emre
+name	-	Freja	Freja
+name	-	Genji	Genji
+name	-	Hanamura	Hanamura
+name	-	Hanamura Winter	Hanamura Invierno
+name	-	Hanzo	Hanzo
+name	-	Havana	La Habana
+name	-	Hazard	Hazard
+name	-	Hollywood	Hollywood
+name	-	Hollywood Halloween	Hollywood Halloween
+name	-	Horizon Lunar Colony	Colonia lunar Horizonte
+name	-	Ilios	Ilios
+name	-	Ilios Lighthouse	Faro de Ilios
+name	-	Ilios Ruins	Ruinas de Ilios
+name	-	Ilios Well	Pozo de Ilios
+name	-	Illari	Illari
+name	-	Jetpack Cat	Jetpack Cat
+name	-	Junker Queen	Junker Queen
+name	-	Junkertown	Junkertown
+name	-	Junkrat	Junkrat
+name	-	Juno	Juno
+name	-	Kanezaka	Kanezaka
+name	-	King's Row	King's Row
+name	-	King's Row Winter	King's Row Invierno
+name	-	Kiriko	Kiriko
+name	-	Lifeweaver	Lifeweaver
+name	-	Lijiang Control Center	Centro de control de Lijiang
+name	-	Lijiang Control Center Lunar New Year	Centro de control de Lijiang Año Nuevo Lunar
+name	-	Lijiang Garden	Jardín Lijiang
+name	-	Lijiang Garden Lunar New Year	Jardín Lijiang Año Nuevo Lunar
+name	-	Lijiang Night Market	Mercado nocturno de Lijiang
+name	-	Lijiang Night Market Lunar New Year	Mercado nocturno de Lijiang Año Nuevo Lunar
+name	-	Lijiang Tower	Torre Lijiang
+name	-	Lijiang Tower Lunar New Year	Torre Lijiang Año Nuevo Lunar
+name	-	Lúcio	Lúcio
+name	-	Malevento	Malevento
+name	-	Mauga	Mauga
+name	-	Mei	Mei
+name	-	Mercy	Mercy
+name	-	Midtown	Midtown
+name	-	Mizuki	Mizuki
+name	-	Moira	Moira
+name	-	NEON JUNCTION	NEON JUNCTION
+name	-	Necropolis	Necrópolis
+name	-	Nepal	Nepal
+name	-	Nepal Sanctum	Santuario de Nepal
+name	-	Nepal Shrine	Sagrario de Nepal
+name	-	Nepal Village	Pueblo de Nepal
+name	-	New Junk City	New Junk City
+name	-	New Queen Street	New Queen Street
+name	-	Numbani	Numbani
+name	-	Oasis	Oasis
+name	-	Oasis City Center	Centro de la ciudad de Oasis
+name	-	Oasis Gardens	Jardines de Oasis
+name	-	Oasis University	Universidad de Oasis
+name	-	Orisa	Orisa
+name	-	Paraíso	Paraíso
+name	-	Paris	París
+name	-	Petra	Petra
+name	-	Pharah	Pharah
+name	-	Ramattra	Ramattra
+name	-	Reaper	Reaper
+name	-	Reinhardt	Reinhardt
+name	-	Rialto	Rialto
+name	-	Roadhog	Roadhog
+name	-	Route 66	Ruta 66
+name	-	Runasapi	Runasapi
+name	-	Shambali Monastery	Monasterio Shambali
+name	-	Shion	Shion
+name	-	Sierra	Sierra
+name	-	Sigma	Sigma
+name	-	Sojourn	Sojourn
+name	-	Soldier: 76	Soldado: 76
+name	-	Sombra	Sombra
+name	-	Suravasa	Suravasa
+name	-	Symmetra	Symmetra
+name	-	Temple of Anubis	Templo de Anubis
+name	-	Torbjörn	Torbjörn
+name	-	Tracer	Tracer
+name	-	Vendetta	Vendetta
+name	-	Venture	Venture
+name	-	Volskaya Industries	Industrias Volskaya
+name	-	Watchpoint: Gibraltar	Observatorio: Gibraltar
+name	-	Widowmaker	Widowmaker
+name	-	Winston	Winston
+name	-	Workshop Chamber	Cámara de Workshop
+name	-	Workshop Expanse Night	Expansión de Workshop noche
+name	-	Workshop Green Screen	Pantalla verde del Workshop
+name	-	Workshop Island	Isla de Workshop
+name	-	Workshop Island Night	Isla de Workshop noche
+name	-	Wrecking Ball	Wrecking Ball
+name	-	Wuyang	Wuyang
+name	-	Zarya	Zarya
+name	-	Zenyatta	Zenyatta

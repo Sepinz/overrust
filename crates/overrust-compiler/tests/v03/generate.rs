@@ -10,7 +10,9 @@
 //! recursion and early returns.
 
 use super::model::V;
-use super::{Arg, B, Base, E, Func, Kind, Meth, Methods, Op, Place, Prog, Rng, Rule, S, SE, T, Ty};
+use super::{
+    Arg, B, Base, E, Func, Kind, Meth, Methods, Op, Place, Prog, Q, Rng, Rule, S, SE, T, Ty,
+};
 
 #[derive(Clone)]
 struct Var {
@@ -230,8 +232,29 @@ impl Gen<'_> {
                     if arrs.is_empty() {
                         continue;
                     }
-                    let a = arrs[self.r.below(arrs.len())].0.clone();
-                    return E::Len(a);
+                    let (a, t) = arrs[self.r.below(arrs.len())].clone();
+                    if self.r.one_in(2) {
+                        return E::Len(a);
+                    }
+                    let ps = paths(t, Ty::Num);
+                    let p = ps[self.r.below(ps.len())].clone();
+                    let k = self.r.small();
+                    let q = match self.r.below(7) {
+                        0 => Q::CountBelow(p, k),
+                        1 => Q::MapAt(p, self.r.below(4)),
+                        2 => {
+                            let g = ps[self.r.below(ps.len())].clone();
+                            Q::PickBelow(p, k, self.r.one_in(2), g)
+                        }
+                        3 => Q::AnyBelow(p, k),
+                        4 => {
+                            let g = ps[self.r.below(ps.len())].clone();
+                            Q::SumBelow(p, k, g)
+                        }
+                        5 => Q::SumWithIndex(p),
+                        _ => Q::IndexOfAt(self.r.below(4)),
+                    };
+                    return E::Query(a, t, q);
                 }
                 _ => {
                     if let Some(p) = self.pick_place(c, Ty::Num, false, live, d) {

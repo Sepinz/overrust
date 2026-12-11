@@ -70,9 +70,10 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **1.0.0-rc.1 is a release candidate.** The compiler builds real game
-> modes, and every assumption its default optimisations make has been
-> checked in game. It is still a first public release, with
+> **1.0.0-rc.4 is a release candidate.** It adds Phase II: generics and
+> traits, enums with payloads, `Option<Player>`, closure parameters,
+> `#[each]`, arrays of structs, and output in the 15 Workshop text
+> languages. The compiler builds real game modes; see the
 > [known limitations](#status-and-limitations). Please
 > [report anything that does not work](https://github.com/Sepinz/overrust/issues).
 
@@ -99,7 +100,7 @@ inspect.
 
 **It is fast, and it is one file.** A native binary of about 5 MB, with
 no Node, .NET or Python runtime. On a generated 1,000-rule program,
-measured on 2026-12-02:
+measured on 2026-12-02 with 1.0.0-rc.1:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/bench-dark.svg">
@@ -112,6 +113,8 @@ OverPy projects compiled by both tools, OverRust took 5.33 s against
 are in [bench/results/2026-12-02.md](bench/results/2026-12-02.md) and
 [docs/overpy.md](docs/overpy.md#speed-memory-size-and-work). Everything
 was run on one desktop machine, so treat small differences as noise.
+Phase II (1.0.0-rc.4) compiles this program in 32.4 ms with 18.7 MB, 2%
+and 6% above rc.1 ([baseline](bench/results/2026-12-11-phase2.md)).
 
 ## What's included
 
@@ -121,7 +124,7 @@ command line and in VS Code.
 | | |
 |---|---|
 | **Compiler** | Constant folding, inlining, dead-code removal, and locals that share a few pooled variable slots. Element counts match the in-game editor. Optimisations not yet confirmed in game stay behind `--experimental`. [Optimisation notes](docs/optimisation.md) |
-| **Type system** | Static types (locals are inferred), structs, enums, functions and the Workshop's constant types. Every action and value is typed from a generated catalog. [Language guide](docs/language.md) · [Error codes](docs/diagnostics.md) |
+| **Type system** | Static types (locals are inferred), structs, enums with payloads, generics and traits (static dispatch), `Option<Player>`, and the Workshop's handle and constant types. Every action and value is typed from a generated catalog. [Language guide](docs/language.md) · [Error codes](docs/diagnostics.md) |
 | **Simulator** | `simulate` runs a mode headless in scripted scenarios and shows what it does to the game, tick by tick. |
 | **Debugger** | Breakpoints (conditional, hit counts, logpoints), stepping into inlined functions, stepping *back*, and variables shown by source name. Available in VS Code or as `overrust debug`. [Debugging](docs/debugging.md) |
 | **Testing** | `#[test]` functions run in the simulator with `overrust test`, and failures name the line of the failed assert. [Testing](docs/testing.md) |
@@ -252,7 +255,7 @@ for editors and CI.
 | Type checking | static; opting out (`Any`, `as`) is explicit | dynamic | static, with untyped `define` and `Any` |
 | Runs on | a native binary | Node.js | .NET |
 | 1,000-rule compile (above) | 30.5 ms | 369.1 ms | 992.2 ms |
-| Workshop output languages | English only | every in-game language | not checked |
+| Workshop output languages | 15 (`--workshop-language`), and any client's text is read | every in-game language | not checked |
 
 What OverRust adds is a typed language with its tooling built in: tests,
 a debugger that steps backwards, static analysis and a profiler, all on
@@ -261,8 +264,10 @@ it on an existing mode without rewriting it.
 
 Something else may suit you better if:
 
-* **you need output in another language.** OverRust writes English
-  Workshop names only, while OverPy compiles to every in-game language;
+* **you need output in a language OverRust does not write.** OverRust
+  writes the game's 15 Workshop text languages (`--workshop-language`),
+  but the playground writes English only; OverPy compiles to every
+  in-game language;
 * **your team already knows OverPy or OSTW.** Their communities, examples
   and years of use are worth a lot, and OverRust's community is only
   starting;
@@ -270,12 +275,14 @@ Something else may suit you better if:
 
 ## Status and limitations
 
-Every assumption the default optimisations rely on has passed in game
-through the [verification mode](verify/README.md). The element counter
-matched the editor on every calibration paste and golden output. The
-simulator has been checked against what the game showed. How 1.0.0-rc.1
-was integrated and tested, including an independent review, is in
-[its qualification report](docs/qualification/v1.0.0-rc.1.md).
+The assumptions the default optimisations rely on were checked in game
+through the [verification mode](verify/README.md), apart from the Phase II
+rows listed below. The element counter matched the editor on every
+calibration paste and golden output. The simulator has been checked
+against what the game showed. How Phase II was qualified, with every
+accepted limitation and trade-off, is in
+[its report](docs/qualification/phase2-final.md); how 1.0.0-rc.4 was
+checked is in [its qualification report](docs/qualification/v1.0.0-rc.4.md).
 
 Things to know before you rely on it:
 
@@ -285,16 +292,31 @@ Things to know before you rely on it:
   approximated.
 * **Server-load passes** were measured in game on synthetic workloads,
   not yet on real modes.
-* **Structs** use one Workshop variable per field, and arrays of structs
-  support a subset of methods.
-* **Output is English only**, and the decompiler reads English Workshop
-  text only.
-* **Recursion** that needs a value after its own call is refused,
-  because subroutine parameters are shared between calls.
+* **Structs** use one Workshop variable per field (`#[packed]` puts them in
+  one array, opt-in). Arrays of structs support the array methods, `find`
+  and `sum_by` included; the in-game check of the `sum` rows is pending.
+* **Output is English unless `--workshop-language` is given**, and
+  `decompile` reads any of the 15 text languages. The playground writes
+  English only.
+* **Recursion** saves scalar values on a stack across a recursive call.
+  An array live across such a call is still refused (E0464).
+* **Not yet read in game:** the recursion stack (on by default), `sum`
+  on arrays of structs, `Option` and two clients in different languages
+  rest on the simulator and tests.
+* **`Option`** holds only `Player`, and an option cannot go in an array.
+* **Generics** use static dispatch: no `dyn`, associated types, `where`,
+  generic enums or const generics.
+* **`--per-player-language`** stays opt-in.
+* **Rule size:** the game refuses a rule over about 98 KB as it measures
+  it; the compiler does not check this.
+* **Compile time** is 4-22% and memory 3-8% above 1.0.0-rc.1, an accepted
+  trade-off for the Phase II features.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 
-**What's next.** No new features are planned before 1.0. The focus is
+**What's next.** Phase II, the work after 1.0.0-rc.1, is released in
+1.0.0-rc.4 ([design](docs/design/phase2.md),
+[qualification](docs/qualification/phase2-final.md)). The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -317,6 +339,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.4](docs/qualification/v1.0.0-rc.4.md) | Phase II: the release checks ([Phase II qualification](docs/qualification/phase2-final.md)) |
 | [1.0.0-rc.3](docs/qualification/v1.0.0-rc.3.md) | A fix release: a conditional value ran the statements of the branch not taken |
 | [1.0.0-rc.2](docs/qualification/v1.0.0-rc.2.md) | A fix release: a `for` counter lost across a recursive call |
 | [1.0.0-rc.1](docs/qualification/v1.0.0-rc.1.md) | Integration of 0.1.1–0.9.0 and the website; the release checks |

@@ -258,19 +258,17 @@ mod tests {
     use super::*;
     use crate::{Options, compile_str};
 
+    /// Compiled with the default passes, or with `long-strings` off.
     fn compiled(src: &str, long: bool) -> String {
-        let opts = Options {
-            experimental: crate::experimental::Experimental {
-                long_strings: long,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut opts = Options::default();
+        if !long {
+            opts.passes = opts.passes.without("long-strings");
+        }
         compile_str("t.ovr", src, opts).0.output.expect("compiles")
     }
 
     #[test]
-    fn strings_fill_to_128_characters_with_the_flag() {
+    fn strings_fill_to_128_characters_by_default() {
         let text = "x".repeat(127);
         let src =
             format!("rule \"r\" {{ small_message(all_players(Team::AllTeams), \"{text}\"); }}");
@@ -282,6 +280,12 @@ mod tests {
             long.contains(&format!("Custom String(\"{text}\")")),
             "{long}"
         );
+        // The flag turns the pass back on after `--no-opt=long-strings`.
+        let mut opts = Options::default();
+        opts.passes = opts.passes.without("long-strings");
+        opts.experimental.long_strings = true;
+        let flag = compile_str("t.ovr", &src, opts).0.output.expect("compiles");
+        assert_eq!(flag, long);
     }
 
     #[test]

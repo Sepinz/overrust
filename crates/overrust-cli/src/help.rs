@@ -44,11 +44,13 @@ Run `overrust help <COMMAND>` for the options of a command.
 GLOBAL OPTIONS:
     -h, --help            Show help
     -V, --version         Show the version
+    --explain <CODE>      Explain a diagnostic code (`overrust --explain E0464`)
 ";
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
-    --no-opt=<LIST>       Turn off only these passes: fold, inline-locals,
-                          living-players, loop-builtins, hoist
+    --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
+                          inline-locals, living-players, loop-builtins,
+                          hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
@@ -56,10 +58,27 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           simulated action per second is worth
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
-                          (comma-separated; default skirmish,full,brawl)
+                          (comma-separated; default skirmish,full,brawl),
+                          or bots: the skirmish in which dummy bots join
+                          as players (named only, not in all)
     --verbose-syntax      Emit function-call syntax instead of infix
+    --workshop-language <L>
+                          Write the Workshop text in a game text language:
+                          en-US (default), de-DE, es-ES, es-MX, fr-FR,
+                          it-IT, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, th-TH,
+                          tr-TR, zh-CN, zh-TW, or a language table (.tsv)
+    --translation <FILE>  Write `tr!` texts (and OverPy's translated
+                          strings) with a gettext table (.po)
+    --per-player-language Show each player the `--translation` table of
+                          their text language, chosen at run time (give
+                          one or more tables); the text as written for
+                          other languages. Pending an in-game check
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
+    --allow-scripts       Run an OverPy program's `__script__` macros
+                          (JavaScript, with Node.js 22.13 or later)
+    --allow-hooks         Run an OverPy program's `#!postCompileHook`
+                          over the output (JavaScript, with Node.js)
     --no-analysis         Skip the static analysis (W06xx findings)
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
@@ -84,10 +103,12 @@ OPTIONS:
                           runs it (its asserts log to the Inspector)
     --source-map <FILE>   Write where each output line came from to FILE,
                           as JSON (see docs/source-maps.md)
+    --fix, --fix-guesses  As for `check`: fix the source first, then
+                          compile it
 ";
 
 const TEST: &str = "\
-overrust test <FILE> [--filter TEXT] [--seconds N] [--seed N] [OPTIONS]
+overrust test <FILE> [--filter TEXT [--exact]] [--seconds N] [--seed N] [OPTIONS]
 
 Runs each `#[test] fn name() { ... }` of the program: the test is compiled
 with the whole program into one more rule, and the Workshop text is run in
@@ -108,6 +129,8 @@ asked for by name or with `--ignored`.
 OPTIONS:
     --filter <TEXT>       Run only the tests whose names contain TEXT
                           (an error if none does)
+    --exact               With --filter: run only the test named exactly
+                          TEXT, not every name that contains it
     --seconds <N>         Fail a test that has not ended after N seconds,
                           unless it sets its own `seconds:` (default 10)
     --seed <N>            Run every test with random seed N
@@ -201,6 +224,11 @@ Compiles FILE and reports its diagnostics, writing nothing else. The exit
 status is 1 when there is an error.
 
 OPTIONS:
+    --fix                 Write the fixes the diagnostics carry back to the
+                          source (a missing `;`, `=` in a condition), then
+                          report what is left
+    --fix-guesses         As --fix, and also take the nearest known name
+                          for a misspelt one
 ";
 
 const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
@@ -278,24 +306,29 @@ Cast Hit Position, Normal, Player), array_element (elements that Filtered,
 Mapped and Sorted Array, Is True For Any/All, Array Contains, Index Of
 Array Value and Remove From Array visit), nearest_walkable, entity_create
 and entity_destroy (HUD and in-world texts, progress bars, effects, beams,
-icons).
+icons). reevaluation is work of its own: the values a living text, effect
+or icon, or a chase, evaluates again on the ticks after the action that
+made it (only the parts its option re-evaluates that can change); the
+surcharges inside count in their classes too. The provisional tick
+budget leaves it out until it is priced.
 
-Rule conditions are counted under two models. every tick: what the
-simulator assumes. on change: what a Blizzard developer described,
-unverified until checks A18-A20: a check counts when a variable a
-condition reads was written, a volatile value it reads (positions, time,
-random, raycasts, anything not known to be event-driven) may have moved,
-or an event changed an input (deaths, heroes, teams, players joining or
-leaving). on-change-strict counts a write only if it changed the value.
-The simulator itself always checks every tick.
+Rule conditions are counted under three models. on-change-strict (the
+default): a check counts when a variable a condition reads changed, a
+volatile value it reads (positions, time, random, raycasts, anything not
+known to be event-driven) may have moved, or an event changed an input
+(deaths, heroes, teams, players joining or leaving); the v0.9 load
+sitting supports it (checks A18, A19). on-change also counts a write of
+the same value; every-tick counts every check. The simulator itself
+always checks every tick, so the model never changes what a program
+does.
 
 The server load is estimated only from prices measured in game.
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
     --conditions <MODEL>  The condition model the rankings and suggestions
-                          use: every-tick (default), on-change or
-                          on-change-strict; the summary shows all three
+                          use: on-change-strict (default), on-change or
+                          every-tick; the summary shows all three
     --prices <FILE>       Prices of the classes measured in game (written
                           by verify/load/decode.py): estimates the Server
                           Load added per scenario and per rule, with its
@@ -319,13 +352,19 @@ OPTIONS:
 ";
 
 const DECOMPILE: &str = "\
-overrust decompile <FILE> [-o FILE]
+overrust decompile <FILE> [-o FILE] [--workshop-language <L>]...
 
 Turns Workshop text, as the game copies it, into OverRust source. `-`
 reads standard input.
 
 OPTIONS:
     -o, --output <FILE>   Write the source to FILE (default: stdout)
+    --workshop-language <L>
+                          Read only English and this game text language
+                          (a code, as for compile, or a language table,
+                          .tsv); repeat for several. Without it, every
+                          built-in language is read. The language is told
+                          from the text's keywords and names
 ";
 
 const MIGRATE: &str = "\
@@ -337,6 +376,8 @@ builds an OverPy project directly, without migrating.
 
 OPTIONS:
     -o, --output <FILE>   Write the source to FILE (default: stdout)
+    --allow-scripts       Run the program's `__script__` macros (with
+                          Node.js 22.13 or later) and write their results
 ";
 
 const COMPARE: &str = "\
@@ -344,11 +385,15 @@ overrust compare <FILE> <FILE> [OPTIONS]
 
 Runs two programs (in any of the input languages) in the simulator and
 reports the first difference in what they do. Workshop text runs as it
-is; source files are optimised unless `--no-opt`.
+is; source files are optimised unless `--no-opt`. At the end, the
+variables of an OverRust source are compared only if it declares them:
+a parameter or other compiler slot is not behaviour.
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
-    --scenario <LIST>     duel, skirmish, full, brawl or all (default all)
+    --scenario <LIST>     duel, skirmish, full, brawl or all (default all);
+                          bots, the skirmish in which dummy bots join as
+                          players, only when named
     --no-opt              Compile source files without optimising
 ";
 

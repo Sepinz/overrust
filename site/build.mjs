@@ -603,13 +603,13 @@ rule "Award points" on final_blow {
   <div class="bento">
     <div class="cell wide ink">
       <h3>Typed, with diagnostics that say what to do</h3>
-      <p>Numbers, vectors, players, arrays, enums and the Workshop’s constant types are checked before the game sees them. The Workshop’s limits are errors, not surprises at paste time.</p>
+      <p>Numbers, vectors, players, arrays, structs, enums with payloads, generics and traits, and the Workshop’s handle and constant types are checked before the game sees them. The Workshop’s limits are errors, not surprises at paste time.</p>
       <pre><code>${escapeHtml(diag.stderr.trim())}</code></pre>
     </div>
     <div class="cell tall">
-      <span class="figure">29<small>ms</small></span>
+      <span class="figure">32<small>ms</small></span>
       <h3>To build a 1,000-rule program</h3>
-      <p>From the command line, with 17 MB of memory (OverRust 0.5.0, median of 21 runs on a desktop PC). Edits in the playground compile as you type.</p>
+      <p>From the command line, with 19 MB of memory (Phase II, median of 30 runs on a desktop PC, 2026-12-11). Edits in the playground compile as you type.</p>
       <span class="cmd">overrust compile main.ovr</span>
     </div>
     <div class="cell">
@@ -643,7 +643,7 @@ rule "Award points" on final_blow {
 <section class="section" style="padding-top:0">
   <div class="paths">
     <a class="path" href="${r('docs/getting-started/')}"><span>01</span><strong>Getting started</strong><p>Install, write a first program and run it in the game.</p></a>
-    <a class="path" href="${r('docs/language/')}"><span>02</span><strong>Language guide</strong><p>Rules, types, functions, loops, structs and modules.</p></a>
+    <a class="path" href="${r('docs/language/')}"><span>02</span><strong>Language guide</strong><p>Rules, types, functions, loops, structs, enums, generics, traits and modules.</p></a>
     <a class="path" href="${r('reference/')}"><span>03</span><strong>Workshop reference</strong><p>Every action, value, constant and event, searchable.</p></a>
   </div>
 </section>
@@ -768,7 +768,7 @@ function installPage() {
   const body = `<div class="docs">${sidebar(route)}<main class="prose" id="main">
 <h1>Install OverRust</h1>
 <p class="page-lede">One command installs the <code>overrust</code> binary for your system from the latest release, checks it against the release’s SHA-256 checksums and puts it on your <code>PATH</code>.</p>
-${PREVIEW ? `<p class="callout-note" id="which-version">The latest release is <strong>v${escapeHtml(RELEASED)}</strong>, and these commands install it. This site already describes OverRust ${escapeHtml(VERSION)}, which is not released yet: some commands on it, such as <code>overrust test</code> and <code>overrust debug</code>, are not in v${escapeHtml(RELEASED)}. To use them now, build from source (below); the playground runs ${escapeHtml(VERSION)} already.</p>` : ''}
+${PREVIEW ? `<p class="callout-note" id="which-version">The latest release is <strong>v${escapeHtml(RELEASED)}</strong>, and these commands install it. This site already describes OverRust ${escapeHtml(VERSION)}, which is not released yet: some of what it describes is not in v${escapeHtml(RELEASED)}. To use them now, build from source (below); the playground runs ${escapeHtml(VERSION)} already.</p>` : ''}
 <ol class="steps">
 <li><h2>Install the command line</h2>
   <div class="os-tabs" role="tablist" aria-label="System">
@@ -787,11 +787,11 @@ ${PREVIEW ? `<p class="callout-note" id="which-version">The latest release is <s
 <h2 id="options">Options</h2>
 <p>The scripts read these environment variables:</p>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>OVERRUST_VERSION</code></td><td>A release tag such as <code>v0.1.0</code>. Default: the newest release.</td></tr>
+<tr><td><code>OVERRUST_VERSION</code></td><td>A release tag such as <code>v1.0.0-rc.4</code>. Default: the newest release.</td></tr>
 <tr><td><code>OVERRUST_HOME</code></td><td>Where to install. Default: <code>~/.overrust</code>; the binary goes in its <code>bin</code> folder.</td></tr>
 <tr><td><code>OVERRUST_NO_MODIFY_PATH</code></td><td>Set to <code>1</code> to leave <code>PATH</code> and shell profiles alone.</td></tr>
 </tbody></table></div>
-<p>Through a pipe, the variable goes to the shell that runs the script: <code>curl -fsSL ${SITE_URL}install.sh | OVERRUST_VERSION=v0.1.0 sh</code>. In PowerShell, set it first: <code>$env:OVERRUST_VERSION = 'v0.1.0'</code>.</p>
+<p>Through a pipe, the variable goes to the shell that runs the script: <code>curl -fsSL ${SITE_URL}install.sh | OVERRUST_VERSION=v1.0.0-rc.4 sh</code>. In PowerShell, set it first: <code>$env:OVERRUST_VERSION = 'v1.0.0-rc.4'</code>.</p>
 <p>To read a script before running it: <a href="${r('install.sh')}">install.sh</a>, <a href="${r('install.ps1')}">install.ps1</a>.</p>
 <h2 id="manual">By hand</h2>
 <p>Download the archive for your platform from the <a href="${REPO}/releases" rel="noopener">releases page</a>, check it against <code>SHA256SUMS.txt</code>, unpack it and put <code>overrust</code> (<code>overrust.exe</code> on Windows) on your <code>PATH</code>.</p>

@@ -1,0 +1,1276 @@
+# aligned from statistic-2026-12-08/observed/tr-TR.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/tr-TR.txt
+k:settings	ayarlar
+k:variables	değişkenler
+k:global	küresel
+k:player	oyuncu
+k:subroutines	alt yordam
+ev:ongoing_global	Devam Eden - Küresel
+ev:ongoing_each_player	Devam Eden - Her Oyuncu
+ev:player_earned_elimination	Oyuncu Bertarafı
+ev:player_dealt_final_blow	Oyuncu Son Vuruşu
+ev:player_dealt_damage	Oyuncu'nun Verdiği Hasar
+ev:player_took_damage	Oyuncu Hasar Aldı
+ev:player_died	Oyuncu Öldü
+ev:player_dealt_healing	Oyuncu İyileştirme Verdi
+ev:player_received_healing	Oyuncu İyileştirme Aldı
+ev:player_joined_match	Oyuncu Maça Katıldı
+ev:player_left_match	Oyuncu Maçtan Ayrıldı
+ev:player_dealt_knockback	Oyuncu'nun Verdiği Geri İtme
+ev:player_received_knockback	Oyuncu Geri İtme Aldı
+ev:subroutine	Alt Yordam
+a:wait	Bekle
+a:wait_until	Bekle:
+a:abort	Yarıda Kes
+a:abort_if	Yarıda Kes Eğer
+a:abort_if_condition_is_false	Koşul Yanlışsa Yarıda Kes
+a:abort_if_condition_is_true	Koşul Doğruysa Yarıda Kes
+a:loop	Döngü
+a:loop_if	Döngü Oluştur Eğer
+a:loop_if_condition_is_false	Koşul Yanlışsa Döngü Oluştur
+a:loop_if_condition_is_true	Koşul Doğru ise Döngü
+a:skip	Atla
+a:skip_if	Atla Eğer
+a:if	Eğer
+a:else_if	Başka Eğer
+a:else	Değilse
+a:end	Son
+a:while	İken
+a:for_global_var	Küresel Değişken İçin
+a:for_player_var	Oyuncu Değişkeni İçin
+a:break	Kesme
+a:continue	Devam Et
+a:call_subroutine	Alt Yordam Getir
+a:start_rule	Kuralı Başlat
+a:set_global_var	infix: Küresel.p0 = Küresel.p1
+a:set_global_var_at_index	infix: Küresel.p0[Küresel.p1] = Küresel.p2
+a:modify_global_var	Küresel Değişken'i Değiştir
+a:modify_global_var_at_index	İndeksteki Küresel Değişken'i Değiştir
+a:chase_global_var_at_rate	Belli Oranda Küresel Değişken'i Kovala
+a:chase_global_var_over_time	Zamanla Küresel Değişken'i Kovala
+a:stop_chasing_global_var	Küresel Değişken'i İzlemeyi Bırak
+a:set_player_var	infix: Küresel.p0.p1 = Küresel.p2
+a:set_player_var_at_index	infix: Küresel.p0.p1[Küresel.p2] = Küresel.p3
+a:modify_player_var	Oyuncu Değişkeni'ni Değiştir
+a:modify_player_var_at_index	İndeksteki Oyuncu Değişkeni'ni Değiştir
+a:chase_player_var_at_rate	Belli Oranda Oyuncu Değişkeni'ni İzle
+a:chase_player_var_over_time	Zamanla Oyuncu Değişkeni'ni Kovala
+a:stop_chasing_player_var	Oyuncu Değişkeni'ni İzlemeyi Bırak
+a:big_message	Büyük Mesaj
+a:small_message	Küçük Mesaj
+a:create_hud_text	Ekran Göstergesi Metni Oluştur
+a:create_in_world_text	Oyun İçi Metin Oluştur
+a:create_progress_bar_hud_text	İlerleyiş Çubuğu Ekran Göstergesi Metni Oluştur
+a:create_progress_bar_in_world_text	Oyun İçi İlerleyiş Çubuğu Metni Oluştur
+a:destroy_hud_text	Ekran Göstergeleri Metnini Yok Et
+a:destroy_all_hud_text	Tüm Ekran Göstergeleri Metinlerini Yok Et
+a:destroy_in_world_text	Oyun İçi Metni Yok Et
+a:destroy_all_in_world_text	Tüm Oyun İçi Metinleri Yok Et
+a:destroy_progress_bar_hud_text	İlerleyiş Çubuğu Ekran Göstergesi Metni'ni Yok Et
+a:destroy_all_progress_bar_hud_text	Tüm İlerleyiş Çubuğu Ekran Göstergesi Metinlerini Yok Et
+a:destroy_progress_bar_in_world_text	Oyun İçi İlerleyiş Çubuğu Metni'ni Yok Et
+a:destroy_all_progress_bar_in_world_text	Tüm Oyun İçi İlerleyiş Çubuğu Metinlerini Yok Et
+a:set_objective_description	Hedef Açıklamasını Ayarla
+a:log_to_inspector	Atölye Denetçisi'ne Kaydet
+a:enable_inspector_recording	Denetçi Kaydını Etkinleştir
+a:disable_inspector_recording	Denetçi Kaydını Devre Dışı Bırak
+a:communicate	İletişim Kur
+a:create_effect	Efekt Oluştur
+a:create_beam_effect	Işın Efekti Oluştur
+a:play_effect	Efekt Yürüt
+a:create_icon	Simge Oluştur
+a:destroy_effect	Efekti Yok Et
+a:destroy_all_effects	Tüm Efektleri Yok Et
+a:destroy_icon	Simgeyi Yok Et
+a:destroy_all_icons	Tüm Simgeleri Yok Et
+a:create_projectile	Atılır Cisim Oluştur
+a:create_homing_projectile	Güdümlü Atılır Cisim Oluştur
+a:create_projectile_effect	Atılır Cisim Efekti Oluştur
+a:damage	Hasar
+a:heal	İyileştir
+a:kill	Öldürme
+a:resurrect	Diriliş
+a:respawn	Yeniden Doğ
+a:set_player_health	Oyuncu Canını Ayarla
+a:set_max_health	Maksimum Canı Ayarla
+a:add_health_pool_to_player	Oyuncu'ya Can Havuzu Ekle
+a:remove_health_pool_from_player	Oyuncu'nun Can Havuzu'nu Kaldır
+a:remove_all_health_pools_from_player	Oyuncu'nun Tüm Can Havuzlarını Kaldır
+a:set_status	Durumu Ayarla
+a:clear_status	Durumu Temizle
+a:start_damage_over_time	Zamanla Hasar'ı Başlat
+a:stop_damage_over_time	Zamanla Hasar'ı Durdur
+a:stop_all_damage_over_time	Zamanla Hasarların Tümünü Durdur
+a:start_heal_over_time	Zamanla İyileştirme'yi Başlat
+a:stop_heal_over_time	Zamanla İyileştirme'yi Durdur
+a:stop_all_heal_over_time	Zamanla İyileştirmelerin Tümünü Durdur
+a:start_damage_modification	Hasar Düzenlemesini Başlat
+a:stop_damage_modification	Hasar Düzenlemesini Durdur
+a:stop_all_damage_modifications	Tüm Hasar Düzenlemelerini Durdur
+a:start_healing_modification	İyileştirme Düzenlemesini Başlat
+a:stop_healing_modification	İyileştirme Düzenlemesini Durdur
+a:stop_all_healing_modifications	Tüm İyileştirme Düzenlemelerini Durdur
+a:start_assist	Asist Başlat
+a:stop_assist	Asisti Durdur
+a:stop_all_assists	Tüm Asistleri Durdur
+a:set_environment_credit_player	Ortam Kredi Oyuncusu Ayarla
+a:set_damage_dealt	Verilen Hasar'ı Ayarla
+a:set_damage_received	Alınan Hasar'ı Ayarla
+a:set_healing_dealt	Verilen İyileştirme'yi Ayarla
+a:set_healing_received	Alınan İyileştirme'yi Ayarla
+a:set_knockback_dealt	Verilen Geri İtmeyi Ayarla
+a:set_knockback_received	Alınan Geri İtmeyi Ayarla
+a:set_invisible	Görünmez Olarak Ayarla
+a:teleport	Işınlan
+a:apply_impulse	İtiş Uygula
+a:set_move_speed	Hareket Hızı'nı Ayarla
+a:set_gravity	Yer Çekimi'ni Ayarla
+a:set_jump_vertical_speed	Zıplama Jeti Dikey Hızı'nı Ayarla
+a:set_aim_speed	Nişan Alma Hızı'nı Ayarla
+a:set_projectile_speed	Atılır Cisim Hızı'nı Ayarla
+a:set_projectile_gravity	Atılır Cisim Yer Çekimi'ni Ayarla
+a:set_facing	Konumlandırma'yı Ayarla
+a:start_facing	Konumlandırma'yı Başlat
+a:stop_facing	Konumlandırma'yı Durdur
+a:start_accelerating	İvmelendirmeyi Başlat
+a:stop_accelerating	İvmelendirmeyi Durdur
+a:start_forcing_player_position	Oyuncu Konumunu Zorlamayı Başlat
+a:stop_forcing_player_position	Oyuncu Konumunu Zorlamayı Bırak
+a:start_throttle_in_direction	Yöne Doğru Hızlandırma Başlat
+a:stop_throttle_in_direction	Yöne Doğru Hızlandırmayı Durdur
+a:start_forcing_throttle	Hızlandırmayı Zorlamayı Başlat
+a:stop_forcing_throttle	Hızlandırmayı Zorlamayı Bırak
+a:start_transforming_throttle	Hızlanma Dönüştürmesi'ni Başlat
+a:stop_transforming_throttle	Hızlanma Dönüştürmesi'ni Durdur
+a:start_camera	Kamerayı Başlat
+a:stop_camera	Kamerayı Durdur
+a:attach_players	Oyuncuları Bağla
+a:detach_players	Oyuncuyla Bağı Kopar
+a:start_scaling_player	Oyuncu Ölçeklendirme'yi Başlat
+a:stop_scaling_player	Oyuncu Ölçeklendirme'yi Durdur
+a:start_scaling_barriers	Bariyer Ölçeklendirme'yi Başlat
+a:stop_scaling_barriers	Bariyer Ölçeklendirme'yi Durdur
+a:set_slow_motion	Yavaş Çekimi Ayarla
+a:disable_movement_collision_with_environment	Ortamla Hareket Çakışması'nı Devre Dışı Bırak
+a:enable_movement_collision_with_environment	Ortamla Hareket Çakışması'nı Etkinleştir
+a:disable_movement_collision_with_players	Oyuncularla Hareket Çakışması'nı Devre Dışı Bırak
+a:enable_movement_collision_with_players	Oyuncularla Hareket Çakışması'nı Etkinleştir
+a:allow_button	Düğmeye İzin Ver
+a:disallow_button	Düğmeye İzin Verme
+a:press_button	Düğmeye Bas
+a:start_holding_button	Düğmeyi Basılı Tutmaya Başla
+a:stop_holding_button	Düğmeyi Basılı Tutmayı Bırak
+a:cancel_primary_action	Birincil Eylem'i İptal Et
+a:set_ability_cooldown	Kabiliyet Dolum Süresini Ayarla
+a:set_ability_charge	Kabiliyet Dolum Oranı'nı Ayarla
+a:set_ability_resource	Kabiliyet Kaynağı Ayarla
+a:set_ability_1_enabled	1. Kabiliyeti Etkinleştir
+a:set_ability_2_enabled	2. Kabiliyeti Etkinleştir
+a:set_primary_fire_enabled	Birincil Saldırı'yı Etkinleştir
+a:set_secondary_fire_enabled	İkincil Saldırı'yı Etkinleştir
+a:set_ultimate_ability_enabled	Ulti Kabiliyeti Etkinleştir
+a:set_melee_enabled	Yakın Saldırı'yı Etkinleştir
+a:set_jump_enabled	Zıpla'yı Etkinleştir
+a:set_crouch_enabled	Çömel'i Etkinleştir
+a:set_reload_enabled	Doldur'u Etkinleştir
+a:set_ultimate_charge	Ulti Dolum Oranı'nı Ayarla
+a:set_ammo	Cephaneyi Ayarla
+a:set_max_ammo	Maks. Cephaneyi Ayarla
+a:set_weapon	Silah Ayarla
+a:create_dummy_bot	Eğitim Robotu Oluştur
+a:destroy_dummy_bot	Eğitim Robotunu Yok Et
+a:destroy_all_dummy_bots	Tüm Eğitim Robotlarını Yok Et
+a:start_forcing_dummy_bot_name	Zorla Eğitim Robotu İsmi Başlat
+a:stop_forcing_dummy_bot_name	Eğitim Robotu İsmi Zorlamayı Bırak
+a:preload_hero	Kahramanı Önceden Yükle
+a:start_forcing_player_to_be_hero	Oyuncu'yu Kahraman Olmaya Zorlamayı Başlat
+a:stop_forcing_player_to_be_hero	Oyuncu'yu Kahraman Olmaya Zorlamayı Bırak
+a:set_player_allowed_heroes	Oyuncu'nun Seçebildiği Kahramanları Ayarla
+a:reset_player_hero_availability	Oyuncu'nun Kahraman Kullanılabilirliğini Sıfırla
+a:move_player_to_team	Oyuncu'yu Takıma Taşı
+a:remove_player	Oyuncuyu Kaldır
+a:set_respawn_max_time	Yeniden Doğma Maks. Süresini Ayarla
+a:start_forcing_spawn_room	Başlangıç Odası'nı Zorlamayı Bırak
+a:stop_forcing_spawn_room	Başlangıç Odası'nı Zorla
+a:start_forcing_player_outlines	Oyuncu Ana Hatlarını Zorlamayı Başlat
+a:stop_forcing_player_outlines	Oyuncu Ana Hatlarını Zorlamayı Bırak
+a:start_modifying_hero_voice_lines	Kahraman Repliklerini Düzenlemeye Başla
+a:stop_modifying_hero_voice_lines	Kahraman Repliklerini Düzenlemeyi Bırak
+a:disable_nameplates	İsimliği Devre Dışı Bırak
+a:enable_nameplates	İsimliği Etkinleştir
+a:disable_death_spectate_all_players	Ölüyken Tüm Oyuncuları İzleme'yi Devre Dışı Bırak
+a:enable_death_spectate_all_players	Ölüyken Tüm Oyuncuları İzleme'yi Etkinleştir
+a:disable_death_spectate_target_hud	Ölüyken İzlenilen Hedefin Ekran Göstergelerini Devre Dışı Bırak
+a:enable_death_spectate_target_hud	Ölüyken İzlenilen Hedefin Ekran Göstergelerini Etkinleştir
+a:disable_game_mode_hud	Oyun Modu Ekran Göstergelerini Devre Dışı Bırak
+a:enable_game_mode_hud	Oyun Modu Ekran Göstergelerini Etkinleştir
+a:disable_game_mode_in_world_ui	Oyun Modu Oyun İçi Arayüz'ü Devre Dışı Bırak
+a:enable_game_mode_in_world_ui	Oyun Modu Oyun İçi Arayüz'ü Etkinleştir
+a:disable_hero_hud	Kahraman Ekran Göstergelerini Devre Dışı Bırak
+a:enable_hero_hud	Kahraman Ekran Göstergelerini Etkinleştir
+a:disable_kill_feed	Öldürme Bildirimi'ni Devre Dışı Bırak
+a:enable_kill_feed	Öldürme Bildirimi'ni Etkinleştir
+a:disable_messages	Mesajları Devre Dışı Bırak
+a:enable_messages	Mesajları Etkinleştir
+a:disable_scoreboard	Skor Tablosu'nu Devre Dışı Bırak
+a:enable_scoreboard	Skor Tablosu'nu Etkinleştir
+a:disable_text_chat	Yazılı Sohbeti Devre Dışı Bırak
+a:enable_text_chat	Yazılı Sohbeti Etkinleştir
+a:disable_voice_chat	Sesli Sohbeti Devre Dışı Bırak
+a:enable_voice_chat	Sesli Sohbeti Aktifleştir
+a:disable_built_in_game_mode_announcer	Dâhilî Oyun Modu Anonsçusunu Devre Dışı Bırak
+a:enable_built_in_game_mode_announcer	Dâhilî Oyun Modu Anonsçusunu Etkinleştir
+a:disable_built_in_game_mode_completion	Dâhilî Oyun Modu Sonuçlandırma'yı Devre Dışı Bırak
+a:enable_built_in_game_mode_completion	Dâhilî Oyun Modu Sonuçlandırma'yı Etkinleştir
+a:disable_built_in_game_mode_music	Dâhilî Oyun Modu Müziğini Devre Dışı Bırak
+a:enable_built_in_game_mode_music	Dâhilî Oyun Modu Müziğini Etkinleştir
+a:disable_built_in_game_mode_respawning	Dâhilî Oyun Modu Yeniden Doğma'yı Devre Dışı Bırak
+a:enable_built_in_game_mode_respawning	Dâhilî Oyun Modu Yeniden Doğma'yı Etkinleştir
+a:disable_built_in_game_mode_scoring	Dâhilî Oyun Modu Puanlama'yı Devre Dışı Bırak
+a:enable_built_in_game_mode_scoring	Dâhilî Oyun Modu Puanlama'yı Etkinleştir
+a:declare_match_draw	Maçta Beraberlik İlan Et
+a:declare_player_victory	Oyuncu Zaferi İlan Et
+a:declare_round_draw	Turda Beraberlik İlan Et
+a:declare_round_victory	Tur Zaferi İlan Et
+a:declare_team_victory	Takım Zaferi İlan Et
+a:go_to_assemble_heroes	Kahramanları Hazırla'ya Git
+a:start_game_mode	Oyun Modunu Başlat
+a:restart_match	Maçı Yeniden Başlat
+a:return_to_lobby	Lobiye Dön
+a:pause_match_time	Maç Süresini Duraklat
+a:unpause_match_time	Maç Süresini Sürdür
+a:set_match_time	Maç Süresini Ayarla
+a:modify_player_score	Oyuncu Skoru'nu Düzenle
+a:set_player_score	Oyuncu Skoru'nu Ayarla
+a:modify_team_score	Takım Skoru'nu Değiştir
+a:set_team_score	Takım Skoru'nu Ayarla
+v:number	infix: 12345
+v:abs	Mutlak Değer
+v:add	infix: Küresel.p0 + Küresel.p1
+v:subtract	infix: Küresel.p0 - Küresel.p1
+v:multiply	infix: Küresel.p0 * Küresel.p1
+v:divide	infix: Küresel.p0 / Küresel.p1
+v:modulo	infix: Küresel.p0 % Küresel.p1
+v:raise_to_power	infix: Küresel.p0 ^ Küresel.p1
+v:sqrt	Karekök
+v:min	Min.
+v:max	Maks.
+v:round_to_integer	Tam Sayıya Yuvarla
+v:sin_deg	Derece Cinsinden Sinüs
+v:sin_rad	Radyan Cinsinden Sinüs
+v:cos_deg	Derece Cinsinden Kosinüs
+v:cos_rad	Radyan Cinsinden Kosinüs
+v:tan_deg	Derece Cinsinden Tanjant
+v:tan_rad	Radyan Cinsinden Tanjant
+v:asin_deg	Derece Cinsinden Arksinüs
+v:asin_rad	Radyan Cinsinden Arksinüs
+v:acos_deg	Derece Cinsinden Arkkosinüs
+v:acos_rad	Radyan Cinsinden Arkkosinüs
+v:atan_deg	Derece Cinsinden Arktanjant
+v:atan_rad	Radyan Cinsinden Arktanjant
+v:random_integer	Rastgele Tam Sayı
+v:random_real	Rastgele Gerçek Sayı
+v:random_value_in_array	Dizindeki Rastgele Bir Değer
+v:randomized_array	Rastgele Dizin
+v:true	Doğru
+v:false	Yanlış
+v:null	Geçersiz
+v:and	infix: Küresel.p0 && Küresel.p1
+v:or	infix: Küresel.p0 || Küresel.p1
+v:not	infix: !Küresel.p0
+v:compare	infix: Küresel.p0 == Küresel.p2
+v:if_then_else	infix: Küresel.p0 ? Küresel.p1 : Küresel.p2
+v:evaluate_once	Bir Kere Değerlendir
+v:update_every_frame	Her Kareyi Güncelle
+v:array	Dizin
+v:empty_array	Boş Dizin
+v:append_to_array	Dizine Ekle
+v:remove_from_array	Dizinden Kaldır
+v:array_contains	Dizin İçeriği
+v:array_slice	Dizin Kesiti
+v:count_of	Miktar
+v:first_of	İlk
+v:last_of	Son
+v:index_of_array_value	Dizin Değeri İndeksi
+v:value_in_array	infix: Küresel.p0[Küresel.p1]
+v:filtered_array	Filtreli Dizin
+v:mapped_array	Haritalanmış Dizin
+v:sorted_array	Sıralı Dizin
+v:is_true_for_all	Tümü İçin Doğru
+v:is_true_for_any	Her Değer İçin Doğru
+v:vector	Vektör
+v:up	At
+v:down	Ekle
+v:left	Sol
+v:right	Sağ
+v:forward	İleri
+v:backward	Geri
+v:x_component_of	X Bileşeni
+v:y_component_of	Y Bileşeni
+v:z_component_of	Z Bileşeni
+v:vector_towards	Vektör Yönü
+v:direction_towards	Hareket Yönü
+v:direction_from_angles	Açıların Yönü
+v:distance_between	Aradaki Mesafe
+v:dot_product	Nokta Çarpımı
+v:cross_product	Çapraz Çarpım
+v:normalize	Normalleştir
+v:magnitude_of	Büyüklüğü
+v:angle_between_vectors	Vektörler Arasındaki Açı
+v:angle_difference	Açı Farkı
+v:horizontal_angle_from_direction	Yönden Yatay Açı
+v:vertical_angle_from_direction	Yönden Dikey Açı
+v:horizontal_angle_towards	Yatay Açı Yönü
+v:vertical_angle_towards	Dikey Açı Yönü
+v:world_vector_of	Dünya Vektörü
+v:local_vector_of	Yerel Vektör
+v:nearest_walkable_position	Yürünebilir En Yakın Konum
+v:ray_cast_hit_position	Işın Dökümü İsabet Konumu
+v:ray_cast_hit_normal	Işın Dökümü İsabet Normali
+v:ray_cast_hit_player	Işın Dökümü Oyuncu İsabeti
+v:is_in_line_of_sight	Görüş Alanında
+v:closest_player_to	En Yakın Oyuncu
+v:farthest_player_from	En Uzak Oyuncu
+v:players_within_radius	Yarıçap İçerisindeki Oyuncular
+v:players_in_view_angle	Oyuncuların Görüş Açısı
+v:is_in_view_angle	Görüş Açısında
+v:player_closest_to_reticle	Retiküle En Yakın Oyuncu
+v:position_of	Konum
+v:eye_position	Göz Konumu
+v:facing_direction_of	Doğrultulduğu Yön
+v:horizontal_facing_angle_of	Yatay Konumlandırma Açısı
+v:vertical_facing_angle_of	Dikey Konumlandırma Açısı
+v:throttle_of	Hızlanma:
+v:velocity_of	Hız
+v:speed_of	Hız
+v:speed_of_in_direction	Yön Hız
+v:horizontal_speed_of	Yatay Hız
+v:vertical_speed_of	Dikey Hız
+v:altitude_of	İrtifa
+v:host_player	Kurucu Oyuncu
+v:local_player	Yerel Oyuncu
+v:all_players	Tüm Oyuncular
+v:all_living_players	Tüm Canlı Oyuncular
+v:all_dead_players	Tüm Ölü Oyuncular
+v:all_players_on_objective	Hedefte Olan Tüm Oyuncular
+v:all_players_not_on_objective	Hedefte Olmayan Tüm Oyuncular
+v:players_on_hero	Kahramanları Oynayan Oyuncular
+v:players_in_slot	Yuvadaki Oyuncular
+v:player_carrying_flag	Oyuncu Bayrak Taşıyor
+v:number_of_players	Oyuncu Sayısı
+v:number_of_living_players	Yaşayan Oyuncu Sayısı
+v:number_of_dead_players	Ölü Oyuncu Sayısı
+v:number_of_players_on_objective	Hedef Üzerindeki Oyuncu Sayısı
+v:number_of_slots	Yuva Sayısı
+v:number_of_heroes	Kahraman Sayısı
+v:is_alive	Hayatta
+v:is_dead	Öldü
+v:has_spawned	Doğdu
+v:is_on_ground	Yerde
+v:is_in_air	Havada
+v:is_on_wall	Duvarda
+v:is_standing	Ayakta
+v:is_crouching	Çömeliyor
+v:is_jumping	Zıplıyor
+v:is_moving	Hareket Ediyor
+v:is_meleeing	Yakın Saldırı Kullanıyor
+v:is_reloading	Dolduruyor
+v:is_firing_primary	Birincil Saldırıyı Kullanıyor
+v:is_firing_secondary	İkincil Saldırıyı Kullanıyor
+v:is_using_ability_1	1. Kabiliyeti Kullanıyor
+v:is_using_ability_2	2. Kabiliyeti Kullanıyor
+v:is_using_ultimate	Ulti Kullanıyor
+v:is_in_alternate_form	Alternatif Bir Formda
+v:is_button_held	Basılı Tutulan Düğme
+v:is_communicating	İletişim Kuruyor
+v:is_communicating_any	Herhangi Bir Şekilde İletişim Kuruyor
+v:is_communicating_any_emote	İfadeyle İletişim Kuruyor
+v:is_communicating_any_spray	Grafitiyle İletişim Kuruyor
+v:is_communicating_any_voice_line	Replikle İletişim Kuruyor
+v:is_hero_being_played	Oynanan Kahraman
+v:is_dummy_bot	Eğitim Robotu
+v:is_duplicating	Kopyalıyor
+v:hero_being_duplicated	Kopyalanan Kahraman
+v:is_portrait_on_fire	Alevli Portre
+v:is_on_objective	Hedefte
+v:is_in_spawn_room	Başlangıç Odası'nda
+v:has_status	Durumu Olan
+v:health	Can
+v:max_health	Maks. Can
+v:normalized_health	Normalleştirilen Can
+v:health_of_type	Türe Göre Can
+v:max_health_of_type	Türe Göre Maks. Can
+v:ultimate_charge_percent	Ulti Dolum Oranı Yüzdesi
+v:ability_cooldown	Kabiliyet Dolum Süresi
+v:ability_charge	Kabiliyet Dolum Oranı
+v:ability_resource	Kabiliyet Kaynağı
+v:ammo	Cephane
+v:max_ammo	Maks. Cephane
+v:weapon	Silah
+v:hero_of	Kahraman
+v:team_of	Takım
+v:slot_of	Yuvası
+v:score_of	Skor
+v:allowed_heroes	Seçilebilen Kahramanlar
+v:number_of_deaths	Ölüm Sayısı
+v:number_of_eliminations	Bertaraf Sayısı
+v:number_of_final_blows	Son Vuruş Sayısı
+v:player_stat	Oyuncu İstatistiği
+v:player_hero_stat	Oyuncu Kahraman İstatistiği
+v:last_created_entity	Oluşturulan Son Varlık
+v:last_text_id	Son Metin Kimliği
+v:last_damage_modification_id	Son Hasar Düzenlemesi Kimliği
+v:last_healing_modification_id	Son İyileştirme Düzenlemesi Kimliği
+v:last_heal_over_time_id	Zamanla Son İyileştirme Kimliği
+v:last_damage_over_time_id	Zamanla Son Hasar Kimliği
+v:last_created_health_pool	Oluşturulan Son Can Havuzu
+v:last_assist_id	Son Asist Kimliği
+v:entity_exists	Varlık Mevcut
+v:entity_count	Varlık Sayısı
+v:text_count	Metin Sayısı
+v:damage_modification_count	Hasar Düzenlemesi Sayısı
+v:healing_modification_count	İyileştirme Düzenlemesi Sayısı
+v:damage_over_time_count	Zamanla Hasar Miktarı
+v:heal_over_time_count	Zamanla İyileştirme Sayısı
+v:assist_count	Asist Sayısı
+v:global_var	infix: Küresel.p0
+v:player_var	infix: Küresel.p0.p1
+v:custom_string	Özel Dizgi
+v:string	Dizgi
+v:string_contains	Dizgi İçeriği
+v:string_length	Dizgi Uzunluğu
+v:string_slice	Dizgi Kesiti
+v:string_replace	Dizgi Değiştir
+v:string_split	Dizgiyi Ayır
+v:char_in_string	Karakter Dizgide
+v:index_of_string_char	Dizgi Karakter İndeksi
+v:input_binding_string	Girdi Ataması Dizgisi
+v:hero_icon_string	Kahraman Simge Dizgisi
+v:ability_icon_string	Kabiliyet Simgesi Dizgisi
+v:icon_string	Simge Dizgisi
+v:hero	Kahraman
+v:button	Düğme
+v:map	Harita
+v:game_mode	Oyun Modu
+v:color	Renk
+v:team	infix: Tüm Takımlar
+v:custom_color	Özel Renk
+v:all_heroes	Tüm Kahramanlar
+v:all_tank_heroes	Tüm Tank Kahramanları
+v:all_damage_heroes	Tüm Hasar Kahramanları
+v:all_support_heroes	Tüm Destek Kahramanları
+v:current_map	Mevcut Harita
+v:current_game_mode	Mevcut Oyun Modu
+v:is_game_in_progress	Oyun Devam Ediyor
+v:is_in_setup	Kurulumda
+v:is_assembling_heroes	Kahramanlar Hazırlanıyor
+v:is_waiting_for_players	Oyuncular Bekleniyor
+v:is_match_complete	Maç Tamamlandı
+v:is_between_rounds	Turlar Arasında
+v:match_round	Maç Turu
+v:match_time	Maç Süresi
+v:total_time_elapsed	Toplam Geçen Süre
+v:server_load	Sunucu Doluluğu
+v:server_load_average	Sunucu Doluluk Ortalaması
+v:server_load_peak	Sunucu Doluluk En Üst Noktası
+v:is_team_on_offense	Takım Hücumda
+v:is_team_on_defense	Takım Savunmada
+v:opposite_team_of	Karşı Takımı
+v:team_score	Takım Skoru
+v:spawn_points	Başlangıç Noktası
+v:is_control_mode_point_locked	Kontrol Modu Noktası Kilitli
+v:control_mode_scoring_team	Kontrol Modu Puan Alan Takım
+v:control_mode_scoring_percentage	Kontrol Modu Puanlama Yüzdesi
+v:objective_index	Hedef İndeksi
+v:objective_position	Hedef Konumu
+v:is_objective_complete	Hedef Tamamlandı
+v:payload_position	Navlun Konumu
+v:payload_progress_percentage	Navlun İlerleyiş Yüzdesi
+v:point_capture_percentage	Nokta Ele Geçirme Yüzdesi
+v:flag_position	Bayrak Konumu
+v:is_flag_at_base	Bayrak Üste
+v:is_flag_being_carried	Bayrak Taşınıyor
+v:is_ctf_mode_in_sudden_death	Ani Ölüm'de Bayrak Kapmaca Modu
+v:workshop_setting_integer	Atölye Ayarları Tam Sayısı
+v:workshop_setting_real	Atölye Ayarı Gerçek Sayısı
+v:workshop_setting_toggle	Atölye Ayarını AçKapat
+v:workshop_setting_combo	Atölye Açılan Kutu Ayarı
+v:workshop_setting_hero	Atölye Kahraman Ayarı
+v:current_array_element	Mevcut Dizin Unsuru
+v:current_array_index	Mevcut Dizin İndeksi
+v:event_player	Etkinlik Oyuncusu
+v:attacker	Saldırgan
+v:victim	Kurban
+v:healer	Şifacı
+v:healee	İyileşen
+v:event_damage	Etkinlik Hasarı
+v:event_healing	Etkinlik İyileştirmesi
+v:event_was_critical_hit	Etkinlik Kritik Vuruştu
+v:event_was_health_pack	Etkinlik Sağlık Kiti
+v:event_was_environment	Etkinlik Ortam
+v:event_ability	Etkinlik Kabiliyeti
+v:event_direction	Etkinlik Yönü
+c:Hero:Ana	<en>Ana<en>
+c:Hero:Anran	<en>Anran<en>
+c:Hero:Ashe	<en>Ashe<en>
+c:Hero:Baptiste	<en>Baptiste<en>
+c:Hero:Bastion	<en>Bastion<en>
+c:Hero:Brigitte	<en>Brigitte<en>
+c:Hero:Cassidy	<en>Cassidy<en>
+c:Hero:DMon	<en>D.Mon<en>
+c:Hero:Doctrine	Doktrin
+c:Hero:Domina	<en>Domina<en>
+c:Hero:Doomfist	<en>Doomfist<en>
+c:Hero:Dva	<en>D.Va<en>
+c:Hero:Echo	<en>Echo<en>
+c:Hero:Emre	<en>Emre<en>
+c:Hero:Freja	<en>Freja<en>
+c:Hero:Genji	<en>Genji<en>
+c:Hero:Hanzo	<en>Hanzo<en>
+c:Hero:Hazard	<en>Hazard<en>
+c:Hero:Illari	<en>Illari<en>
+c:Hero:JetpackCat	<en>Roket<en> Kedi
+c:Hero:JunkerQueen	<en>Junker Queen<en>
+c:Hero:Junkrat	<en>Junkrat<en>
+c:Hero:Juno	<en>Juno<en>
+c:Hero:Kiriko	<en>Kiriko<en>
+c:Hero:Lifeweaver	<en>Lifeweaver<en>
+c:Hero:Lucio	<en>Lúcio<en>
+c:Hero:Mauga	<en>Mauga<en>
+c:Hero:Mei	<en>Mei<en>
+c:Hero:Mercy	<en>Mercy<en>
+c:Hero:Mizuki	<en>Mizuki<en>
+c:Hero:Moira	<en>Moira<en>
+c:Hero:Orisa	<en>Orisa<en>
+c:Hero:Pharah	<en>Pharah<en>
+c:Hero:Ramattra	<en>Ramattra<en>
+c:Hero:Reaper	<en>Reaper<en>
+c:Hero:Reinhardt	<en>Reinhardt<en>
+c:Hero:Roadhog	<en>Roadhog<en>
+c:Hero:Shion	<en>Shion<en>
+c:Hero:Sierra	<en>Sierra<en>
+c:Hero:Sigma	<en>Sigma<en>
+c:Hero:Sojourn	<en>Sojourn<en>
+c:Hero:Soldier76	<en>Soldier: 76<en>
+c:Hero:Sombra	<en>Sombra<en>
+c:Hero:Symmetra	<en>Symmetra<en>
+c:Hero:Torbjorn	<en>Torbjörn<en>
+c:Hero:Tracer	<en>Tracer<en>
+c:Hero:Vendetta	<en>Vendetta<en>
+c:Hero:Venture	<en>Venture<en>
+c:Hero:Widowmaker	<en>Widowmaker<en>
+c:Hero:Winston	<en>Winston<en>
+c:Hero:WreckingBall	<en>Wrecking Ball<en>
+c:Hero:Wuyang	<en>Wuyang<en>
+c:Hero:Zarya	<en>Zarya<en>
+c:Hero:Zenyatta	<en>Zenyatta<en>
+c:Map:Aatlis	<en>Aatlis<en>
+c:Map:AntarcticPeninsula	Antarktika Yarımadası
+c:Map:ArenaVictoriae	Zafer Arenası
+c:Map:Ayutthaya	Ayutthaya
+c:Map:BlackForest	Kara Orman
+c:Map:BlackForestWinter	Kara Orman Kış
+c:Map:BlizzardWorld	Blizzard Dünyası
+c:Map:BlizzardWorldWinter	<en>Blizzard<en> Dünyası Kış
+c:Map:Busan	Busan
+c:Map:BusanSanctuaryLunarNewYear	Busan Mabedi Ay Yeni Yılı
+c:Map:Castillo	Kastillo
+c:Map:ChateauGuillard	Guillard Şatosu
+c:Map:ChateauGuillardHalloween	Guillard Şatosu Cadılar Bayramı
+c:Map:CircuitRoyal	<en>Circuit Royal<en>
+c:Map:Colosseo	Colosseo
+c:Map:Dorado	Dorado
+c:Map:EcopointAntarctica	Ekonokta: Antarktika
+c:Map:EcopointAntarcticaWinter	Ekonokta: Antarktika Kış
+c:Map:Eichenwalde	<en>Eichenwalde<en>
+c:Map:Esperanca	Esperança
+c:Map:Gogadoro	Gogadoro
+c:Map:Grimsvotn	<en>Grímsvötn<en>
+c:Map:Hanamura	Hanamura
+c:Map:HanamuraWinter	Hanamura Kış
+c:Map:Hanaoka	Hanaoka
+c:Map:Havana	Havana
+c:Map:Hollywood	Hollywood
+c:Map:HollywoodHalloween	Hollywood Cadılar Bayramı
+c:Map:HorizonLunarColony	Ufuk Ay Kolonisi
+c:Map:Ilios	İlyos
+c:Map:IliosLighthouse	İlyos Deniz Feneri
+c:Map:IliosRuins	İlyos Harabeleri
+c:Map:IliosWell	İlyos Kuyusu
+c:Map:JunkensteinsRevenge	Junkenstein'ın İntikamı
+c:Map:Junkertown	Hurdaköy
+c:Map:Kanezaka	Kanezaka
+c:Map:KingsRow	Kral Yolu
+c:Map:KingsRowWinter	Kral Yolu Kış
+c:Map:LijiangControlCenter	Lijiang Kontrol Merkezi
+c:Map:LijiangControlCenterLunarNewYear	Lijiang Kontrol Merkezi Ay Yeni Yılı
+c:Map:LijiangGarden	Lijiang Bahçesi
+c:Map:LijiangGardenLunarNewYear	Lijiang Bahçesi Ay Yeni Yılı
+c:Map:LijiangNightMarket	Lijiang Gece Pazarı
+c:Map:LijiangNightMarketLunarNewYear	Lijiang Gece Pazarı Ay Yeni Yılı
+c:Map:LijiangTower	<en>Lijiang<en> Kulesi
+c:Map:LijiangTowerLunarNewYear	<en>Lijiang<en> Kulesi Ay Yeni Yılı
+c:Map:Malevento	Malevento
+c:Map:Midtown	<en>Midtown<en>
+c:Map:Necropolis	Nekropol
+c:Map:NeonJunction	NEON KAVŞAĞI
+c:Map:Nepal	Nepal
+c:Map:NepalSanctum	Nepal Tapınağı
+c:Map:NepalShrine	Nepal Mabedi
+c:Map:NepalVillage	Nepal Kasabası
+c:Map:NepalVillageWinter	Nepal Kasabası Kış
+c:Map:NewJunkCity	New Junk <en>City<en>
+c:Map:NewQueenStreet	New Queen Street
+c:Map:Numbani	<en>Numbani<en>
+c:Map:Oasis	Vaha
+c:Map:OasisCityCenter	Vaha Şehir Merkezi
+c:Map:OasisGardens	Vaha Bahçeleri
+c:Map:OasisUniversity	Vaha Üniversitesi
+c:Map:Paraiso	<en>Paraíso<en>
+c:Map:Paris	Paris
+c:Map:Petra	Petra
+c:Map:PlaceLacroix	Lacroix Meydanı
+c:Map:PracticeRange	Poligon
+c:Map:RedwoodDam	Kızılağaç Barajı
+c:Map:Rialto	<en>Rialto<en>
+c:Map:Route66	Route 66
+c:Map:Runasapi	<en>Runasapi<en>
+c:Map:Samoa	Samoa
+c:Map:ShambaliMonastery	Şambali Manastırı
+c:Map:Suravasa	Suravasa
+c:Map:TempleOfAnubis	Anubis Tapınağı
+c:Map:ThroneOfAnubis	<en>Anubis<en>'in Tahtı
+c:Map:VolskayaIndustries	Volskaya Endüstrileri
+c:Map:WatchpointGibraltar	Seyir Noktası: Cebelitarık
+c:Map:WorkshopChamber	Atölye Odası
+c:Map:WorkshopExpanse	Atölye Düzlüğü
+c:Map:WorkshopExpanseNight	Atölye Düzlüğü Gece
+c:Map:WorkshopGreenScreen	Atölye Yeşil Perde
+c:Map:WorkshopIsland	Atölye Adası
+c:Map:WorkshopIslandNight	Atölye Adası Gece
+c:GameMode:Assault	Taarruz
+c:GameMode:BountyHunter	Ödül Avcısı
+c:GameMode:CaptureTheFlag	Bayrak Kapmaca
+c:GameMode:Clash	Kapışma
+c:GameMode:Control	Kontrol
+c:GameMode:Deathmatch	Ölüm Maçı
+c:GameMode:Elimination	Bertaraf
+c:GameMode:Escort	Koruma
+c:GameMode:Flashpoint	Akın Noktası
+c:GameMode:FreezethawElimination	Dondur-Çözdür Bertaraf
+c:GameMode:Hybrid	Hibrit
+c:GameMode:JunkensteinsRevenge	Junkenstein'ın İntikamı
+c:GameMode:MeisSnowballOffensive	<en>Mei<en>'nin Kar Topu Savaşı
+c:GameMode:PracticeRange	Poligon
+c:GameMode:Push	İttir
+c:GameMode:Skirmish	Müsademe
+c:GameMode:SnowballDeathmatch	Kar Topu Ölüm Maçı
+c:GameMode:StadiumPracticeRange	Stadyum
+c:GameMode:TeamDeathmatch	Takımlı Ölüm Maçı
+c:GameMode:YetiHunter	Yeti Avcısı
+c:GameMode:ControlBalancedOverwatch	Kontrol
+c:GameMode:EscortBalancedOverwatch	Koruma
+c:GameMode:HybridBalancedOverwatch	Hibrit
+c:GameMode:PushBalancedOverwatch	İttirme
+c:Color:White	Beyaz
+c:Color:Yellow	Sarı
+c:Color:Green	Yeşil
+c:Color:Purple	Mor
+c:Color:Red	Kırmızı
+c:Color:Blue	Mavi
+c:Color:Aqua	İspirto Mavisi
+c:Color:Orange	Turuncu
+c:Color:SkyBlue	Gök Mavisi
+c:Color:Turquoise	Turkuaz
+c:Color:LimeGreen	Misket Limonu Yeşili
+c:Color:Black	Siyah
+c:Color:Gray	Gri
+c:Color:Rose	Gül
+c:Color:Violet	Menekşe
+c:Color:Team1	1. Takım
+c:Color:Team2	2. Takım
+c:Button:PrimaryFire	Birincil Saldırı
+c:Button:SecondaryFire	İkincil Saldırı
+c:Button:Ability1	1. Kabiliyet
+c:Button:Ability2	2. Kabiliyet
+c:Button:Ultimate	Ulti
+c:Button:Interact	Etkileşim
+c:Button:Jump	Zıpla
+c:Button:Crouch	Çömel
+c:Button:Melee	Yakın saldırı
+c:Button:Reload	Silah Doldur
+c:Team:AllTeams	Tüm Takımlar
+c:Team:Team1	1. Takım
+c:Team:Team2	2. Takım
+c:EventTeam:All	Tümü
+c:EventTeam:Team1	1. Takım
+c:EventTeam:Team2	2. Takım
+c:PlayerSlot:All	Tümü
+c:PlayerSlot:Slot0	0. Yuva
+c:PlayerSlot:Slot1	1. Yuva
+c:PlayerSlot:Slot2	2. Yuva
+c:PlayerSlot:Slot3	3. Yuva
+c:PlayerSlot:Slot4	4. Yuva
+c:PlayerSlot:Slot5	5. Yuva
+c:PlayerSlot:Slot6	6. Yuva
+c:PlayerSlot:Slot7	7. Yuva
+c:PlayerSlot:Slot8	8. Yuva
+c:PlayerSlot:Slot9	9. Yuva
+c:PlayerSlot:Slot10	10. Yuva
+c:PlayerSlot:Slot11	11. Yuva
+c:Icon:ArrowDown	Aşağı Ok
+c:Icon:ArrowLeft	Sol Ok
+c:Icon:ArrowRight	Sağ Ok
+c:Icon:ArrowUp	Yukarı Ok
+c:Icon:Asterisk	Yıldız İşareti
+c:Icon:Bolt	Şimşek
+c:Icon:Checkmark	Onay İmi
+c:Icon:Circle	Yuvarlak
+c:Icon:Club	Sinek
+c:Icon:Diamond	Karo
+c:Icon:Dizzy	Baş Döndüren
+c:Icon:ExclamationMark	Ünlem İşareti
+c:Icon:Eye	Göz
+c:Icon:Fire	Ateş
+c:Icon:Flag	Bayrak
+c:Icon:Halo	Hale
+c:Icon:Happy	Mutlu
+c:Icon:Heart	Kupa
+c:Icon:Moon	Ay
+c:Icon:No	Hayır
+c:Icon:Plus	Artı
+c:Icon:Poison	Zehir
+c:Icon:Poison2	Zehir 2
+c:Icon:QuestionMark	Soru İşareti
+c:Icon:Radioactive	Radyoaktif
+c:Icon:Recycle	Geri Dönüşüm
+c:Icon:RingThick	Kalın Halka
+c:Icon:RingThin	İnce Halka
+c:Icon:Sad	Üzgün
+c:Icon:Skull	Kafatası
+c:Icon:Spade	Maça
+c:Icon:Spiral	Sarmal
+c:Icon:Stop	Dur
+c:Icon:Trashcan	Çöp Kutusu
+c:Icon:Warning	Uyarı
+c:Icon:X	X
+c:HealthType:Health	Can
+c:HealthType:Armor	Zırh
+c:HealthType:Shields	Kalkanlar
+c:Operator:Eq	infix: Küresel.p0 == Küresel.p2
+c:Operator:Ne	infix: Küresel.p0 != Küresel.p2
+c:Operator:Lt	infix: Küresel.p0 < Küresel.p2
+c:Operator:Le	infix: Küresel.p0 <= Küresel.p2
+c:Operator:Gt	infix: Küresel.p0 > Küresel.p2
+c:Operator:Ge	infix: Küresel.p0 >= Küresel.p2
+c:Rounding:Up	At
+c:Rounding:Down	Ekle
+c:Rounding:ToNearest	En Yakına
+c:Transform:Rotation	Rotasyon
+c:Transform:RotationAndTranslation	Rotasyon ve Çeviri
+c:BarrierLos:EnemyBarriersBlock	Düşman Bariyerleri Görüş Alanını Engeller
+c:BarrierLos:AllBarriersBlock	Tüm Bariyerler Görüş Alanını Engeller
+c:BarrierLos:BarriersDoNotBlock	Bariyerler Görüş Alanını Engellemez
+c:LosCheck:Off	Kapalı
+c:LosCheck:Surfaces	Yüzeyler
+c:LosCheck:SurfacesAndEnemyBarriers	Yüzeyler ve Düşman Bariyerleri
+c:LosCheck:SurfacesAndAllBarriers	Yüzeyler ve Tüm Bariyerler
+c:Status:Asleep	Uyuyor
+c:Status:Burning	Yakan
+c:Status:Frozen	Donan
+c:Status:Hacked	Hack'lendi
+c:Status:Invincible	Yok Edilemez
+c:Status:KnockedDown	Düşürüldü
+c:Status:PhasedOut	Kademeli Azalan
+c:Status:Rooted	Sabit
+c:Status:Stunned	Sersemletilen
+c:Status:Unkillable	Öldürülemez
+c:Communication:Acknowledge	Onaylama
+c:Communication:Attacking	Saldıran
+c:Communication:Countdown	Geri Sayım
+c:Communication:Defending	Savunmadayım
+c:Communication:EmoteDown	Alt İfade
+c:Communication:EmoteLeft	Sol İfade
+c:Communication:EmoteRight	Sağ İfade
+c:Communication:EmoteUp	Üst İfade
+c:Communication:FallBack	Geri Çekil
+c:Communication:Go	Hadi
+c:Communication:GoingIn	Giriyorum
+c:Communication:Goodbye	Görüşürüz
+c:Communication:GroupUp	Toplanma
+c:Communication:Hello	Merhaba
+c:Communication:Incoming	Yola Çıktı
+c:Communication:NeedHealing	Can
+c:Communication:NeedHelp	Yardım Lazım
+c:Communication:No	Hayır
+c:Communication:OnMyWay	Yoldayım
+c:Communication:PressTheAttack	Saldırıya Devam
+c:Communication:PushForward	Bastır
+c:Communication:Ready	Hazır
+c:Communication:Sorry	Kusura bakma
+c:Communication:SprayDown	Aşağı Doğru Grafiti
+c:Communication:SprayLeft	Sola Doğru Grafiti
+c:Communication:SprayRight	Sağa Doğru Grafiti
+c:Communication:SprayUp	Üste Doğru Grafiti
+c:Communication:Thanks	Sağ Ol
+c:Communication:UltimateStatus	Ulti Durumu
+c:Communication:VoiceLineDown	Alt Replik
+c:Communication:VoiceLineLeft	Sol Replik
+c:Communication:VoiceLineRight	Sağ Replik
+c:Communication:VoiceLineUp	Üst Replik
+c:Communication:WithYou	Yanındayım
+c:Communication:Yes	Evet
+c:Communication:YouAreWelcome	Rica Ederim
+c:LocalizedString:Hello	Merhaba
+c:LocalizedString:Goodbye	Görüşürüz
+c:LocalizedString:Ready	Hazır
+c:LocalizedString:Score	Skor
+c:LocalizedString:Round	Tur
+c:LocalizedString:Victory	Zafer
+c:LocalizedString:Defeat	Yenilgi
+c:LocalizedString:Empty	
+c:LocalizedString:Pair	{0} {1}
+c:LocalizedString:Colon	{0}: {1}
+c:LocalizedString:Versus	{0} / {1}
+c:WaitBehavior:IgnoreCondition	Koşulu Dikkate Alma
+c:WaitBehavior:AbortWhenFalse	Yanlış Olduğunda Yarıda Kes
+c:WaitBehavior:RestartWhenTrue	Doğru Olduğunda Yeniden Başlat
+c:StartRuleBehavior:RestartRule	Kuralı Yeniden Başlat
+c:StartRuleBehavior:DoNothing	Hiçbir Şey Yapma
+c:Operation:Add	infix: Küresel.p0 += Küresel.p2
+c:Operation:Subtract	infix: Küresel.p0 -= Küresel.p2
+c:Operation:Multiply	infix: Küresel.p0 *= Küresel.p2
+c:Operation:Divide	infix: Küresel.p0 /= Küresel.p2
+c:Operation:Modulo	infix: Küresel.p0 %= Küresel.p2
+c:Operation:RaiseToPower	infix: Küresel.p0 ^= Küresel.p2
+c:Operation:Min	Min.
+c:Operation:Max	Maks.
+c:Operation:AppendToArray	Dizine Ekle
+c:Operation:RemoveFromArrayByValue	Değer Dizininden Kaldır
+c:Operation:RemoveFromArrayByIndex	İndeks Dizininden Kaldır
+c:ChaseRateReevaluation:DestinationAndRate	Varış Noktası ve Oran
+c:ChaseRateReevaluation:None	Yok
+c:ChaseTimeReevaluation:DestinationAndDuration	Varış Noktası ve Süre
+c:ChaseTimeReevaluation:None	Yok
+c:HudLocation:Left	Sol
+c:HudLocation:Top	Zirve
+c:HudLocation:Right	Sağ
+c:SpectatorVisibility:DefaultVisibility	Varsayılan Görünürlük
+c:SpectatorVisibility:VisibleAlways	Her Zaman Görülebilir
+c:SpectatorVisibility:VisibleNever	Asla Görülemez
+c:HudReevaluation:VisibleToAndString	Görenler ve Dizgi
+c:HudReevaluation:String	Dizgi
+c:HudReevaluation:None	Yok
+c:HudReevaluation:Color	Renk
+c:HudReevaluation:StringAndColor	Dizgi ve Renk
+c:HudReevaluation:VisibleTo	Görenler
+c:HudReevaluation:VisibleToAndColor	Görenler ve Renk
+c:HudReevaluation:VisibleToStringAndColor	Görenler Dizgi ve Renk
+c:HudReevaluation:SortOrder	Sıralama Düzeni
+c:HudReevaluation:SortOrderAndColor	Sıralama Düzeni ve Renk
+c:HudReevaluation:SortOrderAndString	Sıralama Düzeni ve Dizgi
+c:HudReevaluation:SortOrderStringAndColor	Sıralama Düzeni Dizgi ve Renk
+c:HudReevaluation:VisibleToAndSortOrder	Görenler ve Sıralama Düzeni
+c:HudReevaluation:VisibleToSortOrderAndColor	Görenler Sıralama Düzeni ve Renk
+c:HudReevaluation:VisibleToSortOrderAndString	Görebilenler Sıralama Düzeni ve Dizgi
+c:HudReevaluation:VisibleToSortOrderStringAndColor	Görenler Sıralama Düzeni Dizgi ve Renk
+c:InWorldTextReevaluation:VisibleToPositionAndString	Görenler Konum ve Dizgi
+c:InWorldTextReevaluation:VisibleToPositionStringAndColor	Görenler Konum Dizgi ve Renk
+c:InWorldTextReevaluation:VisibleToPositionAndColor	Görenler Konum ve Renk
+c:InWorldTextReevaluation:VisibleToAndPosition	Görenler ve Konum
+c:InWorldTextReevaluation:VisibleToAndString	Görenler ve Dizgi
+c:InWorldTextReevaluation:VisibleToStringAndColor	Görenler Dizgi ve Renk
+c:InWorldTextReevaluation:VisibleToAndColor	Görenler ve Renk
+c:InWorldTextReevaluation:VisibleTo	Görenler
+c:InWorldTextReevaluation:String	Dizgi
+c:InWorldTextReevaluation:StringAndColor	Dizgi ve Renk
+c:InWorldTextReevaluation:Color	Renk
+c:InWorldTextReevaluation:None	Yok
+c:ProgressBarHudReevaluation:VisibleToValuesAndColor	Görenler Değerler ve Renk
+c:ProgressBarHudReevaluation:VisibleToAndValues	Görenler ve Değerler
+c:ProgressBarHudReevaluation:VisibleToAndColor	Görenler ve Renk
+c:ProgressBarHudReevaluation:VisibleTo	Görenler
+c:ProgressBarHudReevaluation:ValuesAndColor	Değerler ve Renk
+c:ProgressBarHudReevaluation:Values	Değerler
+c:ProgressBarHudReevaluation:Color	Renk
+c:ProgressBarHudReevaluation:None	Yok
+c:ProgressBarInWorldReevaluation:VisibleToPositionValuesAndColor	Görenler Konum ve Değer ve Renk
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndValues	Görenler Konum ve Değerler
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndColor	Görenler Konum ve Renk
+c:ProgressBarInWorldReevaluation:VisibleToAndPosition	Görenler ve Konum
+c:ProgressBarInWorldReevaluation:VisibleToValuesAndColor	Görenler Değerler ve Renk
+c:ProgressBarInWorldReevaluation:VisibleToAndValues	Görenler ve Değerler
+c:ProgressBarInWorldReevaluation:VisibleToAndColor	Görenler ve Renk
+c:ProgressBarInWorldReevaluation:VisibleTo	Görenler
+c:ProgressBarInWorldReevaluation:PositionValuesAndColor	Konum Değerler ve Renk
+c:ProgressBarInWorldReevaluation:PositionAndValues	Konum ve Değerler
+c:ProgressBarInWorldReevaluation:PositionAndColor	Konum ve Renk
+c:ProgressBarInWorldReevaluation:Position	Konum
+c:ProgressBarInWorldReevaluation:ValuesAndColor	Değerler ve Renk
+c:ProgressBarInWorldReevaluation:Values	Değerler
+c:ProgressBarInWorldReevaluation:Color	Renk
+c:ProgressBarInWorldReevaluation:None	Yok
+c:Clipping:ClipAgainstSurfaces	Yüzeylere Karşı Kırp
+c:Clipping:DoNotClip	Kırpma
+c:IconReevaluation:VisibleToAndPosition	Görenler ve Konum
+c:IconReevaluation:VisibleToPositionAndColor	Görenler Konum ve Renk
+c:IconReevaluation:VisibleToAndColor	Görenler ve Renk
+c:IconReevaluation:VisibleTo	Görenler
+c:IconReevaluation:PositionAndColor	Konum ve Renk
+c:IconReevaluation:Position	Konum
+c:IconReevaluation:Color	Renk
+c:IconReevaluation:None	Yok
+c:EffectReevaluation:VisibleToPositionAndRadius	Görenler Konum ve Yarıçap
+c:EffectReevaluation:VisibleToPositionRadiusAndColor	Görenler Konum Yarıçap ve Renk
+c:EffectReevaluation:VisibleToAndColor	Görenler ve Renk
+c:EffectReevaluation:VisibleTo	Görenler
+c:EffectReevaluation:PositionAndRadius	Konum ve Yarıçap
+c:EffectReevaluation:PositionRadiusAndColor	Konum Yarıçap ve Renk
+c:EffectReevaluation:Color	Renk
+c:EffectReevaluation:None	Yok
+c:ProjectileEffectReevaluation:VisibleToPositionDirectionAndSize	Görenler Konum Yön ve Boyut
+c:ProjectileEffectReevaluation:PositionDirectionAndSize	Konum Yön ve Boyut
+c:ProjectileEffectReevaluation:VisibleTo	Görenler
+c:ProjectileEffectReevaluation:None	Yok
+c:ProjectileEffectReevaluation:VisibleToFriendlyToPositionDirectionAndSize	Görenler Dost Görenler Konum Yön ve Boyut
+c:ProjectileEffectReevaluation:FriendlyToPositionDirectionAndSize	Dost Görenler Konum Yön ve Boyut
+c:ProjectileEffectReevaluation:VisibleToFriendlyTo	Görenler Dost Görenler
+c:ProjectileEffectReevaluation:FriendlyTo	Dost Görenler
+c:Effect:Sphere	Küre
+c:Effect:GoodAura	İyi Aura
+c:Effect:BadAura	Kötü Aura
+c:Effect:Ring	Halka
+c:Effect:LightShaft	Işık Demeti
+c:Effect:Orb	Küre
+c:Effect:Cloud	Bulut
+c:Effect:Sparkles	Pırıltı
+c:Effect:GoodAuraSound	İyi Aura Sesi
+c:Effect:BadAuraSound	Kötü Aura Sesi
+c:Effect:BeaconSound	İşaret Sesi
+c:Effect:DecalSound	Çıkarma Sesi
+c:Effect:EnergySound	Enerji Sesi
+c:Effect:PickUpSound	Kaldırma Sesi
+c:Effect:SmokeSound	Duman Sesi
+c:Effect:SparklesSound	Pırıltı Sesi
+c:BeamEffect:GoodBeam	İyi Işın
+c:BeamEffect:BadBeam	Kötü Işın
+c:BeamEffect:GrappleBeam	Kanca Işını
+c:PlayEffect:GoodExplosion	İyi Patlama
+c:PlayEffect:BadExplosion	Kötü Patlama
+c:PlayEffect:RingExplosion	Halka Patlaması
+c:PlayEffect:GoodPickupEffect	İyi Kaldırma Efekti
+c:PlayEffect:BadPickupEffect	Kötü Kaldırma Efekti
+c:PlayEffect:ExplosionSound	Patlama Sesi
+c:PlayEffect:RingExplosionSound	Halka Patlama Sesi
+c:PlayEffect:BuffExplosionSound	Güçlendirme Patlama Sesi
+c:PlayEffect:BuffImpactSound	Güçlendirme Etki Sesi
+c:PlayEffect:DebuffImpactSound	Zayıflatma Etki Sesi
+c:ProjectileEffect:OrbProjectile	Küre Atılır Cisim
+c:ModifyHealthType:Damage	Hasar
+c:ModifyHealthType:Heal	İyileştirme
+c:Relative:ToWorld	Dünya'ya
+c:Relative:ToPlayer	Oyuncu'ya
+c:Motion:CancelContraryMotion	Zıt Hareketleri İptal Et
+c:Motion:CancelContraryMotionXyz	XYZ Zıt Hareketlerini İptal Et
+c:Motion:IncorporateContraryMotion	Zıt Hareketleri Birleştir
+c:ThrottleBehavior:ReplaceExistingThrottle	Mevcut hızlandırmayı değiştir
+c:ThrottleBehavior:AddToExistingThrottle	Mevcut hızlandırmaya ekle
+c:ThrottleReevaluation:DirectionAndMagnitude	Yön ve Büyüklük
+c:ThrottleReevaluation:None	Yok
+c:FacingReevaluation:DirectionAndTurnRate	Yön ve Dönüş Oranı
+c:FacingReevaluation:None	Yok
+c:AccelerationReevaluation:DirectionRateAndMaxSpeed	Yön Oran ve Maks. Hız
+c:AccelerationReevaluation:None	Yok
+c:DamageModificationReevaluation:ReceiversDamagersAndDamagePercent	Alıcılar Hasar Verenler ve Hasar Yüzdesi
+c:DamageModificationReevaluation:ReceiversAndDamagers	Alıcılar ve Hasar Verenler
+c:DamageModificationReevaluation:None	Yok
+c:HealingModificationReevaluation:ReceiversHealersAndHealingPercent	Alıcılar Şifacılar ve İyileştirme Yüzdesi
+c:HealingModificationReevaluation:ReceiversAndHealers	Alıcılar ve Şifacılar
+c:HealingModificationReevaluation:None	Yok
+c:AssistReevaluation:AssistersAndTargets	Asist Yapanlar ve Hedefler
+c:AssistReevaluation:None	Yok
+c:InvisibleTo:All	Tümü
+c:InvisibleTo:Enemies	Düşmanlar
+c:InvisibleTo:None	Yok
+c:OutlineType:Default	Varsayılan
+c:OutlineType:Occluded	Engelli
+c:OutlineType:Always	Her Zaman
+c:CommunicateType:Acknowledge	Onaylama
+c:CommunicateType:Attacking	Saldıran
+c:CommunicateType:Countdown	Geri Sayım
+c:CommunicateType:Defending	Savunmadayım
+c:CommunicateType:EmoteDown	Alt İfade
+c:CommunicateType:EmoteLeft	Sol İfade
+c:CommunicateType:EmoteRight	Sağ İfade
+c:CommunicateType:EmoteUp	Üst İfade
+c:CommunicateType:FallBack	Geri Çekil
+c:CommunicateType:Go	Hadi
+c:CommunicateType:GoingIn	Giriyorum
+c:CommunicateType:Goodbye	Görüşürüz
+c:CommunicateType:GroupUp	Toplanma
+c:CommunicateType:Hello	Merhaba
+c:CommunicateType:Incoming	Yola Çıktı
+c:CommunicateType:NeedHealing	Can
+c:CommunicateType:NeedHelp	Yardım Lazım
+c:CommunicateType:No	Hayır
+c:CommunicateType:OnMyWay	Yoldayım
+c:CommunicateType:PressTheAttack	Saldırıya Devam
+c:CommunicateType:PushForward	Bastır
+c:CommunicateType:Ready	Hazır
+c:CommunicateType:Sorry	Kusura bakma
+c:CommunicateType:SprayDown	Aşağı Doğru Grafiti
+c:CommunicateType:SprayLeft	Sola Doğru Grafiti
+c:CommunicateType:SprayRight	Sağa Doğru Grafiti
+c:CommunicateType:SprayUp	Üste Doğru Grafiti
+c:CommunicateType:Thanks	Sağ Ol
+c:CommunicateType:UltimateStatus	Ulti Durumu
+c:CommunicateType:VoiceLineDown	Alt Replik
+c:CommunicateType:VoiceLineLeft	Sol Replik
+c:CommunicateType:VoiceLineRight	Sağ Replik
+c:CommunicateType:VoiceLineUp	Üst Replik
+c:CommunicateType:WithYou	Yanındayım
+c:CommunicateType:Yes	Evet
+c:CommunicateType:YouAreWelcome	Rica Ederim
+c:ProjectileEffect:BaptisteBioticLauncher	Baptiste Biyotik Top Tüfek
+c:ProjectileEffect:BastionA36TacticalGrenade	Bastion A-36 Taktiksel Bomba
+c:ProjectileEffect:EchoStickyBomb	Echo Yapışkan Bomba
+c:ProjectileEffect:GenjiShuriken	Genji Ninja Yıldızı
+c:ProjectileEffect:LucioSonicAmplifier	Lucio Sonik Amfi
+c:ProjectileEffect:MeiIcicle	Mei Buz Dişi
+c:ProjectileEffect:MercyCaduceusBlaster	Mercy Kadüse Tabancası
+c:ProjectileEffect:MoiraDamageOrb	Moira Hasar Küresi
+c:ProjectileEffect:MoiraHealOrb	Moira İyileştirme Küresi
+c:ProjectileEffect:OrisaFusionDriver	Orisa Füzyon Derleyici
+c:ProjectileEffect:PharahRocket	Pharah Roketi
+c:ProjectileEffect:ReinhardtFireStrike	Reinhardt Ateş Dalgası
+c:ProjectileEffect:RoadhogScrap	Roadhog Hurda
+c:ProjectileEffect:RoadhogScrapBall	Roadhog Hurda Topu
+c:ProjectileEffect:SigmaHypersphere	Sigma Hiperküre
+c:ProjectileEffect:SymmetraPhotonProjector	Symmetra Foton Projektörü
+c:ProjectileEffect:RamattraRavenousVortexSphere	Ramattra Tükeniş Girdabı Küresi
+c:ProjectileEffect:ZaryaGraviton	Zarya Graviton
+c:ProjectileEffect:ZaryaParticleCannon	Zarya Parçacık Topu
+c:Effect:OrisaAmplifierSound	Orisa Amfi Sesi
+c:Effect:OrisaHaltTendrilSound	Orisa Dur! Bağlama Sesi
+c:Effect:MercyBoostBeamSound	Mercy Hasar Işını Sesi
+c:Effect:MercyHealBeamSound	Mercy İyileştirme Işını Sesi
+c:Effect:JunkratTrapChainSound	Junkrat Tuzak Zincir Sesi
+c:Effect:EchoFocusingBeamSound	Echo Yoğun Işın Sesi
+c:Effect:MoiraGraspConnectedSound	Moira Tutuş Bağlantı Sesi
+c:Effect:MoiraOrbDamageSound	Moira Küre Hasar Sesi
+c:Effect:MoiraOrbHealSound	Moira Küre İyileştirme Sesi
+c:Effect:MoiraCoalescenceSound	Moira Kaynaşım Sesi
+c:Effect:ZaryaParticleBeamSound	Zarya Parçacık Işını Sesi
+c:Effect:OmnicSlicerBeamSound	Omnik Biçici Işın Sesi
+c:Effect:WinstonTeslaCannonSound	Winston Tesla Topu Sesi
+c:Effect:SymmetraProjectorSound	Symmetra Foton Projektörü Sesi
+c:Effect:AnaNanoBoostedSound	Ana Nano Takviye Sesi
+c:Effect:BaptisteImmortalityFieldProtectedSound	Baptiste Ölümsüzlük Sahası Koruma Sesi
+c:Effect:EchoCloningSound	Echo Klonlama Sesi
+c:Effect:LucioSoundBarrierProtectedSound	Lúcio Ses Bariyeri Koruma Sesi
+c:Effect:MeiFrozenSound	Mei Donduruldu Sesi
+c:Effect:MercyDamageBoostedSound	Mercy Hasar Takviyesi Sesi
+c:Effect:SigmaGraviticFluxTargetSound	Sigma Çekimsel Sapma Hedef Sesi
+c:Effect:SombraHackingSound	Sombra Sisteme Sızma Sesi
+c:Effect:SombraHackedSound	Sombra Hack'lendi Sesi
+c:Effect:TorbjornOverloadingSound	Torbjörn Yük Aşırtma Sesi
+c:Effect:WidowmakerVenomMineTargetSound	Widowmaker Zehirli Mayın Hedef Sesi
+c:Effect:WinstonTeslaCannonTargetSound	Winston Tesla Topu Hedef Sesi
+c:Effect:WinstonPrimalRageSound	Winston İlkel Öfke Sesi
+c:Effect:WreckingBallAdaptiveShieldTargetSound	Wrecking Ball Uyarlanır Kalkan Hedef Sesi
+c:Effect:WreckingBallPiledriverFireSound	Wrecking Ball Smaç Ateş Sesi
+c:Effect:ZenyattaOrbOfDiscordTargetSound	Zenyatta Kaos Küresi Hedef Sesi
+c:Effect:HealTargetActiveEffect	Hedefteki Aktif İyileştirme Etkisi
+c:Effect:HealTargetEffect	Hedefteki İyileştirme Etkisi
+c:Effect:AnaBioticGrenadeIncreasedHealingEffect	Ana Biyotik Bomba Artırılmış İyileştirme Efekti
+c:Effect:AnaNanoBoostedEffect	Ana Nano Takviye Efekti
+c:Effect:BaptisteImmortalityFieldProtectedEffect	Baptiste Ölümsüzlük Sahası Koruma Efekti
+c:Effect:EchoCloningEffect	Echo Klonlama Efekti
+c:Effect:LucioSoundBarrierProtectedEffect	Lúcio Ses Bariyeri Koruma Efekti
+c:Effect:MercyDamageBoostedEffect	Mercy Hasar Takviyesi Efekti
+c:Effect:ReaperWraithFormEffect	Reaper Tayf Formu Efekti
+c:Effect:Soldier76SprintingEffect	Soldier: 76 Depar Efekti
+c:Effect:TorbjornOverloadingEffect	Torbjörn Yük Aşırtma Efekti
+c:Effect:WinstonPrimalRageEffect	Winston İlkel Öfke Efekti
+c:Effect:WreckingBallAdaptiveShieldTargetEffect	Wrecking Ball Uyarlanır Kalkan Hedef Efekti
+c:Effect:WreckingBallPiledriverFireEffect	Wrecking Ball Smaç Ateş Efekti
+c:Effect:AnaBioticGrenadeNoHealingEffect	Ana Biyotik Bomba İyileştirme Yok Efekti
+c:Effect:AnaSleepingEffect	Ana Uyku Efekti
+c:Effect:AsheDynamiteBurningParticleEffect	Ashe Dinamit Yanıcı Parçacık Efekti
+c:Effect:AsheDynamiteBurningMaterialEffect	Ashe Dinamit Yanıcı Malzeme Efekti
+c:Effect:CassidyFlashbangStunnedEffect	Cassidy Flaş Bombası Sersemletme Efekti
+c:Effect:MeiFrozenEffect	Mei Donma Efekti
+c:Effect:SigmaGraviticFluxTargetEffect	Sigma Çekimsel Sapma Hedef Efekti
+c:Effect:SombraHackedLoopingEffect	Sombra Hack Döngü Efekti
+c:Effect:WidowmakerVenomMineTargetEffect	Widowmaker Zehirli Mayın Hedef Efekti
+c:Effect:WinstonTeslaCannonTargetEffect	Winston Tesla Topu Hedef Efekti
+c:Effect:ZenyattaOrbOfDiscordTargetEffect	Zenyatta Kaos Küresi Hedef Efekti
+c:BeamEffect:BrigitteFlailChainBeam	Brigitte Zincirli Gürz Işını
+c:BeamEffect:EchoFocusingBeam	Echo Yoğun Işın
+c:BeamEffect:JunkratTrapChainBeam	Junkrat Tuzak Zincir Işını
+c:BeamEffect:MercyHealBeam	Mercy İyileştirme Işını
+c:BeamEffect:MercyBoostBeam	Mercy Hasar Işını
+c:BeamEffect:MoiraOrbHealBeam	Moira İyileştirme Işını - Küre
+c:BeamEffect:MoiraOrbDamageBeam	Moira Hasar Işını - Küre
+c:BeamEffect:MoiraGraspConnectedBeam	Moira Tutuş Bağlantı Işını
+c:BeamEffect:MoiraCoalescenceBeam	Moira Kaynaşım Işını
+c:BeamEffect:OrisaHaltTendrilBeam	Orisa Dur! Bağlama Işını
+c:BeamEffect:OrisaAmplifierBeam	Orisa Amfi Işını
+c:BeamEffect:SymmetraProjectorBeam	Symmetra Projektör Işını
+c:BeamEffect:SymmetraTurretBeam	Symmetra Taret Işını
+c:BeamEffect:TorbjornTurretSightBeam	Torbjörn Taret Görüş Işını
+c:BeamEffect:WinstonTeslaCannonBeam	Winston Tesla Topu Işını
+c:BeamEffect:ZaryaParticleBeam	Zarya Parçacık Işını
+c:BeamEffect:OmnicSlicerBeam	Omnik Biçici Işını
+c:PlayEffect:AnaBioticGrenadeIncreasedHealingSound	Ana Biyotik Bomba Artırılmış İyileştirme Sesi
+c:PlayEffect:AnaBioticGrenadeNoHealingSound	Ana Biyotik Bomba İyileştirme Yok Sesi
+c:PlayEffect:AnaSleepingSound	Ana Uyku Sesi
+c:PlayEffect:ReaperWraithFormSound	Reaper Tayf Formu Sesi
+c:PlayEffect:SombraTranslocatingSound	Sombra Yer Değiştirici Sesi
+c:PlayEffect:Soldier76SprintStartSound	Soldier: 76 Depar Başlangıç Sesi
+c:PlayEffect:HealTargetActiveEffect	Hedefteki Aktif İyileştirme Etkisi
+c:PlayEffect:SombraTranslocatingMaterialEffect	Sombra Yer Değiştiren Materyal Efekti
+c:PlayEffect:CassidyFlashbangStunnedEffect	Cassidy Flaş Bombası Sersemletme Efekti
+c:PlayEffect:SombraHackedStartingEffect	Sombra Hack Başlangıç Efekti
+c:PlayEffect:BrigitteRepairPackImpactEffect	Brigitte Tamir Çantası Etki Efekti
+c:PlayEffect:BrigitteRepairPackArmorEffect	Brigitte Tamir Çantası Zırh Efekti
+c:PlayEffect:BrigitteWhipShotHealAreaEffect	Brigitte Zincir Kamçı İyileştirme Alanı Efekti
+c:PlayEffect:DvaMicroMissilesExplosionEffect	D.Va Mikrofüze Patlama Efekti
+c:PlayEffect:DvaSelfDestructExplosionEffect	D.Va Kendini İmha Patlama Efekti
+c:PlayEffect:EchoStickyBombExplosionEffect	Echo Yapışkan Bomba Patlama Efekti
+c:PlayEffect:HanzoSonicArrowInitialPulseEffect	Hanzo Sonik Ok Başlangıç Pals Efekti
+c:PlayEffect:LucioSoundBarrierCastEffect	Lúcio Ses Bariyeri Oluşturma Efekti
+c:PlayEffect:MoiraFadeDisappearEffect	Moira Kaybol Kaybolma Efekti
+c:PlayEffect:MoiraFadeReappearEffect	Moira Kaybol Geri Gelme Efekti
+c:PlayEffect:OrisaHaltImplosionEffect	Orisa Dur! İç Patlama Efekti
+c:PlayEffect:SigmaHypersphereImplosionEffect	Sigma Hiperküre İç Patlama Efekti
+c:PlayEffect:SombraLogoEffect	Sombra Logo Efekti
+c:PlayEffect:SombraTranslocatorDisappearEffect	Sombra Yer Değiştirici Kaybolma Efekti
+c:PlayEffect:SombraTranslocatorReappearEffect	Sombra Yer Değiştirici Geri Gelme Efekti
+c:PlayEffect:SombraEmpExplosionEffect	Sombra EMP Patlama Efekti
+c:PlayEffect:SymmetraTeleporterReappearEffect	Symmetra Işınlayıcı Geri Gelme Efekti
+c:PlayEffect:TracerRecallDisappearEffect	Tracer Geri Sarım Kaybolma Efekti
+c:PlayEffect:TracerRecallReappearEffect	Tracer Geri Sarım Belirme Efekti
+c:PlayEffect:ZaryaParticleCannonExplosionEffect	Zarya Parçacık Topu Patlama Efekti
+c:PlayEffect:AnaBioticGrenadeExplosionSound	Ana Biyotik Bomba Patlama Sesi
+c:PlayEffect:AsheDynamiteExplosionSound	Ashe Dinamit Patlama Sesi
+c:PlayEffect:BaptisteBioticLauncherExplosionSound	Baptiste Biyotik Top Tüfek Patlama Sesi
+c:PlayEffect:BastionTankCannonExplosionSound	Bastion Tank Topu Patlama Sesi
+c:PlayEffect:BrigitteWhipShotHealAreaSound	Brigitte Zincir Kamçı İyileştirme Alanı Sesi
+c:PlayEffect:BrigitteRepairPackImpactSound	Brigitte Tamir Çantası Etki Sesi
+c:PlayEffect:BrigitteRepairPackArmorSound	Brigitte Tamir Çantası Zırh Sesi
+c:PlayEffect:DvaMicroMissilesExplosionSound	DVa Mikrofüze Patlama Sesi
+c:PlayEffect:DvaSelfDestructExplosionSound	D.Va Kendini İmha Patlama Sesi
+c:PlayEffect:DoomfistRisingUppercutLeapSound	Doomfist Arşa Aparkat Zıplama Sesi
+c:PlayEffect:DoomfistRisingUppercutImpactSound	Doomfist Arşa Aparkat Etki Sesi
+c:PlayEffect:DoomfistMeteorStrikeImpactSound	Doomfist Meteor Vurgunu Etki Sesi
+c:PlayEffect:EchoStickyBombExplosionSound	Echo Yapışkan Bomba Patlama Sesi
+c:PlayEffect:JunkratFragLauncherExplosionSound	Junkrat Misketatar Patlama Sesi
+c:PlayEffect:JunkratConcussionMineExplosionSound	Junkrat Sarsıntı Mayını Patlama Sesi
+c:PlayEffect:JunkratRipTireExplosionSound	Junkrat Bas Gaza Patlama Sesi
+c:PlayEffect:HanzoSonicArrowInitialPulseSound	Hanzo Sonik Ok Başlangıç Pals Sesi
+c:PlayEffect:LucioSoundBarrierCastSound	Lúcio Ses Bariyeri Oluşturma Sesi
+c:PlayEffect:CassidyFlashbangExplosionSound	Cassidy Flaş Bombası Patlama Sesi
+c:PlayEffect:MoiraFadeDisappearSound	Moira Kaybol Kaybolma Sesi
+c:PlayEffect:MoiraFadeReappearSound	Moira Kaybol Geri Gelme Sesi
+c:PlayEffect:OrisaHaltImplosionSound	Orisa Dur! İç Patlama Sesi
+c:PlayEffect:PharahRocketLauncherExplosionSound	Pharah Roketatar Patlama Sesi
+c:PlayEffect:PharahConcussiveBlastSound	Pharah Sarsıcı Patlama Sesi
+c:PlayEffect:PharahBarrageExplosionSound	Pharah Yaylım Patlama Sesi
+c:PlayEffect:ReinhardtFireStrikeTargetImpactSound	Reinhardt Ateş Dalgası Hedef Darbe Sesi
+c:PlayEffect:SigmaHypersphereImplosionSound	Sigma Hiperküre İç Patlama Sesi
+c:PlayEffect:SigmaAccretionImpactSound	Sigma Yığılım Darbe Sesi
+c:PlayEffect:SombraLogoSound	Sombra Logo Sesi
+c:PlayEffect:SombraTranslocatorDisappearSound	Sombra Yer Değiştirici Kaybolma Sesi
+c:PlayEffect:SombraTranslocatorReappearSound	Sombra Yer Değiştirici Geri Gelme Sesi
+c:PlayEffect:SombraEmpExplosionSound	Sombra EMP Patlama Sesi
+c:PlayEffect:SymmetraTeleporterReappearSound	Symmetra Işınlayıcı Geri Gelme Sesi
+c:PlayEffect:TracerRecallDisappearSound	Tracer Geri Sarım Kaybolma Sesi
+c:PlayEffect:TracerRecallReappearSound	Tracer Geri Sarım Geri Gelme Sesi
+c:PlayEffect:WidowmakerVenomMineExplosionSound	Widowmaker Zehirli Mayın Patlama Sesi
+c:PlayEffect:WinstonJumpPackLandingSound	Winston Uzun Sıçrama Yere İniş Sesi
+c:PlayEffect:WreckingBallPiledriverImpactSound	Wrecking Ball Smaç Darbe Sesi
+c:PlayEffect:WreckingBallMinefieldExplosionSound	Wrecking Ball Mayın Tarlası Patlama Sesi
+c:PlayEffect:ZaryaParticleCannonExplosionSound	Zarya Parçacık Topu Patlama Sesi
+c:PlayEffect:AnaBioticGrenadeExplosionEffect	Ana Biyotik Bomba Patlama Efekti
+c:PlayEffect:AsheDynamiteExplosionEffect	Ashe Dinamit Patlama Efekti
+c:PlayEffect:BaptisteBioticLauncherExplosionEffect	Baptiste Biyotik Top Tüfek Patlama Efekti
+c:PlayEffect:BastionTankCannonExplosionEffect	Bastion Tank Topu Patlama Efekti
+c:PlayEffect:DoomfistRisingUppercutLeapEffect	Doomfist Arşa Aparkat Sıçrama Efekti
+c:PlayEffect:DoomfistRisingUppercutImpactEffect	Doomfist Arşa Aparkat Darbe Efekti
+c:PlayEffect:DoomfistMeteorStrikeImpactEffect	Doomfist Meteor Vurgunu Darbe Efekti
+c:PlayEffect:JunkratFragLauncherExplosionEffect	Junkrat Misketatar Patlama Efekti
+c:PlayEffect:JunkratConcussionMineExplosionEffect	Junkrat Sarsıntı Mayını Patlama Efekti
+c:PlayEffect:JunkratRipTireExplosionEffect	Junkrat Bas Gaza Patlama Efekti
+c:PlayEffect:CassidyFlashbangExplosionEffect	Cassidy Flaş Bombası Patlama Efekti
+c:PlayEffect:PharahRocketLauncherExplosionEffect	Pharah Roketatar Patlama Efekti
+c:PlayEffect:PharahConcussiveBlastEffect	Pharah Sarsıcı Patlama Efekti
+c:PlayEffect:PharahBarrageExplosionEffect	Pharah Yaylım Patlama Efekti
+c:PlayEffect:ReinhardtFireStrikeTargetImpactEffect	Reinhardt Ateş Dalgası Hedefe Darbe Efekti
+c:PlayEffect:SigmaAccretionImpactEffect	Sigma Yığılım Darbe Efekti
+c:PlayEffect:WidowmakerVenomMineExplosionEffect	Widowmaker Zehirli Mayın Patlama Efekti
+c:PlayEffect:WinstonJumpPackLandingEffect	Winston Uzun Sıçrama Yere İniş Efekti
+c:PlayEffect:WreckingBallPiledriverImpactEffect	Wrecking Ball Smaç Darbe Efekti
+c:PlayEffect:WreckingBallMinefieldExplosionEffect	Wrecking Ball Mayın Tarlası Patlama Efekti
+c:Statistic:AllDamageDealt	Verilen Toplam Hasar
+c:Statistic:BarrierDamageDealt	Verilen Bariyer Hasarı
+c:Statistic:DamageBlocked	Engellenen Hasar
+c:Statistic:DamageTaken	Alınan Hasar
+c:Statistic:Deaths	Ölüm
+c:Statistic:DefensiveAssists	Defansif Asist
+c:Statistic:Eliminations	Bertaraf
+c:Statistic:EnvironmentalDeaths	Çevresel Ölüm
+c:Statistic:EnvironmentalKills	Çevresel Öldürüş
+c:Statistic:FinalBlows	Son Vuruş
+c:Statistic:HealingDealt	Verilen İyileştirme
+c:Statistic:HeroDamageDealt	Verilen Kahraman Hasarı
+c:Statistic:MultikillBest	En İyi Çoklu Öldürme
+c:Statistic:Multikills	Çoklu Öldürme
+c:Statistic:ObjectiveKills	Hedef Öldürüşleri
+c:Statistic:OffensiveAssists	Ofansif Asist
+c:Statistic:SoloKills	Tek Başına Öldürüş
+c:Statistic:UltimatesEarned	Kazanılan Ultiler
+c:Statistic:UltimatesUsed	Kullanılan Ultiler
+c:Statistic:WeaponAccuracy	Silah İsabetliliği
+c:Statistic:HealingReceived	Alınan İyileştirme
+c:Statistic:SelfHealing	Kendini İyileştirme
+c:Statistic:ShotsFired	Yapılan Atış
+c:Statistic:ShotsHit	İsabetli Atış
+c:Statistic:ShotsMissed	İsabetsiz Atışlar
+c:Statistic:CriticalHits	Kritik Vuruş
+c:Statistic:CriticalHitAccuracy	Kritik Vuruş İsabetliliği
+c:Statistic:ScopedAccuracy	Dürbünlü İsabetlilik
+c:Statistic:ScopedCriticalHitAccuracy	Dürbünlü Kritik Vuruş İsabetliliği
+c:Statistic:ScopedCriticalHitKills	Dürbünlü Kritik Vuruş Öldürüşü
+c:Statistic:ScopedCriticalHits	Dürbünlü Kritik Vuruş
+c:Statistic:ScopedHits	Dürbünlü İsabet
+c:Statistic:ScopedShots	Dürbünlü Atış
+k:rule	kural
+k:event	etkinlik
+k:conditions	koşullar
+k:actions	eylemler
+k:global_prefix	Küresel
+k:number	12345.678
+k:disabled_action	devre dışı
+k:disabled_condition	devre dışı
+k:syntax:0:0	Devam Eden - Her Oyuncu
+k:syntax:0:1	Tümü
+k:syntax:0:2	Tümü
+k:syntax:1:0	Küresel.p0 == Doğru
+k:syntax:1:1	Küresel.p1 != Yanlış
+k:syntax:1:2	Küresel.p2 < 1.500
+k:syntax:1:3	Küresel.p3 <= -0.250
+k:syntax:1:4	Küresel.p4 > 1000000
+k:syntax:1:5	Küresel.p5 >= 0.001
+k:syntax:1:6	Etkinlik Oyuncusu.p6 == Geçersiz
+k:syntax:1:7	devre dışı Etkinlik Oyuncusu.p6 == Geçersiz
+k:comment:2:0	k:comment
+k:syntax:2:0	Küresel.out = 12345.678
+k:syntax:2:1	Küresel.out += 1
+k:syntax:2:2	Küresel.out -= 2
+k:syntax:2:3	Küresel.out *= 3
+k:syntax:2:4	Küresel.out /= 4
+k:syntax:2:5	devre dışı Küresel.out /= 4
+k:syntax:2:6	Etkinlik Oyuncusu.p7 = Vektör(1.500, -2.250, 3)
+k:syntax:2:7	Küresel.p8[2] = 0.500
+k:disabled_rule	devre dışı kural

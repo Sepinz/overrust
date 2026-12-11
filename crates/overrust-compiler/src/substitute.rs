@@ -24,8 +24,10 @@
 
 use crate::lower::{Local, Lowered, VIRTUAL_BASE};
 use overrust_catalog::{ActionId, ValueId, catalog};
+use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
 use overrust_workshop::{Expr, ExprId, Stmt, VarScope};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 /// Actions and values the pass needs to recognise.
@@ -157,29 +159,51 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
     }
 }
 
-/// Variables `e` reads, and whether it draws random numbers.
-fn reads_of(b: &Builder, e: ExprId, out: &mut Vec<(VarScope, u16)>) -> bool {
+/// The variables an expression reads, each once in the order a walk of it
+/// first meets them (the first pooled result it reads decides whose it is:
+/// see `pooled_result`), and whether it draws random numbers.
+type Reads = (Rc<[(VarScope, u16)]>, bool);
+
+/// [`Reads`] of `e`, kept in `memo` by node. Nodes are hash-consed and
+/// never change, so a value built from substituted ones (a chain of
+/// `let`s) is read once per node, not once per substitution.
+fn reads_of(b: &Builder, e: ExprId, memo: &mut FxHashMap<ExprId, Reads>) -> Reads {
+    if let Some(r) = memo.get(&e) {
+        return r.clone();
+    }
+    let mut out = Vec::new();
+    let mut random = false;
     match b.get(e) {
         Expr::Global(v) => out.push((VarScope::Global, v.0)),
         Expr::Player(p, v) => {
             out.push((VarScope::Player, v.0));
-            return reads_of(b, *p, out);
+            let (inner, r) = reads_of(b, *p, memo);
+            out.extend_from_slice(&inner);
+            random = r;
         }
         Expr::Value(v, args) => {
-            let mut random = ids().random.contains(v);
+            random = ids().random.contains(v);
             // `Global Variable(x)` and `Player Variable(p, x)` read `x`
             // through a reference.
             for &a in args.iter() {
                 if let Expr::VarRef(s, x) = b.get(a) {
                     out.push((*s, x.0));
                 }
-                random |= reads_of(b, a, out);
+                let (inner, r) = reads_of(b, a, memo);
+                out.extend_from_slice(&inner);
+                random |= r;
             }
-            return random;
         }
         _ => {}
     }
-    false
+    // Keep each variable's first occurrence, as the walk met it.
+    if out.len() > 1 {
+        let mut seen = FxHashMap::default();
+        out.retain(|v| seen.insert(*v, ()).is_none());
+    }
+    let r: Reads = (out.into(), random);
+    memo.insert(e, r.clone());
+    r
 }
 
 /// Where a read of `target` sits in an expression.
@@ -272,6 +296,18 @@ fn single_set(b: &Builder, s: &Stmt) -> Option<(usize, ExprId, Expr)> {
 
 /// A statement that cannot change the value of an expression reading
 /// `reads`: an assignment to some other variable.
+/// The local an assignment statement writes, if it writes one.
+fn assigned_local(b: &Builder, s: &Stmt) -> Option<usize> {
+    let Stmt::Action { id, args, .. } = s else {
+        return None;
+    };
+    let k = ids().assigns.iter().position(|a| a == id)?;
+    match b.get(*args.get(k % 2)?) {
+        Expr::VarRef(_, v) => local_of(v.0),
+        _ => None,
+    }
+}
+
 fn transparent(b: &Builder, s: &Stmt, reads: &[(VarScope, u16)]) -> bool {
     let Stmt::Action { id, args, .. } = s else {
         return false;
@@ -327,15 +363,46 @@ fn substitute_into(b: &mut Builder, s: &mut Stmt, read: &Expr, with: ExprId) {
 struct Pass<'a> {
     uses: Vec<Uses>,
     locals: &'a mut [Local],
+    /// [`Lowered::calls`].
+    calls: &'a mut [(u32, u32, u32, u32)],
     done: u32,
+    /// [`reads_of`]'s results, by node.
+    reads: FxHashMap<ExprId, Reads>,
 }
 
 impl Pass<'_> {
+    /// The callee whose pooled result slot (`lower::settle_calls`)
+    /// `reads` contains, if any.
+    fn pooled_result(&self, l: usize, reads: &[(VarScope, u16)]) -> Option<u32> {
+        let owner = self.locals[l].owner;
+        reads.iter().find_map(|&(_, idx)| {
+            let x = local_of(idx).and_then(|x| self.locals.get(x))?;
+            (x.conv && !x.pinned && x.owner != owner).then_some(x.owner)
+        })
+    }
+
+    /// Whether `s` writes a pooled parameter of a subroutine other than
+    /// `callee`. Each callee's slots are kept clear of its caller's locals,
+    /// not of another callee's: in `pair(x, f())`, `pair`'s parameters may
+    /// share a slot with `f`'s result, so the result must not be read
+    /// after one of them is written. Checked only for the statements
+    /// passed over, not the one receiving the read: an action evaluates
+    /// its arguments before it writes.
+    fn writes_other_param(&self, b: &Builder, s: &Stmt, callee: u32) -> bool {
+        let Some(x) = assigned_local(b, s).and_then(|x| self.locals.get(x)) else {
+            return false;
+        };
+        x.conv && !x.pinned && x.owner != callee
+    }
+
     fn block(&mut self, b: &mut Builder, stmts: &mut Vec<Stmt>) {
-        let mut i = 0;
-        while i < stmts.len() {
+        // Substituted assignments are dropped together at the end: removing
+        // each in place shifted the rest of the block, quadratic in its
+        // length. `try_at` only looks forward, so they can wait.
+        let mut gone = vec![false; stmts.len()];
+        for i in 0..stmts.len() {
             if self.try_at(b, stmts, i) {
-                stmts.remove(i);
+                gone[i] = true;
                 self.done += 1;
                 continue;
             }
@@ -354,7 +421,13 @@ impl Pass<'_> {
                 }
                 Stmt::While { body, .. } | Stmt::For { body, .. } => self.block(b, body),
             }
-            i += 1;
+        }
+        if gone.contains(&true) {
+            let mut i = 0;
+            stmts.retain(|_| {
+                i += 1;
+                !gone[i - 1]
+            });
         }
     }
 
@@ -379,11 +452,18 @@ impl Pass<'_> {
         if u.reads != 1 {
             return false;
         }
-        let mut reads = Vec::new();
-        if reads_of(b, value, &mut reads) {
+        let (reads, random) = reads_of(b, value, &mut self.reads);
+        if random {
             return false;
         }
+        let pooled = self.pooled_result(l, &reads);
         for s in &mut stmts[i + 1..] {
+            // The receiving statement reads its arguments before it writes,
+            // so only the statements passed over can clobber the result.
+            let receiving = receives(b, s, &read).is_some();
+            if !receiving && pooled.is_some_and(|c| self.writes_other_param(b, s, c)) {
+                return false;
+            }
             match receives(b, s, &read) {
                 Some(true) => {
                     substitute_into(b, s, &read, value);
@@ -401,12 +481,25 @@ impl Pass<'_> {
                     // then. Otherwise a local that starts in between may
                     // share a slot with one and overwrite it.
                     let (end, ephemeral) = (self.locals[l].end, self.locals[l].ephemeral);
-                    for &(_, idx) in &reads {
+                    let (owner, start) = (self.locals[l].owner, self.locals[l].start);
+                    for &(_, idx) in reads.iter() {
                         if let Some(x) = local_of(idx)
                             && let Some(x) = self.locals.get_mut(x)
                         {
                             x.end = x.end.max(end);
                             x.ephemeral &= ephemeral;
+                            // A pooled result slot (`lower::settle_calls`),
+                            // now read where `l` was: the call it is the
+                            // result of lasts until then.
+                            if x.conv && !x.pinned && x.owner != owner {
+                                let callee = x.owner;
+                                for c in self.calls.iter_mut() {
+                                    if c.0 == owner && c.3 == callee && c.1 <= start && start < c.2
+                                    {
+                                        c.2 = c.2.max(end);
+                                    }
+                                }
+                            }
                         }
                     }
                     return true;
@@ -432,7 +525,9 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
     let mut pass = Pass {
         uses,
         locals: &mut l.locals,
+        calls: &mut l.calls,
         done: 0,
+        reads: FxHashMap::default(),
     };
     for r in l.rules.iter_mut() {
         // Removing an assignment would move where a `Skip` lands.
@@ -456,6 +551,28 @@ mod tests {
         let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags));
         let start = out.find("actions").expect("actions");
         out[start..].to_string()
+    }
+
+    /// `pooled_result` takes the first pooled read, so the reads keep the
+    /// order a walk meets them (as before they were memoised), each once.
+    #[test]
+    fn reads_keep_first_occurrence_order() {
+        use overrust_workshop::build::Builder;
+        use overrust_workshop::{Expr, VarIdx, VarScope};
+        let mut b = Builder::new();
+        let add = overrust_catalog::catalog()
+            .value_by_wname("Add")
+            .expect("Add");
+        let g9 = b.add(Expr::Global(VarIdx(9)));
+        let g2 = b.add(Expr::Global(VarIdx(2)));
+        let inner = b.value(add, &[g9, g2]);
+        let e = b.value(add, &[inner, g9]);
+        let mut memo = Default::default();
+        let (reads, random) = super::reads_of(&b, e, &mut memo);
+        assert_eq!(&*reads, &[(VarScope::Global, 9), (VarScope::Global, 2)]);
+        assert!(!random);
+        // A memoised node gives the same answer.
+        assert_eq!(&*super::reads_of(&b, e, &mut memo).0, &*reads);
     }
 
     #[test]

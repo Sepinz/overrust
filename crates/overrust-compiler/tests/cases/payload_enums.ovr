@@ -1,0 +1,42 @@
+// Enums with payloads (Phase II B3, second part): the Workshop text.
+// `state` is a tag and two slots, one for the player and one for the
+// number; `Idle` writes the tag only.
+
+enum State {
+    Idle,
+    Chasing { target: Player },
+    Cooldown(Number),
+}
+
+struct Bot {
+    id: Number,
+    state: State,
+}
+
+global state: State;
+global bots: [Bot] = [];
+global n: Number = 0;
+player mood: State;
+
+rule "Machine" on each_player(All, All) {
+    state = State::Cooldown(5);
+    match state {
+        State::Idle => n = 1,
+        State::Chasing { target } => { small_message(target, "run"); }
+        State::Cooldown(t) => { n = t; }
+    }
+    if let State::Cooldown(t) = state {
+        n += t;
+    }
+    if state == State::Idle {
+        n = 9;
+    }
+    state = State::Idle;
+    mood = State::Chasing { target: event_player() };
+    n = match mood {
+        State::Idle => 1,
+        State::Chasing { .. } => 2,
+        State::Cooldown(_) => 3,
+    };
+    bots.push(Bot { id: 1, state: State::Cooldown(n) });
+}

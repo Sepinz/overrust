@@ -1,0 +1,205 @@
+//! OverRust geometry verification mode (Phase II, S2).
+//!
+//! Checks, inside the real game, what the Workshop documentation leaves
+//! open about the geometry values the simulator now computes: `Angle
+//! Between Vectors`, `Angle Difference`, `Closest Player To` and `Players
+//! Within Radius`. Each row names a fidelity ledger entry still Unknown
+//! (docs/fidelity.md) and states what the simulator predicts: PASS means
+//! the game agrees, and the entry can become Measured; FAIL means the
+//! simulator must change. The detail line is what to record either way.
+//! The mode also runs in the simulator, where every row must pass
+//! (crates/overrust-compiler/tests/geometry_mode.rs). See verify/README.md.
+//!
+//! Rows are `G*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away. Rows G4 to G7 use the host (playing
+//! alone, as the simulator's test plays it), once spawned and alive; G6
+//! kills the host and brings them back.
+
+settings {
+    main {
+        Description: "OverRust geometry verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global me: Player = null;
+global here: Vector = vector(0, 0, 0);
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust geometry verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust geometry verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    // The host, once spawned and alive: G4 to G7 read where they stand.
+    wait_until(host_player() != null && has_spawned(host_player()) && is_alive(host_player()), 9999);
+    me = host_player();
+    one = 1;
+
+    stage = 1;
+    // G1 (geom.zero-vector): the angle between a zero vector and another.
+    // The simulator normalizes both, the zero vector staying zero (as
+    // Normalize leaves it), so the cosine is 0: 90 degrees.
+    let z = angle_between_vectors(vector(0, 0, 0) * one, vector(0, 0, one));
+    report(1, 1, "G1  the angle with a zero vector is 90", z == 90,
+        format!("angle(0, forward) = {} (90)", z));
+
+    stage = 2;
+    // G2 (geom.half-turn): documented as wrapped to within 180 either way,
+    // positive if the second angle is greater; a half turn either way is
+    // +180 in the simulator.
+    let h1 = angle_difference(0, 180 * one);
+    let h2 = angle_difference(0, 0 - 180 * one);
+    report(2, 2, "G2  a half turn is +180", h1 == 180 && h2 == 180,
+        format!("diff(0, 180) = {} (180)   diff(0, -180) = {} (180)", h1, h2));
+
+    stage = 3;
+    // G3: what the documentation states (degrees, vectors need not be
+    // normalized; the difference wraps and is positive if the second is
+    // greater). Expected to pass: it checks the derived rule itself.
+    let r = angle_between_vectors(vector(one, 0, 0), vector(0, 0, 2 * one));
+    let w1 = angle_difference(350 * one, 10);
+    let w2 = angle_difference(10 * one, 350);
+    report(3, 4, "G3  documented angles", r == 90 && w1 == 20 && w2 == -20,
+        format!("angle(left, 2 forward) = {} (90)   diff(350, 10) = {} (20)   diff(10, 350) = {} (-20)", r, w1, w2));
+
+    stage = 4;
+    here = position_of(me);
+    // G4 (world.nearest-player): the closest player to where the host
+    // stands is the host. A baseline for G6.
+    let c4 = closest_player_to(here, Team::AllTeams);
+    report(4, 8, "G4  the closest player to me is me", c4 == me,
+        format!("closest {} (me: {})", c4, me));
+
+    stage = 5;
+    // G5 (world.within-radius): a centre 3 m from where the host stands,
+    // and the radius the game measures to it. Only players inside the
+    // radius count (<), not one at it (sitting of 2026-12-09). The controls, 0.01 more and less, show that the
+    // game measures to the same point as Position Of: true and false.
+    // The simulator counts only players strictly inside, and records a
+    // reading within 0.1% of the radius (0.003 here) as resting on float
+    // noise: the controls lie outside that band, the reading at the radius
+    // inside it.
+    let centre = here + vector(3 * one, 0, 0);
+    let d5 = distance_between(centre, here);
+    let at = players_within_radius(centre, d5, Team::AllTeams, LosCheck::Off).contains(me);
+    let more = players_within_radius(centre, d5 + 0.01, Team::AllTeams, LosCheck::Off).contains(me);
+    let less = players_within_radius(centre, d5 - 0.01, Team::AllTeams, LosCheck::Off).contains(me);
+    report(5, 16, "G5  a player at the radius is not within it", !at && more && !less,
+        format!("at {}: {} (False)   0.01 more: {} (True)   0.01 less: {} (False)", d5, at, more, less));
+
+    stage = 6;
+    // G6 (world.nearest-player, world.within-radius): whether a dead player
+    // counts. The host is killed, read where they fell, and brought back.
+    // The row passes only if the host is still dead when it reads, so a
+    // fast respawn cannot pass it.
+    kill(me, null);
+    wait(0.5);
+    let dead = is_dead(me);
+    here = position_of(me);
+    let c6 = closest_player_to(here, Team::AllTeams);
+    let in6 = players_within_radius(here, 1, Team::AllTeams, LosCheck::Off).contains(me);
+    report(6, 32, "G6  a dead player counts", dead && c6 == me && in6,
+        format!("dead: {} (True)   closest {} (me: {})   within 1: {} (True)", dead, c6, me, in6));
+    resurrect(me);
+    wait(0.5);
+
+    stage = 7;
+    // G7 (world.nearest-player): the closest player of the other team,
+    // which has nobody in it while the host plays alone. The simulator
+    // gives null. Whether the host is alive again is shown, not part of
+    // the row: it does not change who is on the other team.
+    let c7 = closest_player_to(here, opposite_team_of(team_of(me)));
+    report(7, 64, "G7  the closest player of an empty team is null", c7 == null,
+        format!("closest of the other team: {} (null)   me alive again: {}", c7, is_alive(me)));
+
+    stage = 8;
+    // G8 to G10 (INFO, no ledger entry): the angle conventions. The
+    // simulator does not compute `Horizontal Angle From Direction`,
+    // `Vertical Angle From Direction` or `Direction From Angles` (they stay
+    // oracle values): the documentation gives no zero direction for the
+    // horizontal angle, and its articles disagree on the vertical sign.
+    // These rows read the conventions so the values can be computed.
+    // Nothing passes or fails, and the report code is unchanged.
+    let hf = horizontal_angle_from_direction(vector(0, 0, one));
+    let hl = horizontal_angle_from_direction(vector(one, 0, 0));
+    let hb = horizontal_angle_from_direction(vector(0, 0, 0 - one));
+    info(8, "G8  horizontal angle of forward, left, backward",
+        format!("forward {}   left {}   backward {}", hf, hl, hb));
+    let vu = vertical_angle_from_direction(vector(0, one, 0));
+    let vd = vertical_angle_from_direction(vector(0, 0 - one, 0));
+    let vf = vertical_angle_from_direction(vector(0, one, one));
+    info(9, "G9  vertical angle of up, down, forward and up",
+        format!("up {}   down {}   (0, 1, 1) {}", vu, vd, vf));
+    let d0 = direction_from_angles(0 * one, 0);
+    let d1 = direction_from_angles(90 * one, 0);
+    let d2 = direction_from_angles(0, 45 * one);
+    info(10, "G10  direction from angles (0, 0), (90, 0), (0, 45)",
+        format!("{}   {}   {}", d0, d1, d2));
+
+    stage = 99;
+}
+
+/// A reading with no prediction (INFO): shown, not counted.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Left,
+        sort_order: row,
+        header_color: Color::Sky_blue,
+        subheader_color: Color::Gray,
+    );
+}

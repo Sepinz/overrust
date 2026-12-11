@@ -72,6 +72,8 @@ enum Num {
     TailIf(Box<Bool>, Box<Num>),
     /// `tail_chain(c, d)`: `if c { bump() } else if d { next() } else { 0 }`.
     TailChain(Box<Bool>, Box<Bool>),
+    /// `tail_match(k)`: `match k { 100 => bump(), 101 => next(), _ => 0 }`.
+    TailMatch(Box<Num>),
 }
 
 enum Bool {
@@ -105,7 +107,7 @@ fn num(r: &mut Rng, depth: u32) -> Num {
         };
     }
     let d = depth - 1;
-    let k = r.below(17);
+    let k = r.below(18);
     match k {
         9 => return Num::Five(Box::new(num(r, d))),
         10 => return Num::FiveS(Box::new(num(r, d))),
@@ -115,6 +117,7 @@ fn num(r: &mut Rng, depth: u32) -> Num {
         14 => return Num::SubPlus(Box::new(num(r, d)), Box::new(num(r, d))),
         15 => return Num::TailIf(Box::new(boolean(r, d)), Box::new(num(r, d))),
         16 => return Num::TailChain(Box::new(boolean(r, d)), Box::new(boolean(r, d))),
+        17 => return Num::TailMatch(Box::new(num(r, d))),
         _ => {}
     }
     if k == 6 {
@@ -176,9 +179,12 @@ fn sub_in_branch(e: &Num, branch: bool) -> bool {
             bsub_in_branch(c, branch) || sub_in_branch(a, branch)
         }
         Num::TailChain(c, d) => bsub_in_branch(c, branch) || bsub_in_branch(d, branch),
-        Num::PlusBump(a) | Num::Five(a) | Num::FiveS(a) | Num::Twice(a) | Num::Over(a) => {
-            sub_in_branch(a, branch)
-        }
+        Num::PlusBump(a)
+        | Num::Five(a)
+        | Num::FiveS(a)
+        | Num::Twice(a)
+        | Num::Over(a)
+        | Num::TailMatch(a) => sub_in_branch(a, branch),
     }
 }
 
@@ -239,6 +245,17 @@ fn eval(e: &Num, g: &mut i64, pure: bool) -> i64 {
                 0
             }
         }
+        Num::TailMatch(k) => match eval(k, g, pure) {
+            100 => {
+                *g += i64::from(!pure);
+                100
+            }
+            101 => {
+                *g += i64::from(!pure);
+                *g + i64::from(pure)
+            }
+            _ => 0,
+        },
         Num::Twice(a) => 2 * eval(a, g, pure),
         Num::Over(a) => {
             let x = eval(a, g, pure);
@@ -335,6 +352,7 @@ fn src(e: &Num) -> String {
         Num::SubPlus(a, b) => format!("splus({}, {})", src(a), src(b)),
         Num::TailIf(c, a) => format!("tail_if({}, {})", bsrc(c), src(a)),
         Num::TailChain(c, d) => format!("tail_chain({}, {})", bsrc(c), bsrc(d)),
+        Num::TailMatch(k) => format!("tail_match({})", src(k)),
     }
 }
 
@@ -456,6 +474,14 @@ fn tail_if(c: Bool, a: Number) -> Number {
 
 fn tail_chain(c: Bool, d: Bool) -> Number {
     if c { bump() } else if d { next() } else { 0 }
+}
+
+fn tail_match(k: Number) -> Number {
+    match k {
+        100 => bump(),
+        101 => next(),
+        _ => 0,
+    }
 }
 
 fn tail_bool(c: Bool, d: Bool) -> Bool {

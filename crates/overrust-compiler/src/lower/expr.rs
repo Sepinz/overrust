@@ -34,6 +34,7 @@ impl<'a> Lowerer<'a> {
                 (self.string_literal(&text, e.span), Type::STRING)
             }
             ExprKind::Paren(inner) => self.expr(*inner, expected),
+            ExprKind::Try(inner) => self.try_value(*inner, e.span),
             ExprKind::Cast { .. } if self.peek_struct(id).is_some() => {
                 self.struct_value_expr(id, expected)
             }
@@ -43,6 +44,12 @@ impl<'a> Lowerer<'a> {
                 (x, t)
             }
             ExprKind::Name(ident) => self.name_expr(*ident, expected),
+            ExprKind::Path(_) if self.peek_struct(id).is_some() => {
+                self.struct_value_expr(id, expected)
+            }
+            ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                self.struct_value_expr(id, expected)
+            }
             ExprKind::Path(segs) => self.path_expr(segs, e.span, expected),
             ExprKind::Array(elems) => self.array_expr(elems, expected),
             ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
@@ -78,7 +85,27 @@ impl<'a> Lowerer<'a> {
             ExprKind::If { .. } | ExprKind::Match { .. } if self.peek_struct(id).is_some() => {
                 self.struct_value_expr(id, expected)
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: Some(name),
+                ..
+            } => self.if_let_value(*name, *cond, *then, *els, expected, e.span),
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: Some(pat),
+            } => self.enum_if_let_value(*pat, *cond, *then, *els, expected, e.span),
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: None,
+            } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(e.span);
                 }
@@ -99,19 +126,14 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Field { base, field } => self.field(*base, *field, e.span),
             ExprKind::Call { callee, args } => self
-                .call_expr(*callee, args, e.span, false)
+                .call_expr(*callee, args, e.span, false, expected)
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::MethodCall { recv, method, args } => self
                 .method_call(*recv, *method, args, e.span, false)
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::Macro { name, args } => self.macro_expr(*name, args, e.span),
             ExprKind::Lambda { .. } => {
-                self.err(
-                    "E0403",
-                    "closures can only be passed to array methods",
-                    e.span,
-                )
-                .with_help("e.g. `players.filter(|p| p.is_alive())`");
+                self.runtime_closure(e.span);
                 (self.b.null(), Type::ERROR)
             }
             ExprKind::Range { .. } => {
@@ -133,6 +155,10 @@ impl<'a> Lowerer<'a> {
         }
         if a.is_any() || b.is_any() {
             return Type::ANY;
+        }
+        // `None` takes the type of the other branch's option.
+        if a.option() == Some(crate::types::Opt::Any) && b.option().is_some() {
+            return b;
         }
         if a.accepts(b) {
             return a;
@@ -160,6 +186,7 @@ impl<'a> Lowerer<'a> {
                     let t = self.agg_binds[a as usize].ty;
                     self.not_scalar(t, ident.span)
                 }
+                Binding::Closure(_) => self.closure_as_value(ident),
                 Binding::Lambda { depth, index, ty } => {
                     if depth != self.lambda_depth {
                         let n = self.name(ident.sym).to_string();
@@ -209,7 +236,10 @@ impl<'a> Lowerer<'a> {
                 let t = self.struct_vars[k as usize].ty;
                 return self.not_scalar(t, ident.span);
             }
-            Some(ItemRef::Enum(_)) | Some(ItemRef::Fn(_)) | Some(ItemRef::Struct(_)) => {
+            Some(ItemRef::Enum(_))
+            | Some(ItemRef::Fn(_))
+            | Some(ItemRef::Struct(_))
+            | Some(ItemRef::Trait(_)) => {
                 let n = self.name(ident.sym).to_string();
                 self.err("E0408", format!("`{n}` is not a value"), ident.span);
                 return (self.b.null(), Type::ERROR);
@@ -229,6 +259,11 @@ impl<'a> Lowerer<'a> {
                 self.check_extension(eid, v, ident.span);
                 return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
             }
+        }
+        // After the enum variants: `HudReevaluation::None` may be written
+        // `None` where one is expected.
+        if n == "None" {
+            return self.none_value(expected);
         }
         // A parameterless catalog value: `event_player`, `true`.
         if let Some(vid) = self.cat.value_by_ident(&n) {
@@ -263,7 +298,7 @@ impl<'a> Lowerer<'a> {
             .err("E0410", format!("cannot find `{n}` in this scope"), span)
             .with_label("not found");
         if let Some(s) = s {
-            d.help.push(format!("did you mean `{s}`?"));
+            d.did_you_mean(&s);
         }
     }
 
@@ -346,6 +381,14 @@ impl<'a> Lowerer<'a> {
             return (self.b.null(), Type::ERROR);
         };
         let Some(v) = self.find_variant(eid, &var_name) else {
+            if let Some(why) = overrust_catalog::removed_variant(&en_name, &var_name) {
+                self.err(
+                    "E0412",
+                    format!("`{en_name}::{var_name}` was removed: {why}"),
+                    var.span,
+                );
+                return (self.b.null(), Type::ERROR);
+            }
             let cands: Vec<&str> = self
                 .cat
                 .enum_(eid)
@@ -435,6 +478,25 @@ impl<'a> Lowerer<'a> {
                 Some(prev) if t.accepts(prev) => t,
                 Some(_) => Type::ANY,
             });
+        }
+        // An option among the elements: arrays of options are refused, and
+        // one mixed with players must not make an `[Any]` a `[Player]`
+        // accepts.
+        if let Some(i) = done.iter().position(|d| d.1.option().is_some()) {
+            let s = self.ty_str(done[i].1);
+            self.err(
+                "E0490",
+                format!("`[{s}]` is not supported yet"),
+                self.span_of(elems[i]),
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("keep the players in a `[Player]` and leave out the ones there are none of");
+            let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
+            let v = self.sp.array;
+            return (self.b.value(v, &args), Type::ERROR);
         }
         let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
         if args.len() > 1000 {
@@ -662,20 +724,14 @@ impl<'a> Lowerer<'a> {
         // A struct-typed player variable of a player.
         if let Some(ItemRef::StructVar(k)) = self.item(&field).copied() {
             let t = self.struct_vars[k as usize].ty;
-            self.expr(base, Some(Type::PLAYER));
+            let (_, bt) = self.expr(base, Some(Type::PLAYER));
+            self.expect_player_base(bt, &fname, span);
             return self.not_scalar(t, span);
         }
         // Player variable on a player expression.
         if let Some(ItemRef::Player(pi)) = self.item(&field).copied() {
             let (b, bt) = self.expr(base, Some(Type::PLAYER));
-            if !(Type::PLAYER.accepts(bt)) {
-                let s = self.ty_str(bt);
-                self.err(
-                    "E0419",
-                    format!("player variable `{fname}` accessed on a value of type `{s}`"),
-                    span,
-                );
-            }
+            self.expect_player_base(bt, &fname, span);
             self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);
@@ -718,6 +774,7 @@ impl<'a> Lowerer<'a> {
         let n = self.name(name.sym).to_string();
         match n.as_str() {
             "format" => (self.format_macro(args, span), Type::STRING),
+            "tr" => (self.tr_macro(args, span), Type::STRING),
             "element_count" => {
                 if !args.is_empty() {
                     self.err("E0422", "`element_count!` takes no arguments", span);
@@ -731,7 +788,7 @@ impl<'a> Lowerer<'a> {
             }
             _ => {
                 self.err("E0421", format!("unknown macro `{n}!`"), name.span)
-                    .with_help("available macros: `format!`, `element_count!`");
+                    .with_help("available macros: `format!`, `tr!`, `element_count!`");
                 (self.b.null(), Type::ERROR)
             }
         }
@@ -747,7 +804,17 @@ impl Lowerer<'_> {
         expected: Option<Type>,
         span: Span,
     ) -> (ExprId, Type) {
+        if self
+            .peek_struct(scrutinee)
+            .and_then(|t| self.enum_of_type(t))
+            .is_some()
+        {
+            return self.enum_match_value(scrutinee, arms, expected, span);
+        }
         let (s, st) = self.expr(scrutinee, None);
+        if let Some(r) = self.option_match_value(s, st, scrutinee, arms, expected, span) {
+            return r;
+        }
         let mut temp = None;
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s
@@ -774,6 +841,7 @@ impl Lowerer<'_> {
         let mut default = None;
         let m = self.mark();
         let mut ty: Option<Type> = None;
+        let mut pats: Vec<ExprId> = Vec::new();
         if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
             self.conditional_sub_call(self.span_of(a.value));
         }
@@ -790,6 +858,7 @@ impl Lowerer<'_> {
                         self.span_of(p),
                     );
                 }
+                pats.push(pv);
                 let c = self.b.compare(s, "Eq", pv);
                 cond = Some(match cond {
                     None => c,
@@ -821,10 +890,33 @@ impl Lowerer<'_> {
             // The arm conditions reuse the temp's read.
             self.touch_local(t);
         }
-        let Some(default) = default else {
-            self.err("E0489", "a `match` used as a value needs a `_` arm", span)
-                .with_help("add `_ => value` as the last arm");
-            return (self.b.null(), Type::ERROR);
+        let default = match default {
+            Some(d) => d,
+            None => match self.missing_cases(st, &pats) {
+                // Every case is named: the last arm is taken when the
+                // others are not, without testing its own patterns.
+                Some(missing) if missing.is_empty() && !branches.is_empty() => {
+                    let (_, stmts, v) = branches.pop().expect("not empty");
+                    (stmts, v)
+                }
+                missing => {
+                    let d = self.err("E0489", "a `match` used as a value needs a `_` arm", span);
+                    match missing {
+                        Some(m) if !m.is_empty() => {
+                            d.help.push(format!(
+                                "add {} for {}, or `_ => value` as the last arm",
+                                if m.len() == 1 { "an arm" } else { "arms" },
+                                m.iter()
+                                    .map(|c| format!("`{c}`"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ));
+                        }
+                        _ => d.help.push("add `_ => value` as the last arm".into()),
+                    }
+                    return (self.b.null(), Type::ERROR);
+                }
+            },
         };
         let ty = ty.unwrap_or(Type::ERROR);
         if branches.is_empty() {

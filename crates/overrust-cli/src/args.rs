@@ -55,16 +55,25 @@ pub(crate) struct Args {
     pub(crate) cost_json: bool,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
+    /// `--exact`: the filter is a whole test name.
+    pub(crate) exact: bool,
     /// `--test NAME`: build with that test compiled in.
     pub(crate) test: Option<String>,
     /// `--seed N`: the random seed of every test.
     pub(crate) seed: Option<u64>,
     /// `--ignored`: run the `#[ignore]` tests too.
     pub(crate) ignored: bool,
+    /// `--fidelity strict`: fail a test that relies on behaviour the
+    /// simulator does not know.
+    pub(crate) strict: bool,
     /// `--junit FILE`: also write a JUnit XML report.
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
     pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
+    /// `--fix`: write the fixes diagnostics carry back to the source.
+    pub(crate) fix: bool,
+    /// `--fix-guesses`: `--fix`, with the fixes that are guesses too.
+    pub(crate) fix_guesses: bool,
     /// `--locked` and `--offline`, for a program in a project.
     pub(crate) flags: crate::project::Flags,
 }
@@ -84,10 +93,14 @@ pub(crate) enum Parsed {
     Decompile {
         input: PathBuf,
         output: Option<PathBuf>,
+        /// Text languages the input may be written in besides English.
+        languages: Vec<&'static overrust_catalog::locale::Lang>,
     },
     Migrate {
         input: PathBuf,
         output: Option<PathBuf>,
+        /// `--allow-scripts`: `__script__` macros run (with Node.js).
+        scripts: bool,
     },
     Compare {
         a: PathBuf,
@@ -121,6 +134,8 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
     let cmd = if migrate { "migrate" } else { "decompile" };
     let mut input = None;
     let mut output = None;
+    let mut languages = Vec::new();
+    let mut scripts = false;
     let mut it = argv;
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -130,6 +145,13 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
                 // `-o -` is standard output, as without `-o`.
                 output = (o != "-").then(|| PathBuf::from(o));
             }
+            "--workshop-language" if !migrate => {
+                let v = it
+                    .next()
+                    .ok_or("`--workshop-language` needs a language code or a table file")?;
+                languages.push(workshop_language(&v)?);
+            }
+            "--allow-scripts" if migrate => scripts = true,
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown `{cmd}` option `{s}`"));
             }
@@ -139,10 +161,18 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
     }
     if migrate {
         let input = input.ok_or("`migrate` needs an OverPy file")?;
-        return Ok(Parsed::Migrate { input, output });
+        return Ok(Parsed::Migrate {
+            input,
+            output,
+            scripts,
+        });
     }
     let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
-    Ok(Parsed::Decompile { input, output })
+    Ok(Parsed::Decompile {
+        input,
+        output,
+        languages,
+    })
 }
 
 fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
@@ -210,6 +240,29 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 .map(Parsed::Help)
                 .ok_or_else(|| format!("unknown command `{c}` (try `overrust --help`)")),
         };
+    }
+    if it.peek().is_some_and(|a| a == "--explain") {
+        it.next();
+        let code = it
+            .next()
+            .ok_or("`--explain` needs a diagnostic code, such as `E0464`")?;
+        if code == "-h" || code == "--help" {
+            return Ok(Parsed::Help(
+                "overrust --explain <CODE>\n\nPrints what a diagnostic code (`E0464`, `W0601`) \
+                 means, from docs/diagnostics.md.\n"
+                    .to_string(),
+            ));
+        }
+        if let Some(extra) = it.next() {
+            return Err(format!(
+                "unexpected argument `{extra}` after `--explain {code}`"
+            ));
+        }
+        return crate::explain_code::explain(&code)
+            .map(Parsed::Help)
+            .ok_or_else(|| {
+                format!("no diagnostic `{code}` (every code is listed in docs/diagnostics.md)")
+            });
     }
     if it.peek().is_some_and(|a| a == "fmt") {
         it.next();
@@ -282,15 +335,20 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut prices = None;
     let mut cost_json = false;
     let mut filter = None;
+    let mut exact = false;
     let mut test = None;
     let mut seed = None;
     let mut ignored = false;
+    let mut strict = false;
     let mut junit = None;
     let mut deny = None;
     let mut flags = crate::project::Flags::default();
+    let (mut fix, mut fix_guesses) = (false, false);
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
+    let mut tables: Vec<&'static overrust_compiler::po::Translation> = Vec::new();
+    let mut per_player = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
     while let Some(a) = it.next() {
@@ -394,9 +452,22 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 cost_json = true;
                 only.push(("--json", &[Command::Cost]));
             }
+            "--fix" => {
+                fix = true;
+                only.push(("--fix", &[Command::Check, Command::Compile]));
+            }
+            "--fix-guesses" => {
+                fix = true;
+                fix_guesses = true;
+                only.push(("--fix-guesses", &[Command::Check, Command::Compile]));
+            }
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
                 only.push(("--filter", &[Command::Test]));
+            }
+            "--exact" => {
+                exact = true;
+                only.push(("--exact", &[Command::Test]));
             }
             "--seed" => {
                 let v = it.next().ok_or("`--seed` needs a whole number")?;
@@ -408,6 +479,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "--ignored" => {
                 ignored = true;
                 only.push(("--ignored", &[Command::Test]));
+            }
+            "--fidelity" => {
+                let v = it.next().ok_or("`--fidelity` needs `strict` or `report`")?;
+                strict = match v.as_str() {
+                    "strict" => true,
+                    "report" => false,
+                    _ => {
+                        return Err(format!(
+                            "`--fidelity` takes `strict` or `report`, not `{v}`"
+                        ));
+                    }
+                };
+                only.push(("--fidelity", &[Command::Test]));
             }
             "--junit" => {
                 let o = it.next().ok_or("`--junit` needs a file name")?;
@@ -474,10 +558,26 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--verbose-syntax" => opts.emit.infix = false,
+            "--workshop-language" => {
+                let v = it
+                    .next()
+                    .ok_or("`--workshop-language` needs a language code or a table file")?;
+                opts.emit.lang = Some(workshop_language(&v)?);
+                only.push(("--workshop-language", &[Command::Compile]));
+            }
+            "--translation" => {
+                let v = it
+                    .next()
+                    .ok_or("`--translation` needs a gettext file (.po)")?;
+                tables.push(translation(&v)?);
+            }
+            "--per-player-language" => per_player = true,
             "--portable" => {
                 opts.portable = true;
                 opts.emit.portable = true;
             }
+            "--allow-scripts" => opts.allow_scripts = true,
+            "--allow-hooks" => opts.allow_hooks = true,
             "-q" | "--quiet" => quiet = true,
             "--color" => {
                 color = match it.next().as_deref() {
@@ -513,12 +613,16 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     if help {
         return Ok(cmd_help(cmd.name()));
     }
+    translations(&mut opts, tables, per_player)?;
     if let Some((opt, _)) = only.iter().find(|(_, cmds)| !cmds.contains(&cmd)) {
         return Err(format!(
             "`{}` does not take `{opt}` (see `overrust help {}`)",
             cmd.name(),
             cmd.name()
         ));
+    }
+    if exact && filter.is_none() {
+        return Err("`--exact` needs `--filter`".into());
     }
     // Without a file: the project around the current folder.
     let input = input.unwrap_or_else(|| PathBuf::from("."));
@@ -549,11 +653,15 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         prices,
         cost_json,
         filter,
+        exact,
         test,
         seed,
         ignored,
+        strict,
         junit,
         deny,
+        fix,
+        fix_guesses,
         flags,
     })))
 }
@@ -592,6 +700,102 @@ fn seconds_arg(v: &str) -> Result<f64, String> {
         ));
     }
     Ok(n)
+}
+
+/// The tables of `--translation`: one writes the build in its language;
+/// with `--per-player-language`, the tables are chosen among for each
+/// player (`overrust_compiler::viewer`).
+fn translations(
+    opts: &mut Options,
+    tables: Vec<&'static overrust_compiler::po::Translation>,
+    per_player: bool,
+) -> Result<(), String> {
+    if per_player {
+        if tables.is_empty() {
+            return Err("`--per-player-language` chooses among the tables of \
+                        `--translation FILE.po`, and none was given"
+                .into());
+        }
+        let plan = overrust_compiler::viewer::PerPlayer::plan(&tables)
+            .map_err(|e| format!("`--per-player-language`: {e}"))?;
+        opts.per_player = Some(Box::leak(Box::new(plan)));
+        return Ok(());
+    }
+    match tables.as_slice() {
+        [] => {}
+        [t] => opts.translation = Some(t),
+        [a, b, ..] => {
+            return Err(format!(
+                "`--translation` was given {} times (`{}`, `{}`...): a build is in one \
+                 language; add `--per-player-language` to choose among the tables for each \
+                 player",
+                tables.len(),
+                a.language,
+                b.language
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The table of `--translation FILE.po`, kept for the whole run. Its
+/// language is the header's `Language:`, else the file's name.
+fn translation(v: &str) -> Result<&'static overrust_compiler::po::Translation, String> {
+    let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+    let stem = std::path::Path::new(v)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(v);
+    let t =
+        overrust_compiler::po::Translation::parse(&text, stem).map_err(|e| format!("{v}: {e}"))?;
+    Ok(Box::leak(Box::new(t)))
+}
+
+/// A language for `--workshop-language`: a built-in code (`en-US`) or a
+/// table file (`catalog/locales/<lang>.tsv`, from the `locale_align`
+/// example). Loaded once per run, so it is kept for the whole run.
+fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang, String> {
+    use overrust_catalog::locale::Lang;
+    let lang = match Lang::builtin(v) {
+        Some(l) => l,
+        None if v.ends_with(".tsv") => {
+            let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+            let code = std::path::Path::new(v)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(v);
+            Lang::from_custom_table(code, &text).map_err(|problems| {
+                let shown: Vec<_> = problems.iter().take(10).map(|p| format!("  {p}")).collect();
+                let more = problems.len().saturating_sub(shown.len());
+                format!(
+                    "{v} is not a complete language table ({} problem{}):
+{}{}",
+                    problems.len(),
+                    if problems.len() == 1 { "" } else { "s" },
+                    shown.join(
+                        "
+"
+                    ),
+                    if more > 0 {
+                        format!(
+                            "
+  ... and {more} more"
+                        )
+                    } else {
+                        String::new()
+                    }
+                )
+            })?
+        }
+        None => {
+            return Err(format!(
+                "`--workshop-language` takes a language code (en-US, de-DE, es-ES, es-MX, fr-FR, \
+                 it-IT, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, th-TH, tr-TR, zh-CN, zh-TW) or a \
+                 table file (.tsv), not `{v}`"
+            ));
+        }
+    };
+    Ok(Box::leak(Box::new(lang)))
 }
 
 #[cfg(test)]

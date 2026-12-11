@@ -157,12 +157,3 @@ warning[W0109]: `slow` reads `x` after a wait and is called from 2 rules: a call
    = note: a subroutine's parameters are variables of its own (per player for `#[subroutine(player)]`), not of each call
    = help: make sure only one rule runs it at a time, or read the parameters before the first wait
 
-error[E0464]: `n` is live across this recursive call to `fact` and would be overwritten
-  --> sub-params.err.ovr:21:9
-   |
-21 |     n * fact(n - 1)
-   |         ^^^^^^^^^^^
-   |
-   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
-   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
-

@@ -129,8 +129,9 @@ sits behind a named flag (`--experimental <name>`, list with
 mode (`verify/`), whose `A` ids are the flags' ids. A flag becomes a default
 only after its check passes in game. All eight (A1 to A8) passed on
 2026-11-28 and became defaults. The flags now listed (`outline`,
-`condition-order`, `long-strings`, `f32-fold`) wait on checks A10's
-server cost, S12, A15 and A16.
+`condition-order`, `long-strings`, `f32-fold`) waited on checks A10's
+server cost, S12, A15 and A16. A15 passed and `long-strings` is a
+default pass since Phase II; A16 failed, so `f32-fold` stays a flag.
 
 ### D13. Re-evaluated arguments pin their locals
 Some actions keep reading their arguments after they ran: HUD and in-world
@@ -214,9 +215,11 @@ written).
 
 The simulator also counts work: actions executed and values evaluated,
 overall and in the busiest tick. The simulator evaluates conditions
-every tick, so they usually dominate; whether the game re-checks them
-that often is runtime check S13, not yet settled. This is the measurement execution-cost-aware
-optimisations are judged by, once calibrated against the game.
+every tick, but counts a condition's work only when what it reads
+changes: the game re-checks a condition when a variable it reads changes
+(A18, A19, measured 2026-12-01), and stops at the first false condition
+(S12). This is the measurement execution-cost-aware optimisations are
+judged by; its prices are not yet fitted (Phase II S7, load sitting 2).
 
 ### D19. Outlining is priced in elements and in calls
 Outlining saves elements and adds a `Call Subroutine` to every run of the
@@ -289,6 +292,24 @@ the source. Inlined functions are lowered only where they are called, so
 `analyze()` also lowers each one once on its own, keeping only what it
 adds to the index: otherwise the names in a function nothing calls yet
 would be missing, and a rename would leave them behind.
+
+The server keeps what it computed. An analysis, and the compile for
+diagnostics, are cached by program (its root file) with the hash of every
+file the compiler read to make them and of the program's package list
+(`lsp/src/cache.rs`); open documents are read from memory and other files
+from disk, so an edit in the editor, a save from elsewhere and a checkout
+all invalidate the same way, and a change recompiles its own program only.
+A thread reads the client's messages while the loop serves them
+(`lsp/src/session.rs`): a document change is applied at once but its
+diagnostics are compiled after the typing pauses (debounce); the
+whole-document requests a client repeats after each edit (semantic tokens,
+hints, folding, lenses, outline) wait for a quiet moment and are answered
+ContentModified when a change to their program came first; `$/cancelRequest`
+answers a request that has not started without running it. Every request and
+every compile for diagnostics runs under `catch_unwind` and the release profile
+unwinds, so a panic is logged to the client and fails that request only.
+A compile that has started is not interrupted: cancellation is of work not
+yet begun.
 
 A rename replaces the text of each recorded span, so each span must cover
 exactly the name. A name read inside a format string (`"{score}"`) is
@@ -385,7 +406,12 @@ OverPy's build in the simulator.
   definition, references, rename, completion, signature help, formatting,
   symbols, multi-file programs, edits, shutdown; and every request at
   positions across every prefix of a program, which must be answered
-  without an error. `editors/vscode/test/server.js` drives the release
+  without an error. `overrust-lsp/tests/features.rs` covers each editor
+  feature (semantic tokens, workspace symbols, hints, folding, call
+  hierarchy, the lens, quick fixes), `tests/session.rs` a panic in a request
+  and in a compile, stale and cancelled requests and the debounce, and
+  `tests/cache.rs` when a program is analysed again.
+  `editors/vscode/test/server.js` drives the release
   binary with VS Code's own JSON-RPC library, so framing and UTF-16
   columns are checked by code the server does not share;
   `test/grammar.js` tokenizes the repository's programs with the
