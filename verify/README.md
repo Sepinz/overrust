@@ -20,6 +20,7 @@ know anything about the Workshop.
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions. Read on 2026-12-11: `widths/observed/widths.tsv`. See [Font width readings](#font-width-readings-widthsow). |
+| `compressed.ow` | Compressed-array checks K1 to K16, from `compressed.opy` (Phase II D4): OverRust's own encoding of `compressed([...])` decoded in game and compared, value by value, with the same array written plainly. Each row shows PASS or FAIL. See [Compressed-array checks](#compressed-array-checks-compressedow). Pending: never run in game. |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); two clients at once and L3 still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
@@ -788,6 +789,42 @@ copy the results into `debug-observed.txt`, one line per row.
 
 `tests/debug_paste.rs` checks that the paste is the compiled source and
 that the simulator shows each prediction.
+
+## Compressed-array checks (`compressed.ow`)
+
+**Pending: not yet run in game.** `compressed.ow` is `compressed.opy`
+(OverPy source) as `overrust compile` writes it. `compressed([...])` is
+written as a Custom String of ASCII characters and decoded when the
+program runs (`docs/qualification/phase2-D4-compressed.md`); the simulator
+assumes the game keeps every character of that text and reads it one
+character at a time (`text.punctuation`, assumed). This paste asks.
+
+Start it and wait about 6 seconds, without moving: rows K1 to K7 appear on
+the right, K8 to K16 on the left. Each shows `PASS` (green) or `FAIL`
+(red), then the decoded array's `count` and its `second` value (K15: the
+text's `length`). Take screenshots that show every row and copy the
+results into `compressed-observed.txt`, one line per row. All sixteen
+`PASS` settles the encoding; a `FAIL` in K1 to K5 names the class of
+characters the game altered, and `compressed` is then refused for it.
+
+| Rows | Decode | Why |
+|---|---|---|
+| K1 to K5 | numbers written with one class of the alphabet each: digits 1 to 9; `! ? . , : ;`; `' ( ) [ ]`; `* + - / = ^ _`; `# $ % & @ \| ~` and the backtick | which characters the game keeps in a Custom String and reads back one at a time |
+| K6 to K8 | every character, then every pair of characters one after the other | that no pair is merged or read as one character |
+| K9 to K12 | negatives and decimals, seven decimals, a range of over 16 million, vectors | the arithmetic of the decoder |
+| K13, K14 | 300 numbers in several texts joined by `Append To Array`; 990 numbers near the array limit | long arrays |
+| K15 | a text of 360 characters kept in a variable and split on 0 | not used by the encoding: whether several texts could be joined in one |
+| K16 | 60 vectors of one character per coordinate | the case the review of 2026-12-11 found decoded wrongly, now fixed |
+
+Each decoding runs where the array is written, and its whole cost falls in
+one tick. Bastion's
+`externalMain.opy`, the largest user of `compressed` in the corpus,
+evaluates about 103,000 values more in its first tick (simulator, the
+same at 20 and 60 seconds). Note whether the game shows a server-load
+spike or stops a rule.
+
+`tests/compressed_paste.rs` checks that the paste is the compiled source
+and that the simulator shows sixteen `PASS`.
 
 ## Null readings (`nulls.ow`)
 

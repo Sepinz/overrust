@@ -423,7 +423,9 @@ and checks of the language detection.
 4. `compressed` with our own encoding; string-width functions from a
    width table measured in game.
 
-   _Status (2026-12-10):_ `compressed` is done, pending an in-game check
+   _Status (2026-12-11):_ `compressed` is done, pending an in-game check
+   (row 2s of `verify/GUIDE.md`; a width-1 vector bug found by review
+   fixed and covered at every kind and width)
    ([qualification](../qualification/phase2-D4-compressed.md)): an
    encoding of our own, 35 ASCII characters decoded with `String Split`,
    `Index Of String Char` and `Char In String`, the simulator decoding it
