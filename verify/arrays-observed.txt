@@ -1,7 +1,6 @@
 # What the game showed for arrays.ow, one row per line:
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `R1  a spill stack of 990 numbers pushes and pops intact`).
-# Empty until the first run (behaviour sitting 1).
 #
 # Batch of 2026-12-10 (Overwatch 2.26.0.0 - 155905, English client, Invite Only lobby; pastes from phase2/main 5bd6247; evidence in C:\OverRust-durable\evidence\batch-2026-12-09b, NOTES.md and shots/).
 # 6 passed 1 failed, report code 8, stage 99. R5 now passes in game (its [judged] line replaced); R4 fails as before.

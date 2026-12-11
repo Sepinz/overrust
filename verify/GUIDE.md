@@ -19,18 +19,20 @@ all of them.
 
 The sitting of 2026-12-11 read rows 2p, 2q, 2r and 2t (results in
 `translations-observed.txt`, `debug-observed.txt`, `widths/observed/` and
-`entities-observed.txt`). Three things are left, in one custom game lobby,
-following *Before you start* below; take every file from phase2/main:
+`entities-observed.txt`). Two of the three are done (items 2 and 3, 2026-12-11). Item 1 is still
+to run, in one custom game lobby, following *Before you start* below;
+take every file from phase2/main:
 
 1. **2s** `compressed.ow` (D4): start, wait about 6 seconds, take
    screenshots that show rows K1 to K16 (about 2 minutes). See README.md.
-2. **2q again** `debug.ow`: only row **D10** (the paste now waits for the
-   host). Note what it shows (about 1 minute).
-3. **2p again** `translations.ow`: only row **L3**, the in-world text now
-   4 m in front of where you look (about 1 minute). If a second client in
-   another text language can join, both read L1 to L5 at the same time.
+2. **Done: 2q again** `debug.ow`. Row **D10** passed in the follow-up
+   check (the paste now waits for the host).
+3. **Done: 2p again** `translations.ow`. Row **L3** passed in one English
+   client (the in-world text, 4 m in front of where the host looks). Two
+   clients of different languages in one lobby, each reading their own,
+   are still unread.
 
-Then fill in lines 2s, 2q (D10) and 2p (L3) of the results sheet.
+Then fill in line 2s of the results sheet.
 
 ## Before you start
 
