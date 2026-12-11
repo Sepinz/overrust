@@ -130,3 +130,18 @@ fn the_simulator_shows_pass_in_each_row() {
     assert!(count("K16").contains("count 60 "), "{}", count("K16"));
     assert!(count("K15").contains("count 181 "), "{}", count("K15"));
 }
+
+/// The game refuses a rule of 98 KB or more by its own measure (Script
+/// Diagnostics). The single "Rows" rule of 30,175 bytes of text measured
+/// 101 KB in game on 2026-12-11 and did not load, so each rule here stays
+/// under half that text.
+#[test]
+fn every_rule_is_well_under_the_games_rule_size_limit() {
+    let ow = compiled();
+    let starts: Vec<usize> = ow.match_indices("rule(\"").map(|(i, _)| i).collect();
+    for (n, &a) in starts.iter().enumerate() {
+        let b = starts.get(n + 1).copied().unwrap_or(ow.len());
+        let name = &ow[a + 6..a + 6 + ow[a + 6..].find('"').unwrap()];
+        assert!(b - a < 15_000, "rule {name} is {} bytes of text", b - a);
+    }
+}

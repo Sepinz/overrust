@@ -54,7 +54,7 @@ use crate::hoist::{random_values, reads_local};
 use crate::types::Type;
 use overrust_catalog::{ActionId, ValueId, catalog};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Span};
-use overrust_workshop::check::{lambda_context, lambda_functions, nested_lambdas_in_rule};
+use overrust_workshop::check::{NestScan, lambda_context, lambda_functions};
 use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 
 /// The diagnostic code of a value of another type that cannot be moved.
@@ -187,8 +187,9 @@ pub fn verify(p: &Program, diags: &mut Diagnostics) {
     if diags.has_errors() {
         return;
     }
+    let mut scan = NestScan::for_program(p);
     for r in &p.rules {
-        let left = nested_lambdas_in_rule(p, r);
+        let left = scan.rule(p, r);
         debug_assert!(
             left.is_empty(),
             "rule `{}` still nests an array function in another's per-element argument",
@@ -214,43 +215,74 @@ fn param_ty(params: &[overrust_catalog::Param], k: usize) -> Option<Type> {
     params.get(k).map(|p| Type::from_catalog(p.ty))
 }
 
+/// What `e` holds, memoised in `memo`: [`Unnest::info`] with the parts of
+/// the pass it reads borrowed on their own, so no expression is copied to
+/// be read while the memo is written.
+fn info_of(
+    p: &Program,
+    types: bool,
+    random: &[ValueId],
+    memo: &mut FxHashMap<ExprId, Info>,
+    e: ExprId,
+) -> Info {
+    if let Some(i) = memo.get(&e) {
+        return *i;
+    }
+    let i = match p.expr(e) {
+        Expr::Value(v, args) => {
+            let lambda = lambda_functions().contains(v);
+            let params = &catalog().value(*v).params;
+            let mut i = Info {
+                has_lambda: lambda,
+                free_ctx: lambda_context().contains(v),
+                random: random.contains(v),
+                nested: false,
+                bad: false,
+            };
+            for (k, &a) in args.iter().enumerate() {
+                let c = info_of(p, types, random, memo, a);
+                let slot = lambda && k >= 1;
+                i.has_lambda |= c.has_lambda;
+                i.random |= c.random;
+                // A per-element argument binds the element.
+                i.free_ctx |= c.free_ctx && !slot;
+                i.nested |= c.nested || (slot && c.has_lambda);
+                i.bad |= c.bad || pair_of(p, types, param_ty(params, k), a);
+            }
+            i
+        }
+        Expr::Player(pl, _) => {
+            let mut i = info_of(p, types, random, memo, *pl);
+            // The player a variable is read from is a player.
+            i.bad |= pair_of(p, types, Some(Type::PLAYER), *pl);
+            i
+        }
+        _ => Info::default(),
+    };
+    memo.insert(e, i);
+    i
+}
+
+/// [`Unnest::pair`].
+fn pair_of(p: &Program, types: bool, slot: Option<Type>, arg: ExprId) -> bool {
+    let (true, Some(slot)) = (types, slot) else {
+        return false;
+    };
+    let literal = matches!(p.expr(arg), Expr::Num(_));
+    let ret = match p.expr(arg) {
+        // A literal is a `Number` however the program came by it: `(2 + 0)
+        // as Any` is folded to `2` before this pass runs.
+        Expr::Num(_) => Type::NUMBER,
+        Expr::Value(w, _) => Type::from_catalog(catalog().value(*w).ret),
+        _ => return false,
+    };
+    (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
+        || (slot == Type::STRING && literal)
+}
+
 impl Unnest<'_> {
     fn info(&mut self, e: ExprId) -> Info {
-        if let Some(i) = self.info.get(&e) {
-            return *i;
-        }
-        let i = match self.p.expr(e).clone() {
-            Expr::Value(v, args) => {
-                let lambda = lambda_functions().contains(&v);
-                let mut i = Info {
-                    has_lambda: lambda,
-                    free_ctx: lambda_context().contains(&v),
-                    random: self.random.contains(&v),
-                    nested: false,
-                    bad: false,
-                };
-                for (k, &a) in args.iter().enumerate() {
-                    let c = self.info(a);
-                    let slot = lambda && k >= 1;
-                    i.has_lambda |= c.has_lambda;
-                    i.random |= c.random;
-                    // A per-element argument binds the element.
-                    i.free_ctx |= c.free_ctx && !slot;
-                    i.nested |= c.nested || (slot && c.has_lambda);
-                    i.bad |= c.bad || self.pair(param_ty(&catalog().value(v).params, k), a);
-                }
-                i
-            }
-            Expr::Player(pl, _) => {
-                let mut i = self.info(pl);
-                // The player a variable is read from is a player.
-                i.bad |= self.pair(Some(Type::PLAYER), pl);
-                i
-            }
-            _ => Info::default(),
-        };
-        self.info.insert(e, i);
-        i
+        info_of(self.p, self.types, self.random, &mut self.info, e)
     }
 
     /// A condition needs work: that, or a type that is not `Bool`.
@@ -283,19 +315,7 @@ impl Unnest<'_> {
     /// pairs on a guess cost elements and variables in the migrated OverPy
     /// corpus (docs/qualification/phase2-nesting.md).
     fn pair(&self, slot: Option<Type>, arg: ExprId) -> bool {
-        let (true, Some(slot)) = (self.types, slot) else {
-            return false;
-        };
-        let literal = matches!(self.p.expr(arg), Expr::Num(_));
-        let ret = match self.p.expr(arg) {
-            // A literal is a `Number` however the program came by it: `(2 + 0)
-            // as Any` is folded to `2` before this pass runs.
-            Expr::Num(_) => Type::NUMBER,
-            Expr::Value(w, _) => Type::from_catalog(catalog().value(*w).ret),
-            _ => return false,
-        };
-        (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
-            || (slot == Type::STRING && literal)
+        pair_of(self.p, self.types, slot, arg)
     }
 
     fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {

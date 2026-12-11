@@ -7,7 +7,7 @@
 # row | en-US client | fr-FR client
 L1 hud | en-US | fr-FR
 L2 local | CHOCOMINT en-US | CHOCOMINT fr-FR
-L3 world | not seen (drawn at the host's own eye) | not seen
+L3 world | L3 world: en-US (follow-up check 2026-12-11, 4 m in front of the camera: PASS) | not read again
 L4 message | en-US | fr-FR
 L5 stored | L5 stored: en-US | L5 stored: fr-FR
 L6 lengths | 5 7 7 6 | 7 9 8 7
@@ -16,4 +16,4 @@ L7 viewer | CHOCOMINT | CHOCOMINT
 # message and in a text stored on the server. With one client, the viewer's language cannot
 # be told from the host's or the server's: two clients of different languages at once remain
 # unread, so --per-player-language stays opt-in. L3 now waits for the host and is drawn 4 m in
-# front of where the host looks; read again in the follow-up check.
+# front of where the host looks; the follow-up check (2026-12-11, English client only) saw it.
