@@ -141,9 +141,14 @@ fn exact(
     let (x32, y32) = (as_f32(x)?, as_f32(y)?);
     let r64 = sane(op64(x, y))?;
     let r32 = op32(x32, y32);
-    // 32-bit subnormal results, and results that underflow to 0, are not
-    // measured in game: refuse them until they are.
-    if only32 && (r32.is_subnormal() || (r32 == 0.0 && r64 != 0.0)) {
+    // The game flushes a result below the least normal 32-bit number to 0
+    // (numerics.ow N5, `num.subnormal`), so a literal of it would not say
+    // what the game computes: refuse such results in either precision,
+    // and results that underflow to 0 in one of them. Without this, a
+    // platform whose `powf` gives exactly 1e-45 folded `1e15 ^ -3`, and
+    // then `(1e15 ^ -3) ^ 0` to 1 where the game gives 0.
+    let tiny = |r: f64| r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE);
+    if tiny(r64) || tiny(f64::from(r32)) || ((r32 == 0.0) != (r64 == 0.0)) {
         return None;
     }
     let text = literal(r64);
@@ -974,6 +979,25 @@ mod tests {
         let sub = b.value(sp.raise_to_power, &[ten, m40]);
         let r = fold_expr_with(&mut b, sub, x32);
         assert_eq!(show(&b, r), "10 ^ (-40)", "1e-40 is subnormal in f32");
+        // Nor do the default folds: the game flushes these to 0, whatever
+        // the platform's `powf` gives.
+        let r = fold_expr(&mut b, tiny);
+        assert_eq!(show(&b, r), "1000000000000000 ^ (-3)");
+        let (a20, b20) = (b.num(1e-20), b.num(1e-20));
+        let flushed = b.value(sp.multiply, &[a20, b20]);
+        let r = fold_expr(&mut b, flushed);
+        assert_eq!(
+            show(&b, r),
+            "0.00000000000000000001 * 0.00000000000000000001"
+        );
+        let zero = b.num(0.0);
+        let pow0 = b.value(sp.raise_to_power, &[tiny, zero]);
+        let r = fold_expr(&mut b, pow0);
+        assert_eq!(
+            show(&b, r),
+            "(1000000000000000 ^ (-3)) ^ 0",
+            "0 ^ 0 is 0 in game"
+        );
         // Comparisons fold when both precisions agree, and the numbers are
         // equal or far apart: the game's `==` has a tolerance (check A16).
         let lt = b.compare(a, "Lt", c);
