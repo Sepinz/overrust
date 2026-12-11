@@ -151,6 +151,9 @@ registry! {
     TEXT_PATTERN = "text.pattern", Derived,
         "render.ow V13 to V15 (2026-12-05): `String Split` on `First Of(Up)` split at `(0.00, 1.00, 0.00)`, on `Empty Array` left the text whole, and `String Replace` by `Empty Array` removed the pattern; a non-empty array taken as its first element's text (V1) is not checked",
         "a vector or an array given to `String Split` or `String Replace` as a separator, pattern or replacement was taken as its text in a Custom String";
+    TEXT_PUNCTUATION = "text.punctuation", Assumed,
+        "not checked in game: `verify/compressed.ow` (pending) reads each kind of ASCII punctuation back through `Char In String`, `Index Of String Char` and `String Split`. Letters, digits and spaces were read (checks A13, I9; render.ow V13 to V15)",
+        "`Char In String`, `Index Of String Char` and `String Split` read a text with ASCII punctuation in it one character at a time, as for letters, with each character kept and told from every other";
     EMPTY_ARRAY_EQ = "compare.empty-array", Measured,
         "render.ow V8 (2026-12-05): 0, 7 and Null are not equal to `Empty Array`",
         "a number or Null compared with an empty array was not equal to it";

@@ -138,9 +138,9 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `HudPosition.ACTUALLY_LEFT` | 1 | Supported | `Left` with OverPy's padding after the subtext. | `actually-left HUDs` |
 | `createCasedProgressBarIwt` | 0 | Unsupported | Needs the width of every character of the game's font, which OverRust does not have (E0977). | `cased lowercase progress bar text` |
 | `spacesForString`, `spacesForLength`, `strVisualLength` | 0 | Unsupported | The same font widths (E0977). | `spaces for strings`; `visual string length` |
-| `compressed([...])` | 2 | Partial | Written as the plain array: same values, more elements (W0906). | `compressed arrays` (`!differs`, see below) |
-| `compress`, `decompressNumbers`, `decompressVectors` | 0 | Partial | `compress` gives the plain array (W0906) and the two decompressions give it back, so a value goes through the pair unchanged. | `string compression` (`!differs`) |
-| `#!useVariableForCompressionAlphabet` | 0 | Partial | Ignored: nothing is compressed. | `compression alphabet in a variable` |
+| `compressed([...])` | 2 | Partial | Written as text in an encoding of OverRust's own, decoded at run time (the plain array with W0906 where it would not save elements or cannot be exact). Pending an in-game check of its characters. | `compressed arrays` (`!differs`, see below) |
+| `compress`, `decompressNumbers`, `decompressVectors` | 0 | Partial | `decompressNumbers(compress(...))` and `decompressVectors(compress(...))` are `compressed(...)`; `compress` alone gives the plain array (W0906) and the decompressions give it back, so a value goes through the pair unchanged. | `string compression` (`!differs`) |
+| `#!useVariableForCompressionAlphabet` | 0 | Partial | Ignored: OverRust's alphabet is fixed. | `compression alphabet in a variable` |
 | `splitDictArray`, `tabular` | 0 | Supported | `tabular`'s compression flag writes plain arrays (W0906). | `split dict array`; `tabular` |
 | 2d / 3d array assignment | 0 | Supported | | `nested array assignment` |
 | `Math.PI`, `Math.E`, `Math.INFINITY`, `Math.FUCKTON_OF_NEWLINES` | some | Supported | | `math`; `helper newlines` |
@@ -170,4 +170,6 @@ The `!differs` snippets for compression differ for a reason other than
 OverRust: OverPy's decompression code builds its values from control
 characters in strings, and OverRust's simulator does not reproduce the
 result the game gives (it computes nonsense values for OverPy's output).
-OverRust writes the plain arrays, so its own output is not affected.
+OverRust writes its own encoding of ASCII characters (see
+[the qualification note](qualification/phase2-D4-compressed.md)), which
+the simulator decodes, so its own output is not affected.
