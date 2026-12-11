@@ -5,7 +5,7 @@
 
 export const CONTROL = ['if', 'else', 'while', 'for', 'in', 'loop', 'break', 'continue', 'return', 'match', 'when', 'step', 'on'];
 export const KEYWORDS = ['rule', 'fn', 'let', 'mut', 'const', 'global', 'player', 'enum', 'mod', 'use', 'pub', 'settings', 'as', 'struct', 'impl'];
-export const TYPES = ['Any', 'Number', 'Num', 'Bool', 'String', 'Str', 'Vector', 'Vec3', 'Player', 'Team', 'Hero', 'Button', 'Color', 'Map', 'GameMode', 'EntityId', 'TextId', 'Array'];
+export const TYPES = ['Any', 'Number', 'Num', 'Bool', 'String', 'Str', 'Vector', 'Vec3', 'Player', 'Team', 'Hero', 'Button', 'Color', 'Map', 'GameMode', 'EntityId', 'TextId', 'DamageModId', 'HealModId', 'DamageOverTimeId', 'DotId', 'HealOverTimeId', 'HotId', 'HealthPoolId', 'Array'];
 export const LITERALS = ['true', 'false', 'null'];
 
 const set = (a) => new Set(a);
