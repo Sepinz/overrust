@@ -311,7 +311,11 @@ come from the game alone.
 ## Promotion audit (`promo-*.ow`)
 
 Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
-paste is out of date). Since `living-players` and `loop-builtins` are
+paste is out of date). Regenerated 2026-12-11 for Phase II's final qualification: `promo-o7.ow`
+and the three `promo-o9` pastes changed only in the letter case of names
+(`Number Of Living Players`, `Replace existing throttle`), which the
+compiler now writes as the game's own text does; nothing else changed, so
+the in-game results stand. Since `living-players` and `loop-builtins` are
 defaults, `gen-promo.py` compiles with
 `--no-opt=living-players,loop-builtins`, so each paste still compares
 the loop or filter with its built-in, as it did in game. Each shows `N passed  N failed`, a code and the
