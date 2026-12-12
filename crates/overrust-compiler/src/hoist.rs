@@ -898,11 +898,21 @@ impl Pass {
     /// move whose statements overlap. The lowest one, so the pool stays
     /// as small as it can.
     ///
-    /// A move may also take the slot of a temporary that dies in it: one
-    /// assigned before `first` whose every read from `first` on is inside
-    /// the moved expression `e`, which the new assignment evaluates before
-    /// it writes the slot. A chain of temporaries, each computed from the
-    /// last, needs one slot for the whole chain.
+    /// A move may also share the slot of a temporary it overlaps in one
+    /// statement, when each writes the slot only after the other's last
+    /// read:
+    ///
+    /// * the old temporary dies in the move: assigned before `first`, and
+    ///   every read of it from `first` on is inside the moved expression
+    ///   `e`, which the new assignment evaluates before it writes the slot;
+    /// * the new one dies in the old one's assignment: that assignment is
+    ///   the last statement of the move (`last`), so the new temporary is
+    ///   read there only by the expression the old one is computed from.
+    ///
+    /// The larger expression is moved first, so the first case arises
+    /// when a smaller one is moved later and the second when the smaller
+    /// one is read outside the larger; a three-level chain does not always
+    /// fit one slot.
     fn slot_for(
         &self,
         p: &Program,
@@ -918,10 +928,11 @@ impl Pass {
                     .iter()
                     .filter(|&&(slot, a, b)| slot == t && a <= last && first <= b)
                     .all(|&(_, a, b)| {
-                        a < first
-                            && stmts[first..=b.min(stmts.len() - 1)]
-                                .iter()
-                                .all(|s| !reads_outside(p, s, self.temps[t], e))
+                        a == last
+                            || (a < first
+                                && stmts[first..=b.min(stmts.len() - 1)]
+                                    .iter()
+                                    .all(|s| !reads_outside(p, s, self.temps[t], e)))
                     })
         })
     }
@@ -970,7 +981,7 @@ impl Pass {
             };
             // The temporaries that die in this move end at its assignment.
             let dying: Vec<usize> = (0..held.len())
-                .filter(|&k| held[k].0 == slot && held[k].1 <= last && first <= held[k].2)
+                .filter(|&k| held[k].0 == slot && held[k].1 < first && first <= held[k].2)
                 .collect();
             self.taken[slot] = true;
             let t = self.temps[slot];
