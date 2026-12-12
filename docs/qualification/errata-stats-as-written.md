@@ -98,3 +98,46 @@ what row 6 names, which the report already corrected itself.
 
 Every command now reads a file whose extension does not tell (none, or
 `.bak`) as Workshop text when its text is, as standard input already was.
+
+## Work in load_corpus.py
+
+`bench/load_corpus.py` counted the work of both builds with `overrust cost
+OUT.ow` and no `--no-opt`, so before d5097a5 `cost` re-optimised each build
+with the default passes before running it. A pass the base build turned off
+(`--base=--no-opt=...`) could be put back before the count. The behaviour
+verdicts are not affected: `compare` ran the text as it is.
+
+**Re-measured** with `bench/load_errata.py`, the same black-box procedure:
+compiled by path into a temporary directory under `C:/Projects/` (removed
+afterwards), only the numbers `cost` prints and the exit status of `compare`
+read. The corpus is the one in `bench/out/opy_diff` of the main checkout at
+60 simulated seconds, with work over 20 s in each scenario, as at the time.
+That corpus was rebuilt on 2026-12-02 and now has 192 inputs (92 migrated
+sources, not 91), so the program counts differ by one. Builds: row A used
+`78b1e76`, whose crates match the v0.9 merge `439d3cf` (the promotion the row
+reports). Row B used `213d1fb`, the original report's build. Each was built
+from a `git archive` export. Work is actions plus values in actions and in
+conditions a second, summed over the scenarios and the changed programs,
+counted three ways:
+
+* **old**: that build's `cost`, no flags (what the doc did);
+* **as written**: d5097a5's `cost` (a newer simulator, so only the deltas
+  compare);
+* **v0.9 `--no-opt`**: that build's `cost --no-opt`, which compares with the
+  old way on the same simulator.
+
+| # | Figure | Where | Old work delta | As written (d5097a5) | v0.9 `--no-opt` | Holds? |
+|---|---|---|---|---|---|---|
+| A | "Simulated work of the three: unchanged" (default against `--no-opt=living-players,loop-builtins`; 3 changed, 0 differ, 1 does not compile) | `docs/qualification/v0.9.0.md`, "Promotion to defaults" table and the "Not measured" bullet ("the simulator does not price the rewrite either") | 0 (237,432.8 both); 3 changed, 0 differ, 1 error, reproduced | 0 (no program moves) | **-8.42%** (259,269.2 to 237,432.8): 61 and 77 each -11.6% (94,435.0 to 83,516.8, all in values in actions); 33 unchanged | **No.** "Unchanged" was an artefact: the old `cost` re-applied `living-players` to the base build (its old count equals `--no-opt` of the flagged build to the digit). v0.9's simulator did price the rewrite in two of the three programs. d5097a5's simulator shows no change, but on 61 and 77 it gives the same 2,584,000 actions a second in all three scenarios on both builds, which looks like a ceiling, so it cannot show a difference there. Behaviour (0 differ) holds |
+| B | "all eight flags: -0.02% in actions and values" (190 changed) | `docs/qualification/v0.9.0.md`, "Corpus"; `docs/research/simulator/inventory-docs.md` D7 | -0.031% (191 changed, 0 differ, 1 error) | +0.034% (175 of 191 give a figure) | -0.015% | **Yes, as "hardly moves" and "not evidence either way".** The total stays within 0.04% by every way, but its sign is not stable. The total is dominated by a few heavy programs, and single programs move from -11.4% to +12.5% (old), and up to +45.8% (`--no-opt`, as written) |
+
+The corpus table in v0.9.0.md has no work column per flag; A and B are the
+only work figures load_corpus.py produced. The golden-program figures
+("work values unchanged", `tests/perf/baseline.txt`) are compiled from
+source and are not affected. **Docs that repeat A:** only v0.9.0.md (the
+table row and the "Not measured" bullet). `docs/optimisation.md`, the
+CHANGELOG, the README and the site do not repeat it. B is repeated in
+inventory-docs.md D7, and it holds.
+
+`load_corpus.py` now exits unless `cost` reports `mode: as written`, so it
+needs a build of d5097a5 or later.
