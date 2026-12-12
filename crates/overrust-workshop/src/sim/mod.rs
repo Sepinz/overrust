@@ -2352,22 +2352,23 @@ where
         self.verify_kept(rule, i, k, ev);
         let check = self.memo_check;
         let mut kept = None;
-        if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev)) {
-            if check {
+        if check {
+            if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev)) {
                 kept = Some((e.truthy, e.values, e.echoes.clone()));
-            } else {
-                let (truthy, values) = (e.truthy, e.values);
-                let echoes = std::mem::take(&mut e.echoes);
-                self.replay(values, &echoes);
-                if let Some(m) = self.memo.as_deref_mut() {
-                    #[cfg(test)]
-                    {
-                        m.hits += 1;
-                    }
-                    if let Some(e) = m.valid(k, ev) {
-                        e.echoes = echoes;
-                    }
-                }
+            }
+        } else if let Some(mut m) = self.memo.take() {
+            // The memo is out of the simulator while its echoes replay (a
+            // replay does not touch it), so they are read in place.
+            let truthy = m.valid(k, ev).map(|e| {
+                self.replay(e.values, &e.echoes);
+                e.truthy
+            });
+            #[cfg(test)]
+            if truthy.is_some() {
+                m.hits += 1;
+            }
+            self.memo = Some(m);
+            if let Some(truthy) = truthy {
                 return truthy;
             }
         }

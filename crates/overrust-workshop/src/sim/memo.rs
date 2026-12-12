@@ -218,17 +218,27 @@ impl Memo {
     /// Whether what `e` read of the world is as it was: no player it read
     /// changed in a group it read since it was kept.
     fn world_holds(changed: &[[u64; 3]], any: &[u64; 3], e: &Entry) -> bool {
-        e.wr.iter().enumerate().all(|(g, &m)| {
+        for (g, &m) in e.wr.iter().enumerate() {
             if m == 0 {
-                true
-            } else if m >> 63 != 0 {
-                any[g] <= e.stamp
-            } else {
-                (0..63)
-                    .filter(|p| m >> p & 1 != 0)
-                    .all(|p| changed.get(p).is_none_or(|c| c[g] <= e.stamp))
+                continue;
             }
-        })
+            if m >> 63 != 0 {
+                if any[g] > e.stamp {
+                    return false;
+                }
+                continue;
+            }
+            // Each player read, lowest first.
+            let mut bits = m;
+            while bits != 0 {
+                let p = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                if changed.get(p).is_some_and(|c| c[g] > e.stamp) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// The kept result of condition `k` for instance `ev`, if its inputs
