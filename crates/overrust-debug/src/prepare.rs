@@ -83,7 +83,11 @@ fn ticks(seconds: f64) -> u32 {
 }
 
 /// Is this Workshop text (rather than OverRust): by extension, else by
-/// how it opens.
+/// what only Workshop text has. Both languages can open with a `settings`
+/// block (OverRust copies the Workshop's lobby settings as written, and
+/// `overrust new` starts with one), so the opening word does not decide:
+/// a Workshop rule is `rule("...")`, an OverRust one `rule "..." {`, and
+/// only the Workshop declares `variables` or `subroutines` blocks.
 pub fn is_workshop(path: &str, text: &str) -> bool {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     if ["ow", "txt", "workshop"].contains(&ext.as_str()) {
@@ -92,16 +96,67 @@ pub fn is_workshop(path: &str, text: &str) -> bool {
     if ext == "ovr" {
         return false;
     }
-    let t = text.trim_start_matches('\u{feff}').trim_start();
-    [
-        "settings",
-        "variables",
-        "subroutines",
-        "rule",
-        "disabled rule",
-    ]
-    .iter()
-    .any(|w| t.starts_with(w))
+    let text = text.trim_start_matches('\u{feff}');
+    let mut in_comment = false;
+    let marked = text.lines().any(|line| {
+        // Lines inside an OverRust block comment say nothing.
+        if in_comment {
+            in_comment = !line.contains("*/");
+            return false;
+        }
+        let l = line.trim_start();
+        if l.starts_with("/*") {
+            in_comment = !l.contains("*/");
+            return false;
+        }
+        let l = l.strip_prefix("disabled").map_or(l, str::trim_start);
+        let block = |w: &str| {
+            l.strip_prefix(w)
+                .is_some_and(|r| r.trim().is_empty() || r.trim_start().starts_with('{'))
+        };
+        l.strip_prefix("rule")
+            .and_then(|r| r.trim_start().strip_prefix('('))
+            .is_some_and(|r| r.trim_start().starts_with('"'))
+            || (line.starts_with(l) && (block("variables") || block("subroutines")))
+    });
+    marked || settings_only(text)
+}
+
+/// A paste of the Workshop's lobby settings alone: one `settings { ... }`
+/// block and nothing else. OverRust accepts the same block, but a file
+/// that is only that is a settings paste.
+fn settings_only(text: &str) -> bool {
+    let Some(rest) = text.trim_start().strip_prefix("settings") else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    if !rest.starts_with('{') {
+        return false;
+    }
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for (i, c) in rest.char_indices() {
+        if in_string {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return rest[i + 1..].trim().is_empty();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Compiles (or reads) a program for debugging.
@@ -242,4 +297,46 @@ fn failed(c: &Compilation, sm: &SourceMap) -> Result<(), String> {
     } else {
         errs.join("\n")
     })
+}
+
+#[cfg(test)]
+mod workshop_text_tests {
+    use super::is_workshop;
+
+    #[test]
+    fn workshop_and_overrust_are_told_apart_without_an_extension() {
+        let workshop = [
+            "rule(\"A\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n}\n",
+            "disabled rule(\"A\")\n{\n}\n",
+            "settings\n{\n\tmain\n\t{\n\t}\n}\n\nrule(\"A\")\n{\n}\n",
+            "variables\n{\n\tglobal:\n\t\t0: a\n}\n",
+            "\u{feff}subroutines\n{\n\t0: f\n}\n",
+        ];
+        for t in workshop {
+            assert!(is_workshop("", t), "{t:?}");
+        }
+        let overrust = [
+            "settings {\n    main {\n    }\n}\n\nrule \"Hello\" {\n    wait(1);\n}\n",
+            "// The lobby settings\nsettings {\n}\nrule \"A\" {\n}\n",
+            "rule \"A\" when x > 1 {\n}\n",
+            "global variables: Number = 0;\nrule \"A\" {\n}\n",
+            "fn rule_count() -> Number { 1 }\n",
+        ];
+        for t in overrust {
+            assert!(!is_workshop("", t), "{t:?}");
+        }
+        // A settings paste alone is Workshop text; a `rule(` in an
+        // OverRust comment or a call named `rule` is not.
+        assert!(is_workshop(
+            "",
+            "settings\n{\n\tmain\n\t{\n\t\tDescription: \"a } b\"\n\t}\n}\n"
+        ));
+        assert!(!is_workshop("", "/*\nrule(\"x\")\n*/\nrule \"A\" {\n}\n"));
+        assert!(!is_workshop(
+            "",
+            "settings {\n}\nrule \"A\" {\n    rule(1);\n}\n"
+        ));
+        assert!(is_workshop("mode.txt", "rule \"A\" {}"));
+        assert!(!is_workshop("main.ovr", "rule(\"A\") {}"));
+    }
 }
