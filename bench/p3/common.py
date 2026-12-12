@@ -329,3 +329,22 @@ def environment() -> dict:
 def _uptime_h() -> float:
     _k32.GetTickCount64.restype = ctypes.c_ulonglong
     return _k32.GetTickCount64() / 3.6e6
+
+
+def work_figures(d: dict) -> dict:
+    """Work units and calls per second from `overrust cost --json`, with its clipped flag.
+
+    Units as registered: on-change-strict, action + 0.25 * (value + condition_value), summed
+    over scenarios. `clipped` is True when a tick budget or the action cap cut the run short, so
+    the work is a lower bound (fidelity gap 7); None when the build predates the flag.
+    """
+    clipped = d.get("clipped")
+    if clipped is not None and not isinstance(clipped, bool):
+        raise ValueError(f"unexpected clipped value {clipped!r}")
+    units = calls = 0.0
+    for s in d["scenarios"]:
+        p = s["per_second"]["on-change-strict"]
+        units += p["action"] + 0.25 * (p["value"] + p["condition_value"])
+        calls += p["call_subroutine"]
+    return {"scenarios": tuple(s["name"] for s in d["scenarios"]), "units": units, "calls": calls,
+            "clipped": clipped}

@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "heldout"))
 sys.path.insert(0, str(HERE.parent))
 import run_ho  # noqa: E402  (manifest(), FROZEN/SPENT checks; HO_SET picks the set)
+from common import work_figures  # noqa: E402
 
 RC4 = Path("C:/OverRust-durable/bench-tools/overrust-rc4.exe")
 SIZE = ["--goal", "size"]  # --size-extra appends to it (untargeted figures only)
@@ -44,17 +45,12 @@ def elements(exe: Path, src: Path, size: bool) -> int | None:
     return None
 
 
-def work(exe: Path, src: Path, size: bool) -> tuple[float, float] | None:
+def work(exe: Path, src: Path, size: bool) -> dict | None:
+    """common.work_figures of one run, or None if `cost` failed."""
     r = sh([str(exe), "cost", str(src), "-q", "--json"] + (SIZE if size else []))
     if r.returncode != 0:
         return None
-    d = json.loads(r.stdout)
-    units = calls = 0.0
-    for s in d["scenarios"]:
-        p = s["per_second"]["on-change-strict"]
-        units += p["action"] + 0.25 * (p["value"] + p["condition_value"])
-        calls += p["call_subroutine"]
-    return units, calls
+    return work_figures(json.loads(r.stdout))
 
 
 def compile_to(exe: Path, src: Path, size: bool, dst: Path) -> bool:
@@ -111,14 +107,20 @@ def main() -> int:
         same_m1, line_m1 = same(a.m1, d_ow, s_ow)
         rows.append({"id": p["id"], "stratum": p["stratum"], "repo": p["repo"],
                      "el_d": ed, "el_s": es, "ws_d": wsstats(RC4, d_ow), "ws_s": wsstats(RC4, s_ow),
-                     "w_d": wd[0] if wd else None, "w_s": ws[0] if ws else None,
-                     "calls_d": wd[1] if wd else None, "calls_s": ws[1] if ws else None,
+                     "w_d": wd["units"] if wd else None, "w_s": ws["units"] if ws else None,
+                     "calls_d": wd["calls"] if wd else None, "calls_s": ws["calls"] if ws else None,
+                     "clip_d": wd["clipped"] if wd else None, "clip_s": ws["clipped"] if ws else None,
                      "same_rc4": same_rc4, "same_m1": same_m1, "cmp_rc4": line_rc4, "cmp_m1": line_m1})
     (ev / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     ok = [r for r in rows if None not in (r["el_d"], r["el_s"], r["w_d"], r["w_s"])]
     el = 1 - sum(r["el_s"] for r in ok) / sum(r["el_d"] for r in ok)
-    wk = sum(r["w_s"] for r in ok) / sum(r["w_d"] for r in ok) - 1
-    per = [r["w_s"] / r["w_d"] - 1 for r in ok if r["w_d"] > 0]
+    # Work figures of a clipped run are lower bounds (fidelity gap 7): leave them out of work totals.
+    clipped = [r["id"] for r in ok if r["clip_d"] or r["clip_s"]]
+    clip_unknown = [r["id"] for r in ok if r["clip_d"] is None or r["clip_s"] is None]
+    okw = [r for r in ok if r["id"] not in clipped]
+    wd_sum = sum(r["w_d"] for r in okw)
+    wk = sum(r["w_s"] for r in okw) / wd_sum - 1 if wd_sum else None
+    per = [r["w_s"] / r["w_d"] - 1 for r in okw if r["w_d"] > 0]
     gm = math.exp(sum(math.log(r["el_s"] / r["el_d"]) for r in ok) / len(ok)) - 1
     larger = sum(1 for r in ok if r["el_s"] > r["el_d"])
     ws_dir = sum(1 for r in ok if r["ws_d"] and r["ws_s"] and (r["ws_s"] - r["ws_d"]) * (r["el_s"] - r["el_d"]) < 0)
@@ -130,15 +132,20 @@ def main() -> int:
         "elements_ci_programs": [round(-x, 5) for x in reversed(boot(ok, "el_d", "el_s", None))],
         "elements_ci_repos": [round(-x, 5) for x in reversed(boot(ok, "el_d", "el_s", "repo"))],
         "elements_geomean_change": round(gm, 5),
-        "work_change": round(wk, 5), "work_ci_programs": [round(x, 5) for x in boot(ok, "w_d", "w_s", None)],
-        "work_ci_repos": [round(x, 5) for x in boot(ok, "w_d", "w_s", "repo")],
+        "work_clipped_excluded": clipped, "work_clip_state_unknown": clip_unknown,
+        "work_change": round(wk, 5) if wk is not None else None,
+        "work_ci_programs": [round(x, 5) for x in boot(okw, "w_d", "w_s", None)] if wd_sum else None,
+        "work_ci_repos": [round(x, 5) for x in boot(okw, "w_d", "w_s", "repo")] if wd_sum else None,
         "work_max_program": round(max(per), 5) if per else None,
         "programs_larger_under_size": larger, "wsstats_direction_disagreements": ws_dir,
         "behaviour_same_rc4": sum(r["same_rc4"] for r in ok), "behaviour_same_m1": sum(r["same_m1"] for r in ok),
         "simulators_disagree": sum(r["same_rc4"] != r["same_m1"] for r in ok),
-        "calls_per_second_size": round(sum(r["calls_s"] for r in ok), 2),
+        "calls_per_second_size": round(sum(r["calls_s"] for r in okw), 2),
     }
-    summary["T1"] = {"i_elements": el >= 0.035, "ii_work": wk <= 0.006 and (max(per) if per else 0) <= 0.05,
+    # A work figure counts only if the build said it was not clipped (fidelity gap 7).
+    summary["T1"] = {"i_elements": el >= 0.035,
+                     "ii_work": wk is not None and wk <= 0.006 and (max(per) if per else 0) <= 0.05,
+                     "ii_work_clip_checked": not clip_unknown,
                      "iii_behaviour": summary["behaviour_same_rc4"] == len(ok),
                      "no_program_larger": larger == 0}
     summary["T1"]["met"] = all(summary["T1"].values())

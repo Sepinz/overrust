@@ -108,13 +108,7 @@ def work_part(out: dict, m1: Path) -> None:
                            cwd=src.parent)
         if r.returncode != 0:
             return None
-        d = json.loads(r.stdout)
-        scen = tuple(s["name"] for s in d["scenarios"])
-        units = sum(s["per_second"]["on-change-strict"]["action"] + 0.25 * (
-            s["per_second"]["on-change-strict"]["value"] + s["per_second"]["on-change-strict"]["condition_value"])
-            for s in d["scenarios"])
-        calls = sum(s["per_second"]["on-change-strict"]["call_subroutine"] for s in d["scenarios"])
-        return scen, units, calls
+        return C.work_figures(json.loads(r.stdout))
 
     rows = []
     for w in W.corpus():
@@ -123,14 +117,23 @@ def work_part(out: dict, m1: Path) -> None:
             continue
         a, b = cost(src, False), cost(src, True)
         if a and b:
-            if a[0] != b[0]:
+            if a["scenarios"] != b["scenarios"]:
                 raise SystemExit(f"{w.name}: scenario sets differ between goals")
-            rows.append({"wl": w.name, "w_d": a[1], "w_s": b[1], "c_d": a[2], "c_s": b[2]})
+            rows.append({"wl": w.name, "w_d": a["units"], "w_s": b["units"], "c_d": a["calls"], "c_s": b["calls"],
+                         "clip_d": a["clipped"], "clip_s": b["clipped"]})
     (EV / "m1-d6e1813-corpus-work.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n")
-    per = [r["w_s"] / r["w_d"] - 1 for r in rows if r["w_d"] > 0]
-    out["corpus_work"] = {"n": len(rows), "change": round(sum(r["w_s"] for r in rows) / sum(r["w_d"] for r in rows) - 1, 5),
-                          "max_program": round(max(per), 5), "calls_default": round(sum(r["c_d"] for r in rows), 1),
-                          "calls_size": round(sum(r["c_s"] for r in rows), 1)}
+    # Work figures of a clipped run are lower bounds (fidelity gap 7): leave them out of the totals.
+    # The M1 build d6e1813 predates the flag, so its rows count as unknown, not as unclipped.
+    clipped = [r["wl"] for r in rows if r["clip_d"] or r["clip_s"]]
+    used = [r for r in rows if r["wl"] not in clipped]
+    per = [r["w_s"] / r["w_d"] - 1 for r in used if r["w_d"] > 0]
+    wd_sum = sum(r["w_d"] for r in used)
+    out["corpus_work"] = {"n": len(rows), "n_used": len(used), "clipped_excluded": clipped,
+                          "clip_state_unknown": [r["wl"] for r in rows if r["clip_d"] is None or r["clip_s"] is None],
+                          "change": round(sum(r["w_s"] for r in used) / wd_sum - 1, 5) if wd_sum else None,
+                          "max_program": round(max(per), 5) if per else None,
+                          "calls_default": round(sum(r["c_d"] for r in used), 1),
+                          "calls_size": round(sum(r["c_s"] for r in used), 1)}
 
 
 def timing_part(out: dict) -> None:
