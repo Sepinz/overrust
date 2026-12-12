@@ -115,8 +115,8 @@ conditions are checked every tick but does not show the waiting pattern.
   every tick instead of once a second), +85 values per second.
 - Gain: the countdown is exact. The original's `wait(1)` loop drifts half
   a tick per second, so its "60 s" hill lasts 60.4–60.5 s (the 10-second
-  warning comes at tick 3150 instead of 3125). This is the one intended
-  behaviour change of the port (see Compare).
+  warning comes at tick 3150 instead of 3125). This is one of the
+  port's two intended behaviour changes (the other is F3; see Compare).
 - What was needed: `pause`/`resume` (one more field, or the sign of
   `end`), and a documented "wait on it" pattern or helper.
 
@@ -201,12 +201,18 @@ and functions over state the mode declares.
    deterministic before and after the fix: 60 runs in separate processes
    of the old and new formatter on `std/round.ovr` each gave one hash, and
    `formatting_is_deterministic_across_runs_and_threads` checks 64 runs on
-   8 threads. `std/timer.ovr` and `std/zone.ovr` had never been formatted
-   (long lines); the port loads them, so they are formatted now
-   (whitespace only). Run twice over std, `std/tests`, `examples/` and
-   `verify/*.ovr`, `fmt` is idempotent; the first run still changes
-   `std/hud.ovr`, `math.ovr`, `players.ovr` and 25 `verify/*.ovr` files,
-   which were never formatted (line breaks and trailing commas only).
+   8 threads. A doc comment that an earlier formatter left on the brace
+   line is moved to its own line again
+   (`a_doc_comment_glued_to_a_brace_is_moved_to_its_own_line`).
+   `std/hud`, `math`, `players`, `timer` and `zone` had never been
+   formatted (long lines); all of std is formatted now (line breaks and
+   trailing commas only): the compiled output of every std test program,
+   the port and `verify/hud-std.ovr` is byte-identical, and
+   `docs/std-costs.md` (phase3/main) still passes its `--check` with them,
+   since its table reads signatures, not bodies. Run twice over std,
+   `std/tests`, `examples/` and `verify/*.ovr`, `fmt` is idempotent; the
+   first run still changes 25 `verify/*.ovr` files, never formatted
+   either (line breaks and trailing commas only), left as they are.
 3. When the re-evaluated parts of two creations differ, `compare` prints
    the option argument of both sides, which is equal: `argument 5:
    Enum(EnumId(32), 1) and Enum(EnumId(32), 1)`. It should say which part

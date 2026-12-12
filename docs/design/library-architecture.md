@@ -96,12 +96,29 @@ that calls one library function, which the author pastes
   are glue rules; the throttle is a library function the mode's rule calls.
 - **Cost:** only what the mode declares and calls, visible in its own
   `stats`; the per-function cost table (D0.3) covers every call.
-- **Risk:** a forgotten glue rule. A missing death cleanup leaks entities
-  towards the 128 cap; a missing leave cleanup leaks them for the rest of
-  the match. Mitigations: glue rules are few and named in each library's
-  page; the library's simulator tests and its example mode use them, so a
-  wrong snippet fails a test; a library can expose a check (`fx.live()`)
-  for the author's own `#[test]`.
+- **Risks:**
+  - *A missing glue rule fails silently.* Nothing reports it: a missing
+    death cleanup leaks entities towards the 128 cap, a missing leave
+    cleanup leaks them for the rest of the match, and the mode works until
+    the cap is reached, perhaps only in a full lobby late in a match.
+  - *Pasted glue goes stale.* A glue rule is a copy in the mode. When a
+    library function it calls is renamed, takes another argument or needs a
+    second call, the copy is not updated with the library; a removed or
+    renamed function fails to compile (good), but a changed meaning does
+    not.
+- **Mitigations:** glue rules are few, numbered and named in each
+  library's page, and each calls exactly one library function, so the
+  call is the contract and the library versions it like any API (a
+  changed meaning is a new function); the library's simulator tests and
+  example mode use the same snippets, so a wrong one fails a test; a
+  library can expose a check (`fx.live()`) for the author's own `#[test]`.
+  And a **lint** (a warning, proposed, not built): a library marks what a
+  type needs (for example `Pool` needs `release` called from an `on died`
+  and an `on player_left` rule), and the compiler warns when a mode
+  declares a `Pool` but no rule of those events calls `release` on it.
+  That is far less compiler work than hooks (one check over calls the
+  compiler already resolves) and turns the silent failure into a
+  diagnostic.
 - **Principle 3:** fully met with no new machinery: simulator tests are
   modes with the glue rules; the in-game sheet runs the same; the cost
   table is per function; the docs show the glue; E1 uses it.
@@ -151,7 +168,15 @@ package's.
 > the library documents it as a glue rule that calls one library function,
 > and the library's tests and example mode use exactly that snippet.
 
-Why: it is the only option the koth port and the D1 needs fully support
+**What the koth evidence can and cannot decide.** koth needs no entity
+cleanup and no per-player panels, the two needs hooks exist for, so its
+port cannot choose between (a) and (b): it shows only that std's types
+work without library rules for a mode like koth. The choice between (a)
+and (b) rests on the D1 needs above and on cost, and is tested when
+`entity` and `ui` are used by E1 and the design partners (the triggers
+below).
+
+Why (a): it is the only option the koth port and the D1 needs fully support
 without compiler work; it keeps every number the limits depend on (pool
 sizes, budgets, which entities count) in the mode, where the unmeasured
 entity and text questions can be answered per mode; it keeps cost visible

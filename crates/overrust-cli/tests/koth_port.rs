@@ -2,8 +2,8 @@
 //! `bench/modes/koth/koth.ovr`, in games that are actually played.
 //!
 //! In the simulator's own worlds `Match Time` is a stand-in and koth ends
-//! in its first tick (docs/design/simulator-fidelity.md, "Known limitations"), so a plain `compare`
-//! says little. Here both programs get the same probe: a match clock the
+//! in its first tick (docs/design/simulator-fidelity.md, "Known
+//! limitations to revisit"), so a plain `compare` says little. Here both programs get the same probe: a match clock the
 //! simulator runs, and players teleported onto and off the hill (a
 //! capture, a contest, a second capture, overtime, time up). The two then
 //! differ exactly where the port means to (see
@@ -15,6 +15,12 @@
 //!    players flagged `on_hill`, which nobody is flagged during overtime.
 //!
 //! With the port counting flags as the original does, they are the same.
+//!
+//! `compare` stops at the first difference, so the drift of (1) would hide
+//! anything after the hill's first move. A second probe moves the hill
+//! every 20 s and contests it in overtime, and checks when and where the
+//! port's hill moves: the countdown, `spawn_hill` after a move, the wrap
+//! back to the first hill, and the countdown started again after overtime.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -39,6 +45,25 @@ rule "Probe: hill traffic" {
     teleport(players_in_slot(2, Team::Team1), hill_positions[hill_index]);
     wait(10);
     teleport(players_in_slot(0, Team::Team2), hill_positions[hill_index]);
+}
+"#;
+
+/// Overtime on a moved hill: the hill moves every 20 s (with `HILL_TIME`
+/// 20); both teams stand on it at 72 s, when the clock is under 30 s left,
+/// and team 2 leaves at 76 s.
+const ROTATION: &str = r#"
+fn probe_clock() -> Number {
+    100 - total_time_elapsed()
+}
+
+rule "Probe: overtime on a moved hill" {
+    wait(2);
+    teleport(players_in_slot(0, Team::Team1), hill_positions[hill_index]);
+    wait(70);
+    teleport(players_in_slot(0, Team::Team1), hill_positions[hill_index]);
+    teleport(players_in_slot(0, Team::Team2), hill_positions[hill_index]);
+    wait(4);
+    teleport(players_in_slot(0, Team::Team2), vector(200, 0, 200));
 }
 "#;
 
@@ -163,4 +188,72 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
         text,
         "same behaviour in skirmish, duel, full, brawl, bots (300 s each)"
     );
+}
+
+/// The ticks at which `src` moves the hill (`2/4` for "The hill has moved!
+/// (2 / 4)") or starts overtime (`OT`), in one world, from `simulate --json`.
+fn hill_events(dir: &Dir, src: &str, world: &str) -> Vec<(u32, String)> {
+    let p = dir.0.join(format!("{world}.ovr"));
+    std::fs::write(&p, src).unwrap();
+    let out = Command::new(EXE)
+        .arg("simulate")
+        .arg(&p)
+        .args(["--json", "--seconds", "110", "--scenario", world])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut events = Vec::new();
+    for effect in json.split("{\"tick\":").skip(1) {
+        let tick: u32 = effect[..effect.find(',').unwrap()].parse().unwrap();
+        if let Some(at) = effect.find("\"The hill has moved! (") {
+            let rest = &effect[at + 22..];
+            let n = &rest[..rest.find(')').unwrap()];
+            events.push((tick, n.replace(" / ", "/")));
+        } else if effect.contains("\"OVERTIME\"") {
+            events.push((tick, "OT".to_string()));
+        }
+    }
+    events
+}
+
+#[test]
+fn the_port_moves_the_hill_on_time_through_overtime() {
+    let port = replace(
+        &replace(
+            &read("examples/koth-std/main.ovr"),
+            "match_time()",
+            "probe_clock()",
+        ),
+        "const HILL_TIME: Number = 60;",
+        "const HILL_TIME: Number = 20;",
+    ) + ROTATION;
+    let d = dir("rotation");
+    let ev = |v: &[(u32, &str)]| -> Vec<(u32, String)> {
+        v.iter().map(|&(t, s)| (t, s.to_string())).collect()
+    };
+    // Every 1,250 ticks (20 s) exactly, through all four hills.
+    let moves = [(0, "1/4"), (1250, "2/4"), (2500, "3/4"), (3750, "4/4")];
+    // Overtime at 72.2 s keeps the whole seconds left (8) and starts the
+    // countdown again from them when it ends, so the wrap back to the
+    // first hill comes after 80 s, not at it.
+    let contested = [(4512, "OT"), (4704, "OT"), (5112, "1/4")];
+    let once = [(4512, "OT"), (5253, "1/4")];
+    // In brawl the contest never forms: no overtime, and the hill keeps
+    // its 20 s.
+    let brawl = [(5000, "1/4"), (6250, "2/4")];
+    for (world, after) in [
+        ("skirmish", &contested[..]),
+        ("bots", &contested[..]),
+        ("duel", &once[..]),
+        ("full", &once[..]),
+        ("brawl", &brawl[..]),
+    ] {
+        let want = ev(&[&moves[..], after].concat());
+        assert_eq!(hill_events(&d, &port, world), want, "in `{world}`");
+    }
 }
