@@ -89,11 +89,24 @@ profiler, black-box: the tool reads the program, we read the profile),
 list the super-linear work, fix it. Target: within 2× of rules1000.
 Check against the baseline method (release build, two passes).
 
+**Profile done (M1)**, in
+[scaling-profile.md](../research/phase3/scaling-profile.md):
+- 63% of the corpus's compile time is the simulation profile behind
+  hoisting (`profile_all`, 313 ticks per scenario), on the 24 programs
+  where a hoist would cost elements.
+- On programs of 1,000+ elements, the median cost per element is 4.14 µs
+  with it and 1.45 µs without it; `rules1000` is 0.75 µs.
+
+The fix (deciding moves without simulating the whole program) follows P2,
+which changes the same code.
+
 ## P4 `p2/compile-speed` (M1)
 
-`6167e57`: rules1000 19.87 → 18.11 ms, identical output. Rebase on
-`phase3/main`, re-measure on the baseline's method, merge or reject with
-numbers.
+`6167e57`: rules1000 19.87 → 18.11 ms, identical output.
+
+**Closed:** `6167e57` is already in rc.4 (an ancestor of `v1.0.0-rc.4` and
+of `phase3/main`), so the sealed baseline measured it. Nothing is left to
+rebase or merge.
 
 ## P5 Default-goal optimiser (F7, M3)
 
