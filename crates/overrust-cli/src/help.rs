@@ -54,9 +54,11 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
-                          size (fewest elements), balanced (default),
-                          speed (least work), or a number: elements one
-                          simulated action per second is worth
+                          size (fewest elements: also outlines repeated
+                          action sequences into subroutines), balanced
+                          (default), speed (least work), or a number:
+                          elements one simulated action per second is
+                          worth
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
                           (comma-separated; default skirmish,full,brawl),

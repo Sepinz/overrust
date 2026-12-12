@@ -34,6 +34,85 @@ flag, and `tests/serverload_passes.rs` (O2, O6, O9, O10) and
 must rewrite and near misses it must leave alone. None changes when anything
 happens.
 
+## `--goal size` outlines repeated sequences (P1b)
+
+`--goal size` runs `outline` (check A10, passed in game). Action
+sequences that repeat, in the same rule or in several, are written once
+as a generated subroutine (`_outline0`, `_outline1`, ...) and replaced by
+a `Call Subroutine` where they stood, when that saves elements: a
+sequence of `C` elements found `k` times costs `k * C`, and as a
+subroutine `C + 1 + k`. It repeats on the subroutines it makes. The
+other goals leave the pass off; `--experimental outline` still turns it on
+under any goal, where each call is priced (0.25 elements per call per
+second under `balanced`, never under `speed`) and only a profit remains
+a profit. Under `size` a call costs nothing, so no profile is taken and
+compilation does not simulate the program for it; the search for repeats
+more than doubles compile time under `size` (corpus, 48 programs: 1.6 s
+to 3.3 s, against 2.4 s for the default goal; the candidate search is
+not incremental yet). Under `size`, a large program takes about three
+times as long as it did, and longer than under the default goal.
+
+On the 48 corpus programs OverRust compiles, `--goal size` is 3.00%
+(17,347 elements) smaller than the default goal, 38 programs are smaller
+and the largest gain is about 24%. It adds 0.32% simulated work (`overrust
+cost`, the model's work units; no program more than 4.64%) and about
+22,000 `Call Subroutine`s a second (sum over three scenarios). King of
+the Hill shrinks by one element (776 to 775); the generated 1,000-rule
+workload, which repeats its shapes, by 40% (24,710 to 14,817). The default
+goal's output does not change.
+
+What does not move into a subroutine, and why:
+
+* a `Wait`, `Wait Until`, `Abort*`, `Loop*`, `Skip*` or `Continue`
+  (they refer to the rule's own position or conditions), and a `Break`
+  outside a loop of the sequence;
+* a call to a subroutine that can wait, directly or through what it
+  calls. The sequence around it stays in the rule: while the callee
+  waits, other rules may run the same outlined subroutine, and what the
+  actions after the call see (the event player and event values after a
+  wait one level down) is not checked in game (in-game question G2 of the
+  [size study](research/phase3/size-study.md));
+* a `Create ...` action that sets a `Last ...` value (`Last Created
+  Entity`, `Last Text ID`, ...) or a read of one, unless the sequence
+  holds the creation first and every read of that kind in the rule: the
+  game may keep these per call stack (question G1), so a creation and the
+  reads of what it made are never separated by a call. A subroutine of
+  the program that reads the kind, and the rules of subroutines, keep
+  theirs in place;
+* a sequence that reads an event value other than `Event Player`
+  (`Victim`, `Event Damage`, ...) is shared only between rules of the same
+  event, so every caller has the value (G3). `Event Player` is shared
+  freely: a rule that reads it has one;
+* a call to a subroutine counts as everything the subroutine does,
+  through what it calls too: its creations and reads of `Last ...`
+  values, its event values, and a call to one that holds `Abort If
+  Condition Is ...` or `Loop If Condition Is ...` (they refer to the
+  calling rule's conditions) stays in place;
+* a chain of calls deeper than two levels, the program's own subroutines
+  counted (A10 verified two). A sequence moves only where the rule's depth,
+  the new subroutine and the calls inside the sequence add up to two or
+  less. This is what keeps `--goal size` from the 3.7% it would otherwise
+  give;
+* anything in a subroutine that is on a call cycle (recursion): a call
+  there would add a level to every level of the recursion, and how deep
+  the game lets calls nest is only known to be at least 1,001 (C6);
+* the rules whose actions jump by counting (`Skip`, `Skip If`), which
+  keep their layout.
+
+A subroutine called from a rule sees that rule's event values, also one
+level down (A10), so `Event Player`, `Victim`, `Event Damage` and the
+rest keep their meaning. The pass adds no variable, stops at the
+Workshop's 128 subroutines (the program's own count), and avoids a name a
+subroutine or rule already has. A program the chosen goal took over the
+element limit is still redone for size without outlining (warning
+W0502), as before.
+
+Tests: `tests/size_outline.rs` (waits, waiting callees, recursion, event
+values, names, the 128 limit, each run in the simulator against the
+unoptimised program), the generator and differential suites in a `--goal
+size` mode, and the property test in `src/outline/mod.rs`, which outlines
+random programs, inlines the calls back and requires the original.
+
 ## `operand-order` (O2)
 
 A chain of `&&` or `||` whose operands are all Bools and draw no random

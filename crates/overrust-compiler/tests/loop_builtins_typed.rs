@@ -32,6 +32,7 @@
 use std::collections::BTreeMap;
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
@@ -1039,6 +1040,13 @@ fn modes() -> Vec<(&'static str, Options)> {
             "--experimental all",
             Options {
                 experimental: Experimental::all(),
+                ..Options::default()
+            },
+        ),
+        (
+            "--goal size",
+            Options {
+                goal: Goal::Size,
                 ..Options::default()
             },
         ),

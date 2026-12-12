@@ -46,6 +46,14 @@ pub fn modes() -> Vec<(String, Options)> {
                 ..Options::default()
             },
         ),
+        (
+            "--goal size --experimental all",
+            Options {
+                goal: Goal::Size,
+                experimental: Experimental::all(),
+                ..Options::default()
+            },
+        ),
     ];
     let mut out: Vec<(String, Options)> =
         modes.drain(..).map(|(l, o)| (l.to_string(), o)).collect();

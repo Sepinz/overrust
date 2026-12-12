@@ -178,10 +178,12 @@ pub fn deprecation(name: &str) -> Option<String> {
 pub const LIMITS: &[(&str, &str)] = &[
     (
         "outline",
-        "Behaviour is verified (A10), but each run of an outlined sequence \
-         adds a Call Subroutine, and the server cost of a call is not yet \
-         measured: the price used (0.25 elements per call per second) is an \
-         estimate. It may raise server load in rules that run often.",
+        "Behaviour is verified (A10), and `--goal size` runs it by default \
+         (calls are free there). Each run of an outlined sequence adds a \
+         Call Subroutine, and the server cost of a call is not yet \
+         measured: the price used under other goals (0.25 elements per \
+         call per second) is an estimate. It may raise server load in \
+         rules that run often.",
     ),
     (
         "condition-order",

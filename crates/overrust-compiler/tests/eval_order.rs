@@ -573,6 +573,14 @@ fn modes() -> Vec<(&'static str, Options)> {
                 ..Options::default()
             },
         ),
+        (
+            "--goal size --experimental all",
+            Options {
+                goal: Goal::Size,
+                experimental: Experimental::all(),
+                ..Options::default()
+            },
+        ),
     ]
 }
 
