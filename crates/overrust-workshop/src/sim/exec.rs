@@ -8,7 +8,7 @@
 
 use super::eval::{Arith, append, remove};
 use super::value::Value;
-use super::{Effect, Sim, Stop, TICK};
+use super::{Effect, Sim, TICK};
 use crate::ir::{Expr, ExprId, Src, Stmt, VarIdx};
 use overrust_catalog::ActionId;
 
@@ -382,7 +382,7 @@ where
                         f.1 = pc + 1;
                     }
                     if t.frames.len() >= MAX_CALL_DEPTH {
-                        self.stop = Some(Stop::CallDepth { tick: self.tick });
+                        self.clip_at(super::clip::Cap::CallDepth);
                         return Turn::Done;
                     }
                     t.frames.push((sub, 0));
@@ -654,7 +654,7 @@ where
             self.rely(super::fidelity::ONGOING_REEVAL.dep());
         }
         if self.effects.len() >= super::MAX_EFFECTS {
-            self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+            self.clip_at(super::clip::Cap::Effects);
             return Next::Abort;
         }
         let seen = super::reeval::creation(id).and_then(|c| {
@@ -796,7 +796,7 @@ where
                     let i = i as usize;
                     if i >= super::MAX_ARRAY_LEN {
                         self.rely(super::fidelity::ARRAY_WRITE_CAP.dep());
-                        self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+                        self.clip_at(super::clip::Cap::ArrayLen);
                         return true;
                     }
                     if !matches!(old, Value::Array(_)) {

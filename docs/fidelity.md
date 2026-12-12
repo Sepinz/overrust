@@ -93,6 +93,44 @@ not wait for it.
 | `world.nearest-player` | unknown | `Closest Player To` or `Farthest Player From` chose among players at the same distance (the first in player order), or met a distance that is not a number | Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); geometry.ow (2026-12-09, again 2026-12-10) measured that a dead player counts (G6) and that an empty team gives null (G7; `Farthest Player From` is taken the same way); a tie (it needs two players) is not checked |
 | `world.within-radius` | unknown | `Players Within Radius` without a line-of-sight check met a player near the radius but not at it (within 0.1% of the larger, at least 0.001; counted only if strictly inside) had a negative radius (nobody), or met a radius or distance that is not a number | Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); a player exactly at the radius does not count (geometry.ow G5, 2026-12-09: the distance taken as the radius left the host out, 0.01 more took them in); a dead player counts (G6); within float noise of the radius and a negative radius are not checked; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured) |
 
+## Clipped runs
+
+The simulator stops a run at the first tick that passes one of its caps.
+Nothing runs after that tick, and the tick that passed the cap did less
+than the program asked for. The figures of such a run (`overrust cost`,
+`simulate`, and a script that sums them) cover only the ticks that ran, up
+to and including the clipped one, so they are the cap's, not the program's:
+two builds that both clip in the same tick report the same work whatever
+their real difference (two real-world programs gave exactly 2,584,000
+actions a second on both of two builds, hiding a -11.6% difference that an
+older simulator saw). The reports say so (reporting only: no cap, tick or
+figure changed):
+
+| cap | stops a run at | evidence |
+|---|---|---|
+| `sched.action-cap` | more than 50,000 actions in one tick (`Config::max_actions_per_tick`) | assumed, the entry above |
+| `sched.tick-budget` | more than 100,000 work units in one tick (an action 1, a value 0.25) | provisional, not fitted, the entry above |
+| `sim.call-depth` | subroutine calls nested more than 10,000 deep | the simulator's own bound, not the game's |
+| `sim.array-len` | a variable grown past 65,536 elements, or a write at that index or beyond (`array.write-cap`) | the simulator's memory bound, not the game's |
+| `sim.effects` | more than 1,048,576 actions on the game in one run | the simulator's memory bound, not the game's |
+
+A run stops at its first clipped tick, so it clips one tick at most
+(`ticks` 0 or 1) and the ticks after it are not run (`ticks_run` of
+`ticks_requested`). `overrust cost` prints `clipping: none` or a `WARNING:
+clipped in the NAME scenario` line for each scenario clipped, a `clipped at
+tick` row, and the same in `--json` as `clipped` (see `overrust help cost`);
+`overrust simulate` prints the warning and `--json` has `clipped` (schema 2,
+[getting-started](getting-started.md)); `overrust compare` names a world in
+which a side was clipped, since it compares only the ticks before the cut;
+`analyze --simulate` already raises W0650, W0652 and W0653 for these stops.
+The scripts that compare work refuse a clipped run or leave it out
+(`bench/clipping.py`). The per-tick figures of `simulate` divide by the ticks
+asked for, as they always did; read `ticks_run` beside them.
+
+Not caps in this sense: the limits of 1,000 array elements, 128 entities and
+128 texts act within a tick (the entries `array.*`, `entity.cap`), and a run
+the debugger halts (`halted`) is not clipped.
+
 ## Entity limits
 
 How many of each kind of entity the simulator lets be alive at once.

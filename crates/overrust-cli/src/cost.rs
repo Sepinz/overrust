@@ -74,6 +74,8 @@ pub(crate) struct Run {
     pub(crate) outcome: Outcome,
     pub(crate) profile: Profile,
     pub(crate) seconds: f64,
+    /// Ticks the run was asked for (a clipped run covers fewer).
+    pub(crate) requested: u32,
 }
 
 /// How to run and show the report.
@@ -147,6 +149,7 @@ pub fn report(
                 outcome,
                 profile,
                 seconds,
+                requested: ticks,
             }
         })
         .collect();
@@ -195,10 +198,9 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
         "conditions: {} (the model the rankings use; * below)",
         cx.model.name()
     );
-    let _ = writeln!(
-        s,
-        "elements {elements}   as the game's editor counts them\n"
-    );
+    let _ = writeln!(s, "elements {elements}   as the game's editor counts them");
+    cost_load::clip_warnings(s, runs);
+    let _ = writeln!(s);
     let _ = write!(s, "simulated work per second  ");
     for r in runs {
         let _ = write!(s, "{:>12}", r.scenario.name);
@@ -221,6 +223,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     row(s, "busiest tick (actions)", &|r| {
         r.outcome.cost.peak_actions as f64
     });
+    cost_load::clip_row(s, runs);
     let _ = writeln!(s, "  ({})", cost_load::MODELS_NOTE);
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
@@ -773,6 +776,93 @@ rule("Poll")
             assert!(r.contains(want), "missing `{want}` in\n{r}");
         }
         assert!(!r.contains("not estimated"), "{r}");
+    }
+
+    const SPIN: &str = "variables { global: 0: n }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 1; End; } }
+";
+
+    #[test]
+    fn a_clipped_run_is_warned_of_in_the_text_and_counted_in_the_json() {
+        let none = SourceLines::default();
+        let text = report(SPIN, &[], &none, &settings()).unwrap();
+        for want in [
+            "WARNING: clipped in the skirmish scenario",
+            "by sched.action-cap (50000 actions in a tick)",
+            "must not be compared with another build's",
+            "clipped at tick",
+        ] {
+            assert!(
+                text.contains(want),
+                "missing `{want}` in
+{text}"
+            );
+        }
+        assert!(!text.contains("clipping: none"), "{text}");
+        let out = report(
+            SPIN,
+            &[],
+            &none,
+            &Settings {
+                json: true,
+                ..settings()
+            },
+        )
+        .unwrap();
+        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        assert_eq!(j.get("clipped").as_bool(), Some(true));
+        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+            panic!("{out}")
+        };
+        for sc in scenarios {
+            let k = sc.get("clipped");
+            assert_eq!(k.get("clipped").as_bool(), Some(true));
+            assert_eq!(k.get("ticks").as_u32(), Some(1));
+            assert_eq!(k.get("cap").as_str(), Some("sched.action-cap"));
+            assert_eq!(k.get("first_tick").as_u32(), Some(0));
+            assert_eq!(k.at(&["by_cap", "sched.action-cap"]).as_u32(), Some(1));
+            assert_eq!(k.at(&["by_cap", "sched.tick-budget"]).as_u32(), Some(0));
+            assert_eq!(k.get("ticks_run").as_u32(), Some(1));
+            assert_eq!(k.get("ticks_requested").as_u32(), Some(313));
+        }
+    }
+
+    #[test]
+    fn a_run_no_cap_cut_reports_no_clipping() {
+        let none = SourceLines::default();
+        let text = report(SRC, &[], &none, &settings()).unwrap();
+        assert!(
+            text.contains(
+                "
+clipping: none
+"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("WARNING"), "{text}");
+        assert!(!text.contains("clipped at tick"), "{text}");
+        let out = report(
+            SRC,
+            &[],
+            &none,
+            &Settings {
+                json: true,
+                ..settings()
+            },
+        )
+        .unwrap();
+        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        assert_eq!(j.get("clipped").as_bool(), Some(false));
+        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+            panic!("{out}")
+        };
+        for sc in scenarios {
+            let k = sc.get("clipped");
+            assert_eq!(k.get("clipped").as_bool(), Some(false));
+            assert_eq!(k.get("ticks").as_u32(), Some(0));
+            assert!(k.get("cap").is_null() && k.get("first_tick").is_null());
+            assert_eq!(k.get("ticks_run"), k.get("ticks_requested"));
+        }
     }
 
     #[test]

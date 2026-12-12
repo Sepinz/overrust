@@ -16,6 +16,7 @@
 //! slot or an inlined `let` keeps a readable name but holds whatever the
 //! compiler left there, so its end value is not behaviour.
 
+use super::clip::Clip;
 use super::fidelity::Reliance;
 use super::scenario::Scenario;
 use super::value::Value;
@@ -178,6 +179,10 @@ pub struct Compared {
     pub difference: Option<(&'static str, String)>,
     /// Over the worlds run (up to the first difference).
     pub reliance: [Reliance; 2],
+    /// The worlds in which a side was clipped by a cap (`clip.rs`), with
+    /// each side's clip: past the clipped tick nothing was compared, so a
+    /// verdict of "same" covers less than the ticks asked for.
+    pub clips: Vec<(&'static str, [Option<Clip>; 2])>,
 }
 
 /// [`compare`], with what each side relied on.
@@ -195,11 +200,15 @@ pub fn compare_declared(
 ) -> Compared {
     let (mut ra, mut rb) = (Vec::new(), Vec::new());
     let mut first = None;
+    let mut clips = Vec::new();
     for w in worlds {
         // Same-tick join: see `Scenario::config_for_decisions`.
         let cfg = w.config_for_decisions(ticks);
         let (x, y) = (simulate(a, &cfg), simulate(b, &cfg));
         let d = difference_declared(&x, &y, declared);
+        if x.clip.is_some() || y.clip.is_some() {
+            clips.push((w.name, [x.clip, y.clip]));
+        }
         ra.push(x.reliance);
         rb.push(y.reliance);
         if let Some(d) = d {
@@ -210,5 +219,6 @@ pub fn compare_declared(
     Compared {
         difference: first,
         reliance: [Reliance::merge(&ra), Reliance::merge(&rb)],
+        clips,
     }
 }

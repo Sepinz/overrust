@@ -53,6 +53,34 @@ fn row(s: &mut String, label: &str, runs: &[Run], f: &dyn Fn(&Run) -> String) {
     let _ = writeln!(s);
 }
 
+/// One warning line for each scenario whose run was clipped
+/// (`clipping.rs`); `clipping: none` when none was, so that a script can
+/// tell a build that reports clipping from one that does not.
+pub(crate) fn clip_warnings(s: &mut String, runs: &[Run]) {
+    if runs.iter().all(|r| r.outcome.clip.is_none()) {
+        let _ = writeln!(s, "clipping: none");
+    }
+    for r in runs {
+        if let Some(c) = r.outcome.clip {
+            let cfg = r.scenario.config(1);
+            let w = crate::clipping::warning(c, r.requested, &cfg, Some(r.scenario.name));
+            let _ = writeln!(s, "{w}");
+        }
+    }
+}
+
+/// The summary row naming the tick each run was clipped in; nothing when
+/// no run was.
+pub(crate) fn clip_row(s: &mut String, runs: &[Run]) {
+    if runs.iter().all(|r| r.outcome.clip.is_none()) {
+        return;
+    }
+    row(s, "clipped at tick", runs, &|r| match r.outcome.clip {
+        Some(c) => c.tick.to_string(),
+        None => "-".into(),
+    });
+}
+
 /// The condition rows of the summary, under each model.
 pub(crate) fn condition_rows(s: &mut String, runs: &[Run], model: ConditionModel) {
     for (class, title) in [
@@ -227,7 +255,12 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
     string(&mut s, j.mode);
     s.push_str(",\"goal\":");
     string(&mut s, j.goal);
-    let _ = write!(s, ",\"elements\":{},\"conditions\":", j.elements);
+    let _ = write!(
+        s,
+        ",\"clipped\":{},\"elements\":{},\"conditions\":",
+        runs.iter().any(|r| r.outcome.clip.is_some()),
+        j.elements
+    );
     string(&mut s, j.conditions.name());
     s.push_str(",\"prices\":");
     match j.prices {
@@ -260,6 +293,12 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
                 true
             })
         });
+        s.push_str(",\"clipped\":");
+        s.push_str(&crate::clipping::json(
+            r.outcome.clip,
+            r.requested,
+            &r.scenario.config(1),
+        ));
         s.push_str(",\"peak\":");
         work_object(&mut s, &c.peak, 1.0);
         s.push_str(",\"load\":");

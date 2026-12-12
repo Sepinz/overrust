@@ -3,6 +3,7 @@
 mod args;
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
+mod clipping;
 mod cost;
 mod cost_load;
 mod debugging;
@@ -708,6 +709,19 @@ fn compare(
             ExitCode::FAILURE
         }
     };
+    // A run cut short by a cap was compared only up to its clipped tick.
+    for (world, clips) in &c.clips {
+        for (path, clip) in [a, b].iter().zip(clips) {
+            if let Some(k) = clip {
+                println!(
+                    "`{}` was clipped in the {world} world by {} at tick {} of {ticks}: compared only before that tick",
+                    path.display(),
+                    k.cap.id(),
+                    k.tick
+                );
+            }
+        }
+    }
     // A verdict is only as sure as what the simulator relied on.
     for (path, r) in [a, b].iter().zip(&c.reliance) {
         if let Some(line) = r.line(4) {

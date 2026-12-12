@@ -125,6 +125,9 @@ fn render(o: &Outcome, cfg: &Config, scenario: Option<&Scenario>, at: &At<'_>) -
             f64::from(tick) * TICK
         );
     }
+    if let Some(c) = o.clip {
+        let _ = writeln!(s, "{}", crate::clipping::warning(c, cfg.ticks, cfg, None));
+    }
     // Names starting with `_` are the compiler's temporaries.
     let globals: Vec<_> = o
         .globals

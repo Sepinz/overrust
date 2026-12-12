@@ -189,7 +189,7 @@ fn simulate_takes_a_scenario_and_json() {
     );
     assert!(!err, "{text}");
     let j = parse(text.lines().next().unwrap()).expect("the first line is the JSON");
-    assert_eq!(j.get("schema").as_u32(), Some(1));
+    assert_eq!(j.get("schema").as_u32(), Some(2));
     assert_eq!(j.at(&["config", "scenario"]).as_str(), Some("duel"));
     let (text, err) = a.call(
         "overrust_simulate",

@@ -23,6 +23,7 @@
 
 mod chase;
 pub mod churn;
+pub mod clip;
 pub mod compare;
 pub mod debug;
 pub(crate) mod entities;
@@ -549,6 +550,9 @@ pub struct Outcome {
     /// Final value of every named player variable, per player.
     pub players: Vec<Vec<(String, Value)>>,
     pub stop: Option<Stop>,
+    /// The cap that cut the run short, if one did (`clip.rs`); `None` for
+    /// a run that ended at its last tick or at the debugger's halt.
+    pub clip: Option<clip::Clip>,
     /// The origin of the instruction that was running when the run
     /// stopped (`Src::NONE` if it did not stop, or the origin is unknown).
     pub stopped_at: Src,
@@ -762,6 +766,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     start_requests: Vec<(usize, Option<u8>, bool)>,
     effects: Vec<Effect>,
     stop: Option<Stop>,
+    /// The cap behind `stop`, when one clipped the run (`clip.rs`).
+    clip: Option<clip::Clip>,
     max_actions: u64,
     tick_budget: f64,
     event_period: u32,
@@ -1452,6 +1458,7 @@ where
             start_requests: Vec::new(),
             effects: Vec::new(),
             stop: None,
+            clip: None,
             max_actions: cfg.max_actions_per_tick,
             tick_budget: cfg.tick_budget.unwrap_or(f64::INFINITY),
             event_period: cfg.event_period,
@@ -2303,15 +2310,24 @@ where
         }
         if self.tick_actions > self.max_actions {
             self.rely(fidelity::ACTION_CAP.dep());
-            self.stop = Some(Stop::ActionLimit { tick: self.tick });
+            self.clip_at(clip::Cap::ActionCap);
             return false;
         }
         if self.tick_work() > self.tick_budget {
             self.rely(fidelity::TICK_BUDGET.dep());
-            self.stop = Some(Stop::WorkLimit { tick: self.tick });
+            self.clip_at(clip::Cap::TickBudget);
             return false;
         }
         true
+    }
+
+    /// Ends the run at this tick because `cap` was passed.
+    pub(crate) fn clip_at(&mut self, cap: clip::Cap) {
+        self.stop = Some(cap.stop(self.tick));
+        self.clip = Some(clip::Clip {
+            cap,
+            tick: self.tick,
+        });
     }
 
     /// The work of this tick so far, in [`TICK_UNITS`].
@@ -2642,7 +2658,7 @@ where
             return false;
         };
         if a.len() > MAX_ARRAY_LEN {
-            self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+            self.clip_at(clip::Cap::ArrayLen);
             return true;
         }
         if a.len() <= ARRAY_LIMIT && a.first().is_some_and(|x| matches!(x, Value::Array(_))) {
@@ -2806,6 +2822,7 @@ where
             players,
             stopped_at,
             stop: self.stop,
+            clip: self.clip,
             cost: self.cost,
             rules: self.work,
             reliance: self.ledger.reliance(),
@@ -2866,6 +2883,8 @@ mod memo_tests;
 #[cfg(test)]
 mod recurring_tests;
 
+#[cfg(test)]
+mod clip_tests;
 #[cfg(test)]
 mod geometry_tests;
 #[cfg(test)]

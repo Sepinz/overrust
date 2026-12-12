@@ -5,7 +5,7 @@
 //! rounded to the two decimals of the text report.
 
 use crate::simulate::{At, stop_text};
-use overrust_lsp::json::{Json, obj, obj_of};
+use overrust_lsp::json::{Json, obj, obj_of, parse};
 use overrust_workshop::sim::scenario::Scenario;
 use overrust_workshop::sim::value::Value;
 use overrust_workshop::sim::{Config, Outcome, Stop, TICK};
@@ -66,6 +66,12 @@ fn stop(s: Option<Stop>, o: &Outcome, cfg: &Config, at: &At<'_>) -> Json {
         ("message", why.into()),
         ("source", source(&at.of(o.stopped_at))),
     ])
+}
+
+/// How the run was clipped by a cap (`clipping.rs`): always present, with
+/// `ticks` 0 when no cap cut the run short.
+fn clipped(o: &Outcome, cfg: &Config) -> Json {
+    parse(&crate::clipping::json(o.clip, cfg.ticks, cfg)).unwrap_or(Json::Null)
 }
 
 fn source(s: &str) -> Json {
@@ -153,9 +159,10 @@ pub(crate) fn render(
         })
         .collect();
     let report = obj_of(vec![
-        ("schema", 1.into()),
+        ("schema", 2.into()),
         ("config", config(cfg, scenario)),
         ("stop", stop(o.stop, o, cfg, at)),
+        ("clipped", clipped(o, cfg)),
         ("effects_total", o.effects.len().into()),
         ("effects", Json::Arr(effects)),
         ("globals", variables(&at.p.global_names, &o.globals)),
@@ -440,7 +447,23 @@ rule(\"m\")
 }
 ";
         let all = parse(&run(many, opts(true))).unwrap();
-        assert_eq!(all.get("schema").as_u32(), Some(1));
+        assert_eq!(all.get("schema").as_u32(), Some(2));
+        // No cap cut the run: `clipped` is there, and says so.
+        let k = all.get("clipped");
+        assert_eq!(k.get("clipped").as_bool(), Some(false));
+        assert_eq!(k.get("ticks").as_u32(), Some(0));
+        assert!(k.get("cap").is_null() && k.get("first_tick").is_null());
+        assert_eq!(k.get("ticks_run").as_u32(), Some(63));
+        assert_eq!(k.get("ticks_requested").as_u32(), Some(63));
+        for cap in [
+            "sched.action-cap",
+            "sched.tick-budget",
+            "sim.call-depth",
+            "sim.array-len",
+            "sim.effects",
+        ] {
+            assert_eq!(k.at(&["by_cap", cap]).as_u32(), Some(0), "{cap}");
+        }
         assert_eq!(all.get("effects_total").as_u32(), Some(3));
         assert_eq!(all.get("effects").as_arr().len(), 3);
         let cut = parse(&run(
@@ -455,6 +478,33 @@ rule(\"m\")
         assert_eq!(cut.get("effects").as_arr().len(), 2);
         assert_eq!(cut.at(&["config", "bots"]).as_bool(), Some(false));
         assert!(cut.at(&["config", "seed"]).as_str().is_some());
+    }
+
+    const SPIN: &str = "variables { global: 0: n }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 1; End; } }
+";
+
+    #[test]
+    fn a_run_a_cap_cut_short_says_which_cap_and_where() {
+        let j = parse(&run(SPIN, opts(true))).unwrap();
+        assert_eq!(j.get("stop").get("reason").as_str(), Some("action_limit"));
+        let k = j.get("clipped");
+        assert_eq!(k.get("clipped").as_bool(), Some(true));
+        assert_eq!(k.get("ticks").as_u32(), Some(1));
+        assert_eq!(k.get("cap").as_str(), Some("sched.action-cap"));
+        assert_eq!(k.get("limit").as_u32(), Some(50_000));
+        assert_eq!(k.get("first_tick").as_u32(), Some(0));
+        assert_eq!(k.get("ticks_run").as_u32(), Some(1));
+        assert_eq!(k.get("ticks_requested").as_u32(), Some(63));
+        assert_eq!(k.at(&["by_cap", "sched.action-cap"]).as_u32(), Some(1));
+        assert_eq!(k.at(&["by_cap", "sched.tick-budget"]).as_u32(), Some(0));
+        let text = run(SPIN, opts(false));
+        assert!(
+            text.contains(
+                "WARNING: clipped: stopped at tick 0 (0.000 s) of 63 by sched.action-cap"
+            ),
+            "{text}"
+        );
     }
 
     #[test]

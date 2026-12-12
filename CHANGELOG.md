@@ -7,6 +7,25 @@ version may change the language.
 
 ## [Unreleased]
 
+* **Added:** a run that hits a simulator cap says so. The simulator stops
+  a run at the first tick that passes the action cap (50,000,
+  `sched.action-cap`), the provisional work budget (100,000 units,
+  `sched.tick-budget`), a call depth, or its memory bounds, and the
+  figures of such a run cover only the ticks that ran: two builds that
+  both clipped reported the same work (2,584,000 actions a second for two
+  corpus programs, hiding a -11.6% difference). `overrust cost` prints
+  `clipping: none` or a `WARNING: clipped in the NAME scenario` line (cap,
+  tick, ticks run) and a `clipped at tick` row, and `cost --json` has
+  `clipped` at the top and in each scenario (clipped ticks by cap, first
+  tick, ticks run and asked for); `simulate` prints the warning and
+  `simulate --json` has `clipped`, with `"schema": 2`; `compare` names the
+  worlds in which a side was clipped (it compares only the ticks before).
+  Reporting only: no simulated behaviour, value or figure changed. The
+  scripts that compare work (`bench/load_corpus.py`, `load_errata.py`,
+  `load_estimate.py`, `opy_bench.py`, `bench/size-study/`) refuse a build
+  that does not say, and mark a clipped row and leave its figure out. See
+  [docs/fidelity.md](docs/fidelity.md#clipped-runs).
+
 * **Changed:** `overrust stats` and `overrust cost` of Workshop text
   (`.ow`, `.txt`, `.workshop`, or text that is Workshop text without an
   extension) measure the text as it is written. They used to compile it
