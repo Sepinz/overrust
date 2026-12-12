@@ -61,11 +61,18 @@ version may change the language.
   values and events, one event only. Unchanged: `Event Player` is not shared
   with a global rule (G8a), and a call to a subroutine that holds `Abort If
   Condition Is ...` or `Loop If Condition Is ...` stays (G5 tested one
-  level only). On the 48 corpus programs `--goal size` gives 3.72% fewer
-  elements than the default goal (3.00% before), none larger; simulated
-  work +0.47% against the default goal, no program over +4.64%; its
-  compile time is about 1.6 times the default goal's (1.5 before). The
-  default goal's output is byte-identical.
+  level only). A review narrowed the first version to what the rows ran: the
+  third call level only for a sequence that reads nothing, or `Event
+  Player`, `Victim`, `Event Damage` and `Last Text ID` in a rule for damage
+  taken; the lift of `Last Created Entity` and `Last Text ID` only in a
+  program that creates them with `Create Effect` and `Create HUD Text`
+  alone; a waiting call only from an each-player rule that reads no event
+  or `Last ...` value, with `Wait(..., Ignore Condition)` in the callee
+  (not `Abort When False`, `Restart When True` or `Wait Until`). The
+  questions for the next sheet are G11 in the size study. On the 48 corpus
+  programs `--goal size` gives 3.00% fewer elements than the default goal
+  (3.72% before the review), none larger, work +0.43%, no program over
+  +4.64%. The default goal's output is byte-identical.
 * **Changed:** `--goal size` now outlines repeated action sequences into
   generated subroutines (`_outline0`, ...), as `--experimental outline`
   did (check A10, passed in game), and it is a goal of its own for the
