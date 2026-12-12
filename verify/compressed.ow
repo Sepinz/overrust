@@ -52,9 +52,8 @@ rule("Subroutine compareNumbers")
 
 	actions
 	{
-		Global._hoist10 = Count Of(Global.want);
-		Global.ok = Count Of(Global.got) == Global._hoist10;
-		For Global Variable(k, 0, Global._hoist10, 1);
+		Global.ok = Count Of(Global.got) == Count Of(Global.want);
+		For Global Variable(k, 0, Count Of(Global.want), 1);
 			If((Absolute Value(Global.got[Global.k] - Global.want[Global.k]) * 1000000) > 0.5);
 				Global.ok = False;
 			End;
@@ -72,9 +71,8 @@ rule("Subroutine compareVectors")
 
 	actions
 	{
-		Global._hoist10 = Count Of(Global.want);
-		Global.ok = Count Of(Global.got) == Global._hoist10;
-		For Global Variable(k, 0, Global._hoist10, 1);
+		Global.ok = Count Of(Global.got) == Count Of(Global.want);
+		For Global Variable(k, 0, Count Of(Global.want), 1);
 			If((Distance Between(Global.got[Global.k], Global.want[Global.k]) * 1000000) > 0.5);
 				Global.ok = False;
 			End;

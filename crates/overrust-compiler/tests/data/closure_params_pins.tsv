@@ -28,7 +28,7 @@ crates/overrust-compiler/tests/behaviour/eval_order.ovr	2cfe8b56fff78aeb:15830	8
 crates/overrust-compiler/tests/behaviour/eval_order_args.ovr	e590bf3fc63e1803:11286	b63bae8c6a607a61:11328
 crates/overrust-compiler/tests/behaviour/eval_order_v03.ovr	fd13bf39d40c0380:4572	8ddba45d4c15b906:4586
 crates/overrust-compiler/tests/behaviour/fields_v03.ovr	0e040b1d11216120:2983	a88b4a2ed9ee80c6:2997
-crates/overrust-compiler/tests/behaviour/generics.ovr	a9507ceef622d901:13577	1694c3f6f6428965:13619
+crates/overrust-compiler/tests/behaviour/generics.ovr	5fabfdf9c460dce5:13577	6f83c20c61f585b9:13619
 crates/overrust-compiler/tests/behaviour/init_joined.ovr	3ed80b2b711ac670:1949	5e3eefc38b80957a:1963
 crates/overrust-compiler/tests/behaviour/live.ovr	7e29b92dcbf07495:2145	f80e626ca503cb15:2152
 crates/overrust-compiler/tests/behaviour/live_v03.ovr	9914e550792a8460:2270	4eb90528dda9e128:2277
@@ -43,7 +43,7 @@ crates/overrust-compiler/tests/behaviour/places_v03.ovr	5503979389aa5c09:5361	8d
 crates/overrust-compiler/tests/behaviour/recursion_flow.ovr	de7c835c51522bbd:6694	baa404ec647877f5:6729
 crates/overrust-compiler/tests/behaviour/recursion_reads_after.ovr	61f70136c7b7d425:13456	aac10a4e5d290cd5:13484
 crates/overrust-compiler/tests/behaviour/recursion_spill.ovr	164c997c6753232c:14583	b5d3df8c710d8e82:14604
-crates/overrust-compiler/tests/behaviour/struct_arrays.ovr	aac14535a5d160de:30172	55d67542e9d28bfa:30214
+crates/overrust-compiler/tests/behaviour/struct_arrays.ovr	bb404d6282ffbec6:30134	ce23b4fcebc5539e:30176
 crates/overrust-compiler/tests/behaviour/struct_eq_order.ovr	15c4cb8390666f23:4101	97d7c7ac058d08cd:4115
 crates/overrust-compiler/tests/behaviour/structs.ovr	43db81e09b8426a3:14627	261f6cb93504d97b:14669
 crates/overrust-compiler/tests/behaviour/subroutines.ovr	466c865395b8aac8:16816	0f0171b33bd59ab0:16858
@@ -125,7 +125,7 @@ examples/streaks.ovr	47eabea9af6fed12:1350	14a5f44c15073ac4:1364
 examples/zone/main.ovr	609a4a090ac7484f:156	609a4a090ac7484f:156
 examples/zone/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 verify/arrays.ovr	19b2ab4da16e59f7:9518	19b2ab4da16e59f7:9518
-verify/audit.ovr	0bbaed4d2b1a6ec2:10045	0bbaed4d2b1a6ec2:10045
+verify/audit.ovr	7a909914c16f2eed:10045	7a909914c16f2eed:10045
 verify/calls.ovr	644a843c91efa013:7786	644a843c91efa013:7786
 verify/const-tables.ovr	2e3a9b124f334913:8028	ac72e0d21192da1f:8042
 verify/entities.ovr	932056c2cd6108d4:6371	932056c2cd6108d4:6371
@@ -141,7 +141,7 @@ verify/nulls.ovr	dd034bcc2917bc04:8229	dd034bcc2917bc04:8229
 verify/numerics.ovr	1711dd0629726437:12428	1711dd0629726437:12428
 verify/omit-end.ovr	89aacc7f90a4671f:811	2e33b4c2190809de:833
 verify/packed.ovr	e48e8cf1e7a70e28:9551	e48e8cf1e7a70e28:9551
-verify/promo-o6.ovr	a90a206406c93771:13266	a90a206406c93771:13266
+verify/promo-o6.ovr	b8b70498da11a309:13215	b8b70498da11a309:13215
 verify/promo-o7.ovr	d9840239894569ae:36657	d9840239894569ae:36657
 verify/promo-o9.ovr	fa3e608071e22611:46835	fa3e608071e22611:46835
 verify/render.ovr	43e7bfc19c34caa4:11553	43e7bfc19c34caa4:11553

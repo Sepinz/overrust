@@ -34,8 +34,7 @@ variables
 		30: _hoist30
 		31: _hoist31
 		32: _hoist32
-		33: _hoist33
-		34: _nest34
+		33: _nest33
 }
 
 rule("OverRust: initialize globals")
@@ -466,14 +465,14 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL max_by with a key"));
 		End;
 		Global.checks += 1;
-		Global._nest34 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)];
-		If(!Is True For Any(Global._tmp4, Global._nest34 == Current Array Element));
+		Global._nest33 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)];
+		If(!Is True For Any(Global._tmp4, Global._nest33 == Current Array Element));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL max_by inside a closure"));
 		End;
 		Global.checks += 1;
-		Global._nest34 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)];
-		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global._nest34)) == 1));
+		Global._nest33 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)];
+		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global._nest33)) == 1));
 			Global.failures += 1;
 			Small Message(Global._hoist29, Custom String("FAIL find inside a closure"));
 		End;
@@ -501,13 +500,12 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL sum_by of a selection"));
 		End;
 		Global._tmp1 = 0;
-		Global._hoist33 = Count Of(Global._tmp4);
-		For Global Variable(_tmp5, 0, Global._hoist33, 2);
+		For Global Variable(_tmp5, 0, Count Of(Global._tmp4), 2);
 			Global._tmp1 += Global._tmp4[Global._tmp5];
 			Global._tmp1 += Global._tmp4[Global._tmp5 + 1];
 		End;
 		Global._tmp5 = 0;
-		For Global Variable(_tmp6, 0, Global._hoist33, 1);
+		For Global Variable(_tmp6, 0, Count Of(Global._tmp4), 1);
 			Global._tmp5 += Global._tmp4[Global._tmp6] * Global._tmp6;
 		End;
 		Global.checks += 1;
@@ -531,7 +529,7 @@ rule("Picks")
 			Small Message(Global._hoist29, Custom String("FAIL sum of nothing is 0"));
 		End;
 		Global._tmp1 = 0;
-		For Global Variable(_tmp5, 0, Global._hoist33, 1);
+		For Global Variable(_tmp5, 0, Count Of(Global._tmp4), 1);
 			Global._tmp1 += Count Of(Mapped Array(Filtered Array(Global._hoist28, Global.zones_radius[Current Array Element] > Global._tmp4[Global._tmp5]), Global.zones_center_x[Current Array Element]));
 		End;
 		Global.checks += 1;

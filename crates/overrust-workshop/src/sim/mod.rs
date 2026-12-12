@@ -975,6 +975,27 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
     profile_run(sim, cfg)
 }
 
+/// [`profile`], counting only how often each action runs: no values per
+/// entry, condition statistics or patterns ([`Profile::values`],
+/// [`Profile::conditions`], [`Profile::patterns`] are empty). The counts
+/// are [`profile`]'s; a decision that reads nothing else (hoisting) takes
+/// less time and memory.
+pub fn profile_counts(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.profile = Some(sim.code.iter().map(|c| vec![0; c.len()]).collect());
+    sim.run_ticks(cfg, None);
+    let p = sim.profile.take().unwrap_or_default();
+    let counts = sim.per_rule(p);
+    let seconds = f64::from(sim.tick + 1) * TICK;
+    let prof = Profile {
+        low: counts.clone(),
+        counts,
+        seconds,
+        ..Profile::default()
+    };
+    (sim.outcome(), prof)
+}
+
 fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
     let mut sim = Sim::<false>::new(prog, cfg);
     if on_change {

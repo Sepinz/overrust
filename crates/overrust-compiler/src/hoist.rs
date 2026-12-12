@@ -68,6 +68,10 @@ const MAX_TEMPS: usize = 8;
 /// free besides the temporaries, it hoists less (or not at all).
 const RESERVE: usize = 1;
 
+/// The score of a move out of a loop that costs elements, when a probe
+/// takes them all: positive, and below any move that saves elements.
+const PROBE_SCORE: f64 = 1e-6;
+
 struct Ids {
     assigns: Vec<ActionId>,
     barriers: Vec<ActionId>,
@@ -700,8 +704,8 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, rp: &mut Replace) -> bool {
     changed | nested
 }
 
-/// The best move in a block: `(expr, first, last, score)`.
-type Move = (ExprId, usize, usize, f64);
+/// The best move in a block: `(expr, first, last, score, d_elements)`.
+type Move = (ExprId, usize, usize, f64, f64);
 
 /// A temporary held in one block: its slot (an index into the pass's
 /// temporaries) and the statements from its assignment to its last read.
@@ -721,6 +725,11 @@ struct Pass {
     /// Saw a move out of a loop that costs elements: only the work it
     /// saves could justify it, which needs a profile.
     wants_profile: bool,
+    /// Measuring what the profile could change (`at_stake`): every move
+    /// out of a loop that is safe is made, whatever it costs, and `stake`
+    /// adds up the elements those moves cost.
+    probe: bool,
+    stake: u32,
 }
 
 /// The effects of a block's statements, indexed so that what a range of
@@ -876,8 +885,14 @@ impl Pass {
             let worst = if per_entry >= 0.0 { most } else { fewest };
             let d_work = (worst as f64 * per_entry - others as f64 * (v - 1.0) * VALUE_WEIGHT)
                 / self.seconds;
-            let score = -(d_elements + self.rate * d_work);
             let needs_work = d_elements > 0.0 && list.iter().any(|(_, o)| o.looped);
+            // A probe takes the moves that cost elements after those that
+            // save them.
+            let score = if self.probe && needs_work {
+                PROBE_SCORE
+            } else {
+                -(d_elements + self.rate * d_work)
+            };
             if score <= 1e-9 || best.is_some_and(|b| b.3 >= score) {
                 if needs_work && self.rate == 0.0 && !self.wants_profile {
                     self.wants_profile = self.safe(p, e, sh, spans, first, last);
@@ -887,7 +902,7 @@ impl Pass {
             if self.slot_for(p, stmts, held, e, first, last).is_some()
                 && self.safe(p, e, sh, spans, first, last)
             {
-                best = Some((e, first, last, score));
+                best = Some((e, first, last, score, d_elements));
             }
         }
         best
@@ -973,7 +988,7 @@ impl Pass {
         };
         // Hoist at this level until nothing pays.
         while !scans.is_empty() {
-            let Some((e, first, last, _)) = self.best(p, stmts, &scans, runs, &held) else {
+            let Some((e, first, last, _, cost)) = self.best(p, stmts, &scans, runs, &held) else {
                 break;
             };
             let Some(slot) = self.slot_for(p, stmts, &held, e, first, last) else {
@@ -984,6 +999,9 @@ impl Pass {
                 .filter(|&k| held[k].0 == slot && held[k].1 < first && first <= held[k].2)
                 .collect();
             self.taken[slot] = true;
+            if self.probe && cost > 0.0 {
+                self.stake += cost as u32;
+            }
             let t = self.temps[slot];
             self.hoisted += 1;
             let read = p.add(Expr::Global(VarIdx(t)));
@@ -1153,14 +1171,31 @@ pub struct Hoisted {
     /// most as often as the range is entered, so a move that saves
     /// elements costs at most one action per entry.
     pub wants_profile: bool,
+    /// The elements the moves that need the work they save would cost; set
+    /// only by [`at_stake`].
+    pub stake: u32,
 }
 
 /// Hoists what pays under `goal`, given the program's profile. Without
 /// one, only moves that save elements are made.
 pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted {
+    run(p, profile, goal, false)
+}
+
+/// The elements that the moves out of loops, which [`hoist`] makes only for
+/// the work they save, would cost together: all that a profile can change
+/// in the program's size. Hoists `p` as it would with every such move made,
+/// so `p` is changed: give it a copy.
+pub fn at_stake(p: &mut Program, goal: Goal) -> u32 {
+    run(p, None, goal, true).stake
+}
+
+fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> Hoisted {
     let temps = free_globals(p, MAX_TEMPS);
     let mut pass = Pass {
         wants_profile: false,
+        probe,
+        stake: 0,
         rate: if profile.is_some() { goal.rate() } else { 0.0 },
         seconds: profile.map_or(1.0, |pr| pr.seconds.max(1e-9)),
         temps,
@@ -1215,6 +1250,7 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
     Hoisted {
         moved: pass.hoisted,
         wants_profile: pass.wants_profile,
+        stake: pass.stake,
     }
 }
 
