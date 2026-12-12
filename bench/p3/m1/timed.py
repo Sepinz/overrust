@@ -77,8 +77,6 @@ def main() -> int:
     src_pd = C.EVIDENCE / f"pass-{tag}"
     pd = C.EVIDENCE / f"pass-{tag}-time"
     pd.mkdir(parents=True, exist_ok=True)
-    (pd / "outputs").exists() or (pd / "outputs").symlink_to(src_pd / "outputs", target_is_directory=True) \
-        if False else None
     wls = W.corpus() if a.phase == "corpus" else W.hand_written()
     rows, todo = cells(a.m1, src_pd, wls, CORPUS_OR if a.phase == "corpus" else OR_CFGS,
                        CORPUS_ANCHORS if a.phase == "corpus" else ANCHORS)
