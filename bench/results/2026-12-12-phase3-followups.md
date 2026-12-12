@@ -355,3 +355,30 @@ OverRust, OverPy and WrightKit all compile (23,548 bytes). It ran in the same qu
   - Does it accept WrightKit's `Nearest`?
   - Which of OverPy's two outputs on the 4 tick-0 disagreements (§1) matches the game?
 
+
+## 8. Independent review
+
+A separate reviewer re-derived every figure from the raw evidence without seeing program text.
+It reproduced all the P1–P3 statistics, S1–S2, S3, the self-noise table and the OSTW table. It
+found:
+
+- three small slips in §6, now corrected;
+- an unsupported "every hash matched" (S1, corrected);
+- an ambiguous run count (§4, corrected);
+- several overreaching conclusions, now narrowed:
+  - the circularity of the HO-1 behaviour check;
+  - the attribution of `h24930ada`;
+  - the two "genuine incompatibilities";
+  - the post-hoc 0.990;
+  - the scope of the OSTW port result;
+- the uninterpreted size-mode self-noise (now in §1 and erratum E6);
+- selection changes not recorded as deviations (deviation 3);
+- missing items: the repository-weighted P3 figures, a committed analysis script
+  (`analyse_ho.py`) and a SPENT.md (all added).
+
+It confirmed:
+
+- the order of pre-registration, freeze and first compile;
+- the funnel arithmetic;
+- the lead-5 mechanism;
+- the LSP loss.
