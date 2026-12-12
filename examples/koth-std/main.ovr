@@ -70,7 +70,7 @@ fn in_play() -> Bool {
     round.is_playing() && !overtime
 }
 
-#[subroutine]
+#[subroutine(global)]
 fn spawn_hill() {
     destroy_effect(hill_effect);
     destroy_icon(hill_icon);
@@ -106,7 +106,7 @@ fn spawn_hill() {
     );
 }
 
-#[subroutine]
+#[subroutine(player)]
 fn reset_player() {
     streak = 0;
     on_hill = false;
