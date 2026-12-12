@@ -10,8 +10,11 @@
 
 use entity::{Hud, HudBar, WorldBar, WorldText};
 
-/// The game's cap on HUD, in-world and progress bar texts: one pool,
-/// counted per text, whoever sees it.
+/// The game's cap on texts: one pool, counted per text, whoever sees it
+/// (measured for HUD and in-world texts; progress bars derived from L2).
+/// Every function below creates only when `Text Count < TEXT_CAP`: at the
+/// cap the game keeps the previous `Last Text ID` (L1), so adopting after
+/// a refused creation would return another text's handle.
 pub const TEXT_CAP: Number = 128;
 
 // ------------------------------------------------------------ lines
@@ -28,15 +31,19 @@ pub fn top_for(
     sort: Number = 0,
     color: Color = Color::White,
 ) -> Hud {
-    create_hud_text(
-        visible_to: to(),
-        header: text(),
-        location: HudLocation::Top,
-        sort_order: sort,
-        header_color: color,
-        reevaluation: HudReevaluation::VisibleToSortOrderAndString,
-    );
-    Hud::adopt()
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: text(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
 }
 
 /// A line on the left, in the subheader font, for everyone.
@@ -51,16 +58,20 @@ pub fn left_for(
     sort: Number = 0,
     color: Color = Color::White,
 ) -> Hud {
-    create_hud_text(
-        visible_to: to(),
-        header: null,
-        subheader: text(),
-        location: HudLocation::Left,
-        sort_order: sort,
-        subheader_color: color,
-        reevaluation: HudReevaluation::VisibleToSortOrderAndString,
-    );
-    Hud::adopt()
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: null,
+            subheader: text(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            subheader_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
 }
 
 /// A line on the right, in the body font, for everyone.
@@ -75,16 +86,20 @@ pub fn right_for(
     sort: Number = 0,
     color: Color = Color::White,
 ) -> Hud {
-    create_hud_text(
-        visible_to: to(),
-        header: null,
-        text: text(),
-        location: HudLocation::Right,
-        sort_order: sort,
-        text_color: color,
-        reevaluation: HudReevaluation::VisibleToSortOrderAndString,
-    );
-    Hud::adopt()
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: null,
+            text: text(),
+            location: HudLocation::Right,
+            sort_order: sort,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
 }
 
 // ------------------------------------------------------------ shared personal texts
@@ -111,17 +126,21 @@ pub fn panel_left(
     sort: Number = 0,
     color: Color = Color::White,
 ) -> Hud {
-    create_hud_text(
-        visible_to: all_players(),
-        header: title(),
-        subheader: line1(),
-        text: line2(),
-        location: HudLocation::Left,
-        sort_order: sort,
-        header_color: color,
-        reevaluation: HudReevaluation::VisibleToSortOrderAndString,
-    );
-    Hud::adopt()
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: all_players(),
+            header: title(),
+            subheader: line1(),
+            text: line2(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
 }
 
 // ------------------------------------------------------------ bars
@@ -133,16 +152,20 @@ pub fn bar_top(
     sort: Number = 0,
     color: Color = Color::White,
 ) -> HudBar {
-    create_progress_bar_hud_text(
-        visible_to: all_players(),
-        value: value(),
-        text: label(),
-        location: HudLocation::Top,
-        sort_order: sort,
-        progress_bar_color: color,
-        reevaluation: ProgressBarHudReevaluation::VisibleToValuesAndColor,
-    );
-    HudBar::adopt()
+    let mut h = HudBar::none();
+    if text_count() < TEXT_CAP {
+        create_progress_bar_hud_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            progress_bar_color: color,
+            reevaluation: ProgressBarHudReevaluation::VisibleToValuesAndColor,
+        );
+        h = HudBar::adopt();
+    }
+    h
 }
 
 /// An objective bar in the world over `at`, for everyone.
@@ -152,17 +175,21 @@ pub fn bar_at(
     label: fn() -> Any,
     color: Color = Color::White,
 ) -> WorldBar {
-    create_progress_bar_in_world_text(
-        visible_to: all_players(),
-        value: value(),
-        text: label(),
-        position: at(),
-        scale: 1,
-        clipping: Clipping::DoNotClip,
-        progress_bar_color: color,
-        reevaluation: ProgressBarInWorldReevaluation::VisibleToPositionValuesAndColor,
-    );
-    WorldBar::adopt()
+    let mut h = WorldBar::none();
+    if text_count() < TEXT_CAP {
+        create_progress_bar_in_world_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            position: at(),
+            scale: 1,
+            clipping: Clipping::DoNotClip,
+            progress_bar_color: color,
+            reevaluation: ProgressBarInWorldReevaluation::VisibleToPositionValuesAndColor,
+        );
+        h = WorldBar::adopt();
+    }
+    h
 }
 
 /// A label in the world over `at`, for everyone.
@@ -172,16 +199,20 @@ pub fn label_at(
     scale: Number = 1.5,
     color: Color = Color::White,
 ) -> WorldText {
-    create_in_world_text(
-        visible_to: all_players(),
-        header: text(),
-        position: at(),
-        scale: scale,
-        clipping: Clipping::ClipAgainstSurfaces,
-        reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
-        text_color: color,
-    );
-    WorldText::adopt()
+    let mut h = WorldText::none();
+    if text_count() < TEXT_CAP {
+        create_in_world_text(
+            visible_to: all_players(),
+            header: text(),
+            position: at(),
+            scale: scale,
+            clipping: Clipping::ClipAgainstSurfaces,
+            reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
+            text_color: color,
+        );
+        h = WorldText::adopt();
+    }
+    h
 }
 
 // ------------------------------------------------------------ scoreboards
@@ -190,21 +221,25 @@ pub fn label_at(
 /// player with that rank by `key`, highest first, and the key. One text
 /// per row; each row sorts the lobby when it is re-evaluated.
 pub fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud {
-    create_hud_text(
-        visible_to: all_players(),
-        header: null,
-        text: format!(
-            "{}. {} {}",
-            rank + 1,
-            all_players().sorted(|p| 0 - key(p))[rank],
-            key(all_players().sorted(|p| 0 - key(p))[rank]),
-        ),
-        location: HudLocation::Right,
-        sort_order: 10 + rank,
-        text_color: color,
-        reevaluation: HudReevaluation::VisibleToSortOrderAndString,
-    );
-    Hud::adopt()
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: all_players(),
+            header: null,
+            text: format!(
+                "{}. {} {}",
+                rank + 1,
+                all_players().sorted(|p| 0 - key(p))[rank],
+                key(all_players().sorted(|p| 0 - key(p))[rank]),
+            ),
+            location: HudLocation::Right,
+            sort_order: 10 + rank,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
 }
 
 // ------------------------------------------------------------ text budget
