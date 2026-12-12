@@ -587,7 +587,7 @@ the `size` rows moved (elements `checks` 2,662 to 2,506, `verify` 2,702 to
 2,636, `koth` 776 to 775, and more `Call Subroutine`s and actions), and the
 baseline was re-recorded for them; default and speed rows are unchanged.
 
-**In-game questions (for the next sitting).** G5 to G10 come from the
+**In-game questions (answered 2026-12-12, game 2.26.0.0: see 9.1).** G5 to G10 come from the
 review of step 1: G5 to G9 from its probe programs, G10 from its list of
 questions (its other five are G5 to G9). The probe programs are kept in
 [`bench/size-study/probes/`](../../../bench/size-study/probes/README.md),
@@ -655,3 +655,75 @@ for a few elements. (2) G2 to G10 are not tested in game. (3) T1 is missed
 on elements by 0.50 points, and compile time under size doubled. (4) The result is
 the corpus's; HO-1 may differ.
 
+### 9.1 In-game evidence of 2026-12-12 (G1 to G10), and what it lifted
+
+_Session 2's sitting of 2026-12-12 (game 2.26.0.0, build 155905.1; the
+`outline.ow` paste of `phase3/bench`, 36 rules). Evidence notes:
+`C:/OverRust-durable/evidence/sitting-2026-12-12/NOTES.md`. Result: 21
+passed, 0 failed, report code 0, stage 99; every row equal to the
+simulator's prediction (the simulator needed no change). Branch
+`phase3/outline-evidence` from `phase3/main` (`7a34d64`)._
+
+| question | result in game | what outline does now |
+|---|---|---|
+| G9a, G9b | PASS: event values and `Last Text ID` hold three call levels down | depth cap 2 to **3**, not beyond: three levels is all that was tested |
+| G1a-d, G6a-c | PASS: `Last Created Entity` and `Last Text ID` flow both ways across a call, from global, player and event rules | **lifted** for those two kinds, transitively through calls: a creation and its reads may be apart. **Kept** for the other kinds (`Last Damage Modification ID`, `Last Healing Modification ID`, `Last Heal Over Time ID`, ...): not tested. (The notes do not say which creating action each row used; the lift is by the kind of value) |
+| G2 | PASS: a waiting callee keeps `Event Player` for both callers | **lifted for** a call to a subroutine that waits itself (rule, outlined subroutine, callee that waits), when the sequence is in a rule. **Kept** for what G2 did not test: a wait two or more levels below the call (callee calls the one that waits, a cycle, an unknown target); a sequence in a subroutine's rule (the wait would be three levels down); and any sequence that around a waiting call reads an event value other than `Event Player` or any `Last ...` value (callee included) |
+| G3a/b, G7a/b | PASS: a subroutine sees its caller's `Victim`, `Attacker` and `Event Damage` in damage, death and elimination rules | **lifted** for those three values between rules of damage taken, death and elimination, where each event gives every value read (`events_of`). **Kept**: any other event value (`Healer`, `Event Healing`, `Event Was Critical Hit`, ...), events not tested (damage dealt, final blow, healing, knockback), and subroutine rules: same event only |
+| G5a-d | PASS: in a subroutine `Abort If Condition Is False` and `Loop If Condition Is True` test the CALLING rule's conditions, return one level, and loop | **kept** (M2). The rows call the subroutine straight from the rule. Moving a call to such a subroutine into an outlined one puts the condition action a level further down (rule, outlined subroutine, callee). The evidence does not say whose conditions it tests then: the rule's (the thread's) or the outlined subroutine's (it has none, so an `Abort If Condition Is False` would never abort). "Return one level" is consistent with either. Not decidable from G5, so the call stays in its rule and the condition actions are never moved |
+| G8a-c | PASS: a call from a global rule reads `Event Player` as Null; it survives a wait | **kept**: `Event Player` sequences are never shared with a global rule (a share would change behaviour) |
+| G10 | visual, consistent with a pass (moderate confidence: occluded view) | no guard involved; HUDs and texts made in outlined subroutines are taken to behave as inline ones |
+| G4 | not tested | recursion stays untouched |
+
+**Results** (release builds of `phase3/main` and of this branch, both with
+the clipping report of `phase3/clip-report` laid over them for the
+measurement only, `bench/size-study/outline_step1*.py` from that branch;
+corpus by path, counts only; two corpus programs whose work a simulator cap
+clipped are left out of the work and the 46-program figures):
+
+| set | default | size before | size now | vs default |
+|---|---:|---:|---:|---:|
+| corpus, 48 programs | 583,452 | 565,966 (-3.00%) | 561,751 | **-3.72%**; none larger |
+| corpus, the 46 unclipped | 556,833 | 539,902 (-3.04%) | 535,733 | **-3.79%** |
+| 23 workloads | 37,249 | 24,042 | 23,886 | -35.87% |
+| `examples/` (3), `bench/size-examples/` (16) | 233; 2,158 | 233; 2,152 | 233; 2,152 | 0; -0.28% |
+
+Work (`overrust cost --json`, on-change-strict, the 46 unclipped programs,
+sum over the scenarios): default 5,776,886; size before +0.430%, now
+**+0.468%** against the default goal; the largest program **+4.64%**, none
+over +5%. `Call Subroutine` a second 26,380 to 28,554. (The +0.395% above is
+the 48-program figure of an older simulator; +0.430% is the same builds'
+figure on the 46.)
+
+**Against T1** (3.5% fewer elements than the default, work at most +0.6%,
+no program over +5%): **met on the licensed corpus**: 3.72% (3.79% on the
+46), work +0.468%, largest +4.64%. Depth 3 alone measured 3.62% (section 9,
+G9); the lifted guards add the rest. It is the corpus's figure. T1 is judged
+on HO-1, which was not run: at cap 2 HO-1 gave 2.91% where the corpus gave
+3.00%, so a similar gap would leave HO-1 near 3.6%, a margin of 0.1, which is
+an estimate, not a result.
+
+**Compile time** (`overrust compile`, best of 5, one process at a time, on a
+busy machine, so read ratios): corpus summed, `--goal size` 3.59 s to
+4.14 s (+15%); the default goal, whose code did not change, 2.37 s to 2.53 s
+(+6.6%, noise); so size over default 1.51x to 1.64x. The largest program
+(31,843 elements) 0.163 s to 0.228 s under size (default 0.093 s).
+
+**Default goal identical**: SHA-256 of the compiled text, before and after:
+23/23 workloads, 48/48 corpus programs, 3/3 `examples/`, 16/16 size
+examples, and 156/156 compiling files of `verify/` are identical; the
+same programs compile. Behaviour (`simulate`, default against `--goal size`,
+five worlds, 10 s): the same on all 90 programs that compile (23, 48, 3, 16);
+`overrust compare` of the compiled default and size texts in all scenarios,
+for the 23 workloads, `examples/`, the size examples and `verify/*.ovr`: the
+same on 67 of 68; `verify.ovr` differs only in its I5 line, which prints its
+own element count (2,702 against 2,636), as in its rc.4 comparison.
+
+**Tests.** `tests/size_outline.rs`: 21 cases. The shapes of the lifted
+guards are now cases of what moves (the waiting callee, `Last Text ID`
+apart from its creation, `Victim`, `Attacker` and `Event Damage` across the
+three events, depth three); the kept guards keep theirs (a wait two
+levels down, a waiting call that reads `Victim` or `Last Text ID`, a waiting
+call in a subroutine's rule, `Last Damage Modification ID`, an event not
+tested and a value not tested, a fourth level, `Abort If Condition Is ...`
+in a callee, `Event Player` and a global rule).

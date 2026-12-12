@@ -46,6 +46,26 @@ version may change the language.
   `skirmish`: `skirmish` has a death every 10 s. `--scenario` is now
   refused by commands that do not use it, as other options are. With a
   named world the text header names it.
+* **Changed:** `--goal size` (and every goal that outlines) relaxes the
+  guards of `outline` that the in-game sitting of 2026-12-12 (game
+  2.26.0.0; checks G1 to G10, 21 of 21 rows passed, every row as the
+  simulator predicted) answered, and no more than it answered. Calls may
+  now nest three levels (was two; three is what G9 tested). `Last Created
+  Entity` and `Last Text ID` are no longer kept together with their
+  creation (G1, G6); the other `Last ...` kinds still are. A call to a
+  subroutine that waits itself now moves out of a rule (G2); a wait two
+  levels down, a sequence in a subroutine's rule, and a sequence that reads
+  an event value other than `Event Player` or a `Last ...` value around a
+  waiting call, stay. `Victim`, `Attacker` and `Event Damage` are shared
+  between the damage taken, death and elimination events (G3, G7); other
+  values and events, one event only. Unchanged: `Event Player` is not shared
+  with a global rule (G8a), and a call to a subroutine that holds `Abort If
+  Condition Is ...` or `Loop If Condition Is ...` stays (G5 tested one
+  level only). On the 48 corpus programs `--goal size` gives 3.72% fewer
+  elements than the default goal (3.00% before), none larger; simulated
+  work +0.47% against the default goal, no program over +4.64%; its
+  compile time is about 1.6 times the default goal's (1.5 before). The
+  default goal's output is byte-identical.
 * **Changed:** `--goal size` now outlines repeated action sequences into
   generated subroutines (`_outline0`, ...), as `--experimental outline`
   did (check A10, passed in game), and it is a goal of its own for the

@@ -36,7 +36,8 @@ happens.
 
 ## `--goal size` outlines repeated sequences (P1b)
 
-`--goal size` runs `outline` (check A10, passed in game). Action
+`--goal size` runs `outline` (checks A10 and G1 to G10, passed in game;
+the guards below are what that evidence did not cover). Action
 sequences that repeat, in the same rule or in several, are written once
 as a generated subroutine (`_outline0`, `_outline1`, ...) and replaced by
 a `Call Subroutine` where they stood, when that saves elements: a
@@ -50,49 +51,58 @@ compilation does not simulate the program for it; the search for repeats
 more than doubles compile time under `size` (corpus, 48 programs: 1.6 s
 to 3.3 s, against 2.4 s for the default goal; the candidate search is
 not incremental yet). Under `size`, a large program takes about three
-times as long as it did, and longer than under the default goal.
+times as long as it did, and longer than under the default goal (the
+corpus, summed: 1.6 times the default goal's time).
 
-On the 48 corpus programs OverRust compiles, `--goal size` is 3.00%
-(17,347 elements) smaller than the default goal, 38 programs are smaller
-and the largest gain is about 24%. It adds 0.32% simulated work (`overrust
-cost`, the model's work units; no program more than 4.64%) and about
-22,000 `Call Subroutine`s a second (sum over three scenarios). King of
+On the 48 corpus programs OverRust compiles, `--goal size` is 3.72%
+(21,701 elements) smaller than the default goal (3.00% before the in-game
+evidence of 2026-12-12 relaxed the guards below), none is larger. It adds
+0.47% simulated work (`overrust cost`, the model's work units, 46 programs
+whose work no simulator cap clipped; no program more than 4.64%) and about
+28,500 `Call Subroutine`s a second (sum over three scenarios). King of
 the Hill shrinks by one element (776 to 775); the generated 1,000-rule
-workload, which repeats its shapes, by 40% (24,710 to 14,817). The default
-goal's output does not change.
+workload, which repeats its shapes, by 40%. The default goal's output does
+not change.
 
 What does not move into a subroutine, and why:
 
 * a `Wait`, `Wait Until`, `Abort*`, `Loop*`, `Skip*` or `Continue`
   (they refer to the rule's own position or conditions), and a `Break`
   outside a loop of the sequence;
-* a call to a subroutine that can wait, directly or through what it
-  calls. The sequence around it stays in the rule: while the callee
-  waits, other rules may run the same outlined subroutine, and what the
-  actions after the call see (the event player and event values after a
-  wait one level down) is not checked in game (in-game question G2 of the
-  [size study](research/phase3/size-study.md));
-* a `Create ...` action that sets a `Last ...` value (`Last Created
-  Entity`, `Last Text ID`, ...) or a read of one, unless the sequence
-  holds the creation first and every read of that kind in the rule: the
-  game may keep these per call stack (question G1), so a creation and the
-  reads of what it made are never separated by a call. A subroutine of
-  the program that reads the kind, and the rules of subroutines, keep
-  theirs in place;
-* a sequence that reads an event value other than `Event Player`
-  (`Victim`, `Event Damage`, ...) is shared only between rules of the same
-  event, so every caller has the value (G3). `Event Player` is shared
-  freely: a rule that reads it has one;
+* a call to a subroutine that waits further down than G2 tested. A call
+  to one that waits itself moves out of a rule (rule, outlined subroutine,
+  callee that waits: the event player survives it, G2). It stays when the
+  wait is two or more levels below the call (the callee calls the one that
+  waits, a cycle, an unknown target), when the rule is a subroutine's, and
+  when the sequence around it reads an event value other than `Event
+  Player` or any `Last ...` value, the callee included: only `Event Player`
+  was tested across a wait;
+* a `Create ...` action that sets a `Last ...` value other than `Last
+  Created Entity` and `Last Text ID`, or a read of one, unless the sequence
+  holds the creation first and every read of that kind in the rule. G1
+  and G6 showed those two kinds cross a call in both directions, so they
+  are not tracked any more; the others (`Last Damage Modification ID`,
+  `Last Healing Modification ID`, `Last Heal Over Time ID`, ...) were not
+  tested, so a creation and the reads of what it made are never separated
+  by a call. A subroutine of the program that reads the kind, and the
+  rules of subroutines, keep theirs in place;
+* a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
+  between rules of damage taken, death and elimination events, where each
+  event gives the value (G3, G7); any other event value, and any other
+  event, only between rules of the same event. `Event Player` is shared
+  freely between player rules, never with a global rule: a call from a
+  global rule reads it as Null (G8a);
 * a call to a subroutine counts as everything the subroutine does,
   through what it calls too: its creations and reads of `Last ...`
   values, its event values, and a call to one that holds `Abort If
-  Condition Is ...` or `Loop If Condition Is ...` (they refer to the
-  calling rule's conditions) stays in place;
-* a chain of calls deeper than two levels, the program's own subroutines
-  counted (A10 verified two). A sequence moves only where the rule's depth,
-  the new subroutine and the calls inside the sequence add up to two or
-  less. This is what keeps `--goal size` from the 3.7% it would otherwise
-  give;
+  Condition Is ...` or `Loop If Condition Is ...` stays in place (they
+  test the calling rule's conditions, G5, but only a call straight from
+  the rule was tested: through an outlined subroutine it is not known
+  whose conditions they test);
+* a chain of calls deeper than three levels, the program's own
+  subroutines counted (G9 verified three). A sequence moves only where the
+  rule's depth, the new subroutine and the calls inside the sequence add
+  up to three or less;
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is 1,024 by the patch notes of 2020-02-25,
@@ -100,17 +110,17 @@ What does not move into a subroutine, and why:
 * the rules whose actions jump by counting (`Skip`, `Skip If`), which
   keep their layout.
 
-A subroutine called from a rule sees that rule's event values, also one
-level down (A10), so `Event Player`, `Victim`, `Event Damage` and the
+A subroutine called from a rule sees that rule's event values, also three
+levels down (A10, G9), so `Event Player`, `Victim`, `Event Damage` and the
 rest keep their meaning. The pass adds no variable, stops at the
 Workshop's 128 subroutines (the program's own count), and avoids a name a
 subroutine or rule already has. A program the chosen goal took over the
 element limit is still redone for size without outlining (warning
 W0502), as before.
 
-Tests: `tests/size_outline.rs` (waits, waiting callees, recursion, event
-values, names, the 128 limit, each run in the simulator against the
-unoptimised program), the generator and differential suites in a `--goal
+Tests: `tests/size_outline.rs` (waits, waiting callees, the `Last ...`
+kinds, recursion, event values, depth, names, the 128 limit, each run in
+the simulator against the unoptimised program), the generator and differential suites in a `--goal
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
