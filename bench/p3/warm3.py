@@ -101,6 +101,18 @@ class Rpc:
             if pred(m):
                 return t, m
 
+    def drain(self) -> None:
+        """Drop every message already received (answering server requests)."""
+        while True:
+            try:
+                _, m = self.q.get_nowait()
+            except queue.Empty:
+                return
+            if m is None:
+                raise RuntimeError("server exited")
+            if m.get("method") and "id" in m:
+                self.send({"jsonrpc": "2.0", "id": m["id"], "result": None})
+
     def close(self):
         try:
             self.p.stdin.close()
@@ -110,6 +122,7 @@ class Rpc:
             self.p.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.p.kill()
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.p.pid)], capture_output=True)
 
 
 def peak_ws(pid_handle) -> int | None:
@@ -150,9 +163,14 @@ def mcp_latency(sink: C.Sink, w, src: Path, runs: int = 20) -> None:
     rpc.request("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
                                "clientInfo": {"name": "p3-bench", "version": "1"}})
     rpc.notify("notifications/initialized", {})
-    samples = [rpc.request("tools/call", {"name": "overrust_compile", "arguments": {"path": str(src)}})[0]
-               for _ in range(runs)]
-    sink.put(kind="mcp", cfg="or-mcp", wl=w.name, ms=samples,
+    samples, errors = [], 0
+    for i in range(3 + runs):
+        ms, m = rpc.request("tools/call", {"name": "overrust_compile", "arguments": {"path": str(src)}})
+        bad = "error" in m or m.get("result", {}).get("isError")
+        errors += bool(bad)
+        if i >= 3:
+            samples.append(ms)
+    sink.put(kind="mcp", cfg="or-mcp", wl=w.name, ms=samples, errors=errors, ok=errors == 0,
              what="MCP tools/call overrust_compile round trip; spawns `overrust compile` per call")
     rpc.close()
 
@@ -209,8 +227,8 @@ def wright_trace(sink: C.Sink, w, src: Path, cache: bool) -> None:
                 "-o", "-", "--force", "--color", "never", "--trace=json"] + ([] if cache else ["--no-cache"])
         r = C.sh(argv, cwd=src.parent)
         sp = _spans(r.stderr)
-        top = next((x for x in sp if x["name"] == "compile" and x["parent"] is None), None)
-        outer = next((x for x in sp if x["name"] == "provider.compile" and x["parent"] == (top or {}).get("id")), None)
+        top = next((x for x in sp if x["name"] == "compile" and x.get("parent") is None), None)
+        outer = next((x for x in sp if x["name"] == "provider.compile" and x.get("parent") == (top or {}).get("id")), None)
         inner = next((x for x in sp if x["name"] == "provider.compile" and outer and x["id"] != outer["id"]), None)
         recs.append({"rc": r.returncode,
                      "compile_ms": top["durationNs"] / 1e6 if top else None,
@@ -255,42 +273,61 @@ def phase_warm(pd: Path, args) -> int:
 
 # ------------------------------------------------------------------ developer experience
 
+BROKEN = {"overrust": "\nfn @@@ (\n", "opy": "\n@@@ (\n", "ostw": "\n@@@ (\n"}
+
+
+def _errors(msg: dict) -> int:
+    return sum(1 for d in msg["params"].get("diagnostics", []) if d.get("severity", 1) == 1)
+
+
 def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: str, edits: int = 30,
-                init_options: dict | None = None) -> None:
+                init_options: dict | None = None, criterion: str = "errors") -> None:
+    """didOpen to the first diagnostics; then `edits` full-text changes that alternately add a
+    syntax error at the end of the file and remove it again, each timed to the first
+    publishDiagnostics for that document whose error count shows the change (so a stale or
+    unchanged publish is never taken for the answer)."""
+    from urllib.parse import unquote  # noqa: PLC0415
     text = src.read_text(encoding="utf-8-sig")
-    m = re.search(r"(?<![\w.])(\d+)(?![\w.])", text[len(text) // 2:])
-    if not m:
-        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err="no numeric literal to edit")
-        return
-    pos = len(text) // 2 + m.start(1)
     uri = src.resolve().as_uri()
+    def same_doc(m: dict) -> bool:
+        return m.get("method") == "textDocument/publishDiagnostics" and \
+            unquote(m["params"]["uri"]).lower() == unquote(uri).lower()
+    rpc = None
     try:
         t_start = time.perf_counter_ns()
         rpc = Rpc(argv, "lsp", cwd=src.parent)
-        _, init = rpc.request("initialize", {"processId": None, "rootUri": src.parent.resolve().as_uri(),
-                                             "capabilities": {"textDocument": {"publishDiagnostics": {}}},
-                                             "initializationOptions": init_options or {}})
+        rpc.request("initialize", {"processId": None, "rootUri": src.parent.resolve().as_uri(),
+                                   "capabilities": {"textDocument": {"publishDiagnostics": {"versionSupport": True}}},
+                                   "initializationOptions": init_options or {}})
         rpc.notify("initialized", {})
         t0 = rpc.notify("textDocument/didOpen", {"textDocument": {"uri": uri, "languageId": lang_id,
                                                                     "version": 1, "text": text}})
-        diag = lambda msg: msg.get("method") == "textDocument/publishDiagnostics" and \
-            msg["params"]["uri"].lower() == uri.lower()  # noqa: E731
-        t1, _ = rpc.wait_for(diag)
+        t1, first = rpc.wait_for(same_doc, timeout=120)
         open_ms, spawn_to_diag = (t1 - t0) / 1e6, (t1 - t_start) / 1e6
-        samples = []
-        rng = random.Random(1)
+        time.sleep(1.0)  # let any follow-up publishes for the open arrive
+        rpc.drain()
+        base = _errors(first)
+        broken, fixed = [], []
         for v in range(2, edits + 2):
-            new = text[:pos] + str(rng.randint(10, 99)) + text[pos + len(m.group(1)):]
+            bad = v % 2 == 0
+            new = text + BROKEN[lang_id] if bad else text
+            want = (lambda n: True) if criterion == "next" else (lambda n: n > base) if bad else (lambda n: n <= base)
+            rpc.drain()
             t0 = rpc.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": v},
                                                         "contentChanges": [{"text": new}]})
-            t1, _ = rpc.wait_for(diag)
-            samples.append((t1 - t0) / 1e6)
+            t1, _ = rpc.wait_for(lambda m: same_doc(m) and m["params"].get("version", v) >= v
+                                 and want(_errors(m)), timeout=60)
+            (broken if bad else fixed).append((t1 - t0) / 1e6)
+            time.sleep(0.3)  # an editor's pause between edits; keeps debounces from merging edits
         sink.put(kind="lsp", cfg=label, wl=src.parent.name, file_bytes=len(text.encode()), ok=True,
-                 open_ms=open_ms, spawn_to_first_diag_ms=spawn_to_diag, edit_ms=samples,
-                 peak_ws=peak_ws(rpc.p._handle))  # type: ignore[attr-defined]
-        rpc.close()
+                 open_ms=open_ms, spawn_to_first_diag_ms=spawn_to_diag, open_errors=base,
+                 edit_ms=broken + fixed, break_ms=broken, fix_ms=fixed,
+                 init_options=init_options or {}, criterion=criterion, peak_ws=peak_ws(rpc.p._handle))  # type: ignore[attr-defined]
     except Exception as e:  # "not measured", never a guess
-        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err=str(e)[:300])
+        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err=f"{type(e).__name__}: {e}"[:300])
+    finally:
+        if rpc is not None:
+            rpc.close()
 
 
 def phase_dx(pd: Path, args) -> int:
@@ -301,10 +338,12 @@ def phase_dx(pd: Path, args) -> int:
     biggest = None
     vf = pd / "verify.jsonl"
     if vf.exists():
+        # the largest corpus program (OverPy's elements) that OverPy and OverRust both compile
+        rows = [json.loads(x) for x in vf.read_text(encoding="utf-8").splitlines()]
+        or_ok = {r["wl"] for r in rows if r["cfg"] == "or-opy" and r["rc"] == 0}
         best = 0
-        for line in vf.read_text(encoding="utf-8").splitlines():
-            r = json.loads(line)
-            if r["cfg"] == "opy" and r["tier"] == "T4" and r["rc"] == 0:
+        for r in rows:
+            if r["cfg"] == "opy" and r["tier"] == "T4" and r["rc"] == 0 and r["wl"] in or_ok:
                 el = (r.get("wsstats") or {}).get("elements") or 0
                 if el > best:
                     best, biggest = el, r["wl"]
@@ -312,7 +351,7 @@ def phase_dx(pd: Path, args) -> int:
     # cold `overrust check`
     for w in targets + ([corpus[biggest]] if biggest else []):
         src = w.files.get("ovr") or w.files["opy"]
-        for i in range(25):
+        for i in range(-3, 25):  # 3 untimed warm-up runs are recorded with i < 0
             r = C.timed([str(T.OVERRUST), "check", str(src), "-q"], src.parent, memory=True)
             sink.put(kind="check", wl=w.name, i=i, ms=r.ms, rc=r.rc, peak_ws=r.peak_ws, peak_job=r.peak_job)
     # MCP request latency (OverRust only)
@@ -323,7 +362,7 @@ def phase_dx(pd: Path, args) -> int:
         lsp_latency(sink, "overrust-lsp", [str(T.OVERRUST), "lsp"], w.files["ovr"], "overrust")
         lsp_latency(sink, "wright-lsp (OverPy language)", [str(T.WRIGHT_LSP)], w.files["opy"], "opy")
         ostw_lsp = T.OSTW_DIR / "Deltinteger.exe"
-        lsp_latency(sink, "ostw-langserver", [str(ostw_lsp), "--langserver"], w.files["del"], "ostw")
+        lsp_latency(sink, "ostw-langserver", [str(ostw_lsp), "--langserver"], w.files["del"], "ostw", criterion="next")
     if biggest:
         w = corpus[biggest]
         lsp_latency(sink, "overrust-lsp", [str(T.OVERRUST), "lsp"], w.files["opy"], "opy")

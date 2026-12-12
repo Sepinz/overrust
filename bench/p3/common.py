@@ -69,11 +69,53 @@ _k32.CreateJobObjectW.restype = wintypes.HANDLE
 _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
 _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
                                            wintypes.DWORD, ctypes.c_void_p]
+_k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+_k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
 _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+
+
+def new_job():
+    """A job whose processes all die when it is closed (no orphaned grandchildren)."""
+    job = _k32.CreateJobObjectW(None, None)
+    if not job:
+        raise OSError("CreateJobObjectW failed")
+    info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not _k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+        raise OSError("SetInformationJobObject failed")
+    return job
 _k32.GetCurrentProcess.restype = wintypes.HANDLE
 _k32.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
 _k32.GetLogicalProcessorInformationEx.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
 _psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+
+
+class SPPI(ctypes.Structure):  # SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION
+    _fields_ = [("Idle", ctypes.c_longlong), ("Kernel", ctypes.c_longlong), ("User", ctypes.c_longlong),
+                ("Dpc", ctypes.c_longlong), ("Interrupt", ctypes.c_longlong), ("Count", ctypes.c_ulong)]
+
+
+def _per_core_times() -> list[tuple[int, int]]:
+    n = os.cpu_count() or 1
+    buf = (SPPI * n)()
+    got = ctypes.c_ulong()
+    st = ctypes.windll.ntdll.NtQuerySystemInformation(8, ctypes.byref(buf), ctypes.sizeof(buf), ctypes.byref(got))
+    if st != 0:
+        raise OSError(f"NtQuerySystemInformation: {st:#x}")
+    return [(c.Idle, c.Kernel + c.User) for c in buf[: got.value // ctypes.sizeof(SPPI)]]
+
+
+def core_busy(mask: int, window_s: float = 1.0) -> dict:
+    """Busy fraction per logical CPU in `mask` over `window_s`: the mean and the busiest one."""
+    a = _per_core_times()
+    time.sleep(window_s)
+    b = _per_core_times()
+    vals = []
+    for i, ((i0, t0), (i1, t1)) in enumerate(zip(a, b)):
+        if mask >> i & 1 and t1 > t0:
+            vals.append(max(0.0, 1.0 - (i1 - i0) / (t1 - t0)))
+    return {"mean": sum(vals) / len(vals) if vals else 0.0, "max": max(vals, default=0.0)}
 
 
 def _ft(f: FILETIME) -> int:
@@ -126,7 +168,7 @@ def pin_to_p_cores() -> int:
 # ------------------------------------------------------------------ running
 
 class Run:
-    __slots__ = ("rc", "ms", "sha", "nbytes", "err", "peak_ws", "peak_job")
+    __slots__ = ("rc", "ms", "sha", "nbytes", "err", "peak_ws", "peak_job", "in_job")
 
     def __init__(self):
         self.rc = None
@@ -136,6 +178,7 @@ class Run:
         self.err = ""
         self.peak_ws = None
         self.peak_job = None
+        self.in_job = False
 
 
 def timed(cmd: list[str], cwd: Path, *, memory: bool = False, stdin_bytes: bytes | None = None,
@@ -151,12 +194,13 @@ def timed(cmd: list[str], cwd: Path, *, memory: bool = False, stdin_bytes: bytes
     r = Run()
     h = hashlib.sha256()
     err_tail = bytearray()
-    job = _k32.CreateJobObjectW(None, None) if memory else None
+    # Every timed run is in a kill-on-close job (same cost for every tool), so a timeout
+    # takes the whole process tree down and the job's peak commit is available.
+    job = new_job()
     t0 = time.perf_counter_ns()
     p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-    if job:
-        _k32.AssignProcessToJobObject(job, int(p._handle))  # type: ignore[attr-defined]
+    r.in_job = bool(_k32.AssignProcessToJobObject(job, int(p._handle)))  # type: ignore[attr-defined]
 
     def pump_out():
         while True:
@@ -186,21 +230,26 @@ def timed(cmd: list[str], cwd: Path, *, memory: bool = False, stdin_bytes: bytes
     try:
         r.rc = p.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
+        _k32.TerminateJobObject(job, 1)
         p.kill()
         r.rc = "timeout"
         p.wait()
     r.ms = (time.perf_counter_ns() - t0) / 1e6
-    for t in ts:
-        t.join()
-    if job:
+    if r.rc == "timeout":
+        for t in ts:
+            t.join(timeout=10)
+    else:
+        for t in ts:
+            t.join(timeout=60)
+    if memory:
         pmc = PROCESS_MEMORY_COUNTERS()
         pmc.cb = ctypes.sizeof(pmc)
         _psapi.GetProcessMemoryInfo(int(p._handle), ctypes.byref(pmc), pmc.cb)  # type: ignore[attr-defined]
         info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-        _k32.QueryInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info), None)
-        _k32.CloseHandle(job)
+        ok = _k32.QueryInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info), None)
         r.peak_ws = pmc.PeakWorkingSetSize
-        r.peak_job = info.PeakJobMemoryUsed
+        r.peak_job = info.PeakJobMemoryUsed if (ok and r.in_job) else None
+    _k32.CloseHandle(job)
     r.sha = h.hexdigest()
     r.err = bytes(err_tail).decode("utf-8", "replace")
     return r

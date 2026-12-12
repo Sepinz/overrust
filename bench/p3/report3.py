@@ -150,19 +150,29 @@ def holm(ps: list[float]) -> list[float]:
 
 # ------------------------------------------------------------------ timing
 
+def flagged(r: dict) -> bool:
+    """A round with background load: mean busy over the pinned CPUs above 15%, or one of
+    them above 50%, in the second before the round."""
+    return r.get("busy", 0) > BUSY_LIMIT or r.get("busy_max", 0) > 0.5
+
+
 def wall_table(rows: list[dict], drop_busy: bool):
-    """{(cfg, wl): {round: ms}} over timed rounds (round >= 0), valid runs only."""
+    """{(cfg, wl): {round: ms}} over timed rounds (round >= 0). A cell with any failed run or
+    any run whose output hash differs from verify's (warm-up included) is invalid as a whole
+    (METHODOLOGY 4.1) and left out; `invalid` counts its bad runs."""
     t = defaultdict(dict)
     invalid = defaultdict(int)
     for r in rows:
-        if r.get("kind") != "wall" or r["round"] < 0:
-            continue
-        if drop_busy and r.get("busy", 0) > BUSY_LIMIT:
+        if r.get("kind") != "wall":
             continue
         if r["rc"] != 0 or r.get("sha_ok") is False:
             invalid[(r["cfg"], r["wl"])] += 1
             continue
+        if r["round"] < 0 or (drop_busy and flagged(r)):
+            continue
         t[(r["cfg"], r["wl"])][r["round"]] = r["ms"]
+    for k in invalid:
+        t.pop(k, None)
     return t, invalid
 
 
@@ -211,31 +221,47 @@ def section_time(out: list[str], data: dict, passes: list[str], name: str, title
             continue
         meta = next((r for r in rows if r.get("kind") == "meta"), {})
         busy = [r["busy"] for r in rows if r.get("kind") == "wall"]
-        n_busy = len({r["round"] for r in rows if r.get("kind") == "wall" and r["busy"] > BUSY_LIMIT})
+        n_busy = len({r["round"] for r in rows if r.get("kind") == "wall" and flagged(r)})
         out.append(f"\n### Pass {pn} (seed {meta.get('seed')}, {meta.get('rounds')} rounds + "
                    f"{meta.get('warmup')} timed warm-up, affinity {meta.get('affinity')}; "
-                   f"rounds over {BUSY_LIMIT:.0%} CPU busy: {n_busy}; median busy {np.median(busy):.1%})\n")
+                   f"rounds flagged for background load: {n_busy}; median busy {np.median(busy):.1%})\n")
         t, invalid = wall_table(rows, drop_busy=False)
         tq, _ = wall_table(rows, drop_busy=True)
         first = first_runs(rows)
-        wls = sorted({wl for _, wl in t}, key=_wl_key)
-        cfgs = sorted({c for c, _ in t})
-        out.append("Median ms [95% CI] (min), first run in session in braces.\n")
+        wls = sorted({wl for _, wl in list(t) + list(invalid)}, key=_wl_key)
+        cfgs = sorted({c for c, _ in list(t) + list(invalid)})
+        out.append("Median ms [95% CI] (min), first run in session in braces; `~` marks an indicative "
+                   "cell (CI wider than 10% of the median); INVALID: a run failed or its output differed.\n")
         out.append("| workload | " + " | ".join(cfgs) + " |")
         out.append("|---" * (len(cfgs) + 1) + "|")
+        meds = {}
         for wl in wls:
             cells = []
             for c in cfgs:
+                if (c, wl) in invalid:
+                    cells.append(f"INVALID ({invalid[(c, wl)]} bad runs)")
+                    continue
                 v = t.get((c, wl))
                 if not v:
                     cells.append("-")
                     continue
                 m, lo, hi = median_ci(list(v.values()))
-                cells.append(f"{m:.1f} [{lo:.1f}-{hi:.1f}] ({min(v.values()):.1f}) {{{fmt(first.get((c, wl)))}}}")
+                meds[(c, wl)] = m
+                ind = "~" if (hi - lo) > 0.10 * m else ""
+                cells.append(f"{ind}{m:.1f} [{lo:.1f}-{hi:.1f}] ({min(v.values()):.1f}) {{{fmt(first.get((c, wl)))}}}")
             out.append(f"| {wl} | " + " | ".join(cells) + " |")
         if invalid:
-            out.append("\nInvalid runs (failed or output hash differed): " +
+            out.append("\nInvalid cells (failed run or output hash differed): " +
                        ", ".join(f"{c}/{w}: {n}" for (c, w), n in sorted(invalid.items())))
+        rev = []
+        for c in cfgs:
+            series = [(int(wl[5:]), meds[(c, wl)]) for wl in wls if wl.startswith("rules") and (c, wl) in meds]
+            series.sort()
+            rev += [f"{c}: rules{a} {ma:.1f} ms > rules{b} {mb:.1f} ms"
+                    for (a, ma), (b, mb) in zip(series, series[1:]) if ma > mb * 1.02]
+        if rev:
+            out.append("\nMonotonicity reversals (time falls as the program grows; each explained in the report): "
+                       + "; ".join(rev))
         res = compare_pairs(t, pairs, wls)
         resq = {(r["a"], r["b"], r["wl"]): r for r in compare_pairs(tq, pairs, wls)}
         out.append("\nPaired per-round ratios (A/B; below 1 means A is faster).\n")
@@ -266,6 +292,30 @@ def _wl_key(wl: str):
     if m:
         return (1, int(m.group(1)), wl)
     return (*order.get(wl, (3, 0)), wl)
+
+
+def section_pinning(out: list[str], data: dict, passes: list[str]) -> dict:
+    """METHODOLOGY 4.1: where a tool's pinned/unpinned time ratio moves by more than 5%, its
+    headline uses the unpinned number. Ratio = geometric mean over the shared T0/T1 cells."""
+    out.append("\n## Pinning control\n")
+    out.append("Pinned median / unpinned median per tool (geometric mean over the T0 and T1 workloads). "
+               "Beyond 0.95-1.05, that tool's headline time is its unpinned number.\n")
+    out.append("| pass | cfg | workloads | pinned/unpinned | headline uses |")
+    out.append("|---|---|---|---|---|")
+    decision = {}
+    for pn in passes:
+        tp, _ = wall_table(data[pn].get("time-T0-T1.jsonl", []), False)
+        tu, _ = wall_table(data[pn].get("time-unpinned.jsonl", []), False)
+        by = defaultdict(list)
+        for (c, wl), v in tp.items():
+            if (c, wl) in tu and not c.startswith("floor"):
+                by[c].append(math.log(np.median(list(v.values())) / np.median(list(tu[(c, wl)].values()))))
+        for c, xs in sorted(by.items()):
+            g = math.exp(sum(xs) / len(xs))
+            use = "unpinned" if abs(g - 1) > 0.05 else "pinned"
+            decision.setdefault(c, set()).add(use)
+            out.append(f"| {pn} | {c} | {len(xs)} | {g:.3f} | {use} |")
+    return {c: sorted(v) for c, v in decision.items()}
 
 
 def section_code(out: list[str], rows: list[dict], tier_filter=None, title="Generated code") -> dict:
@@ -331,7 +381,37 @@ def section_vars(out: list[str], rows: list[dict]) -> None:
         out.append(f"| {c} | " + " | ".join(str(x) for x in a) + " |")
 
 
-def section_corpus(out: list[str], rows: list[dict]) -> None:
+FAIL_CLASSES = [
+    ("timeout", r"^timeout$"),
+    ("JavaScript script or hook", r"__script__|postCompileHook|hooks are not allowed|allow-scripts|javascript"),
+    ("missing included file", r"ENOENT|no such file|cannot read|not found.*\.opy|could not (open|read)"),
+    ("name declared in another file (module, not a main program)", r"unknown member|not a player variable|not a global variable|unknown name|unknown function name|unknown variable"),
+    ("redeclaration", r"already defined|declared a second time|already imported|redeclar"),
+    ("parse error", r"parse-error|expected '|expected \"|expected `|bracket isn't closed|unexpected|syntax"),
+    ("construct not supported by this tool", r"unsupported|not representable|not supported|unknown preprocessor directive|removed from the game"),
+]
+
+
+def failure_text(r: dict, pd: Path | None) -> str:
+    if r["rc"] == "timeout":
+        return "timeout"
+    text = r.get("err") or ""
+    if not text.strip() and pd is not None:  # WrightKit prints its diagnostics on stdout
+        f = pd / "outputs" / r["cfg"] / f"{r['wl']}.ow"
+        if f.exists():
+            text = f.read_text(encoding="utf-8", errors="replace")[-3000:]
+    return text
+
+
+def classify(text: str) -> str:
+    import re
+    for name, pat in FAIL_CLASSES:
+        if re.search(pat, text, re.I | re.M):
+            return name
+    return "other"
+
+
+def section_corpus(out: list[str], rows: list[dict], pd: Path | None = None) -> None:
     out.append("\n## Corpus (T4): compile success and code size\n")
     t4 = [r for r in rows if r["tier"] == "T4"]
     if not t4:
@@ -341,28 +421,46 @@ def section_corpus(out: list[str], rows: list[dict]) -> None:
     for r in t4:
         by[r["cfg"]][r["wl"]] = r
     names = sorted({r["wl"] for r in t4})
-    out.append(f"{len(names)} programs.\n")
-    out.append("| cfg | compiled | failed | of which timeout |")
+    ref_ok = {w for w, r in by.get("opy", {}).items() if r["rc"] == 0}
+    out.append(f"{len(names)} programs; OverPy (the language's reference compiler) compiles {len(ref_ok)} of them.\n")
+    out.append("| cfg | compiled (all) | compiled (of the OverPy-valid set) | failure classes (all programs) |")
     out.append("|---|---|---|---|")
     for c, d in sorted(by.items()):
         ok = sum(1 for r in d.values() if r["rc"] == 0)
-        to = sum(1 for r in d.values() if r["rc"] == "timeout")
-        out.append(f"| {c} | {ok} | {len(d) - ok} | {to} |")
+        ok_ref = sum(1 for w, r in d.items() if r["rc"] == 0 and w in ref_ok)
+        cls = defaultdict(int)
+        for r in d.values():
+            if r["rc"] != 0:
+                cls[classify(failure_text(r, pd))] += 1
+        out.append(f"| {c} | {ok} / {len(d)} | {ok_ref} / {len(ref_ok)} | "
+                   + "; ".join(f"{k}: {v}" for k, v in sorted(cls.items(), key=lambda kv: -kv[1])) + " |")
     for base in ("opy", "opy-size"):
         out.append(f"\nElements against `{base}` on programs both compile (geometric mean ratio, "
                    "programs smaller/equal/larger):\n")
-        out.append("| cfg | shared | geo-mean ratio | smaller | equal | larger | total elements cfg / base |")
-        out.append("|---|---|---|---|---|---|---|")
+        out.append("| cfg | shared | geo-mean ratio | smaller | equal | larger | total elements cfg / base | notes |")
+        out.append("|---|---|---|---|---|---|---|---|")
         for c in sorted(by):
             if c == base:
                 continue
             rs, sm, eq, lg, tc, tb = [], 0, 0, 0, 0, 0
+            empty, by_wright, uncounted = 0, 0, []
             for wl in names:
                 a, b = by[c].get(wl), by[base].get(wl)
                 if not a or not b or a["rc"] != 0 or b["rc"] != 0:
                     continue
                 ea, eb = (a.get("wsstats") or {}).get("elements"), (b.get("wsstats") or {}).get("elements")
-                if not ea or not eb:
+                if a.get("bytes") == 0 or b.get("bytes") == 0:
+                    empty += 1
+                    continue
+                if not isinstance(ea, int) or not isinstance(eb, int):
+                    # wsstats reads only en-US Workshop text: one counter for both sides or none
+                    ea, eb = a.get("wright_elements"), b.get("wright_elements")
+                    if not ea or not eb:
+                        uncounted.append(wl)
+                        continue
+                    by_wright += 1
+                if ea == 0 or eb == 0:
+                    empty += 1
                     continue
                 rs.append(math.log(ea / eb))
                 sm += ea < eb
@@ -371,28 +469,35 @@ def section_corpus(out: list[str], rows: list[dict]) -> None:
                 tc += ea
                 tb += eb
             if rs:
-                out.append(f"| {c} | {len(rs)} | {math.exp(sum(rs) / len(rs)):.4f} | {sm} | {eq} | {lg} | {tc} / {tb} |")
+                notes = []
+                if empty:
+                    notes.append(f"{empty} programs with no elements left out")
+                if by_wright:
+                    notes.append(f"{by_wright} localised programs counted by wright on both sides")
+                if uncounted:
+                    notes.append(f"not countable by one counter: {', '.join(uncounted)}")
+                out.append(f"| {c} | {len(rs)} | {math.exp(sum(rs) / len(rs)):.4f} | {sm} | {eq} | {lg} | "
+                           f"{tc} / {tb} | {'; '.join(notes)} |")
 
 
 def equiv_level(r: dict) -> str:
-    sim = r["sim"]
-    if r["compare"]["same"] and sim["actions_equal"] and not sim["globals_differ"]:
-        return "same"
-    if sim.get("actions_equal_up_to_coercion") and not sim.get("globals_differ_up_to_coercion", ["?"]):
-        return "same up to Null/False/0 coercion"
-    if sim.get("actions_equal_up_to_coercion_and_null_white") and not sim.get("globals_differ_up_to_coercion", ["?"]):
-        return "same up to coercion and Null for White"
-    return "differs"
+    return r.get("level", "not run")
 
 
 def section_equiv(out: list[str], rows: list[dict]) -> None:
     out.append("\n## Behaviour against OverPy's output (OverRust simulator; see 4.4)\n")
-    out.append("Levels: `same` (compare reports no difference in any world, the action trace and the final "
-               "values of shared globals are equal); `same up to coercion` (equal once Null and False are "
-               "read as 0 and True as 1, as the game compares them); `same up to coercion and Null for White` "
-               "(also equal once a Null colour is read as White: OverPy's size mode writes it, and the "
-               "simulator does not model what the game shows for it); `differs`. The simulator is OverRust's, "
-               "so this is evidence, not proof.\n")
+    out.append("Levels. `same`: `overrust compare` finds no difference in any of its four worlds, and the "
+               "default world's action trace and the final values of shared global variables are equal. "
+               "`same in compare; trace text differs`: every world agrees, but the action text differs "
+               "(first difference logged). `same up to Null/False/0 coercion`: the same once both outputs are "
+               "rewritten with Null and False as 0 and True as 1, outside strings, in every world. "
+               "`same up to coercion and Null for White`: also with a White colour read as Null, which "
+               "OverPy's size mode writes and the simulator does not model. `differs; coercion not judged`: "
+               "the rewritten text could not be read. `differs` also covers equal actions with a different final "
+               "global value even when `compare` agrees (the globals list shows which). `not run`: the "
+               "simulator could not run the outputs, or the reference showed nothing observable (no "
+               "actions and no globals in 20 s; empty or rule-less programs). "
+               "Player variables are not compared; the simulator is OverRust's, so this is evidence, not proof.\n")
     if not rows:
         out.append("_no data_")
         return
@@ -409,7 +514,8 @@ def section_equiv(out: list[str], rows: list[dict]) -> None:
             diffs.append(f"{r['cfg']}/{r['wl']}: {lvl}; globals differ {r['sim']['globals_differ']}; "
                          f"compare: {' / '.join(det[:3]) if det else 'same'}"
                          + (f"; first trace difference: `{fa[0]}` vs `{fa[1]}`" if fa else ""))
-    levels = ["same", "same up to Null/False/0 coercion", "same up to coercion and Null for White", "differs"]
+    levels = ["same", "same in compare; trace text differs", "same up to Null/False/0 coercion",
+              "same up to coercion and Null for White", "differs", "differs; coercion not judged", "not run"]
     out.append("| cfg | " + " | ".join(levels) + " |")
     out.append("|---" * (len(levels) + 1) + "|")
     for c, a in sorted(agg.items()):
@@ -424,10 +530,17 @@ def section_mem(out: list[str], rows: list[dict]) -> None:
     if not rows:
         out.append("_no data_")
         return
-    d = defaultdict(list)
+    d, bad = defaultdict(list), defaultdict(int)
     for r in rows:
-        if r["rc"] == 0 and r.get("peak_job"):
+        if r["rc"] == 0 and r.get("sha_ok") is True and r.get("peak_job"):
             d[(r["cfg"], r["wl"])].append(r["peak_job"] / 2 ** 20)
+        else:
+            bad[(r["cfg"], r["wl"])] += 1
+    for k in bad:
+        d.pop(k, None)
+    if bad:
+        out.append("Left out (a run failed, its output differed, or the job measurement failed): "
+                   + ", ".join(f"{c}/{w}: {n}" for (c, w), n in sorted(bad.items())) + "\n")
     wls = sorted({w for _, w in d}, key=_wl_key)
     cfgs = sorted({c for c, _ in d})
     out.append("| workload | " + " | ".join(cfgs) + " |")
@@ -478,19 +591,24 @@ def section_dx(out: list[str], rows: list[dict]) -> None:
         return
     chk = defaultdict(list)
     for r in rows:
-        if r["kind"] == "check":
+        if r["kind"] == "check" and r.get("i", 0) >= 0:
             chk[r["wl"]].append(r)
     if chk:
-        out.append("`overrust check` (cold CLI): median ms [95% CI], peak job commit MB\n")
+        out.append("`overrust check` (cold CLI, after 3 warm-up runs): median ms [95% CI], peak job commit MB\n")
         out.append("| workload | ms | peak MB |")
         out.append("|---|---|---|")
         for wl, rs in chk.items():
+            bad = [r["rc"] for r in rs if r["rc"] != 0]
+            if bad:
+                out.append(f"| {wl} | not measured: check exited {sorted(set(map(str, bad)))} | |")
+                continue
             m, lo, hi = median_ci([r["ms"] for r in rs])
             out.append(f"| {wl} | {m:.1f} [{lo:.1f}-{hi:.1f}] | {max(r['peak_job'] or 0 for r in rs) / 2 ** 20:.1f} |")
     mcp = [r for r in rows if r["kind"] == "mcp"]
     if mcp:
-        out.append("\nMCP `overrust_compile` round trip (ms, median)\n")
-        out.extend(f"- {r['wl']}: {np.median(r['ms']):.1f}" for r in mcp)
+        out.append("\nMCP `overrust_compile` round trip (ms, median after 3 warm-up calls)\n")
+        out.extend(f"- {r['wl']}: {np.median(r['ms']):.1f}" + ("" if r.get("ok", True) else
+                   f" (**{r.get('errors')} calls returned an error**)") for r in mcp)
     lsp = [r for r in rows if r["kind"] == "lsp"]
     if lsp:
         out.append("\nLanguage servers: open-to-diagnostics and edit-to-diagnostics (ms). OverRust's server "
@@ -526,12 +644,17 @@ def main() -> int:
                                     PAIRS_OVR + PAIRS_SIZE)
     js["time_unpinned"] = section_time(out, data, args.passes, "time-unpinned.jsonl",
                                        "Cold CLI time, unpinned control (T0, T1)", PAIRS_OVR)
+    js["pinning"] = section_pinning(out, data, args.passes)
+    js["hval"] = section_time(out, data, args.passes, "hval.jsonl",
+                              "OSTW harness validation: harness (`ostw`) against OSTW's own Deltinteger.exe "
+                              "(`ostw-exe`; its output goes to the clipboard and is not checked)",
+                              [("ostw", "ostw-exe")])
     js["time_corpus"] = section_time(out, data, args.passes, "time-corpus.jsonl", "Cold CLI time, corpus",
                                      [("or-opy", "opy"), ("or-opy", "wk"), ("or-opy", "wk-nc")])
     ver = first.get("verify.jsonl", [])
     js["code"] = section_code(out, ver, {"T0", "T1", "T2", "T3"}, "Generated code (hand-written workloads)")
     section_vars(out, ver)
-    section_corpus(out, ver)
+    section_corpus(out, ver, C.EVIDENCE / f"pass-{args.passes[0]}")
     section_equiv(out, first.get("equiv.jsonl", []))
     section_mem(out, first.get("mem.jsonl", []))
     section_warm(out, first.get("warm.jsonl", []))

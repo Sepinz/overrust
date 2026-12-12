@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import re
 import subprocess
@@ -119,7 +120,7 @@ def simulate(p: Path, seconds: int = 20) -> dict:
         else:
             m = SIM_LINE.match(line)
             if m:
-                acts.append(line.split("[")[0].strip())
+                acts.append(line.rsplit(" [", 1)[0].strip())
     work = re.search(r"^work: (\d+) actions and (\d+) values", r.stdout, re.M)
     return {"rc": r.returncode, "actions": acts, "globals": glob, "reliance": rel,
             "work": [int(work.group(1)), int(work.group(2))] if work else None}
@@ -210,8 +211,81 @@ def phase_verify(pd: Path, args) -> None:
     sink.close()
 
 
+STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+
+def normalise(text: str, null_white: bool) -> str:
+    """Workshop text with the game's coercions applied outside string literals: Null and False
+    become 0, True becomes 1; with `null_white`, a White colour also becomes 0 (OverPy's size
+    mode writes Null there). Both sides of a comparison are normalised the same way."""
+    # A value stands alone between operators or argument separators; keyword phrases such as
+    # `Loop If Condition Is True` or `Abort When False` are left alone.
+    pre, post = r"(?<=[(,=<>!&|+\-*/%^?:\[])(\s*)", r"(?=\s*[),;=<>!&|+\-*/%^?:\]])"
+
+    def fix(part: str) -> str:
+        if null_white:
+            part = re.sub(pre + r"Color\(White\)" + post, r"\g<1>0", part)
+            part = re.sub(pre + r"White" + post, r"\g<1>0", part)
+        part = re.sub(pre + r"(?:Null|False)" + post, r"\g<1>0", part)
+        return re.sub(pre + r"True" + post, r"\g<1>1", part)
+    out, pos = [], 0
+    for m in STRING.finditer(text):
+        out.append(fix(text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(fix(text[pos:]))
+    return "".join(out)
+
+
+def compare_normalised(ref: Path, got: Path, null_white: bool) -> dict:
+    tag = "nw" if null_white else "co"
+    d = got.parent.parent.parent / "normalised"
+    d.mkdir(exist_ok=True)
+    a, b = d / f"{ref.stem}.{ref.parent.name}.{tag}.ow", d / f"{got.stem}.{got.parent.name}.{tag}.ow"
+    for src, dst in ((ref, a), (got, b)):
+        dst.write_text(normalise(src.read_text(encoding="utf-8-sig"), null_white), encoding="utf-8")
+    return compare(a, b)
+
+
+def equiv_record(w, c, ref: Path, got: Path, sref: dict) -> dict:
+    cmp = compare(ref, got)
+    sg = simulate(got)
+    rec = {"wl": w.name, "tier": w.tier, "cfg": c.id, "compare": cmp, "sim": sim_equal(sref, sg),
+           "sim_rc": [sref["rc"], sg["rc"]], "reliance_ref": sref["reliance"], "reliance": sg["reliance"],
+           "work_ref": sref["work"], "work": sg["work"]}
+    ran = cmp["rc"] in (0, 1) and sref["rc"] == 0 and sg["rc"] == 0 and (sref["actions"] or sref["globals"])
+    if not ran:
+        rec["level"] = "not run"
+    elif cmp["same"] and rec["sim"]["actions_equal"] and not rec["sim"]["globals_differ"]:
+        rec["level"] = "same"
+    elif cmp["same"] and not rec["sim"]["globals_differ"]:
+        # every world agrees by `compare`, but the default world's action text differs (for
+        # example an effect's reevaluation flags): reported on its own, with the first difference
+        rec["level"] = "same in compare; trace text differs"
+    else:
+        glob_ok = not rec["sim"]["globals_differ_up_to_coercion"]
+        co = compare_normalised(ref, got, False)
+        rec["compare_coerced"] = co
+        if co["rc"] not in (0, 1):
+            rec["level"] = "differs; coercion not judged"
+        elif co["same"] and glob_ok and rec["sim"]["actions_equal_up_to_coercion"]:
+            rec["level"] = "same up to Null/False/0 coercion"
+        else:
+            nw = compare_normalised(ref, got, True)
+            rec["compare_null_white"] = nw
+            if nw["rc"] not in (0, 1):
+                rec["level"] = "differs; coercion not judged"
+            elif nw["same"] and glob_ok and rec["sim"]["actions_equal_up_to_coercion_and_null_white"]:
+                rec["level"] = "same up to coercion and Null for White"
+            else:
+                rec["level"] = "differs"
+    return rec
+
+
 def phase_equiv(pd: Path, args) -> None:
-    """Behaviour of each output against OverPy's (the reference language compiler)."""
+    """Behaviour of each output against OverPy's (the reference language compiler), in every
+    simulated world of `overrust compare`, for outputs whose compile succeeded in verify."""
+    ok = _expected_sha(pd)
     sink = C.Sink(pd / "equiv.jsonl")
     wls = W.corpus() if args.corpus_only else W.hand_written() + (W.corpus() if args.corpus else [])
     if args.only:
@@ -222,23 +296,16 @@ def phase_equiv(pd: Path, args) -> None:
         cfgs = [c for c in cfgs if c.id in keep]
     for w in wls:
         ref = out_path(pd, "opy", w.name)
-        if not ref.exists() or ref.stat().st_size == 0:
-            sink.put(wl=w.name, cfg=None, note="no OverPy reference output")
+        if ("opy", w.name) not in ok:
+            sink.put(wl=w.name, tier=w.tier, cfg=None, level="no reference", note="OverPy did not compile it")
             continue
         sref = simulate(ref)
         for c in cfgs:
-            p = out_path(pd, c.id, w.name)
-            if not p.exists() or p.stat().st_size == 0:
+            if (c.id, w.name) not in ok:
                 continue
-            cmp = compare(ref, p)
-            sg = simulate(p)
-            rec = {"wl": w.name, "tier": w.tier, "cfg": c.id, "compare": cmp, "sim": sim_equal(sref, sg),
-                   "reliance_ref": sref["reliance"], "reliance": sg["reliance"],
-                   "work_ref": sref["work"], "work": sg["work"]}
+            rec = equiv_record(w, c, ref, out_path(pd, c.id, w.name), sref)
             sink.put(**rec)
-            print(f"{w.name:16} {c.id:12} compare={'same' if cmp['same'] else 'DIFF'} "
-                  f"actions={'=' if rec['sim']['actions_equal'] else 'DIFF'} globals_differ={rec['sim']['globals_differ']}",
-                  flush=True)
+            print(f"{w.name:16} {c.id:16} {rec['level']}", flush=True)
     sink.close()
 
 
@@ -255,25 +322,42 @@ def _expected_sha(pd: Path) -> dict:
 
 def interleaved(pd: Path, name: str, todo: list[tuple], rounds: int, warmup: int, seed: int,
                 pinned: bool) -> None:
-    """Every cell once per round, shuffled per round; warm-up rounds are timed and kept."""
+    """Every cell once per round, shuffled per round; warm-up rounds are timed and kept.
+
+    Refuses to append to an existing file (a restart would mix runs) and to time a cell whose
+    output hash verify did not record (its runs could not be checked)."""
+    out = pd / f"{name}.jsonl"
+    if out.exists():
+        raise SystemExit(f"{out} exists: a restarted phase must not mix with an earlier run; move it away first")
     exp = _expected_sha(pd)
-    sink = C.Sink(pd / f"{name}.jsonl")
+    missing = sorted({(t[0], t[1]) for t in todo if t[5] is not None and t[5] not in exp})
+    if missing:
+        raise SystemExit(f"no verified output hash for {len(missing)} cells, e.g. {missing[:5]}; run verify first")
+    sink = C.Sink(out)
     rng = random.Random(seed)
+    mask = C.core_masks()["p_mask"] if pinned else (1 << (os.cpu_count() or 1)) - 1
     sink.put(kind="meta", seed=seed, rounds=rounds, warmup=warmup, pinned=pinned,
-             cells=len(todo), affinity=hex(C.core_masks()["p_mask"]) if pinned else "all")
+             cells=len(todo), affinity=hex(mask) if pinned else "all")
     for rnd in range(-warmup, rounds):
-        busy = C.cpu_busy()
+        busy = C.core_busy(mask, 1.0)
         order = list(range(len(todo)))
         rng.shuffle(order)
         t_round = time.time()
         for i in order:
             label, wl, argv, cwd, env, key = todo[i]
             r = C.timed(argv, cwd, env=env)
-            want = exp.get(key)
             sink.put(kind="wall", round=rnd, cfg=label, wl=wl, ms=round(r.ms, 4), rc=r.rc,
-                     sha_ok=None if want is None else (r.sha == want), nbytes=r.nbytes, busy=round(busy, 4))
-        print(f"{name} round {rnd:3d}: {len(todo)} cells, {time.time() - t_round:6.1f}s, busy {busy:.1%}", flush=True)
+                     sha_ok=None if key is None else (r.sha == exp[key]), nbytes=r.nbytes,
+                     busy=round(busy["mean"], 4), busy_max=round(busy["max"], 4))
+        print(f"{name} round {rnd:3d}: {len(todo)} cells, {time.time() - t_round:6.1f}s, "
+              f"busy mean {busy['mean']:.1%} max {busy['max']:.1%}", flush=True)
     sink.close()
+
+
+def seed_for(args, phase: str) -> int:
+    """A different, recorded seed per pass and phase unless --seed is given."""
+    import zlib  # noqa: PLC0415
+    return args.seed if args.seed is not None else zlib.crc32(f"{args.pass_name}:{phase}".encode())
 
 
 def timing_cells(pd: Path, wls, cfg_ids) -> list[tuple]:
@@ -299,7 +383,7 @@ def phase_time(pd: Path, args) -> None:
         for k, argv in T.floors(empty).items():
             todo.append((f"floor:{k}", "floor", argv, W.SRC / "empty", None, None))
     name = "time-unpinned" if args.unpinned else f"time-{'-'.join(sorted(tiers))}"
-    interleaved(pd, name, todo, args.rounds, args.warmup, args.seed, pinned=not args.unpinned)
+    interleaved(pd, name, todo, args.rounds, args.warmup, seed_for(args, name), pinned=not args.unpinned)
 
 
 def phase_corpus_time(pd: Path, args) -> None:
@@ -309,7 +393,7 @@ def phase_corpus_time(pd: Path, args) -> None:
         if args.shared_only else W.corpus()
     cfg_ids = args.configs.split(",") if args.configs else ["or-opy", "opy", "wk", "wk-nc"]
     todo = [t for t in timing_cells(pd, wls, cfg_ids) if (t[0], t[1]) in exp]
-    interleaved(pd, "time-corpus", todo, args.rounds, args.warmup, args.seed, pinned=True)
+    interleaved(pd, "time-corpus", todo, args.rounds, args.warmup, seed_for(args, "time-corpus"), pinned=True)
 
 
 def phase_mem(pd: Path, args) -> None:
@@ -319,7 +403,7 @@ def phase_mem(pd: Path, args) -> None:
     wls = W.hand_written() + (W.corpus() if args.corpus else [])
     cfg_ids = args.configs.split(",") if args.configs else TIME_CFGS
     todo = [t for t in timing_cells(pd, wls, cfg_ids) if (t[0], t[1]) in exp]
-    rng = random.Random(args.seed)
+    rng = random.Random(seed_for(args, "mem"))
     for rnd in range(args.rounds):
         rng.shuffle(todo)
         for label, wl, argv, cwd, env, key in todo:
@@ -330,21 +414,58 @@ def phase_mem(pd: Path, args) -> None:
     sink.close()
 
 
+def phase_hval(pd: Path, args) -> None:
+    """METHODOLOGY 4.1, harness validation: OSTW's own `Deltinteger.exe FILE` (it compiles,
+    writes the output to the clipboard and waits for Enter, sent on stdin) against the harness
+    configuration `ostw`, interleaved, on `trivial` and `rules100`. The clipboard is saved
+    before and restored after."""
+    ps = ["powershell", "-NoProfile", "-Command"]
+    saved = subprocess.run(ps + ["Get-Clipboard -Raw"], capture_output=True, text=True).stdout
+    try:
+        C.pin_to_p_cores()
+        hw = {w.name: w for w in W.hand_written()}
+        exe = T.OSTW_DIR / "Deltinteger.exe"
+        todo = []
+        for name in ("trivial", "rules100"):
+            src = hw[name].files["del"]
+            todo.append(("ostw-exe", name, [str(exe), str(src)], src.parent, None, None))
+            cfg = T.CONFIGS["ostw"]
+            todo.append(("ostw", name, cfg.argv(src), src.parent, cfg.environ(), ("ostw", name)))
+        exp = _expected_sha(pd)
+        out = pd / "hval.jsonl"
+        if out.exists():
+            raise SystemExit(f"{out} exists")
+        sink = C.Sink(out)
+        rng = random.Random(seed_for(args, "hval"))
+        for rnd in range(-3, args.rounds):
+            rng.shuffle(todo)
+            for label, wl, argv, cwd, env, key in todo:
+                r = C.timed(argv, cwd, env=env, stdin_bytes=b"\r\n" if label == "ostw-exe" else None)
+                sink.put(kind="wall", round=rnd, cfg=label, wl=wl, ms=round(r.ms, 4), rc=r.rc,
+                         sha_ok=None if key is None else r.sha == exp.get(key), nbytes=r.nbytes)
+            print(f"hval round {rnd}", flush=True)
+        sink.close()
+    finally:
+        subprocess.run(ps + ["Set-Clipboard -Value $input"], input=saved, text=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "warm", "dx", "seal"])
+    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "hval", "warm", "dx", "seal"])
     ap.add_argument("--pass", dest="pass_name", default="A")
     ap.add_argument("--tier", default="T0,T1,T2,T3")
     ap.add_argument("--configs", default="")
     ap.add_argument("--rounds", type=int, default=30)
     ap.add_argument("--warmup", type=int, default=5)
-    ap.add_argument("--seed", type=int, default=20261212)
+    ap.add_argument("--seed", type=int, default=None, help="default: crc32 of pass and phase")
     ap.add_argument("--unpinned", action="store_true")
     ap.add_argument("--corpus", action="store_true", help="include T4 (verify, equiv, mem)")
     ap.add_argument("--shared-only", action="store_true")
     ap.add_argument("--corpus-only", action="store_true", help="equiv: T4 only")
     ap.add_argument("--only", default="")
     args = ap.parse_args()
+    if C.sha256_file(T.OVERRUST) != T.OVERRUST_SHA:
+        raise SystemExit(f"{T.OVERRUST} is not the published rc.4 overrust.exe (sha256 mismatch)")
     pd = pass_dir(args.pass_name)
     if args.phase in ("warm", "dx"):
         import warm3  # noqa: PLC0415
@@ -353,7 +474,7 @@ def main() -> int:
         import seal3  # noqa: PLC0415
         return seal3.main(pd)
     {"env": phase_env, "verify": phase_verify, "equiv": phase_equiv, "time": phase_time,
-     "corpus-time": phase_corpus_time, "mem": phase_mem}[args.phase](pd, args)
+     "corpus-time": phase_corpus_time, "mem": phase_mem, "hval": phase_hval}[args.phase](pd, args)
     return 0
 
 

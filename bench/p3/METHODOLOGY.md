@@ -345,3 +345,38 @@ timed warm-up.
   variable>` (2 elements against 1). Cells affected by more than 1% are flagged with this
   cause. Which count is right is an open in-game question (evidence
   `research/harness-findings.md`).
+
+## 10. Changes after the independent review of the harness code (before the first timed run)
+
+The review (no statistics defects found; 3 high, 6 medium, 2 low findings) led to:
+- Equivalence: every level is decided in all four `compare` worlds. The coercion levels compare
+  both outputs after the same rewrite (Null and False to 0, True to 1, and for the last level
+  White to 0), applied only to standalone values outside strings. "Not run" is reported when
+  the simulator cannot run an output. "Same in compare; trace text differs" is its own level.
+  Player variables are not compared (stated in the table).
+- Run validity: a timed cell with any failed run or any output-hash mismatch, warm-up
+  included, is shown as INVALID and gets no verdict. A timing phase refuses to start if any
+  cell lacks a verified hash, and refuses to append to an earlier file.
+- Every timed run is in a kill-on-close job, so a timeout ends the whole process tree. The job
+  peak commit was validated: a 200 MB parent plus a 300 MB child gives 516 MB.
+- Background load is measured per logical CPU in the pinned set, over 1 s before each round.
+  A round is flagged when the mean is above 15% or any one CPU is above 50%.
+- Seeds differ per pass and phase (CRC-32 of "pass:phase"), and each is recorded.
+- The report labels a cell indicative (`~`) when its CI is wider than 10% of the median. It
+  lists monotonicity reversals and applies the unpinned rule (section "Pinning control").
+- LSP: edits alternate between adding a syntax error at the end of the file and removing it.
+  Each edit is timed to the first `publishDiagnostics` for that document (version-checked when
+  the server sends one) whose error count shows the change, with stale messages drained
+  first. OSTW's server reports no diagnostic at error severity, even for a syntax error, so
+  for OSTW the criterion is the first publish after the change (recorded per row).
+- `overrust check` and MCP get 3 warm-up runs, and failed runs are reported, not timed.
+- OSTW harness validation (`hval` phase) is implemented. A first look showed OSTW's own exe
+  about 8% faster than the harness on `rules100` and about equal on `trivial`. Where the exe is
+  faster by more than 5% in both passes, OSTW's cold CLI headline uses the exe's time, which is
+  the more favourable number for OSTW.
+- Warm-path CIs come from consecutive runs in one process. They are descriptive only (the
+  runs are autocorrelated), and the warm comparison stays a factor-of-two view (4.1).
+- Corpus failures are classified from each tool's own message. WrightKit writes its
+  diagnostics to stdout, so they are read from the saved output. Compile success is reported
+  on all 65 programs and on the 48 that OverPy, the language's reference compiler, compiles.
+  The other 17 are mostly modules that need a parent file or a missing include.
