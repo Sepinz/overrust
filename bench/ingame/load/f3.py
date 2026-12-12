@@ -1,5 +1,12 @@
 """F3: the server load of `Call Subroutine`, for outline's `balanced` rate (size study §8).
 
+WITHDRAWN after review (2026-12-12), except F3-AA. `P:call_subroutine` already measured
++0.5 [-0.3, +1.2] at 640 calls a tick (docs/qualification/v0.9.0.md:471). That bounds the price
+at about 0.03 load per 1,000 calls a second. These doses (64 to 256 a tick) would expect
+0.24-0.48 at most, below the harness's limit of 1.5, so they cannot answer the question.
+F3-AA (A and B identical) is kept as a sitting's null control. The other pastes are no longer
+committed; this script can still write them.
+
     python bench/ingame/load/f3.py            write the pastes next to this file
     python bench/ingame/load/f3.py --list     sizes and expected A levels
 

@@ -219,7 +219,7 @@ class Renamer:
             for m in re.finditer(rf"\bGlobal\.({IDENT})", seg):
                 edits.append((a + m.start(1), a + m.end(1), self._name(self.g, m.group(1))))
             for m in re.finditer(rf"(?<![0-9])\.({IDENT})", seg):
-                if seg[max(0, m.start() - 6):m.start()] == "Global":
+                if seg[max(0, m.start() - 6):m.start()] == "Global" or seg[max(0, m.start() - 1):m.end()] == "D.Va":
                     continue
                 edits.append((a + m.start(1), a + m.end(1), self._name(self.pv, m.group(1))))
             for m in re.finditer(r"\bGlobal Variable(?: At Index)?(?: [A-Za-z ]+)?\s*\(", seg):
@@ -252,6 +252,8 @@ class Renamer:
         done = "".join(out)
         for a, b in outside_strings(done):
             for m in re.finditer(rf"(?<![0-9])\.({IDENT})", done[a:b]):
+                if done[a:b][max(0, m.start() - 1):m.end()] == "D.Va":
+                    continue
                 if not re.fullmatch(r"x\d+[gp]\d+", m.group(1)):
                     raise SystemExit(f"a variable access was not renamed: .{m.group(1)}")
         return done
@@ -300,12 +302,13 @@ class Build:
     players: list[str]
     subs: list[str]
     waits: int
+    once: list[int]
 
 
 def prepare(k: int, label: str, path: Path, code_of, copies: int, to_tick: bool) -> Build:
     p = read(path.read_text(encoding="utf-8-sig"))
     rn = Renamer(k, p)
-    rules, waits = [], 0
+    rules, waits, once = [], 0, []
     for idx, r in enumerate(p.rules):
         r = rn.rule(r)
         if to_tick:
@@ -313,12 +316,22 @@ def prepare(k: int, label: str, path: Path, code_of, copies: int, to_tick: bool)
             waits += n
         if is_subroutine(r):
             rules.append(gate(r, 0, f"{label} sub {idx}"))
-        else:
-            for c in range(copies):
-                rules.append(("GATE", r, f"{label} r{idx}.{c}"))
+            continue
+        if re.search(r"\bWhile\s*\(\s*True\s*\)", r):
+            raise SystemExit(f"{label} rule {idx}: While(True) would run on outside its blocks; not supported")
+        # An unconditional Loop would keep running into the other build's blocks: once the gate
+        # exists, Loop If Condition Is True is the same loop, stopped by the gate.
+        r = re.sub(r"\bLoop\s*;", "Loop If Condition Is True;", r)
+        loops = bool(re.search(r"\bLoop If Condition Is (?:True|False)\b|\bLoop If\s*\(", r))
+        # A rule that runs once per block start is written once, not K times: K copies would be a
+        # single-tick burst (the game closes on those).
+        for c in range(copies if loops else 1):
+            rules.append(("GATE", r, f"{label} r{idx}.{c}"))
+        if not loops:
+            once.append(idx)
     if rn.unknown:
         raise SystemExit(f"{label}: names not declared in the variables/subroutines blocks: {sorted(rn.unknown)}")
-    return Build(label, rules, sorted(rn.g.values()), sorted(rn.pv.values()), sorted(rn.s.values()), waits)
+    return Build(label, rules, sorted(rn.g.values()), sorted(rn.pv.values()), sorted(rn.s.values()), waits, once)
 
 
 def merged(name: str, a: Build, b: Build) -> Exp:
@@ -350,6 +363,32 @@ def add_players_and_subs(text: str, players: list[str], subs: list[str]) -> str:
     return text
 
 
+def limits(text: str) -> None:
+    m = re.search(r"variables\s*\{", text)
+    body = text[m.end():block_end(text, m.start()) - 1]
+    g = re.search(r"global\s*:(.*?)(?=player\s*:|$)", body, re.S)
+    pl = re.search(r"player\s*:(.*)$", body, re.S)
+    m2 = re.search(r"subroutines\s*\{", text)
+    subs = _names(text[m2.end():block_end(text, m2.start()) - 1]) if m2 else {}
+    for what, n in (("global variables", len(_names(g.group(1))) if g else 0),
+                    ("player variables", len(_names(pl.group(1))) if pl else 0), ("subroutines", len(subs))):
+        if n > 128:
+            raise SystemExit(f"{n} {what} in the merged paste, over 128")
+
+
+def emit_parts(d: Path, *builds: Build) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    for b in builds:
+        head = "variables\n{\n\tglobal:\n" + "".join(f"\t\t{i}: {n}\n" for i, n in enumerate(b.globals_))
+        if b.players:
+            head += "\tplayer:\n" + "".join(f"\t\t{i}: {n}\n" for i, n in enumerate(b.players))
+        head += "}\n\n"
+        if b.subs:
+            head += "subroutines\n{\n" + "".join(f"\t{i}: {n}\n" for i, n in enumerate(b.subs)) + "}\n\n"
+        body = [x[1] if isinstance(x, tuple) else x for x in b.rules]
+        (d / f"{b.label}.ow").write_text(head + "\n\n".join(body) + "\n", encoding="utf-8", newline="\n")
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", required=True)
@@ -359,14 +398,17 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--tick", action="store_true")
     ap.add_argument("--block", type=int, default=20)
     ap.add_argument("-o", "--output", required=True)
+    ap.add_argument("--emit-parts", metavar="DIR",
+                    help="also write each build's transformed rules (renamed, copied, ticked, ungated) as a "
+                         "standalone program, to `overrust compare` the two and `overrust cost` each for sizing")
     args = ap.parse_args(argv)
     (la, pa), (lb, pb) = (x.split("=", 1) for x in (args.a, args.b))
     a = prepare(1, la, Path(pa), None, args.copies, args.tick)
     b = prepare(2, lb, Path(pb), None, args.copies, args.tick)
     if args.tick and a.waits != b.waits:
         raise SystemExit(f"--tick replaced {a.waits} waits in {la} and {b.waits} in {lb}: not comparable")
-    if len(a.globals_) + len(b.globals_) + len(harness.HARNESS_VARS) + 20 > 128:
-        raise SystemExit("too many global variables for one paste")
+    if args.emit_parts:
+        emit_parts(Path(args.emit_parts), a, b)
     for s in a.subs + b.subs:
         if s not in harness.SUBROUTINES:
             harness.SUBROUTINES.append(s)
@@ -375,12 +417,14 @@ def main(argv: list[str]) -> int:
     planned = plan([merged(args.name, a, b)], opts)
     text = program(planned, opts)
     text = add_players_and_subs(text, a.players + b.players, [])
+    limits(text)
     n = rule_count(text)
     if n > RULE_BUDGET:
         raise SystemExit(f"{n} rules, over the budget of {RULE_BUDGET}: lower --copies")
     Path(args.output).write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {args.output}: {n} rules; waits ticked {a.waits}/{b.waits}; "
-          f"globals {len(a.globals_)}+{len(b.globals_)}, players {len(a.players)}+{len(b.players)}")
+          f"globals {len(a.globals_)}+{len(b.globals_)}, players {len(a.players)}+{len(b.players)}; "
+          f"run-once rules written once: {la} {a.once}, {lb} {b.once}")
     return 0
 
 
