@@ -6,6 +6,16 @@
 # 2 passed 1 failed, report code 2, stage 99. Q3 now passes in game (its [judged] line replaced); Q2 fails as before.
 # Q2: the detail is behind the report title (2026-12-09: later = [1, 2, 100] ([1, 100, 2])). One player in game.
 #
+# Note added 2026-12-12 (no observation changed): Q2's FAIL was a contradiction
+# when recorded, because the simulator then predicted list order. The simulator
+# now resumes the waits that end in a tick first, then runs global rules, then
+# player rules (`Order::ResumedFirst`), so it also answers FAIL for Q2. That
+# agreement is pinned in crates/overrust-compiler/tests/schedule_mode.rs, with
+# no contradictions listed. The ledger entry `sched.order-mixed` is Derived,
+# not Measured: it rests on this one row, read with one player in game. How
+# the order goes with several players, and with Abort When False against a
+# resume in the same tick, is unchecked.
+#
 # The 2026-12-09 sitting, kept for the record (its rows superseded by the run above):
 #
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).

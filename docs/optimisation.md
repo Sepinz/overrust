@@ -95,7 +95,8 @@ What does not move into a subroutine, and why:
   give;
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
-  the game lets calls nest is only known to be at least 1,001 (C6);
+  the game lets calls nest is 1,024 by the patch notes of 2020-02-25,
+  and at least 1,001 as measured (C6);
 * the rules whose actions jump by counting (`Skip`, `Skip If`), which
   keep their layout.
 
@@ -263,7 +264,10 @@ What the rewrite relies on, all checked by the compiler:
   To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
   that `A` is set to. The loop's `Append To Array` with Null and `Mapped
   Array`'s Null element agree only if appending Null adds an element,
-  which is check A27 (`verify/v09.ow`); the simulator assumes it does;
+  which is check A27 (`verify/v09.ow`). A27 passed in game on 2026-12-01:
+  appending Null added an element, 2 and 2 elements
+  (`docs/qualification/v0.9.0.md`, "In game"). The simulator does the
+  same;
 * the loop variable ends as the loop left it: set to the count after the
   value, unless it is a compiler temporary nothing reads after a loop
   (only then is a loop with a `break` rewritten);
@@ -339,6 +343,14 @@ start the same duration in the same tick. The simulator records such an
 immediate repeat once (`sim/churn.rs`); a repeat later or after anything
 else is recorded as usual.
 
+Caveat on the evidence (2026-12-12): the simulator's recording rule
+(`sim/churn.rs`) encodes the same assumption the pass makes. So a
+`compare`, differential or corpus verdict of "same" for `no-churn` is
+circular: it shows the pass does what A24 allows, not that the game
+agrees. The evidence that the game agrees is the in-game promotion audit
+(2026-12-01, each rewritten action issued twice in one tick). It is not
+the simulator's verdicts.
+
 ## `reevaluation` (O8)
 
 Narrows the re-evaluation option of a creation to the parts whose
@@ -374,6 +386,14 @@ vague a part is taken to cover more, such as an in-world text's scale
 under Position). The simulator records a creation with the parts of its
 option that can change, and compares two creations on those rather than
 on the option's literal value.
+
+Caveat on the evidence (2026-12-12): the simulator's comparison rule
+(`sim/reeval.rs`) shares the pass's A25 assumption and its part table.
+So a `compare`, differential or corpus verdict of "same" for
+`reevaluation` is circular, and it proves nothing about the game. A25 has
+no in-game row yet. Until it is checked (for example, a per-viewer HUD
+with a constant against a team-dependent colour, with and without
+re-evaluation), O8 rests on A25 alone.
 
 ## `living-players` (O9)
 
