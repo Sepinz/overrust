@@ -12,6 +12,7 @@ use overrust_compiler::{Options, analysis::Level, compile_str};
 use overrust_lsp::Config;
 use overrust_lsp::json::{Json, obj, parse};
 use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -40,12 +41,24 @@ struct Live {
 
 impl Live {
     fn start(debounce: Duration) -> Live {
+        Live::start_slow(debounce, Duration::ZERO, Arc::new(AtomicUsize::new(0)))
+    }
+
+    /// A server whose every check takes `delay` longer, counting the checks
+    /// in `checks`.
+    fn start_slow(debounce: Duration, delay: Duration, checks: Arc<AtomicUsize>) -> Live {
         let (rx, tx) = std::io::pipe().unwrap();
         let out = Arc::new(Mutex::new(Vec::new()));
         let sink = Shared(out.clone());
         let server = std::thread::spawn(move || {
             let config = Config {
                 debounce,
+                hook: Some(Box::new(move |m| {
+                    if m == "publishDiagnostics" {
+                        checks.fetch_add(1, Ordering::SeqCst);
+                        std::thread::sleep(delay);
+                    }
+                })),
                 ..Config::default()
             };
             overrust_lsp::run_configured(std::io::BufReader::new(rx), sink, None, config).unwrap()
@@ -96,6 +109,20 @@ impl Live {
                 ),
             ]),
         );
+    }
+
+    /// A request about the document, which keeps the change before it from
+    /// being dropped as superseded.
+    fn notify_request(&mut self, uri: &str) {
+        self.send(&obj([
+            ("jsonrpc", "2.0".into()),
+            ("id", 7u32.into()),
+            ("method", "textDocument/documentSymbol".into()),
+            (
+                "params",
+                obj([("textDocument", obj([("uri", uri.into())]))]),
+            ),
+        ]));
     }
 
     fn close(&mut self, uri: &str) {
@@ -250,15 +277,15 @@ const KINDS: [&str; 5] = [GOOD, SYNTAX, SEMANTIC, TWO, WARNED];
 fn the_first_change_after_a_pause_is_checked_at_once() {
     let d = scratch("lead");
     let u = uri(&d, "a.ovr");
-    // A small program waits a quarter of the debounce: 2 s.
-    let mut l = Live::start(Duration::from_secs(8));
+    // A small program waits a quarter of the debounce: 4 s.
+    let mut l = Live::start(Duration::from_secs(16));
     l.open(&u, &program(3, GOOD), 1);
     assert!(l.wait_for(&u, 1, Duration::from_secs(10)).is_some());
-    std::thread::sleep(Duration::from_millis(2300));
+    std::thread::sleep(Duration::from_millis(4300));
     let text = program(3, SEMANTIC);
     l.change(&u, &text, 2);
     let got = l
-        .wait_for(&u, 2, Duration::from_millis(1000))
+        .wait_for(&u, 2, Duration::from_secs(3))
         .expect("the change after a pause waited for the debounce");
     assert!(same_as_check(&got, &text), "{got:?}");
     // The next change comes at once, as typing does: it waits.
@@ -276,13 +303,13 @@ fn the_first_change_after_a_pause_is_checked_at_once() {
 fn a_syntax_error_after_a_pause_is_published_at_once() {
     let d = scratch("lead-syntax");
     let u = uri(&d, "s.ovr");
-    let mut l = Live::start(Duration::from_secs(8));
+    let mut l = Live::start(Duration::from_secs(16));
     l.open(&u, &program(3, GOOD), 1);
     assert!(l.wait_for(&u, 1, Duration::from_secs(10)).is_some());
-    std::thread::sleep(Duration::from_millis(2300));
+    std::thread::sleep(Duration::from_millis(4300));
     let text = program(3, SYNTAX);
     l.change(&u, &text, 2);
-    let got = l.wait_for(&u, 2, Duration::from_millis(1000)).unwrap();
+    let got = l.wait_for(&u, 2, Duration::from_secs(3)).unwrap();
     assert!(same_as_check(&got, &text), "{got:?}");
     // The check that follows the debounce says the same.
     let all = l.finish();
@@ -307,14 +334,16 @@ fn rapid_edits_end_with_the_diagnostics_of_the_last_text() {
     for (last, kind) in KINDS.iter().enumerate() {
         let d = scratch(&format!("rapid{last}"));
         let u = uri(&d, "r.ovr");
-        let mut l = Live::start(Duration::from_millis(40));
+        // A pause of 100 ms (a quarter of 400) starts a burst; 2 ms
+        // sleeps, even at the timer's 15 ms, stay well inside one.
+        let mut l = Live::start(Duration::from_millis(400));
         l.open(&u, &program(30, GOOD), 1);
         let mut version = 1;
         for k in 0..60 {
             version += 1;
             let text = edit(k + last as u32 * 7).0;
             l.change(&u, &text, version);
-            std::thread::sleep(Duration::from_millis(if k % 15 == 14 { 60 } else { 2 }));
+            std::thread::sleep(Duration::from_millis(if k % 15 == 14 { 180 } else { 2 }));
         }
         version += 1;
         let text = program(30, kind);
@@ -405,5 +434,38 @@ fn a_module_edited_after_a_pause_is_checked_at_once() {
     l.change(&uu, "pub fn bump() { wait(2); }\n", 3);
     let got = l.wait_for(&uu, 3, Duration::from_secs(5)).unwrap();
     assert!(got.is_empty(), "{got:?}");
+    l.finish();
+}
+
+#[test]
+fn a_burst_behind_a_slow_check_is_not_checked_at_every_change() {
+    let d = scratch("slow");
+    let u = uri(&d, "w.ovr");
+    let checks = Arc::new(AtomicUsize::new(0));
+    // A quarter of 200 ms is 50 ms; every check takes 150 ms.
+    let mut l = Live::start_slow(
+        Duration::from_millis(200),
+        Duration::from_millis(150),
+        checks.clone(),
+    );
+    l.open(&u, &program(3, GOOD), 1);
+    assert!(l.wait_for(&u, 1, Duration::from_secs(10)).is_some());
+    std::thread::sleep(Duration::from_millis(300));
+    let before = checks.load(Ordering::SeqCst);
+    // Ten changes, each with a request after it so none is dropped as
+    // superseded: they queue up behind the first change's check.
+    for v in 2..12 {
+        l.change(&u, &program(3, if v % 2 == 0 { SEMANTIC } else { TWO }), v);
+        l.notify_request(&u);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let last = program(3, SEMANTIC);
+    l.change(&u, &last, 12);
+    let all = l.settle(Duration::from_millis(800));
+    let n = checks.load(Ordering::SeqCst) - before;
+    assert!((1..=3).contains(&n), "{n} checks for one burst");
+    let end = all.iter().rfind(|p| p.0 == u).unwrap();
+    assert_eq!(end.1, Some(12));
+    assert!(same_as_check(&end.2, &last));
     l.finish();
 }

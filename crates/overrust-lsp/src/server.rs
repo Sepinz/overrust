@@ -73,6 +73,12 @@ pub struct Server<W: Write> {
     /// file: an edit after a pause is checked at once (see
     /// `Server::leads`).
     pub(crate) last_edit: HashMap<String, Instant>,
+    /// How long each program's last immediate check took: a program whose
+    /// check is as slow as the debounce is not checked at once again.
+    pub(crate) lead_cost: HashMap<String, Duration>,
+    /// Diagnostics published so far (a count, to tell whether a step
+    /// published anything).
+    pub(crate) sent: u64,
     /// Whether each open document's text had syntax errors when it was
     /// parsed, with `changes` at that time: the check that follows need not
     /// parse the text again to tell.
@@ -96,7 +102,8 @@ pub struct Server<W: Write> {
 /// work took (`overrust-lsp: KIND MS ms`), for the latency example, which
 /// adds them up as the server's CPU time.
 pub(crate) fn trace(what: &str, since: Instant) {
-    if std::env::var_os("OVERRUST_LSP_TRACE").is_some() {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("OVERRUST_LSP_TRACE").is_some()) {
         eprintln!(
             "overrust-lsp: {what} {:.2} ms",
             since.elapsed().as_secs_f64() * 1000.0
@@ -454,6 +461,8 @@ impl<W: Write> Server<W> {
             syntax_dirty: HashSet::new(),
             last_clean: HashMap::new(),
             last_edit: HashMap::new(),
+            lead_cost: HashMap::new(),
+            sent: 0,
             syntax_known: HashMap::new(),
             sizes: RefCell::new(HashMap::new()),
             deferred: Vec::new(),
@@ -577,6 +586,10 @@ impl<W: Write> Server<W> {
                 self.syntax_dirty.remove(&name);
                 self.syntax_known.remove(&name);
                 self.last_clean.remove(&name);
+                if !self.docs.keys().any(|k| self.root_of(k) == root) {
+                    self.last_edit.remove(&root);
+                    self.lead_cost.remove(&root);
+                }
                 self.roots.borrow_mut().clear();
                 self.pending.remove(&root);
                 // While another file of the program is open, its diagnostics
@@ -694,13 +707,26 @@ impl<W: Write> Server<W> {
             self.schedule(uri);
             self.publish_syntax(uri, !leads)?;
             // The first change after a pause is checked at once: its answer
-            // is not worth waiting for, and nothing waits behind it. Syntax
-            // errors have been published already; the check that follows
-            // the debounce reports the rest.
+            // is not worth waiting for. Syntax errors have been published
+            // already; the check that follows the debounce reports the
+            // rest. The loop is single-threaded, so nothing else is served
+            // (or stamped) while this check runs.
             let name = name_of_uri(uri);
             if leads && self.known_syntax(&name) != Some(true) {
-                self.unschedule(uri);
-                return self.publish_guarded(uri);
+                let before = self.sent;
+                self.publish_guarded(uri)?;
+                let root = self.root_of(&name);
+                // Changes that queued up behind a slow check arrived during
+                // it: the pause is measured from its end (and a check as
+                // slow as the debounce does not lead, see `lead_cost`).
+                self.last_edit.insert(root, Instant::now());
+                if self.sent != before {
+                    self.unschedule(uri);
+                } else {
+                    // Nothing came of it: the text's own syntax state, and
+                    // the check after the debounce, stand.
+                    self.publish_syntax(uri, true)?;
+                }
             }
             Ok(())
         }
@@ -1049,6 +1075,7 @@ impl<W: Write> Server<W> {
     /// Sends a document's diagnostics, with the version of its text when it
     /// is open.
     fn publish_list(&mut self, name: &str, uri: &str, list: Vec<Json>) -> io::Result<()> {
+        self.sent += 1;
         let mut fields = vec![("uri", uri.into()), ("diagnostics", Json::Arr(list))];
         if let Some(v) = self.docs.get(name).and_then(|d| d.version) {
             fields.push(("version", Json::Num(v as f64)));

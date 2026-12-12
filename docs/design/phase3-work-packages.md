@@ -147,7 +147,8 @@ check of 9-14 ms and the syntax parse, not a 40 ms check. Options measured:
   follows a pause as long as the debounce starts a burst, so it is checked
   immediately; the rest of the burst keeps the debounce. An isolated edit
   costs the same one check as before without the wait; a burst of typing
-  costs one check more (the first key's).
+  costs one check more (the first key's) while a check is faster than the
+  debounce; after a slower one nothing is checked at once until one is fast.
 
 `examples/edit_latency.rs` measures it over stdio against `overrust lsp`
 (see its header); `examples/profile.rs` gives the compiler's phases.

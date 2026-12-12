@@ -10,7 +10,8 @@
 //!   time, so a burst of keystrokes costs one compile; the exception is the
 //!   change that follows a pause as long as the debounce (see
 //!   `Server::leads`): it is compiled at once, so an isolated edit is
-//!   answered in the time of one compile, and a burst costs one more;
+//!   answered in the time of one compile, and a burst costs one more when
+//!   a compile is faster than the debounce;
 //! * a request for the whole document (semantic tokens, hints, folding)
 //!   waits for a quiet moment too, and is dropped as stale when a change to
 //!   its program arrived in the meantime: the client asks again.
@@ -295,6 +296,14 @@ impl<W: Write> Server<W> {
     /// Compiles the program of `uri` and publishes its diagnostics, and
     /// survives a panic in the compiler: the diagnostics stay as they were.
     pub(crate) fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
+        let started = Instant::now();
+        let r = self.publish_caught(uri);
+        let root = self.root_of(&crate::server::name_of_uri(uri));
+        self.lead_cost.insert(root, started.elapsed());
+        r
+    }
+
+    fn publish_caught(&mut self, uri: &str) -> io::Result<()> {
         let r = catch_unwind(AssertUnwindSafe(|| {
             if let Some(hook) = &self.config.hook {
                 hook("publishDiagnostics");
@@ -328,6 +337,7 @@ impl<W: Write> Server<W> {
         ]);
         // The other files of the program lose theirs too, and the document is
         // recorded so that the next compile that succeeds replaces it.
+        self.sent += 1;
         let root = self.root_of(&crate::server::name_of_uri(uri));
         let mut all = self.published.remove(&root).unwrap_or_default();
         for u in all.iter().filter(|u| u.as_str() != uri) {
@@ -382,7 +392,11 @@ impl<W: Write> Server<W> {
     /// one. Its diagnostics need not wait: a program typed into without a
     /// pause pays for one more check at most (the change that starts the
     /// burst), and an isolated edit pays for the same one check as before,
-    /// without the wait. Notes the edit.
+    /// without the wait. That holds while a check is faster than the
+    /// debounce: after one that is not, nothing leads until a check is
+    /// (see `lead_cost`, the cost of the last check), and a burst costs the checks the debounce always
+    /// cost. Relies on the single-threaded loop: the pause is stamped here,
+    /// and again when the immediate check has ended. Notes the edit.
     pub(crate) fn leads(&mut self, uri: &str) -> bool {
         if self.shutdown {
             return false;
@@ -390,9 +404,12 @@ impl<W: Write> Server<W> {
         let name = name_of_uri(uri);
         let root = self.root_of(&name);
         let now = Instant::now();
+        let debounce = self.debounce_for(&name);
+        let slow = self.lead_cost.get(&root).is_some_and(|c| *c >= debounce);
         self.last_edit
             .insert(root, now)
-            .is_some_and(|t| now.duration_since(t) >= self.debounce_for(&name))
+            .is_some_and(|t| now.duration_since(t) >= debounce)
+            && !slow
     }
 
     /// Asks for the diagnostics of the program of `uri` after the debounce.
