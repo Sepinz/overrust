@@ -215,6 +215,21 @@ mod tests {
     }
 
     #[test]
+    fn a_doc_comment_glued_to_a_brace_is_moved_to_its_own_line() {
+        // rc.4's formatter wrote `impl R {/// Doc.`: formatting that text
+        // again repairs it rather than keeping the doc on the brace line.
+        let want = "impl R {\n    /// Doc.\n    fn g() {}\n}\n";
+        assert_eq!(fmt("impl R {/// Doc.\n    fn g() {}\n}\n"), want);
+        assert_eq!(fmt("impl R { /// Doc.\n    fn g() {}\n}\n"), want);
+        assert_eq!(
+            fmt("trait T {/// Doc.\n    fn g(&self);\n}\n"),
+            "trait T {\n    /// Doc.\n    fn g(&self);\n}\n"
+        );
+        // A plain comment on the brace line stays there.
+        same("impl R { // why\n    fn g() {}\n}\n");
+    }
+
+    #[test]
     fn formatting_is_deterministic_across_runs_and_threads() {
         // A flaky "std/round.ovr is not formatted" was reported: the same
         // text must format to the same bytes every time, on any thread,

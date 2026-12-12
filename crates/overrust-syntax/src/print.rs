@@ -155,11 +155,20 @@ impl<'a> Printer<'a> {
                 doc: self.verbatim(c),
                 lo: c.lo,
                 hi: c.hi,
-                trailing: self.same_line(*prev, c.lo),
+                // A doc comment starts its own line, even where an earlier
+                // formatter left one after an opening brace
+                // (`impl R {/// Doc.`).
+                trailing: self.same_line(*prev, c.lo) && !self.is_doc_comment(c),
                 decl: None,
             });
             *prev = c.hi;
         }
+    }
+
+    /// Whether the comment `c` is a `///` doc comment.
+    fn is_doc_comment(&self, c: Span) -> bool {
+        self.between(c.lo, c.hi)
+            .is_some_and(|t| t.starts_with("///"))
     }
 
     /// Skips the comments inside `sp` (it was written verbatim).
