@@ -43,7 +43,8 @@ def main() -> int:
     scratch.mkdir(parents=True, exist_ok=True)
     progs = {}
     for s in a.sets.split(","):
-        fs = {"workloads": measure.workload_files, "corpus": measure.corpus_files}[s]()
+        fs = {"workloads": measure.workload_files, "corpus": measure.corpus_files,
+              "heldout": lambda: measure.heldout_files(Path(__file__).resolve().parents[1] / "size-heldout")}[s]()
         progs.update({k: (s, f) for k, f in fs.items()})
     if a.keys:
         keep = set(a.keys.split(","))

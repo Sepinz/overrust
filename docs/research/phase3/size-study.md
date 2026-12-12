@@ -31,6 +31,10 @@ the **release** profile (`cargo build --release`, fat LTO), by the scripts in
    (a `Bool` where a parameter wants a `Number`, `Call Subroutine`'s load,
    `String Split` on letters); the registered target is in two tiers for
    that reason (section 6).
+5. Held-out (16 fresh programs, section 7): `size` + outline -0.28% (T1's
+   2.5% missed: the programs are short and do not repeat action sequences),
+   with the three prototypes -11.2% (T2's 6% met, but 174 of 241 elements are
+   string packing, which these programs over-represent; -3.1% without it).
 
 ## 1. Method
 
@@ -348,7 +352,61 @@ behaviour). "Corpus" is the 48 programs; "held-out" the 16 of
 
 ## 7. Held-out results
 
-_To be filled after the registration is committed._
+Measured after the registration was committed (`0d369d9`), with the same
+release build; no prototype or pass was changed after seeing them. 16
+programs written for the study (`bench/size-heldout/`, 2,246 elements
+unoptimised, 2,158 by default: 80 to 235 elements each, far smaller than the
+corpus's programs), in the style of `examples/`, covering the patterns the
+candidates target: counters and single-action ifs (all), string tables
+(`h02`, `h05`, `h08`, `h13`, `h16`), three zones or five shop items that
+repeat (`h04`, `h06`, `h16`), repeated expressions (`h04`, `h09`), constant
+arithmetic (`h14`).
+
+| program | unoptimised | default | S1 (`size` + outline) | S2 (+ forms, pack, skip) | S2 vs default |
+|---|---:|---:|---:|---:|---:|
+| h01 deathmatch | 95 | 94 | 94 | 90 | -4.3% |
+| h02 checkpoints | 194 | 185 | 185 | 155 | -16.2% |
+| h03 infection | 116 | 111 | 111 | 110 | -0.9% |
+| h04 zones | 235 | 205 | 205 | 198 | -3.4% |
+| h05 gun game | 159 | 149 | 149 | 115 | -22.8% |
+| h06 cooldowns | 115 | 115 | 115 | 114 | -0.9% |
+| h07 waves | 127 | 120 | 120 | 114 | -5.0% |
+| h08 tips | 126 | 125 | 125 | 100 | -20.0% |
+| h09 teams | 99 | 99 | 99 | 97 | -2.0% |
+| h10 race | 152 | 134 | 134 | 126 | -6.0% |
+| h11 arena | 97 | 97 | 94 | 93 | -4.1% |
+| h12 effects | 106 | 106 | 106 | 100 | -5.7% |
+| h13 announcer | 169 | 169 | 169 | 94 | -44.4% |
+| h14 physics | 84 | 83 | 83 | 81 | -2.4% |
+| h15 flags | 164 | 164 | 163 | 153 | -6.7% |
+| h16 rewards | 208 | 202 | 200 | 177 | -12.4% |
+| **total** | 2,246 | 2,158 | 2,152 (-0.28%) | 1,917 (**-11.2%**) | |
+
+By prototype: outline -6, `const-forms` -58, `pack-strings` -174, `skip-if`
+-3 (sum -241). `--goal size` alone: 0 on all 16. Passes taken off: fold +51,
+hoist +36, nothing else. Simulated work: S2 -0.02%, S1 +0.00%; behaviour
+identical in `compare` for `size`, S1, S2 and S3 on all 16.
+
+Against the registered target:
+
+- **T1 held-out (>= 2.5%): missed**, -0.28%. Outline pays where a sequence of
+  actions repeats; these programs are short and the repeats (`h04`'s zones
+  are written with conditions and `if`/`else if`, not a repeated sequence of
+  plain actions) are not the shape it takes. On the corpus it is 3.9% and the
+  median program gains 2.2%. The registered threshold stands as a statement
+  about programs of corpus size; Session 2's HO-1 is the check that
+  matters for T1, and the generated `rulesN` workloads (-35% to -41%) show
+  its ceiling.
+- **T2 held-out (>= 6%): met**, -11.2%, and the tripwire (under 4%) is clear.
+  But 174 of the 241 elements are `pack-strings`, which these programs,
+  written to cover string tables, over-represent (5 of 16 have one; on the
+  corpus it is 0.19%). Without it T2 is -3.1% (const-forms -2.7%): the
+  honest figure for an average mode is between the two, and nearer the
+  corpus's 2% for the number forms. The corpus (-6.0% for S2) carries T2's
+  claim; the held-out set only confirms the direction and that no program
+  grows.
+- **Always**: behaviour identical on all 16; no program larger than under the
+  default; the other gates (suites, review, in-game sheet) are P1b's.
 
 ## 8. Questions for the in-game sheets
 
