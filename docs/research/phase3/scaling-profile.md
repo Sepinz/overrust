@@ -312,9 +312,9 @@ row added by a bot that joined must read as 0.
 
 - Release builds of `b77c598` and the branch: `compile`, `simulate --json`,
   `simulate --json --scenario brawl` and `cost --json` give the same
-  SHA-256 of standard output (and exit code) on 92 programs: the 23
-  workloads and 4 more hand-written ones, the examples, and the 65
-  corpus programs (48 compile). Hashes only for the corpus. 0 differ.
+  SHA-256 of standard output (and exit code) on 92 programs: 27
+  hand-written workloads and examples, and the 65 corpus programs (48
+  compile). Hashes only for the corpus. 0 differ.
 - All suites (`cargo nextest run --workspace --cargo-profile ci`, 1,566
   tests, debug assertions on), including the existing differential tests
   (`memo::tests`: every replay checked against evaluating it; each
