@@ -644,6 +644,16 @@ impl Acts {
     }
 }
 
+/// The world as `Sim::sync_world` last saw it.
+#[derive(Default)]
+struct Shadow {
+    players: Vec<SimPlayer>,
+    gone: Vec<bool>,
+    bot: Vec<bool>,
+    seated: usize,
+    present: usize,
+}
+
 /// A rule running for one event player (or once, for a global rule).
 struct Instance {
     rule: usize,
@@ -788,9 +798,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Conditions' results kept between checks (`memo.rs`): a speedup,
     /// in runs no observer watches.
     memo: Option<Box<memo::Memo>>,
-    /// The players whose state the evaluation under way has read
-    /// (`Sim::read_world`); a condition's kept result takes it.
-    wmask: std::cell::Cell<u64>,
+    /// The players whose state the evaluation under way has read, by
+    /// group (`Sim::read_world`); a condition's kept result takes it.
+    wr: [std::cell::Cell<u64>; 3],
+    /// The world generation `sync_world` last saw, and the world as it
+    /// saw it.
+    wsynced: u64,
+    shadow: Shadow,
     /// While a kept condition is evaluated: what it did besides counting
     /// values, to replay.
     echo: Option<Vec<memo::Echo>>,
@@ -1305,6 +1319,7 @@ where
         s.load_rules();
         if !OBS {
             s.memo = memo::Memo::new(prog, s.ops).map(Box::new);
+            s.shadow = s.snapshot();
         }
         s
     }
@@ -1467,7 +1482,9 @@ where
             world_gen: 0,
             players_seen: Default::default(),
             memo: None,
-            wmask: std::cell::Cell::new(0),
+            wr: [const { std::cell::Cell::new(0) }; 3],
+            wsynced: 0,
+            shadow: Shadow::default(),
             echo: None,
             memo_check: false,
             #[cfg(debug_assertions)]
@@ -2305,12 +2322,14 @@ where
         let Some(k) = k else {
             return self.eval(c, ev).truthy();
         };
+        if self.world_gen != self.wsynced {
+            self.sync_world();
+        }
         #[cfg(debug_assertions)]
         self.verify_kept(rule, i, k, ev);
         let check = self.memo_check;
-        let world = self.world_gen;
         let mut kept = None;
-        if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev, world)) {
+        if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev)) {
             if check {
                 kept = Some((e.truthy, e.values, e.echoes.clone()));
             } else {
@@ -2322,7 +2341,7 @@ where
                     {
                         m.hits += 1;
                     }
-                    if let Some(e) = m.valid(k, ev, world) {
+                    if let Some(e) = m.valid(k, ev) {
                         e.echoes = echoes;
                     }
                 }
@@ -2337,9 +2356,9 @@ where
         let stopped = self.stop.is_some();
         self.echo = Some(log);
         let before = self.evaluated;
-        self.wmask.set(0);
+        self.wr.iter().for_each(|c| c.set(0));
         let truthy = self.eval(c, ev).truthy();
-        let wmask = self.wmask.get();
+        let wr = self.wr.each_ref().map(std::cell::Cell::get);
         let log = self.echo.take().unwrap_or_default();
         let values = self.evaluated - before;
         if let Some(k) = kept {
@@ -2352,10 +2371,10 @@ where
         if self.stop.is_some() == stopped
             && let Some(m) = self.memo.as_deref_mut()
         {
-            m.keep(k, ev, world, truthy, wmask, values, log);
+            m.keep(k, ev, truthy, wr, values, log);
             #[cfg(debug_assertions)]
             if self.verify {
-                let seen = self.seen(k, ev, wmask == 0);
+                let seen = self.seen(k, ev, wr);
                 if let Some(m) = self.memo.as_deref_mut() {
                     m.note(k, ev, seen);
                 }
@@ -2367,7 +2386,7 @@ where
     /// Debug builds: the state condition `k` for instance `ev` reads, found
     /// afresh (not through the write clock or the world generation).
     #[cfg(debug_assertions)]
-    fn seen(&self, k: usize, ev: Option<u8>, free: bool) -> memo::Seen {
+    fn seen(&self, k: usize, ev: Option<u8>, wr: [u64; 3]) -> memo::Seen {
         let mut vars = Vec::new();
         if let Some(m) = self.memo.as_deref() {
             let (globals, mine, anyone) = m.reads(k);
@@ -2386,27 +2405,38 @@ where
             }
         }
         memo::Seen {
-            free,
-            world: self.world_print(),
+            wr,
+            world: self.world_print(wr),
             vars,
         }
     }
 
-    /// Debug builds: a fingerprint of everything a kept condition may read
-    /// of the world: every player's state to the bit, who has left, who is
-    /// a bot.
+    /// Debug builds: a fingerprint of what a kept condition read of the
+    /// world (`wr`): those players' state to the bit, by group, and who
+    /// has left or is a bot.
     #[cfg(debug_assertions)]
-    pub(crate) fn world_print(&self) -> u64 {
+    pub(crate) fn world_print(&self, wr: [u64; 3]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        self.world.len().hash(&mut h);
-        for p in &self.world {
-            (p.slot, p.team, p.hero, p.alive).hash(&mut h);
-            [p.health, p.max_health].map(f64::to_bits).hash(&mut h);
-            p.position.map(f64::to_bits).hash(&mut h);
+        if wr == [0; 3] {
+            return 0;
         }
-        self.script.gone.hash(&mut h);
-        self.script.bot.hash(&mut h);
+        self.world.len().hash(&mut h);
+        (self.seated, self.present).hash(&mut h);
+        for (k, p) in self.world.iter().enumerate() {
+            let reads = |g: usize| wr[g] >> 63 != 0 || (k < 63 && wr[g] >> k & 1 != 0);
+            if reads(memo::ID) {
+                (p.slot, p.team, p.hero, p.alive).hash(&mut h);
+                self.script.gone.get(k).hash(&mut h);
+                self.script.bot.get(k).hash(&mut h);
+            }
+            if reads(memo::HEALTH) {
+                [p.health, p.max_health].map(f64::to_bits).hash(&mut h);
+            }
+            if reads(memo::POSITION) {
+                p.position.map(f64::to_bits).hash(&mut h);
+            }
+        }
         h.finish()
     }
 
@@ -2422,17 +2452,16 @@ where
         if !self.verify {
             return;
         }
-        let world = self.world_gen;
         let Some(then) = self
             .memo
             .as_deref_mut()
-            .and_then(|m| m.valid(k, ev, world))
+            .and_then(|m| m.valid(k, ev))
             .and_then(|e| e.seen.clone())
         else {
             return;
         };
-        let now = self.seen(k, ev, then.free);
-        let what = if !then.free && then.world != now.world {
+        let now = self.seen(k, ev, then.wr);
+        let what = if then.world != now.world {
             "the world changed, its generation did not"
         } else if then.vars.len() > now.vars.len()
             || then
@@ -2469,22 +2498,74 @@ where
         }
     }
 
-    /// An evaluation read the state of player `p` (its position, health,
-    /// life, team, slot or hero, or whether it has left or is a bot): a
-    /// result that read none of the world's players is not tied to the
-    /// world's generation (`memo.rs`). Every read of `Sim::world`,
-    /// `Script::gone` and `Script::bot` by a value a condition can keep
-    /// comes through here (debug builds check it: `Sim::verify_kept`).
+    /// An evaluation read player `p`'s state of group `g` ([`memo::ID`]:
+    /// slot, team, hero, life, whether it has left or is a bot;
+    /// [`memo::HEALTH`]; [`memo::POSITION`]): a kept result is tied to
+    /// what it read, not to the world as a whole (`memo.rs`). Every read of
+    /// `Sim::world`, `Script::gone` and `Script::bot` by a value a
+    /// condition can keep comes through here (debug builds check what it
+    /// read: `Sim::verify_kept`).
     #[inline(always)]
-    pub(crate) fn read_world(&self, p: usize) {
-        let bit = if p < 63 { 1u64 << p } else { u64::MAX };
-        self.wmask.set(self.wmask.get() | bit);
+    pub(crate) fn read_world(&self, p: usize, g: usize) {
+        let bit = if p < 63 { 1u64 << p } else { 1 << 63 };
+        self.wr[g].set(self.wr[g].get() | bit);
     }
 
-    /// An evaluation read the state of every player.
+    /// An evaluation read group `g` of every player.
     #[inline(always)]
-    pub(crate) fn read_world_all(&self) {
-        self.wmask.set(u64::MAX);
+    pub(crate) fn read_world_all(&self, g: usize) {
+        self.wr[g].set(self.wr[g].get() | 1 << 63);
+    }
+
+    /// The world as the kept results see it, to find what changed.
+    fn snapshot(&self) -> Shadow {
+        Shadow {
+            players: self.world.clone(),
+            gone: (0..self.world.len()).map(|k| self.has_left(k)).collect(),
+            bot: (0..self.world.len())
+                .map(|k| self.script.bot.get(k).copied().unwrap_or(false))
+                .collect(),
+            seated: self.seated,
+            present: self.present,
+        }
+    }
+
+    /// The world's generation moved: finds which players changed, and in
+    /// which groups, so that a kept result ends only if it read one. A
+    /// change of who is in the world or seated changes all.
+    fn sync_world(&mut self) {
+        self.wsynced = self.world_gen;
+        if self.memo.is_none() {
+            return;
+        }
+        let n = self.world.len();
+        let sh = &self.shadow;
+        if sh.players.len() != n || (sh.seated, sh.present) != (self.seated, self.present) {
+            self.shadow = self.snapshot();
+            if let Some(m) = self.memo.as_deref_mut() {
+                m.world_changed_all(n);
+            }
+            return;
+        }
+        for k in 0..n {
+            let (a, b) = (&self.shadow.players[k], &self.world[k]);
+            let gone = self.has_left(k);
+            let bot = self.script.bot.get(k).copied().unwrap_or(false);
+            let id = (a.slot, a.team, a.hero, a.alive) != (b.slot, b.team, b.hero, b.alive)
+                || self.shadow.gone[k] != gone
+                || self.shadow.bot[k] != bot;
+            let health = [a.health, a.max_health].map(f64::to_bits)
+                != [b.health, b.max_health].map(f64::to_bits);
+            let position = a.position.map(f64::to_bits) != b.position.map(f64::to_bits);
+            if id || health || position {
+                self.shadow.players[k] = *b;
+                self.shadow.gone[k] = gone;
+                self.shadow.bot[k] = bot;
+                if let Some(m) = self.memo.as_deref_mut() {
+                    m.world_changed(k, [id, health, position]);
+                }
+            }
+        }
     }
 
     /// The players, who has left or who is a bot changed: no kept

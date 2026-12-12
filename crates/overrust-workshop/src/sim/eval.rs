@@ -549,7 +549,7 @@ where
         match v {
             Value::Vector(v) => *v,
             Value::Player(p) => {
-                self.read_world(usize::from(*p));
+                self.read_world(usize::from(*p), super::memo::POSITION);
                 self.world
                     .get(usize::from(*p))
                     .map_or([0.0; 3], |p| p.position)
@@ -861,6 +861,7 @@ where
     fn nearest(&mut self, c: [f64; 3], team: u8, far: bool) -> Value {
         let mut best: Option<(usize, f64)> = None;
         let (mut tie, mut nan) = (false, false);
+        self.read_world_all(super::memo::POSITION);
         for i in self.players_iter(team, Life::Any) {
             let d = len3(sub3(self.world[i].position, c));
             nan |= d.is_nan();
@@ -1129,7 +1130,7 @@ where
     /// The players of team `team` (0: all) and state `life`, in player
     /// order: an array kept while the world does not change.
     fn players_where(&mut self, team: u8, life: Life) -> Value {
-        self.read_world_all();
+        self.read_world_all(super::memo::ID);
         let at = match life {
             Life::Any => Some(0),
             Life::Alive => Some(1),
@@ -1176,7 +1177,7 @@ where
 
     /// The players of [`Sim::players_where`], by index, in player order.
     fn players_iter(&self, team: u8, life: Life) -> impl Iterator<Item = usize> + '_ {
-        self.read_world_all();
+        self.read_world_all(super::memo::ID);
         (0..self.world.len()).filter(move |&i| {
             let p = &self.world[i];
             !self.is_gone(i)
@@ -1209,9 +1210,9 @@ where
     }
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
-        let player = |s: &mut Self| match s.arg(args, 0, ev) {
+        let player = |s: &mut Self, g: usize| match s.arg(args, 0, ev) {
             Value::Player(p) => {
-                s.read_world(usize::from(p));
+                s.read_world(usize::from(p), g);
                 s.world.get(usize::from(p)).copied()
             }
             _ => None,
@@ -1222,7 +1223,7 @@ where
         // the other values keep the player's last state.
         let stayed = |s: &mut Self| match s.arg(args, 0, ev) {
             Value::Player(p) => {
-                s.read_world(usize::from(p));
+                s.read_world(usize::from(p), super::memo::ID);
                 if s.has_left(usize::from(p)) {
                     None
                 } else {
@@ -1244,15 +1245,15 @@ where
             // the assumption behind the experimental `is-dead` rewrite (A9).
             Op::Health => {
                 self.rely(fidelity::HERO_HEALTH.dep());
-                player(self).map_or(Value::ZERO, |p| Value::num(p.health))
+                player(self, super::memo::HEALTH).map_or(Value::ZERO, |p| Value::num(p.health))
             }
             Op::MaxHealth => {
                 self.rely(fidelity::HERO_HEALTH.dep());
-                player(self).map_or(Value::ZERO, |p| Value::num(p.max_health))
+                player(self, super::memo::HEALTH).map_or(Value::ZERO, |p| Value::num(p.max_health))
             }
             Op::NormalizedHealth => {
                 self.rely(fidelity::HERO_HEALTH.dep());
-                player(self).map_or(Value::ZERO, |p| {
+                player(self, super::memo::HEALTH).map_or(Value::ZERO, |p| {
                     Value::num(if p.max_health > 0.0 {
                         p.health / p.max_health
                     } else {
@@ -1260,8 +1261,8 @@ where
                     })
                 })
             }
-            Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
-            Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
+            Op::IsAlive => Value::Bool(player(self, super::memo::ID).is_some_and(|p| p.alive)),
+            Op::IsDead => Value::Bool(!player(self, super::memo::ID).is_some_and(|p| p.alive)),
             Op::OnObjective => match self.arg(args, 0, ev) {
                 Value::Player(p) if usize::from(p) < self.world.len() => {
                     Value::Bool(self.on_objective(usize::from(p)))
@@ -1271,7 +1272,7 @@ where
             Op::SlotOf => stayed(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
             Op::TeamOf => match self.arg(args, 0, ev) {
                 Value::Player(p) => match {
-                    self.read_world(usize::from(p));
+                    self.read_world(usize::from(p), super::memo::ID);
                     self.world.get(usize::from(p))
                 } {
                     Some(w) if !self.has_left(usize::from(p)) => {
