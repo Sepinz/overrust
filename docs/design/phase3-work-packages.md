@@ -137,6 +137,16 @@ Check against the baseline method (release build, two passes).
 The fix (deciding moves without simulating the whole program) follows P2,
 which changes the same code.
 
+**Fixed in part** on `phase3/scaling`, see the Fix section of the profile
+note. Hoisting's profile keeps only the counts it reads (identical
+decisions, -26% total compile time), and is skipped when the moves out of
+loops that cost elements cost at most 1% of the program and none is hot
+(two loops deep or more, or a constant-bound loop that saves 20
+evaluations per entry). Corpus compile time 2,489 to 1,652 ms; median 4.00
+to 2.24 us per element on programs of 1,000+ elements (target 1.5, not
+reached: 18 of 24 corpus programs still profile); 69 of 71 programs
+unchanged. Option e in the note reaches 1.36 and changes 20 programs.
+
 ## P4 `p2/compile-speed` (M1)
 
 `6167e57`: rules1000 19.87 → 18.11 ms, identical output.
@@ -218,3 +228,6 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
 5. P2 renumbered or dropped `_hoist` temporaries in 13 `verify/*.ow`
    pastes that were checked in game before. Paste them again and check
    that each still loads and behaves as its sheet says.
+6. P3 changed `verify/audit.ow` (renumbered temporaries),
+   `verify/compressed.ow` and `verify/struct-arrays.ow` (a `For` stop,
+   `Count Of(...)`, is no longer held in a temporary). Same check as 5.

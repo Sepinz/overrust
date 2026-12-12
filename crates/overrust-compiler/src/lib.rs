@@ -961,10 +961,23 @@ fn profile_all(
     threads: bool,
     model: Option<ConditionModel>,
 ) -> Vec<Profile> {
+    profile_scenarios(p, worlds, threads, model, false)
+}
+
+/// [`profile_all`]; with `lean`, only the counts of runs are kept (see
+/// `sim::profile_counts`), which is all hoisting reads.
+fn profile_scenarios(
+    p: &overrust_workshop::Program,
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    threads: bool,
+    model: Option<ConditionModel>,
+    lean: bool,
+) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
         // Same-tick join: see `Scenario::config_for_decisions`.
         let cfg = s.config_for_decisions(PROFILE_TICKS);
         let (outcome, profile) = match model {
+            None if lean => overrust_workshop::sim::profile_counts(p, &cfg),
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
             None => overrust_workshop::sim::profile(p, &cfg),
         };
@@ -1023,10 +1036,26 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: boo
     optimize_passes(prog, opts);
 }
 
+/// Elements of `rules` as the game's editor counts them.
+fn program_elements(
+    prog: &overrust_workshop::Program,
+    rules: &[overrust_workshop::ir::Rule],
+) -> u32 {
+    let counter = Counter::new(prog);
+    rules.iter().map(|r| counter.rule(r).elements).sum()
+}
+
+/// Percent of a program's elements: if the moves out of loops that only the
+/// work they save can justify would cost no more than this, hoisting does
+/// not simulate the program to decide them (see `optimize_passes`).
+const STAKE_PERCENT: u64 = 1;
+
 /// The passes of [`optimize_ir`] that follow the rewrites and the tables.
 fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
-    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
+    // Hoisting reads only the counts of runs; outlining reads more.
+    let lean = !opts.experimental.outline;
+    let run = |p: &overrust_workshop::Program| profile_scenarios(p, &worlds, true, None, lean);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.
@@ -1055,10 +1084,32 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
         let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
         if let Some(before) = before.filter(|_| done.wants_profile) {
-            (prog.rules, prog.global_names) = before;
-            let ps = run(prog);
-            done = hoist::hoist(prog, envelope_of(&ps).as_ref(), opts.goal);
-            profiles = Some(ps);
+            // A move out of a loop that costs elements pays only in the
+            // work it saves. When all of them together cost few elements,
+            // the program is left as the first pass made it: simulating it
+            // would cost far more time than the profile could save
+            // elements. At most `STAKE_PERCENT` of the program's size is
+            // at stake, which the work saved by a few moves does not
+            // outweigh at the default goal's rate. A higher rate asks for
+            // the profile.
+            let first = (
+                std::mem::take(&mut prog.rules),
+                std::mem::take(&mut prog.global_names),
+            );
+            let total = program_elements(prog, &first.0);
+            (prog.rules, prog.global_names) = before.clone();
+            let stake = hoist::at_stake(prog, opts.goal);
+            if opts.goal.rate() <= goal::BALANCED_RATE
+                && !stake.hot
+                && u64::from(stake.elements) * 100 <= u64::from(total) * STAKE_PERCENT
+            {
+                (prog.rules, prog.global_names) = first;
+            } else {
+                (prog.rules, prog.global_names) = before;
+                let ps = run(prog);
+                done = hoist::hoist(prog, envelope_of(&ps).as_ref(), opts.goal);
+                profiles = Some(ps);
+            }
         }
         if done.moved > 0 {
             // The profiles describe the program before hoisting.
@@ -1282,6 +1333,85 @@ rule(\"r\")
             let p = overrust_workshop::parse_workshop(src, 0, &mut d);
             let c = compile_program(p, opts);
             assert!(c.output.is_some(), "{goal:?}: {:?}", c.diags.list);
+        }
+    }
+
+    /// The counts-only profile that hoisting takes is the full profile's
+    /// counts, run for run: dropping the condition statistics must not
+    /// change what the simulator does (a check of a condition that follows
+    /// a false one is made quietly in the full profile only).
+    #[test]
+    fn a_lean_profile_has_the_counts_of_the_full_one() {
+        let mut ran = 0;
+        for (name, src) in [
+            ("streaks.ovr", include_str!("../../../examples/streaks.ovr")),
+            ("v09.ovr", include_str!("../../../verify/v09.ovr")),
+            (
+                "koth.ovr",
+                include_str!("../../../bench/modes/koth/koth.ovr"),
+            ),
+        ] {
+            let c = compile_str(name, src, Options::default()).0;
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
+            let worlds = ScenarioSet::default().list();
+            let full = profile_scenarios(&p, &worlds, false, None, false);
+            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            assert_eq!(full.len(), worlds.len(), "{name}");
+            assert_eq!(full.len(), lean.len(), "{name}");
+            for (a, b) in full.iter().zip(&lean) {
+                assert_eq!(a.counts, b.counts, "{name}");
+                assert_eq!(a.low, b.low, "{name}");
+                assert_eq!(a.seconds, b.seconds, "{name}");
+                assert!(b.values.is_empty() && b.conditions.is_empty(), "{name}");
+            }
+            ran += full
+                .iter()
+                .flat_map(|x| x.counts.iter().flatten())
+                .filter(|&&n| n > 0)
+                .count();
+        }
+        // The test would pass vacuously if nothing ran.
+        assert!(ran > 0);
+    }
+
+    /// The same where it could differ: a later condition draws a random
+    /// number. The full profile evaluates it quietly after an earlier one
+    /// that is false and puts the generator back; the counts-only profile
+    /// does not evaluate it, and must leave the generator as it was. And a
+    /// run the simulator stops gives no profile in either.
+    #[test]
+    fn a_lean_profile_follows_random_conditions_and_stopped_runs() {
+        let random = "variables { global: 0: x 1: n }
+            rule(\"flip\") { event { Ongoing - Global; } actions { While(True); Global.x = Random Integer(0, 1); Wait(0.016, Ignore Condition); End; } }
+            rule(\"draw\") { event { Ongoing - Global; } conditions { Global.x == 0; Random Integer(0, 9) > 4; } actions { Global.n += Random Integer(0, 9); Wait(0.016, Ignore Condition); Global.n += 1; } }
+            rule(\"after\") { event { Ongoing - Global; } conditions { Global.n > 3; } actions { For Global Variable(x, 0, 3, 1); Global.n += Random Integer(0, 2); End; } }
+";
+        let spin = "variables { global: 0: x }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 1; End; } }
+";
+        let worlds = ScenarioSet::default().list();
+        for (name, src, runs) in [("random", random, true), ("spin", spin, false)] {
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+            assert!(!d.has_errors(), "{name}: {:?}", d.list);
+            let full = profile_scenarios(&p, &worlds, false, None, false);
+            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            assert_eq!(full.len(), lean.len(), "{name}");
+            assert_eq!(full.is_empty(), !runs, "{name}");
+            for (a, b) in full.iter().zip(&lean) {
+                assert_eq!(a.counts, b.counts, "{name}");
+                assert_eq!(a.low, b.low, "{name}");
+                assert_eq!(a.seconds, b.seconds, "{name}");
+            }
+            if runs {
+                // The draws and the false checks happen.
+                assert!(
+                    lean.iter()
+                        .flat_map(|x| x.counts.iter().flatten())
+                        .any(|&n| n > 1)
+                );
+            }
         }
     }
 
