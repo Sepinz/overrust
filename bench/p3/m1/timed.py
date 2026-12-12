@@ -69,7 +69,7 @@ def cells(m1: Path, pd: Path, wls, or_cfgs, anchors) -> list[tuple]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--m1", required=True, type=Path)
-    ap.add_argument("phase", choices=["time", "corpus", "mem"])
+    ap.add_argument("phase", choices=["time", "corpus", "mem", "mem-corpus"])
     ap.add_argument("--rounds", type=int, default=7)
     ap.add_argument("--warmup", type=int, default=2)
     a = ap.parse_args()
@@ -77,17 +77,18 @@ def main() -> int:
     src_pd = C.EVIDENCE / f"pass-{tag}"
     pd = C.EVIDENCE / f"pass-{tag}-time"
     pd.mkdir(parents=True, exist_ok=True)
-    wls = W.corpus() if a.phase == "corpus" else W.hand_written()
-    rows, todo = cells(a.m1, src_pd, wls, CORPUS_OR if a.phase == "corpus" else OR_CFGS,
-                       CORPUS_ANCHORS if a.phase == "corpus" else ANCHORS)
+    corp = a.phase in ("corpus", "mem-corpus")
+    wls = W.corpus() if corp else W.hand_written()
+    rows, todo = cells(a.m1, src_pd, wls, CORPUS_OR if corp else OR_CFGS,
+                       [] if a.phase == "mem-corpus" else (CORPUS_ANCHORS if corp else ANCHORS))
     vf = pd / "verify.jsonl"
     old = vf.read_text(encoding="utf-8").splitlines() if vf.exists() else []
     vf.write_text("\n".join(old + [json.dumps(r) for r in rows]) + "\n", encoding="utf-8")
     meta = {"m1": str(a.m1), "m1_sha": C.sha256_file(a.m1), "rc4_sha": C.sha256_file(T.OVERRUST)}
     (pd / f"meta-{a.phase}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     C.pin_to_p_cores()
-    if a.phase == "mem":
-        sink = C.Sink(pd / "mem.jsonl")
+    if a.phase in ("mem", "mem-corpus"):
+        sink = C.Sink(pd / f"{a.phase}.jsonl")
         exp = {(r["cfg"], r["wl"]): r["sha"] for r in rows}
         rng = random.Random(20261213)
         for rnd in range(a.rounds):

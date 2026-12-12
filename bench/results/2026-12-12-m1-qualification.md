@@ -124,13 +124,22 @@ Notes on the table:
 - About 0.64 s comes from the size goal now running the default passes.
 - The slowest program is 259 ms. No profiling was done, so this split is by goal, not by pass.
 
-**Memory** (workloads only, 3 rounds, no warm-up; the corpus was not measured, a deviation from PLAN step 5):
+**Memory, workloads** (3 rounds, no warm-up):
 
 | Configuration | Peak commit (the baseline's headline): median ratio, largest | Peak working set: median, largest |
 |---|---|---|
 | `or` | 1.003, +2.8% (rules10); max 9.7 MiB | 1.000, +0.8% |
 | `or-size` | 1.007, **+10.3%** (rules300); max 9.9 MiB | 1.005, +2.9% |
 | `or-opy` | 0.996, +3.9% (rules1000); max 16.8 MiB | 0.996, +5.9%; max 21.6 MiB |
+
+**Memory, corpus** (44 programs; 3 rounds, no warm-up; measured in a separate quiet window; 0 exit-code or hash failures):
+
+| Configuration | Peak commit: median ratio M1/rc.4 (range); largest program | Peak working set |
+|---|---|---|
+| `or-opy` | 0.999 (0.20–1.05); largest 49.1 MiB → 29.8 MiB | 1.000 (0.31–1.02); 49.0 → 28.6 MiB |
+| `or-opy-size` | 1.001 (0.94–1.04); 30.1 → 30.1 MiB | 1.003 (0.99–1.05); 28.6 → 28.7 MiB |
+
+Typical memory is unchanged. The default goal's largest program needs 40% less, and no program needs more than 5% more.
 
 ## 4. Competitors
 
@@ -183,7 +192,6 @@ The competitors' outputs come from pass A, which uses the same tool builds. Rati
 ## 6. Not done
 
 - **HO-1 under the PREREG competitor configurations with M1** (plan step 6). Covered for OverRust by T1; the competitor configurations do not depend on M1.
-- **Corpus peak memory** (plan step 5).
 - Work comparisons against the competitors' outputs (the size table above covers elements only).
 - **In-game confirmation** of the changed pastes (the sitting's R1).
 
