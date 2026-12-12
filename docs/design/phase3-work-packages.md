@@ -215,3 +215,6 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    48 corpus programs?
 4. On the 4 programs where OverPy's default and unoptimised outputs
    disagree at tick 0, which is right?
+5. P2 renumbered or dropped `_hoist` temporaries in 13 `verify/*.ow`
+   pastes that were checked in game before. Paste them again and check
+   that each still loads and behaves as its sheet says.
