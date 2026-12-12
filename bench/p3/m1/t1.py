@@ -136,7 +136,8 @@ def main() -> int:
         "calls_per_second_size": round(sum(r["calls_s"] for r in ok), 2),
     }
     summary["T1"] = {"i_elements": el >= 0.035, "ii_work": wk <= 0.006 and (max(per) if per else 0) <= 0.05,
-                     "iii_behaviour": summary["behaviour_same_rc4"] == len(ok)}
+                     "iii_behaviour": summary["behaviour_same_rc4"] == len(ok),
+                     "no_program_larger": larger == 0}
     summary["T1"]["met"] = all(summary["T1"].values())
     (ev / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))

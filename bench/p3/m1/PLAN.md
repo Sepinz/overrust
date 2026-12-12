@@ -106,4 +106,17 @@ repeat their method.
 
 ## Deviations
 
-(none yet)
+
+
+1. 2026-12-12, before any M1 run, from Session 1's clarification of the registered text
+   (size-study §6):
+   - T1 also fails if any single program is larger under `--goal size` than under the
+     default. This is added to the verdict as condition (iv).
+   - The "well below the corpus" rule applies to T2, not T1, so it is not applied to T1.
+   - **Untargeted extra figure:** `--goal size --experimental const-forms,skip-if,pack-strings`
+     on HO-1, reported for context only.
+   - **Registration fact:** T1 was registered before the two-level call cap was added in review.
+     - Corpus figure under the registered T1: 3.9%, then 3.67% with the soundness guards.
+     - With the cap: 3.00%.
+     - The build is judged as it is, against 3.5%.
+   - **M1 commit:** d6e1813, whose code is the same as 052224c.
