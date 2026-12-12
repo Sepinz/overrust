@@ -303,10 +303,12 @@ evaluating, as before.
    `simulate` by 20% and cancelled change 2; found by timing the
    workloads, not only the corpus).
 
-Debug builds check what a result read: `verify_kept` compares the
-fingerprint of exactly the players and groups it read, found afresh,
-against the one at the time it was kept (`Sim::world_print`); a variable
-row added by a bot that joined must read as 0.
+Debug builds compare the fingerprint of exactly the players and groups a
+result recorded reading, found afresh, against the one at the time it was
+kept (`Sim::world_print`), so a missed *invalidation* of what it did read
+panics; a read that is not recorded is not seen by that check. That is
+what `check_memo` (every replay against evaluating) and the random test
+are for. A variable row added by a bot that joined must read as 0.
 
 ### Identity
 
@@ -327,7 +329,13 @@ row added by a bot that joined must read as 0.
   deaths, bots, test world) with the memo and without it
   (`Sim::memo = None`, the old evaluator); the outcomes, as `Debug`
   text, must be equal, and every replay is checked by `check_memo`. Leaving
-  out the position read in `as_vec` makes it fail (tried). A second test
+  out the position read in `as_vec`, the identity read in `Script::query`,
+  `gone` in the world diff, or moving `Max Health` to the identity group
+  makes it (or `a_destroyed_bot_ends_the_kept_result_that_it_is_one`) fail
+  (all tried). It also draws bots coming and going, players leaving, `Kill`
+  with `Set Max Health 0`, damage and healing over time, Filtered/Sorted
+  lambdas, `Farthest Player From`, `Players In Slot`, players and other
+  players' variables held in variables, and a world of 70 players. A second test
   shows a teleport does not end results that read only who is alive.
 
 ### Before and after
