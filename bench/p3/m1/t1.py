@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE.parent))
 import run_ho  # noqa: E402  (manifest(), FROZEN/SPENT checks; HO_SET picks the set)
 
 RC4 = Path("C:/OverRust-durable/bench-tools/overrust-rc4.exe")
+SIZE = ["--goal", "size"]  # --size-extra appends to it (untargeted figures only)
 
 
 def sh(argv: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
@@ -34,7 +35,7 @@ def sh(argv: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
 
 
 def elements(exe: Path, src: Path, size: bool) -> int | None:
-    r = sh([str(exe), "stats", str(src), "-q"] + (["--goal", "size"] if size else []))
+    r = sh([str(exe), "stats", str(src), "-q"] + (SIZE if size else []))
     if r.returncode != 0:
         return None
     for line in r.stdout.splitlines():
@@ -44,7 +45,7 @@ def elements(exe: Path, src: Path, size: bool) -> int | None:
 
 
 def work(exe: Path, src: Path, size: bool) -> tuple[float, float] | None:
-    r = sh([str(exe), "cost", str(src), "-q", "--json"] + (["--goal", "size"] if size else []))
+    r = sh([str(exe), "cost", str(src), "-q", "--json"] + (SIZE if size else []))
     if r.returncode != 0:
         return None
     d = json.loads(r.stdout)
@@ -57,7 +58,7 @@ def work(exe: Path, src: Path, size: bool) -> tuple[float, float] | None:
 
 
 def compile_to(exe: Path, src: Path, size: bool, dst: Path) -> bool:
-    r = sh([str(exe), "compile", str(src), "-q", "-o", str(dst)] + (["--goal", "size"] if size else []))
+    r = sh([str(exe), "compile", str(src), "-q", "-o", str(dst)] + (SIZE if size else []))
     return r.returncode == 0 and dst.exists()
 
 
@@ -90,8 +91,10 @@ def boot(rows: list[dict], key_a: str, key_b: str, groups: str | None, n: int = 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--m1", required=True, type=Path)
+    ap.add_argument("--size-extra", default="", help="e.g. '--experimental const-forms,skip-if,pack-strings'")
     a = ap.parse_args()
-    tag = a.m1.stem.replace("overrust-", "")
+    SIZE.extend(a.size_extra.split())
+    tag = a.m1.stem.replace("overrust-", "") + ("-x" if a.size_extra else "")
     ev = run_ho.EVID / f"t1-{tag}"
     (ev / "out").mkdir(parents=True, exist_ok=True)
     progs = [p for p in run_ho.manifest() if not p["spent"]]
