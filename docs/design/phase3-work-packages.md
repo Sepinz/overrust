@@ -81,6 +81,43 @@ near the variable limit; report what was hoisted in `stats`. Done when the
 four programs end below 128 with element counts no worse, all suites pass,
 and `perf_baseline` is unchanged or better.
 
+**Implemented** on `phase3/hoist` (`cb32ea3` and after). A temporary is
+free again after its last read (nested blocks see what is live across the
+enclosing statement), a move may share the slot of a temporary that ends
+in the same statement, and the pass keeps one global slot free
+(`RESERVE`). `overrust stats` reports `global vars N / 128 (S shared
+temporaries, H hoisted)`. A chain of temporaries does not always fit one
+slot: the larger expression moves first, so only a smaller one moved later
+and read just before the larger one's assignment shares its slot.
+
+Over the 71 programs OverRust compiles (48 corpus, 23 workloads; the other
+17 corpus programs are documented refusals), release builds:
+
+| | before | after |
+|---|---|---|
+| global variables | 2,418 | 2,391 |
+| hoisted temporaries | 158 | 131 |
+| elements | 620,731 | 620,709 |
+
+No program has more globals, and none has more elements except the four
+below; 23 corpus programs use fewer globals, the 23 workloads are
+unchanged. `perf_baseline` improves (verify: 2,713 to 2,702 elements).
+
+**Deviation from the target.** The four programs that ended at 128 globals
+(`c86754b49`, `cb0b9f20e`, `cc4f43ee3`, `cd91d6a6c`) end at **127 with 7
+more elements each** (23,643 to 23,650, 0.03%), not "no worse". Each has
+four loop-invariant temporaries read in one loop, all live at once: the
+fourth saves 12 elements, and the reserve withholds the slot it needs
+(reuse elsewhere in the program wins back 5). Accepted by the owner: one
+global of headroom for 7 elements.
+
+Not done: `wants_profile` is unchanged (24 of 48 corpus programs, before
+and after); deciding it statically is P3's. Equal copies of an expression
+in several statements are rebuilt as distinct nodes after a move, which
+hides chains from later moves; sharing them (a memo in `replace`) lowers
+corpus elements by 342 more but raises globals on three programs, so it is
+left for a decision.
+
 ## P3 Large-program scaling (F6, M1 profile, M3 fixes)
 
 Cost per element is 3–7.6 µs on the three slowest corpus programs against

@@ -66,10 +66,6 @@ variables
 		48: hp0_missing_full_events
 		49: sent_at_healed
 		50: _hoist50
-		51: _hoist51
-		52: _hoist52
-		53: _hoist53
-		54: _hoist54
 }
 
 rule("OverRust: initialize globals")
@@ -380,9 +376,9 @@ rule("OverRust event verification")
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global._hoist51 = Global.h_dealt_victim == Global.bot;
-		Global.detail_4 = Custom String("events {0}   amount {1}   victim is bot {2}", Global.h_dealt, Global.h_dealt_amount, Global._hoist51);
-		If(((Global.h_dealt == 1) && (Global.h_dealt_amount == 30)) && Global._hoist51);
+		Global._hoist50 = Global.h_dealt_victim == Global.bot;
+		Global.detail_4 = Custom String("events {0}   amount {1}   victim is bot {2}", Global.h_dealt, Global.h_dealt_amount, Global._hoist50);
+		If(((Global.h_dealt == 1) && (Global.h_dealt_amount == 30)) && Global._hoist50);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T2  Damage fires Dealt Damage for the damager"), Global.detail_4, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -397,9 +393,9 @@ rule("OverRust event verification")
 		Global.sent_at_healed = Min(20, Global.hp0_missing_full_events);
 		Heal(Global.bot, Global.host, 20);
 		Wait(0.5, Ignore Condition);
-		Global._hoist52 = Global.b_healed_by == Global.host;
-		Global.detail_6 = Custom String("received {0} ({1})   dealt {2}", Global.b_healed, Global.b_healed_amount, Custom String("{0} ({1})   healer is host {2}", Global.h_healing, Global.h_healing_amount, Custom String("{0}   missing {1}", Global._hoist52, Global.hp0_missing_full_events)));
-		If(((((Global.b_healed == 1) && (Global.b_healed_amount == Global.sent_at_healed)) && Global._hoist52) && (Global.h_healing == 1)) && (Global.h_healing_amount == Global.sent_at_healed));
+		Global._hoist50 = Global.b_healed_by == Global.host;
+		Global.detail_6 = Custom String("received {0} ({1})   dealt {2}", Global.b_healed, Global.b_healed_amount, Custom String("{0} ({1})   healer is host {2}", Global.h_healing, Global.h_healing_amount, Custom String("{0}   missing {1}", Global._hoist50, Global.hp0_missing_full_events)));
+		If(((((Global.b_healed == 1) && (Global.b_healed_amount == Global.sent_at_healed)) && Global._hoist50) && (Global.h_healing == 1)) && (Global.h_healing_amount == Global.sent_at_healed));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T3  Heal fires both healing events with its values"), Global.detail_6, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -437,9 +433,9 @@ rule("OverRust event verification")
 			Global.failed += 1;
 			Global.fail_mask += 4096;
 		End;
-		Global._hoist54 = Global.b_took - Global.hp0_missing_full_events;
-		Global.detail_9 = Custom String("counting rule ran {0} times", Global._hoist54);
-		If(Global._hoist54 == 2);
+		Global._hoist50 = Global.b_took - Global.hp0_missing_full_events;
+		Global.detail_9 = Custom String("counting rule ran {0} times", Global._hoist50);
+		If(Global._hoist50 == 2);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T17 two damages in one tick run a rule with no wait twice"), Global.detail_9, Null, Left, 17, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -491,9 +487,9 @@ rule("OverRust event verification")
 		Wait(1, Ignore Condition);
 		Kill(Global.bot, Null);
 		Wait(0.5, Ignore Condition);
-		Global._hoist53 = Global.b_died_attacker == Global.bot;
-		Global.detail_13 = Custom String("died {0}   attacker is null {1}   attacker is bot {2}", Global.b_died, Global.b_died_attacker == Null, Custom String("{0}   final blows {1}", Global._hoist53, Global.h_blows));
-		If(((Global.b_died == 3) && Global._hoist53) && (Global.h_blows == 2));
+		Global._hoist50 = Global.b_died_attacker == Global.bot;
+		Global.detail_13 = Custom String("died {0}   attacker is null {1}   attacker is bot {2}", Global.b_died, Global.b_died_attacker == Null, Custom String("{0}   final blows {1}", Global._hoist50, Global.h_blows));
+		If(((Global.b_died == 3) && Global._hoist50) && (Global.h_blows == 2));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T5  Kill with no killer: Died by itself, no credit"), Global.detail_13, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

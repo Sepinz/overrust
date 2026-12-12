@@ -468,6 +468,7 @@ pub fn compile(
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
+    let names_before = prog.global_names.clone();
     let nested = if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags, true)
     } else {
@@ -503,6 +504,7 @@ pub fn compile(
     // After analysis, which reads constants as written in the source.
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
+    let alloc = alloc.with_global_use(&prog, &names_before);
     fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {
         diags.push(
@@ -765,6 +767,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     }
     timings.optimize = t.elapsed();
     let t = Instant::now();
+    let names_before = prog.global_names.clone();
     let nested = if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags, false)
     } else {
@@ -811,7 +814,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         output,
         diags,
         counts,
-        alloc: Default::default(),
+        alloc: alloc::AllocStats::default().with_global_use(&prog, &names_before),
         timings,
         heaviest,
         experimental: opts.experimental.enabled(),

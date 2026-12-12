@@ -1120,8 +1120,8 @@ fn print_stats(c: &Compilation, total: Duration) {
     println!("actions     {:>7}", k.actions);
     let a = &c.alloc;
     println!(
-        "global vars {:>7} / 128 ({} shared temporaries)",
-        a.global_slots, a.shared_global
+        "global vars {:>7} / 128 ({} shared temporaries, {} hoisted)",
+        a.declared_global, a.shared_global, a.hoisted_global
     );
     println!(
         "player vars {:>7} / 128 ({} shared temporaries)",
