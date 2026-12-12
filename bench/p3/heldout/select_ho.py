@@ -137,9 +137,16 @@ def fetch(full: str, branch: str) -> tuple[Path, str]:
     if subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d).returncode != 0:
         # A path Windows cannot create (e.g. a folder ending in a space): check out only the
         # candidate file types and licence files, which is all the selection reads.
-        pats = ["*.opy", "*.ow", "*.txt", "*.workshop", "*.owc", "LICENSE*", "LICENCE*", "COPYING*",
-                "UNLICENSE*", "license*"]
-        subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *pats], cwd=d, check=True)
+        names = subprocess.run(["git", "ls-tree", "-r", "--name-only", "FETCH_HEAD"], cwd=d, capture_output=True,
+                               text=True, encoding="utf-8", check=True).stdout.splitlines()
+        bad = re.compile(r'[<>:"|?*]|[ .]$')
+        keep = [n for n in names
+                if not any(bad.search(part) for part in n.split("/"))
+                and (Path(n).suffix.lower() in WS_EXT | {".opy"} or "/" not in n and n.lower().startswith(
+                    ("license", "licence", "copying", "unlicense")))]
+        (d / ".git" / "info").mkdir(parents=True, exist_ok=True)
+        (d / ".git" / "info" / "sparse-checkout").write_text("".join("/" + n + "\n" for n in keep), encoding="utf-8")
+        subprocess.run(["git", "config", "core.sparseCheckout", "true"], cwd=d, check=True)
         r = subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d)
         if r.returncode != 0:
             raise RuntimeError(f"{full}: cannot check out even sparsely")
