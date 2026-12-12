@@ -125,6 +125,33 @@ first semantic diagnostics under 50 ms on rules1000 without more CPU per
 keystroke than today. Measured with Session 2's LSP harness, release
 build.
 
+**State (implemented on `phase3/lsp-incremental`).** Where the time goes on
+rules1000 (release, median): a check that finds an error is parse 2.0 ms and
+lowering 6.5-6.9 ms (the compile stops there); a valid program continues to
+19-20 ms (optimise 0.8, the rest IR passes, analysis and emission). The
+157 ms was the debounce (120 ms, 100 ms at least for a large program) plus a
+check of 9-14 ms and the syntax parse, not a 40 ms check. Options measured:
+
+- *Cancelling a running check*: a check (9-20 ms) is shorter than the gap
+  between keystrokes (30-100 ms), so a newer edit almost never finds one
+  running; it would only help programs several times larger, and it costs a
+  worker thread and a non-`Rc` cache. Not taken.
+- *Caching per file*: parsing is 2 ms of the 9; the cache by content exists
+  already for whole programs. A per-file parse cache saves at most 2 ms on a
+  multi-file program. Not taken.
+- *Incremental checking*: lowering (7 ms) is the part it would save. Not
+  needed to reach the target.
+- *Shrinking the debounce*: with 50 ms between keys any debounce under 50 ms
+  checks at every key (20 checks, not 1). Not taken.
+- *Checking the first change after a pause at once* (taken): a change that
+  follows a pause as long as the debounce starts a burst, so it is checked
+  immediately; the rest of the burst keeps the debounce. An isolated edit
+  costs the same one check as before without the wait; a burst of typing
+  costs one check more (the first key's).
+
+`examples/edit_latency.rs` measures it over stdio against `overrust lsp`
+(see its header); `examples/profile.rs` gives the compiler's phases.
+
 ## Questions for the next in-game sitting
 
 From Session 2's follow-ups; each decides whether OverRust changes.
