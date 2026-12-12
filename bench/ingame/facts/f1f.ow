@@ -1,0 +1,73 @@
+settings
+{
+    main {
+        Description: "OverRust facts F1f: Set Move Speed(bot, True). Pick a hero; the report is complete about 12 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: bot
+		5: p0
+		6: d_true
+		7: d_false
+		8: d_100
+		9: detail_f
+}
+
+rule("F1f")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F1f   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Create Dummy Bot(Hero(Ana), Team 2, 2, Position Of(Host Player) + Vector(-3, 0, 0), Forward);
+		Global.bot = Last Created Entity;
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
+		Global.stage = 2;
+		Start Throttle In Direction(Global.bot, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
+		Set Move Speed(Global.bot, False);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_false = Distance Between(Global.p0, Position Of(Global.bot));
+		Set Move Speed(Global.bot, True);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_true = Distance Between(Global.p0, Position Of(Global.bot));
+		Set Move Speed(Global.bot, 100);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_100 = Distance Between(Global.p0, Position Of(Global.bot));
+		Stop Throttle In Direction(Global.bot);
+		Global.detail_f = Custom String("bot moved in 2 s: speed True {0} m   speed False {1} m   speed 100 {2} m   (sim: 0 0 0, bots do not move)", Global.d_true, Global.d_false, Global.d_100);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1f  Set Move Speed(bot, True): 1% of speed 100, or none"), Global.detail_f, Null, Left, 6, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

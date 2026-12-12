@@ -1,0 +1,47 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4d: String Slice with True and False. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: word
+		5: detail_d
+}
+
+rule("F4d")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4d   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Global.word = Custom String("abcde");
+		Global.detail_d = Custom String("<{0}> <{1}> <{2}>   (<b> <a> <>)", String Slice(Global.word, True, True), String Slice(Global.word, False, True), String Slice(Global.word, True, False));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F4d  String Slice of abcde: (True, True), (False, True), (True, False)"), Global.detail_d, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

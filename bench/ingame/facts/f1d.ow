@@ -1,0 +1,47 @@
+settings
+{
+    main {
+        Description: "OverRust facts F1d: Value In Array(a, True). Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: a
+		5: detail_d
+}
+
+rule("F1d")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F1d   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Global.a = Array(10 * Global.one, 20, 30);
+		Global.detail_d = Custom String("a = [10, 20, 30]: a[True] {0} (20)   a[False] {1} (10)", Value In Array(Global.a, True), Value In Array(Global.a, False));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1d  Value In Array(a, True) and (a, False)"), Global.detail_d, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

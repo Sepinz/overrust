@@ -1,0 +1,55 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4j: Set Match Time(True), in Team Deathmatch. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: m1
+		5: m2
+		6: detail_j
+}
+
+rule("F4j")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4j   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Set Match Time(30);
+		Pause Match Time;
+		Wait(0.25, Ignore Condition);
+		Global.m1 = Match Time;
+		Set Match Time(True);
+		Wait(0.25, Ignore Condition);
+		Global.m2 = Match Time;
+		Global.detail_j = Custom String("after Set Match Time(30): {0}   after Set Match Time(True): {1}   (sim: not modelled)", Global.m1, Global.m2);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F4j  Set Match Time(True), the match time paused"), Global.detail_j, Null, Left, 10, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

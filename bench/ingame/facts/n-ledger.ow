@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust facts N3, N4, R4: ledger entries the game contradicted. The report is complete about 2 seconds after start."
+        Description: "OverRust facts N3, N4, R4: ledger entries the game contradicted. Pick a hero; the report is complete about 1 second later."
     }
     modes {
         Skirmish {

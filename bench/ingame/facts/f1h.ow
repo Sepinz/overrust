@@ -1,0 +1,56 @@
+settings
+{
+    main {
+        Description: "OverRust facts F1h and F1i: a number with True in + - * / += -=. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: x
+		5: y
+		6: z
+		7: detail_h
+		8: detail_i
+}
+
+rule("F1h F1i")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F1h F1i   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Global.x = 5 * Global.one;
+		Global.detail_h = Custom String("x = 5: x+True {0} (6)   x-True {1} (4)   x*True {2} (5)", Global.x + True, Global.x - True, Global.x * True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1h  number x with True: + - *"), Global.detail_h, Null, Left, 6, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.y = Global.x;
+		Global.y += True;
+		Global.z = Global.x;
+		Global.z -= True;
+		Global.detail_i = Custom String("x += True {0} (6)   x -= True {1} (4)   x / True {2} (5)", Global.y, Global.z, Global.x / True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1i  number x: += True, -= True, / True"), Global.detail_i, Null, Left, 7, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

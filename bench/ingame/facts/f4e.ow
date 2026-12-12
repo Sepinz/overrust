@@ -1,0 +1,45 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4e: Absolute Value(True) and Round To Integer(True, Up). Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: detail_e
+}
+
+rule("F4e")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4e   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Global.detail_e = Custom String("abs(True) <{0}>   round(True, Up) <{1}>   abs(False) <{2}>   (<1> <1> <0>)", Absolute Value(True), Round To Integer(True, Up), Absolute Value(False));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F4e  Absolute Value and Round To Integer of a Bool, shown"), Global.detail_e, Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

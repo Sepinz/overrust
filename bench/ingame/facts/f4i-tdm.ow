@@ -1,0 +1,62 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4i: Set Player Score(host, False), in Team Deathmatch. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: s0
+		5: s1
+		6: s2
+		7: s3
+		8: detail_i
+		9: detail_i2
+}
+
+rule("F4i")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4i   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Global.s0 = Score Of(Host Player);
+		Set Player Score(Host Player, 3);
+		Wait(0.25, Ignore Condition);
+		Global.s1 = Score Of(Host Player);
+		Set Player Score(Host Player, False);
+		Wait(0.25, Ignore Condition);
+		Global.s2 = Score Of(Host Player);
+		Set Player Score(Host Player, True);
+		Wait(0.25, Ignore Condition);
+		Global.s3 = Score Of(Host Player);
+		Global.detail_i = Custom String("before {0}   after 3: {1}   after False: {2}", Global.s0, Global.s1, Global.s2);
+		Global.detail_i2 = Custom String("{0}   after True: {1}   (sim: not modelled)", Global.detail_i, Global.s3);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F4i  Set Player Score(host, 3), then False, then True; Score Of after each"), Global.detail_i2, Null, Left, 9, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

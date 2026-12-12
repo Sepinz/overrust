@@ -1,0 +1,51 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4a: Set Global Variable At Index with True and False. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: a
+		5: b
+		6: detail_a
+}
+
+rule("F4a")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4a   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Global.a = Array(10 * Global.one, 20, 30);
+		Global.a[True] = 7;
+		Global.b = Array(10 * Global.one, 20, 30);
+		Global.b[False] = 7;
+		Global.detail_a = Custom String("a[True] = 7: {0}   a[False] = 7: {1}   (10 7 30; 7 20 30)", Custom String("{0} {1} {2}", Global.a[0], Global.a[1], Global.a[2]), Custom String("{0} {1} {2}", Global.b[0], Global.b[1], Global.b[2]));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F4a  Set Global Variable At Index with True and False, of [10, 20, 30]"), Global.detail_a, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

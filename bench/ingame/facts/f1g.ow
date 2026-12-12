@@ -1,0 +1,47 @@
+settings
+{
+    main {
+        Description: "OverRust facts F1g: HUD sort order True. Pick a hero, then read the order of the orange lines on the right."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+}
+
+rule("F1g")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F1g   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line Z   sort order -0.5"), Null, Null, Right, -0.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line A   sort order 0.5"), Null, Null, Right, 0.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line B   sort order True"), Null, Null, Right, True, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line C   sort order 1.5"), Null, Null, Right, 1.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  order Z A B C: True is 1   Z B A C: True is 0   (sim: unknown)"), Null, Null, Right, 2, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}
