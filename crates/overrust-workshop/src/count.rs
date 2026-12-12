@@ -197,6 +197,31 @@ impl<'a> Counter<'a> {
         c
     }
 
+    /// `r` as the text it was read from wrote it: every `End` the text has
+    /// counted, none it left out (the program's `omit_trailing_end` is not
+    /// asked), and the disabled conditions and stray `End`s the IR dropped
+    /// ([`RuleReading`]). Only for a program as read from text.
+    pub fn rule_as_written(&self, r: &Rule, seen: &RuleReading) -> Counts {
+        let mut c = Counts {
+            rules: 1,
+            elements: 1,
+            ..Counts::default()
+        };
+        for &cond in r.conditions.iter().chain(&seen.disabled_conditions) {
+            c.conditions += 1;
+            c.elements += self.condition(cond);
+        }
+        self.block(&r.actions, &mut c, false, &mut |_, _| {});
+        self.block(&seen.lost, &mut c, false, &mut |_, _| {});
+        // Each block the rule's end closed was counted with an `End`: one
+        // action and one element the text does not have. Each stray `End`
+        // it has was dropped by the reader.
+        let (missing, extra) = (seen.implicit_ends, seen.stray_ends);
+        c.actions = (c.actions + extra).saturating_sub(missing);
+        c.elements = (c.elements + extra).saturating_sub(missing);
+        c
+    }
+
     /// The elements of each statement's own actions in `r` (see
     /// [`Counter::block`]), with its origin; a block statement comes after
     /// its body. A rule's header and conditions are not statements: they

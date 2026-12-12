@@ -697,12 +697,22 @@ on either.
   pool, and refining liveness, are deferred: the first could save at most
   60 temporaries over 1,068 programs.
 * The Workshop parser drops disabled conditions (with a warning): the IR
-  has no place for them. The game counts them, so an imported mode with
-  disabled conditions counts a few elements fewer than the editor shows.
+  has no place for them, so the optimiser and the simulator do not see
+  them. The game counts them; `stats` and `cost` of Workshop text as
+  written do too, `compile` does not.
   Workshop text in the 15 languages is read back (Phase II C3).
-* `overrust stats` on Workshop text reports the program as OverRust would
-  write it (recompiled), not the pasted text as it is: a trailing `End`
-  the paste has is not counted, for example.
+* `overrust stats` and `overrust cost` on Workshop text report the text as
+  written (since Phase III, `phase3/stats-as-written`): read and counted,
+  with the disabled conditions, stray `End`s and trailing `End`s the IR
+  keeps no place for counted from what the reader noted of them
+  ([`Reading`](../crates/overrust-workshop/src/ir.rs)), and `--optimise`
+  measures the optimiser's output instead. Before, they recompiled the
+  text through the optimiser (and with `--no-opt` through the lowering
+  again, which dropped a trailing `End` the paste had and counted no
+  player variables). A legacy bare constant (`White` without `Color(...)`)
+  is counted as the value the reader makes of it (2 elements), where
+  `bench/wsstats.py` counts the bare word (1): not measured in game.
+  See `docs/qualification/errata-stats-as-written.md`.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered

@@ -641,6 +641,9 @@ fn command_line(name: &str, args: &Json) -> Option<Result<CommandLine, String>> 
         }
         "overrust_check" | "overrust_stats" | "overrust_explain" => {
             flag(&mut flags, args, "no_opt", "--no-opt");
+            if name == "overrust_stats" {
+                flag(&mut flags, args, "optimise", "--optimise");
+            }
         }
         "overrust_analyze" => {
             flag(&mut flags, args, "simulate", "--simulate");
@@ -655,6 +658,9 @@ fn command_line(name: &str, args: &Json) -> Option<Result<CommandLine, String>> 
         "overrust_simulate" | "overrust_cost" => {
             value(&mut flags, args, "seconds", "--seconds");
             value(&mut flags, args, "test", "--test");
+            if name == "overrust_cost" {
+                flag(&mut flags, args, "optimise", "--optimise");
+            }
             if name == "overrust_simulate" {
                 value(&mut flags, args, "scenario", "--scenario");
                 flag(&mut flags, args, "json", "--json");
@@ -820,8 +826,11 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_stats",
             "Element counts",
-            "Compile and report element counts (the game's size limit), variable use and compile time.",
-            vec![],
+            "Report the resources a program consumes: element counts (the game's size limit), rules, conditions, actions, variables and subroutines declared and used, strings. Workshop text (.ow, or text that is Workshop text) is counted exactly as written, without optimising it; `optimise` reports what the optimiser makes of it instead. OverRust and OverPy source is compiled and its output counted. The first line, `mode`, says which: `as written`, `after optimisation` or `compiled`.",
+            vec![(
+                "optimise",
+                b("For Workshop text: count it after the optimiser instead of as written"),
+            )],
             &[],
             true,
         ),
@@ -880,6 +889,10 @@ pub(crate) fn list() -> Json {
             vec![
                 ("seconds", n("Seconds of game (default 10)")),
                 ("test", s("Profile this #[test] build instead")),
+                (
+                    "optimise",
+                    b("For Workshop text: profile it after the optimiser instead of as written"),
+                ),
             ],
             &[],
             true,

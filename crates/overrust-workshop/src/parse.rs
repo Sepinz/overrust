@@ -146,6 +146,8 @@ fn read_in(
         players: Names::default(),
         subs: Names::default(),
         implicit_ends: false,
+        reading: Reading::default(),
+        rule_reading: RuleReading::default(),
         errors: 0,
         nest: 0,
         fits: FxHashMap::default(),
@@ -187,6 +189,7 @@ fn read_in(
     prog.player_names = p.players.into_slots();
     prog.subroutine_names = p.subs.into_slots();
     prog.omit_trailing_end = p.implicit_ends;
+    prog.reading = p.reading;
     prog
 }
 
@@ -535,6 +538,10 @@ struct Parser<'a, 'd> {
     subs: Names,
     /// A rule's blocks were closed by its end rather than by `End`.
     implicit_ends: bool,
+    /// What the text said that the IR cannot keep: the program's
+    /// [`Reading`], and the rule being read's part of it.
+    reading: Reading,
+    rule_reading: RuleReading,
     errors: u32,
     /// Calls being read inside one another (bounds recursion).
     nest: u32,
@@ -1068,6 +1075,9 @@ impl<'a, 'd> Parser<'a, 'd> {
                 while self.peek() == T::Num {
                     let (idx, name) = self.slot()?;
                     self.subs.declare(idx, &name);
+                    if idx < 128 {
+                        self.reading.declared_subroutines.push(idx);
+                    }
                 }
                 self.expect(T::RBrace, "`}`")?;
                 Ok(())
@@ -1122,9 +1132,18 @@ impl<'a, 'd> Parser<'a, 'd> {
             self.expect(T::Colon, "`:`")?;
             while self.peek() == T::Num {
                 let (idx, name) = self.slot()?;
-                match scope {
-                    Scope::Global => self.globals.declare(idx, &name),
-                    _ => self.players.declare(idx, &name),
+                let listed = match scope {
+                    Scope::Global => {
+                        self.globals.declare(idx, &name);
+                        &mut self.reading.declared_globals
+                    }
+                    _ => {
+                        self.players.declare(idx, &name);
+                        &mut self.reading.declared_players
+                    }
+                };
+                if idx < 128 {
+                    listed.push(idx);
                 }
             }
         }
@@ -1137,6 +1156,7 @@ impl<'a, 'd> Parser<'a, 'd> {
         let name = self.string_lit()?;
         self.expect(T::RParen, "`)`")?;
         self.expect(T::LBrace, "`{`")?;
+        self.rule_reading = RuleReading::default();
         let event = self.event()?;
         let mut conditions = Vec::new();
         let mut actions = Vec::new();
@@ -1171,6 +1191,8 @@ impl<'a, 'd> Parser<'a, 'd> {
             disabled,
             origin: None,
         });
+        let seen = std::mem::take(&mut self.rule_reading);
+        self.reading.rules.push(seen);
         Ok(())
     }
 
@@ -1267,7 +1289,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                         "a disabled condition is dropped",
                         sp,
                     ));
-                    let _ = e;
+                    self.rule_reading.disabled_conditions.push(e);
                 }
                 Ok(e) => out.push(e),
                 Err(Fail) => self.recover_stmt(),
@@ -1304,6 +1326,11 @@ impl<'a, 'd> Parser<'a, 'd> {
             }
             self.implicit_ends |= !matches!(o, Open::Dead);
             let body = blocks.pop().unwrap_or_default();
+            if matches!(o, Open::Dead) {
+                self.rule_reading.lost.extend(body.iter().cloned());
+            } else {
+                self.rule_reading.implicit_ends += 1;
+            }
             if let Some(s) = close(o, body, self.b.prog.origin(sp, Src::NONE)) {
                 blocks.last_mut().expect("outer block").push(s);
             }
@@ -1373,6 +1400,8 @@ impl<'a, 'd> Parser<'a, 'd> {
                     _,
                 )) = open.last_mut()
                 else {
+                    // Dropped, with the action: the `Else` itself.
+                    self.rule_reading.lost.push(stmt.clone());
                     if matches!(open.last(), Some((Open::Dead, _))) {
                         return Ok(());
                     }
@@ -1453,9 +1482,16 @@ impl<'a, 'd> Parser<'a, 'd> {
                         "`End` without a block to close: dropped (assumed to do nothing)",
                         sp,
                     ));
+                    self.rule_reading.stray_ends += 1;
                     return Ok(());
                 };
                 let body = blocks.pop().unwrap_or_default();
+                if matches!(o, Open::Dead) {
+                    // Its `End` and what it jumped over were dropped.
+                    self.rule_reading.lost.extend(body.iter().cloned());
+                    let end = self.bare_end(sp);
+                    self.rule_reading.lost.push(end);
+                }
                 if let Some(s) = close(o, body, self.b.prog.origin(opened, Src::NONE)) {
                     blocks.last_mut().expect("outer block").push(s);
                 }
@@ -1477,6 +1513,18 @@ impl<'a, 'd> Parser<'a, 'd> {
             return Err(self.error_at(sp, "blocks nested too deeply"));
         }
         Ok(())
+    }
+
+    /// An `End` action, as read from `sp`.
+    fn bare_end(&mut self, sp: Span) -> Stmt {
+        let at = self.b.prog.origin(sp, Src::NONE);
+        Stmt::Action {
+            id: self.special().end,
+            args: Box::new([]),
+            disabled: false,
+            comment: None,
+            src: at,
+        }
     }
 
     fn special(&self) -> &'static crate::special::Special {

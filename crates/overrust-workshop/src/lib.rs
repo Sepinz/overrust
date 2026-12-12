@@ -11,6 +11,7 @@ pub mod parse;
 pub mod read;
 pub mod sim;
 pub mod special;
+pub mod written;
 
 pub use emit::{EmitOptions, emit};
 pub use ir::*;
