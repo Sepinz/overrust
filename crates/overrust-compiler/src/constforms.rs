@@ -1,0 +1,343 @@
+//! Shorter forms of the numbers 0 and 1 (`--experimental const-forms`),
+//! a prototype of the size study (P1, `docs/research/phase3/size-study.md`).
+//!
+//! A number literal costs 2 elements; `Null`, `False` and `True` cost 1
+//! (`overrust_workshop::count`). Where the game reads the short form as
+//! the number, `0` can be written `False` or `Null` and `1` `True`, one
+//! element less each time.
+//!
+//! What the game is known to do (check A11, 2026-11-29): `True`, `False`
+//! and `Null` act as 1, 0 and 0 in `+`, `*` and `+=`, and `0 == False`,
+//! `0 == Null`, `1 == True` hold. A number compared with a Bool compares
+//! as a Bool: `7 == True` and `2 == True` hold, so `x == 1` is not
+//! `x == True`. Everything else below is **not measured** and each use
+//! is a context of its own, enabled separately:
+//!
+//! * `slot`: an argument of a parameter the catalog types `Number`
+//!   (`Vector(10, 0, 5)`, `Wait(1)`, an index): the game converts what it
+//!   is given to a number whatever the argument's own type, so the choice
+//!   does not depend on any variable's type. Needs a Bool in a Number
+//!   slot to read as 0 or 1 (OverPy writes these).
+//! * `arith`: an operand of `Add`, `Subtract`, `Multiply`, `Divide`. Needs
+//!   the other operand to be a number (the IR does not know the type of a
+//!   variable), and `Subtract`/`Divide` with a Bool, which A11 did not
+//!   measure.
+//! * `modify`: `+= 1` and `-= 1` (A11 measured `+=`; the variable's type is
+//!   not known to the IR either).
+//! * `set`: `x = 0` as `x = Null`, `x = 1` as `x = True`. The variable
+//!   then holds a Null or a Bool, which every later read sees: arrays,
+//!   strings and comparisons may tell it from a number.
+//! * `cmp-eq`: `x == 0` and `x != 0` as `x == Null` (mixed-type
+//!   comparisons are not symmetric or transitive).
+//! * `cmp-ord`: `x < 0`, `x > 0`, ... as `x < Null` (`False < 0` is true).
+//! * `cmp-one`: `x == 1` as `x == True`. **Wrong** for `x == 7`; only here
+//!   to count what OverPy's size mode can take.
+//!
+//! The flag turns on `slot` only. The study sets `OVERRUST_CONST_FORMS`
+//! (a comma-separated list of the names above, or `all`) to measure each
+//! context on its own; that variable is for the study and goes with the
+//! prototype.
+//!
+//! Array elements, `Custom String` arguments, and anything the program
+//! displays or stores are never rewritten by `slot`: a `True` there would
+//! show as "True", not 1.
+
+use overrust_catalog::{BaseTy, catalog};
+use overrust_workshop::Special;
+use overrust_workshop::build::Builder;
+use overrust_workshop::ir::{Expr, ExprId, Program, Stmt};
+
+pub const SLOT: u32 = 1;
+pub const ARITH: u32 = 2;
+pub const MODIFY: u32 = 4;
+pub const SET: u32 = 8;
+pub const CMP_EQ: u32 = 16;
+pub const CMP_ORD: u32 = 32;
+pub const CMP_ONE: u32 = 64;
+
+const NAMES: &[(&str, u32)] = &[
+    ("slot", SLOT),
+    ("arith", ARITH),
+    ("modify", MODIFY),
+    ("set", SET),
+    ("cmp-eq", CMP_EQ),
+    ("cmp-ord", CMP_ORD),
+    ("cmp-one", CMP_ONE),
+];
+
+/// The contexts the flag enables, unless the study overrides them.
+pub fn contexts() -> u32 {
+    match std::env::var("OVERRUST_CONST_FORMS") {
+        Ok(s) => s
+            .split(',')
+            .map(str::trim)
+            .map(|n| {
+                if n == "all" {
+                    NAMES.iter().fold(0, |a, (_, b)| a | b)
+                } else {
+                    NAMES.iter().find(|(x, _)| *x == n).map_or(0, |(_, b)| *b)
+                }
+            })
+            .fold(0, |a, b| a | b),
+        Err(_) => SLOT,
+    }
+}
+
+/// Actions and values whose Number arguments the `slot` context leaves alone, each
+/// for the reason given with it (see `Cx::allowed`).
+const EXCLUDED: &[&str] = &[
+    "ammo",
+    "max_ammo",
+    "objective_position",
+    "direction_from_angles",
+    // A precaution, not seen to matter: they pass an argument through
+    // unchanged, so the result could be the Bool.
+    "min",
+    "max",
+    // A precaution, not seen to matter: the destination ends up in a
+    // variable.
+    "chase_global_var_at_rate",
+    "chase_global_var_over_time",
+    "chase_player_var_at_rate",
+    "chase_player_var_over_time",
+    // The simulator reads the slice's bounds only from numbers.
+    "string_slice",
+    // A precaution, not seen to matter: an effect's arguments are kept
+    // and recorded as written.
+    "create_effect",
+    "play_effect",
+    "create_projectile_effect",
+    "create_beam_effect",
+];
+
+/// Where an expression sits.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    Other,
+    Slot,
+    Arith,
+    Modify,
+    Set,
+    CmpEq,
+    CmpOrd,
+}
+
+struct Cx {
+    on: u32,
+    /// Study only: `OVERRUST_CONST_FORMS_ONLY=ident,ident` limits the
+    /// `slot` context to arguments of these actions and values.
+    only: Option<Vec<String>>,
+    sp: &'static Special,
+    changed: u32,
+}
+
+/// Rewrites `prog`; returns how many literals were shortened.
+pub fn run(prog: &mut Program, on: u32) -> u32 {
+    let mut b = Builder::from_program(std::mem::take(prog));
+    let mut cx = Cx {
+        on,
+        only: std::env::var("OVERRUST_CONST_FORMS_ONLY")
+            .ok()
+            .map(|v| v.split(',').map(str::to_string).collect()),
+        sp: Special::get(),
+        changed: 0,
+    };
+    let mut rules = std::mem::take(&mut b.prog.rules);
+    for r in &mut rules {
+        for c in &mut r.conditions {
+            *c = cx.expr(&mut b, *c, At::Other);
+        }
+        cx.block(&mut b, &mut r.actions);
+    }
+    b.prog.rules = rules;
+    *prog = b.prog;
+    cx.changed
+}
+
+fn number_slot(ty: overrust_catalog::Ty) -> bool {
+    ty.base == BaseTy::Number && ty.depth == 0
+}
+
+impl Cx {
+    fn block(&mut self, b: &mut Builder, stmts: &mut [Stmt]) {
+        for s in stmts {
+            match s {
+                Stmt::Action { id, args, .. } => self.action(b, *id, args),
+                Stmt::If {
+                    cond,
+                    then,
+                    elifs,
+                    els,
+                    ..
+                } => {
+                    *cond = self.expr(b, *cond, At::Other);
+                    self.block(b, then);
+                    for (c, body) in elifs {
+                        *c = self.expr(b, *c, At::Other);
+                        self.block(b, body);
+                    }
+                    if let Some(e) = els {
+                        self.block(b, e);
+                    }
+                }
+                Stmt::While { cond, body, .. } => {
+                    *cond = self.expr(b, *cond, At::Other);
+                    self.block(b, body);
+                }
+                Stmt::For {
+                    player,
+                    start,
+                    stop,
+                    step,
+                    body,
+                    ..
+                } => {
+                    if let Some(p) = player {
+                        *p = self.expr(b, *p, At::Other);
+                    }
+                    // The control variable is assigned the start as it is
+                    // written: a `False` there would be what the variable holds.
+                    *start = self.expr(b, *start, At::Other);
+                    *stop = self.expr(b, *stop, At::Slot);
+                    *step = self.expr(b, *step, At::Slot);
+                    self.block(b, body);
+                }
+            }
+        }
+    }
+
+    fn action(&mut self, b: &mut Builder, id: overrust_catalog::ActionId, args: &mut [ExprId]) {
+        if catalog()
+            .action(id)
+            .tags
+            .has(overrust_catalog::Tags::LITERAL)
+        {
+            return;
+        }
+        let sp = self.sp;
+        let params = &catalog().action(id).params;
+        let last = args.len().saturating_sub(1);
+        let sets = [
+            sp.set_global_var,
+            sp.set_player_var,
+            sp.set_global_var_at_index,
+            sp.set_player_var_at_index,
+        ];
+        let mods = [
+            sp.modify_global_var,
+            sp.modify_player_var,
+            sp.modify_global_var_at_index,
+            sp.modify_player_var_at_index,
+        ];
+        let additive = mods.contains(&id)
+            && last > 0
+            && matches!(b.get(args[last - 1]), Expr::Literal(en, v)
+                if *en == sp.operation
+                    && matches!(catalog().enum_(*en).variants[*v as usize].ident, "Add" | "Subtract"));
+        for (i, a) in args.iter_mut().enumerate() {
+            let at = if sets.contains(&id) && i == last {
+                At::Set
+            } else if additive && i == last {
+                At::Modify
+            } else if params.get(i).is_some_and(|p| number_slot(p.ty))
+                && self.allowed(catalog().action(id).ident)
+            {
+                At::Slot
+            } else {
+                At::Other
+            };
+            *a = self.expr(b, *a, at);
+        }
+    }
+
+    fn allowed(&self, ident: &str) -> bool {
+        // Values the simulator leaves to its oracle draw their stand-in
+        // from the representation of the arguments (`Ammo(p, 1)` and
+        // `Ammo(p, True)` are two draws), so no differential check can
+        // vouch for them.
+        if EXCLUDED.contains(&ident) {
+            return false;
+        }
+        self.only
+            .as_ref()
+            .is_none_or(|l| l.iter().any(|x| x == ident))
+    }
+
+    fn expr(&mut self, b: &mut Builder, e: ExprId, at: At) -> ExprId {
+        match b.get(e).clone() {
+            Expr::Num(n) => self.literal(b, e, n, at),
+            Expr::Value(v, args) => {
+                // Settings take literals only: no argument is rewritten
+                // (the catalog's `[literal]`, not a list of names).
+                if catalog().value(v).tags.has(overrust_catalog::Tags::LITERAL) {
+                    return e;
+                }
+                let sp = self.sp;
+                let mut new = Vec::with_capacity(args.len());
+                let params = &catalog().value(v).params;
+                let cmp_kind = (v == sp.compare && args.len() == 3).then(|| match b.get(args[1]) {
+                    Expr::Literal(en, var) if *en == sp.operator => {
+                        match catalog().enum_(*en).variants[*var as usize].ident {
+                            "Eq" | "Ne" => At::CmpEq,
+                            _ => At::CmpOrd,
+                        }
+                    }
+                    _ => At::Other,
+                });
+                let arith = [sp.add, sp.subtract, sp.multiply, sp.divide].contains(&v);
+                for (i, &a) in args.iter().enumerate() {
+                    let child = if let Some(k) = cmp_kind {
+                        if i == 1 { At::Other } else { k }
+                    } else if arith {
+                        At::Arith
+                    } else if params.get(i).is_some_and(|p| number_slot(p.ty))
+                        && self.allowed(catalog().value(v).ident)
+                    {
+                        At::Slot
+                    } else {
+                        At::Other
+                    };
+                    new.push(self.expr(b, a, child));
+                }
+                if new[..] == args[..] {
+                    e
+                } else {
+                    b.value(v, &new)
+                }
+            }
+            Expr::Player(p, v) => {
+                let np = self.expr(b, p, At::Other);
+                if np == p {
+                    e
+                } else {
+                    b.add(Expr::Player(np, v))
+                }
+            }
+            _ => e,
+        }
+    }
+
+    fn literal(&mut self, b: &mut Builder, e: ExprId, n: f64, at: At) -> ExprId {
+        let zero = n == 0.0 && n.is_sign_positive();
+        let one = n == 1.0;
+        if !zero && !one {
+            return e;
+        }
+        let want = |flag| self.on & flag != 0;
+        let new = match (at, zero) {
+            (At::Slot, true) if want(SLOT) => b.bool(false),
+            (At::Slot, false) if want(SLOT) => b.bool(true),
+            (At::Arith, true) if want(ARITH) => b.null(),
+            (At::Arith, false) if want(ARITH) => b.bool(true),
+            (At::Modify, false) if want(MODIFY) => b.bool(true),
+            (At::Set, true) if want(SET) => b.null(),
+            (At::Set, false) if want(SET) => b.bool(true),
+            (At::CmpEq, true) if want(CMP_EQ) => b.null(),
+            (At::CmpOrd, true) if want(CMP_ORD) => b.null(),
+            (At::CmpEq | At::CmpOrd, false) if want(CMP_ONE) => b.bool(true),
+            _ => return e,
+        };
+        self.changed += 1;
+        new
+    }
+}

@@ -1,0 +1,60 @@
+//! Wave survival with bots: each wave is bigger; counters and thresholds.
+//! Development example.
+
+const FIRST_WAVE: Number = 3;
+const WAVE_STEP: Number = 2;
+const MAX_WAVES: Number = 10;
+
+global wave: Number;
+global bots_alive: Number;
+global bots_to_spawn: Number;
+global survivors: Number;
+global intermission: Bool;
+
+rule "Start" when is_game_in_progress() {
+    wait(5);
+    wave = 1;
+    bots_to_spawn = FIRST_WAVE;
+}
+
+rule "Spawn" when bots_to_spawn > 0 && !intermission {
+    create_dummy_bot(Hero::Ashe, Team::Team2, 0, vector(0, 0, 20), vector(0, 0, 1));
+    bots_to_spawn -= 1;
+    bots_alive += 1;
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+rule "Bot down" on final_blow when victim().is_dummy_bot() {
+    bots_alive -= 1;
+    if bots_alive == 0 && bots_to_spawn == 0 {
+        intermission = true;
+    }
+}
+
+rule "Next wave" when intermission {
+    big_message(all_players(), format!("Wave {} cleared", wave));
+    wait(5);
+    wave += 1;
+    bots_to_spawn = FIRST_WAVE + wave * WAVE_STEP;
+    intermission = false;
+    if wave > MAX_WAVES {
+        big_message(all_players(), "You win");
+        wait(5);
+        wave = 0;
+        abort();
+    }
+}
+
+rule "Wave HUD" {
+    create_hud_text(all_players(), format!("Wave {} / {}", wave, MAX_WAVES), format!("Bots {}", bots_alive), null,
+        HudLocation::Top, 0, Color::White, Color::Orange, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}
+
+rule "Count survivors" on each_player(team: Team1, player: All) when event_player().is_alive() {
+    survivors += 1;
+    wait(1);
+    survivors -= 1;
+    loop_if_condition_is_true();
+}

@@ -1,0 +1,49 @@
+//! Gun game: every final blow raises the level; a table of names and
+//! speeds per level. Development example.
+
+const LEVELS: Number = 8;
+
+global level_names: Array<String>;
+global level_speed: Array<Number>;
+global leader_level: Number;
+
+player level: Number;
+player kills_here: Number;
+
+fn promote(p: Player) {
+    p.level += 1;
+    p.kills_here = 0;
+    set_move_speed(p, level_speed[p.level]);
+    small_message(p, format!("Level {}: {}", p.level, level_names[p.level]));
+}
+
+rule "Tables" {
+    level_names = ["Pistol", "Shotgun", "Rifle", "Sniper", "Launcher", "Blade", "Fists", "Victory"];
+    level_speed = [100, 105, 110, 115, 120, 125, 130, 135];
+}
+
+rule "Join" on each_player(team: All, player: All) {
+    level = 0;
+    kills_here = 0;
+    set_move_speed(event_player(), 100);
+}
+
+rule "Final blow promotes" on final_blow {
+    if attacker().level < LEVELS - 1 {
+        promote(attacker());
+    }
+    if attacker().level > leader_level {
+        leader_level = attacker().level;
+    }
+}
+
+rule "Demote the victim" on died when victim().level > 0 {
+    victim().level -= 1;
+    set_move_speed(victim(), level_speed[victim().level]);
+}
+
+rule "Victory" on each_player(team: All, player: All) when level == LEVELS - 1 {
+    big_message(all_players(), format!("{} reached the last level", event_player()));
+    wait(4);
+    level = 0;
+}
