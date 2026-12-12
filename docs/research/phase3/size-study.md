@@ -580,9 +580,9 @@ the `size` rows moved (elements `checks` 2,662 to 2,506, `verify` 2,702 to
 2,636, `koth` 776 to 775, and more `Call Subroutine`s and actions), and the
 baseline was re-recorded for them; default and speed rows are unchanged.
 
-**In-game questions (for the next sitting).** G5 to G9 come from the
-review's probe programs; the reviewer's own six questions were not among my
-inputs, so any not covered by G1 to G9 still has to be added.
+**In-game questions (for the next sitting).** G5 to G10 come from the
+review of step 1: G5 to G9 from its probe programs, G10 from its list of
+questions (its other five are G5 to G9).
 
 - **G1**. `Last Created Entity`, `Last Text ID` and `Last Created Effect`
   across a subroutine call: a creation in a subroutine and a read of the
@@ -617,13 +617,17 @@ inputs, so any not covered by G1 to G9 still has to be added.
 - **G9**. Event values and `Last ...` values three levels down: A10 and
   the other checks cover two. Outline stays within two levels, which costs
   3,908 corpus elements; a yes would give them back.
+- **G10**. A HUD text, in-world text or effect that keeps re-evaluating,
+  created inside an outlined subroutine: does it keep following the
+  calling rule's `Event Player` after the call returns, as it does when
+  the same action is written in the rule? The simulator assumes yes.
 - **F3** (unchanged): the load of `Call Subroutine`, which `--goal size`
   ignores and `balanced` would need.
 
 **Risks.** (1) Server load: size adds about 24,000 calls a second in the
 model's three scenarios on the corpus, and the cost of a call is
 unmeasured, so a mode that runs a sequence every tick gets heavier in game
-for a few elements. (2) G2 to G9 are not tested in game. (3) T1 is missed
+for a few elements. (2) G2 to G10 are not tested in game. (3) T1 is missed
 on elements by 0.50 points, and compile time under size doubled. (4) The result is
 the corpus's; HO-1 may differ.
 
