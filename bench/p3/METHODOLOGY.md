@@ -380,3 +380,25 @@ The review (no statistics defects found; 3 high, 6 medium, 2 low findings) led t
   diagnostics to stdout, so they are read from the saved output. Compile success is reported
   on all 65 programs and on the 48 that OverPy, the language's reference compiler, compiles.
   The other 17 are mostly modules that need a parent file or a missing include.
+
+## 11. Changes after both timed passes (2026-12-12)
+
+- Both passes produced byte-identical outputs (1175 of 1175 verify hashes equal, all
+  deterministic), so code size, variables and behaviour are reported once, from pass A. Every
+  measurement (time, memory, warm, developer experience) is reported for each pass.
+- LSP edit criterion. In both passes `wright-lsp` on the largest corpus program was reported as
+  "not measured" after a 60 s timeout. An untimed probe showed the cause was the harness, not
+  the server: `wright-lsp` reports one syntax error at a time, the program opens with one error,
+  so appending a second never raised the error count the probe waited for (the count stays 1;
+  only the error's line moves). The probe now uses the error count only for files that open
+  without errors. Otherwise it waits for the first publish for the edited document version
+  (criterion `version`), which is exact when the server sends versions. Without versions it
+  reports "not measured". The criterion is shown per row.
+- Rows were not rewritten. The language-server measurement on that program alone was rerun
+  twice after the passes (`dx-lsp` phase, runs `S1` and `S2`, on the same idle machine, pinned
+  as in `dx`), for both OverRust and WrightKit. The report shows the rerun beside the original
+  rows. The other LSP rows opened without errors and are unaffected.
+- LSP rows are labelled by workload name (the corpus program's id), not by directory.
+- OSTW harness validation held in both passes (`rules100`: the exe is 7.5% and 8.1% faster;
+  `trivial`: no measurable difference). As section 10 says, OSTW's cold CLI headline uses the
+  exe's time where measured; no OverRust-against-OSTW verdict changes.

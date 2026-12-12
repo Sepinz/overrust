@@ -527,8 +527,8 @@ def section_equiv(out: list[str], rows: list[dict]) -> None:
         out.extend(f"- {d}" for d in diffs[:300])
 
 
-def section_mem(out: list[str], rows: list[dict]) -> None:
-    out.append("\n## Peak memory (job tree peak commit, MB; median / max of runs)\n")
+def section_mem(out: list[str], rows: list[dict], label: str = "") -> None:
+    out.append(f"\n## Peak memory (job tree peak commit, MB; median / max of runs){label}\n")
     if not rows:
         out.append("_no data_")
         return
@@ -552,8 +552,9 @@ def section_mem(out: list[str], rows: list[dict]) -> None:
             f"{np.median(d[(c, wl)]):.1f} / {max(d[(c, wl)]):.1f}" if d.get((c, wl)) else "-" for c in cfgs) + " |")
 
 
-def section_warm(out: list[str], rows: list[dict]) -> None:
-    out.append("\n## Warm compile in one process (ms; median [95% CI] of measured runs; first compile in braces)\n")
+def section_warm(out: list[str], rows: list[dict], label: str = "") -> None:
+    out.append(f"\n## Warm compile in one process (ms; median [95% CI] of measured runs; first compile in braces)"
+               f"{label}\n")
     if not rows:
         out.append("_no data_")
         return
@@ -586,8 +587,8 @@ def section_warm(out: list[str], rows: list[dict]) -> None:
     out.extend(f"- `{k}`: {v}" for k, v in sorted(notes.items()))
 
 
-def section_dx(out: list[str], rows: list[dict]) -> None:
-    out.append("\n## Developer experience\n")
+def section_dx(out: list[str], rows: list[dict], label: str = "") -> None:
+    out.append(f"\n## Developer experience{label}\n")
     if not rows:
         out.append("_no data_")
         return
@@ -616,24 +617,44 @@ def section_dx(out: list[str], rows: list[dict]) -> None:
         out.append("\nLanguage servers: open-to-diagnostics and edit-to-diagnostics (ms). OverRust's server "
                    "waits a 120 ms debounce after each change by design; the others' policies are not "
                    "documented, so edit latency includes each server's own scheduling.\n")
-        out.append("| server | workload | KB | open | edit median [95% CI] | spawn-to-first-diagnostics | peak WS MB |")
-        out.append("|---|---|---|---|---|---|---|")
-        for r in lsp:
-            if not r["ok"]:
-                out.append(f"| {r['cfg']} | {r['wl']} | | not measured: {r.get('err', '')} | | | |")
-                continue
-            m, lo, hi = median_ci(r["edit_ms"])
-            out.append(f"| {r['cfg']} | {r['wl']} | {r['file_bytes'] / 1024:.0f} | {r['open_ms']:.1f} | "
-                       f"{m:.1f} [{lo:.1f}-{hi:.1f}] | {r['spawn_to_first_diag_ms']:.0f} | "
-                       f"{(r.get('peak_ws') or 0) / 2 ** 20:.0f} |")
+        lsp_table(out, lsp)
+
+
+def lsp_table(out: list[str], lsp: list[dict]) -> None:
+    out.append("| server | workload | KB | open | edit median [95% CI] | spawn-to-first-diagnostics | peak WS MB "
+               "| edit criterion |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for r in lsp:
+        if not r["ok"]:
+            out.append(f"| {r['cfg']} | {r['wl']} | | not measured: {r.get('err', '')} | | | | |")
+            continue
+        m, lo, hi = median_ci(r["edit_ms"])
+        out.append(f"| {r['cfg']} | {r['wl']} | {r['file_bytes'] / 1024:.0f} | {r['open_ms']:.1f} | "
+                   f"{m:.1f} [{lo:.1f}-{hi:.1f}] | {r['spawn_to_first_diag_ms']:.0f} | "
+                   f"{(r.get('peak_ws') or 0) / 2 ** 20:.0f} | {r.get('criterion', 'errors')} |")
+
+
+def section_dx_lsp(out: list[str], data: dict, supplements: list[str]) -> None:
+    out.append("\n## Language servers on the largest corpus program (supplement, run after the passes)\n")
+    out.append("In both passes the wright-lsp row for this program timed out: wright-lsp reports one syntax "
+               "error at a time, the program opens with one, so an added error never raised the count the "
+               "probe waited for. The probe now uses the error count only for files that open without "
+               "errors and otherwise waits for the first publish for the edited document version "
+               "(criterion `version`). Both servers were measured again, twice; see METHODOLOGY 10.\n")
+    for s in supplements:
+        rows = data[s].get("dx-lsp.jsonl", [])
+        out.append(f"\n### Run {s}\n")
+        lsp_table(out, [r for r in rows if r.get("kind") == "lsp"])
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pass", dest="passes", action="append", required=True)
+    ap.add_argument("--supplement", dest="supplements", action="append", default=[],
+                    help="a pass directory holding dx-lsp.jsonl (the language-server supplement)")
     args = ap.parse_args()
     data = {}
-    for p in args.passes:
+    for p in args.passes + args.supplements:
         pd = C.EVIDENCE / f"pass-{p}"
         data[p] = {f.name: load(pd, f.name) for f in pd.glob("*.jsonl")}
     first = data[args.passes[0]]
@@ -658,9 +679,14 @@ def main() -> int:
     section_vars(out, ver)
     section_corpus(out, ver, C.EVIDENCE / f"pass-{args.passes[0]}")
     section_equiv(out, first.get("equiv.jsonl", []))
-    section_mem(out, first.get("mem.jsonl", []))
-    section_warm(out, first.get("warm.jsonl", []))
-    section_dx(out, first.get("dx.jsonl", []))
+    # Outputs are deterministic and identical across passes (verify hashes), so code size and behaviour come
+    # from the first pass; measurements are shown for every pass.
+    multi = len(args.passes) > 1
+    for fn, name in ((section_mem, "mem.jsonl"), (section_warm, "warm.jsonl"), (section_dx, "dx.jsonl")):
+        for p in args.passes:
+            fn(out, data[p].get(name, []), f", pass {p}" if multi else "")
+    if args.supplements:
+        section_dx_lsp(out, data, args.supplements)
     tag = "".join(args.passes)
     (C.EVIDENCE / f"report-{tag}.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     (C.EVIDENCE / f"report-{tag}.json").write_text(json.dumps(js, indent=1, default=str), encoding="utf-8")

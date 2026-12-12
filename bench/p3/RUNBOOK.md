@@ -29,6 +29,17 @@ identical between passes rather than re-analysed. Then:
 python bench/p3/report3.py --pass A --pass B
 ```
 
+The 2026-12-12 baseline adds the language-server supplement (METHODOLOGY 11), run after both
+passes and sealed on its own:
+
+```
+python bench/p3/bench3.py dx-lsp --pass S1
+python bench/p3/bench3.py dx-lsp --pass S2
+python bench/p3/bench3.py seal   --pass S1
+python bench/p3/bench3.py seal   --pass S2
+python bench/p3/report3.py --pass A --pass B --supplement S1 --supplement S2
+```
+
 Notes:
 - The order is fixed: timing runs after verify, because each timed run's output hash is
   checked against the hash verify recorded.

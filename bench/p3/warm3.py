@@ -281,7 +281,7 @@ def _errors(msg: dict) -> int:
 
 
 def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: str, edits: int = 30,
-                init_options: dict | None = None, criterion: str = "errors") -> None:
+                init_options: dict | None = None, criterion: str = "errors", wl: str | None = None) -> None:
     """didOpen to the first diagnostics; then `edits` full-text changes that alternately add a
     syntax error at the end of the file and remove it again, each timed to the first
     publishDiagnostics for that document whose error count shows the change (so a stale or
@@ -314,19 +314,33 @@ def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: s
         time.sleep(1.0)  # let any follow-up publishes for the open arrive
         rpc.drain()
         base = _errors(first)
+        if criterion == "errors" and base > 0:
+            # A server may report one syntax error at a time (wright-lsp does), so with an error already in
+            # the file the count need not change. Fall back to the first publish for the edited version,
+            # which is exact when the server sends versions; without them there is no sound signal.
+            if "version" not in first["params"]:
+                raise RuntimeError(f"opened file already has {base} error(s) and the server sends no "
+                                   "document versions, so an edit's diagnostics cannot be identified")
+            criterion = "version"
         broken, fixed = [], []
         for v in range(2, edits + 2):
             bad = v % 2 == 0
             new = text + BROKEN[lang_id] if bad else text
-            want = (lambda n: True) if criterion == "next" else (lambda n: n > base) if bad else (lambda n: n <= base)
+            want = ((lambda n: True) if criterion in ("next", "version")
+                    else (lambda n: n > base) if bad else (lambda n: n <= base))
             rpc.drain()
             t0 = rpc.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": v},
                                                         "contentChanges": [{"text": new}]})
-            t1, _ = rpc.wait_for(lambda m: same_doc(m) and m["params"].get("version", v) >= v
-                                 and want(_errors(m)), timeout=60)
+            if criterion == "version":
+                def ok(m, v=v):
+                    return same_doc(m) and m["params"].get("version", -1) >= v
+            else:
+                def ok(m, v=v, want=want):
+                    return same_doc(m) and m["params"].get("version", v) >= v and want(_errors(m))
+            t1, _ = rpc.wait_for(ok, timeout=60)
             (broken if bad else fixed).append((t1 - t0) / 1e6)
             time.sleep(0.3)  # an editor's pause between edits; keeps debounces from merging edits
-        sink.put(kind="lsp", cfg=label, wl=src.parent.name, file_bytes=len(text.encode()), ok=True,
+        sink.put(kind="lsp", cfg=label, wl=wl or src.parent.name, file_bytes=len(text.encode()), ok=True,
                  open_ms=open_ms, spawn_to_first_diag_ms=spawn_to_diag, open_errors=base,
                  edit_ms=broken + fixed, break_ms=broken, fix_ms=fixed,
                  init_options=init_options or {}, criterion=criterion, peak_ws=peak_ws(rpc.p._handle))  # type: ignore[attr-defined]
@@ -335,7 +349,7 @@ def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: s
         if other_docs:
             why = (f"no diagnostics for the opened file; diagnostics published for {len(other_docs)} "
                    f"other file(s) of the program ({why})")
-        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err=why)
+        sink.put(kind="lsp", cfg=label, wl=wl or src.parent.name, ok=False, err=why)
     finally:
         if rpc is not None:
             rpc.close()
@@ -346,18 +360,7 @@ def phase_dx(pd: Path, args) -> int:
     sink = C.Sink(pd / "dx.jsonl")
     hw = {w.name: w for w in W.hand_written()}
     targets = [hw["koth"], hw["rules1000"]]
-    biggest = None
-    vf = pd / "verify.jsonl"
-    if vf.exists():
-        # the largest corpus program (OverPy's elements) that OverPy and OverRust both compile
-        rows = [json.loads(x) for x in vf.read_text(encoding="utf-8").splitlines()]
-        or_ok = {r["wl"] for r in rows if r["cfg"] == "or-opy" and r["rc"] == 0}
-        best = 0
-        for r in rows:
-            if r["cfg"] == "opy" and r["tier"] == "T4" and r["rc"] == 0 and r["wl"] in or_ok:
-                el = (r.get("wsstats") or {}).get("elements") or 0
-                if el > best:
-                    best, biggest = el, r["wl"]
+    biggest = _biggest(pd / "verify.jsonl")
     corpus = {w.name: w for w in W.corpus()}
     # cold `overrust check`
     for w in targets + ([corpus[biggest]] if biggest else []):
@@ -375,12 +378,47 @@ def phase_dx(pd: Path, args) -> int:
         ostw_lsp = T.OSTW_DIR / "Deltinteger.exe"
         lsp_latency(sink, "ostw-langserver", [str(ostw_lsp), "--langserver"], w.files["del"], "ostw", criterion="next")
     if biggest:
-        w = corpus[biggest]
-        lsp_latency(sink, "overrust-lsp", [str(T.OVERRUST), "lsp"], w.files["opy"], "opy")
-        lsp_latency(sink, "wright-lsp (OverPy language)", [str(T.WRIGHT_LSP)], w.files["opy"], "opy")
+        _lsp_big(sink, corpus[biggest])
+    sink.close()
+    return 0
+
+
+def _biggest(vf: Path) -> str | None:
+    """The largest corpus program (OverPy's elements) that OverPy and OverRust both compile."""
+    if not vf.exists():
+        return None
+    rows = [json.loads(x) for x in vf.read_text(encoding="utf-8").splitlines()]
+    or_ok = {r["wl"] for r in rows if r["cfg"] == "or-opy" and r["rc"] == 0}
+    best, biggest = 0, None
+    for r in rows:
+        if r["cfg"] == "opy" and r["tier"] == "T4" and r["rc"] == 0 and r["wl"] in or_ok:
+            el = (r.get("wsstats") or {}).get("elements") or 0
+            if el > best:
+                best, biggest = el, r["wl"]
+    return biggest
+
+
+def _lsp_big(sink: C.Sink, w) -> None:
+    lsp_latency(sink, "overrust-lsp", [str(T.OVERRUST), "lsp"], w.files["opy"], "opy", wl=w.name)
+    lsp_latency(sink, "wright-lsp (OverPy language)", [str(T.WRIGHT_LSP)], w.files["opy"], "opy", wl=w.name)
+
+
+def phase_dx_lsp(pd: Path, args) -> int:
+    """Supplement: the language-server measurement on the largest corpus program only, run after the
+    passes once the edit criterion was fixed for files that open with an error (METHODOLOGY 10)."""
+    out = pd / "dx-lsp.jsonl"
+    if out.exists():
+        raise SystemExit(f"{out} exists; raw evidence is never overwritten")
+    C.pin_to_p_cores()
+    biggest = _biggest(C.EVIDENCE / "pass-A" / "verify.jsonl")
+    if not biggest:
+        raise SystemExit("pass A's verify.jsonl names no corpus program both compilers compile")
+    sink = C.Sink(out)
+    sink.put(kind="meta", what="dx-lsp supplement", program=biggest)
+    _lsp_big(sink, {w.name: w for w in W.corpus()}[biggest])
     sink.close()
     return 0
 
 
 def main(pd: Path, args) -> int:
-    return phase_warm(pd, args) if args.phase == "warm" else phase_dx(pd, args)
+    return {"warm": phase_warm, "dx": phase_dx, "dx-lsp": phase_dx_lsp}[args.phase](pd, args)
