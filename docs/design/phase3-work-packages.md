@@ -257,3 +257,8 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    changed against rc.4, all `compare` same except the expected I5
    self-count in `verify.ovr` (2713 to 2702); `promo-o6` and `promo-o9`
    also changed and join this re-paste list.
+7. Old exports wrote `White` for `Color(White)` and `Interact` for
+   `Button(Interact)`. Paste `crates/overrust-compiler/tests/workshop/legacy-export.ow`
+   and read Script Diagnostics: does the game charge the bare word (1
+   element, as `overrust stats` now counts it as written: 29 for that
+   file) or the wrapped value it reads it as (2 each: 33)?

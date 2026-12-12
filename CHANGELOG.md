@@ -28,6 +28,7 @@ version may change the language.
   [docs/qualification/errata-stats-as-written.md](docs/qualification/errata-stats-as-written.md)
   for those the project published. The MCP tools `overrust_stats` and
   `overrust_cost` take `optimise`.
+* `--optimise` on OverRust or OverPy source warns that it changes nothing.
 * A file with an extension that does not say what it is (none, or `.bak`)
   is read as Workshop text when its text is, by every command, as standard
   input already was.

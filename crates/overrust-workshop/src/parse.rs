@@ -148,6 +148,7 @@ fn read_in(
         implicit_ends: false,
         reading: Reading::default(),
         rule_reading: RuleReading::default(),
+        rule_bare: Default::default(),
         errors: 0,
         nest: 0,
         fits: FxHashMap::default(),
@@ -542,6 +543,9 @@ struct Parser<'a, 'd> {
     /// [`Reading`], and the rule being read's part of it.
     reading: Reading,
     rule_reading: RuleReading,
+    /// Where the rule being read has a bare legacy constant (`White`), by
+    /// position: a place read twice counts once.
+    rule_bare: std::collections::BTreeSet<u32>,
     errors: u32,
     /// Calls being read inside one another (bounds recursion).
     nest: u32,
@@ -742,7 +746,13 @@ impl<'a, 'd> Parser<'a, 'd> {
                 self.players.clone(),
                 self.subs.clone(),
             );
-            let kept = (self.errors, self.nest, self.implicit_ends, self.settings_at);
+            let kept = (
+                self.errors,
+                self.nest,
+                self.implicit_ends,
+                self.settings_at,
+                self.rule_bare.clone(),
+            );
             let diags = std::mem::replace(&mut *self.diags, Diagnostics::new());
             // Counted afresh, so that past the cap on errors reported an
             // error in a candidate is still seen.
@@ -753,7 +763,13 @@ impl<'a, 'd> Parser<'a, 'd> {
             *self.diags = diags;
             self.b.undo(mark);
             (self.globals, self.players, self.subs) = names;
-            (self.errors, self.nest, self.implicit_ends, self.settings_at) = kept;
+            (
+                self.errors,
+                self.nest,
+                self.implicit_ends,
+                self.settings_at,
+                self.rule_bare,
+            ) = kept;
             self.lx.pos = at;
             match r {
                 Ok(true) if clean => fit.push(i),
@@ -1157,6 +1173,7 @@ impl<'a, 'd> Parser<'a, 'd> {
         self.expect(T::RParen, "`)`")?;
         self.expect(T::LBrace, "`{`")?;
         self.rule_reading = RuleReading::default();
+        self.rule_bare.clear();
         let event = self.event()?;
         let mut conditions = Vec::new();
         let mut actions = Vec::new();
@@ -1191,7 +1208,8 @@ impl<'a, 'd> Parser<'a, 'd> {
             disabled,
             origin: None,
         });
-        let seen = std::mem::take(&mut self.rule_reading);
+        let mut seen = std::mem::take(&mut self.rule_reading);
+        seen.bare_constants = std::mem::take(&mut self.rule_bare).len() as u32;
         self.reading.rules.push(seen);
         Ok(())
     }
@@ -2125,6 +2143,7 @@ impl<'a, 'd> Parser<'a, 'd> {
             let ids = self.longest(|k| rd.variant(e, k)).map_or(&[][..], |f| f.1);
             let (v, sp) = self.take(n, ids, |v| en.variants[v as usize].wname)?;
             if i > 0 {
+                self.rule_bare.insert(sp.lo);
                 let w = rd.lang().value(wrap).unwrap_or(cat.value(wrap).wname);
                 let name = rd.lang().variant(e, v);
                 self.diags.push(Diagnostic::warning(
@@ -2164,6 +2183,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                 continue;
             };
             if i > 0 {
+                self.rule_bare.insert(sp.lo);
                 self.diags.push(Diagnostic::warning(
                     "W0707",
                     format!(

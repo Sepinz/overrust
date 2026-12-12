@@ -278,6 +278,9 @@ pub struct RuleReading {
     /// the reader drops it, what it jumps over and the `End`. The text has
     /// them all, counted and naming what they name.
     pub lost: Vec<Stmt>,
+    /// Bare legacy constants (`White` for `Color(White)`) the reader
+    /// wrapped: the text has one element less for each.
+    pub bare_constants: u32,
 }
 
 impl Program {

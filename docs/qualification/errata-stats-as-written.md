@@ -56,10 +56,10 @@ An independent oracle, `bench/wsstats.py` with the one refinement it lacks
 (each second hero constant in an action adds an element, check E1), agrees
 with the new `stats` on all 232 OverPy outputs and 222 OverRust outputs,
 and, without that refinement, on 167 of the 171 committed `.ow` files it can
-read (the other four differ by exactly the pairs of hero constants, or by the
-legacy bare constants `White` and `Interact` the reader reads as `Color(White)`
-and `Button(Interact)`, 2 elements each against 1: `legacy-export.ow`, not
-measured in game). `bench/validate_wsstats.py` now also checks `stats` of each
+read (the other four are exactly the pairs of hero constants; a fifth, `legacy-export.ow`,
+differed by the bare legacy constants `White` and `Interact` the reader wraps as
+`Color(White)` and `Button(Interact)`: it is now counted as written, 1 element
+each, and agrees; whether the game charges the wrapped value is not measured). `bench/validate_wsstats.py` now also checks `stats` of each
 compiled `.ow` against the stats of its source (32 of 32).
 
 ## The audit

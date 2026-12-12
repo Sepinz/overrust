@@ -403,3 +403,141 @@ fn a_text_over_the_limit_is_reported_and_fails() {
     );
     assert!(figure(&out, "elements") > 32_768, "{out}");
 }
+
+/// Text of every construct the reader drops or rewrites: a lone `Else If`
+/// inside a `While` (with a nested `If`), a lone `Else` ending an `If`
+/// whose `End` is left out, a disabled condition, a stray `End` and a
+/// trailing `End`.
+const DROPPED: &str = "variables\n{\n\tglobal:\n\t\t0: a\n\t\t1: b\n\t\t2: c\n\t\t3: d\n}\n\n\
+rule(\"L\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tconditions\n\t{\n\t\tGlobal.a == 0;\n\
+\t\tdisabled Global.b != 5;\n\t}\n\n\tactions\n\t{\n\t\tWhile(Global.a < 3);\n\t\t\tGlobal.a += 1;\n\
+\t\t\tElse If(Global.d == 2);\n\t\t\t\tGlobal.b = 2;\n\t\t\t\tIf(Global.a == 3);\n\t\t\t\t\tGlobal.b = 3;\n\
+\t\t\t\tEnd;\n\t\t\tEnd;\n\t\t\tGlobal.c = 5;\n\t\tEnd;\n\t\tEnd;\n\t\tIf(Global.a == 1);\n\t\t\tGlobal.b = 1;\n\
+\t\tElse;\n\t\t\tGlobal.b = 2;\n\t\t\tIf(Global.c == 9);\n\t\t\t\tGlobal.d = 1;\n\t\t\tEnd;\n\t\tEnd;\n\t}\n}\n";
+
+#[test]
+fn nested_lone_else_and_stray_ends_are_counted() {
+    let d = scratch("nested");
+    let f = write(&d, "paste.ow", DROPPED);
+    let w = stats(&[&f]);
+    // As bench/wsstats.py counts the text (its `elements`, `all_actions`).
+    assert_eq!(figure(&w, "elements"), 58, "{w}");
+    assert_eq!(figure(&w, "actions"), 19, "{w}");
+    assert_eq!(figure(&w, "conditions"), 2);
+    assert!(w.contains("global vars       4 / 128 (4 used,"), "{w}");
+}
+
+#[test]
+fn disabled_blocks_are_counted_in_full() {
+    let d = scratch("disabled");
+    let text = "variables\n{\n\tglobal:\n\t\t0: a\n\t\t1: b\n}\n\nrule(\"D\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\
+        actions\n\t{\n\t\tdisabled If(Global.a == 5);\n\t\tGlobal.b = 6;\n\t\tdisabled End;\n\t\tGlobal.b = 7;\n\t}\n}\n";
+    let f = write(
+        &d,
+        "paste.ow",
+        &text.replace("actions\n\t{", "\tactions\n\t{"),
+    );
+    let w = stats(&[&f]);
+    assert_eq!(figure(&w, "actions"), 4, "{w}");
+    assert!(w.contains("0 rules, 0 conditions, 2 actions"), "{w}");
+    // 1 + If 4 + 3 + End 1 + 3 = 12 for the actions, and the rule.
+    assert_eq!(figure(&w, "elements"), 12, "{w}");
+}
+
+#[test]
+fn line_ends_do_not_change_the_count() {
+    let d = scratch("crlf");
+    let lf = write(&d, "lf.ow", DROPPED);
+    let crlf = write(&d, "crlf.ow", &DROPPED.replace('\n', "\r\n"));
+    let (a, b) = (stats(&[&lf]), stats(&[&crlf]));
+    assert_eq!(without_time(&a), without_time(&b));
+    let paste = write(&d, "paste.ow", &PASTE.replace('\n', "\r\n"));
+    assert_eq!(figure(&stats(&[&paste]), "elements"), 27);
+}
+
+#[test]
+fn cost_counts_what_stats_counts() {
+    let d = scratch("costeq");
+    let legacy = repo("crates/overrust-compiler/tests/workshop/legacy-export.ow");
+    let lone = repo("verify/lone-else.ow");
+    let dropped = write(&d, "dropped.ow", DROPPED);
+    for f in [
+        dropped.as_str(),
+        legacy.to_str().unwrap(),
+        lone.to_str().unwrap(),
+    ] {
+        let n = figure(&stats(&[f]), "elements");
+        let (ok, out, err) = run(&["cost", f, "--json", "--seconds", "1", "-q"]);
+        assert!(ok, "{err}");
+        assert!(
+            out.contains(&format!("\"elements\":{n},")),
+            "{f}: {n}\n{out}"
+        );
+    }
+}
+
+#[test]
+fn bare_legacy_constants_are_counted_as_written() {
+    // `White` is one element as the text has it, not the two of `Color(White)`
+    // the reader makes of it; each bare constant is one less. bench/wsstats.py
+    // counts legacy-export.ow as 29.
+    let w = stats(&[
+        repo("crates/overrust-compiler/tests/workshop/legacy-export.ow")
+            .to_str()
+            .unwrap(),
+    ]);
+    assert_eq!(figure(&w, "elements"), 29, "{w}");
+}
+
+#[test]
+fn overrust_without_an_extension_stays_overrust() {
+    let d = scratch("sniff");
+    for (name, text) in [
+        ("comment", "fn main() {} /* old\nrule(\"x\") was here */\n"),
+        ("two", "/* a */ /* b\nrule(\"x\")\n*/ fn main() {}\n"),
+        (
+            "string",
+            "global s: String = \"rule(\\\"x\\\")\";\nrule \"R\" {\n    s = \"a\";\n}\n",
+        ),
+        ("empty", ""),
+    ] {
+        let f = write(&d, name, text);
+        let (_, out, err) = run(&["check", &f]);
+        assert!(
+            !err.contains("E0700") && !out.contains("E0700"),
+            "{name}: {err}"
+        );
+        let s = stats(&[&f]);
+        assert!(s.starts_with("mode        compiled\n"), "{name}: {s}");
+    }
+    // The same on standard input.
+    let mut child = Command::new(EXE)
+        .args(["compile", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(
+        &mut child.stdin.take().unwrap(),
+        b"fn main() {} /* old\nrule(\"x\") was here */\n",
+    )
+    .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("E0700"));
+}
+
+#[test]
+fn optimise_on_source_is_said_to_do_nothing() {
+    let d = scratch("optsrc");
+    let f = write(
+        &d,
+        "main.ovr",
+        "global n: Number = 0;\nrule \"R\" {\n    n = 1;\n}\n",
+    );
+    let (ok, _, err) = run(&["stats", &f, "--optimise", "-q"]);
+    assert!(
+        ok && err.contains("`--optimise` changes nothing for source"),
+        "{err}"
+    );
+}

@@ -710,8 +710,10 @@ on either.
   text through the optimiser (and with `--no-opt` through the lowering
   again, which dropped a trailing `End` the paste had and counted no
   player variables). A legacy bare constant (`White` without `Color(...)`)
-  is counted as the value the reader makes of it (2 elements), where
-  `bench/wsstats.py` counts the bare word (1): not measured in game.
+  is counted as the bare word (1 element), as the text has it, though the
+  reader makes `Color(White)` of it (2); whether the game charges the
+  wrapped value after a paste is not measured (see
+  `docs/design/phase3-work-packages.md`, the in-game list).
   See `docs/qualification/errata-stats-as-written.md`.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,

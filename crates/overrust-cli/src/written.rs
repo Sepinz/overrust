@@ -185,6 +185,28 @@ fn slots(s: &Slots) -> String {
     )
 }
 
+/// `stats` of Workshop text after the optimiser when no text came out (the
+/// program is over the element limit): the report's layout, with the
+/// figures only the compilation knows and `-` for those that need the text.
+pub(crate) fn print_unwritten(c: &overrust_compiler::Compilation, total: Duration) {
+    let k = &c.counts;
+    let pct = f64::from(k.elements) * 100.0 / ELEMENT_LIMIT as f64;
+    println!("mode        {OPTIMISED}");
+    println!(
+        "elements    {:>7} / {ELEMENT_LIMIT} ({pct:.1}%)",
+        k.elements
+    );
+    println!("rules       {:>7}", k.rules);
+    println!("conditions  {:>7}", k.conditions);
+    println!("actions     {:>7}", k.actions);
+    println!("disabled          -");
+    println!("global vars {:>7} / 128", c.alloc.declared_global);
+    println!("player vars       -");
+    println!("subroutines       -");
+    println!("strings           -");
+    println!("time        {:>7.2} ms", total.as_secs_f64() * 1000.0);
+}
+
 /// `stats` of Workshop text after the optimiser: the compiled output, read
 /// back and counted as written.
 pub(crate) fn print_optimised(c: &overrust_compiler::Compilation, total: Duration) -> bool {

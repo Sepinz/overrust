@@ -400,8 +400,9 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
-    // `stats`, `cost` and `simulate` measure Workshop text as it is
-    // written, unless `--optimise` asks for the optimiser's.
+    // `stats` and `cost` measure Workshop text as it is written, unless
+    // `--optimise` asks for the optimiser's. (`simulate` reports behaviour,
+    // and runs the optimised text as `compile` writes it.)
     let mut preread = None;
     let mut mode = written::COMPILED;
     if written::measures(args) {
@@ -417,7 +418,14 @@ fn run(args: &Args) -> ExitCode {
                 mode = written::workshop_mode(args);
                 preread = Some(text);
             }
-            Ok(written::Input::Source(text)) => preread = text,
+            Ok(written::Input::Source(text)) => {
+                if args.optimise {
+                    eprintln!(
+                        "warning: `--optimise` changes nothing for source: it is always compiled"
+                    );
+                }
+                preread = text;
+            }
         }
     }
     let compiled = if args.fix {
@@ -437,7 +445,11 @@ fn run(args: &Args) -> ExitCode {
     let Some(out) = &c.output else {
         // Still useful when the only problem is the element limit.
         if args.cmd == Command::Stats && c.counts.elements > 0 {
-            print_stats(&c, mode, start.elapsed());
+            if mode == written::OPTIMISED {
+                written::print_unwritten(&c, start.elapsed());
+            } else {
+                print_stats(&c, mode, start.elapsed());
+            }
         }
         return ExitCode::FAILURE;
     };
@@ -485,8 +497,10 @@ fn run(args: &Args) -> ExitCode {
         Command::Stats => {
             // Workshop text after the optimiser is counted in the same
             // terms as text as written.
-            if mode != written::OPTIMISED || !written::print_optimised(&c, start.elapsed()) {
+            if mode != written::OPTIMISED {
                 print_stats(&c, mode, start.elapsed());
+            } else if !written::print_optimised(&c, start.elapsed()) {
+                written::print_unwritten(&c, start.elapsed());
             }
         }
         Command::Analyze => {

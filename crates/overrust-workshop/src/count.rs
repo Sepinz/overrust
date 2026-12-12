@@ -218,7 +218,9 @@ impl<'a> Counter<'a> {
         // it has was dropped by the reader.
         let (missing, extra) = (seen.implicit_ends, seen.stray_ends);
         c.actions = (c.actions + extra).saturating_sub(missing);
-        c.elements = (c.elements + extra).saturating_sub(missing);
+        c.elements = (c.elements + extra)
+            .saturating_sub(missing)
+            .saturating_sub(seen.bare_constants);
         c
     }
 
