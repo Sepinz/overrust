@@ -1,0 +1,102 @@
+settings
+{
+    main {
+        Description: "OverRust facts F5: Is Alive against Is Dead. Stay at hero select for 5 seconds, then pick a hero; the report is complete about 5 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: n
+		2: bot
+		3: hs_alive
+		4: hs_dead
+		5: hs_spawned
+		6: hs_samples
+		7: hs_first_alive
+		8: hs_first_dead
+		9: hs_first_spawned
+		40: detail_a
+		41: detail_b
+		42: detail_c
+		43: detail_d
+		44: detail_e
+		45: detail_f
+}
+
+rule("F5 host at hero select: sampled from the moment the host joins until they spawn")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Host Player;
+	}
+
+	actions
+	{
+		Global.hs_first_alive = Is Alive(Event Player);
+		Global.hs_first_dead = Is Dead(Event Player);
+		Global.hs_first_spawned = Has Spawned(Event Player);
+		Global.hs_samples = 0;
+		While(!Has Spawned(Event Player));
+			Global.hs_alive = Is Alive(Event Player);
+			Global.hs_dead = Is Dead(Event Player);
+			Global.hs_spawned = Has Spawned(Event Player);
+			Global.hs_samples += 1;
+			Wait(0.25, Ignore Condition);
+		End;
+	}
+}
+
+rule("F5 rows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F5   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator)"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.n = Null;
+		Global.stage = 1;
+		Global.detail_a = Custom String("Is Alive {0}   Is Dead {1}   alive == !dead {2}   (False True True)", Is Alive(Global.n), Is Dead(Global.n), Is Alive(Global.n) == !Is Dead(Global.n));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F5a  a Null player"), Global.detail_a, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 2;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Global.detail_c = Custom String("at the first sample: Is Alive {0}   Is Dead {1}   Has Spawned {2}   (sim: no hero select, True False True)", Global.hs_first_alive, Global.hs_first_dead, Global.hs_first_spawned);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F5c  the host at hero select, at the moment they joined"), Global.detail_c, Null, Left, 3, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_d = Custom String("at the last sample: Is Alive {0}   Is Dead {1}   samples {2} (about 20 for 5 s)   (sim: 0 0 0)", Global.hs_alive, Global.hs_dead, Global.hs_samples);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F5d  the host at hero select, just before they spawned"), Global.detail_d, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 3;
+		Create Dummy Bot(Hero(Ana), Team 2, 2, Position Of(Host Player) + Vector(-3, 0, 0), Forward);
+		Global.bot = Last Created Entity;
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
+		Global.detail_e = Custom String("before it left: Is Alive {0}   Is Dead {1}   (True False)", Is Alive(Global.bot), Is Dead(Global.bot));
+		Destroy Dummy Bot(Team 2, 2);
+		Wait(1, Ignore Condition);
+		Global.detail_b = Custom String("Is Alive {0}   Is Dead {1}   alive == !dead {2}   (sim: bots not modelled)", Is Alive(Global.bot), Is Dead(Global.bot), Is Alive(Global.bot) == !Is Dead(Global.bot));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F5b  a player who left (a dummy bot, stored, then destroyed)"), Global.detail_b, Null, Left, 2, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_f = Custom String("{0}   exists {1}   == Null {2}", Global.detail_e, Entity Exists(Global.bot), Global.bot == Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F5e  the same bot: before it left; after: Entity Exists and == Null"), Global.detail_f, Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

@@ -1,0 +1,214 @@
+settings
+{
+    main {
+        Description: "OverRust facts F1: True, False and Null in Number parameters. Pick a hero; the report is complete about 12 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: n
+		5: x
+		6: v
+		7: t0
+		8: r
+		9: s
+		10: s2
+		11: a
+		12: rnd
+		13: bot
+		14: p0
+		15: d_true
+		16: d_false
+		17: d_100
+		18: y
+		19: z
+		20: vy
+		21: vz
+		22: zero
+		23: seven
+		24: str
+		25: arr2
+		26: emp
+		27: neg
+		28: r2
+		40: detail_a
+		41: detail_b
+		42: detail_c
+		43: detail_d
+		44: detail_e
+		45: detail_f
+		46: detail_h
+		47: detail_i
+		48: detail_j
+		49: detail_k
+		50: detail_l
+		51: detail_m
+		52: detail_n
+		53: detail_o
+		54: detail_p
+		55: detail_q
+		56: detail_r
+		57: detail_s
+}
+
+rule("F1 setup: inputs set at run time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F1   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.n = Null;
+		Global.x = 5 * Global.one;
+		Global.v = Vector(Global.one, 2, 3);
+		Global.zero = 0 * Global.one;
+		Global.seven = 7 * Global.one;
+		Global.str = Custom String("abc");
+		Global.arr2 = Array(Global.one, 2);
+		Global.emp = Empty Array;
+		Global.neg = 0 - Global.one;
+		Global.a = Array(10 * Global.one, 20, 30);
+	}
+}
+
+rule("F1 sort order True: lines on the right")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(0.5, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line Z   sort order -0.5"), Null, Null, Right, -0.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line A   sort order 0.5"), Null, Null, Right, 0.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line B   sort order True"), Null, Null, Right, True, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  line C   sort order 1.5"), Null, Null, Right, 1.5, Color(Orange), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("F1g  order Z A B C: True is 1   Z B A C: True is 0"), Null, Null, Right, 2, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("F1 rows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.stage = 1;
+		Global.t0 = Total Time Elapsed;
+		Wait(True, Ignore Condition);
+		Global.r = Total Time Elapsed - Global.t0;
+		Global.t0 = Total Time Elapsed;
+		Wait(1, Ignore Condition);
+		Global.r2 = Total Time Elapsed - Global.t0;
+		Global.detail_a = Custom String("Wait(True) took {0} s (1.00)   [Wait(1) {1} s]", Global.r, Global.r2);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1a  Wait(True): 1 s if True reads 1, one tick if 0"), Global.detail_a, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 2;
+		Global.r = Vector(10 * Global.one, False, 5);
+		Global.detail_b = Custom String("Vector(10, False, 5) = {0} ((10.00, 0.00, 5.00))   Y {1} (0)", Global.r, Y Component Of(Global.r));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1b  Vector(10, False, 5)"), Global.detail_b, Null, Left, 2, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 3;
+		Global.rnd = Mapped Array(Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20), Random Integer(False, True));
+		Global.detail_c = Custom String("of 20 draws: {0} zeros, {1} ones, {2} other (sim: 0 or 1 each)", Count Of(Filtered Array(Global.rnd, Current Array Element == 0)), Count Of(Filtered Array(Global.rnd, Current Array Element == 1)), Count Of(Filtered Array(Global.rnd, (Current Array Element != 0) && (Current Array Element != 1))));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1c  Random Integer(False, True): 0 and 1 if read as numbers"), Global.detail_c, Null, Left, 3, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 4;
+		Global.detail_d = Custom String("a = [10, 20, 30]: a[True] {0} (20)   a[False] {1} (10)", Value In Array(Global.a, True), Value In Array(Global.a, False));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1d  Value In Array(a, True) and (a, False)"), Global.detail_d, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 5;
+		Global.s = 0;
+		Skip If(Global.t, True);
+		Global.s += 1;
+		Global.s += 10;
+		Global.s2 = 0;
+		Skip(True);
+		Global.s2 += 1;
+		Global.s2 += 10;
+		Global.detail_e = Custom String("Skip If(True, True): {0} (10)   Skip(True): {1} (10)   (11 = nothing skipped)", Global.s, Global.s2);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1e  a skip count of True skips one action"), Global.detail_e, Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 6;
+		Global.detail_h = Custom String("x = 5: x+True {0} (6)   x-True {1} (4)   x*True {2} (5)", Global.x + True, Global.x - True, Global.x * True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1h  number x with True: + - *"), Global.detail_h, Null, Left, 6, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.y = Global.x;
+		Global.y += True;
+		Global.z = Global.x;
+		Global.z -= True;
+		Global.detail_i = Custom String("x += True {0} (6)   x -= True {1} (4)   x / True {2} (5)", Global.y, Global.z, Global.x / True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1i  number x: += True, -= True, / True"), Global.detail_i, Null, Left, 7, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 7;
+		Global.detail_j = Custom String("v = (1, 2, 3): v+True {0}   v-True {1}   v*True {2}", Global.v + True, Global.v - True, Global.v * True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1j  vector v with True: + - *   (sim: as with 1, see F1j2)"), Global.detail_j, Null, Left, 8, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_k = Custom String("reference with 1: v+1 {0}   v-1 {1}   v*1 {2}", Global.v + 1, Global.v - 1, Global.v * 1);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1j2 vector v with the number 1 (what True replaces)"), Global.detail_k, Null, Left, 9, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.vy = Global.v;
+		Global.vy += True;
+		Global.vz = Global.v;
+		Global.vz -= True;
+		Global.detail_l = Custom String("v += True {0}   v -= True {1}", Global.vy, Global.vz);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1k  vector v: += True, -= True   (sim: (2, 3, 4) and (0, 1, 2))"), Global.detail_l, Null, Left, 10, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 8;
+		Global.detail_m = Custom String("0: ==Null {0} (True) [==0 {1}]   7: ==Null {2} (False)", Global.zero == Null, Global.zero == 0, Global.seven == Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1m  Null for 0 in ==, against 0 and 7"), Global.detail_m, Null, Left, 11, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_n = Custom String("0: >Null {0} (False) [>0 {1}]   7: >Null {2} (True)", Global.zero > Null, Global.zero > 0, Global.seven > Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1n  Null for 0 in >, against 0 and 7"), Global.detail_n, Null, Left, 12, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_o = Custom String("abc: ==Null {0} (False) [==0 {1}]   !=Null {2} (True)", Global.str == Null, Global.str == 0, Global.str != Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1o  Null for 0 against a string"), Global.detail_o, Null, Left, 13, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_p = Custom String("[1, 2]: ==Null {0} (False) [==0 {1}]   []: ==Null {2} (False)", Global.arr2 == Null, Global.arr2 == 0, Global.emp == Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1p  Null for 0 against an array, and the empty array"), Global.detail_p, Null, Left, 14, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_q = Custom String("False<0 {0} (False)   Null<0 {1} (False)   False<=0 {2} (True)", Global.f < 0, Global.n < 0, Global.f <= 0);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1q  False < 0 against Null < 0"), Global.detail_q, Null, Left, 15, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_r = Custom String("Null<=0 {0} (True)   -1<False {1} (True)   -1<Null {2} (True)", Global.n <= 0, Global.neg < False, Global.neg < Null);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1r  <= 0, and -1 below False and Null"), Global.detail_r, Null, Left, 16, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 9;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Create Dummy Bot(Hero(Ana), Team 2, 2, Position Of(Host Player) + Vector(-3, 0, 0), Forward);
+		Global.bot = Last Created Entity;
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
+		Global.stage = 10;
+		Start Throttle In Direction(Global.bot, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
+		Set Move Speed(Global.bot, False);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_false = Distance Between(Global.p0, Position Of(Global.bot));
+		Set Move Speed(Global.bot, True);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_true = Distance Between(Global.p0, Position Of(Global.bot));
+		Set Move Speed(Global.bot, 100);
+		Wait(0.5, Ignore Condition);
+		Global.p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_100 = Distance Between(Global.p0, Position Of(Global.bot));
+		Stop Throttle In Direction(Global.bot);
+		Global.detail_f = Custom String("bot moved in 2 s: speed True {0} m   speed False {1} m   speed 100 {2} m   (sim: 0 0 0, bots do not move)", Global.d_true, Global.d_false, Global.d_100);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1f  Set Move Speed(bot, True): 1% of speed 100, or none"), Global.detail_f, Null, Left, 17, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

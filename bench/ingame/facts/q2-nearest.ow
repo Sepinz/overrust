@@ -1,0 +1,35 @@
+settings
+{
+    main {
+        Description: "OverRust facts Q2: does Round To Integer(x, Nearest) import?"
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: x
+		1: r
+}
+
+rule("Q2 Round To Integer(x, Nearest)")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.x = 2.4;
+		Global.r = Round To Integer(Global.x, Nearest);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Q2  the paste imported; Round To Integer(2.4, Nearest) = {0} (2)", Global.r), Null, Null, Left, 1, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

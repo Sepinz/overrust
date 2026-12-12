@@ -1,0 +1,97 @@
+settings
+{
+    main {
+        Description: "OverRust facts F2: String Split on 0 with letter case and spaces. The report is complete about 2 seconds after start."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: text1
+		2: text2
+		3: text3
+		4: p1
+		5: p2
+		6: p3
+		7: packed
+		8: pieces
+		9: lit
+		10: ab
+		40: detail_a
+		41: detail_b
+		42: detail_c
+		43: detail_d
+		44: detail_e
+		45: detail_f
+		46: detail_g
+		47: detail_h
+		48: detail_i
+		49: detail_j
+		50: detail_k
+		51: detail_l
+		52: detail_m
+}
+
+rule("F2 rows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F2   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator); <> marks where a piece starts and ends"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.stage = 1;
+		Global.text1 = Custom String("Ab cD0lower0UPPER");
+		Global.text2 = Custom String("two  spaces0a  b");
+		Global.text3 = Custom String(" lead0trail 0 both ");
+		Global.p1 = String Split(Global.text1, First Of(Null));
+		Global.p2 = String Split(Global.text2, First Of(Null));
+		Global.p3 = String Split(Global.text3, First Of(Null));
+		Global.detail_a = Custom String("{0} pieces (3)   <{1}> == Ab cD: {2} (True)", Count Of(Global.p1), Global.p1[0], Global.p1[0] == Custom String("Ab cD"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2a  Ab cD0lower0UPPER, piece 0"), Global.detail_a, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_b = Custom String("<{0}> == lower: {1} (True)   <{2}>", Global.p1[1], Global.p1[1] == Custom String("lower"), Global.p1[2]);
+		Global.detail_c = Custom String("{0}   == UPPER: {1} (True)", Global.detail_b, Global.p1[2] == Custom String("UPPER"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2b  Ab cD0lower0UPPER, pieces 1 and 2"), Global.detail_c, Null, Left, 2, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 2;
+		Global.detail_d = Custom String("{0} pieces (2)   <{1}> == two  spaces: {2} (True)", Count Of(Global.p2), Global.p2[0], Global.p2[0] == Custom String("two  spaces"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2c  two  spaces0a  b (two spaces in each), piece 0"), Global.detail_d, Null, Left, 3, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_e = Custom String("<{0}> == a  b: {1} (True)   length {2} (4)", Global.p2[1], Global.p2[1] == Custom String("a  b"), String Length(Global.p2[1]));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2d  two  spaces0a  b, piece 1"), Global.detail_e, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 3;
+		Global.detail_f = Custom String("{0} pieces (3)   < lead>: <{1}> {2} (True)", Count Of(Global.p3), Global.p3[0], Global.p3[0] == Custom String(" lead"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2e  ( lead0trail 0 both ), a space at either end, piece 0"), Global.detail_f, Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_g = Custom String("<trail >: <{0}> {1} (True)   < both >: <{2}>", Global.p3[1], Global.p3[1] == Custom String("trail "), Global.p3[2]);
+		Global.detail_h = Custom String("{0} {1} (True)", Global.detail_g, Global.p3[2] == Custom String(" both "));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2f  pieces 1 and 2"), Global.detail_h, Null, Left, 6, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_i = Custom String("lengths {0} {1} {2} (5 6 6)", String Length(Global.p3[0]), String Length(Global.p3[1]), String Length(Global.p3[2]));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2g  String Length of the three pieces"), Global.detail_i, Null, Left, 7, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 4;
+		Global.ab = Custom String("Ab");
+		Global.detail_j = Custom String("Ab == ab: {0}   Ab == AB: {1}   Ab == Ab: {2}   (False False True)", Global.ab == Custom String("ab"), Global.ab == Custom String("AB"), Global.ab == Custom String("Ab"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2h  control: does == on strings tell letter case apart?"), Global.detail_j, Null, Left, 8, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 5;
+		Global.packed = Custom String("Alpha0beta0GAMMA0 dEl0ta 0e  ps0Zeta0ETA0the ta0Iota 0 kap pa0LaMbDa0mu0Nu  0xI0Omi  cron0PI0 rho0SigMa0tau UpUpUpUpUpUpUpUpUpUp");
+		Global.lit = Array(Custom String("Alpha"), Custom String("beta"), Custom String("GAMMA"), Custom String(" dEl"), Custom String("ta "), Custom String("e  ps"), Custom String("Zeta"), Custom String("ETA"), Custom String("the ta"), Custom String("Iota "), Custom String(" kap pa"), Custom String("LaMbDa"), Custom String("mu"), Custom String("Nu  "), Custom String("xI"), Custom String("Omi  cron"), Custom String("PI"), Custom String(" rho"), Custom String("SigMa"), Custom String("tau UpUpUpUpUpUpUpUpUpUp"));
+		Global.pieces = String Split(Global.packed, First Of(Null));
+		Global.detail_k = Custom String("text length {0} (128)   pieces {1} (20)   pieces unequal to their literal {2} (0)", String Length(Global.packed), Count Of(Global.pieces), Count Of(Filtered Array(Global.lit, Current Array Element != Global.pieces[Current Array Index])));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2i  20 pieces packed in 128 characters"), Global.detail_k, Null, Left, 9, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_l = Custom String("first unequal piece {0} (-1)   <{1}> <{2}>", Index Of Array Value(Mapped Array(Global.lit, Current Array Element == Global.pieces[Current Array Index]), False), Global.pieces[3], Global.pieces[4]);
+		Global.detail_m = Custom String("{0} <{1}>   (< dEl> <ta > <e  ps>)", Global.detail_l, Global.pieces[5]);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2j  the first unequal piece; pieces 3 to 5 shown"), Global.detail_m, Null, Left, 10, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_b = Custom String("<{0}>   (<Nu  >)   <{1}>   (<tau UpUpUpUpUpUpUpUpUpUp>)", Global.pieces[13], Last Of(Global.pieces));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F2k  pieces 13 and 19 (the last) shown"), Global.detail_b, Null, Left, 11, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}

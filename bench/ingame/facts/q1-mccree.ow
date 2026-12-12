@@ -1,0 +1,33 @@
+settings
+{
+    main {
+        Description: "OverRust facts Q1: does a paste that names the hero McCree import?"
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: h
+}
+
+rule("Q1 Hero(McCree)")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.h = Hero(McCree);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Q1  the paste imported; the hero reads {0}", Global.h), Null, Null, Left, 1, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

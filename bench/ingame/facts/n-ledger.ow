@@ -1,0 +1,102 @@
+settings
+{
+    main {
+        Description: "OverRust facts N3, N4, R4: ledger entries the game contradicted. The report is complete about 2 seconds after start."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: two
+		3: asin2
+		4: acos2
+		5: asin1
+		6: big
+		7: x
+		8: e30
+		9: e8
+		10: rows
+		11: needle
+		40: detail_a
+		41: detail_b
+		42: detail_c
+		43: detail_d
+		44: detail_e
+		45: detail_f
+		46: detail_g
+		47: detail_h
+		48: detail_i
+		49: detail_j
+		50: detail_k
+		51: detail_l
+}
+
+rule("N3, N4 and R4 rows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts N3 N4 R4   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator)"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.two = 2 * Global.one;
+		Global.stage = 1;
+		Global.asin2 = Arcsine In Degrees(Global.two);
+		Global.acos2 = Arccosine In Degrees(0 - Global.two);
+		Global.asin1 = Arcsine In Degrees(Global.one);
+		Global.detail_a = Custom String("(asin(2) - 90) * 1e6 = {0} (0)   (acos(-2) - 180) * 1e6 = {1} (0)", (Global.asin2 - 90) * 1000000, (Global.acos2 - 180) * 1000000);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   N3a  how far asin(2) is from 90, and acos(-2) from 180, in millionths"), Global.detail_a, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_b = Custom String("(asin(1) - 90) * 1e6 = {0} (0)   (asin(2) - asin(1)) * 1e6 = {1} (0)   asin(2) == 90 {2} (True)", (Global.asin1 - 90) * 1000000, (Global.asin2 - Global.asin1) * 1000000, Global.asin2 == 90);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   N3b  asin(1) against 90, and asin(2) against asin(1)"), Global.detail_b, Null, Left, 2, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 2;
+		Global.big = ((((3 * 10000000000) * 10000000000) * 10000000000) * 100000000) * Global.one;
+		Global.e30 = ((10000000000 * 10000000000) * 10000000000) * Global.one;
+		Global.e8 = 100000000 * Global.one;
+		Global.x = Global.big * 10;
+		Global.detail_c = Custom String("x = 3e38 * 10 shows {0} (0)   x / 1e30 = {1} (0)   3e38 / 1e30 = {2} (300000032)", Global.x, Global.x / Global.e30, Global.big / Global.e30);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   N4a  what 3e38 * 10 holds"), Global.detail_c, Null, Left, 3, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_d = Custom String("x == 1e8 {0} (False)   x > 1e8 {1} (False)   x < 1e8 {2} (True)", Global.x == Global.e8, Global.x > Global.e8, Global.x < Global.e8);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   N4b  x compared with 1e8"), Global.detail_d, Null, Left, 4, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 3;
+		Global.needle = Array(5 * Global.one, 6);
+		Global.rows = Array(Array(1 * Global.one, 2), Array(5, 6), Array(7));
+		Global.detail_e = Custom String("index {0} (1)   contains {1} (True)   [game 2026-12-09: index 2]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4a  [5, 6] in [[1, 2], [5, 6], [7]] (R4 again)"), Global.detail_e, Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(9 * Global.one), Array(5, 6));
+		Global.detail_f = Custom String("index {0} (1)   contains {1} (True)   [row 1, flat 1, row + 1 2]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4b  [5, 6] in [[9], [5, 6]]"), Global.detail_f, Null, Left, 6, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(1 * Global.one, 2, 3), Array(5, 6));
+		Global.detail_g = Custom String("index {0} (1)   contains {1} (True)   [row 1, flat 3, row + 1 2]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4c  [5, 6] in [[1, 2, 3], [5, 6]]"), Global.detail_g, Null, Left, 7, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(5 * Global.one), Array(5, 6));
+		Global.detail_h = Custom String("index {0} (1)   contains {1} (True)   [row 1, first element 0]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4d  [5, 6] in [[5], [5, 6]]"), Global.detail_h, Null, Left, 8, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(5 * Global.one, 6), Array(1, 2));
+		Global.detail_i = Custom String("index {0} (0)   contains {1} (True)", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4e  [5, 6] in [[5, 6], [1, 2]]"), Global.detail_i, Null, Left, 9, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(1 * Global.one, 2), Array(5, 6));
+		Global.detail_j = Custom String("Index Of 5: {0} (1)   Index Of 2: {1} (-1)   Contains 5: {2} (True)   [flat: 2, 1]", Index Of Array Value(Global.rows, 5), Index Of Array Value(Global.rows, 2), Array Contains(Global.rows, 5));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4f  a number in [[1, 2], [5, 6]]"), Global.detail_j, Null, Left, 10, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(1 * Global.one, 2, 5, 6);
+		Global.detail_k = Custom String("index {0} (2)   contains {1} (True)   [needle as 5: 2; rows: -1]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4g  [5, 6] in the flat array [1, 2, 5, 6]"), Global.detail_k, Null, Left, 11, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.rows = Array(Array(1 * Global.one, 2), Array(6, 5));
+		Global.detail_l = Custom String("index {0} (-1)   contains {1} (False)   [order ignored: 1]", Index Of Array Value(Global.rows, Global.needle), Array Contains(Global.rows, Global.needle));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   R4h  [5, 6] in [[1, 2], [6, 5]]"), Global.detail_l, Null, Left, 12, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 99;
+	}
+}
