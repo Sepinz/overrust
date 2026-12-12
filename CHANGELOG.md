@@ -21,6 +21,23 @@ version may change the language.
   `skirmish`: `skirmish` has a death every 10 s. `--scenario` is now
   refused by commands that do not use it, as other options are. With a
   named world the text header names it.
+* **Changed:** `--goal size` now outlines repeated action sequences into
+  generated subroutines (`_outline0`, ...), as `--experimental outline`
+  did (check A10, passed in game), and it is a goal of its own for the
+  first time: on the 48 corpus programs OverRust compiles it gives 3.78%
+  fewer elements than the default goal (it was 0.03%), at 0.36% more
+  simulated work. It takes no profile, but its search for repeats makes
+  `--goal size` compile about twice as slowly as before (the 48 corpus
+  programs: 1.6 s to 3.3 s; the default goal, unchanged, 2.4 s). The
+  default goal's output is byte-identical to before.
+  Two refusals are new, for every goal that outlines: a sequence that
+  calls a subroutine which can wait stays in its rule, and the rules of
+  a recursive subroutine are left as they are; a generated name skips a
+  name the program already uses. See
+  [docs/optimisation.md](docs/optimisation.md) and the
+  [size study](docs/research/phase3/size-study.md). A program that a goal
+  took over the element limit (W0502) is still redone for size without
+  outlining.
 * The `global-rules` experimental flag, which did nothing, is retired. It
   is still accepted, with a deprecation warning, so scripts keep working;
   it no longer appears in `--experimental help`, and `--experimental all`

@@ -305,6 +305,9 @@ counter live across a recursive call in the loop is now E0464
     +24% against 1,867 and +44%. King of the Hill 786 → 785. A property
     test outlines random programs, inlines the calls back and requires the
     original program.
+    Since P1b step 1 `--goal size` runs it (rate 0, no profile): 3.78% fewer
+    elements on the corpus than the default goal; see
+    [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
