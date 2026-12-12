@@ -253,3 +253,7 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
 6. P3 changed `verify/audit.ow` (renumbered temporaries),
    `verify/compressed.ow` and `verify/struct-arrays.ow` (a `For` stop,
    `Count Of(...)`, is no longer held in a temporary). Same check as 5.
+   Session 2's qualification of M1 (d6e1813) found 14 of 28 verify outputs
+   changed against rc.4, all `compare` same except the expected I5
+   self-count in `verify.ovr` (2713 to 2702); `promo-o6` and `promo-o9`
+   also changed and join this re-paste list.

@@ -620,7 +620,20 @@ pastes with a readout.
   sequences with a global rule.
 - **G9**. Event values and `Last ...` values three levels down: A10 and
   the other checks cover two. Outline stays within two levels, which costs
-  3,908 corpus elements; a yes would give them back.
+  3,908 corpus elements; a yes would give them back. Measured on the
+  corpus from one build (12e7f87, cap set for the run only), `--goal size`
+  against the default goal (583,452 elements):
+
+  | cap | elements | vs default | work | largest program | larger |
+  |---|---:|---:|---:|---:|---:|
+  | 2 (shipped) | 565,966 | -3.00% | +0.395% | +4.64% | 0 |
+  | 3 | 562,306 | -3.62% | +0.415% | +4.64% | 0 |
+  | none | 562,058 | -3.67% | +0.423% | +4.64% | 0 |
+
+  A pass at three levels licenses cap 3 only, which recovers 0.62 of the
+  0.67 points. On HO-1, M1 (cap 2) gave -2.91% (Session 2, d6e1813), so
+  even cap 3 is unlikely to reach 3.5% there; T1 stays judged as
+  registered, on the build as shipped.
 - **G10**. A HUD text, in-world text or effect that keeps re-evaluating,
   created inside an outlined subroutine: does it keep following the
   calling rule's `Event Player` after the call returns, as it does when
