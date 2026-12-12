@@ -51,6 +51,7 @@ mod world;
 
 use crate::ir::{EventHeader, Program, Src};
 use crate::special::Special;
+pub use eval::CREATIONS;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};

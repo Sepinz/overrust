@@ -27,7 +27,7 @@ type F1 = fn(f64) -> f64;
 /// reading it before or after a creation differs, as in the game. (Which
 /// projectile actions set `Last Created Entity` is not measured: they are
 /// counted, which can only make `compare` report more differences.)
-pub(crate) const CREATIONS: &[(&str, &[&str])] = &[
+pub const CREATIONS: &[(&str, &[&str])] = &[
     (
         "last_created_entity",
         &[

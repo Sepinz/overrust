@@ -47,14 +47,16 @@ under any goal, where each call is priced (0.25 elements per call per
 second under `balanced`, never under `speed`) and only a profit remains
 a profit. Under `size` a call costs nothing, so no profile is taken and
 compilation does not simulate the program for it; the search for repeats
-still roughly doubles compile time under `size` (corpus, 48 programs: 1.6 s
-to 3.3 s, against 2.4 s for the default goal).
+more than doubles compile time under `size` (corpus, 48 programs: 1.6 s
+to 3.5 s, against 2.4 s for the default goal; the candidate search is
+not incremental yet). Under `size`, a large program takes about three
+times as long as it did, and longer than under the default goal.
 
-On the 48 corpus programs OverRust compiles, `--goal size` is 3.78%
-(21,882 elements) smaller than the default goal, 38 programs are smaller
-and the largest gain is 24.3%. It adds 0.36% simulated work (`overrust
+On the 48 corpus programs OverRust compiles, `--goal size` is 3.68%
+(21,279 elements) smaller than the default goal, 38 programs are smaller
+and the largest gain is about 24%. It adds 0.35% simulated work (`overrust
 cost`, the model's work units; no program more than 4.64%) and about
-24,000 `Call Subroutine`s a second (sum over three scenarios). King of
+23,000 `Call Subroutine`s a second (sum over three scenarios). King of
 the Hill shrinks by one element (776 to 775); the generated 1,000-rule
 workload, which repeats its shapes, by 40% (24,710 to 14,817). The default
 goal's output does not change.
@@ -70,6 +72,17 @@ What does not move into a subroutine, and why:
   actions after the call see (the event player and event values after a
   wait one level down) is not checked in game (in-game question G2 of the
   [size study](research/phase3/size-study.md));
+* a `Create ...` action that sets a `Last ...` value (`Last Created
+  Entity`, `Last Text ID`, ...) or a read of one, unless the sequence
+  holds the creation first and every read of that kind in the rule: the
+  game may keep these per call stack (question G1), so a creation and the
+  reads of what it made are never separated by a call. A subroutine of
+  the program that reads the kind, and the rules of subroutines, keep
+  theirs in place;
+* a sequence that reads an event value other than `Event Player`
+  (`Victim`, `Event Damage`, ...) is shared only between rules of the same
+  event, so every caller has the value (G3). `Event Player` is shared
+  freely: a rule that reads it has one;
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is only known to be at least 1,001 (C6);

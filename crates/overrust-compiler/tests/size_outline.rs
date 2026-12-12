@@ -268,3 +268,89 @@ fn it_stops_at_the_workshop_s_128_subroutines() {
     assert_eq!(p.subroutine_names.len(), 128, "the limit is reached");
     assert_eq!(outlined_rules(&out).len(), 125);
 }
+
+/// A text is created and, later, `Last Text ID` is read: the sequence is
+/// `a` (a creation), the reads, and a tail of messages.
+const TAIL: &str = "small_message(all_players(), \"b\");                     small_message(all_players(), \"c\");                     small_message(all_players(), \"d\");";
+
+#[test]
+fn a_creation_and_the_reads_of_what_it_made_move_together_or_not_at_all() {
+    // Closed: the read is in the sequence, after the creation, and the rule
+    // reads `Last Text ID` nowhere else. It may move.
+    let closed = format!(
+        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
+         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
+"
+    );
+    let out = output(&closed, options(Goal::Size));
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Last Text ID")),
+        "{out}"
+    );
+    same_behaviour(&closed, Goal::Size);
+
+    // The read is after what repeats: the creation stays where it is.
+    let after = format!(
+        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} destroy_hud_text(last_text_id()); }}
+         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} wait(0.5); destroy_hud_text(last_text_id()); }}
+"
+    );
+    let out = output(&after, options(Goal::Size));
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Create HUD Text"), "{r}");
+    }
+    assert!(
+        !outlined_rules(&out).is_empty(),
+        "the messages still repeat"
+    );
+    same_behaviour(&after, Goal::Size);
+
+    // The read depends on a creation before the sequence.
+    let before = format!(
+        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
+         rule \"b\" {{ create_hud_text(all_players(), \"other\"); destroy_hud_text(last_text_id()); {TAIL} }}
+"
+    );
+    let out = output(&before, options(Goal::Size));
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Last Text ID"), "{r}");
+    }
+    same_behaviour(&before, Goal::Size);
+
+    // A read by a subroutine of the program, after the call.
+    let sub = format!(
+        "#[subroutine(global)]
+fn reads() {{ destroy_hud_text(last_text_id()); }}
+         rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}
+         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}
+"
+    );
+    let out = output(&sub, options(Goal::Size));
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Create HUD Text"), "{r}");
+    }
+}
+
+#[test]
+fn event_values_are_shared_only_between_rules_of_the_same_event() {
+    let seq = "small_message(all_players(), victim()); \
+               small_message(all_players(), attacker()); \
+               small_message(all_players(), event_damage());";
+    // Two events: nothing is shared.
+    let two = format!(
+        "rule \"a\" on died(team: All, player: All) {{ {seq} }}\n\
+         rule \"b\" on took_damage(team: All, player: All) {{ {seq} }}\n"
+    );
+    let out = output(&two, options(Goal::Size));
+    assert!(outlined_rules(&out).is_empty(), "{out}");
+    // The same event twice: shared.
+    let same = format!(
+        "rule \"a\" on died(team: All, player: All) {{ {seq} }}\n\
+         rule \"b\" on died(team: All, player: All) {{ {seq} }}\n"
+    );
+    let out = output(&same, options(Goal::Size));
+    assert_eq!(outlined_rules(&out).len(), 1, "{out}");
+    same_behaviour(&same, Goal::Size);
+}

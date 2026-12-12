@@ -20,6 +20,15 @@
 //!   the same outlined subroutine, and what the actions after the call
 //!   would see (event values after a wait in a nested call) is not
 //!   checked in game;
+//! * the `Last ...` values (`Last Created Entity`, `Last Text ID`, ...):
+//!   a sequence that creates one or reads one moves only if its first
+//!   touch of each kind is a creation in the sequence itself, and the
+//!   rule has no read of that kind outside the sequence (and no subroutine
+//!   of the program reads it, nor is the rule a subroutine's: the callers
+//!   read after it). Whether the game keeps them across a call is not
+//!   known (G1);
+//! * a sequence that reads an event value other than `Event Player` is
+//!   shared only between rules of the same event;
 //! * nothing in the rule of a subroutine on a call cycle (recursion): a
 //!   call there would add a level of calls to every level of the
 //!   recursion, and the game's depth limit is not known.
@@ -44,6 +53,7 @@
 //! and only candidates that still save something are taken. Without a
 //! profile, element savings alone decide.
 
+mod touch;
 mod weights;
 
 use overrust_catalog::catalog;
@@ -54,6 +64,7 @@ use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 use overrust_workshop::sim::Profile;
 use std::hash::{Hash, Hasher};
+use touch::{Counts, EV_OTHER, MAX_KINDS, Touches};
 use weights::{W, add_into, blocks_of, blocks_of_mut};
 
 /// Longest sequence considered, in statements.
@@ -82,9 +93,17 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         .collect();
     let mut added = 0;
     while p.subroutine_names.len() < MAX_SUBROUTINES {
-        let Some(best) = best_candidate(p, &weights, &kinds, seconds, rate) else {
+        let Some(Best {
+            seq: best,
+            need,
+            class,
+            touched,
+            counts,
+        }) = best_candidate(p, &weights, &kinds, seconds, rate)
+        else {
             break;
         };
+        let sub_reads = if touched == 0 { 0 } else { kinds.sub_reads(p) };
         let sub = SubIdx(p.subroutine_names.len() as u8);
         // A subroutine or rule of the program may already have the name.
         let name = (added..)
@@ -106,6 +125,18 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         for (r, w) in p.rules.iter_mut().zip(weights.iter_mut()) {
             if sp.counted_jumps(&r.actions) || kinds.cyclic_rule(r) {
                 continue;
+            }
+            // Event values mean the same only in rules of the same kind.
+            if kinds.class(r, need) != class {
+                continue;
+            }
+            // A creation and the reads of what it made stay together.
+            if touched != 0 {
+                let occurrences = count_in(&r.actions, &best);
+                let info = RuleInfo::new(r, &kinds);
+                if !info.closed(touched, &counts, occurrences, sub_reads) {
+                    continue;
+                }
             }
             replace_in(&mut r.actions, w, &best, &call, &mut sub_w);
         }
@@ -138,6 +169,8 @@ struct Kinds {
     /// The subroutines on a call cycle (recursion): their rules are left
     /// as they are, so no cycle gains a level of calls. As `waiting`.
     cyclic: Vec<bool>,
+    /// What statements read and create of the `Last ...` and event values.
+    touches: Touches,
 }
 
 impl Kinds {
@@ -161,6 +194,7 @@ impl Kinds {
             e.retain(|&j| j < n);
         }
         k.waiting = waiting;
+        k.touches = Touches::new(p);
         // Waiting spreads to the callers, to a fixed point.
         let mut changed = true;
         while changed {
@@ -224,6 +258,33 @@ impl Kinds {
             pinned,
             waiting: Vec::new(),
             cyclic: Vec::new(),
+            touches: Touches::empty(),
+        }
+    }
+
+    /// The kinds of `Last ...` value that the rules of the program's
+    /// subroutines read.
+    fn sub_reads(&self, p: &Program) -> u32 {
+        p.rules
+            .iter()
+            .filter(|r| matches!(r.event, EventHeader::Subroutine(_)))
+            .flat_map(|r| &r.actions)
+            .fold(0, |f, s| f | self.touches.touch(s).reads)
+    }
+
+    /// What decides which rules may share a sequence that reads the event
+    /// values `need`: nothing if it reads none, or only `Event Player` (which
+    /// every rule that can read it has, and means the caller's); the rule's
+    /// own event if it reads another (`Victim`, `Event Damage`, ...), so the
+    /// callers' events agree on them. A subroutine's rule is its own kind:
+    /// what its callers' events are is not known.
+    fn class(&self, r: &Rule, need: u32) -> u64 {
+        if need & EV_OTHER == 0 {
+            return 0;
+        }
+        match &r.event {
+            EventHeader::Global(e) | EventHeader::Player { event: e, .. } => 0x100 + u64::from(e.0),
+            EventHeader::Subroutine(SubIdx(i)) => 0x1_0000 + u64::from(*i),
         }
     }
 
@@ -293,21 +354,23 @@ fn best_candidate(
     kinds: &Kinds,
     seconds: f64,
     rate: f64,
-) -> Option<Vec<Stmt>> {
+) -> Option<Best> {
     let counter = Counter::new(p);
-    let mut blocks: Vec<(&[Stmt], &[W])> = Vec::new();
+    let mut blocks: Blocks = Vec::new();
     let sp = overrust_workshop::Special::get();
-    for (r, w) in p.rules.iter().zip(weights) {
+    let infos: Vec<RuleInfo> = p.rules.iter().map(|r| RuleInfo::new(r, kinds)).collect();
+    let sub_reads = kinds.sub_reads(p);
+    for ((r, w), info) in p.rules.iter().zip(weights).zip(&infos) {
         // A rule that jumps by counting actions keeps its layout.
         if sp.counted_jumps(&r.actions) || kinds.cyclic_rule(r) {
             continue;
         }
-        gather(&r.actions, w, &mut blocks);
+        gather(&r.actions, w, info, &mut blocks);
     }
     // Per sequence hash: occurrences, cost and where the first one is.
     let mut seen: FxHashMap<u64, Group> = FxHashMap::default();
     for id in 0..blocks.len() {
-        collect(id, p, &blocks, &counter, kinds, &mut seen);
+        collect(id, p, &blocks, &counter, kinds, sub_reads, &mut seen);
     }
     let mut best: Option<(f64, &Group)> = None;
     for g in seen.values() {
@@ -329,8 +392,67 @@ fn best_candidate(
             best = Some((save, g));
         }
     }
-    best.map(|(_, g)| blocks[g.block].0[g.start..g.end].to_vec())
+    best.map(|(_, g)| {
+        let seq = blocks[g.block].0[g.start..g.end].to_vec();
+        let (mut touched, mut counts) = (0, [0; MAX_KINDS]);
+        for s in &seq {
+            let t = kinds.touches.touch(s);
+            touched |= t.reads | t.creates;
+            kinds.touches.read_counts(s, &mut counts);
+        }
+        Best {
+            seq,
+            need: g.need,
+            class: g.class,
+            touched,
+            counts,
+        }
+    })
 }
+
+/// The sequence chosen, and what limits where it may be used.
+struct Best {
+    seq: Vec<Stmt>,
+    /// The event values it reads, and the class of rules that may share it.
+    need: u32,
+    class: u64,
+    /// The kinds of `Last ...` value it reads or creates, and how many
+    /// statements read each.
+    touched: u32,
+    counts: Counts,
+}
+
+/// What a rule reads of the `Last ...` values.
+struct RuleInfo<'a> {
+    rule: &'a Rule,
+    /// Per kind, the statements of the rule that read it.
+    totals: Counts,
+}
+
+impl<'a> RuleInfo<'a> {
+    fn new(rule: &'a Rule, kinds: &Kinds) -> Self {
+        RuleInfo {
+            rule,
+            totals: kinds.touches.totals(&rule.actions),
+        }
+    }
+
+    /// Whether a sequence that touches the kinds `touched`, reading each
+    /// `counts` times, and found `n` times in the rule, takes with it every
+    /// read of them: none is left outside, to see what the call may not
+    /// keep. Not in a subroutine's rule, whose callers read after it, nor
+    /// where a subroutine of the program reads them.
+    fn closed(&self, touched: u32, counts: &Counts, n: u32, sub_reads: u32) -> bool {
+        !matches!(self.rule.event, EventHeader::Subroutine(_))
+            && sub_reads & touched == 0
+            && (0..MAX_KINDS)
+                .filter(|k| touched >> k & 1 != 0)
+                .all(|k| self.totals[k] == counts[k] * n)
+    }
+}
+
+/// The blocks of the rules, with their weights and rule.
+type Blocks<'a> = Vec<(&'a [Stmt], &'a [W], &'a RuleInfo<'a>)>;
 
 struct Group {
     /// The first occurrence: `blocks[block][start..end]`.
@@ -343,14 +465,17 @@ struct Group {
     runs: u64,
     /// (block, end) of the last counted occurrence, to skip overlaps.
     last: (usize, usize),
+    /// The event values the sequence reads, and which rules may share it.
+    need: u32,
+    class: u64,
 }
 
 /// Lists `block` and every block nested in it, with their weights.
-fn gather<'a>(block: &'a [Stmt], w: &'a [W], out: &mut Vec<(&'a [Stmt], &'a [W])>) {
-    out.push((block, w));
+fn gather<'a>(block: &'a [Stmt], w: &'a [W], r: &'a RuleInfo<'a>, out: &mut Blocks<'a>) {
+    out.push((block, w, r));
     for (s, ws) in block.iter().zip(w) {
         for (b, wb) in blocks_of(s).into_iter().zip(&ws.kids) {
-            gather(b, wb, out);
+            gather(b, wb, r, out);
         }
     }
 }
@@ -359,15 +484,19 @@ fn gather<'a>(block: &'a [Stmt], w: &'a [W], out: &mut Vec<(&'a [Stmt], &'a [W])
 fn collect(
     id: usize,
     p: &Program,
-    blocks: &[(&[Stmt], &[W])],
+    blocks: &[(&[Stmt], &[W], &RuleInfo<'_>)],
     counter: &Counter<'_>,
     kinds: &Kinds,
+    sub_reads: u32,
     seen: &mut FxHashMap<u64, Group>,
 ) {
-    let (block, w) = blocks[id];
+    let (block, w, info) = blocks[id];
+    let rule = info.rule;
     let runs = |i: usize| w.get(i).map_or(0, |x| x.runs);
     let hashes: Vec<u64> = block.iter().map(stmt_hash).collect();
     let movable: Vec<bool> = block.iter().map(|s| kinds.movable(p, s, false)).collect();
+    let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(s)).collect();
+    let tops: Vec<Option<usize>> = block.iter().map(|s| kinds.touches.creates_top(s)).collect();
     let costs: Vec<u32> = block
         .iter()
         .map(|s| counter.stmts(std::slice::from_ref(s)))
@@ -375,13 +504,37 @@ fn collect(
     for i in 0..block.len() {
         let mut h = FxHasher::default();
         let mut cost = 0;
+        let mut need = 0;
+        let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
             if !movable[j] {
                 break;
             }
             hashes[j].hash(&mut h);
             cost += costs[j];
-            let key = h.finish() ^ ((j - i) as u64).rotate_left(32);
+            need |= touches[j].events;
+            let t = &touches[j];
+            // A read of what an earlier statement of the sequence did not
+            // create would depend on what happened before it.
+            if t.reads & !created != 0 {
+                break;
+            }
+            if t.reads | t.creates != 0 {
+                touched |= t.reads | t.creates;
+                if t.reads != 0 {
+                    kinds.touches.read_counts(&block[j], &mut read_in);
+                }
+                if let Some(k) = tops[j] {
+                    created |= 1 << k;
+                }
+            }
+            if touched != 0 && !info.closed(touched, &read_in, 1, sub_reads) {
+                continue;
+            }
+            let class = kinds.class(rule, need);
+            let key = h.finish()
+                ^ ((j - i) as u64).rotate_left(32)
+                ^ class.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let slice = &block[i..=j];
             match seen.get_mut(&key) {
                 Some(g) => {
@@ -408,12 +561,33 @@ fn collect(
                             count: 1,
                             runs: runs(i),
                             last: (id, j + 1),
+                            need,
+                            class,
                         },
                     );
                 }
             }
         }
     }
+}
+
+/// How many occurrences `replace_in` would replace.
+fn count_in(block: &[Stmt], seq: &[Stmt]) -> u32 {
+    let n = seq.len();
+    let mut found = 0;
+    let mut i = 0;
+    while i < block.len() {
+        if i + n <= block.len() && block[i..i + n] == *seq {
+            found += 1;
+            i += n;
+        } else {
+            for b in blocks_of(&block[i]) {
+                found += count_in(b, seq);
+            }
+            i += 1;
+        }
+    }
+    found
 }
 
 /// Replaces non-overlapping occurrences of `seq` (left to right) in `block`
