@@ -121,7 +121,7 @@ The other limits are settled well enough for design: 32,768 elements, 128 variab
 ## 4. What the sitting unlocks, in order
 
 1. **G10, G3/G7:** soundness of the outlining already shipped in `--goal size`. A failure here means a fix before M1 ships, not an optimisation.
-2. **G9:** whether a depth cap of 3 is sound. That recovers at most 0.67 points in sample. T1 on HO-1 currently measures −2.91% (section 6), so even the whole 0.67 would leave it below 3.5%.
+2. **G9:** whether a depth cap of 3 is sound. Session 1 measured the corpus (12e7f87, size-study §9) at cap 2 −3.00%, cap 3 −3.62% and no cap −3.67%. The work limit holds in all three (+0.40%, +0.42%, +0.42%; largest program +4.64%), and no program is larger. So a G9 pass recovers 0.62 points on the corpus. On HO-1 (−2.91% at cap 2) that probably still falls short of 3.5%. G9 is worth doing but does not decide T1, so it keeps normal priority.
 3. **F1/F4/F2:** the T2 rewrites const-forms (about −2%) and pack-strings.
 4. **E1/E2:** the pool model of the `ui` and `entity` libraries, before they are designed further.
 5. **F3-AA and P:value:** the sitting's null and positive controls, which XC depends on.
