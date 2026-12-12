@@ -23,7 +23,11 @@ pub fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number {
 
 /// `x` moved towards `target` by at most `amount`, never past it.
 pub fn approach(x: Number, target: Number, amount: Number) -> Number {
-    if x < target { min(x + amount, target) } else { max(x - amount, target) }
+    if x < target {
+        min(x + amount, target)
+    } else {
+        max(x - amount, target)
+    }
 }
 
 /// `x` wrapped into `0`..`n`, also when it is negative (the Workshop's
@@ -34,7 +38,13 @@ pub fn wrap(x: Number, n: Number) -> Number {
 
 /// -1, 0 or 1, as `x` is negative, zero or positive.
 pub fn sign(x: Number) -> Number {
-    if x > 0 { 1 } else if x < 0 { -1 } else { 0 }
+    if x > 0 {
+        1
+    } else if x < 0 {
+        -1
+    } else {
+        0
+    }
 }
 
 /// `x` rounded to the nearest multiple of `amount`.
@@ -44,7 +54,11 @@ pub fn snap(x: Number, amount: Number) -> Number {
 
 /// `part` as a whole-number percentage of `whole` (0 when `whole` is 0).
 pub fn percent(part: Number, whole: Number) -> Number {
-    if whole == 0 { 0 } else { round_to_integer(part * 100 / whole, Rounding::ToNearest) }
+    if whole == 0 {
+        0
+    } else {
+        round_to_integer(part * 100 / whole, Rounding::ToNearest)
+    }
 }
 
 /// Whether `x` lies between `lo` and `hi`, both included.

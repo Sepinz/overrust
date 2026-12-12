@@ -1202,6 +1202,35 @@ The debugger:
   its call saved it, and packed locals are never saved (above), so it is
   always not live there.
 
+Match state (found porting koth, 2026-12-12):
+
+* **A mode that ends on `Match Time` ends at once.** `Match Time` is an
+  `oracle:match_time` stand-in drawn per tick, and `Set Match Time` is
+  neither run nor followed (`docs/fidelity.md`, unmodelled values), so
+  the stand-in soon reads 0 or less. A time-up rule on
+  `match_time() <= 0` fires in the first ticks of every world, and
+  `simulate`, `cost` and `compare` then measure a finished game: koth
+  declares a draw in tick 1, its capture, overtime and hill rules never
+  run, and `compare` of two koth versions says "same behaviour" while
+  checking almost nothing. Until the simulator follows `Set Match Time`,
+  give such a mode a clock of its own when simulating it
+  (`crates/overrust-cli/tests/koth_port.rs` does). Minimal repro; `overrust
+  simulate` prints `time up at 0` (0 to 0.05 s in skirmish, duel, full,
+  brawl and bots) where the game would wait 600 s:
+
+  ```rust
+  global ended: Bool;
+
+  rule "Start" {
+      set_match_time(600);
+  }
+
+  rule "Time up" when !ended && match_time() <= 0 {
+      ended = true;
+      big_message(all_players(), format!("time up at {}", total_time_elapsed()));
+  }
+  ```
+
 ## Coordination with the compiler line
 
 Agreed 2026-12-02. This line owns `sim/**`, the cost, compare and test

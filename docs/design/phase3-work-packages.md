@@ -269,3 +269,11 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    and read Script Diagnostics: does the game charge the bare word (1
    element, as `overrust stats` now counts it as written: 29 for that
    file) or the wrapped value it reads it as (2 each: 33)?
+8. In a `Player Left Match` rule, can the leaving player's player
+   variables still be read (and are entities it created still alive)?
+   Create an effect per player, keep its handle in a player variable,
+   then have one player leave: does `destroy_effect(event_player().fx)`
+   on `player_left` destroy it, and does the entity count fall? Decides
+   whether `entity` cleanup on leave can read the mode's own handles or
+   needs a global registry of owners
+   ([library-architecture.md](library-architecture.md)).

@@ -201,6 +201,65 @@ mod tests {
     }
 
     #[test]
+    fn an_impl_block_opens_on_its_own_line() {
+        // Its first item, doc comment or not, was glued to the brace
+        // (`impl R {/// Doc.`), as in `std/round.ovr`.
+        same(
+            "impl R {\n    /// Doc.\n    pub fn f() -> Number {\n        1\n    }\n\n    \
+             fn g() {}\n}\n",
+        );
+        same("impl R {\n    fn g() {}\n}\n");
+        same("trait T {\n    /// Doc.\n    fn g(&self);\n}\n");
+        same("impl R { // why\n    fn g() {}\n}\n");
+        assert_eq!(fmt("impl R {fn g() {}}"), "impl R {\n    fn g() {}\n}\n");
+    }
+
+    #[test]
+    fn a_doc_comment_glued_to_a_brace_is_moved_to_its_own_line() {
+        // rc.4's formatter wrote `impl R {/// Doc.`: formatting that text
+        // again repairs it rather than keeping the doc on the brace line.
+        let want = "impl R {\n    /// Doc.\n    fn g() {}\n}\n";
+        assert_eq!(fmt("impl R {/// Doc.\n    fn g() {}\n}\n"), want);
+        assert_eq!(fmt("impl R { /// Doc.\n    fn g() {}\n}\n"), want);
+        assert_eq!(
+            fmt("trait T {/// Doc.\n    fn g(&self);\n}\n"),
+            "trait T {\n    /// Doc.\n    fn g(&self);\n}\n"
+        );
+        // A plain comment on the brace line stays there.
+        same("impl R { // why\n    fn g() {}\n}\n");
+    }
+
+    #[test]
+    fn formatting_is_deterministic_across_runs_and_threads() {
+        // A flaky "std/round.ovr is not formatted" was reported: the same
+        // text must format to the same bytes every time, on any thread,
+        // and formatting the output again must change nothing.
+        let src = include_str!("../../overrust-compiler/std/round.ovr");
+        let first = fmt(src);
+        assert_eq!(fmt(&first), first, "not idempotent");
+        let runs: Vec<String> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| (0..8).map(|_| fmt(src)).collect::<Vec<_>>()))
+                .collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(runs.len(), 64);
+        assert!(
+            runs.iter().all(|r| *r == first),
+            "output varied between runs"
+        );
+    }
+
+    #[test]
+    fn keywords_in_attributes_stay_bare_words() {
+        // `global` and `player` were written `r#global` and `r#player`.
+        same("#[subroutine(global)]\nfn f() {}\n\n#[subroutine(player)]\nfn g() {}\n");
+        same("#[test(players: 2)]\nfn t() {}\n");
+        // Outside attributes a keyword used as a name keeps its `r#`.
+        same("rule \"x\" {\n    r#global = 1;\n}\n");
+    }
+
+    #[test]
     fn syntax_errors_are_reported_not_formatted() {
         assert!(matches!(format("rule {"), Err(FormatError::Syntax(_))));
     }

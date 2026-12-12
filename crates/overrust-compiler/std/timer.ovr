@@ -68,7 +68,11 @@ impl Countdown {
     pub fn show(&self, label: String) {
         create_hud_text(
             visible_to: all_players(Team::AllTeams),
-            header: format!("{} {}", label, round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up)),
+            header: format!(
+                "{} {}",
+                label,
+                round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up),
+            ),
             location: HudLocation::Top,
             reevaluation: HudReevaluation::VisibleToAndString,
         );

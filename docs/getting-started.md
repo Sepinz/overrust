@@ -236,7 +236,9 @@ Split a program into files with `mod`: `mod zone;` in `main.ovr` includes
 `zone.ovr` from the same directory, and `pub` items are shared.
 [examples/zone](../examples/zone) is a small king-of-the-hill mode built
 that way; [examples/streaks.ovr](../examples/streaks.ovr) shows enums,
-constants, inlined functions and subroutines.
+constants, inlined functions and subroutines;
+[examples/koth-std](../examples/koth-std) is a whole king-of-the-hill mode
+on the standard library's `Round`, `Countdown` and `Circle`.
 
 Where to go next:
 
