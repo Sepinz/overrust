@@ -48,7 +48,20 @@ RE_EN_EVENT = re.compile(r'Ongoing - |\bPlayer [A-Z]|\bSubroutine\b')
 RE_URL = re.compile(r'github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)')
 
 
+CACHE = EVID / "gh-cache"
+
+
 def gh_json(path: str, tries: int = 6):
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cf = CACHE / (hashlib.sha256(path.encode()).hexdigest() + ".json")
+    if cf.exists():
+        return json.loads(cf.read_text(encoding="utf-8"))
+    v = _gh_json(path, tries)
+    cf.write_text(json.dumps(v), encoding="utf-8")
+    return v
+
+
+def _gh_json(path: str, tries: int = 6):
     for a in range(tries):
         p = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8")
         if p.returncode == 0:
@@ -121,7 +134,15 @@ def fetch(full: str, branch: str) -> tuple[Path, str]:
         subprocess.run(["git", "init", "-q"], cwd=d, check=True)
         subprocess.run(["git", "remote", "add", "origin", f"https://github.com/{full}.git"], cwd=d, check=True)
     subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", branch], cwd=d, check=True)
-    subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d, check=True)
+    if subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d).returncode != 0:
+        # A path Windows cannot create (e.g. a folder ending in a space): check out only the
+        # candidate file types and licence files, which is all the selection reads.
+        pats = ["*.opy", "*.ow", "*.txt", "*.workshop", "*.owc", "LICENSE*", "LICENCE*", "COPYING*",
+                "UNLICENSE*", "license*"]
+        subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *pats], cwd=d, check=True)
+        r = subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d)
+        if r.returncode != 0:
+            raise RuntimeError(f"{full}: cannot check out even sparsely")
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=d, capture_output=True, text=True).stdout.strip()
     return d, sha
 

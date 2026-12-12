@@ -169,3 +169,8 @@ OSTW reads neither OverPy nor Workshop text, so it is not part of HO-1.
      its own level, "differs only in simulate's world", and is not counted as "differs". The
      baseline's levels are still recorded next to it, unchanged, so both readings can be
      checked.
+2. **Checkout fallback (2026-12-12; before any program was selected).** One candidate
+   repository has a path Windows cannot create, which stopped the first selection run. When a
+   full checkout fails, the script now checks out only the candidate file types and licence
+   files, which is everything the rule reads. GitHub API answers are cached in the evidence
+   folder, so the rerun sees the same metadata. The rule itself is unchanged.
