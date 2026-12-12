@@ -395,8 +395,8 @@ Against the registered target:
   plain actions) are not the shape it takes. On the corpus it is 3.9% and the
   median program gains 2.2%. The registered threshold stands as a statement
   about programs of corpus size; Session 2's HO-1 is the check that
-  matters for T1, and the generated `rulesN` workloads (-35% to -41%) show
-  its ceiling.
+  matters for T1, and the generated workloads `rules10` to `rules1000` (-13% to -43%)
+  show its ceiling.
 - **T2 held-out (>= 6%): met**, -11.2%, and the tripwire (under 4%) is clear.
   But 174 of the 241 elements are `pack-strings`, which these programs,
   written to cover string tables, over-represent (5 of 16 have one; on the
