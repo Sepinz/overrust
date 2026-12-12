@@ -324,6 +324,32 @@ it declares and uses, its strings, and the heaviest rules. The first line,
 OPTIONS:
     --optimise            Measure Workshop text after the optimiser has been
                           at it (also --optimize); not with --no-opt
+    --by-function         After the report, where the elements go: each
+                          source function (std ones too) and rule with its
+                          own elements (its statements, every inlined
+                          copy), its total (with what it calls) and its
+                          calls, then a glue row for code with no source
+                          function. The rows and the glue add up to the
+                          program. A function whose body is one expression
+                          is inlined into its caller's statement, so its
+                          elements are the caller's: docs/std-costs.md
+                          prices a call of each std function. OverRust
+                          source only
+    --variables           After the report, where the variables go, global
+                          and player against the 128 limits: declared,
+                          struct fields, pooled locals (shared by rules),
+                          a rule's own locals, subroutine slots and the
+                          optimiser's hoist temporaries. OverRust source
+                          only
+    --top <N>             Rows of --by-function (default 20; 0: all)
+    --json                Write the report as one JSON object instead:
+                          `mode`, `elements`, `rules`, `conditions`,
+                          `actions`, `variables` (by scope, with the
+                          categories above), `subroutines`,
+                          `heaviest_rules`, and for source `by_function`
+                          (every row, `glue`, `attributed`, `program`).
+                          Workshop text gives the figures its report has.
+                          `-q` keeps its meaning
 ";
 
 const SIMULATE: &str = "\

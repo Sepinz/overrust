@@ -1,5 +1,6 @@
 //! `overrust`: the OverRust command-line compiler.
 
+mod accounting;
 mod args;
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
@@ -411,6 +412,12 @@ fn run(args: &Args) -> ExitCode {
                 eprintln!("error: {e}");
                 return ExitCode::from(2);
             }
+            Ok(written::Input::Workshop(_)) if args.by_function || args.variables => {
+                eprintln!(
+                    "error: `--by-function` and `--variables` need OverRust source: Workshop text has no functions or locals to attribute"
+                );
+                return ExitCode::from(2);
+            }
             Ok(written::Input::Workshop(text)) if !args.optimise => {
                 return written::run(args, &opts, text, start);
             }
@@ -445,10 +452,10 @@ fn run(args: &Args) -> ExitCode {
     let Some(out) = &c.output else {
         // Still useful when the only problem is the element limit.
         if args.cmd == Command::Stats && c.counts.elements > 0 {
-            if mode == written::OPTIMISED {
+            if mode == written::OPTIMISED && !args.cost_json {
                 written::print_unwritten(&c, start.elapsed());
             } else {
-                print_stats(&c, mode, start.elapsed());
+                print_stats_for(args, &c, &sm, mode, start.elapsed());
             }
         }
         return ExitCode::FAILURE;
@@ -498,9 +505,16 @@ fn run(args: &Args) -> ExitCode {
             // Workshop text after the optimiser is counted in the same
             // terms as text as written.
             if mode != written::OPTIMISED {
-                print_stats(&c, mode, start.elapsed());
-            } else if !written::print_optimised(&c, start.elapsed()) {
-                written::print_unwritten(&c, start.elapsed());
+                print_stats_for(args, &c, &sm, mode, start.elapsed());
+            } else if !written::print_optimised(&c, start.elapsed(), args.cost_json) {
+                if args.cost_json {
+                    print!(
+                        "{}",
+                        accounting::json_compiled(&c, None, mode, start.elapsed())
+                    );
+                } else {
+                    written::print_unwritten(&c, start.elapsed());
+                }
             }
         }
         Command::Analyze => {
@@ -801,6 +815,7 @@ fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
         analysis: Default::default(),
         debug: None,
         packages: Vec::new(),
+        account: None,
     }
 }
 
@@ -1172,6 +1187,31 @@ fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
         let _ = writeln!(err, "error: compilation failed with {e} error{}", plural(e));
     } else if w > 0 && !args.quiet {
         let _ = writeln!(err, "warning: {w} warning{} emitted", plural(w));
+    }
+}
+
+/// `stats` of a compiled program: the usual report, then what the flags ask
+/// for; or the JSON.
+fn print_stats_for(args: &Args, c: &Compilation, sm: &SourceMap, mode: &str, total: Duration) {
+    let report = overrust_compiler::account::by_function(c, sm);
+    if args.cost_json {
+        print!(
+            "{}",
+            accounting::json_compiled(c, report.as_ref(), mode, total)
+        );
+        return;
+    }
+    print_stats(c, mode, total);
+    if args.variables {
+        println!();
+        print!("{}", accounting::variables_text(c));
+    }
+    if args.by_function {
+        println!();
+        match &report {
+            Some(r) => print!("{}", accounting::by_function_text(r, args.top)),
+            None => println!("elements by function: none (the program produced no text)"),
+        }
     }
 }
 

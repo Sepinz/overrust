@@ -22,6 +22,9 @@ Each module has tests that run in the simulator
 (`crates/overrust-compiler/std/tests`). This page is generated from the
 sources by `bench/std_doc.py`.
 
+What one call of each function costs (elements, variables, texts, entities)
+is in [std-costs.md](std-costs.md).
+
 | Module | What it is for |
 |---|---|
 | [`std::array`](#stdmod-array) | Questions about an array that take a closure: how many elements pass a test, whether any or all do, and a sum of a key. Each function is inlined and the closure is substituted where the function calls it, so nothing is stored at run time, and a closure may read the caller's variables. The array may hold numbers, players, vectors or any other single value (not structs). |

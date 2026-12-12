@@ -33,6 +33,44 @@ pub struct AllocStats {
     /// them are `_hoist` temporaries the optimiser added.
     pub declared_global: u32,
     pub hoisted_global: u32,
+    /// Where each scope's variables go (`overrust stats --variables`).
+    pub global: VarSplit,
+    pub player: VarSplit,
+}
+
+/// Where one scope's Workshop variables go, before the optimiser adds its
+/// temporaries: the categories add up to the scope's variables
+/// ([`AllocStats::global_slots`], [`AllocStats::player_slots`]). Report
+/// only: nothing here decides anything.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VarSplit {
+    /// Declared by the author (or a library) as one variable each.
+    pub declared: u32,
+    /// Variables the leaves of struct variables take (one per field).
+    pub struct_fields: u32,
+    /// Slots shared by every rule's locals that live across no wait.
+    pub pooled: u32,
+    /// Slots of locals that live across a wait or are shown by a HUD: the
+    /// rules' own.
+    pub rule_locals: u32,
+    /// Slots of a subroutine's parameters, results and locals that are not
+    /// in the shared pool.
+    pub subroutine: u32,
+    /// Struct variables declared (each takes one variable per field).
+    pub struct_vars: u32,
+    /// Locals that went to the shared pool, to a slot of their own, and
+    /// that needed no slot (their only read took the value).
+    pub locals_pooled: u32,
+    pub locals_exclusive: u32,
+    pub locals_removed: u32,
+}
+
+impl VarSplit {
+    /// The variables the categories add up to.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.declared + self.struct_fields + self.pooled + self.rule_locals + self.subroutine
+    }
 }
 
 impl AllocStats {
@@ -212,6 +250,7 @@ pub fn allocate(
         // Persistent: per-owner colouring, exclusive slots.
         let mut pers_slot: FxHashMap<usize, u32> = FxHashMap::default();
         let mut next_pers = pool;
+        let (mut rule_slots, mut sub_slots) = (0, 0);
         let mut owners: Vec<_> = pers_owner.keys().copied().collect();
         owners.sort_unstable();
         for o in owners {
@@ -237,6 +276,11 @@ pub fn allocate(
                 pers_slot.insert(i, next_pers + c[k]);
             }
             next_pers += n;
+            if o >= crate::lower::subcall::SUB_OWNER_BASE {
+                sub_slots += n;
+            } else {
+                rule_slots += n;
+            }
         }
         let total = next_pers;
         // Map logical slots to free Workshop indices.
@@ -306,14 +350,35 @@ pub fn allocate(
             mapping.insert(VIRTUAL_BASE + *i as u16, free[*slot as usize]);
         }
         let shared = pool;
+        let (declared_all, leaves, struct_vars) = match scope {
+            VarScope::Global => (l.globals.len() as u32, l.struct_leaves[0], l.struct_vars[0]),
+            VarScope::Player => (l.players.len() as u32, l.struct_leaves[1], l.struct_vars[1]),
+        };
+        let split = VarSplit {
+            declared: declared_all.saturating_sub(leaves),
+            struct_fields: leaves,
+            pooled: pool,
+            rule_locals: rule_slots,
+            subroutine: sub_slots,
+            struct_vars,
+            locals_pooled: by_owner.values().map(|v| v.len() as u32).sum(),
+            locals_exclusive: pers_owner.values().map(|v| v.len() as u32).sum(),
+            locals_removed: l
+                .locals
+                .iter()
+                .filter(|x| x.scope == scope && x.removed)
+                .count() as u32,
+        };
         match scope {
             VarScope::Global => {
-                stats.global_slots = l.globals.len() as u32 + total;
+                stats.global_slots = declared_all + total;
                 stats.shared_global = shared;
+                stats.global = split;
             }
             VarScope::Player => {
-                stats.player_slots = l.players.len() as u32 + total;
+                stats.player_slots = declared_all + total;
                 stats.shared_player = shared;
+                stats.player = split;
             }
         }
     }
