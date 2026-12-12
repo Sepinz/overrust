@@ -540,12 +540,15 @@ pub fn compile(
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
+    let kept_text = opts.account.then(|| output.clone());
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
     let packages = package_costs(&prog, &lowered, &ast);
     let account = opts.account.then(|| account::Data {
         fns: std::mem::take(&mut lowered.fn_table),
         subroutines: lowered.subroutine_names.iter().flatten().count() as u32,
+        inits: std::mem::take(&mut lowered.init_spans),
+        text: kept_text.filter(|_| output.is_none()),
     });
     let rules = prog
         .rules

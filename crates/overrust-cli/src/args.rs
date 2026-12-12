@@ -366,6 +366,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut prices = None;
     let mut cost_json = false;
     let (mut by_function, mut variables, mut top) = (false, false, STATS_TOP);
+    let mut top_set = false;
     let mut filter = None;
     let mut exact = false;
     let mut test = None;
@@ -538,6 +539,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 top = v
                     .parse()
                     .map_err(|_| format!("`--top` needs a whole number, not `{v}`"))?;
+                top_set = true;
                 only.push(("--top", &[Command::Stats]));
             }
             "--fix" => {
@@ -736,6 +738,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 scenarios: opts.scenarios,
             });
         }
+    }
+    if top_set && !by_function {
+        eprintln!("warning: `--top` limits the rows of `--by-function`, which was not given");
     }
     if cmd == Command::Stats && (by_function || variables || cost_json) {
         opts.account = true;

@@ -147,12 +147,20 @@ public std function, generated and checked in CI. What it shows:
   are vector and zone tests: `vec::in_box` 53, `Box::contains` 56,
   `Box::players` 57, `Box::between` 44 (it min/maxes six components);
   `held_by_one` 38, because it calls `holders` twice.
-- **Most calls depend on their arguments.** An inlined function reads an
-  argument where its body names it, so a body that names an argument
-  twice evaluates it twice: `clamp` is 8 with variable arguments and 17
-  when each is one operation costlier; `vec::in_box` 53 and 65. A call
-  that passes a stored variable pays 2 per read; one that passes an
-  expression pays for the expression each time.
+- **Most calls are fixed; 23 of 72 depend on their arguments.** An inlined
+  function evaluates an argument where its body names it, so a body that
+  names an argument twice evaluates it twice. The table measures this one
+  argument at a time, dividing the extra cost by what one read of it costs
+  extra: `clamp` (`Min(Max(x, lo), hi)`) reads each argument once and is
+  fixed at 8, whoever the arguments are; `lerp` (`a + (b - a) * t`) reads
+  `a` twice; `vec::in_box` reads `p` 6 times and `lo` and `hi` 3 times each
+  (53 elements with variables); `Box::between` reads each of its arguments 6
+  times. A call that passes a stored variable pays 2 per read; one that
+  passes an expression pays for the expression each time, though the
+  optimiser often hoists a repeated expression into a variable.
+  (An earlier version of the table compared the costlier probe with the
+  plain one without subtracting the extra cost of the arguments
+  themselves, and marked nearly everything as depending; corrected.)
 - **Library calls create no variables** except in two places: `array::sum_by`
   needs 3 (an accumulator, the array and the loop index) and the effect
   functions need 1 each (`Circle::show`, `Cooldown::show_bar`): a value an effect
@@ -194,3 +202,18 @@ public std function, generated and checked in CI. What it shows:
 - The std table prices a call as an operand with variable arguments; a call
   inside a closure, a condition or an `if` may cost a little more through
   the optimiser's choices there.
+
+## Attribution notes (review follow-up)
+
+- A program over the element limit is accounted too (the text is kept for
+  the report): that is when it is needed.
+- Under `--goal size`, code the compiler outlines into `_outlineN`
+  subroutines is a row of its own (`outlined`), with the functions and rules
+  that call it and how many call sites each has; the callers keep their
+  header, the call and their other statements. `verify.ovr` under the size
+  goal: 2636 elements, `_outline2` 14 of them called twice from the main
+  rule.
+- The statements that set the globals' initial values have the global's
+  origin: one row, `initial values of globals` (35% of `verify/widths.ovr`
+  is that, no longer "generated"); only the generated rule's header is
+  glue.

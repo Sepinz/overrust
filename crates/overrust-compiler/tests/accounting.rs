@@ -4,6 +4,7 @@
 //! adds up.
 
 use overrust_compiler::account::{Kind, by_function};
+use overrust_compiler::goal::Goal;
 use overrust_compiler::{Compilation, Options, compile_str};
 use std::path::{Path, PathBuf};
 
@@ -130,13 +131,18 @@ fn elements_by_function_add_up_to_the_program() {
         let subs: u32 = r
             .rows
             .iter()
-            .filter(|x| x.kind == Kind::Subroutine)
+            .filter(|x| {
+                matches!(
+                    x.kind,
+                    Kind::Subroutine | Kind::Outlined | Kind::Initialiser
+                )
+            })
             .map(|x| x.total)
             .sum();
         assert_eq!(
             rules + subs + r.glue.total(),
             c.counts.elements,
-            "{name}: rules and subroutines hold everything but the glue"
+            "{name}: rules, subroutines and initial values hold everything but the glue"
         );
     }
 }
@@ -370,7 +376,7 @@ fn the_table_prices_closures_texts_and_entities() {
             .unwrap_or_else(|| panic!("no row {needle}"))
             .to_string()
     };
-    assert!(line("fn count_where(").contains("depends on the closure"));
+    assert!(line("fn count_where(").ends_with("| fixed |"));
     // A HUD with a text: one text, one entity.
     let hud = line("fn team_scores(");
     let cells: Vec<&str> = hud.split('|').map(str::trim).collect();
@@ -380,4 +386,175 @@ fn the_table_prices_closures_texts_and_entities() {
     let clamp = line("fn clamp(");
     let cells: Vec<&str> = clamp.split('|').map(str::trim).collect();
     assert_eq!((cells[3], cells[4], cells[5]), ("0", "0", "0"), "{clamp}");
+}
+
+// ------------------------------------------------- exact counts, by hand
+
+fn rows(src: &str, goal: Goal) -> overrust_compiler::account::Report {
+    let opts = Options {
+        account: true,
+        goal,
+        ..Options::default()
+    };
+    let (c, sm) = compile_str("hand.ovr", src, opts);
+    by_function(&c, &sm).unwrap_or_else(|| panic!("no report: {:?}", c.diags.list))
+}
+
+fn row<'a>(
+    r: &'a overrust_compiler::account::Report,
+    name: &str,
+) -> &'a overrust_compiler::account::Row {
+    r.rows
+        .iter()
+        .find(|x| x.name == name)
+        .unwrap_or_else(|| panic!("no row `{name}` in {:?}", r.rows))
+}
+
+#[test]
+fn a_called_function_and_its_rule_by_hand() {
+    // `Global.g += n` is 2 elements (the action, the number), and so are
+    // `Wait(1, Ignore Condition)` and `Global.g = 0`; the rule is 1.
+    let r = rows(
+        "global g: Number = 0;\nfn add(n: Number) { g += n; }\n\
+         rule \"R\" { add(1); add(2); wait(1); g = 0; }\n",
+        Goal::Balanced,
+    );
+    let add = row(&r, "add");
+    assert_eq!((add.calls, add.own, add.total), (2, 2 + 2, 4));
+    let rule = row(&r, "rule \"R\"");
+    assert_eq!((rule.own, rule.total), (1 + 2 + 2, 9));
+    assert_eq!((r.total, r.glue.total(), r.rows.len()), (9, 0, 2));
+}
+
+#[test]
+fn initial_values_are_their_own_row_and_the_header_is_glue() {
+    // `Global.g = 5`: 2; `Global.v = Vector(1, 2, 3)`: 1 + a Vector (1 + 3
+    // numbers of 2 = 7) less 1 for being a top-level argument = 7 -> the
+    // action is 1 + 6 = 7. The first rule's header is 1. `g += 1`: 2.
+    let r = rows(
+        "global g: Number = 5;\nglobal v: Vector = vector(1, 2, 3);\n\
+         rule \"R\" { g += 1; }\n",
+        Goal::Balanced,
+    );
+    let init = row(&r, "initial values of globals");
+    assert_eq!(init.kind, Kind::Initialiser);
+    assert_eq!(init.own, 2 + 7);
+    assert_eq!(row(&r, "rule \"R\"").own, 1 + 2);
+    assert_eq!(r.glue.generated, 1, "the header of the generated rule");
+    assert_eq!(r.total, 9 + 3 + 1);
+}
+
+#[test]
+fn outlined_code_is_a_row_with_its_callers() {
+    // Three rules repeat `a = 1; b = 2; c = 3;` (6 elements). The size
+    // goal makes it a subroutine: its header and 6 are the subroutine's;
+    // each rule keeps its header, the call (1), the wait (2) and its own
+    // assignment (2).
+    let src = "global a: Number = 0;\nglobal b: Number = 0;\nglobal c: Number = 0;\n\
+         rule \"one\" { a = 1; b = 2; c = 3; wait(1); a = 7; }\n\
+         rule \"two\" { a = 1; b = 2; c = 3; wait(1); b = 7; }\n\
+         rule \"three\" { a = 1; b = 2; c = 3; wait(1); c = 7; }\n";
+    let r = rows(src, Goal::Size);
+    let sub = row(&r, "_outline0");
+    assert_eq!(sub.kind, Kind::Outlined);
+    assert_eq!((sub.own, sub.total, sub.calls), (1 + 6, 7, 3));
+    let mut callers = sub.callers.clone();
+    callers.sort();
+    assert_eq!(
+        callers,
+        [
+            ("rule \"one\"".to_string(), 1),
+            ("rule \"three\"".to_string(), 1),
+            ("rule \"two\"".to_string(), 1)
+        ]
+    );
+    for rule in ["one", "two", "three"] {
+        assert_eq!(row(&r, &format!("rule \"{rule}\"")).own, 1 + 1 + 2 + 2);
+    }
+    assert_eq!((r.total, r.glue.total()), (7 + 18, 0));
+    // Without the size goal nothing is outlined and the rules hold it.
+    let plain = rows(src, Goal::Balanced);
+    assert!(plain.rows.iter().all(|x| x.kind != Kind::Outlined));
+    assert_eq!(row(&plain, "rule \"one\"").own, 1 + 6 + 2 + 2);
+}
+
+#[test]
+fn a_program_over_the_limit_is_still_accounted() {
+    // 800 rules of 20 assignments to 20 globals: about 33,000 elements.
+    let mut src = String::new();
+    for g in 0..20 {
+        src.push_str(&format!("global g{g}: Number = 0;\n"));
+    }
+    for r in 0..800 {
+        src.push_str(&format!("rule \"R{r}\" {{\n"));
+        for g in 0..20 {
+            src.push_str(&format!("    g{g} = {};\n", r * 20 + g + 1));
+        }
+        src.push_str("}\n");
+    }
+    let opts = Options {
+        account: true,
+        ..Options::default()
+    };
+    let (c, sm) = compile_str("big.ovr", &src, opts);
+    assert!(c.output.is_none(), "over the limit: no text");
+    assert!(c.counts.elements > 32_768);
+    let r = by_function(&c, &sm).expect("accounted all the same");
+    assert_eq!(r.total, c.counts.elements);
+    assert_eq!(r.attributed() + r.glue.total(), r.total);
+    assert_eq!(r.rows.iter().filter(|x| x.kind == Kind::Rule).count(), 800);
+}
+
+#[test]
+fn packed_struct_variables_are_counted_apart_from_fields() {
+    let src = concat!(
+        "#[packed]\nstruct P { x: Number, y: Number }\n",
+        "struct Q { x: Number, y: Number }\n",
+        "global a: P = P { x: 1, y: 2 };\nglobal b: Q = Q { x: 3, y: 4 };\n",
+        "rule \"r\" { a.x = b.y; }\n"
+    );
+    let (c, _) = compile_str("packed.ovr", src, Options::default());
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let g = c.alloc.global;
+    assert_eq!((g.packed, g.struct_fields), (1, 2), "{g:?}");
+    assert_eq!(g.total(), c.alloc.global_slots);
+}
+
+// ------------------------------------------------- fixed or depends
+
+fn table_row(name: &str) -> String {
+    overrust_compiler::stdcosts::render()
+        .lines()
+        .find(|l| l.contains(name))
+        .unwrap_or_else(|| panic!("no row {name}"))
+        .to_string()
+}
+
+#[test]
+fn arguments_are_fixed_when_each_is_read_once() {
+    for f in [
+        "fn clamp(",
+        "fn Countdown::start(",
+        "fn Countdown::of(",
+        "fn Circle::show(",
+        "fn Cooldown::show_bar(",
+        "fn count_where(",
+        "fn sum_by(",
+        "fn Round::new(",
+    ] {
+        assert!(table_row(f).ends_with("| fixed |"), "{}", table_row(f));
+    }
+}
+
+#[test]
+fn arguments_read_twice_depend() {
+    let lerp = table_row("fn lerp(");
+    assert!(
+        lerp.contains("depends on arguments: reads `a` 2 times"),
+        "{lerp}"
+    );
+    assert!(!lerp.contains("`b`") && !lerp.contains("`t`"), "{lerp}");
+    let in_box = table_row("fn in_box(");
+    assert!(in_box.contains("reads `p` 6 times"), "{in_box}");
+    assert!(table_row("fn wrap(").contains("reads `n` 3 times"));
 }

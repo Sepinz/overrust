@@ -20,9 +20,14 @@ version may change the language.
   unchanged (Phase III P7). A function whose body is one expression is
   inlined into its caller's statement, so its elements are the caller's;
   `calls` says how often it was inlined.
+  A program over the element limit is accounted too; initial values of globals are
+  one row; under `--goal size` each outlined subroutine is a row with its
+  callers; packed struct variables are counted apart from fields; `--top`
+  without `--by-function` warns; the JSON carries `"schema":1`.
 * [docs/std-costs.md](docs/std-costs.md) is the cost of one call of each
   public std function: elements, variables, texts and entities, and whether
-  it depends on the arguments. It is generated
+  which arguments it reads more than once (so costs more than a read each
+  time). It is generated
   (`cargo run -p overrust-compiler --example std_costs`) and a test and CI
   fail when it is out of date (Phase III D0.3).
 * **Changed:** `overrust stats` and `overrust cost` of Workshop text

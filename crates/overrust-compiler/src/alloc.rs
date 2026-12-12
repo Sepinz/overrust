@@ -48,6 +48,9 @@ pub struct VarSplit {
     pub declared: u32,
     /// Variables the leaves of struct variables take (one per field).
     pub struct_fields: u32,
+    /// Packed struct variables (`#[packed]`): one variable holds all the
+    /// fields of each, so they are not in `struct_fields`.
+    pub packed: u32,
     /// Slots shared by every rule's locals that live across no wait.
     pub pooled: u32,
     /// Slots of locals that live across a wait or are shown by a HUD: the
@@ -69,7 +72,12 @@ impl VarSplit {
     /// The variables the categories add up to.
     #[must_use]
     pub fn total(&self) -> u32 {
-        self.declared + self.struct_fields + self.pooled + self.rule_locals + self.subroutine
+        self.declared
+            + self.struct_fields
+            + self.packed
+            + self.pooled
+            + self.rule_locals
+            + self.subroutine
     }
 }
 
@@ -350,13 +358,24 @@ pub fn allocate(
             mapping.insert(VIRTUAL_BASE + *i as u16, free[*slot as usize]);
         }
         let shared = pool;
-        let (declared_all, leaves, struct_vars) = match scope {
-            VarScope::Global => (l.globals.len() as u32, l.struct_leaves[0], l.struct_vars[0]),
-            VarScope::Player => (l.players.len() as u32, l.struct_leaves[1], l.struct_vars[1]),
+        let (declared_all, leaves, struct_vars, packed) = match scope {
+            VarScope::Global => (
+                l.globals.len() as u32,
+                l.struct_leaves[0],
+                l.struct_vars[0],
+                l.struct_packed[0],
+            ),
+            VarScope::Player => (
+                l.players.len() as u32,
+                l.struct_leaves[1],
+                l.struct_vars[1],
+                l.struct_packed[1],
+            ),
         };
         let split = VarSplit {
             declared: declared_all.saturating_sub(leaves),
-            struct_fields: leaves,
+            struct_fields: leaves.saturating_sub(packed),
+            packed,
             pooled: pool,
             rule_locals: rule_slots,
             subroutine: sub_slots,

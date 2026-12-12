@@ -409,6 +409,8 @@ pub struct Lowerer<'a> {
     /// (`overrust stats --by-function`), by function index.
     fn_calls: Vec<u32>,
     account: bool,
+    /// With accounting: the items that declare globals and players.
+    init_spans: Vec<Span>,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Set by `block` before a `let Some(..) = .. else`: whether the rest
@@ -538,6 +540,11 @@ pub struct Lowered {
     /// Each function and how often it was called, when asked for
     /// ([`With::account`]).
     pub fn_table: Vec<crate::account::FnRow>,
+    /// The items that declare a global or player variable, when asked for:
+    /// the statements that set their initial values have their origin.
+    pub init_spans: Vec<Span>,
+    /// Packed struct variables, by scope (each is one Workshop variable).
+    pub struct_packed: [u32; 2],
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -742,6 +749,7 @@ fn lower_impl(
         inline_stack: Vec::new(),
         inlined: 0,
         fn_calls: Vec::new(),
+        init_spans: Vec::new(),
         account,
         emits_memo: Default::default(),
         let_rest: None,
@@ -790,13 +798,16 @@ fn lower_impl(
     } else {
         Visibility::default()
     };
+    let mut struct_packed = [0; 2];
     let (mut struct_leaves, mut struct_vars) = ([0; 2], [0; 2]);
     for sv in &l.struct_vars {
         let i = usize::from(!sv.global);
+        struct_packed[i] += u32::from(sv.packed);
         struct_leaves[i] += sv.leaves.len() as u32;
         struct_vars[i] += 1;
     }
     let fn_table = if account { l.fn_table() } else { Vec::new() };
+    let init_spans = std::mem::take(&mut l.init_spans);
     (
         Lowered {
             rules: l.rules,
@@ -814,6 +825,8 @@ fn lower_impl(
             struct_leaves,
             struct_vars,
             fn_table,
+            init_spans,
+            struct_packed,
         },
         index,
     )
@@ -874,8 +887,6 @@ impl<'a> Lowerer<'a> {
         d
     }
 
-    /// The item declaring function `fi` (for a method, its own item in
-    /// the `impl` block).
     /// Counts a call of function `fi` (inlined or a subroutine's call
     /// site), for the accounting.
     pub(crate) fn note_call(&mut self, fi: usize) {
@@ -927,6 +938,8 @@ impl<'a> Lowerer<'a> {
         out
     }
 
+    /// The item declaring function `fi` (for a method, its own item in
+    /// the `impl` block).
     pub fn fn_item(&self, fi: usize) -> &'a Item {
         let ast: &'a Ast = self.ast;
         let info = &self.fns[fi];
@@ -2773,6 +2786,10 @@ impl<'a> Lowerer<'a> {
                     (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
                     _ => continue,
                 };
+                if self.account {
+                    self.init_spans.push(item.span);
+                    self.cur_src = self.origin_at(item.span);
+                }
                 let Some(init) = d.init else {
                     // A packed struct variable is an array from the start.
                     if let Some(ItemRef::StructVar(k)) = self.item(&d.name).copied() {
@@ -2824,6 +2841,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.emit(s);
             }
+            self.cur_src = Src::NONE;
             self.item_at = None;
             self.cur_item = None;
             let actions = self.end_body();

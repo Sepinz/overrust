@@ -247,7 +247,10 @@ fn json_has_the_figures_of_the_report() {
     let f = program(&dir);
     let plain = stats(&[&f]);
     let json = stats(&[&f, "--json"]);
-    assert!(json.starts_with("{\"mode\":\"compiled\""), "{json}");
+    assert!(
+        json.starts_with("{\"schema\":1,\"mode\":\"compiled\""),
+        "{json}"
+    );
     assert_eq!(json.lines().count(), 1, "one object, one line");
     assert_eq!(
         json_number(&json, "total"),
@@ -289,14 +292,17 @@ fn workshop_text_has_a_json_form_and_refuses_the_source_flags() {
 
     let plain = stats(&[&t]);
     let json = stats(&[&t, "--json"]);
-    assert!(json.starts_with("{\"mode\":\"as written\""), "{json}");
+    assert!(
+        json.starts_with("{\"schema\":1,\"mode\":\"as written\""),
+        "{json}"
+    );
     assert_eq!(
         json_number(&json, "total"),
         u64::from(figure(&plain, "elements"))
     );
     let json = stats(&[&t, "--json", "--optimise"]);
     assert!(
-        json.starts_with("{\"mode\":\"after optimisation\""),
+        json.starts_with("{\"schema\":1,\"mode\":\"after optimisation\""),
         "{json}"
     );
 
@@ -323,5 +329,97 @@ fn our_own_programs_account_for_every_element() {
         let (rows, glue, total) = table(&out);
         assert_eq!(rows.iter().sum::<u32>() + glue, total, "{p}\n{out}");
         assert_eq!(total, figure(&out, "elements"), "{p}");
+    }
+}
+
+#[test]
+fn a_program_over_the_element_limit_is_accounted() {
+    let dir = scratch("over");
+    let mut src = String::new();
+    for g in 0..20 {
+        src.push_str(&format!("global g{g}: Number = 0;\n"));
+    }
+    for r in 0..800 {
+        src.push_str(&format!("rule \"R{r}\" {{\n"));
+        for g in 0..20 {
+            src.push_str(&format!("    g{g} = {};\n", r * 20 + g + 1));
+        }
+        src.push_str("}\n");
+    }
+    let f = dir.join("big.ovr");
+    std::fs::write(&f, src).unwrap();
+    let f = f.to_string_lossy().into_owned();
+    let (code, out, _) = run(&["stats", &f, "--by-function", "--top", "2", "-q"]);
+    assert_eq!(code, Some(1), "over the limit still fails");
+    assert!(out.contains("elements by function"), "{out}");
+    assert!(!out.contains("produced no text"), "{out}");
+    let (rows, glue, total) = table(&out);
+    assert!(total > 32_768);
+    assert_eq!(rows.iter().sum::<u32>() + glue, total, "{out}");
+    let (_, json, _) = run(&["stats", &f, "--json", "-q"]);
+    assert!(json.contains("\"by_function\""), "{json}");
+}
+
+#[test]
+fn outlined_subroutines_name_their_callers() {
+    let dir = scratch("outline");
+    let f = dir.join("o.ovr");
+    std::fs::write(
+        &f,
+        "global a: Number = 0;\nglobal b: Number = 0;\nglobal c: Number = 0;\n\
+         rule \"one\" { a = 1; b = 2; c = 3; wait(1); a = 7; }\n\
+         rule \"two\" { a = 1; b = 2; c = 3; wait(1); b = 7; }\n\
+         rule \"three\" { a = 1; b = 2; c = 3; wait(1); c = 7; }\n",
+    )
+    .unwrap();
+    let f = f.to_string_lossy().into_owned();
+    let out = stats(&[&f, "--goal", "size", "--by-function", "--top", "0"]);
+    assert!(
+        out.contains("outlined _outline0: called from rule \"one\", rule \"two\", rule \"three\""),
+        "{out}"
+    );
+    let json = stats(&[&f, "--goal", "size", "--json"]);
+    assert!(json.contains("\"kind\":\"outlined\""), "{json}");
+    assert!(
+        json.contains("\"callers\":[{\"name\":\"rule \\\"one\\\"\""),
+        "{json}"
+    );
+}
+
+#[test]
+fn top_without_by_function_warns() {
+    let dir = scratch("top");
+    let f = program(&dir);
+    let (code, _, err) = run(&["stats", &f, "--top", "3", "-q"]);
+    assert_eq!(code, Some(0));
+    assert!(
+        err.contains("`--top` limits the rows of `--by-function`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn the_json_has_a_version_and_the_same_shapes_for_text() {
+    let dir = scratch("shape");
+    let f = program(&dir);
+    let source = stats(&[&f, "--json"]);
+    let (_, text, _) = run(&["compile", &f, "-q"]);
+    let t = dir.join("o.ow");
+    std::fs::write(&t, text).unwrap();
+    let text = stats(&[&t.to_string_lossy(), "--json"]);
+    for j in [&source, &text] {
+        assert!(j.starts_with("{\"schema\":1,"), "{j}");
+        // The same keys in both: a limit and a total per scope, and
+        // subroutines declared, used and the limit.
+        for key in [
+            "\"variables\":{\"global\":{\"limit\":128,\"total\":",
+            "\"player\":{\"limit\":128,\"total\":",
+            "\"subroutines\":{",
+            "\"declared\":",
+            "\"used\":",
+            "\"limit\":128}",
+        ] {
+            assert!(j.contains(key), "{key} in {j}");
+        }
     }
 }

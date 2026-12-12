@@ -15,6 +15,9 @@ use std::fmt::Write;
 use std::time::Duration;
 
 const VARIABLE_LIMIT: u32 = 128;
+/// The version of the JSON `stats` writes; it changes when a key changes
+/// meaning or goes, not when one is added.
+const SCHEMA: u32 = 1;
 
 /// What the optimiser added to the global variables, and what is left of
 /// the count once every category is taken out (nothing, if the categories
@@ -39,6 +42,7 @@ pub(crate) fn variables_text(c: &Compilation) -> String {
     };
     row(&mut s, "declared", g.declared, p.declared);
     row(&mut s, "struct fields", g.struct_fields, p.struct_fields);
+    row(&mut s, "packed struct variables", g.packed, p.packed);
     row(&mut s, "pooled locals (shared)", g.pooled, p.pooled);
     row(
         &mut s,
@@ -94,7 +98,9 @@ pub(crate) fn by_function_text(r: &Report, top: usize) -> String {
     let _ = writeln!(s, "      own    total  calls  function");
     let shown = if top == 0 { r.rows.len() } else { top };
     for row in r.rows.iter().take(shown) {
-        let calls = if row.kind == Kind::Rule {
+        let calls = if row.kind == Kind::Initialiser {
+            String::new()
+        } else if row.kind == Kind::Rule {
             if row.calls > 1 {
                 format!("x{}", row.calls)
             } else {
@@ -103,17 +109,35 @@ pub(crate) fn by_function_text(r: &Report, top: usize) -> String {
         } else {
             row.calls.to_string()
         };
-        let name = if row.kind == Kind::Subroutine {
-            format!("subroutine {}", row.name)
-        } else if row.kind == Kind::Function {
-            format!("fn {}", row.name)
-        } else {
-            row.name.clone()
+        let name = match row.kind {
+            Kind::Subroutine => format!("subroutine {}", row.name),
+            Kind::Function => format!("fn {}", row.name),
+            Kind::Outlined => {
+                let from: Vec<String> = row
+                    .callers
+                    .iter()
+                    .map(|(n, k)| {
+                        if *k > 1 {
+                            format!("{n} x{k}")
+                        } else {
+                            n.clone()
+                        }
+                    })
+                    .collect();
+                format!("outlined {}: called from {}", row.name, from.join(", "))
+            }
+            Kind::Rule | Kind::Initialiser => row.name.clone(),
         };
         let _ = writeln!(
             s,
-            "  {:>7}  {:>7}  {calls:>5}  {name}  ({})",
-            row.own, row.total, row.at
+            "  {:>7}  {:>7}  {calls:>5}  {name}{at}",
+            row.own,
+            row.total,
+            at = if row.at.is_empty() {
+                String::new()
+            } else {
+                format!("  ({})", row.at)
+            }
         );
     }
     let rest = &r.rows[shown.min(r.rows.len())..];
@@ -164,6 +188,7 @@ fn split_json(out: &mut String, v: &VarSplit, extra: Option<(u32, u32)>) {
     for (k, n) in [
         ("declared", v.declared),
         ("struct_fields", v.struct_fields),
+        ("packed_struct_variables", v.packed),
         ("pooled", v.pooled),
         ("rule_locals", v.rule_locals),
         ("subroutine", v.subroutine),
@@ -193,7 +218,7 @@ pub(crate) fn json_compiled(
     total: Duration,
 ) -> String {
     let k = &c.counts;
-    let mut o = String::from("{\"mode\":");
+    let mut o = format!("{{\"schema\":{SCHEMA},\"mode\":");
     string(&mut o, mode);
     o.push_str(",\"elements\":{");
     kv(&mut o, "total", k.elements);
@@ -212,6 +237,8 @@ pub(crate) fn json_compiled(
     o.push('}');
     if let Some(d) = &c.account {
         o.push_str(",\"subroutines\":{");
+        kv(&mut o, "declared", d.subroutines);
+        o.push(',');
         kv(&mut o, "used", d.subroutines);
         o.push(',');
         kv(&mut o, "limit", 128);
@@ -249,6 +276,18 @@ pub(crate) fn json_compiled(
             kv(&mut o, "own", row.own);
             o.push(',');
             kv(&mut o, "total", row.total);
+            o.push_str(",\"callers\":[");
+            for (j, (n, k)) in row.callers.iter().enumerate() {
+                if j > 0 {
+                    o.push(',');
+                }
+                o.push_str("{\"name\":");
+                string(&mut o, n);
+                o.push(',');
+                kv(&mut o, "calls", k);
+                o.push('}');
+            }
+            o.push(']');
             o.push('}');
         }
         o.push_str("],\"glue\":{");
@@ -274,7 +313,7 @@ pub(crate) fn json_compiled(
 /// `stats --json` of Workshop text: the figures `stats` has for it.
 pub(crate) fn json_written(w: &Written, mode: &str, total: Duration) -> String {
     let k = &w.counts;
-    let mut o = String::from("{\"mode\":");
+    let mut o = format!("{{\"schema\":{SCHEMA},\"mode\":");
     string(&mut o, mode);
     o.push_str(",\"elements\":{");
     kv(&mut o, "total", k.elements);
@@ -297,7 +336,10 @@ pub(crate) fn json_written(w: &Written, mode: &str, total: Duration) -> String {
         let _ = write!(
             o,
             "\"{name}\":{{\"limit\":{VARIABLE_LIMIT},\"total\":{},\"used\":{},\"unused\":{},\"undeclared\":{}}}",
-            s.declared, s.used, s.unused, s.undeclared
+            s.declared + s.undeclared,
+            s.used,
+            s.unused,
+            s.undeclared
         );
     }
     o.push('}');

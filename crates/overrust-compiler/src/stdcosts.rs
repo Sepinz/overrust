@@ -53,7 +53,11 @@ struct Figures {
 }
 
 fn figures(src: &str) -> Result<Figures, String> {
-    let (c, _) = compile_str("probe.ovr", src, Options::default());
+    figures_with(src, Options::default())
+}
+
+fn figures_with(src: &str, opts: Options) -> Result<Figures, String> {
+    let (c, _) = compile_str("probe.ovr", src, opts);
     let Some(out) = c.output.as_deref() else {
         let why = c
             .diags
@@ -98,6 +102,7 @@ fn spec(ty: &str) -> Option<Spec> {
         "Player" => ("Player", "host_player()"),
         "Team" => ("Team", "Team::Team1"),
         "Color" => ("Color", "Color::Red"),
+        "String" => ("String", "\"label\""),
         "Array" | "Array<Number>" => ("Array<Number>", "[1, 2, 3]"),
         "Array<Player>" => ("Array<Player>", "all_players(Team::AllTeams)"),
         _ => return None,
@@ -105,14 +110,20 @@ fn spec(ty: &str) -> Option<Spec> {
     Some(Spec { ty, init })
 }
 
-/// The argument `name` of a type, made one operation costlier.
+/// The argument `name` of a type, made costlier: a function of it, so that
+/// every read of the argument in a body costs the same extra. `fl` is a
+/// Bool variable the probes declare.
 fn costlier(ty: &str, name: &str) -> String {
     match ty {
         "Number" => format!("({name} + 1)"),
         "Bool" => format!("(!{name})"),
         "Vector" => format!("({name} + vector(0, 1, 0))"),
-        "Player" => "closest_player_to(vector(0, 0, 0), Team::AllTeams)".into(),
+        "Player" => format!("closest_player_to(position_of({name}), Team::AllTeams)"),
         "Team" => format!("opposite_team_of({name})"),
+        "Color" => format!("(if fl {{ {name} }} else {{ {name} }})"),
+        "String" => format!("format!(\"{{}}!\", {name})"),
+        "Array<Number>" | "Array" => format!("append_to_array({name}, 4)"),
+        "Array<Player>" => format!("append_to_array({name}, host_player())"),
         _ => name.to_string(),
     }
 }
@@ -235,12 +246,12 @@ fn literal_args(f: &Func) -> Result<String, String> {
 /// baselines they are measured against.
 struct Probes {
     plain: String,
-    costly: String,
+    /// Per argument: its type, and the probe with only it made costlier.
+    alts: Vec<(String, String)>,
     baseline: String,
     /// The call yields a value that is not a struct: its figure is the
     /// value's cost as an operand.
     operand: bool,
-    closure: bool,
 }
 
 fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result<Probes, String> {
@@ -250,26 +261,22 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
     }
     let mut globals = String::new();
     let mut plain_args = Vec::new();
-    let mut costly_args = Vec::new();
-    let mut closure = false;
+    let mut alt_args: Vec<(String, String)> = Vec::new();
+    let _ = writeln!(globals, "global fl: Bool = true;");
     for (i, (_, ty, bool_closure)) in f.params.iter().enumerate() {
         if ty == "fn" {
-            closure = true;
             let (a, b) = if *bool_closure {
                 ("|x| x > 0", "|x| x + 1 > 0")
             } else {
                 ("|x| x", "|x| x + 1")
             };
             plain_args.push(a.to_string());
-            costly_args.push(b.to_string());
-        } else if ty == "String" {
-            plain_args.push("\"label\"".to_string());
-            costly_args.push("\"label\"".to_string());
+            alt_args.push(("fn".to_string(), b.to_string()));
         } else {
             let s = spec(ty).ok_or_else(|| format!("no probe value for a `{ty}` argument"))?;
             let n = format!("a{i}");
             let _ = writeln!(globals, "global {n}: {} = {};", s.ty, s.init);
-            costly_args.push(costlier(ty, &n));
+            alt_args.push((ty.clone(), costlier(ty, &n)));
             plain_args.push(n);
         }
     }
@@ -304,13 +311,8 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
             r.to_string()
         }
     });
-    let (stmt_plain, stmt_costly, baseline, operand) = match &ret {
-        None => (
-            format!("{};", call(&plain_args)),
-            format!("{};", call(&costly_args)),
-            rule(""),
-            false,
-        ),
+    let (lead, baseline, operand) = match &ret {
+        None => ("", rule(""), false),
         Some(r) if module_types.contains(r) => {
             let ctor = ctors
                 .iter()
@@ -323,32 +325,31 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
                 ctor.name,
                 literal_args(ctor)?
             );
-            (
-                format!("out = {};", call(&plain_args)),
-                format!("out = {};", call(&costly_args)),
-                rule(""),
-                false,
-            )
+            ("out = ", rule(""), false)
         }
         Some(r) => {
             let s = spec(r).ok_or_else(|| format!("no probe value for a `{r}` result"))?;
             let _ = writeln!(globals, "global out: {} = {};", s.ty, s.init);
             let _ = writeln!(globals, "global z: {} = {};", s.ty, s.init);
-            (
-                format!("out = {};", call(&plain_args)),
-                format!("out = {};", call(&costly_args)),
-                rule("out = z;"),
-                true,
-            )
+            ("out = ", rule("out = z;"), true)
         }
     };
     let program = |stmt: &str| format!("{head}{globals}{}", rule(stmt));
+    let stmt = |args: &[String]| format!("{lead}{};", call(args));
+    let alts = alt_args
+        .iter()
+        .enumerate()
+        .map(|(i, (ty, alt))| {
+            let mut args = plain_args.clone();
+            args[i] = alt.clone();
+            (ty.clone(), program(&stmt(&args)))
+        })
+        .collect();
     Ok(Probes {
-        plain: program(&stmt_plain),
-        costly: program(&stmt_costly),
+        plain: program(&stmt(&plain_args)),
+        alts,
         baseline: format!("{head}{globals}{baseline}"),
         operand,
-        closure,
     })
 }
 
@@ -358,28 +359,89 @@ struct Row {
     result: Result<Cost, String>,
 }
 
+/// How an argument is used by the body.
+struct ArgUse {
+    name: String,
+    /// How many times the body evaluates it: the extra cost of making it
+    /// costlier, over the extra cost of one read. `None`: not a whole
+    /// number of reads.
+    reads: Option<i64>,
+    /// Making it costlier changed the variables the call needs.
+    variables_change: bool,
+}
+
 struct Cost {
     plain: Figures,
-    costly: Figures,
-    closure: bool,
+    args: Vec<ArgUse>,
+}
+
+impl Cost {
+    /// Whether the cost is the same wherever the call is written: every
+    /// argument is read once.
+    fn fixed(&self) -> bool {
+        self.args
+            .iter()
+            .all(|a| a.reads == Some(1) && !a.variables_change)
+    }
+}
+
+/// What making an argument of type `ty` costlier adds to one read of it.
+fn type_delta(ty: &str) -> Result<i64, String> {
+    if ty == "fn" {
+        // `|x| x + 1` over `|x| x`: an addition and a number.
+        return Ok(3);
+    }
+    let s = spec(ty).ok_or_else(|| format!("no probe value for a `{ty}` argument"))?;
+    let program = |e: &str| {
+        format!(
+            "global a: {t} = {i};\nglobal out: {t} = {i};\nglobal fl: Bool = true;\n\
+             rule \"p\" on each_player {{\n    out = {e};\n}}\n",
+            t = s.ty,
+            i = s.init
+        )
+    };
+    let raw = Options {
+        optimize: false,
+        ..Options::default()
+    };
+    let plain = figures_with(&program("a"), raw).map_err(|e| format!("{ty} read: {e}"))?;
+    let costly = figures_with(&program(&costlier(ty, "a")), raw)
+        .map_err(|e| format!("{ty} costlier: {e}"))?;
+    Ok(costly.elements - plain.elements)
 }
 
 fn measure(f: &Func, ctors: &[(String, Func)], types: &[String]) -> Result<Cost, String> {
     let p = probes(f, ctors, types)?;
     let base = figures(&p.baseline).map_err(|e| format!("baseline: {e}"))?;
     let mut plain = minus(figures(&p.plain).map_err(|e| format!("probe: {e}"))?, base);
-    let mut costly = minus(figures(&p.costly).map_err(|e| format!("probe: {e}"))?, base);
     if p.operand {
         // The baseline copied a variable (a read, 2 elements); the call is
         // an operand where that read was.
         plain.elements += 2;
-        costly.elements += 2;
     }
-    Ok(Cost {
-        plain,
-        costly,
-        closure: p.closure,
-    })
+    let mut args = Vec::new();
+    for ((ty, program), (name, _, _)) in p.alts.iter().zip(&f.params) {
+        let alt = minus(figures(program).map_err(|e| format!("probe: {e}"))?, base);
+        // Reads are counted before the optimiser, which hoists a repeated
+        // expression into a variable.
+        let raw = Options {
+            optimize: false,
+            ..Options::default()
+        };
+        let extra = figures_with(program, raw)
+            .map_err(|e| format!("probe: {e}"))?
+            .elements
+            - figures_with(&p.plain, raw)
+                .map_err(|e| format!("probe: {e}"))?
+                .elements;
+        let delta = type_delta(ty)?;
+        args.push(ArgUse {
+            name: name.clone(),
+            reads: (delta > 0 && extra % delta == 0).then(|| extra / delta),
+            variables_change: alt.variables != plain.variables,
+        });
+    }
+    Ok(Cost { plain, args })
 }
 
 fn cell(n: i64) -> String {
@@ -417,19 +479,21 @@ pub fn render() -> String {
             let sig = format!("`{}`", r.f.signature.replace('|', "\\|"));
             match &r.result {
                 Ok(c) => {
-                    let depends = c.closure || c.costly != c.plain;
-                    let args = if c.closure {
-                        format!(
-                            "depends on the closure: {} with one more operation in it",
-                            cell(c.costly.elements)
-                        )
-                    } else if depends {
-                        format!(
-                            "depends on arguments: {} with each argument one operation costlier",
-                            cell(c.costly.elements)
-                        )
-                    } else {
+                    let args = if c.fixed() {
                         "fixed".to_string()
+                    } else {
+                        let uses: Vec<String> = c
+                            .args
+                            .iter()
+                            .filter(|a| a.reads != Some(1) || a.variables_change)
+                            .map(|a| match a.reads {
+                                Some(0) => format!("`{}` is not read", a.name),
+                                Some(n) if n > 1 => format!("reads `{}` {n} times", a.name),
+                                Some(_) => format!("`{}` needs a variable", a.name),
+                                None => format!("`{}` costs more than a read", a.name),
+                            })
+                            .collect();
+                        format!("depends on arguments: {}", uses.join(", "))
                     };
                     let _ = writeln!(
                         s,
@@ -496,12 +560,17 @@ wherever it is written, and std declares no variables of its own: the
   and icons the call creates each time it runs. How many exist depends on
   how often the rule runs and for whom (`docs/design/phase3.md` D0.4 asks
   the game).
-* **Arguments**: `fixed` when making every argument one operation costlier
-  (`a + 1`, `!a`, a closure that does one more thing) adds nothing but the
-  arguments' own cost once; otherwise the cost depends on the arguments,
-  and the figure with costlier arguments is given. A function that takes
-  a closure applies it once per element it looks at, so what the closure
-  costs is paid for each place it is written, not once per element.
+* **Arguments**: `fixed` when the body reads each argument once, so the
+  cost is the same wherever the call is written. Otherwise the cost
+  depends on the arguments, and the column says which are read more than
+  once: an inlined function evaluates an argument where its body names
+  it, so an argument that is an expression costs its own cost again for
+  each read (`lerp(a, b, t)` reads `a` twice). It is measured by making one
+  argument at a time costlier (`a + 1`, `!a`, a closure that does one
+  more thing, a function of a colour, text or array) and dividing the
+  extra by what one read of that argument costs extra. A closure is
+  applied where the function writes it, once per mention, not once per
+  element.
 
 `overrust stats --by-function` reports the calls of a program (`calls`) and
 the elements of the statements of functions with bodies; a function whose

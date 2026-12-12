@@ -23,12 +23,17 @@ wherever it is written, and std declares no variables of its own: the
   and icons the call creates each time it runs. How many exist depends on
   how often the rule runs and for whom (`docs/design/phase3.md` D0.4 asks
   the game).
-* **Arguments**: `fixed` when making every argument one operation costlier
-  (`a + 1`, `!a`, a closure that does one more thing) adds nothing but the
-  arguments' own cost once; otherwise the cost depends on the arguments,
-  and the figure with costlier arguments is given. A function that takes
-  a closure applies it once per element it looks at, so what the closure
-  costs is paid for each place it is written, not once per element.
+* **Arguments**: `fixed` when the body reads each argument once, so the
+  cost is the same wherever the call is written. Otherwise the cost
+  depends on the arguments, and the column says which are read more than
+  once: an inlined function evaluates an argument where its body names
+  it, so an argument that is an expression costs its own cost again for
+  each read (`lerp(a, b, t)` reads `a` twice). It is measured by making one
+  argument at a time costlier (`a + 1`, `!a`, a closure that does one
+  more thing, a function of a colour, text or array) and dividing the
+  extra by what one read of that argument costs extra. A closure is
+  applied where the function writes it, once per mention, not once per
+  element.
 
 `overrust stats --by-function` reports the calls of a program (`calls`) and
 the elements of the statements of functions with bodies; a function whose
@@ -39,10 +44,10 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn count_where(arr, pred: fn(Any) -> Bool) -> Number` | 9 | 0 | 0 | 0 | depends on the closure: 12 with one more operation in it |
-| `fn any_where(arr, pred: fn(Any) -> Bool) -> Bool` | 8 | 0 | 0 | 0 | depends on the closure: 11 with one more operation in it |
-| `fn all_where(arr, pred: fn(Any) -> Bool) -> Bool` | 8 | 0 | 0 | 0 | depends on the closure: 11 with one more operation in it |
-| `fn sum_by(arr, key: fn(Any) -> Number) -> Number` | 21 | 3 | 0 | 0 | depends on the closure: 24 with one more operation in it |
+| `fn count_where(arr, pred: fn(Any) -> Bool) -> Number` | 9 | 0 | 0 | 0 | fixed |
+| `fn any_where(arr, pred: fn(Any) -> Bool) -> Bool` | 8 | 0 | 0 | 0 | fixed |
+| `fn all_where(arr, pred: fn(Any) -> Bool) -> Bool` | 8 | 0 | 0 | 0 | fixed |
+| `fn sum_by(arr, key: fn(Any) -> Number) -> Number` | 21 | 3 | 0 | 0 | fixed |
 
 ## `std::hud`
 
@@ -56,30 +61,30 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn clamp(x: Number, lo: Number, hi: Number) -> Number` | 8 | 0 | 0 | 0 | depends on arguments: 17 with each argument one operation costlier |
-| `fn lerp(a: Number, b: Number, t: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: 22 with each argument one operation costlier |
-| `fn inverse_lerp(a: Number, b: Number, x: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: 22 with each argument one operation costlier |
-| `fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number` | 20 | 0 | 0 | 0 | depends on arguments: 39 with each argument one operation costlier |
-| `fn approach(x: Number, target: Number, amount: Number) -> Number` | 23 | 0 | 0 | 0 | depends on arguments: 38 with each argument one operation costlier |
-| `fn wrap(x: Number, n: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: 19 with each argument one operation costlier |
-| `fn sign(x: Number) -> Number` | 20 | 0 | 0 | 0 | depends on arguments: 25 with each argument one operation costlier |
-| `fn snap(x: Number, amount: Number) -> Number` | 10 | 0 | 0 | 0 | depends on arguments: 18 with each argument one operation costlier |
-| `fn percent(part: Number, whole: Number) -> Number` | 19 | 0 | 0 | 0 | depends on arguments: 27 with each argument one operation costlier |
-| `fn between(x: Number, lo: Number, hi: Number) -> Bool` | 13 | 0 | 0 | 0 | depends on arguments: 24 with each argument one operation costlier |
+| `fn clamp(x: Number, lo: Number, hi: Number) -> Number` | 8 | 0 | 0 | 0 | fixed |
+| `fn lerp(a: Number, b: Number, t: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times |
+| `fn inverse_lerp(a: Number, b: Number, x: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times |
+| `fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number` | 20 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `c` 2 times |
+| `fn approach(x: Number, target: Number, amount: Number) -> Number` | 23 | 0 | 0 | 0 | depends on arguments: reads `x` 3 times, reads `target` 3 times, reads `amount` 2 times |
+| `fn wrap(x: Number, n: Number) -> Number` | 11 | 0 | 0 | 0 | depends on arguments: reads `n` 3 times |
+| `fn sign(x: Number) -> Number` | 20 | 0 | 0 | 0 | depends on arguments: reads `x` 2 times |
+| `fn snap(x: Number, amount: Number) -> Number` | 10 | 0 | 0 | 0 | depends on arguments: reads `amount` 2 times |
+| `fn percent(part: Number, whole: Number) -> Number` | 19 | 0 | 0 | 0 | depends on arguments: reads `whole` 2 times |
+| `fn between(x: Number, lo: Number, hi: Number) -> Bool` | 13 | 0 | 0 | 0 | depends on arguments: reads `x` 2 times |
 
 ## `std::players`
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn living_enemies(p: Player) -> Array<Player>` | 5 | 0 | 0 | 0 | depends on arguments: 13 with each argument one operation costlier |
-| `fn living_allies(p: Player) -> Array<Player>` | 7 | 0 | 0 | 0 | depends on arguments: 17 with each argument one operation costlier |
-| `fn nearest_enemy(p: Player) -> Player` | 8 | 0 | 0 | 0 | depends on arguments: 18 with each argument one operation costlier |
-| `fn enemies_near(p: Player, radius: Number) -> Array<Player>` | 16 | 0 | 0 | 0 | depends on arguments: 35 with each argument one operation costlier |
-| `fn allies_near(p: Player, radius: Number) -> Array<Player>` | 18 | 0 | 0 | 0 | depends on arguments: 39 with each argument one operation costlier |
-| `fn last_alive(p: Player) -> Bool` | 12 | 0 | 0 | 0 | depends on arguments: 22 with each argument one operation costlier |
-| `fn team_wiped(team: Team) -> Bool` | 15 | 0 | 0 | 0 | depends on arguments: 17 with each argument one operation costlier |
-| `fn random_living(team: Team) -> Player` | 4 | 0 | 0 | 0 | depends on arguments: 5 with each argument one operation costlier |
-| `fn health_percent(p: Player) -> Number` | 8 | 0 | 0 | 0 | depends on arguments: 16 with each argument one operation costlier |
+| `fn living_enemies(p: Player) -> Array<Player>` | 5 | 0 | 0 | 0 | fixed |
+| `fn living_allies(p: Player) -> Array<Player>` | 7 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
+| `fn nearest_enemy(p: Player) -> Player` | 8 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
+| `fn enemies_near(p: Player, radius: Number) -> Array<Player>` | 16 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
+| `fn allies_near(p: Player, radius: Number) -> Array<Player>` | 18 | 0 | 0 | 0 | depends on arguments: reads `p` 3 times |
+| `fn last_alive(p: Player) -> Bool` | 12 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
+| `fn team_wiped(team: Team) -> Bool` | 15 | 0 | 0 | 0 | depends on arguments: reads `team` 2 times |
+| `fn random_living(team: Team) -> Player` | 4 | 0 | 0 | 0 | fixed |
+| `fn health_percent(p: Player) -> Number` | 8 | 0 | 0 | 0 | fixed |
 
 ## `std::round`
 
@@ -100,22 +105,22 @@ elements are in the caller's: price those calls with this table.
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
 | `fn Countdown::done() -> Self` | 2 | 0 | 0 | 0 | fixed |
-| `fn Countdown::of(seconds: Number) -> Self` | 4 | 0 | 0 | 0 | depends on arguments: 7 with each argument one operation costlier |
-| `fn Countdown::start(&mut self, seconds: Number)` | 4 | 0 | 0 | 0 | depends on arguments: 7 with each argument one operation costlier |
+| `fn Countdown::of(seconds: Number) -> Self` | 4 | 0 | 0 | 0 | fixed |
+| `fn Countdown::start(&mut self, seconds: Number)` | 4 | 0 | 0 | 0 | fixed |
 | `fn Countdown::stop(&mut self)` | 2 | 0 | 0 | 0 | fixed |
 | `fn Countdown::remaining(&self) -> Number` | 7 | 0 | 0 | 0 | fixed |
 | `fn Countdown::seconds_left(&self) -> Number` | 12 | 0 | 0 | 0 | fixed |
 | `fn Countdown::is_running(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
 | `fn Countdown::is_done(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn Countdown::extend(&mut self, seconds: Number)` | 2 | 0 | 0 | 0 | depends on arguments: 5 with each argument one operation costlier |
-| `fn Countdown::show(&self, label: String)` | 22 | 0 | 1 | 1 | fixed |
+| `fn Countdown::extend(&mut self, seconds: Number)` | 2 | 0 | 0 | 0 | fixed |
+| `fn Countdown::show(&self, label: String)` | 26 | 1 | 1 | 1 | fixed |
 | `fn Cooldown::ready() -> Self` | 2 | 0 | 0 | 0 | fixed |
-| `fn Cooldown::start(&mut self, seconds: Number)` | 4 | 0 | 0 | 0 | depends on arguments: 7 with each argument one operation costlier |
+| `fn Cooldown::start(&mut self, seconds: Number)` | 4 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::reset(&mut self)` | 2 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::is_ready(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
 | `fn Cooldown::remaining(&self) -> Number` | 7 | 0 | 0 | 0 | fixed |
-| `fn Cooldown::fraction(&self, seconds: Number) -> Number` | 10 | 0 | 0 | 0 | depends on arguments: 13 with each argument one operation costlier |
-| `fn Cooldown::show_bar(&self, label: String, seconds: Number)` | 29 | 1 | 1 | 1 | depends on arguments: 32 with each argument one operation costlier |
+| `fn Cooldown::fraction(&self, seconds: Number) -> Number` | 10 | 0 | 0 | 0 | fixed |
+| `fn Cooldown::show_bar(&self, label: String, seconds: Number)` | 29 | 2 | 0 | 1 | fixed |
 | `fn Stopwatch::started() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Stopwatch::restart(&mut self)` | 1 | 0 | 0 | 0 | fixed |
 | `fn Stopwatch::elapsed(&self) -> Number` | 4 | 0 | 0 | 0 | fixed |
@@ -124,25 +129,25 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn flat(v: Vector) -> Vector` | 9 | 0 | 0 | 0 | depends on arguments: 13 with each argument one operation costlier |
-| `fn flat_distance(a: Vector, b: Vector) -> Number` | 19 | 0 | 0 | 0 | depends on arguments: 27 with each argument one operation costlier |
-| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 19 | 0 | 0 | 0 | depends on arguments: 27 with each argument one operation costlier |
-| `fn midpoint(a: Vector, b: Vector) -> Vector` | 8 | 0 | 0 | 0 | depends on arguments: 12 with each argument one operation costlier |
-| `fn within(p: Vector, center: Vector, radius: Number) -> Bool` | 9 | 0 | 0 | 0 | depends on arguments: 16 with each argument one operation costlier |
-| `fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool` | 53 | 0 | 0 | 0 | depends on arguments: 65 with each argument one operation costlier |
-| `fn rotate_y(v: Vector, degrees: Number) -> Vector` | 34 | 0 | 0 | 0 | depends on arguments: 43 with each argument one operation costlier |
-| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 18 | 0 | 0 | 0 | depends on arguments: 30 with each argument one operation costlier |
+| `fn flat(v: Vector) -> Vector` | 9 | 0 | 0 | 0 | depends on arguments: reads `v` 2 times |
+| `fn flat_distance(a: Vector, b: Vector) -> Number` | 19 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 19 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn midpoint(a: Vector, b: Vector) -> Vector` | 8 | 0 | 0 | 0 | fixed |
+| `fn within(p: Vector, center: Vector, radius: Number) -> Bool` | 9 | 0 | 0 | 0 | fixed |
+| `fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool` | 53 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times, reads `lo` 3 times, reads `hi` 3 times |
+| `fn rotate_y(v: Vector, degrees: Number) -> Vector` | 34 | 0 | 0 | 0 | depends on arguments: reads `v` 5 times, reads `degrees` 4 times |
+| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 18 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times, reads `degrees` 2 times |
 
 ## `std::zone`
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn Circle::at(center: Vector, radius: Number) -> Self` | 4 | 0 | 0 | 0 | depends on arguments: 9 with each argument one operation costlier |
-| `fn Circle::contains(&self, p: Player) -> Bool` | 10 | 0 | 0 | 0 | depends on arguments: 18 with each argument one operation costlier |
-| `fn Circle::players(&self, team: Team) -> Array<Player>` | 13 | 0 | 0 | 0 | depends on arguments: 14 with each argument one operation costlier |
-| `fn Circle::holders(&self, team: Team) -> Number` | 14 | 0 | 0 | 0 | depends on arguments: 15 with each argument one operation costlier |
+| `fn Circle::at(center: Vector, radius: Number) -> Self` | 4 | 0 | 0 | 0 | fixed |
+| `fn Circle::contains(&self, p: Player) -> Bool` | 10 | 0 | 0 | 0 | fixed |
+| `fn Circle::players(&self, team: Team) -> Array<Player>` | 13 | 0 | 0 | 0 | fixed |
+| `fn Circle::holders(&self, team: Team) -> Number` | 14 | 0 | 0 | 0 | fixed |
 | `fn Circle::held_by_one(&self) -> Bool` | 38 | 0 | 0 | 0 | fixed |
 | `fn Circle::show(&self, color: Color)` | 9 | 1 | 0 | 1 | fixed |
-| `fn Box::between(a: Vector, b: Vector) -> Self` | 44 | 0 | 0 | 0 | depends on arguments: 52 with each argument one operation costlier |
-| `fn Box::contains(&self, p: Player) -> Bool` | 56 | 0 | 0 | 0 | depends on arguments: 64 with each argument one operation costlier |
-| `fn Box::players(&self, team: Team) -> Array<Player>` | 57 | 0 | 0 | 0 | depends on arguments: 58 with each argument one operation costlier |
+| `fn Box::between(a: Vector, b: Vector) -> Self` | 44 | 0 | 0 | 0 | depends on arguments: reads `a` 6 times, reads `b` 6 times |
+| `fn Box::contains(&self, p: Player) -> Bool` | 56 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times |
+| `fn Box::players(&self, team: Team) -> Array<Player>` | 57 | 0 | 0 | 0 | fixed |

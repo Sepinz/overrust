@@ -328,8 +328,10 @@ OPTIONS:
                           source function (std ones too) and rule with its
                           own elements (its statements, every inlined
                           copy), its total (with what it calls) and its
-                          calls, then a glue row for code with no source
-                          function. The rows and the glue add up to the
+                          calls, then a row for the initial values of the
+                          globals, a row for each subroutine the size goal
+                          outlined (with its callers), and a glue row for
+                          code with no source. The rows and the glue add up to the
                           program. A function whose body is one expression
                           is inlined into its caller's statement, so its
                           elements are the caller's: docs/std-costs.md
@@ -343,12 +345,16 @@ OPTIONS:
                           only
     --top <N>             Rows of --by-function (default 20; 0: all)
     --json                Write the report as one JSON object instead:
-                          `mode`, `elements`, `rules`, `conditions`,
+                          `schema` (1), `mode`, `elements`, `rules`, `conditions`,
                           `actions`, `variables` (by scope, with the
                           categories above), `subroutines`,
                           `heaviest_rules`, and for source `by_function`
                           (every row, `glue`, `attributed`, `program`).
                           Workshop text gives the figures its report has.
+                          (`variables` has `limit` and `total` per scope,
+                          and `subroutines` `declared`, `used` and
+                          `limit`, in both; source adds the categories,
+                          text its used, unused and undeclared.)
                           `-q` keeps its meaning
 ";
 
