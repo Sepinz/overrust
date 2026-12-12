@@ -23,7 +23,7 @@ Rules for every package:
 
 | Package | State |
 |---|---|
-| C: fast CI (`ci` profile, nextest, parallel seeds, release reuses CI) | implemented; planted-fault proof done (serial and parallel reports identical); p90 to be measured over ten runs |
+| C: fast CI (`ci` profile, nextest, parallel seeds, release reuses CI) | implemented. First run (`48962655086`, 377c4d7): test jobs 19.1 min (Windows), 9.7 (Linux), 12.9 (macOS), against 143, 69 and 117 on PR #15's run. Same tests: every test name of the previous Linux run ran again, the 5 ignored ones are skipped as before, 33 are new. Planted-fault proof: serial and parallel reports identical. Exit criterion still open: p90 over ten runs |
 | B: quick wins (template, guide, menu, grammar, snippets) | implemented |
 | B: editor latency, `compile --copy`, `watch`, grouped diagnostics, Workshop/OverPy names | implemented and reviewed. Syntax errors reach the editor in 0.4 ms (koth) and 4.2 ms (rules1000), from 123 and 140 ms (release build, median). A semantic edit still takes 35 ms (koth) and 157 ms (rules1000): the debounce, at least 100 ms for a large program, plus a full check (P8) |
 | F0: c4a2767c8 | explained: not a miscompile. OverPy's optimiser folds a constant product to a decimal literal one 32-bit step from the game's result; the harness compared two-decimal text. Fix in the harness (Session 2) and `overrust simulate --json` (P0.1) |
