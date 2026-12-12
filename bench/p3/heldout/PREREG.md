@@ -174,3 +174,14 @@ OSTW reads neither OverPy nor Workshop text, so it is not part of HO-1.
    full checkout fails, the script now checks out only the candidate file types and licence
    files, which is everything the rule reads. GitHub API answers are cached in the evidence
    folder, so any later rerun sees the same metadata. The second run re-read the metadata, minutes after the first. The rule itself is unchanged.
+3. **Selection fallback, recorded after the fact (2026-12-12, from the independent review).**
+   - After deviation 2, the fallback was rewritten twice: commit 13b266f, then a version that
+     writes candidate files straight from git's object store.
+   - The selection ran five times in total. Runs 1–4 stopped on the same repository, and run 4
+     started seconds before its code was committed.
+   - The final fallback skips any file whose path is invalid on Windows. The selection log does
+     not record which repositories used the fallback.
+   - The rule is unchanged, but the last point could have excluded a candidate file.
+   - Also recorded here: deviation 1 was implemented with the baseline's level logic, which
+     also needs `simulate` to agree. No result fell into the "differs only in `simulate`'s
+     world" level, so no verdict depends on this.

@@ -77,3 +77,32 @@ here. No history was rewritten.
   - Element counts are identical with either port. OSTW's 8.1–8.6% size gap to OverRust from
     `rules10` up is therefore a property of OSTW 3.5.0 on these programs, not of the port.
   - In-game question (b) is withdrawn.
+
+## E6. OverPy's size mode is not behaviour-equivalent to its default by `compare`
+
+- **Date:** 2026-12-12.
+- **Sections:** 3 (loss 1, code size) and 5 (recommendation 2, "strict size mode keeps nearly
+  all of its gain").
+- **Corrected:**
+  - In pass A, against OverPy's default, `opy-size` and `opy-size-strict` each "differ" on 9
+    programs, and on 3 more the coercion was not judged.
+  - In the self-noise run they differ in `compare` on 23 of 48 corpus programs.
+  - The size comparison in loss 1 therefore sets OverRust against output that OverRust's
+    simulator does not judge equivalent, and strict mode does not prevent it.
+  - The loss stands as a size measurement, but needs a caveat: either OverPy's size
+    optimisations change observable behaviour, or `compare` gives false positives on them. Only
+    the game can settle which.
+  - In the second case, the baseline's "differs" verdicts against competitors are weaker than
+    presented.
+  - Recommendation 2's inference that OverPy's size rewrites are safe because strict mode keeps
+    the gain is withdrawn.
+
+## E7. The OSTW size gap: scope
+
+- **Date:** 2026-12-12.
+- **Section:** 4.
+- **Corrected:** E5's "the size gap is not the port" is narrowed.
+  - S4 rules out only the loop-counter choice. The rest of each OSTW port is still the
+    benchmark author's own.
+  - The `rules*` workloads are one template at different sizes.
+  - OSTW's output is smaller than OverRust's on 5 of the 23 hand-written workloads.
