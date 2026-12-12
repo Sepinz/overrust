@@ -649,6 +649,7 @@ where
 
     /// A value the test world answers, from its evaluated arguments.
     pub(crate) fn query(&self, q: Query, args: &[Value], ev: Option<u8>) -> Value {
+        self.read_world_all(super::memo::ID);
         let who = |i: usize| -> Option<usize> {
             let p = match args.get(i) {
                 Some(v) => player(v),
