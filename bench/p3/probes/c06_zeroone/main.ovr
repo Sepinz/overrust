@@ -1,0 +1,13 @@
+// Probe c06 (OverPy issue #238: 0/1/zero vector arguments rewritten as False/True/Null): constant 0 and 1 arguments.
+global a: Number;
+global b: Number;
+global c: Vector;
+player p_n: Number;
+rule "zero and one" on each_player(team: All, player: All) when event_player().is_alive() {
+    a = 0;
+    b = 1;
+    c = vector(0, 0, 0);
+    p_n = 0;
+    set_damage_dealt(event_player(), 1);
+    wait(1);
+}

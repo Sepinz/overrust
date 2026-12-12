@@ -1,0 +1,17 @@
+// Probe p01: constant folding. Every right-hand side is a compile-time constant.
+const SPEED: Number = 4;
+const SCALE: Number = 2.5;
+global a: Number;
+global b: Vector;
+global c: Number;
+global d: Bool;
+global e: Number;
+global f: Array<Number>;
+rule "constants" {
+    a = 2 * 3 + 4 * SPEED;
+    b = vector(1, 2, 3) + vector(4, 5, 6) * SCALE;
+    c = (10 / 4) * 2 - SPEED % 3;
+    d = !(1 > 2) && (3 >= 3);
+    e = abs(-5) + max(3, 7) - min(1, SPEED);
+    f = [SPEED * 2, SPEED * 3, SPEED * 4];
+}

@@ -1,0 +1,16 @@
+// Probe c02 (OverPy issue #33 "function patterns replaced with builtins"; OSTW wiki "Value In Array(x, 0) becomes First Of"):
+// index patterns that have dedicated Workshop values.
+global arr: Array<Number>;
+global first: Number;
+global last: Number;
+global everyone: Array<Player>;
+global heroes: Number;
+rule "builtin patterns" when match_time() > 0 {
+    arr = all_players().map(|p| health(p));
+    first = arr[0];
+    last = arr[arr.len() - 1];
+    everyone = all_players(Team::AllTeams);
+    heroes = all_players().filter(|p| hero_of(p) == Hero::Ana).len();
+    wait(1);
+    loop_if_condition_is_true();
+}

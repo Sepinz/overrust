@@ -1,0 +1,12 @@
+// Probe p03: repeated subexpressions. The same distance is computed in a condition and three actions.
+const CENTER: Vector = vector(10, 0, 20);
+player p_d: Number;
+player p_near: Bool;
+rule "repeated distance" on each_player(team: All, player: All)
+    when distance_between(event_player().position(), CENTER) < 15 {
+    p_d = distance_between(event_player().position(), CENTER);
+    p_near = distance_between(event_player().position(), CENTER) < 5;
+    small_message(event_player(), format!("{} m", distance_between(event_player().position(), CENTER)));
+    wait(1);
+    loop_if_condition_is_true();
+}

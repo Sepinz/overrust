@@ -1,0 +1,21 @@
+// Probe p02: dead branches. Configuration constants make whole branches unreachable.
+const DEBUG: Bool = false;
+const MODE: Number = 2;
+global x: Number;
+global y: Number;
+rule "dead branches" when x < 100 {
+    if DEBUG {
+        big_message(all_players(), format!("debug {}", x));
+        x = 0;
+    }
+    if MODE == 1 {
+        y = 10;
+    } else if MODE == 2 {
+        y = 20;
+    } else {
+        y = 30;
+    }
+    x += 1;
+    wait(1);
+    loop_if_condition_is_true();
+}

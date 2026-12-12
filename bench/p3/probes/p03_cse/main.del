@@ -1,0 +1,14 @@
+// Probe p03: repeated subexpressions. The same distance is computed in a condition and three actions.
+define CENTER: Vector(10, 0, 20);
+playervar define p_d;
+playervar Boolean p_near;
+rule: "repeated distance"
+Event.OngoingPlayer
+if (DistanceBetween(PositionOf(EventPlayer()), CENTER) < 15)
+{
+    p_d = DistanceBetween(PositionOf(EventPlayer()), CENTER);
+    p_near = DistanceBetween(PositionOf(EventPlayer()), CENTER) < 5;
+    SmallMessage(EventPlayer(), <"<0> m", DistanceBetween(PositionOf(EventPlayer()), CENTER)>);
+    Wait(1);
+    LoopIfConditionIsTrue();
+}

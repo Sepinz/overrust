@@ -1,0 +1,19 @@
+// Probe p05: arrays. Filter, sort, map, count and membership on player arrays.
+global alive: Array<Player>;
+global ranked: Array<Player>;
+global hps: Array<Number>;
+global top: Player;
+global n: Number;
+player p_score: Number;
+rule "arrays" when match_time() > 0 {
+    alive = all_players().filter(|p| p.is_alive() && p.p_score > 2);
+    ranked = alive.sorted(|p| -p.p_score);
+    hps = ranked.map(|p| health(p));
+    top = ranked[0];
+    n = alive.len();
+    if array_contains(all_players(Team::Team1), top) {
+        n += 100;
+    }
+    wait(1);
+    loop_if_condition_is_true();
+}

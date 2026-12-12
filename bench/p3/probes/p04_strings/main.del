@@ -1,0 +1,13 @@
+// Probe p04: strings. A long custom string (over the 128-character limit) and one with six values.
+globalvar define s1;
+globalvar define s2;
+globalvar define s3;
+playervar define p_k;
+rule: "strings"
+Event.OngoingPlayer
+if (IsAlive(EventPlayer()))
+{
+    BigMessage(EventPlayer(), "Welcome to the probe arena. Capture the point, hold it for sixty seconds, and do not let the other team take it back before the timer runs out!");
+    SmallMessage(EventPlayer(), <"<0> <1> <2> <3> <4> <5>", s1, s2, s3, p_k, EventPlayer(), MatchTime()>);
+    Wait(2);
+}

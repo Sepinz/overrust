@@ -1,0 +1,18 @@
+// Probe c02 (OverPy issue #33 "function patterns replaced with builtins"; OSTW wiki "Value In Array(x, 0) becomes First Of"):
+// index patterns that have dedicated Workshop values.
+globalvar define arr;
+globalvar define first;
+globalvar define last;
+globalvar Player[] everyone;
+globalvar define heroes;
+rule: "builtin patterns"
+if (MatchTime() > 0)
+{
+    arr = AllPlayers().Map(p => Health(p));
+    first = arr[0];
+    last = arr[CountOf(arr) - 1];
+    everyone = AllPlayers(Team.All);
+    heroes = CountOf(AllPlayers().FilteredArray(p => HeroOf(p) == Hero.Ana));
+    Wait(1);
+    LoopIfConditionIsTrue();
+}

@@ -1,0 +1,21 @@
+# In-process timing of the OverRust compiler at v1.0.0-rc.4 (b28c11e): the same library
+# code as the published executable, called in a loop inside one process, as a language
+# server or an API would. Not part of the workspace; built with the workspace's release profile.
+[package]
+name = "or-inproc"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+overrust-compiler = { path = "../../../crates/overrust-compiler" }
+overrust-syntax = { path = "../../../crates/overrust-syntax" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = true

@@ -1,0 +1,13 @@
+// Probe p06: temporaries. Intermediate values named for readability (rule-local `let`).
+global result: Number;
+player p_target: Vector;
+rule "temporaries" on each_player(team: All, player: All)
+    when is_button_held(event_player(), Button::Interact) {
+    let pos = eye_position(event_player());
+    let dir = facing_direction_of(event_player());
+    let far = pos + dir * 30;
+    let hp = health(event_player()) / max_health(event_player());
+    p_target = ray_cast_hit_position(pos, far, all_players(), event_player(), true);
+    result = hp * 100;
+    wait(0.5);
+}

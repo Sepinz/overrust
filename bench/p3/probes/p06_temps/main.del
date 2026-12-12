@@ -1,0 +1,15 @@
+// Probe p06: temporaries. Intermediate values named for readability (rule-local `define`).
+globalvar define result;
+playervar Vector p_target;
+rule: "temporaries"
+Event.OngoingPlayer
+if (IsButtonHeld(EventPlayer(), Button.Interact))
+{
+    define pos = EyePosition(EventPlayer());
+    define dir = FacingDirectionOf(EventPlayer());
+    define far = pos + dir * 30;
+    define hp = Health(EventPlayer()) / MaxHealth(EventPlayer());
+    p_target = RayCastHitPosition(pos, far, AllPlayers(), EventPlayer(), true);
+    result = hp * 100;
+    Wait(0.5);
+}

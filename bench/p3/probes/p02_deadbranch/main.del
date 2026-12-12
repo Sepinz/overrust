@@ -1,0 +1,23 @@
+// Probe p02: dead branches. Configuration constants make whole branches unreachable.
+define DEBUG: false;
+define MODE: 2;
+globalvar define x;
+globalvar define y;
+rule: "dead branches"
+if (x < 100)
+{
+    if (DEBUG)
+    {
+        BigMessage(AllPlayers(), <"debug <0>", x>);
+        x = 0;
+    }
+    if (MODE == 1)
+        y = 10;
+    else if (MODE == 2)
+        y = 20;
+    else
+        y = 30;
+    x += 1;
+    Wait(1);
+    LoopIfConditionIsTrue();
+}

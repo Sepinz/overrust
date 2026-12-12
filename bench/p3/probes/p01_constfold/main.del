@@ -1,0 +1,18 @@
+// Probe p01: constant folding. Every right-hand side is a compile-time constant.
+define SPEED: 4;
+define SCALE: 2.5;
+globalvar define a;
+globalvar Vector b;
+globalvar define c;
+globalvar Boolean d;
+globalvar define e;
+globalvar define f;
+rule: "constants"
+{
+    a = 2 * 3 + 4 * SPEED;
+    b = Vector(1, 2, 3) + Vector(4, 5, 6) * SCALE;
+    c = (10 / 4) * 2 - SPEED % 3;
+    d = !(1 > 2) && (3 >= 3);
+    e = AbsoluteValue(-5) + Max(3, 7) - Min(1, SPEED);
+    f = [SPEED * 2, SPEED * 3, SPEED * 4];
+}

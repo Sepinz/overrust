@@ -1,0 +1,19 @@
+// Probe c01 (from OverPy's optimisation list, issue #33): algebraic and boolean identities.
+global a: Number;
+global b: Number;
+global r1: Number;
+global r2: Number;
+global r3: Number;
+global r4: Bool;
+global r5: Bool;
+global r6: Bool;
+rule "identities" when match_time() > 0 {
+    r1 = a + 0;
+    r2 = b * 1;
+    r3 = a - a;
+    r4 = (a > 1) && true;
+    r5 = !(!(b > 2));
+    r6 = !(a > 1 || b > 2);
+    wait(1);
+    loop_if_condition_is_true();
+}

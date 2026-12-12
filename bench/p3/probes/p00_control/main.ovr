@@ -1,0 +1,11 @@
+// Probe p00: control. Straight-line actions on run-time values; nothing to fold or reuse.
+global g_pos: Vector;
+global g_dir: Vector;
+player p_hp: Number;
+rule "control" on each_player(team: All, player: All) when event_player().is_alive() {
+    p_hp = health(event_player());
+    g_pos = event_player().position();
+    g_dir = facing_direction_of(event_player());
+    small_message(event_player(), format!("{} {}", p_hp, g_pos));
+    wait(1);
+}

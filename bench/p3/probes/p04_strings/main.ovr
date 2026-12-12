@@ -1,0 +1,10 @@
+// Probe p04: strings. A long custom string (over the 128-character limit) and one with six values.
+global s1: Number;
+global s2: Number;
+global s3: Number;
+player p_k: Number;
+rule "strings" on each_player(team: All, player: All) when event_player().is_alive() {
+    big_message(event_player(), "Welcome to the probe arena. Capture the point, hold it for sixty seconds, and do not let the other team take it back before the timer runs out!");
+    small_message(event_player(), format!("{} {} {} {} {} {}", s1, s2, s3, p_k, event_player(), match_time()));
+    wait(2);
+}

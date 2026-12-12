@@ -1,0 +1,20 @@
+// Probe p05: arrays. Filter, sort, map, count and membership on player arrays.
+globalvar Player[] alive;
+globalvar Player[] ranked;
+globalvar define hps;
+globalvar Player top;
+globalvar define n;
+playervar define p_score;
+rule: "arrays"
+if (MatchTime() > 0)
+{
+    alive = AllPlayers().FilteredArray(p => IsAlive(p) && p.p_score > 2);
+    ranked = alive.SortedArray(p => -p.p_score);
+    hps = ranked.Map(p => Health(p));
+    top = ranked[0];
+    n = CountOf(alive);
+    if (ArrayContains(AllPlayers(Team.Team1), top))
+        n += 100;
+    Wait(1);
+    LoopIfConditionIsTrue();
+}

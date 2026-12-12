@@ -1,0 +1,9 @@
+// Probe c04 (OverPy issue #238, size rewrites of repeated and string arrays): constant data tables.
+global spawns: Array<Vector>;
+global names: Array<String>;
+global costs: Array<Number>;
+rule "data tables" {
+    spawns = [vector(10, 0, 5), vector(-12, 2, 8), vector(30, 4, -20), vector(-25, 1, -15), vector(5, 6, 40), vector(-40, 0, 12), vector(18, 3, -33), vector(-8, 7, 27), vector(44, 2, 9), vector(-36, 5, -5)];
+    names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"];
+    costs = [100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650];
+}

@@ -1,0 +1,22 @@
+// Probe c07 (OSTW wiki "Optimizing": inline helpers are copied at every call site): one helper used six times, each language's idiom.
+global best: Number;
+global worst: Number;
+global total: Number;
+player p_kills: Number;
+player p_assists: Number;
+player p_deaths: Number;
+player p_rating: Number;
+fn score_of(p: Player) -> Number {
+    p.p_kills * 3 + p.p_assists - p.p_deaths
+}
+rule "helper" on each_player(team: All, player: All) when event_player().is_alive() {
+    p_rating = score_of(event_player());
+    best = max(best, score_of(event_player()));
+    worst = min(worst, score_of(event_player()));
+    total += score_of(event_player());
+    small_message(event_player(), format!("{}", score_of(event_player())));
+    if score_of(event_player()) > 10 {
+        p_kills = 0;
+    }
+    wait(1);
+}

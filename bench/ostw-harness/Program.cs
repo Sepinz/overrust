@@ -13,6 +13,14 @@ using Deltin.Deltinteger.Parse;
 //   OstwHarness compile <in.del> <out.ow|->    one cold compile, writes output (- = stdout)
 //   OstwHarness bench <in.del> <runs>          in-process: 1 cold + N warm, JSON on stdout
 //   OstwHarness dump <TypeName>...             list public API of types (discovery)
+//   OstwHarness settings <in.del>              compile once, print the effective ds.toml settings (JSON)
+//   OstwHarness noop                           start .NET and exit (runtime start-up floor)
+//   OstwHarness load                           start .NET, load OSTW's data files, exit (floor)
+//
+// OSTW's API does not read `ds.toml`. When OSTW_SETTINGS is set, the harness passes
+// a DsTomlSettings object (the type behind ds.toml) whose public boolean properties are
+// overridden by OSTW_SETTINGS, e.g. "OptimizeOutput=true,CompileMiscellaneousComments=false".
+// Unset: OSTW's own default (no sourced settings).
 internal static class Program
 {
     private static string OstwDir = "";
@@ -43,6 +51,9 @@ internal static class Program
         if (args.Length >= 3 && args[0] == "compile") return Compile(args[1], args[2]);
         if (args.Length >= 3 && args[0] == "bench") return Bench(args[1], int.Parse(args[2]));
         if (args.Length >= 2 && args[0] == "dump") return Dump(args.Skip(1).ToArray());
+        if (args.Length >= 1 && args[0] == "noop") return 0;
+        if (args.Length >= 1 && args[0] == "load") { EnsureLoaded(); return 0; }
+        if (args.Length >= 2 && args[0] == "settings") return Settings(args[1]);
         Console.Error.WriteLine("usage: OstwHarness compile <in> <out> | bench <in> <runs> | dump <types>");
         return 2;
     }
@@ -61,7 +72,7 @@ internal static class Program
 
     private static (string code, int elements, Diagnostics diags) CompileOnce(string path)
     {
-        var settings = new TranslateSettings(new Uri(Path.GetFullPath(path)));
+        var settings = MakeSettings(path);
         var ds = new DeltinScript(settings);
         return (ds.WorkshopCode, ds.ElementCount, settings.Diagnostics);
     }
@@ -104,6 +115,39 @@ internal static class Program
         Console.WriteLine("{\"load_ms\":" + loadMs.ToString(inv) + ",\"cold_ms\":" + coldMs.ToString(inv)
             + ",\"warm_ms\":[" + string.Join(",", warm.Select(w => w.ToString(inv))) + "]"
             + ",\"self_reported_elements\":" + elements + ",\"bytes\":" + Encoding(code) + "}");
+        return 0;
+    }
+
+    private static TranslateSettings MakeSettings(string path)
+    {
+        var uri = new Uri(Path.GetFullPath(path));
+        var settings = new TranslateSettings(uri);
+        var spec = Environment.GetEnvironmentVariable("OSTW_SETTINGS");
+        if (string.IsNullOrEmpty(spec)) return settings;
+        var toml = new Deltin.Deltinteger.Parse.Settings.DsTomlSettings();
+        foreach (var kv in spec.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = kv.Split('=');
+            var prop = toml.GetType().GetProperty(parts[0].Trim())
+                ?? throw new ArgumentException("unknown DsTomlSettings property " + parts[0]);
+            prop.SetValue(toml, bool.Parse(parts[1].Trim()));
+        }
+        settings.SourcedSettings = new Deltin.Deltinteger.LanguageServer.Settings.SourcedSettings<Deltin.Deltinteger.Parse.Settings.DsTomlSettings>(uri, toml);
+        return settings;
+    }
+
+    private static int Settings(string path)
+    {
+        EnsureLoaded();
+        var settings = MakeSettings(path);
+        var ds = new DeltinScript(settings);
+        object t = settings.SourcedSettings;
+        object? v = t.GetType().GetProperty("Settings")?.GetValue(t);
+        if (v == null) { Console.WriteLine("{\"sourced\":null}"); return 0; }
+        var parts = v.GetType().GetProperties()
+            .Where(p => p.PropertyType == typeof(bool))
+            .Select(p => "\"" + p.Name + "\":" + ((bool)p.GetValue(v)! ? "true" : "false"));
+        Console.WriteLine("{\"source\":\"" + (t.GetType().GetProperty("Uri")?.GetValue(t)?.ToString() ?? "default").Replace("\\", "/") + "\"," + string.Join(",", parts) + "}");
         return 0;
     }
 

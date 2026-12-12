@@ -1,0 +1,14 @@
+// Probe p00: control. Straight-line actions on run-time values; nothing to fold or reuse.
+globalvar Vector g_pos;
+globalvar Vector g_dir;
+playervar define p_hp;
+rule: "control"
+Event.OngoingPlayer
+if (IsAlive(EventPlayer()))
+{
+    p_hp = Health(EventPlayer());
+    g_pos = PositionOf(EventPlayer());
+    g_dir = FacingDirectionOf(EventPlayer());
+    SmallMessage(EventPlayer(), <"<0> <1>", p_hp, g_pos>);
+    Wait(1);
+}
