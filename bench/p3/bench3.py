@@ -188,6 +188,9 @@ def phase_verify(pd: Path, args) -> None:
     if args.only:
         wls = [w for w in wls if args.only in w.name]
     cfgs = list(all_configs().values())
+    if args.configs:
+        keep = set(args.configs.split(","))
+        cfgs = [c for c in cfgs if c.id in keep]
     for cfg, w, src in cells(wls, cfgs):
         if w.tier == "T4" and cfg.id in ("or-size", "or-port", "or-exp", "or-noopt", "wk050"):
             continue
@@ -457,7 +460,7 @@ def phase_hval(pd: Path, args) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "hval", "warm", "dx", "dx-lsp", "seal"])
+    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "hval", "warm", "dx", "dx-lsp", "dx-lsp-common", "seal"])
     ap.add_argument("--pass", dest="pass_name", default="A")
     ap.add_argument("--tier", default="T0,T1,T2,T3")
     ap.add_argument("--configs", default="")
@@ -473,7 +476,7 @@ def main() -> int:
     if C.sha256_file(T.OVERRUST) != T.OVERRUST_SHA:
         raise SystemExit(f"{T.OVERRUST} is not the published rc.4 overrust.exe (sha256 mismatch)")
     pd = pass_dir(args.pass_name)
-    if args.phase in ("warm", "dx", "dx-lsp"):
+    if args.phase in ("warm", "dx", "dx-lsp", "dx-lsp-common"):
         import warm3  # noqa: PLC0415
         return warm3.main(pd, args)
     if args.phase == "seal":

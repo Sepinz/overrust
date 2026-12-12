@@ -88,6 +88,8 @@ CONFIGS: dict[str, Config] = {c.id: c for c in [
     Config("ostw", "ostw", "del", _ostw, headline=True, note="default settings (= optimize_output true)"),
     Config("ostw-best", "ostw", "del", _ostw, env={"OSTW_SETTINGS": OSTW_BEST},
            note="optimize_output=true, compile_miscellaneous_comments=false"),
+    Config("ostw-sharedi", "ostw", "del", _ostw, variant="sharedi",
+           note="default settings; the port with one shared loop counter (added 2026-12-12)"),
 ]}
 
 # Each tool's own optimiser switched off: per-tool section only (METHODOLOGY 2).

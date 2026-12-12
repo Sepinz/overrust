@@ -383,12 +383,12 @@ def phase_dx(pd: Path, args) -> int:
     return 0
 
 
-def _biggest(vf: Path) -> str | None:
-    """The largest corpus program (OverPy's elements) that OverPy and OverRust both compile."""
+def _biggest(vf: Path, need: tuple[str, ...] = ("or-opy",)) -> str | None:
+    """The largest corpus program (OverPy's elements) that OverPy and every config in `need` compile."""
     if not vf.exists():
         return None
     rows = [json.loads(x) for x in vf.read_text(encoding="utf-8").splitlines()]
-    or_ok = {r["wl"] for r in rows if r["cfg"] == "or-opy" and r["rc"] == 0}
+    or_ok = set.intersection(*({r["wl"] for r in rows if r["cfg"] == c and r["rc"] == 0} for c in need))
     best, biggest = 0, None
     for r in rows:
         if r["cfg"] == "opy" and r["tier"] == "T4" and r["rc"] == 0 and r["wl"] in or_ok:
@@ -420,5 +420,24 @@ def phase_dx_lsp(pd: Path, args) -> int:
     return 0
 
 
+def phase_dx_lsp_common(pd: Path, args) -> int:
+    """Supplement: both OverPy-language servers on the largest corpus program that OverRust, OverPy
+    and WrightKit all compile (baseline section 7), so neither server is timed on a file its
+    compiler rejects."""
+    out = pd / "dx-lsp-common.jsonl"
+    if out.exists():
+        raise SystemExit(f"{out} exists; raw evidence is never overwritten")
+    C.pin_to_p_cores()
+    biggest = _biggest(C.EVIDENCE / "pass-A" / "verify.jsonl", need=("or-opy", "wk-nc"))
+    if not biggest:
+        raise SystemExit("pass A's verify.jsonl names no corpus program all three compile")
+    sink = C.Sink(out)
+    sink.put(kind="meta", what="dx-lsp-common supplement", program=biggest)
+    _lsp_big(sink, {w.name: w for w in W.corpus()}[biggest])
+    sink.close()
+    return 0
+
+
 def main(pd: Path, args) -> int:
-    return {"warm": phase_warm, "dx": phase_dx, "dx-lsp": phase_dx_lsp}[args.phase](pd, args)
+    return {"warm": phase_warm, "dx": phase_dx, "dx-lsp": phase_dx_lsp,
+            "dx-lsp-common": phase_dx_lsp_common}[args.phase](pd, args)

@@ -27,6 +27,18 @@ VARIANT_HEADER = {"size": SIZE_DIRECTIVES, "sizestrict": SIZE_DIRECTIVES + "#!op
                   "noopt": "#!disableOptimizations\n"}
 
 
+def shared_counter(text: str) -> str:
+    """The OSTW port with one shared global loop counter, as the OverPy and OverRust versions
+    have it (baseline section 4): `globalvar define i;` and `for (i = ...)` instead of a
+    `for (define i = ...)` per loop."""
+    if "for (define i = " not in text:
+        return text
+    head = "globalvar define g_totals;"
+    if head not in text:
+        raise ValueError("unexpected .del header")
+    return text.replace(head, head + "\nglobalvar define i;", 1).replace("for (define i = ", "for (i = ")
+
+
 @dataclass
 class Workload:
     name: str
@@ -41,7 +53,7 @@ class Workload:
             return p
         v = p.with_name(f"{p.stem}.__p3{variant}{p.suffix}")
         text = p.read_text(encoding="utf-8-sig")
-        want = VARIANT_HEADER[variant] + text
+        want = shared_counter(text) if variant == "sharedi" else VARIANT_HEADER[variant] + text
         if not v.exists() or v.read_text(encoding="utf-8") != want:
             v.write_text(want, encoding="utf-8", newline="")
         return v
