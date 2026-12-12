@@ -1,0 +1,9 @@
+[package]
+name = "rfc_demo"
+version = "0.0.0"
+overrust = "1.0"
+entry = "main.ovr"
+
+[dependencies]
+entity = { path = "../entity" }
+ui = { path = "../ui" }
