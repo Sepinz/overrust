@@ -7,6 +7,31 @@ version may change the language.
 
 ## [Unreleased]
 
+* **Changed:** `overrust stats` and `overrust cost` of Workshop text
+  (`.ow`, `.txt`, `.workshop`, or text that is Workshop text without an
+  extension) measure the text as it is written. They used to compile it
+  through the optimiser first (and `--no-opt` through the lowering again),
+  so the counts were not the text's: redundant code the optimiser removes
+  was missing, a trailing `End` the text has was not counted, a disabled
+  condition was dropped, and `stats` reported no player variables. Now no
+  pass runs, and nothing is dropped or renumbered; `stats` also lists the
+  variables and subroutines declared and used, unused ones included, and
+  the strings. `--optimise` (or `--optimize`) measures what the
+  optimiser makes of the text instead, which is what the old default
+  reported (the figures of an old run are the new `--optimise` ones,
+  save for the trailing `End`, the disabled conditions and the players'
+  variables). Every report names its `mode` (`as written`,
+  `after optimisation`, or `compiled` for OverRust and OverPy source, whose
+  figures are unchanged): the first line of `stats`, `mode:` in `cost`,
+  `"mode"` in `cost --json`. A figure taken from an old `stats X.ow` is a
+  figure of the optimiser's output; see
+  [docs/qualification/errata-stats-as-written.md](docs/qualification/errata-stats-as-written.md)
+  for those the project published. The MCP tools `overrust_stats` and
+  `overrust_cost` take `optimise`.
+* `--optimise` on OverRust or OverPy source warns that it changes nothing.
+* A file with an extension that does not say what it is (none, or `.bak`)
+  is read as Workshop text when its text is, by every command, as standard
+  input already was.
 * `overrust simulate --json` writes the result of a run as one JSON
   object (configuration, stop reason, every action, final global and
   player variables by name and index at full precision, work counts,

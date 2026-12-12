@@ -96,19 +96,22 @@ pub fn is_workshop(path: &str, text: &str) -> bool {
     if ext == "ovr" {
         return false;
     }
-    let text = text.trim_start_matches('\u{feff}');
-    let mut in_comment = false;
+    let text = blank(text.trim_start_matches('\u{feff}'));
+    let text = text.as_str();
+    // The first item must be one the game writes: a file that opens with
+    // anything else (`fn`, `global`, a `use`) is not a paste, whatever a
+    // later line looks like.
+    let first = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .find(|w| !w.is_empty());
+    if !matches!(
+        first,
+        Some("settings" | "variables" | "subroutines" | "rule" | "disabled")
+    ) {
+        return false;
+    }
     let marked = text.lines().any(|line| {
-        // Lines inside an OverRust block comment say nothing.
-        if in_comment {
-            in_comment = !line.contains("*/");
-            return false;
-        }
         let l = line.trim_start();
-        if l.starts_with("/*") {
-            in_comment = !l.contains("*/");
-            return false;
-        }
         let l = l.strip_prefix("disabled").map_or(l, str::trim_start);
         let block = |w: &str| {
             l.strip_prefix(w)
@@ -120,6 +123,58 @@ pub fn is_workshop(path: &str, text: &str) -> bool {
             || (line.starts_with(l) && (block("variables") || block("subroutines")))
     });
     marked || settings_only(text)
+}
+
+/// `text` with its comments (`// ...`, `/* ... */` anywhere on a line,
+/// across lines) and the insides of its string literals made blank, line
+/// breaks and the quotes kept: what is left is code, whichever language.
+fn blank(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '"' => {
+                out.push('"');
+                while let Some(d) = it.next() {
+                    match d {
+                        '\\' => {
+                            out.push(' ');
+                            if let Some(e) = it.next() {
+                                out.push(if e == '\n' { '\n' } else { ' ' });
+                            }
+                        }
+                        '"' => {
+                            out.push('"');
+                            break;
+                        }
+                        '\n' => out.push('\n'),
+                        _ => out.push(' '),
+                    }
+                }
+            }
+            '/' if it.peek() == Some(&'/') => {
+                while it.peek().is_some_and(|&d| d != '\n') {
+                    it.next();
+                    out.push(' ');
+                }
+                out.push(' ');
+            }
+            '/' if it.peek() == Some(&'*') => {
+                it.next();
+                out.push_str("  ");
+                let mut prev = ' ';
+                for d in it.by_ref() {
+                    out.push(if d == '\n' { '\n' } else { ' ' });
+                    if prev == '*' && d == '/' {
+                        break;
+                    }
+                    prev = d;
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// A paste of the Workshop's lobby settings alone: one `settings { ... }`
@@ -335,6 +390,25 @@ mod workshop_text_tests {
         assert!(!is_workshop(
             "",
             "settings {\n}\nrule \"A\" {\n    rule(1);\n}\n"
+        ));
+        // A paste inside a comment or a string is not one, wherever the
+        // comment starts on its line; an empty file is not.
+        for t in [
+            "fn main() {} /* old\nrule(\"x\") was here */\n",
+            "/* a */ /* b\nrule(\"x\")\n*/ fn main() {}\n",
+            "fn main() {} // rule(\"x\")\nrule \"A\" {\n}\n",
+            "let s = \"\nrule(\\\"x\\\")\";\nrule \"A\" {\n}\n",
+            "global a: Number = 0;\nlet t = \"\nvariables\n{\n\";\n",
+            "",
+            "   \n",
+        ] {
+            assert!(!is_workshop("", t), "{t:?}");
+            assert!(!is_workshop("prog", t), "{t:?}");
+        }
+        // Comments before the first item do not hide a paste.
+        assert!(is_workshop(
+            "",
+            "/* exported */\n// by the game\nrule(\"A\")\n{\n}\n"
         ));
         assert!(is_workshop("mode.txt", "rule \"A\" {}"));
         assert!(!is_workshop("main.ovr", "rule(\"A\") {}"));

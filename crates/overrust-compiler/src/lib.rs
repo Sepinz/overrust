@@ -760,6 +760,9 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
+    // What the reader noted describes the program as read: the passes below
+    // change it, and the note must not be taken for theirs.
+    prog.reading = Default::default();
     if opts.optimize && opts.passes.fold() {
         let mut rules = std::mem::take(&mut prog.rules);
         let mut b = overrust_workshop::build::Builder::from_program(prog);

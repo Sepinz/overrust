@@ -148,7 +148,7 @@ error[E0410]: cannot find `death` in this scope
 |---|---|
 | `overrust check main.ovr` | Errors and warnings only (what the editor shows). `--fix` writes the fixes diagnostics carry (a missing `;`, `=` in a condition) back to the source; `--fix-guesses` adds the nearest name for a misspelt one. |
 | `overrust fmt *.ovr` | Format in place; `--check` lists unformatted files. |
-| `overrust stats main.ovr` | Elements used, variables, the heaviest rules. |
+| `overrust stats main.ovr` | Elements used, variables, subroutines, strings, the heaviest rules. Given Workshop text (`game.ow`), it reports the text as written, not an optimised version of it; `--optimise` reports that instead. The `mode` line says which. |
 | `overrust simulate main.ovr` | Run the program headless: every action it takes on the game. |
 | `overrust cost main.ovr` | Profile: which rules, conditions and actions cost the most work, with suggestions. |
 | `overrust explain main.ovr` | What optimisation saved or spent, by pass, by rule and by source line. |

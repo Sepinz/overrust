@@ -208,6 +208,8 @@ fn by_model(s: &mut String, f: &mut dyn FnMut(&mut String, ConditionModel) -> bo
 
 /// The settings of a report.
 pub(crate) struct Json<'a> {
+    /// `as written`, `after optimisation` or `compiled`.
+    pub mode: &'a str,
     pub goal: &'a str,
     pub elements: u32,
     pub conditions: ConditionModel,
@@ -221,7 +223,9 @@ pub(crate) struct Json<'a> {
 /// prices, the load; per rule, its work by class per second in each
 /// scenario under the selected model, and its load.
 pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
-    let mut s = String::from("{\"goal\":");
+    let mut s = String::from("{\"mode\":");
+    string(&mut s, j.mode);
+    s.push_str(",\"goal\":");
     string(&mut s, j.goal);
     let _ = write!(s, ",\"elements\":{},\"conditions\":", j.elements);
     string(&mut s, j.conditions.name());

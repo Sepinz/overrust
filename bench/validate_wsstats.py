@@ -5,7 +5,9 @@
 
 Compiles every crates/overrust-compiler/tests/cases/*.ovr that compiles, every generated
 workload in bench/gen and bench/modes/koth/koth.ovr, then compares the element / rule /
-condition / action totals (disabled items included, as `overrust stats` counts them). Exits 1 on any mismatch.
+condition / action totals (disabled items included, as `overrust stats` counts them). It also runs
+`overrust stats` on each compiled .ow, which reports the text as written, and expects the same figures.
+Exits 1 on any mismatch.
 """
 from __future__ import annotations
 
@@ -46,6 +48,15 @@ def main() -> int:
             theirs = {k: int(re.search(rf"^{k}\s+(\d+)", s, re.M).group(1))
                       for k in ("elements", "rules", "conditions", "actions")}
             st = wsstats.analyse_file(out)
+            # `overrust stats` on the compiled text itself counts it as written
+            # (no recompiling): it must give the .ovr's own figures, and wsstats'.
+            w = subprocess.run([args.overrust, "stats", str(out), "-q"],
+                               capture_output=True, text=True).stdout
+            written = {k: int(re.search(rf"^{k}\s+(\d+)", w, re.M).group(1))
+                       for k in ("elements", "rules", "conditions", "actions")}
+            if "mode        as written" not in w or written != theirs:
+                bad += 1
+                print(f"BAD   {f.relative_to(ROOT)}  stats on its .ow ({written}) differs from stats on the source ({theirs})")
             # `overrust stats` counts disabled rules, conditions and actions in
             # its totals; wsstats keeps them apart, so compare its all_* totals.
             ours = {"elements": st.elements, "rules": st.all_rules,

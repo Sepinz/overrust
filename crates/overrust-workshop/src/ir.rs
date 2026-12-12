@@ -246,6 +246,41 @@ pub struct Program {
     /// Write each rule's, condition's and action's elements as comments
     /// (OverPy's `#!debugElementCount`).
     pub element_comments: bool,
+    /// What reading Workshop text saw and the IR cannot show. Empty for a
+    /// program that was not read from text, and stale once anything has
+    /// changed the program: it describes the program as read.
+    pub reading: Reading,
+}
+
+/// What the Workshop text said that the IR keeps no place for, so that the
+/// text can be counted as it was written ([`crate::written`]).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Reading {
+    /// Slots the text's `variables` block declares, global then player, and
+    /// those of its `subroutines` block.
+    pub declared_globals: Vec<u16>,
+    pub declared_players: Vec<u16>,
+    pub declared_subroutines: Vec<u16>,
+    /// One entry for each rule of the program as read, in order.
+    pub rules: Vec<RuleReading>,
+}
+
+/// One rule's [`Reading`].
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct RuleReading {
+    /// Blocks the rule's end closed, which have no `End` in the text.
+    pub implicit_ends: u32,
+    /// `End` actions with no block to close, which the IR drops.
+    pub stray_ends: u32,
+    /// Disabled conditions, which the IR drops.
+    pub disabled_conditions: Vec<ExprId>,
+    /// What the IR dropped: an `Else` with no `If` jumps to its `End`, so
+    /// the reader drops it, what it jumps over and the `End`. The text has
+    /// them all, counted and naming what they name.
+    pub lost: Vec<Stmt>,
+    /// Bare legacy constants (`White` for `Color(White)`) the reader
+    /// wrapped: the text has one element less for each.
+    pub bare_constants: u32,
 }
 
 impl Program {

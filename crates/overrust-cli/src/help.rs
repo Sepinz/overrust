@@ -11,7 +11,7 @@ USAGE:
 COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
     check     Report diagnostics only
-    stats     Compile and print element counts, variable use and timings
+    stats     Print element counts, variable use and timings (Workshop text as written)
     simulate  Compile and run in the simulator
     cost      Profile elements, simulated work and server load
     explain   Show what optimisation saved or spent on each source line
@@ -303,10 +303,27 @@ OPTIONS:
 const STATS: &str = "\
 overrust stats <FILE> [OPTIONS]
 
-Compiles FILE and prints its element counts (against the game's limit),
-the variables used, the heaviest rules and the time each phase took.
+Prints the resources FILE consumes: its element counts (against the game's
+limit), the rules, conditions and actions, the variables and subroutines
+it declares and uses, its strings, and the heaviest rules. The first line,
+`mode`, says what was measured:
+
+    as written          Workshop text (.ow, .txt, .workshop, or text that
+                        is Workshop text without an extension). It is
+                        counted exactly as it is: nothing is optimised,
+                        lowered again, renumbered or dropped, so redundant
+                        code, unused variables and a trailing `End` count.
+                        `--no-opt` changes nothing for it.
+    after optimisation  Workshop text with --optimise: compiled through the
+                        optimiser, and the output counted.
+    compiled            OverRust (.ovr) and OverPy (.opy) source: compiled
+                        (optimised unless --no-opt), and the output counted.
+
+`cost` measures Workshop text the same way.
 
 OPTIONS:
+    --optimise            Measure Workshop text after the optimiser has been
+                          at it (also --optimize); not with --no-opt
 ";
 
 const SIMULATE: &str = "\
@@ -331,7 +348,8 @@ OPTIONS:
 const COST: &str = "\
 overrust cost <FILE> [--seconds N] [--scenario LIST] [OPTIONS]
 
-Profiles FILE: its elements, the simulated work in each scenario and the
+Profiles FILE (Workshop text as it is written, unless --optimise; the
+report says which in its `mode`): its elements, the simulated work in each scenario and the
 server load, kept apart; the costliest rules, conditions and actions; and
 suggested changes.
 

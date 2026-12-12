@@ -92,6 +92,9 @@ pub(crate) struct Args {
     pub(crate) fix: bool,
     /// `--fix-guesses`: `--fix`, with the fixes that are guesses too.
     pub(crate) fix_guesses: bool,
+    /// `--optimise`: measure Workshop text after the optimiser has been at
+    /// it, not as it is written.
+    pub(crate) optimise: bool,
     /// `--locked` and `--offline`, for a program in a project.
     pub(crate) flags: crate::project::Flags,
 }
@@ -367,6 +370,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut flags = crate::project::Flags::default();
     let (mut fix, mut fix_guesses) = (false, false);
     let mut simulate = false;
+    let mut optimise = false;
     let mut limit = None;
     let mut seconds_set = false;
     let mut help = false;
@@ -419,6 +423,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--no-opt" => opts.optimize = false,
+            "--optimise" | "--optimize" => {
+                optimise = true;
+                only.push(("--optimise", &[Command::Stats, Command::Cost]));
+            }
             s if s.starts_with("--no-opt=") => {
                 let list = &s["--no-opt=".len()..];
                 if list == "help" {
@@ -683,6 +691,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
+    if optimise && !opts.optimize {
+        return Err("`--optimise` and `--no-opt` contradict each other".into());
+    }
     if exact && filter.is_none() {
         return Err("`--exact` needs `--filter`".into());
     }
@@ -729,6 +740,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         deny,
         fix,
         fix_guesses,
+        optimise,
         flags,
     })))
 }

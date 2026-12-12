@@ -88,6 +88,9 @@ pub struct Settings<'a> {
     pub prices: Option<&'a Prices>,
     /// The report as JSON.
     pub json: bool,
+    /// What the figures measure: Workshop text `as written` or `after
+    /// optimisation`, or source as `compiled` (see `written.rs`).
+    pub mode: &'a str,
 }
 
 /// What the rankings need from the settings.
@@ -114,6 +117,7 @@ pub fn report(
         conditions: model,
         prices,
         json,
+        mode,
     } = *settings;
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
@@ -147,9 +151,10 @@ pub fn report(
         })
         .collect();
     if json {
-        let elements = overrust_workshop::count::count(&p).elements;
+        let elements = elements(&p);
         let place = |i: usize| places.of(i).to_string();
         let j = cost_load::Json {
+            mode,
             goal,
             elements,
             conditions: model,
@@ -160,7 +165,7 @@ pub fn report(
     }
     let cx = Ctx { model, prices };
     let mut s = String::new();
-    summary(&mut s, &p, &runs, goal, &cx);
+    summary(&mut s, &p, &runs, (goal, mode), &cx);
     rules(&mut s, &p, &runs, &places, &cx);
     conditions(&mut s, &p, &runs, &places, &cx);
     actions(&mut s, &p, &runs, &places);
@@ -175,9 +180,16 @@ pub fn report(
     Ok(s)
 }
 
-fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str, cx: &Ctx) {
-    let elements = overrust_workshop::count::count(p).elements;
+/// The elements of Workshop text as written: what the game's editor counts
+/// (every `End` the text has, disabled conditions included).
+fn elements(p: &Program) -> u32 {
+    overrust_workshop::written::analyse(p).counts.elements
+}
+
+fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str), cx: &Ctx) {
+    let elements = elements(p);
     let _ = writeln!(s, "goal: {goal}");
+    let _ = writeln!(s, "mode: {mode}");
     let _ = writeln!(
         s,
         "conditions: {} (the model the rankings use; * below)",
@@ -731,6 +743,7 @@ rule("Poll")
             conditions: ConditionModel::EveryTick,
             prices: None,
             json: false,
+            mode: "compiled",
         }
     }
 
