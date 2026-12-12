@@ -584,17 +584,17 @@ fn unmeasured_arithmetic_is_reported() {
         } }"#,
     ));
     // The simulator's choices: truncated modulo, an array is its first
-    // element. The game contradicts the other two (numerics.ow N3, N4,
-    // 2026-12-09), and the simulator keeps them, reported, until it is
-    // measured what the game gives: the argument clamped to [-1, 1], exact,
-    // and an overflow 0.
-    assert_eq!(global(&o, "a"), "{1, 90, 0}");
+    // element. The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
+    // N3, 2026-12-12) and a result beyond the ceiling is M, shown
+    // 100000000 (N4); what M is, is not measured (`num.ceiling-value`).
+    assert_eq!(global(&o, "a"), "{1, 90.00, 100000000}");
     assert_eq!(global(&o, "b"), "{6}");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(
         ids,
         [
+            "num.ceiling-value",
             "num.coercion",
             "num.modulo-negative-divisor",
             "num.overflow",
@@ -657,8 +657,9 @@ fn a_fractional_index_rounds_to_the_nearest() {
 
 #[test]
 fn unmeasured_array_operations_are_reported() {
-    // A slice past its bounds, a search comparing arrays, and an array of
-    // arrays holding more than 1,000 numbers in fewer than 1,000 rows.
+    // A slice past its bounds, a search of arrays (measured since
+    // 2026-12-12: the game flattens), and an array of arrays holding more
+    // than 1,000 numbers in fewer than 1,000 rows.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.a = Array Slice(Array(10, 20, 30, 40), -1, 2);
@@ -679,17 +680,18 @@ fn unmeasured_array_operations_are_reported() {
     ));
     // A slice is the part of [start, start + length) inside the array
     // (arrays.ow R5, 2026-12-09, derived for other starts); the simulator's
-    // choices: arrays compared element by element (the game's Index Of
-    // differs, arrays.ow R4), and only rows counted against the limit (20
-    // rows of 51 numbers, 1,020 in all, kept).
+    // choices: only rows counted against the limit (20 rows of 51 numbers,
+    // 1,020 in all, kept). The row [5, 6] is found at 2: `Index Of Array
+    // Value` looks for its first element in the flat [1, 2, 5, 6] (n-ledger.ow
+    // R4a, `array.index-of-flat`).
     assert_eq!(global(&o, "a"), "{10}");
-    assert_eq!(global(&o, "b"), "1");
+    assert_eq!(global(&o, "b"), "2");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(
         ids,
         [
-            "array.compare-arrays",
+            "array.index-of-flat",
             "array.nested-cap",
             "array.slice-bounds"
         ]

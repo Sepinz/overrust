@@ -428,7 +428,7 @@ fn player(prog: &Program, ops: &[Op], who: ExprId, var: u16, r: &mut Lists) -> b
 fn kept(op: Op) -> bool {
     use Op::*;
     match op {
-        Number | First | Setting | Unary(_) | Abs | Arc(_) | Binary(_) | Round | Atan(_)
+        Number | First | Setting | Unary(_) | Abs | Arc(..) | Binary(_) | Round | Atan(_)
         | Bool(_) | Null | And | Or | Not | Compare | IfThenElse | EventPlayer | CurElem
         | CurIdx | ValueIn | Array | EmptyArray | Append | Remove | Contains | Slice | CountOf
         | FirstOf | LastOf | IndexOf | Filtered | Mapped | Sorted | ForAll | ForAny | Vector

@@ -2886,6 +2886,8 @@ mod recurring_tests;
 #[cfg(test)]
 mod clip_tests;
 #[cfg(test)]
+mod evidence_tests;
+#[cfg(test)]
 mod geometry_tests;
 #[cfg(test)]
 mod oracle_tests;

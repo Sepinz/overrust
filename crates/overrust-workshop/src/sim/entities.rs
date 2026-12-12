@@ -427,7 +427,11 @@ impl Live {
     }
 
     /// Player `p` left the match: the texts, effects and icons their own
-    /// rules made go with them (N3). Returns how many went.
+    /// rules made go with them (N3; pools.ow E5a to E5d, 2026-12-12). An
+    /// effect that goes still "exists" for `Entity Exists`, as a destroyed
+    /// one does (nulls.ow U14), but an icon does not: E5d read True for the
+    /// bot's ring and False for its skull
+    /// (`fidelity::EXISTS_ICON_LEFT`). Returns how many went.
     pub(crate) fn leave(&mut self, p: u8) -> usize {
         if !self.made_by.values().any(|&q| q == p) {
             return 0;
@@ -436,7 +440,7 @@ impl Live {
         let made_by = &self.made_by;
         for (k, set) in self.sets.iter_mut().enumerate() {
             let before = set.len();
-            let entity = KINDS[k].counts == Counts::Entity;
+            let entity = KINDS[k].counts == Counts::Entity && KINDS[k].creates != ["create_icon"];
             let destroyed = &mut self.destroyed;
             set.retain(|h, _| {
                 let keep = made_by.get(h) != Some(&p);

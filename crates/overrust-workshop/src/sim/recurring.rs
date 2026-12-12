@@ -310,7 +310,7 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 Op::Number
                 | Op::Unary(_)
                 | Op::Abs
-                | Op::Arc(_)
+                | Op::Arc(..)
                 | Op::Binary(_)
                 | Op::Round
                 | Op::Atan(_)
