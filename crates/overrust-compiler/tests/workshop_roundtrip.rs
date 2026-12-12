@@ -4,6 +4,7 @@
 //! output mode.
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::count::count;
@@ -70,6 +71,14 @@ fn modes() -> Vec<(&'static str, Options)> {
             "unoptimised",
             Options {
                 optimize: false,
+                ..d
+            },
+        ),
+        // `--goal size` outlines repeated sequences into subroutines.
+        (
+            "size",
+            Options {
+                goal: Goal::Size,
                 ..d
             },
         ),

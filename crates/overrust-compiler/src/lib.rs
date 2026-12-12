@@ -911,7 +911,7 @@ fn optimize_within_limit(
 ) -> Option<Diagnostics> {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    optimize_ir(prog, opts, types);
+    optimize_ir(prog, opts, types, true);
     let before = before?;
     // The limit is judged on the program as nested out, which is also the
     // program the caller makes next: it is made here, in place, and kept
@@ -930,6 +930,9 @@ fn optimize_within_limit(
             ..*opts
         },
         types,
+        // The program stays as it was before `--goal size` outlined: a
+        // program that went over the limit is not made differently now.
+        false,
     );
     diags.push(Diagnostic::warning(
         "W0502",
@@ -1010,7 +1013,12 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
-fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: bool) {
+fn optimize_ir(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    types: bool,
+    size_outlines: bool,
+) {
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -1025,15 +1033,15 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options, types: boo
     if opts.experimental.const_tables {
         let mut with = prog.clone();
         if tables::share(&mut with) > 0 {
-            optimize_passes(&mut with, opts);
-            optimize_passes(prog, opts);
+            optimize_passes(&mut with, opts, size_outlines);
+            optimize_passes(prog, opts, size_outlines);
             if keep_tables(&with, prog, types) {
                 *prog = with;
             }
             return;
         }
     }
-    optimize_passes(prog, opts);
+    optimize_passes(prog, opts, size_outlines);
 }
 
 /// Elements of `rules` as the game's editor counts them.
@@ -1051,10 +1059,14 @@ fn program_elements(
 const STAKE_PERCENT: u64 = 1;
 
 /// The passes of [`optimize_ir`] that follow the rewrites and the tables.
-fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
+///
+/// `size_outlines`: `--goal size` runs outlining (see [`outline`]).
+fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options, size_outlines: bool) {
     let worlds = opts.scenarios.list();
-    // Hoisting reads only the counts of runs; outlining reads more.
-    let lean = !opts.experimental.outline;
+    let rate = opts.goal.rate();
+    // Hoisting reads only the counts of runs; outlining reads more, but
+    // only to price the calls it adds, which at rate 0 are free.
+    let lean = !(opts.experimental.outline && rate > 0.0);
     let run = |p: &overrust_workshop::Program| profile_scenarios(p, &worlds, true, None, lean);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
@@ -1116,9 +1128,14 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
             profiles = None;
         }
     }
-    if opts.experimental.outline {
-        let ps = profiles.unwrap_or_else(|| run(prog));
-        outline::outline(prog, envelope_of(&ps).as_ref(), opts.goal.rate());
+    if opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size) {
+        if rate > 0.0 {
+            let ps = profiles.unwrap_or_else(|| run(prog));
+            outline::outline(prog, envelope_of(&ps).as_ref(), rate);
+        } else {
+            // Calls are free: elements alone decide, no simulation.
+            outline::outline(prog, None, 0.0);
+        }
     }
     // Last: the shorter forms are not numbers any pass above can fold.
     if opts.experimental.pack_strings {
