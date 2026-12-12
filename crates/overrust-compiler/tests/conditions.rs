@@ -383,12 +383,15 @@ fn conditions_agree_in_every_mode() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(1000);
+    // Every seed runs in parallel; the lowest failing seed is then
+    // reported and minimised, as the serial loop did.
+    let seeds: Vec<u64> = (1..=programs).collect();
+    let found = common::par_map(&seeds, |&seed| differs(&program(seed)));
     let mut bad = Vec::new();
-    for seed in 1..=programs {
-        let text = program(seed);
-        if let Some((label, what)) = differs(&text) {
+    for (&seed, found) in seeds.iter().zip(found) {
+        if let Some((label, what)) = found {
             if bad.is_empty() {
-                bad.push(report(seed, &text).unwrap_or_default());
+                bad.push(report(seed, &program(seed)).unwrap_or_default());
             } else {
                 bad.push(format!("seed {seed} ({label}): {what}"));
             }

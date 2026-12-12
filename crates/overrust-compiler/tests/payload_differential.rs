@@ -441,10 +441,11 @@ fn enum_programs_run_as_rust_does() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(40);
-    let mut bad = Vec::new();
-    for seed in 1..=programs {
-        bad.extend(judge(seed, &program(seed)));
-    }
+    let seeds: Vec<u64> = (1..=programs).collect();
+    let bad: Vec<String> = common::par_map(&seeds, |&seed| judge(seed, &program(seed)))
+        .into_iter()
+        .flatten()
+        .collect();
     assert!(
         bad.is_empty(),
         "{} failures (PAYLOAD_SEED=n shows one program):\n{}",

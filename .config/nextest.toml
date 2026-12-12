@@ -1,0 +1,16 @@
+# cargo-nextest settings for CI (.github/workflows/ci.yml).
+
+[profile.default]
+# A slow test is reported, never killed: the generated-program suites take
+# minutes by design.
+# A test still running after 30 minutes is hung, and is stopped.
+slow-timeout = { period = "120s", terminate-after = 15 }
+failure-output = "immediate-final"
+fail-fast = false
+
+# The generated-program suites run their seeds on every core themselves
+# (tests/common/mod.rs, `par_map`); each takes the whole machine so they
+# do not compete with other tests for it.
+[[profile.default.overrides]]
+filter = 'package(overrust-compiler) & (binary(conditions) | binary(structs_differential) | binary(differential) | binary(payload_differential) | binary(debug_neutral) | binary(accounting_neutral) | binary(serverload_patterns))'
+threads-required = "num-test-threads"

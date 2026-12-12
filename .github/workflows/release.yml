@@ -28,6 +28,11 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 150
+    # To read the CI run of the commit being released.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,7 +50,62 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-      - run: cargo test --workspace --locked
+      # The commit being released has normally been tested already: CI
+      # runs on every push to main. If a CI run for exactly this commit,
+      # started by a push (never a pull request), passed every job below,
+      # the tests are not run twice. If it is still running, wait for it
+      # (up to an hour). Otherwise run the whole suite here.
+      - name: Reuse the CI result for this commit
+        id: ci
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: |
+            test (windows-latest)
+            test (ubuntu-latest)
+            test (macos-latest)
+            build with Rust 1.88
+            VS Code extension
+            website and playground
+            installers (windows-latest)
+            installers (macos-latest)
+        run: |
+          reuse=false
+          for i in $(seq 1 60); do
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event push \
+              --commit "$GITHUB_SHA" --limit 1 --json databaseId,status,conclusion \
+              --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"') || run=""
+            # No run, or the API failed: run the tests here.
+            [ -z "$run" ] && break
+            set -- $run
+            if [ "$2" = completed ]; then
+              if [ "$3" = success ]; then
+                passed=$(gh run view "$1" -R "$GITHUB_REPOSITORY" --json jobs \
+                  --jq '.jobs[] | select(.conclusion == "success") | .name') || passed=""
+                reuse=true
+                while IFS= read -r job; do
+                  [ -z "$job" ] && continue
+                  if ! grep -qxF "$job" <<< "$passed"; then
+                    echo "CI run $1 did not pass: $job"
+                    reuse=false
+                  fi
+                done <<< "$REQUIRED"
+                [ "$reuse" = true ] && echo "Reusing CI run $1 for $GITHUB_SHA"
+              fi
+              break
+            fi
+            echo "CI run $1 is $2; waiting"
+            sleep 60
+          done
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+      - if: steps.ci.outputs.reuse != 'true'
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+        with:
+          tool: nextest
+      - if: steps.ci.outputs.reuse != 'true'
+        run: |
+          cargo nextest run --workspace --cargo-profile ci --locked --no-tests=fail
+          cargo test --workspace --doc --profile ci --locked
 
   build:
     needs: verify
