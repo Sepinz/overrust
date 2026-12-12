@@ -49,6 +49,7 @@ RE_URL = re.compile(r'github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)')
 
 
 CACHE = EVID / "gh-cache"
+NAME = "HO-1"  # select_ho2.py sets "HO-2" (and the paths above)
 
 
 def gh_json(path: str, tries: int = 6):
@@ -86,7 +87,7 @@ def referenced() -> set[str]:
                            encoding="utf-8").stdout.splitlines()
     paths = [REPO / f for f in files]
     paths += [p for p in Path("C:/OverRust-durable/evidence").rglob("*")
-              if p.suffix in {".md", ".txt", ".json", ".jsonl", ".tsv"} and "phase3-heldout" not in p.parts]
+              if p.suffix in {".md", ".txt", ".json", ".jsonl", ".tsv"} and not any(part.startswith("phase3-heldout") for part in p.parts)]
     paths += list(NOTES.rglob("*.md"))
     for p in paths:
         try:
@@ -254,7 +255,7 @@ def main() -> int:
                      "path": u["path"], "sha256": hashlib.sha256(u["file"].read_bytes()).hexdigest(),
                      "bytes": u["file"].stat().st_size, "licence": u["licence"],
                      "licence_file": u["licence_file"], "licence_sha256": u["licence_sha256"]})
-    manifest = {"name": "HO-1", "selected": time.strftime("%Y-%m-%dT%H:%M:%S"), "programs": kept}
+    manifest = {"name": NAME, "selected": time.strftime("%Y-%m-%dT%H:%M:%S"), "programs": kept}
     mp = EVID / "manifest.json"
     mp.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     (EVID / "selection-log.json").write_text(json.dumps({"repos": log, "dropped_programs": drops}, indent=1))
