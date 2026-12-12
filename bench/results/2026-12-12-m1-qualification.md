@@ -28,7 +28,7 @@ The first draft of this report used "stats" on outputs. It now gives the as-writ
 ## 1. Correctness and compatibility (untimed)
 
 **Tests.** `cargo nextest run --release --workspace` on d6e1813: 1,573 run, 1,573 pass, 5 skipped.
-- The kept log is only the tail of the run: it does not record which 5 tests were skipped.
+- The 5 skipped tests are `#[ignore]` measurement harnesses, listed in `m1-d6e1813-tests-ignored.txt`: `load_series`, `sim_bench`, `analysis_cost`, `join_tick_impact`, `onchange_impact`.
 - Session 1 reports 1,583 with doctests, plus clean clippy and wasm runs.
 
 **Compile success.** No program changes status in either direction:
@@ -148,23 +148,43 @@ The anchors were timed in the same rounds. Their ratios move because OverRust go
 
 For the default goal, size and behaviour comparisons against competitors are unchanged: no workload output changed, and the corpus outputs changed by −17 elements as written.
 
+### Size against the competitors (as written; `m1-d6e1813-size-table.json`)
+
+The competitors' outputs come from pass A, which uses the same tool builds. Ratios are the competitor's elements over M1's, on the programs that both compiled; a ratio above 1 means M1 is smaller.
+
+| Corpus, M1 `--goal size` against | n | Total ratio | Geomean | Programs where M1 is smaller / larger |
+|---|---|---|---|---|
+| OverPy size mode (`opy-size`) | 40 | **0.993** | 0.982 | 14 / 24 |
+| OverPy size mode, strict (no coercion rewrites) | 40 | **0.994** | 0.983 | 14 / 24 |
+| WrightKit size (`wk-size`) | 10 | 1.090 | 0.982 | 5 / 3 |
+| rc.4 `--goal size` | 40 | 1.032 | 1.033 | 36 / 0 |
+| OverPy default (`opy`) | 40 | 1.045 | 1.042 | 33 / 5 |
+
+| Corpus, M1 default against | n | Total ratio | Geomean | Programs where M1 is smaller / larger |
+|---|---|---|---|---|
+| OverPy default | 40 | 1.012 | 1.009 | 24 / 13 |
+| WrightKit `wk-nc` | 10 | 1.097 | 1.022 | 7 / 1 |
+
+**Reading.**
+- **OverPy's size mode is still smaller than OverRust's size goal on the corpus**, by about 0.7% in total and 1.8% by geomean. It is smaller on 24 of 40 programs, even in its strict variant, which makes no type-coercion rewrites. M1 narrows the gap that rc.4 left (rc.4's size goal was about 3.9% larger in total), but does not close it.
+- **WrightKit's size result rests on 10 programs.** M1 is smaller in total there but larger by geomean, so it is not a ranking.
+- **Behaviour caveat.** OverPy's size mode "differs" in behaviour on part of the corpus (baseline §5). The ranking above is code size only.
+- **Hand-written workloads.** M1's size goal is 1.53× smaller in total than OverPy's size mode, but larger by geomean (0.96). It is larger on 13 of 23 workloads. The total is driven by the repetitive scale workloads, so it is not quoted as a result.
+
 ## 5. Findings
 
 1. **No behaviour difference was found in any changed output** (84 compiler outputs, all "same"). The `verify/` pastes have one expected difference: `verify.ovr`'s printed self-count. The usual limits of `compare` apply.
 2. **Default compile time on the corpus improved by about a quarter** by geomean (a third in total). The improvement is broad and confirmed.
 3. **`--goal size` compiles 1.6× slower than rc.4's size goal** on the corpus, and 1.27× slower than M1's own default. It costs about what rc.4's default did. Worth a release-notes line.
 4. **T1 is not met on HO-1** (−2.91%). It agrees with the corpus figure (−3.00%) at the two-level cap.
-5. **Calls are not priced.** The size goal raises `Call Subroutine` counts by 41% on the corpus and about 38× on HO-1. The registered work units count them as ordinary actions. The existing in-game bound says that is acceptable, but nothing models it.
+5. **OverPy's size mode is still the smallest on the corpus**: 0.7% smaller in total than M1's size goal, and smaller on 24 of 40 programs. M1 narrowed the gap from about 3.9%.
+6. **Calls are not priced.** The size goal raises `Call Subroutine` counts by 41% on the corpus and about 38× on HO-1. The registered work units count them as ordinary actions. The existing in-game bound says that is acceptable, but nothing models it.
 
 ## 6. Not done
 
 - **HO-1 under the PREREG competitor configurations with M1** (plan step 6). Covered for OverRust by T1; the competitor configurations do not depend on M1.
 - **Corpus peak memory** (plan step 5).
-- **Size and work comparisons against the competitors' size configurations under M1** (plan step 4).
-  - Elements under the default are unchanged.
-  - Under size, M1's corpus total as written is 509,903, against rc.4's 525,997.
-  - The baseline's size table needs re-running with M1 to restate the rankings.
-- **The full nextest log**, with the skipped test names.
+- Work comparisons against the competitors' outputs (the size table above covers elements only).
 - **In-game confirmation** of the changed pastes (the sitting's R1).
 
 ## Independent review
