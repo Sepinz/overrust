@@ -191,15 +191,22 @@ and functions over state the mode declares.
 
 1. **`fmt` rewrites `#[subroutine(global)]` to `#[subroutine(r#global)]`**
    (and `player` to `r#player`), the documented spelling into a raw
-   identifier. The port writes `#[subroutine]` (the scope is inferred) so
-   that the example stays formatted. A formatter defect to file; not fixed
-   here.
-2. **`fmt` glues a doc comment that opens an `impl` block onto the brace**
-   (`impl R {/// Doc.`), so `std/round.ovr` is not stable under `fmt`.
-   `tests/examples.rs` checks every file in a program's source map is
-   formatted, and the port is the first example that loads std, so the
-   test now checks only the example's own files (`<std>/` skipped). A
-   formatter defect to file; std is not changed here.
+   identifier. **Fixed** on this branch: a bare word in an attribute is
+   written as it is (`keywords_in_attributes_stay_bare_words`).
+2. **`fmt` glued the first item of every `impl` and `trait` block onto
+   the brace** (`impl R {/// Doc.`, `impl R {pub fn`), so `std/round.ovr`
+   was not stable under `fmt`, and `tests/examples.rs` (which checks every
+   file of a program, std's included) failed once an example loaded it.
+   **Fixed** (`an_impl_block_opens_on_its_own_line`). The output was
+   deterministic before and after the fix: 60 runs in separate processes
+   of the old and new formatter on `std/round.ovr` each gave one hash, and
+   `formatting_is_deterministic_across_runs_and_threads` checks 64 runs on
+   8 threads. `std/timer.ovr` and `std/zone.ovr` had never been formatted
+   (long lines); the port loads them, so they are formatted now
+   (whitespace only). Run twice over std, `std/tests`, `examples/` and
+   `verify/*.ovr`, `fmt` is idempotent; the first run still changes
+   `std/hud.ovr`, `math.ovr`, `players.ovr` and 25 `verify/*.ovr` files,
+   which were never formatted (line breaks and trailing commas only).
 3. When the re-evaluated parts of two creations differ, `compare` prints
    the option argument of both sides, which is equal: `argument 5:
    Enum(EnumId(32), 1) and Enum(EnumId(32), 1)`. It should say which part
@@ -210,7 +217,8 @@ and functions over state the mode declares.
 5. In the default worlds `Match Time` is a stand-in and `Time up` fires in
    tick 1, so koth ends at once and "same behaviour" says little about it
    (capture, overtime and the hill move never run). The probe below plays
-   the game.
+   the game; the gap is recorded in the simulator ledger,
+   [simulator-fidelity.md](../../design/simulator-fidelity.md) ("Known limitations to revisit"; `docs/fidelity.md` is generated from the simulator).
 
 ## Compare
 
@@ -243,6 +251,10 @@ timing of the 10-second warning (0.4 s) and in a contested hill during
 overtime.
 
 ### Reproducing the probe
+
+`crates/overrust-cli/tests/koth_port.rs` runs it in the suite: it
+asserts both intended differences exactly, and that with flag counting
+the two are the same over 300 s in all five worlds. By hand:
 
 ```bash
 P=probe; mkdir -p $P
