@@ -153,7 +153,9 @@ Peak commit of the whole process tree, in MiB:
 - OverRust's two misses on the OverPy-valid set:
   - `cedb9f92c` uses a JavaScript hook. OverRust refuses scripts unless `--allow-scripts` is
     given, which is a deliberate safety default; the benchmark did not pass the flag.
-  - `cbd4e009b` uses a construct OverRust does not support (E0944).
+  - `cbd4e009b` uses OverPy's `__removed_from_ow2__` placeholder. OverRust deliberately refuses
+    it (E0944), because OverPy's output for it is not a game value; WrightKit refuses it too
+    (`bench/p3/followups/e0944.md`).
 - WrightKit compiles one program that OverRust and OverPy both reject (`c9ca124f8`).
 - Behaviour against OverPy's own output, on OverRust's simulator. Of the 69 programs (46 corpus
   plus 23 hand-written):
@@ -277,7 +279,9 @@ Peak commit of the whole process tree, in MiB:
      final value differs from OverPy's output.
    - Either compilation differs in a way `compare` does not observe, or `compare` has a blind
      spot.
-6. **E0944** (`cbd4e009b`): the one construct in an OverPy-valid program that OverRust rejects.
+6. **E0944** (`cbd4e009b`): classified as a correct, documented refusal of OverPy's
+   `__removed_from_ow2__` placeholder; a fresh repro is in `bench/p3/followups/e0944.md`. At
+   most a diagnostic wording nit remains.
 
 **Withdrawn lead:** an interim note said that disabling optimisation causes three extra
 failures. Those are OverRust correctly refusing outputs over the element limit.
