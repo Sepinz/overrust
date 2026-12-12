@@ -1,0 +1,18 @@
+variables { global: 0: h 1: k }
+subroutines { 0: guard }
+rule("guard") { event { Subroutine; guard; } actions {
+ Abort If Condition Is False;
+ Global.h += 1;
+} }
+rule("a") { event { Ongoing - Global; } conditions { Global.k == 0; } actions {
+ Global.k = 1;
+ Call Subroutine(guard);
+ Small Message(All Players(All Teams), Custom String("b"));
+ Small Message(All Players(All Teams), Custom String("c"));
+} }
+rule("b") { event { Ongoing - Global; } conditions { Global.k == 0; } actions {
+ Global.k = 1;
+ Call Subroutine(guard);
+ Small Message(All Players(All Teams), Custom String("b"));
+ Small Message(All Players(All Teams), Custom String("c"));
+} }

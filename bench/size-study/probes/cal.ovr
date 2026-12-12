@@ -1,0 +1,26 @@
+#[index(0)] global h: Any;
+#[index(1)] global k: Any;
+
+#[subroutine]
+fn mk() {
+    create_hud_text(all_players(), "x");
+}
+
+rule "a" on player_died {
+    mk();
+    small_message(all_players(), "b");
+    small_message(all_players(), "c");
+    small_message(all_players(), "d");
+    h = last_text_id();
+}
+
+rule "b" on player_took_damage {
+    mk();
+    small_message(all_players(), "b");
+    small_message(all_players(), "c");
+    small_message(all_players(), "d");
+    k = last_text_id();
+}
+
+#[subroutine]
+fn rd() {}

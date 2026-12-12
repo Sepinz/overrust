@@ -1,0 +1,48 @@
+global n: Number = 0;
+global log: Number = 0;
+player p: Number = 0;
+
+#[subroutine(global)]
+fn slow() { wait(0.25); n += 5; }
+#[subroutine(global)]
+fn via() { slow(); n += 1; }
+#[subroutine(global)]
+fn quick() { n += 7; if n > 100 { abort(); } n += 1; }
+#[subroutine]
+fn mine() { p += 1; small_message(event_player(), "mine"); small_message(event_player(), "mine2"); small_message(event_player(), "mine3"); }
+
+rule "g1" {
+    small_message(all_players(), "one"); small_message(all_players(), "two"); small_message(all_players(), "three");
+    quick();
+    let i = 0;
+    while i < 5 {
+        small_message(all_players(), "one"); small_message(all_players(), "two");
+        i += 1;
+        if i == 3 { break; }
+        small_message(all_players(), "three");
+    }
+    via();
+    small_message(all_players(), "one"); small_message(all_players(), "two"); small_message(all_players(), "three");
+    log += n;
+}
+rule "e1" on each_player(team: All, player: All) {
+    small_message(all_players(), "one"); small_message(all_players(), "two"); small_message(all_players(), "three");
+    p += 2;
+    small_message(event_player(), "mine"); small_message(event_player(), "mine2"); small_message(event_player(), "mine3");
+    quick();
+    wait(0.5);
+    mine();
+    p += 2;
+    small_message(event_player(), "mine"); small_message(event_player(), "mine2"); small_message(event_player(), "mine3");
+}
+rule "d1" on died(team: All, player: All) {
+    p += 2;
+    small_message(event_player(), "mine"); small_message(event_player(), "mine2"); small_message(event_player(), "mine3");
+    small_message(all_players(), victim()); small_message(all_players(), attacker()); small_message(all_players(), event_damage());
+    quick();
+}
+rule "t1" on took_damage(team: All, player: All) {
+    small_message(all_players(), victim()); small_message(all_players(), attacker()); small_message(all_players(), event_damage());
+    quick();
+    small_message(all_players(), "one"); small_message(all_players(), "two"); small_message(all_players(), "three");
+}

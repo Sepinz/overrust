@@ -516,7 +516,7 @@ corpus elements, 0.87% of the default; the depth cap is 3,908 of them):
 | `Call Subroutine` against `Start Rule` | `Call Subroutine` runs the callee to its end in the caller's context; `Start Rule` starts another thread | outline emits only `Call Subroutine`. A `Start Rule` in a sequence moves unchanged: it names a rule, not a position, and does not nest |
 | jumps | `Abort*`, `Loop*`, `Skip*`, `Continue` refer to the rule; `Break` outside a loop of the sequence | pinned; a rule that jumps by counted `Skip` keeps its layout (`counted_jumps`). `Abort` inside a callee returns one level (C2, passed), so a callee's own aborts are unaffected |
 | event values | `Event Player`, `Victim`, `Event Damage` ... inside the subroutine | A10 passed: a subroutine sees its caller's event values, also one level down. Test `event_values_are_the_callers` (three event kinds, one outlined subroutine) |
-| recursion | every level of a recursive subroutine would gain a call level; the game's limit is only known to be above 1,001 (C6) | rules of cyclic subroutines are neither searched nor edited, so no cycle passes through a generated subroutine and the depth grows by at most the nesting of outlines (bounded by the 128). Test `a_recursive_subroutine_keeps_its_body` |
+| recursion | every level of a recursive subroutine would gain a call level; the game ran 1,001 levels (C6), and the patch notes of 2020-02-25 give a limit of 1,024 | rules of cyclic subroutines are neither searched nor edited, so no cycle passes through a generated subroutine and the depth grows by at most the nesting of outlines (bounded by the 128). Test `a_recursive_subroutine_keeps_its_body` |
 | subroutine limit | 128 subroutines in all | the loop stops when `subroutine_names` (the program's own included) reaches 128. Test `it_stops_at_the_workshop_s_128_subroutines` (3 own + 125 generated) |
 | variable limit | outlining must not use a variable | it adds none; the call has no parameters. Test `it_adds_no_variable`. (Sequences that read `_hoist` temporaries are written as they were: hoisting has run before) |
 | names | duplicate subroutine or rule names | the name skips taken ones. Test `a_name_the_program_uses_is_not_taken` |
@@ -582,7 +582,10 @@ baseline was re-recorded for them; default and speed rows are unchanged.
 
 **In-game questions (for the next sitting).** G5 to G10 come from the
 review of step 1: G5 to G9 from its probe programs, G10 from its list of
-questions (its other five are G5 to G9).
+questions (its other five are G5 to G9). The probe programs are kept in
+[`bench/size-study/probes/`](../../../bench/size-study/probes/README.md),
+whose README maps each one to these questions. They are shapes, not yet
+pastes with a readout.
 
 - **G1**. `Last Created Entity`, `Last Text ID` and `Last Created Effect`
   across a subroutine call: a creation in a subroutine and a read of the
@@ -597,7 +600,8 @@ questions (its other five are G5 to G9).
   than damage, and `Event Player` of one called from a subroutine's rule:
   A10 covered a damage rule only. Outline shares `Victim`-like values only
   between rules of one event, and `Event Player` between any rules.
-- **G4**. How deep calls nest (C6 stopped at 1,001): if the limit is large,
+- **G4**. How deep calls nest. C6 stopped at 1,001, and the patch notes of
+  2020-02-25 give 1,024; whether that still holds is unchecked. If the limit is large,
   recursion may be outlined as well.
 - **G5** (probe `cond.ow`). `Abort If Condition Is False` and `Loop If
   Condition Is True` in a called subroutine: do they test the calling
