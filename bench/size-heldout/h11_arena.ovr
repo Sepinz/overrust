@@ -1,0 +1,61 @@
+//! Round-based arena: a small state machine with resets that repeat.
+//! Held-out set.
+
+enum State { Lobby, Fight, Between }
+
+global state: State;
+global round_no: Number;
+global wins1: Number;
+global wins2: Number;
+global timer: Number;
+
+#[subroutine(player)]
+fn restore() {
+    set_move_speed(event_player(), 100);
+    set_gravity(event_player(), 100);
+    heal(event_player(), null, 500);
+    clear_status(event_player(), Status::Burning);
+}
+
+rule "Lobby" when state == State::Lobby && number_of_players(Team::AllTeams) >= 2 {
+    wait(5);
+    state = State::Fight;
+    round_no += 1;
+    timer = 90;
+}
+
+rule "Fight clock" when state == State::Fight {
+    wait(1);
+    timer -= 1;
+    if timer <= 0 {
+        state = State::Between;
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Team 1 wiped" when state == State::Fight && number_of_living_players(Team::Team1) == 0 {
+    wins2 += 1;
+    state = State::Between;
+}
+
+rule "Team 2 wiped" when state == State::Fight && number_of_living_players(Team::Team2) == 0 {
+    wins1 += 1;
+    state = State::Between;
+}
+
+rule "Between rounds" when state == State::Between {
+    big_message(all_players(), format!("Round {}: {} to {}", round_no, wins1, wins2));
+    wait(4);
+    state = State::Fight;
+    round_no += 1;
+    timer = 90;
+}
+
+rule "Respawn" on each_player(team: All, player: All) when state == State::Fight {
+    restore();
+}
+
+rule "Reset on join" on each_player(team: All, player: All) {
+    restore();
+    set_move_speed(event_player(), 100);
+}

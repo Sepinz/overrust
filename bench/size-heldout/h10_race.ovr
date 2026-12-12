@@ -1,0 +1,55 @@
+//! Laps around a ring of gates; arithmetic on constants and positions.
+//! Held-out set.
+
+const LAPS: Number = 3;
+const GATES: Number = 4;
+const RING: Number = 30;
+const SCALE: Number = 0.1;
+
+global gate_pos: Array<Vector>;
+global finished: Number;
+global fastest: Number;
+
+player gate: Number;
+player lap: Number;
+player lap_start: Number;
+player split: Number;
+
+rule "Ring" {
+    gate_pos = [vector(RING, 0, 0), vector(0, 0, RING), vector(-RING, 0, 0), vector(0, 0, -RING)];
+}
+
+rule "Start line" on each_player(team: All, player: All) {
+    gate = 0;
+    lap = 0;
+    lap_start = 0;
+    split = 0;
+    teleport(event_player(), vector(0, 1, 0));
+}
+
+rule "Gate reached" on each_player(team: All, player: All)
+    when lap < LAPS && distance_between(event_player().position(), gate_pos[gate]) < 3 {
+    gate += 1;
+    split = split + SCALE * 10;
+    if gate == GATES {
+        gate = 0;
+        lap += 1;
+        small_message(event_player(), format!("Lap {} of {} in {} s", lap, LAPS, split - lap_start));
+        lap_start = split;
+    }
+}
+
+rule "Clock" on each_player(team: All, player: All) when lap < LAPS {
+    wait(0.5);
+    split += 0.5;
+    loop_if_condition_is_true();
+}
+
+rule "Race finished" on each_player(team: All, player: All) when lap == LAPS {
+    finished += 1;
+    if fastest == 0 || split < fastest {
+        fastest = split;
+    }
+    big_message(all_players(), format!("{} is number {} ({} s)", event_player(), finished, split));
+    lap = LAPS + 1;
+}

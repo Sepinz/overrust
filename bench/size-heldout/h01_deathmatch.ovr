@@ -1,0 +1,58 @@
+//! Free-for-all deathmatch: first to a score wins, with a scoreboard HUD.
+//! Written for the size study's held-out set (never used to tune a pass).
+
+const TARGET: Number = 20;
+const SPAWN_SHIELD: Number = 3;
+
+global winner: Player;
+global round_over: Bool;
+global top_score: Number;
+
+player frags: Number;
+player deaths: Number;
+player shielded: Bool;
+
+rule "Welcome" on each_player(team: All, player: All) {
+    frags = 0;
+    deaths = 0;
+    shielded = true;
+    small_message(event_player(), "First to 20 final blows wins");
+    set_move_speed(event_player(), 100);
+    wait(SPAWN_SHIELD);
+    shielded = false;
+}
+
+rule "Score a final blow" on final_blow when !round_over {
+    attacker().frags += 1;
+    if attacker().frags > top_score {
+        top_score = attacker().frags;
+    }
+    if attacker().frags >= TARGET {
+        winner = attacker();
+        round_over = true;
+    }
+}
+
+rule "Count a death" on died {
+    victim().deaths += 1;
+}
+
+rule "Announce the winner" when round_over {
+    big_message(all_players(), format!("{} wins with {} final blows", winner, winner.frags));
+    wait(5);
+    set_move_speed(all_players(), 0);
+    wait(1);
+    abort();
+}
+
+rule "Scoreboard" {
+    create_hud_text(all_players(), format!("Best: {} / {}", top_score, TARGET), null, null,
+        HudLocation::Top, 0, Color::White, Color::White, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}
+
+rule "Personal tally" on each_player(team: All, player: All) {
+    create_hud_text(event_player(), null, null, format!("Final blows {}   Deaths {}", frags, deaths),
+        HudLocation::Left, 1, Color::White, Color::White, Color::SkyBlue,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}

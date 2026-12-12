@@ -1,0 +1,51 @@
+//! Infection: one player starts infected and spreads it by final blows.
+//! Held-out set.
+
+global infected_count: Number;
+global started: Bool;
+global patient_zero: Player;
+
+player infected: Bool;
+player survived: Number;
+
+fn infect(p: Player) {
+    p.infected = true;
+    set_move_speed(p, 120);
+    set_gravity(p, 80);
+    small_message(p, "You are infected");
+}
+
+rule "Pick patient zero" when number_of_players(Team::AllTeams) >= 2 && !started {
+    wait(10);
+    started = true;
+    patient_zero = random_value_in_array(all_players());
+    infect(patient_zero);
+    infected_count = 1;
+    big_message(all_players(), format!("{} is infected!", patient_zero));
+}
+
+rule "Spread" on final_blow when started && attacker().infected && !victim().infected {
+    infect(victim());
+    infected_count += 1;
+    resurrect(victim());
+}
+
+rule "Survivors score" on each_player(team: All, player: All) when started && !infected && event_player().is_alive() {
+    wait(1);
+    survived += 1;
+    loop_if_condition_is_true();
+}
+
+rule "All infected" when started && infected_count == number_of_players(Team::AllTeams) {
+    big_message(all_players(), "Everyone is infected");
+    wait(3);
+    started = false;
+    abort();
+}
+
+rule "Cure on respawn" on each_player(team: All, player: All) when !started {
+    infected = false;
+    set_move_speed(event_player(), 100);
+    set_gravity(event_player(), 100);
+    survived = 0;
+}

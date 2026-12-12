@@ -1,0 +1,64 @@
+//! Flags and counters: many tests against zero and one. Held-out set.
+
+global flag_taken1: Number;
+global flag_taken2: Number;
+global captures1: Number;
+global captures2: Number;
+global carrier1: Player;
+global carrier2: Player;
+
+player carrying: Number;
+player returns: Number;
+player captures: Number;
+
+rule "Pick up" on each_player(team: Team1, player: All)
+    when event_player().is_alive() && flag_taken2 == 0
+      && distance_between(event_player().position(), vector(40, 0, 0)) < 2 {
+    flag_taken2 = 1;
+    carrying = 1;
+    carrier2 = event_player();
+    small_message(all_players(), "Team 2 flag taken");
+}
+
+rule "Pick up other" on each_player(team: Team2, player: All)
+    when event_player().is_alive() && flag_taken1 == 0
+      && distance_between(event_player().position(), vector(-40, 0, 0)) < 2 {
+    flag_taken1 = 1;
+    carrying = 1;
+    carrier1 = event_player();
+    small_message(all_players(), "Team 1 flag taken");
+}
+
+rule "Capture 1" on each_player(team: Team1, player: All)
+    when carrying == 1 && distance_between(event_player().position(), vector(-40, 0, 0)) < 2 && flag_taken1 == 0 {
+    captures1 += 1;
+    captures += 1;
+    carrying = 0;
+    flag_taken2 = 0;
+}
+
+rule "Capture 2" on each_player(team: Team2, player: All)
+    when carrying == 1 && distance_between(event_player().position(), vector(40, 0, 0)) < 2 && flag_taken2 == 0 {
+    captures2 += 1;
+    captures += 1;
+    carrying = 0;
+    flag_taken1 = 0;
+}
+
+rule "Drop on death" on died when victim().carrying == 1 {
+    victim().carrying = 0;
+    if victim() == carrier1 {
+        flag_taken1 = 0;
+    }
+    if victim() == carrier2 {
+        flag_taken2 = 0;
+    }
+    victim().returns += 1;
+}
+
+rule "Win" when captures1 >= 3 || captures2 >= 3 {
+    big_message(all_players(), "Match over");
+    wait(5);
+    captures1 = 0;
+    captures2 = 0;
+}

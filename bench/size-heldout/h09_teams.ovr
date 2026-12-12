@@ -1,0 +1,36 @@
+//! Team balance: the same expressions on both teams. Held-out set.
+
+global size1: Number;
+global size2: Number;
+global gap: Number;
+global moves: Number;
+global last_mover: Player;
+
+rule "Measure" {
+    size1 = number_of_players(Team::Team1);
+    size2 = number_of_players(Team::Team2);
+    gap = abs(number_of_players(Team::Team1) - number_of_players(Team::Team2));
+    wait(2);
+    loop_if_condition_is_true();
+}
+
+rule "Balance 1 to 2" when number_of_players(Team::Team1) > number_of_players(Team::Team2) + 1 {
+    last_mover = random_value_in_array(all_players(Team::Team1));
+    move_player_to_team(last_mover, Team::Team2, 0);
+    moves += 1;
+    small_message(all_players(), format!("{} moved to team 2 ({} to {})", last_mover, number_of_players(Team::Team1), number_of_players(Team::Team2)));
+    wait(5);
+}
+
+rule "Balance 2 to 1" when number_of_players(Team::Team2) > number_of_players(Team::Team1) + 1 {
+    last_mover = random_value_in_array(all_players(Team::Team2));
+    move_player_to_team(last_mover, Team::Team1, 0);
+    moves += 1;
+    small_message(all_players(), format!("{} moved to team 1 ({} to {})", last_mover, number_of_players(Team::Team2), number_of_players(Team::Team1)));
+    wait(5);
+}
+
+rule "Report" when gap > 2 {
+    big_message(all_players(), format!("Teams are uneven: {} against {}", size1, size2));
+    wait(10);
+}

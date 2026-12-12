@@ -6,6 +6,7 @@
 pub mod alloc;
 pub mod analysis;
 pub mod condorder;
+mod constforms;
 pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
@@ -18,11 +19,13 @@ pub mod opt;
 mod outline;
 pub mod overpy;
 pub mod packages;
+mod packstrings;
 pub mod passes;
 pub mod po;
 pub mod refused;
 pub mod serverload;
 pub mod settings;
+mod skipif;
 pub mod srcmap;
 pub mod stdlib;
 pub mod strmerge;
@@ -478,6 +481,9 @@ pub fn compile(
     unnest::verify(&prog, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
+    if opts.optimize && opts.experimental.skip_if {
+        skipif::run(&mut prog);
+    }
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::MAX_VARS];
         for g in list {
@@ -773,6 +779,9 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     nest_out(&mut prog, nested, &mut diags, false);
     unnest::verify(&prog, &mut diags);
     prog.omit_trailing_end = !opts.portable;
+    if opts.optimize && opts.experimental.skip_if {
+        skipif::run(&mut prog);
+    }
     let summary = analysis::run(
         &prog,
         analysis::Input {
@@ -1056,6 +1065,13 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
     if opts.experimental.outline {
         let ps = profiles.unwrap_or_else(|| run(prog));
         outline::outline(prog, envelope_of(&ps).as_ref(), opts.goal.rate());
+    }
+    // Last: the shorter forms are not numbers any pass above can fold.
+    if opts.experimental.pack_strings {
+        packstrings::run(prog);
+    }
+    if opts.experimental.const_forms {
+        constforms::run(prog, constforms::contexts());
     }
 }
 

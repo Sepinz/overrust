@@ -1,0 +1,61 @@
+//! A dash with a cooldown, a shield with a cooldown and a scan with a
+//! cooldown, each written the same way. Held-out set.
+
+global dash_wait: Number;
+global shield_wait: Number;
+global scan_wait: Number;
+
+player dash_ready: Bool;
+player shield_ready: Bool;
+player scan_ready: Bool;
+player dash_left: Number;
+player shield_left: Number;
+player scan_left: Number;
+
+rule "Ready" on each_player(team: All, player: All) {
+    dash_ready = true;
+    shield_ready = true;
+    scan_ready = true;
+    dash_left = 0;
+    shield_left = 0;
+    scan_left = 0;
+}
+
+rule "Dash" on each_player(team: All, player: All) when dash_ready && event_player().is_alive() && is_button_held(event_player(), Button::Ability1) {
+    dash_ready = false;
+    dash_left = 8;
+    apply_impulse(event_player(), facing_direction_of(event_player()), 12, Relative::ToWorld, Motion::CancelContraryMotion);
+    wait(0.1);
+    small_message(event_player(), "Dash!");
+    wait(8);
+    dash_ready = true;
+    dash_left = 0;
+}
+
+rule "Shield" on each_player(team: All, player: All) when shield_ready && event_player().is_alive() && is_button_held(event_player(), Button::Ability2) {
+    shield_ready = false;
+    shield_left = 12;
+    heal(event_player(), null, 50);
+    wait(0.1);
+    small_message(event_player(), "Shield!");
+    wait(12);
+    shield_ready = true;
+    shield_left = 0;
+}
+
+rule "Scan" on each_player(team: All, player: All) when scan_ready && event_player().is_alive() && is_button_held(event_player(), Button::Interact) {
+    scan_ready = false;
+    scan_left = 20;
+    damage(players_within_radius(event_player().position(), 15, Team::AllTeams, LosCheck::Off), event_player(), 10);
+    wait(0.1);
+    small_message(event_player(), "Scan!");
+    wait(20);
+    scan_ready = true;
+    scan_left = 0;
+}
+
+rule "Show cooldowns" on each_player(team: All, player: All) {
+    create_hud_text(event_player(), format!("Dash {}  Shield {}  Scan {}", dash_left, shield_left, scan_left), null, null,
+        HudLocation::Left, 0, Color::White, Color::White, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}

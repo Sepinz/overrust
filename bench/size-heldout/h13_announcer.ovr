@@ -1,0 +1,39 @@
+//! An announcer with many canned lines, picked by index. Held-out set.
+
+global openers: Array<String>;
+global closers: Array<String>;
+global nicknames: Array<String>;
+global lines_said: Number;
+
+player streak: Number;
+
+rule "Lines" {
+    openers = ["Here we go", "Let the games begin", "Good luck everyone", "Fight fair", "No mercy"];
+    closers = ["Well played", "That was close", "What a match", "See you next time", "Rematch soon"];
+    nicknames = ["The Wall", "Glass Cannon", "Quick Draw", "Old Guard", "Rookie", "Ghost", "Anchor", "Spark"];
+}
+
+rule "Open the match" when is_game_in_progress() {
+    big_message(all_players(), openers[random_integer(0, 4)]);
+    lines_said += 1;
+}
+
+rule "Close the match" when is_match_complete() {
+    big_message(all_players(), closers[random_integer(0, 4)]);
+    lines_said += 1;
+}
+
+rule "Nickname on streak" on final_blow {
+    attacker().streak += 1;
+    if attacker().streak == 3 {
+        small_message(all_players(), format!("{} is now {}", attacker(), nicknames[random_integer(0, 7)]));
+        lines_said += 1;
+    }
+}
+
+rule "Streak over" on died {
+    if victim().streak >= 3 {
+        small_message(all_players(), format!("{} was stopped", victim()));
+    }
+    victim().streak = 0;
+}

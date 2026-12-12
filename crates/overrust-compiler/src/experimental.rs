@@ -63,6 +63,14 @@ pub struct Experimental {
     /// the start of the globals' initialisation, and read it there, where
     /// that saves elements (Phase II B6).
     pub const_tables: bool,
+    /// Write the numbers 0 and 1 as `False`/`True` where a parameter is
+    /// typed Number: one element less each (size study P1 prototype).
+    pub const_forms: bool,
+    /// Write a constant array of plain strings as one text split at run
+    /// time (size study P1 prototype).
+    pub pack_strings: bool,
+    /// Write an `If` of one action as `Skip If` (size study P1 prototype).
+    pub skip_if: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -131,6 +139,21 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "const-tables",
         "T1 to T7",
         "set each constant array written more than once in one global at the start, where that saves elements",
+    ),
+    (
+        "const-forms",
+        "size study P1",
+        "write 0 and 1 as False and True where a parameter is typed Number (one element less each)",
+    ),
+    (
+        "pack-strings",
+        "size study P1",
+        "write a constant array of plain strings as one text split at run time",
+    ),
+    (
+        "skip-if",
+        "size study P1",
+        "write an `If` of one action as `Skip If` with the count `True` (one element less)",
     ),
 ];
 
@@ -218,6 +241,18 @@ pub const LIMITS: &[(&str, &str)] = &[
         "const-tables",
         "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). T1 to T7 passed in game on 2026-12-10 (verify/const-tables.ovr). The in-game load A/B of the same day did not show the tables neutral, so the flag stays off by default (docs/qualification/phase2-B6.md). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
     ),
+    (
+        "const-forms",
+        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`). Check A11 measured `True`, `False` and `Null` in arithmetic and comparisons, not a Bool where a parameter wants a Number; until a check does, the flag stays off.",
+    ),
+    (
+        "pack-strings",
+        "A prototype of the size study (P1). An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16). The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. Assumes the parts of `String Split` equal the literals, which was measured for numbers' digits and punctuation, not for letter case or runs of spaces; and the load of splitting each time the array is evaluated is not measured.",
+    ),
+    (
+        "skip-if",
+        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`, `Is Alive`/`Is Dead`). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
+    ),
 ];
 
 impl Experimental {
@@ -245,6 +280,9 @@ impl Experimental {
             "inspector-off" => &mut self.inspector_off,
             "packed-structs" => &mut self.packed_structs,
             "const-tables" => &mut self.const_tables,
+            "const-forms" => &mut self.const_forms,
+            "pack-strings" => &mut self.pack_strings,
+            "skip-if" => &mut self.skip_if,
             _ => return None,
         })
     }
@@ -311,6 +349,9 @@ impl Experimental {
             self.inspector_off,
             self.packed_structs,
             self.const_tables,
+            self.const_forms,
+            self.pack_strings,
+            self.skip_if,
         ];
         FLAGS
             .iter()

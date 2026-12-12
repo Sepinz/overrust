@@ -1,0 +1,50 @@
+//! Visuals: HUD texts, icons and effects with many constant arguments.
+//! Held-out set.
+
+global spawn_point: Vector;
+global pad_effect: Any;
+global pad_icon: Any;
+global scores: Array<Number>;
+
+player badge: Any;
+player combo: Number;
+
+rule "Decorate" {
+    spawn_point = vector(0, 0, 8);
+    create_effect(all_players(), Effect::Sphere, Color::Green, spawn_point, 2,
+        EffectReevaluation::VisibleToPositionRadiusAndColor);
+    pad_effect = last_created_entity();
+    create_icon(all_players(), spawn_point + vector(0, 2, 0), Icon::ArrowUp,
+        IconReevaluation::VisibleToAndPosition, Color::Green, true);
+    pad_icon = last_created_entity();
+    scores = [0, 1, 0, 1, 0, 0, 1];
+}
+
+rule "Welcome HUD" on each_player(team: All, player: All) {
+    combo = 0;
+    create_hud_text(event_player(), null, format!("Combo x{}", combo), null,
+        HudLocation::Right, 1, Color::White, Color::Yellow, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    badge = last_text_id();
+}
+
+rule "Combo up" on final_blow {
+    attacker().combo += 1;
+    if attacker().combo > 3 {
+        play_effect(all_players(), PlayEffect::GoodExplosion, Color::Yellow, attacker().position(), 1);
+    }
+    if attacker().combo > 6 {
+        big_message(attacker(), "Unstoppable");
+    }
+}
+
+rule "Combo reset" on died {
+    victim().combo = 0;
+}
+
+rule "Pad heals" on each_player(team: All, player: All)
+    when event_player().is_alive() && distance_between(event_player().position(), spawn_point) < 2 {
+    heal(event_player(), null, 5);
+    wait(1);
+    loop_if_condition_is_true();
+}
