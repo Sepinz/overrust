@@ -7,7 +7,7 @@ version may change the language.
 
 ## [Unreleased]
 
-## [1.0.0-rc.4] - Unreleased
+## [1.0.0-rc.4] - 2026-12-12
 
 The Phase II release: language and compiler work on top of 1.0.0-rc.3,
 with the simulator checked against new in-game readings. Every item, its
@@ -1629,6 +1629,8 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.4]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4
+[1.0.0-rc.3]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
 [0.9.0]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1

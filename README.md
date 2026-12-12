@@ -70,7 +70,8 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **1.0.0-rc.4 is a release candidate.** It adds Phase II: generics and
+> **[1.0.0-rc.4](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4)
+> is a release candidate (2026-12-12).** It adds Phase II: generics and
 > traits, enums with payloads, `Option<Player>`, closure parameters,
 > `#[each]`, arrays of structs, and output in the 15 Workshop text
 > languages. The compiler builds real game modes; see the
@@ -314,8 +315,8 @@ Things to know before you rely on it:
 
 The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 
-**What's next.** Phase II, the work after 1.0.0-rc.1, is released in
-1.0.0-rc.4 ([design](docs/design/phase2.md),
+**What's next.** Phase II, the work after 1.0.0-rc.1, was released in
+1.0.0-rc.4 on 2026-12-12 ([design](docs/design/phase2.md),
 [qualification](docs/qualification/phase2-final.md)). The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an

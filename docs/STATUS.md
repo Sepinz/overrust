@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-11, for 1.0.0-rc.4: Phase II, on top of
+_Last updated: 2026-12-12, for 1.0.0-rc.4 (released 2026-12-12): Phase II, on top of
 1.0.0-rc.3. How Phase II was qualified, with every accepted limitation,
 deferred feature and trade-off:
 [qualification/phase2-final.md](qualification/phase2-final.md); the
