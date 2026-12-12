@@ -289,9 +289,16 @@ def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: s
     from urllib.parse import unquote  # noqa: PLC0415
     text = src.read_text(encoding="utf-8-sig")
     uri = src.resolve().as_uri()
+    other_docs: set[str] = set()  # publishes for other files (included modules), counted only
+
     def same_doc(m: dict) -> bool:
-        return m.get("method") == "textDocument/publishDiagnostics" and \
-            unquote(m["params"]["uri"]).lower() == unquote(uri).lower()
+        if m.get("method") != "textDocument/publishDiagnostics":
+            return False
+        if unquote(m["params"]["uri"]).lower() == unquote(uri).lower():
+            return True
+        other_docs.add(unquote(m["params"]["uri"]).lower())
+        return False
+
     rpc = None
     try:
         t_start = time.perf_counter_ns()
@@ -324,7 +331,11 @@ def lsp_latency(sink: C.Sink, label: str, argv: list[str], src: Path, lang_id: s
                  edit_ms=broken + fixed, break_ms=broken, fix_ms=fixed,
                  init_options=init_options or {}, criterion=criterion, peak_ws=peak_ws(rpc.p._handle))  # type: ignore[attr-defined]
     except Exception as e:  # "not measured", never a guess
-        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err=f"{type(e).__name__}: {e}"[:300])
+        why = f"{type(e).__name__}: {e}"[:300]
+        if other_docs:
+            why = (f"no diagnostics for the opened file; diagnostics published for {len(other_docs)} "
+                   f"other file(s) of the program ({why})")
+        sink.put(kind="lsp", cfg=label, wl=src.parent.name, ok=False, err=why)
     finally:
         if rpc is not None:
             rpc.close()
