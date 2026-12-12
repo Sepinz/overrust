@@ -34,6 +34,14 @@ pub const EVENT_BITS: u32 = EV_PLAYER | EV_OTHER | EV_TESTED;
 /// The `Last ...` kinds (by value identifier) that G1 and G6 showed to
 /// survive a call, in both directions.
 const FREE_KINDS: &[&str] = &["last_created_entity", "last_text_id"];
+/// The actions G1 and G6 used to create them: only these two were run. A
+/// program that creates one of the kinds with another action (`Create
+/// In-World Text`, `Create Icon`, a projectile, ...) keeps that kind
+/// guarded as a whole.
+const TESTED_CREATORS: &[(&str, &str)] = &[
+    ("last_created_entity", "create_effect"),
+    ("last_text_id", "create_hud_text"),
+];
 /// The event values tested, with their bit and identifier.
 pub const TESTED_VALUES: [(u32, &str); 3] = [
     (EV_VICTIM, "victim"),
@@ -101,6 +109,8 @@ pub struct Touches {
     call: Option<ActionId>,
     /// The kinds of `Last ...` value that survive a call (G1, G6).
     free: u32,
+    /// The bit of `Last Text ID` (0 if the catalog has none).
+    text: u32,
 }
 
 impl Touches {
@@ -112,6 +122,7 @@ impl Touches {
             calls: Vec::new(),
             call: None,
             free: 0,
+            text: 0,
         }
     }
 
@@ -148,11 +159,14 @@ impl Touches {
         let c = catalog();
         let mut kind_of = Vec::new();
         let mut creation = Vec::new();
-        let mut free = 0;
+        let (mut free, mut text) = (0, 0);
         for (k, (value, actions)) in overrust_workshop::sim::CREATIONS.iter().enumerate() {
             assert!(k < MAX_KINDS);
             if FREE_KINDS.contains(value) {
                 free |= 1 << k;
+            }
+            if *value == "last_text_id" {
+                text = 1 << k;
             }
             kind_of.push((c.value_by_ident(value), 1u32 << k));
             creation.extend(
@@ -178,7 +192,9 @@ impl Touches {
             calls: Vec::new(),
             call: Some(c.must_action("call_subroutine")),
             free,
+            text,
         };
+        t.narrow_free(p);
         let mut memo: Vec<Option<u32>> = vec![None; p.exprs.len()];
         for i in 0..p.exprs.len() {
             Self::expr_bits(p, ExprId(i as u32), &mut memo, &|v| {
@@ -204,6 +220,45 @@ impl Touches {
         }
         t.expr = memo.into_iter().map(|f| f.unwrap_or(0)).collect();
         t
+    }
+
+    /// Takes out of `free` every kind that the program also creates with an
+    /// action G1 and G6 did not run.
+    fn narrow_free(&mut self, p: &Program) {
+        let c = catalog();
+        let tested: Vec<(usize, ActionId)> = TESTED_CREATORS
+            .iter()
+            .filter_map(|(v, a)| {
+                let k = overrust_workshop::sim::CREATIONS
+                    .iter()
+                    .position(|(n, _)| n == v)?;
+                Some((k, c.action_by_ident(a)?))
+            })
+            .collect();
+        let mut untested = 0u32;
+        for r in &p.rules {
+            self.untested_creators(&r.actions, &tested, &mut untested);
+        }
+        self.free &= !untested;
+    }
+
+    fn untested_creators(&self, block: &[Stmt], tested: &[(usize, ActionId)], out: &mut u32) {
+        for s in block {
+            if let Stmt::Action { id, .. } = s
+                && let Some(k) = self.creates_top(s)
+                && !tested.contains(&(k, *id))
+            {
+                *out |= 1 << k;
+            }
+            for b in super::weights::blocks_of(s) {
+                self.untested_creators(b, tested, out);
+            }
+        }
+    }
+
+    /// The bit of `Last Text ID`.
+    pub fn text_bit(&self) -> u32 {
+        self.text
     }
 
     fn expr_bits(

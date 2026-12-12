@@ -1,0 +1,20 @@
+variables { global: 0: n 1: k }
+subroutines { 0: slow }
+rule("slow") { event { Subroutine; slow; } actions {
+ Wait Until(Is Alive(Event Player), 5);
+ Global.n += 5;
+} }
+rule("a") { event { Player Took Damage; All; All; }  actions {
+ Small Message(All Players(All Teams), Custom String("one"));
+ Small Message(All Players(All Teams), Custom String("two"));
+ Small Message(All Players(All Teams), Custom String("three"));
+ Call Subroutine(slow);
+ Global.n += 1;
+} }
+rule("b") { event { Player Took Damage; All; All; }  actions {
+ Small Message(All Players(All Teams), Custom String("one"));
+ Small Message(All Players(All Teams), Custom String("two"));
+ Small Message(All Players(All Teams), Custom String("three"));
+ Call Subroutine(slow);
+ Global.n += 1;
+} }

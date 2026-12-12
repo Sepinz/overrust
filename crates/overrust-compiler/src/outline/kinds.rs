@@ -2,7 +2,7 @@
 //! wait, recurse, refer to the rule's conditions, read or create `Last ...`
 //! values and event values, and how deep their calls go.
 
-use super::touch::{TESTED_VALUES, Touch, Touches};
+use super::touch::{EV_DAMAGE, EV_PLAYER, EV_VICTIM, TESTED_VALUES, Touch, Touches};
 use super::weights::blocks_of;
 use overrust_catalog::{ActionId, catalog};
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx};
@@ -18,6 +18,10 @@ pub const WAIT_CAP: u8 = MAX_DEPTH + 1;
 const MAX_WAIT_BELOW: u8 = 1;
 /// The player events G3 and G7 tested for the values `Victim`, `Attacker`
 /// and `Event Damage`: the rules of these share a sequence that reads them.
+/// What G9 read at the third level: `Event Player`, `Victim`, `Event Damage`
+/// (with `Last Text ID`), in a rule for damage taken. A sequence at the
+/// third level may read nothing else.
+const DEEP_EVENT_VALUES: u32 = EV_PLAYER | EV_VICTIM | EV_DAMAGE;
 const TESTED_EVENTS: &[&str] = &[
     "player_took_damage",
     "player_died",
@@ -111,7 +115,7 @@ impl Kinds {
                     let i = usize::from(i);
                     let mut f = Flags::default();
                     scan_calls(p, &r.actions, self, &wait, &mut edges[i], &mut f);
-                    if f.unknown {
+                    if f.unknown || f.until {
                         wait_depth[i] = WAIT_CAP;
                     } else if f.waits {
                         wait_depth[i] = wait_depth[i].max(1);
@@ -246,6 +250,26 @@ impl Kinds {
         }
     }
 
+    /// Whether `r` is an `Ongoing - Each Player` rule: the only kind G2 ran
+    /// a waiting callee from.
+    pub fn each_player(&self, r: &Rule) -> bool {
+        matches!(&r.event, EventHeader::Player { event, .. }
+            if catalog().event(*event).ident == "ongoing_each_player")
+    }
+
+    /// Whether a sequence reading the event values `need` and touching the
+    /// `Last ...` kinds `raw` may sit at the third level of calls: G9 ran
+    /// one rule for damage taken reading `Event Player`, `Victim`, `Event
+    /// Damage` and `Last Text ID`. A sequence reading nothing may.
+    pub fn deep_ok(&self, r: &Rule, need: u32, raw: u32) -> bool {
+        if need == 0 && raw == 0 {
+            return true;
+        }
+        let took_damage = matches!(&r.event, EventHeader::Player { event, .. }
+            if catalog().event(*event).ident == "player_took_damage");
+        took_damage && need & !DEEP_EVENT_VALUES == 0 && raw & !self.touches.text_bit() == 0
+    }
+
     /// Whether `r` is a rule of a tested event that gives every tested
     /// value in `need`.
     fn tested_event_gives(&self, r: &Rule, need: u32) -> bool {
@@ -308,9 +332,24 @@ pub fn callee(p: &Program, args: &[ExprId]) -> Option<usize> {
     }
 }
 
+/// Whether a `Wait`'s behaviour argument is `Ignore Condition` (G2's), the
+/// default when it is not written. Any other one tests the calling rule's
+/// conditions.
+fn plain_wait(p: &Program, args: &[ExprId]) -> bool {
+    match args.get(1).map(|e| p.expr(*e)) {
+        None => true,
+        Some(Expr::Literal(e, v)) => {
+            catalog().enum_(*e).variants[usize::from(*v)].wname == "Ignore Condition"
+        }
+        Some(_) => false,
+    }
+}
+
 /// What the statements of a block do themselves.
 #[derive(Default)]
 struct Flags {
+    /// A `Wait Until`.
+    until: bool,
     /// A `Wait` or `Wait Until`.
     waits: bool,
     /// A call whose target is not a plain reference: it could be anything.
@@ -333,6 +372,13 @@ fn scan_calls(
         if let Stmt::Action { id, args, .. } = s {
             if wait.contains(id) {
                 f.waits = true;
+                if *id == wait[1] {
+                    f.until = true;
+                } else if !plain_wait(p, args) {
+                    // `Abort When False`, `Restart When True`: they test
+                    // the calling rule's conditions, as G5 did one level up.
+                    f.conds = true;
+                }
             } else if k.cond_acts.contains(id) {
                 f.conds = true;
             } else if *id == k.call {
