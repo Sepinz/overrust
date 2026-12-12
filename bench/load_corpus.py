@@ -9,7 +9,9 @@ each (actions and values a second, summed over the worlds).
 
 The simulated work is a measure of the program's work in the simulator,
 not of server load: it says where a flag acts, not what it saves in
-game.
+game. It is counted on each build as written, so `--exe` must be a build
+of phase3 d5097a5 or later (older `cost` re-optimised the text first; see
+docs/qualification/errata-stats-as-written.md, "Work in load_corpus.py").
 
 Corpus inputs (read only, never committed):
   * OverRust sources `*.ovr` (by default the migrated OverPy corpus in
@@ -76,16 +78,34 @@ def compile_to(o: str, src: Path, out: Path, flag: str | None, extra: list[str] 
 
 
 def work(o: str, ow: Path, seconds: int) -> float | None:
-    """Simulated actions + values a second, summed over the scenarios."""
+    """Simulated actions + values a second, summed over the scenarios, of
+    the build as written.
+
+    Requires a build whose `cost` counts Workshop text as written (phase3
+    d5097a5 or later: it prints `mode: as written`). An older `cost`
+    re-optimised the text with the default passes first, which can undo
+    the very passes a run compares (docs/qualification/
+    errata-stats-as-written.md); with such a build this exits.
+    """
     r = subprocess.run(
         [o, "cost", str(ow), "--seconds", str(seconds)],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
     )
     if r.returncode != 0:
         return None
+    if not re.search(r"^mode: as written$", r.stdout, re.M):
+        sys.exit(
+            f"{o}: `cost` does not count Workshop text as written (no `mode: as written`); "
+            "use a build of phase3 d5097a5 or later"
+        )
+    return parse_work(r.stdout)
+
+
+def parse_work(stdout: str) -> float | None:
+    """Sums the actions and values rows of a `cost` report."""
     total = 0.0
     found = False
-    for line in r.stdout.splitlines():
+    for line in stdout.splitlines():
         m = re.match(r"\s+(actions|values in actions|values in conditions)\s+([\d.\s]+)$", line)
         if m:
             total += sum(float(x) for x in m.group(2).split())
