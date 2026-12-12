@@ -630,8 +630,10 @@ on either.
   is still an error (E0464). Two rules running a subroutine that waits
   share its parameters (W0109), and its stack if it recurses (W0110).
   The stack holds 1,000 values; only simulated games check the depth
-  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01);
-  the simulator stops a program at 10,000.
+  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01),
+  and the patch notes of 2020-02-25 give a limit of 1,024. The simulator
+  stops a program only at 10,000 (W0653), so a depth between the two
+  passes in the simulator but not in the game.
 * Fixed: 1.0.0-rc.1 miscompiled a `for` loop whose counter is live
   across a recursive call in its body (rc.2 refused it, E0464); since
   Phase II A3 the counter is saved.
@@ -683,10 +685,13 @@ on either.
     compiler does not check this.
   * Compile time is 4-22% and memory 3-8% above 1.0.0-rc.1, accepted as
     the new baseline ([bench/results/2026-12-11-phase2.md](../bench/results/2026-12-11-phase2.md)).
-  * Not yet read in game, so resting on the simulator and tests: the
-    recursion stack (`recursion-spill.ow`, on by default), `sum` on arrays
-    of structs, `Option` (`nulls.ow`) and two clients in different
-    languages (`translations.ow`).
+  * Not yet read in game, so resting on the simulator and tests: `sum` on
+    arrays of structs (its rows came after the 2026-12-10 paste) and two
+    clients in different languages (`translations.ow`). Read since: the
+    recursion stack (`recursion-spill.ow`, 0 failures, 2026-12-09) and the
+    Null readings (`nulls.ow`, 2026-12-09 and 2026-12-10,
+    `verify/nulls-observed.txt`). Both pastes are byte for byte as read
+    (checked 2026-12-12).
 * `E0500` (out of variables) names the bodies and the locals that hold
   the variables (Phase II A2). Folding the hoisting pool into the shared
   pool, and refining liveness, are deferred: the first could save at most

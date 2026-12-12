@@ -197,16 +197,20 @@ finished.
 3. **Per-function cost table** for std (elements, variables, texts,
    entities), generated and checked in CI; it is also F's element
    measurement.
-4. **In-game measurement** of the limits libraries depend on: effects, beams
-   and icons (unverified, 32–128), rule size (~98 KB), the server cost of
-   `Call Subroutine`.
+4. **In-game measurement** of the limits libraries depend on: rule size
+   (~98 KB), the server cost of `Call Subroutine`, and what is still open
+   about the entity and text caps. Effects, beams and icons each stop at
+   128 when created alone (`verify/entities-observed.txt` N4–N6,
+   2026-12-09); whether the three kinds share one 128 (as the simulator's
+   `entity.cap` row takes it) was never tested with them together. How
+   texts count per player or per viewer is open too (see the `ui` row).
 
 **D1 Wave A** (after D0; APIs as RFCs to design partners first):
 
 | Library | Evidence (projects of 18) | Scope |
 |---|---|---|
 | `entity` | 15 | typed handles for effects, beams, icons, texts; pools within measured budgets; cleanup on death, leave or reset; a server-load throttle (the 17-line guard shared by 5 projects) |
-| `ui` | 14–17 | HUD and screen-space text with named arguments, aligned columns, panels, progress and objective bars, scoreboards; text-budget helpers (shared Local Player texts; the 128-text limit counts per-player texts per player) |
+| `ui` | 14–17 | HUD and screen-space text with named arguments, aligned columns, panels, progress and objective bars, scoreboards; text-budget helpers (shared Local Player texts). How the 128-text limit counts per-player texts is **unmeasured**: L1 (`verify/limits-observed.txt`) created texts visible to nobody, from one global rule. W0606 and the simulator assume one server-wide pool, with a per-player rule's text counted once per player. Open question: is there one pool, or a budget per viewer? The per-viewer probe goes on the in-game sheet. |
 
 `modifiers` (stacking damage, healing and knockback multipliers; 14
 projects) follows in M3, earlier only if a design partner's or the flagship
@@ -310,8 +314,9 @@ differential and generator suites, and an in-game sheet.
 
 - **G1** `match` / `if let` producing enum and struct values (extends the
   two-way struct merge to n arms; still refused in conditions and closures).
-- **G2** `Option` beyond `Player`, when `entity` needs it: first read
-  `nulls.ow` in game and choose the representation (Null is 0 and False, so
+- **G2** `Option` beyond `Player`, when `entity` needs it: choose the
+  representation from the `nulls.ow` readings (read 2026-12-09 and
+  2026-12-10, `verify/nulls-observed.txt`) (Null is 0 and False, so
   numbers and vectors need a tag, which is not free).
 - **G3** Associated constants, only if a library's tunables need them (one
   mechanism for tunables, not two).

@@ -1,0 +1,15 @@
+global h: Any = null;
+rule "a" on each_player(team: All, player: All) {
+    create_effect(all_players(), Effect::GoodAura, Color::White, event_player(), 1, EffectReevaluation::None);
+    small_message(all_players(), "b");
+    small_message(all_players(), "c");
+    small_message(all_players(), "d");
+    h = last_created_entity();
+}
+rule "b" on each_player(team: All, player: All) {
+    create_effect(all_players(), Effect::GoodAura, Color::White, event_player(), 1, EffectReevaluation::None);
+    small_message(all_players(), "b");
+    small_message(all_players(), "c");
+    small_message(all_players(), "d");
+    h = last_created_entity();
+}

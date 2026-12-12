@@ -680,7 +680,7 @@ Use one for code that is long or called from many places.
   `return` that always follows the call does not count. A recursive
   subroutine that waits and runs from two rules at once mixes their
   saved values (W0110). The game nests at least 1,001 calls (check C6,
-  2026-12-01).
+  2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   are not per call: if another rule calls it during the wait, a
   parameter read after the wait has the second caller's value (W0109).

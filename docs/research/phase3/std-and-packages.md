@@ -86,8 +86,8 @@ Workshop budgets (`docs/research/workshop.md:175-190`):
 | Variables | 128 global + 128 per player | E0306, E0500 |
 | Subroutines | 128 | yes |
 | Array length | 1,000 | measured in game |
-| HUD + in-world texts | 128 server-wide (per-player texts count per player) | measured (L1) |
-| Effects/beams/icons | unverified (32–128), simulator assumes 128 | no |
+| HUD + in-world texts | 128 at once | the 128 is measured (L1, 2026-12-01). L1's texts were visible to nobody and came from one global rule, so how per-player or per-viewer texts count is **unmeasured**. W0606 and the simulator assume one server-wide pool, with a per-player rule's text counted once per player. The per-viewer probe goes on the in-game sheet |
+| Effects/beams/icons | 128 for each kind created alone (N4–N6, 2026-12-09) | simulator only. That the three kinds share one 128 (`entity.cap`) is assumed, never tested with them together |
 | Custom String | 128 chars, 3 placeholders | yes |
 | Rule size | ~98 KB | **not checked** |
 

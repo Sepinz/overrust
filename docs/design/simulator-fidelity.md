@@ -20,6 +20,11 @@ source, and value and action coverage: `values_cov.tsv`,
 
 ## Where it stands
 
+This section is the starting point of 2026-12-02, kept as the baseline
+the packages were planned against. Notes marked *Since then* say where
+the code has moved (checked 2026-12-12); "Where each package stands" at
+the end is the current audit.
+
 * **Values:** 152 of the 266 catalog values are computed. The other 114
   come from an *oracle*: a hash of the value, its arguments, the event
   player, the tick and the seed. An oracle value changes every tick, so
@@ -36,7 +41,9 @@ source, and value and action coverage: `values_cov.tsv`,
   armour, shields or statuses. They move only by `Teleport` to a vector.
   Events in the default world fire on a pseudo-random schedule unrelated
   to the program. Respawn is a fixed 2 s, and a pending respawn is not
-  cleared by `Resurrect` (a defect).
+  cleared by `Resurrect` (a defect). *Since then:* fixed in S4;
+  `Resurrect` cancels the pending respawn (`sim/world.rs`, test
+  `resurrecting_clears_the_pending_respawn`).
 * **Scheduling:**
   * Rules run in list order, then player by player. That is measured for
     global rules only.
@@ -48,14 +55,19 @@ source, and value and action coverage: `values_cov.tsv`,
     criterion.
 * **Numbers:** f64 arithmetic rounded to f32 after each operation, and
   `==` was exact. The game's `==` has a tolerance (A16) of unknown size
-  (X9 pending).
+  (X9 pending). *Since then:* `==` uses an absolute band of 1/65536
+  (`sim/value.rs` `EQ_BAND`, ledger `num.eq`); X9 (2026-12-09) bounds the
+  game's band to [1.0014e-5, 1e-4), its exact size and its form at large
+  magnitudes unmeasured.
 * **Load:** work is counted by class, but no prices file exists. The
   2026-12-01 calibration gave negative prices, because the model is a
   linear sum of generic work plus surcharges, and that does not fit.
 * **Uncertainty is not represented at all.** `Value` has no unknown or
   approximate form. A run does not record that it read an oracle value,
   executed an effect-only action, or relied on an unmeasured rule.
-  Uncertainty lives only in comments and in `docs/testing.md`.
+  Uncertainty lives only in comments and in `docs/testing.md`. *Since
+  then:* S1 added the registry (`sim/fidelity.rs`) and the run ledger;
+  `docs/fidelity.md` is generated from it.
 
 The last point decides the order. Fidelity work replaces guesses one at
 a time, and each replacement must be visible: which results depended on
@@ -1214,7 +1226,8 @@ merged, but resting on an assumption the ledger names. *Open* means the
 game contradicts the simulator and the row stays pinned. *Deferred*
 means left out of Phase II on purpose, with the reason. The ledger
 (`docs/fidelity.md`, generated) has 6 contradicted, 12 unknown, 14
-assumed, 13 derived and 15 measured entries.
+assumed, 13 derived and 16 measured entries (16 as registered in
+`sim/fidelity.rs`, recounted 2026-12-12; this line said 15).
 
 This covers the simulation and runtime line (S1 to S8) only. The
 compiler line's packages (A to F) keep their status in the dated
@@ -1223,11 +1236,11 @@ compiler line's packages (A to F) keep their status in the dated
 | Package | Done | Provisional | Open | Deferred |
 |---|---|---|---|---|
 | S1 ledger | registry, ledger, `test` "rests on" line, `--fidelity strict`, `cost`/`compare`/`simulate` lines, JSON `assumptions`, generated `fidelity.md`; every entry the 2026-12-09 and 2026-12-10 rows answered brought up to date | - | - | W0800-W0899 (the "rests on" lines say it per test); `explain --fidelity` (generated `fidelity.md` instead); the ledger in the debugger |
-| S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle, list shapes; rows N1-N13, R1-R7, G1-G10 run and recorded; a negative array index reads Null in the debugger too (R6) | unknown: the `==` band's exact size (X9, 2026-12-09, bounds it to an absolute band in [1.0014e-5, 1e-4); no row measures it more closely), `num.coercion`, `array.negative-write`, `array.fractional-write`, `array.slice-count`, `array.nested-cap`, `world.nearest-player`, `world.within-radius` | `num.overflow` (N4), `num.trig-domain` (N3), `array.compare-arrays` (R4) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
+| S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle, list shapes; rows N1-N13, R1-R7, G1-G10 run and recorded; a negative array index reads Null in the debugger too (R6) | unknown: the `==` band's exact size (X9, 2026-12-09, bounds it to an absolute band in [1.0014e-5, 1e-4); no row measures it more closely), `num.coercion`, `array.negative-write`, `array.fractional-write`, `array.slice-count`, `array.nested-cap`, `world.nearest-player`, `world.within-radius`; the order of `Players Within Radius` (slot order), which is neither measured nor recorded by the ledger when it decides `First Of` or an index (noted 2026-12-12) | `num.overflow` (N4), `num.trig-domain` (N3), `array.compare-arrays` (R4) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
 | S3 scheduling | rule order: waits that end resume first, then global, then player rules (`Order::ResumedFirst`, Q2), with list order and players first as strict alternatives; Restart When True in event rules (Q3); the join tick and slot; on-change work counting | `sched.order-mixed` derived from one player in game; `cond.volatile`; the tick budget | `cond.sampled` (A20; modelled by the strict alternative, not by default) | - |
 | S4 players | respawn fixes, teleport to a player, `Set Player Health`, respawn settings, damage and healing modifiers, the bot world (opt-in), `Is Dummy Bot`, `Last Created Entity` of a bot (T18); each hero's health, armour and shields (heroes.ow, 55 heroes) | how armour reduces damage, the order pools take it, the pools after a hero change (`world.health-pools`, assumed); unknown: `world.damage-modifiers`, `world.respawn-settings`, `world.set-health` | `world.heal-amount` (T3: `Heal` gave 0.7 of the amount), `world.score-actions` (T14) | statuses, damage and healing over time (A24a durations); respawn time by mode, `Has Spawned`, spawn rooms, hero select: no row |
 | S5 movement | - | - | - | Phase II leaves movement actions ignored (ledgered): a model needs a movement paste and a sitting of its own, beyond A24c |
-| S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered; effects, beams and icons capped at 128 (taken to be shared), a refused one leaving Last Created Entity Null (N4-N6); a bot's own entities go with it (N3); an entity re-evaluates with the event values of the run that made it (N2, 2026-12-11); a destroyed entity no longer exists (U14); the `Kill` death event (A1) | `entity.reevaluation` (its schedule, every tick, and its cost; N1 and N2 measured what it shows), `chase.reevaluation` (assumed); what a non-text entity does when its player leaves | - | - |
+| S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered; effects, beams and icons capped at 128 (taken to be shared), a refused one leaving Last Created Entity Null (N4-N6); a bot's own entities go with it (N3); an entity re-evaluates with the event values of the run that made it (N2, 2026-12-11); a destroyed entity leaves the counts but `Entity Exists` of it still reads True (U14, `entity.exists-destroyed`); the `Kill` death event (A1) | `entity.reevaluation` (its schedule, every tick, and its cost; N1 and N2 measured what it shows), `chase.reevaluation` (assumed); what a non-text entity does when its player leaves | - | - |
 | S7 load | S7b load sitting 2 design, S7c proposed classes and block split, the load2 refit | S7a refit: both models rejected (chi2/df 108 without nested reads, 586 with), so no prices file; `cost` stays in work units | - | `overrust load`, a prices file, `cost --prices`, fitted W0602/W0654, burst risk, pressure terms: they need a model the data accepts, which Phase II does not have |
 | S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%); speed round 2 (2026-12-04): corpus -32%, compile -16%; hardening | - | - | real-mode scenarios (need S5); promoting a server-load pass (needs S7's prices; const-tables stays experimental); the licensed corpus; a different evaluator |
 

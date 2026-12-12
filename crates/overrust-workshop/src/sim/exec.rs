@@ -275,10 +275,12 @@ pub(crate) enum Turn {
     Observe,
 }
 
-/// The game nests at least 1,001 calls (check C6, 2026-12-01); its own
-/// limit, if any, is above that. The simulator stops runaway recursion
-/// here.
-const MAX_CALL_DEPTH: usize = 10_000;
+/// The game documents a limit of 1,024 nested calls (patch notes of
+/// 2020-02-25, which introduced subroutines) and ran 1,001 (check C6,
+/// 2026-12-01). The simulator stops runaway recursion only here, above
+/// the game's limit: a depth from 1,025 to 10,000 runs in the simulator
+/// but not, by the patch notes, in the game.
+pub(crate) const MAX_CALL_DEPTH: usize = 10_000;
 
 impl<'p, const OBS: bool> Sim<'p, OBS>
 where

@@ -1,0 +1,17 @@
+variables { global: 0: h  player: 0: p }
+rule("g") { event { Ongoing - Global; } actions {
+ Wait(1, Ignore Condition);
+ Event Player.p = 5;
+ Small Message(Event Player, Custom String("b"));
+ Small Message(Event Player, Custom String("c"));
+} }
+rule("e") { event { Ongoing - Each Player; All; All; } actions {
+ Event Player.p = 5;
+ Small Message(Event Player, Custom String("b"));
+ Small Message(Event Player, Custom String("c"));
+} }
+rule("crit") { event { Player Dealt Damage; All; All; } conditions { Event Was Critical Hit == True; } actions {
+ Event Player.p = 5;
+ Small Message(Event Player, Custom String("b"));
+ Small Message(Event Player, Custom String("c"));
+} }

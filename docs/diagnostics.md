@@ -385,7 +385,7 @@ places.
 | W0650 | a simulated tick hit the action limit (a loop that does not wait) | simulated |
 | W0651 | more than 128 texts at once, or entities that kept growing, in a simulated game | simulated |
 | W0652 | an array past 1,000 elements in a simulated game | simulated |
-| W0653 | calls nested deeper than the simulator allows | simulated |
+| W0653 | calls nested deeper than the simulator allows (10,000). The game allows at most 1,024 (patch notes of 2020-02-25; check C6 ran 1,001), so recursion between those depths runs in the simulator without a warning but not in the game | simulated |
 | W0654 | more than 20 heavy actions in one tick by one run of one rule (its subroutine calls included), in a simulated game | simulated |
 
 The limits behind W0606, W0651 and W0652 (128 texts, 1,000 array

@@ -1,0 +1,19 @@
+variables { global: 0: h 1: k }
+subroutines { 0: mk 1: rd }
+rule("mk") { event { Subroutine; mk; } actions {
+ Small Message(All Players(All Teams), Victim);
+} }
+rule("a") { event { Player Died; All; All; } actions {
+ Call Subroutine(mk);
+ Small Message(All Players(All Teams), Custom String("b"));
+ Small Message(All Players(All Teams), Custom String("c"));
+ Small Message(All Players(All Teams), Custom String("d"));
+ 
+} }
+rule("b") { event { Player Took Damage; All; All; } actions {
+ Call Subroutine(mk);
+ Small Message(All Players(All Teams), Custom String("b"));
+ Small Message(All Players(All Teams), Custom String("c"));
+ Small Message(All Players(All Teams), Custom String("d"));
+ 
+} }
