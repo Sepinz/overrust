@@ -313,9 +313,13 @@ impl Lower<'_> {
             let p = self.expr(obj, Ty::PLAYER);
             return self.b.add(Expr::Player(p, i));
         }
-        if name.starts_with("__removed") {
-            // OverPy's decompiler writes this name for a value that no
-            // longer exists; OverPy compiles it to invalid Workshop text.
+        // OverPy's decompiler writes this name for a map, mode or hero that
+        // no longer exists, and compiles it to invalid Workshop text. On
+        // other enums (a `Button`, say) OverPy itself refuses the name, so
+        // it is just an unknown member there.
+        if name.starts_with("__removed")
+            && matches!(&obj.k, E::Name(o) if matches!(&**o, "Map" | "Gamemode" | "Hero"))
+        {
             let d = Diagnostic::error(
                 "E0944",
                 format!("`{name}` stands for a value removed from the game"),

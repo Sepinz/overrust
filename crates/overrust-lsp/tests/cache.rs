@@ -14,6 +14,7 @@ fn put(s: &mut Server<Vec<u8>>, path: &Path, text: &str) {
         Doc {
             uri,
             text: text.to_string(),
+            version: None,
         },
     );
 }

@@ -59,14 +59,18 @@ const DOCS = [
     pages: [
       ['docs/getting-started/', 'docs/getting-started.md', 'Getting started'],
       ['docs/language/', 'docs/language.md', 'Language guide'],
+      ['docs/std/', 'docs/std.md', 'Standard library'],
+      ['docs/packages/', 'docs/packages.md', 'Packages'],
     ],
   },
   {
     group: 'Tools',
     pages: [
       ['docs/testing/', 'docs/testing.md', 'Testing'],
+      ['docs/fidelity/', 'docs/fidelity.md', 'Simulator fidelity'],
       ['docs/debugging/', 'docs/debugging.md', 'Debugging'],
       ['docs/diagnostics/', 'docs/diagnostics.md', 'Diagnostics'],
+      ['docs/optimisation/', 'docs/optimisation.md', 'Optimisations'],
       ['docs/source-maps/', 'docs/source-maps.md', 'Source maps'],
       ['docs/overpy/', 'docs/overpy.md', 'Coming from OverPy'],
     ],
@@ -85,7 +89,6 @@ const DOCS = [
     group: 'Project',
     pages: [
       ['docs/status/', 'docs/STATUS.md', 'Status'],
-      ['docs/roadmap/', 'docs/ROADMAP.md', 'Roadmap'],
       ['docs/architecture/', 'docs/ARCHITECTURE.md', 'Architecture'],
       ['docs/changelog/', 'CHANGELOG.md', 'Changelog'],
     ],
@@ -642,7 +645,7 @@ rule "Award points" on final_blow {
 
 <section class="section" style="padding-top:0">
   <div class="paths">
-    <a class="path" href="${r('docs/getting-started/')}"><span>01</span><strong>Getting started</strong><p>Install, write a first program and run it in the game.</p></a>
+    <a class="path" href="${r('docs/getting-started/')}"><span>01</span><strong>Getting started</strong><p>Install, start a project with <code>overrust new</code> and run it in the game.</p></a>
     <a class="path" href="${r('docs/language/')}"><span>02</span><strong>Language guide</strong><p>Rules, types, functions, loops, structs, enums, generics, traits and modules.</p></a>
     <a class="path" href="${r('reference/')}"><span>03</span><strong>Workshop reference</strong><p>Every action, value, constant and event, searchable.</p></a>
   </div>

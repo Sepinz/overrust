@@ -4,6 +4,10 @@ use crate::help::{self, USAGE};
 use overrust_compiler::Options;
 use std::path::PathBuf;
 
+/// How often `overrust watch` looks at its files, unless `--poll` says.
+/// Here, not in `watch`, which the wasm build leaves out.
+pub(crate) const WATCH_POLL_MS: u64 = 250;
+
 /// How long `analyze --simulate` runs each scenario without `--seconds`.
 pub(crate) const ANALYZE_SECONDS: f64 = 60.0;
 
@@ -17,6 +21,7 @@ pub(crate) enum Command {
     Explain,
     Test,
     Analyze,
+    Watch,
 }
 
 impl Command {
@@ -30,6 +35,7 @@ impl Command {
             Command::Explain => "explain",
             Command::Test => "test",
             Command::Analyze => "analyze",
+            Command::Watch => "watch",
         }
     }
 }
@@ -44,6 +50,16 @@ pub(crate) struct Args {
     pub(crate) opts: Options,
     pub(crate) color: Option<bool>,
     pub(crate) quiet: bool,
+    /// `--all-diagnostics`: print every diagnostic, not the first few of
+    /// each code.
+    pub(crate) all_diagnostics: bool,
+    /// `--copy`: put the output on the clipboard.
+    pub(crate) copy: bool,
+    /// `-o -`: the output goes to standard output even with `--copy`.
+    pub(crate) stdout: bool,
+    /// `watch --poll MS`: how often the files are looked at.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) poll_ms: u64,
     pub(crate) seconds: f64,
     /// `--message-format json`.
     pub(crate) json: bool,
@@ -329,6 +345,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut opts = Options::default();
     let mut color = None;
     let mut quiet = false;
+    let mut all_diagnostics = false;
+    let mut copy = false;
+    let mut stdout = false;
+    let mut poll_ms = WATCH_POLL_MS;
     let mut seconds = 10.0;
     let mut json = false;
     let mut conditions = overrust_workshop::sim::ConditionModel::default();
@@ -360,14 +380,34 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
+                stdout = o == "-";
                 output = (o != "-").then(|| PathBuf::from(o));
-                only.push(("-o", &[Command::Compile]));
+                only.push(("-o", &[Command::Compile, Command::Watch]));
             }
             "--source-map" => {
                 let o = it.next().ok_or("`--source-map` needs a file name")?;
                 source_map = Some(PathBuf::from(o));
                 only.push(("--source-map", &[Command::Compile]));
             }
+            "--copy" => {
+                if cfg!(target_arch = "wasm32") {
+                    return Err("`--copy` is not available in the wasm build".into());
+                }
+                copy = true;
+                only.push(("--copy", &[Command::Compile, Command::Watch]));
+            }
+            "--poll" => {
+                let v = it.next().ok_or("`--poll` needs a number of milliseconds")?;
+                poll_ms = v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (10..=60_000).contains(n))
+                    .ok_or_else(|| {
+                        format!("`--poll` needs milliseconds from 10 to 60000, not `{v}`")
+                    })?;
+                only.push(("--poll", &[Command::Watch]));
+            }
+            "--all-diagnostics" => all_diagnostics = true,
             "--message-format" => {
                 json = match it.next().as_deref() {
                     Some("human") => false,
@@ -598,6 +638,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "explain" => Command::Explain,
                     "test" => Command::Test,
                     "analyze" | "analyse" => Command::Analyze,
+                    "watch" if cfg!(target_arch = "wasm32") => {
+                        return Err("`watch` is not available in the wasm build".into());
+                    }
+                    "watch" => Command::Watch,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -647,6 +691,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         opts,
         color,
         quiet,
+        all_diagnostics,
+        copy,
+        stdout,
+        poll_ms,
         seconds,
         json,
         conditions,
@@ -828,5 +876,28 @@ mod tests {
         };
         assert!(a.opts.analysis != overrust_compiler::analysis::Level::Off);
         assert!(run(&["analyze", "x.ovr", "--no-analysis"]).is_err());
+    }
+
+    #[test]
+    fn copy_and_watch_options_belong_to_their_commands() {
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr", "--copy"]) else {
+            panic!("compile --copy");
+        };
+        assert!(a.copy && !a.stdout);
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr", "--copy", "-o", "-"]) else {
+            panic!("compile --copy -o -");
+        };
+        assert!(a.copy && a.stdout);
+        assert!(run(&["check", "x.ovr", "--copy"]).is_err());
+        let Ok(Parsed::Run(a)) = run(&["watch", "x.ovr", "--poll", "50", "-o", "out.txt"]) else {
+            panic!("watch");
+        };
+        assert!(a.cmd == Command::Watch && a.poll_ms == 50 && a.output.is_some());
+        assert!(run(&["compile", "x.ovr", "--poll", "50"]).is_err());
+        assert!(run(&["watch", "x.ovr", "--poll", "1"]).is_err());
+        let Ok(Parsed::Run(a)) = run(&["check", "x.ovr", "--all-diagnostics"]) else {
+            panic!("check --all-diagnostics");
+        };
+        assert!(a.all_diagnostics);
     }
 }

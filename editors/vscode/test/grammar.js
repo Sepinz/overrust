@@ -58,6 +58,28 @@ const wasm = fs.readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm
       if (inSettings && /^\}/.test(line)) inSettings = false;
     });
   }
+  // Words the compiler reads in context (not reserved by its lexer): each
+  // [line, word, scope the word must get].
+  const expected = [
+    ['trait Scored {', 'trait', 'keyword.declaration.trait'],
+    ['trait Scored {', 'Scored', 'entity.name.type.trait'],
+    ['impl Scored for Zone {', 'impl', 'keyword.other'],
+    ['#[subroutine] fn spawn() {}', 'subroutine', 'storage.modifier.subroutine'],
+    ['#[subroutine(player)] fn spawn() {}', 'subroutine', 'storage.modifier.subroutine'],
+    ['#[test(players: 2)]', 'test', 'entity.name.function.attribute'],
+    ['fn find(p: Player) -> Option<Player> {', 'Option', 'support.type.primitive'],
+    ['    if let Some(q) = p { return Some(q); }', 'Some', 'variable.other.enummember.option'],
+    ['    None', 'None', 'variable.other.enummember.option'],
+    ['let h = Hero::Ana;', 'Ana', 'variable.other.enummember'],
+    ['fn double(self) -> Self { self }', 'Self', 'variable.language.self'],
+  ];
+  for (const [line, word, scope] of expected) {
+    const t = g.tokenizeLine(line, tm.INITIAL).tokens.find((t) => line.slice(t.startIndex, t.endIndex) === word);
+    if (!t || !t.scopes.some((s) => s.startsWith(scope))) {
+      console.log(`\`${word}\` in \`${line}\` scoped ${t ? t.scopes.join(' ') : '(not a token)'}, not ${scope}`);
+      problems++;
+    }
+  }
   console.log(`${files.length} files, ${tokens} tokens, ${problems} problems`);
   process.exit(problems ? 1 : 0);
 })();

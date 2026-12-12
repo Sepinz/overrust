@@ -5,7 +5,7 @@
 
 export const CONTROL = ['if', 'else', 'while', 'for', 'in', 'loop', 'break', 'continue', 'return', 'match', 'when', 'step', 'on'];
 export const KEYWORDS = ['rule', 'fn', 'let', 'mut', 'const', 'global', 'player', 'enum', 'mod', 'use', 'pub', 'settings', 'as', 'struct', 'impl'];
-export const TYPES = ['Any', 'Number', 'Num', 'Bool', 'String', 'Str', 'Vector', 'Vec3', 'Player', 'Team', 'Hero', 'Button', 'Color', 'Map', 'GameMode', 'EntityId', 'TextId', 'DamageModId', 'HealModId', 'DamageOverTimeId', 'DotId', 'HealOverTimeId', 'HotId', 'HealthPoolId', 'Array'];
+export const TYPES = ['Any', 'Number', 'Num', 'Bool', 'String', 'Str', 'Vector', 'Vec3', 'Player', 'Team', 'Hero', 'Button', 'Color', 'Map', 'GameMode', 'EntityId', 'TextId', 'DamageModId', 'HealModId', 'DamageOverTimeId', 'DotId', 'HealOverTimeId', 'HotId', 'HealthPoolId', 'Array', 'Option'];
 export const LITERALS = ['true', 'false', 'null'];
 
 const set = (a) => new Set(a);
@@ -42,6 +42,9 @@ function classifyWord(word, rest) {
   if (keywords.has(w)) return 'keyword';
   if (literals.has(w)) return 'literal';
   if (w === 'self' || w === 'Self') return 'keyword';
+  // `trait` is a keyword only before the trait's name, as the compiler reads it.
+  if (w === 'trait' && /^\s+[A-Za-z_]/.test(rest)) return 'keyword';
+  if (w === 'Some' || w === 'None') return 'literal';
   if (types.has(w)) return 'type';
   if (/^\s*\(/.test(rest)) return 'fn';
   if (/^[A-Z][A-Z0-9_]+$/.test(w)) return 'const';

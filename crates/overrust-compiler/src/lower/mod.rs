@@ -7,6 +7,7 @@
 //! Locals are lowered to *virtual* variables (index >= 128) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
+pub mod aliases;
 mod bare;
 pub(crate) mod call;
 mod closure;

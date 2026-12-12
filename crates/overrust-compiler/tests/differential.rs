@@ -1797,20 +1797,27 @@ fn random_programs_run_as_rust_does() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(16);
-    let mut bad = Vec::new();
-    let mut first = None;
-    for seed in 1..=programs {
+    // Every seed is judged in parallel; results are read in seed order, so
+    // the report and the minimised seed are those of a serial run.
+    let seeds: Vec<u64> = (1..=programs).collect();
+    let judged = common::par_map(&seeds, |&seed| {
         // A panic in the generator or the model is the test's own bug;
         // it is reported against its seed instead of ending the run.
-        let text = std::panic::catch_unwind(|| program(seed));
-        let lines = match text {
-            Ok(text) => judge(seed, &text),
-            Err(e) => {
-                let msg = e
-                    .downcast_ref::<String>()
+        std::panic::catch_unwind(|| program(seed))
+            .map(|text| judge(seed, &text))
+            .map_err(|e| {
+                e.downcast_ref::<String>()
                     .cloned()
                     .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
-                    .unwrap_or_default();
+                    .unwrap_or_default()
+            })
+    });
+    let mut bad = Vec::new();
+    let mut first = None;
+    for (&seed, lines) in seeds.iter().zip(judged) {
+        let lines = match lines {
+            Ok(lines) => lines,
+            Err(msg) => {
                 bad.push(format!(
                     "seed {seed}: the generator or model panicked: {msg}"
                 ));

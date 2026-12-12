@@ -9,7 +9,7 @@ use overrust_compiler::{
 use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -30,6 +30,9 @@ const MAX_HEADER: usize = 4096;
 pub struct Doc {
     pub uri: String,
     pub text: String,
+    /// The version the client gave the text, sent back with its diagnostics
+    /// so that the client can tell a late answer from a current one.
+    pub version: Option<i64>,
 }
 
 pub struct Server<W: Write> {
@@ -56,8 +59,19 @@ pub struct Server<W: Write> {
     /// Compiled programs with their diagnostics, by root file.
     pub(crate) compiled: RefCell<Cache<Compiled>>,
     /// Programs whose diagnostics wait for a quiet moment: root file, the
-    /// document to publish for, and when it last changed.
+    /// document to publish for, and when the compile is due.
     pub(crate) pending: BTreeMap<String, (String, Instant)>,
+    /// Open documents (by name) whose published diagnostics include syntax
+    /// errors, so that fixing them is published at once (see
+    /// [`Server::publish_syntax`]).
+    pub(crate) syntax_dirty: HashSet<String>,
+    /// The diagnostics of each open document's last full check that found
+    /// no syntax error in it: what to show again when its syntax is fixed,
+    /// until the next full check.
+    pub(crate) last_clean: HashMap<String, Vec<Json>>,
+    /// The size (bytes) of each program's source at its last compile, by
+    /// root file: what a compile costs depends on all of it.
+    pub(crate) sizes: RefCell<HashMap<String, usize>>,
     /// Whole-document requests waiting for a quiet moment.
     pub(crate) deferred: Vec<Deferred>,
     /// Counts the changes that make an answer stale (open, change, close).
@@ -413,6 +427,9 @@ impl<W: Write> Server<W> {
             projects: RefCell::new(Cache::default()),
             compiled: RefCell::new(Cache::default()),
             pending: BTreeMap::new(),
+            syntax_dirty: HashSet::new(),
+            last_clean: HashMap::new(),
+            sizes: RefCell::new(HashMap::new()),
             deferred: Vec::new(),
             changes: 0,
             touched: HashMap::new(),
@@ -531,6 +548,8 @@ impl<W: Write> Server<W> {
                 let root = self.root_of(&name);
                 self.touch(&name);
                 self.docs.remove(&name);
+                self.syntax_dirty.remove(&name);
+                self.last_clean.remove(&name);
                 self.roots.borrow_mut().clear();
                 self.pending.remove(&root);
                 // While another file of the program is open, its diagnostics
@@ -581,6 +600,10 @@ impl<W: Write> Server<W> {
                 Doc {
                     uri: uri.clone(),
                     text,
+                    version: p
+                        .at(&["textDocument", "version"])
+                        .as_f64()
+                        .map(|v| v as i64),
                 },
             );
             self.roots.borrow_mut().clear();
@@ -615,11 +638,19 @@ impl<W: Write> Server<W> {
         if mod_names(&old) != mod_names(&text) {
             self.roots.borrow_mut().clear();
         }
+        // A change without a version (the protocol requires one) leaves
+        // the text's version unknown: it is not the previous one, which
+        // would make a late answer pass for a current one.
+        let version = p
+            .at(&["textDocument", "version"])
+            .as_f64()
+            .map(|v| v as i64);
         self.docs.insert(
             name.clone(),
             Doc {
                 uri: uri.clone(),
                 text,
+                version,
             },
         );
         self.touch(&name);
@@ -634,7 +665,7 @@ impl<W: Write> Server<W> {
             self.publish(uri)
         } else {
             self.schedule(uri);
-            Ok(())
+            self.publish_syntax(uri)
         }
     }
 
@@ -866,6 +897,12 @@ impl<W: Write> Server<W> {
         };
         let mut files = seen.seen.into_inner();
         files.push((root_name.to_string(), hash_text(&text)));
+        let size = sm
+            .files()
+            .filter(|(_, f)| !f.name.starts_with('<'))
+            .map(|(_, f)| f.text.len())
+            .sum();
+        self.sizes.borrow_mut().insert(root_name.to_string(), size);
         let c = Rc::new(Compiled {
             sm,
             list: diags.list,
@@ -942,10 +979,16 @@ impl<W: Write> Server<W> {
         files.sort_by(|a, b| a.0.cmp(&b.0));
         for (file, list) in files {
             let u = self.uri_of(&file);
-            self.notify(
-                "textDocument/publishDiagnostics",
-                obj([("uri", u.clone().into()), ("diagnostics", Json::Arr(list))]),
-            )?;
+            let has_errors = list.iter().any(|d| d.get("severity").as_u32() == Some(1));
+            // Only a program with errors can have syntax errors; parsing
+            // again tells whether these are.
+            if has_errors && self.syntax_of(&file).is_some_and(|(_, d)| d.has_errors()) {
+                self.syntax_dirty.insert(file.clone());
+            } else {
+                self.syntax_dirty.remove(&file);
+                self.last_clean.insert(file.clone(), list.clone());
+            }
+            self.publish_list(&file, &u, list)?;
             uris.push(u);
         }
         // Files the project no longer includes lose their diagnostics.
@@ -962,6 +1005,79 @@ impl<W: Write> Server<W> {
         }
         self.published.insert(root_name, uris);
         Ok(())
+    }
+
+    /// Sends a document's diagnostics, with the version of its text when it
+    /// is open.
+    fn publish_list(&mut self, name: &str, uri: &str, list: Vec<Json>) -> io::Result<()> {
+        let mut fields = vec![("uri", uri.into()), ("diagnostics", Json::Arr(list))];
+        if let Some(v) = self.docs.get(name).and_then(|d| d.version) {
+            fields.push(("version", Json::Num(v as f64)));
+        }
+        self.notify(
+            "textDocument/publishDiagnostics",
+            crate::json::obj_of(fields),
+        )
+    }
+
+    /// The syntax errors of one document, parsed alone, with the source map
+    /// their spans belong to. `None` for what is not OverRust source.
+    fn syntax_of(&self, name: &str) -> Option<(SourceMap, Diagnostics)> {
+        if is_overpy(name) {
+            return None;
+        }
+        let text = self.docs.get(name)?.text.clone();
+        let mut sm = SourceMap::new();
+        let id = sm.add(name.to_string(), text.clone());
+        let base = sm.file(id).base;
+        let mut d = Diagnostics::new();
+        let mut ast = overrust_syntax::ast::Ast::default();
+        let mut int = overrust_syntax::Interner::new();
+        overrust_syntax::parser::parse_file(&text, base, &mut ast, &mut int, &mut d);
+        overrust_syntax::expand::expand(&mut ast, 0, &mut int, &mut d);
+        d.dedup();
+        Some((sm, d))
+    }
+
+    /// Publishes the syntax errors of a changed document at once, without
+    /// waiting for the full check: parsing one file takes a fraction of a
+    /// compile. A program with a syntax error is checked no further, so its
+    /// full check reports exactly these errors (each file's parse is its own:
+    /// macro expansion reads only the file's own items). Nothing is
+    /// published for a document that parses and had no syntax errors, so
+    /// the diagnostics of the last full check do not flicker away at every
+    /// keystroke; when a syntax error is fixed, those diagnostics come back
+    /// until the full check follows the debounce and replaces them. Without
+    /// a version for the text (a change that gave none) nothing is
+    /// published early.
+    pub(crate) fn publish_syntax(&mut self, uri: &str) -> io::Result<()> {
+        if self.shutdown {
+            return Ok(());
+        }
+        let name = name_of_uri(uri);
+        if self.docs.get(&name).is_none_or(|d| d.version.is_none()) {
+            return Ok(());
+        }
+        let Some((sm, d)) = self.syntax_of(&name) else {
+            return Ok(());
+        };
+        if !d.has_errors() && !self.syntax_dirty.contains(&name) {
+            return Ok(());
+        }
+        let list: Vec<Json> = if d.has_errors() {
+            self.syntax_dirty.insert(name.clone());
+            d.list
+                .iter()
+                .filter_map(|d| self.diagnostic(&sm, d))
+                .filter(|(f, _)| *f == name)
+                .map(|(_, j)| j)
+                .collect()
+        } else {
+            self.syntax_dirty.remove(&name);
+            self.last_clean.get(&name).cloned().unwrap_or_default()
+        };
+        let u = self.uri_of(&name);
+        self.publish_list(&name, &u, list)
     }
 
     fn diagnostic(&self, sm: &SourceMap, d: &Diagnostic) -> Option<(String, Json)> {

@@ -46,3 +46,17 @@ debug = 1
 inherits = "release"
 opt-level = "s"
 panic = "abort"
+
+# CI's tests (`cargo nextest run --cargo-profile ci`): optimised, so the
+# generated-program suites run several times faster than in a debug build,
+# with every check a debug build has (debug assertions, overflow checks;
+# `cfg!(debug_assertions)` branches stay on). Not for release or
+# benchmarks: those use `release`.
+[profile.ci]
+inherits = "dev"
+opt-level = 3
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true
+incremental = false
+codegen-units = 16

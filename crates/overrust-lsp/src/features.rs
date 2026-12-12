@@ -420,6 +420,35 @@ fn ident_before(text: &str, end: usize) -> &str {
     &text[i..end]
 }
 
+/// The Workshop and OverPy names of built-in functions that begin like the
+/// word being typed (without regard to case), each inserting the function's
+/// own name. Nothing is offered before a letter is typed: the list would
+/// double for no one.
+fn alias_items(cat: &overrust_catalog::Catalog, word: &str) -> Vec<Json> {
+    if word.is_empty() {
+        return Vec::new();
+    }
+    let w = word.to_ascii_lowercase();
+    let list = overrust_compiler::lower::aliases::aliases(cat);
+    let from = list.partition_point(|a| a.name.to_ascii_lowercase() < w);
+    list[from..]
+        .iter()
+        .filter(|a| a.name.to_ascii_lowercase().starts_with(&w))
+        .map(|a| {
+            obj([
+                ("label", a.name.as_str().into()),
+                ("kind", CI_FUNCTION.into()),
+                (
+                    "detail",
+                    format!("{} name of `{}`", a.source, a.ident).into(),
+                ),
+                ("insertText", a.ident.into()),
+                ("filterText", a.name.as_str().into()),
+            ])
+        })
+        .collect()
+}
+
 fn completion<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let Some(at) = locate(s, p) else {
         return Json::Arr(Vec::new());
@@ -531,6 +560,7 @@ fn completion<W: Write>(s: &Server<W>, p: &Json) -> Json {
     for e in &cat.enums {
         out.push(item(e.name, CI_ENUM, None, None));
     }
+    out.extend(alias_items(cat, word));
     obj([("isIncomplete", false.into()), ("items", Json::Arr(out))])
 }
 

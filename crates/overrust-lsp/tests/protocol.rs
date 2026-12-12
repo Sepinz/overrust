@@ -1309,3 +1309,33 @@ fn hover_shows_generics_and_traits() {
         text(hover_method)
     );
 }
+
+#[test]
+fn completion_offers_workshop_and_overpy_names() {
+    let d = scratch("complete-alias");
+    let u = uri(&d, "a.ovr");
+    let src = "global n: Number = 0;\nrule \"R\" {\n    getAllP\n    AllPla\n    \n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let opy = s.at("textDocument/completion", &u, src, "getAllP", 7, vec![]);
+    let ws = s.at("textDocument/completion", &u, src, "AllPla", 6, vec![]);
+    let empty = s.at("textDocument/completion", &u, src, "    \n}", 4, vec![]);
+    let (msgs, _) = s.finish();
+    let find = |id: u32, label: &str| {
+        response(&msgs, id)
+            .get("items")
+            .as_arr()
+            .iter()
+            .find(|i| i.get("label").as_str() == Some(label))
+            .cloned()
+    };
+    // The item shows the other name and inserts this one.
+    let a = find(opy, "getAllPlayers").expect("the OverPy name");
+    assert_eq!(a.get("insertText").as_str(), Some("all_players"));
+    assert!(a.get("detail").as_str().unwrap().contains("OverPy"));
+    let w = find(ws, "AllPlayers").expect("the Workshop name");
+    assert_eq!(w.get("insertText").as_str(), Some("all_players"));
+    // Only a typed word brings them: an empty one lists the names as before.
+    assert!(find(empty, "getAllPlayers").is_none());
+    assert!(find(empty, "all_players").is_some());
+}

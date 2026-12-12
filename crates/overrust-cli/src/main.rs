@@ -1,12 +1,15 @@
 //! `overrust`: the OverRust command-line compiler.
 
 mod args;
+#[cfg(not(target_arch = "wasm32"))]
+mod clipboard;
 mod cost;
 mod cost_load;
 mod debugging;
 mod explain;
 mod explain_code;
 mod fixwrite;
+mod group;
 mod help;
 mod json;
 mod mcp;
@@ -15,6 +18,8 @@ mod pkgcmd;
 mod project;
 mod simulate;
 mod testing;
+#[cfg(not(target_arch = "wasm32"))]
+mod watch;
 
 use args::{Args, Command, Parsed, parse_args};
 use overrust_compiler::experimental::{FLAGS, LIMITS};
@@ -353,6 +358,12 @@ fn load_prices(
 }
 
 fn run(args: &Args) -> ExitCode {
+    if args.cmd == Command::Watch {
+        #[cfg(not(target_arch = "wasm32"))]
+        return watch::run(args);
+        #[cfg(target_arch = "wasm32")]
+        return ExitCode::from(2);
+    }
     let start = Instant::now();
     let mut opts = args.opts;
     if let Some(path) = &args.prices {
@@ -395,15 +406,33 @@ fn run(args: &Args) -> ExitCode {
         return ExitCode::FAILURE;
     };
     match args.cmd {
-        Command::Check => {}
+        // `watch` returned above.
+        Command::Check | Command::Watch => {}
         Command::Compile => {
+            // With `--copy`, the output goes to the clipboard instead of
+            // the terminal, unless `-o -` asks for both.
             let res = match &args.output {
                 Some(p) => std::fs::write(p, out),
+                None if args.copy && !args.stdout => Ok(()),
                 None => std::io::stdout().lock().write_all(out.as_bytes()),
             };
             if let Err(e) = res {
                 eprintln!("error: cannot write output: {e}");
                 return ExitCode::from(2);
+            }
+            if args.copy {
+                #[cfg(not(target_arch = "wasm32"))]
+                match clipboard::copy(out) {
+                    Ok(tool) => eprintln!(
+                        "copied {} elements ({} bytes) to the clipboard with {tool}",
+                        c.counts.elements,
+                        out.len()
+                    ),
+                    Err(e) => {
+                        eprintln!("error: --copy: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
             }
             if let Some(p) = &args.source_map {
                 let file = args
@@ -1039,9 +1068,12 @@ fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
         }
         return;
     }
-    for d in &list {
-        let _ = writeln!(err, "{}", render(d, sm, RenderOptions { color }));
-    }
+    let limit = if args.all_diagnostics {
+        usize::MAX
+    } else {
+        group::PER_CODE
+    };
+    let _ = write!(err, "{}", group::render_list(&list, sm, color, limit));
     let (e, w) = (c.diags.error_count(), c.diags.warning_count());
     if e > 0 {
         let _ = writeln!(err, "error: compilation failed with {e} error{}", plural(e));
