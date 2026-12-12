@@ -1,0 +1,507 @@
+//! OverRust pool probes for the `entity` and `ui` libraries (Phase III).
+//!
+//! Four questions the 2026-12-12 limits review left open
+//! (C:/OverRust-durable/evidence/phase3-bench/research/
+//! 2026-12-12-review-workshop-limits.md), each measured in the real game:
+//!
+//! * E1: does the 128-text limit count texts per viewer, or is it one
+//!   pool for the server (W0606 and the simulator assume one pool)?
+//! * E2: do effects, icons and beam effects share one 128, and are texts
+//!   a pool of their own?
+//! * E3: is a destroyed effect's slot free in the same tick, or a tick
+//!   later, and what does Last Created Entity hold after a refusal?
+//! * E5: what happens to a bot's entities and texts when it dies,
+//!   respawns and leaves?
+//!
+//! Every count is a difference from a baseline read just before, and no
+//! text exists while the probes run: the report rows are made only after
+//! every probe text and entity has been destroyed. Most rows are INFO
+//! rows: a measurement, with the simulator's prediction in parentheses.
+//! Creations go 8 a tick at most (the server closes on single-tick
+//! bursts). See README.md next to this file.
+
+settings {
+    main {
+        Description: "OverRust pool probes E1 to E5. Walk out of the spawn room and stand still; the report appears about 25 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global bot = null;
+
+// Shared by the creation loops: what the last batch did.
+global made: Number = 0;
+global fresh: Number = 0;
+global nulls: Number = 0;
+global last_id = null;
+global held = null;
+global e0: Number = 0;
+global t0: Number = 0;
+
+// E1
+global e1_host_fresh: Number = 0;
+global e1_host_count: Number = 0;
+global e1_bot_fresh: Number = 0;
+global e1_bot_count: Number = 0;
+global e1_host2_fresh: Number = 0;
+global e1_host2_count: Number = 0;
+global e1_all_count: Number = 0;
+global e1_fill_fresh: Number = 0;
+global e1_fill_count: Number = 0;
+
+// E2
+global e2_fx_fresh: Number = 0;
+global e2_fx_count: Number = 0;
+global e2_icon_fresh: Number = 0;
+global e2_icon_count: Number = 0;
+global e2_beam_fresh: Number = 0;
+global e2_beam_count: Number = 0;
+global e2_nulls: Number = 0;
+global e2_mix_fx: Number = 0;
+global e2_mix_text: Number = 0;
+global e2_mix_ecount: Number = 0;
+global e2_mix_tcount: Number = 0;
+
+// E3
+global e3_fill_fresh: Number = 0;
+global e3_cap: Number = 0;
+global e3_same_mid: Number = 0;
+global e3_same_new: Number = 0;
+global e3_same_count: Number = 0;
+global e3_topup: Number = 0;
+global e3_tick_mid: Number = 0;
+global e3_tick_new: Number = 0;
+global e3_tick_count: Number = 0;
+global e3_ref_before: Number = 0;
+global e3_ref_kind: Number = 0;
+global e3_ref_kind2: Number = 0;
+global e3_ref_count: Number = 0;
+
+// E5
+global e5_on: Bool = false;
+global e5_rule_ran: Number = 0;
+global bot_fx = null;
+global bot_icon = null;
+global bot_text = null;
+global g_fx = null;
+global g_text = null;
+global e5_join_e: Number = 0;
+global e5_join_t: Number = 0;
+global e5_dead: Number = 0;
+global e5_dead_e: Number = 0;
+global e5_dead_t: Number = 0;
+global e5_alive: Number = 0;
+global e5_resp_e: Number = 0;
+global e5_resp_t: Number = 0;
+global e5_left_e: Number = 0;
+global e5_left_t: Number = 0;
+global e5_exists: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+            reevaluation: HudReevaluation::None,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+            reevaluation: HudReevaluation::None,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+        reevaluation: HudReevaluation::None,
+    );
+}
+
+// ------------------------------------------------------------ creation loops
+//
+// Each loop creates `n` of one kind, 8 a tick, and counts the creations
+// that gave a new id (`fresh`) and those that left the id Null (`nulls`;
+// a refused effect does that once, N4). `held` keeps the last new id.
+
+#[subroutine(global)]
+fn make_texts(viewers: Any, n: Number) {
+    made = 0;
+    fresh = 0;
+    nulls = 0;
+    last_id = last_text_id();
+    while made < n {
+        create_hud_text(visible_to: viewers, header: "", location: HudLocation::Right, sort_order: 60, reevaluation: HudReevaluation::None);
+        if last_text_id() == null {
+            nulls += 1;
+        } else if last_text_id() != last_id {
+            fresh += 1;
+        }
+        last_id = last_text_id();
+        made += 1;
+        if made % 8 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.25);
+}
+
+#[subroutine(global)]
+fn make_effects(n: Number) {
+    made = 0;
+    fresh = 0;
+    nulls = 0;
+    last_id = last_created_entity();
+    while made < n {
+        create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+        if last_created_entity() == null {
+            nulls += 1;
+        } else if last_created_entity() != last_id {
+            fresh += 1;
+            held = last_created_entity();
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 8 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.25);
+}
+
+#[subroutine(global)]
+fn make_icons(n: Number) {
+    made = 0;
+    fresh = 0;
+    nulls = 0;
+    last_id = last_created_entity();
+    while made < n {
+        create_icon(visible_to: null, position: vector(0, 0, 0), icon: Icon::Flag, reevaluation: IconReevaluation::None);
+        if last_created_entity() == null {
+            nulls += 1;
+        } else if last_created_entity() != last_id {
+            fresh += 1;
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 8 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.25);
+}
+
+#[subroutine(global)]
+fn make_beams(n: Number) {
+    made = 0;
+    fresh = 0;
+    nulls = 0;
+    last_id = last_created_entity();
+    while made < n {
+        create_beam_effect(visible_to: null, start_position: vector(0, 0, 0), end_position: vector(1, 0, 0), color: Color::Red, reevaluation: EffectReevaluation::None);
+        if last_created_entity() == null {
+            nulls += 1;
+        } else if last_created_entity() != last_id {
+            fresh += 1;
+        }
+        last_id = last_created_entity();
+        made += 1;
+        if made % 8 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.25);
+}
+
+/// What Last Created Entity holds after a creation, against `before`:
+/// 0 the same id, 1 Null, 2 a new id.
+fn id_kind(before: Any) -> Number {
+    if last_created_entity() == null {
+        1
+    } else if last_created_entity() == before {
+        0
+    } else {
+        2
+    }
+}
+
+// ------------------------------------------------------------ E5 probes
+
+// E5: the bot's own rule makes an effect and an icon that follow it, and
+// a text. It runs once, for the E5 bot only (`e5_on`), not the E1 bot.
+#[allow(W0605)]
+rule "probe: E5 bot's own entities" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && e5_on {
+    create_effect(visible_to: all_players(), type: Effect::Ring, color: Color::Yellow, position: position_of(event_player()), radius: 1.5);
+    bot_fx = last_created_entity();
+    create_icon(visible_to: all_players(), position: position_of(event_player()) + vector(0, 2.5, 0), icon: Icon::Skull, icon_color: Color::Yellow);
+    bot_icon = last_created_entity();
+    create_hud_text(visible_to: all_players(), header: "E5  the bot's own text", location: HudLocation::Right, sort_order: 90, reevaluation: HudReevaluation::None);
+    bot_text = last_text_id();
+    e5_rule_ran += 1;
+}
+
+// ------------------------------------------------------------ main rule
+
+// E1 and E2 fill the text and entity pools on purpose: W0606 warns of
+// exactly this.
+#[allow(W0606)]
+rule "pool probes" {
+    disable_built_in_game_mode_completion();
+    wait(2);
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    // -------------------------------------------------------------- E1
+    stage = 1;
+    small_message(all_players(), "E1 running: texts per viewer");
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1.5);
+    bot = players_in_slot(4, bot_team);
+    destroy_all_hud_text();
+    wait(0.25);
+    t0 = text_count();
+    // E1a: 100 visible only to the host, 100 only to the bot, 100 more
+    // only to the host.
+    make_texts(host, 100);
+    e1_host_fresh = fresh;
+    e1_host_count = text_count() - t0;
+    make_texts(bot, 100);
+    e1_bot_fresh = fresh;
+    e1_bot_count = text_count() - t0;
+    make_texts(host, 100);
+    e1_host2_fresh = fresh;
+    e1_host2_count = text_count() - t0;
+    destroy_all_hud_text();
+    wait(0.5);
+    // E1b: one text visible to everyone, then 200 visible to nobody: how
+    // many of those fit beside it.
+    t0 = text_count();
+    create_hud_text(visible_to: all_players(), header: "", location: HudLocation::Right, sort_order: 60, reevaluation: HudReevaluation::None);
+    wait(0.25);
+    e1_all_count = text_count() - t0;
+    make_texts(null, 200);
+    e1_fill_fresh = fresh;
+    e1_fill_count = text_count() - t0;
+    destroy_all_hud_text();
+    wait(0.5);
+    destroy_dummy_bot(bot_team, 4);
+    wait(1);
+
+    // -------------------------------------------------------------- E2
+    stage = 2;
+    small_message(all_players(), "E2 running: one entity pool?");
+    destroy_all_effects();
+    destroy_all_icons();
+    wait(0.25);
+    e0 = entity_count();
+    make_effects(100);
+    e2_fx_fresh = fresh;
+    e2_nulls = nulls;
+    e2_fx_count = entity_count() - e0;
+    make_icons(100);
+    e2_icon_fresh = fresh;
+    e2_nulls += nulls;
+    e2_icon_count = entity_count() - e0;
+    make_beams(100);
+    e2_beam_fresh = fresh;
+    e2_nulls += nulls;
+    e2_beam_count = entity_count() - e0;
+    destroy_all_effects();
+    destroy_all_icons();
+    wait(0.5);
+    // E2b: 128 effects and 128 texts together.
+    e0 = entity_count();
+    t0 = text_count();
+    make_effects(128);
+    e2_mix_fx = fresh;
+    make_texts(null, 128);
+    e2_mix_text = fresh;
+    e2_mix_ecount = entity_count() - e0;
+    e2_mix_tcount = text_count() - t0;
+    destroy_all_hud_text();
+    destroy_all_effects();
+    wait(0.5);
+
+    // -------------------------------------------------------------- E3
+    stage = 3;
+    small_message(all_players(), "E3 running: slot reuse");
+    e0 = entity_count();
+    // Fill the effect pool: 140 creations, the last few refused.
+    make_effects(140);
+    e3_fill_fresh = fresh;
+    e3_cap = entity_count() - e0;
+    // E3a: destroy one and create one in the same tick.
+    wait(0.5);
+    last_id = last_created_entity();
+    destroy_effect(held);
+    e3_same_mid = entity_count() - e0;
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    e3_same_new = id_kind(last_id);
+    if e3_same_new == 2 {
+        held = last_created_entity();
+    }
+    wait(0.5);
+    e3_same_count = entity_count() - e0;
+    // Back to the cap whatever E3a did; then the same with a tick between.
+    make_effects(4);
+    e3_topup = fresh;
+    wait(0.5);
+    last_id = last_created_entity();
+    destroy_effect(held);
+    e3_tick_mid = entity_count() - e0;
+    wait(0.016);
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    e3_tick_new = id_kind(last_id);
+    if e3_tick_new == 2 {
+        held = last_created_entity();
+    }
+    wait(0.5);
+    e3_tick_count = entity_count() - e0;
+    // E3c: free one slot, fill it, then two creations at the cap.
+    destroy_effect(held);
+    wait(0.5);
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    last_id = last_created_entity();
+    wait(0.25);
+    e3_ref_before = entity_count() - e0;
+    wait(0.016);
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    e3_ref_kind = id_kind(last_id);
+    held = last_created_entity();
+    wait(0.016);
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    e3_ref_kind2 = id_kind(held);
+    wait(0.25);
+    e3_ref_count = entity_count() - e0;
+    destroy_all_effects();
+    wait(0.5);
+
+    // -------------------------------------------------------------- E5
+    stage = 5;
+    small_message(all_players(), "E5 running: a bot dies, respawns and leaves");
+    e0 = entity_count();
+    t0 = text_count();
+    e5_on = true;
+    create_dummy_bot(Hero::Ana, bot_team, 5, position_of(host) + vector(4, 0, 0), vector(0, 0, 1));
+    wait(1.5);
+    bot = players_in_slot(5, bot_team);
+    // A global rule's effect and text, visible only to the bot.
+    create_effect(visible_to: bot, type: Effect::Sphere, color: Color::Blue, position: position_of(host) + vector(0, 0, 6), radius: 1, reevaluation: EffectReevaluation::None);
+    g_fx = last_created_entity();
+    create_hud_text(visible_to: bot, header: "E5  global, bot only", location: HudLocation::Right, sort_order: 91, reevaluation: HudReevaluation::None);
+    g_text = last_text_id();
+    wait(1);
+    e5_join_e = entity_count() - e0;
+    e5_join_t = text_count() - t0;
+    kill(bot, null);
+    wait(1);
+    if is_dead(bot) {
+        e5_dead = 1;
+    }
+    e5_dead_e = entity_count() - e0;
+    e5_dead_t = text_count() - t0;
+    respawn(bot);
+    wait(1.5);
+    if is_alive(bot) {
+        e5_alive = 1;
+    }
+    e5_resp_e = entity_count() - e0;
+    e5_resp_t = text_count() - t0;
+    destroy_dummy_bot(bot_team, 5);
+    wait(1.5);
+    e5_left_e = entity_count() - e0;
+    e5_left_t = text_count() - t0;
+    // Entity Exists of the bot's effect, its icon and the global effect,
+    // as three digits (1 exists). U14: a destroyed effect still reads 1.
+    if entity_exists(bot_fx) {
+        e5_exists += 100;
+    }
+    if entity_exists(bot_icon) {
+        e5_exists += 10;
+    }
+    if entity_exists(g_fx) {
+        e5_exists += 1;
+    }
+
+    // -------------------------------------------------------------- report
+    stage = 6;
+    destroy_all_hud_text();
+    destroy_all_effects();
+    destroy_all_icons();
+    wait(0.5);
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust pool probes   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}   values: measured (simulator or model)", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    info(1, format!("E1a  texts: 100 host-only, 100 bot-only, 100 host-only: new ids {}, {}, {}", e1_host_fresh, e1_bot_fresh, e1_host2_fresh),
+        format!("(sim 100, 28, 0)   Text Count after each {}, {}, {}   (sim 100, 128, 128)", e1_host_count, e1_bot_count, e1_host2_count));
+    report(2, 1, "E1b  one text visible to everyone counts 1 in Text Count", e1_all_count == 1,
+        format!("Text Count +{} (sim 1)", e1_all_count));
+    info(3, format!("E1c  beside it, texts for nobody that fit: {} of 200", e1_fill_fresh),
+        format!("Text Count {} in all   (sim 127, 128; 126 would mean it costs one per viewer)", e1_fill_count));
+    info(4, format!("E2a  effects, icons, beams, 100 each: new ids {}, {}, {}", e2_fx_fresh, e2_icon_fresh, e2_beam_fresh),
+        format!("(sim 100, 28, 0)   Entity Count after each {}, {}, {}   (sim 100, 128, 128)   Null ids {} (sim 172)", e2_fx_count, e2_icon_count, e2_beam_count, e2_nulls));
+    report(5, 2, "E2b  texts and effects are separate pools: 128 of each fit together",
+        e2_mix_fx == 128 && e2_mix_text == 128 && e2_mix_ecount == 128 && e2_mix_tcount == 128,
+        format!("new ids {} effects, {} texts (sim 128, 128)   counts {}, {} (sim 128, 128)", e2_mix_fx, e2_mix_text, e2_mix_ecount, e2_mix_tcount));
+    info(6, format!("E3a  same tick: destroy one at the cap, create one: id kind {}", e3_same_new),
+        format!("(sim 2)   0 same id, 1 Null, 2 new id   count after destroy {} (sim 127), after {} (sim 128), cap {} (sim 128)", e3_same_mid, e3_same_count, e3_cap));
+    info(7, format!("E3b  one tick between destroy and create: id kind {}", e3_tick_new),
+        format!("(sim 2)   count after destroy {} (sim 127), after {} (sim 128)   top-up new ids {} (sim 0)", e3_tick_mid, e3_tick_count, e3_topup));
+    info(8, format!("E3c  creating at the cap leaves Last Created Entity: kind {}, then {}", e3_ref_kind, e3_ref_kind2),
+        format!("(sim 1, 1)   0 previous id, 1 Null, 2 new id   count before {} (sim 128), after {} (sim 128)", e3_ref_before, e3_ref_count));
+    info(9, format!("E5a  bot joined: entities +{}, texts +{}   bot rule ran {}", e5_join_e, e5_join_t, e5_rule_ran),
+        "(model 3, 2, 1)   the bot's effect and icon and a global effect it alone sees; its text and a global one");
+    info(10, format!("E5b  bot killed: entities +{}, texts +{}   dead {}", e5_dead_e, e5_dead_t, e5_dead),
+        "(model 3, 2, 1)   the simulator removes nothing on a death");
+    info(11, format!("E5c  bot respawned: entities +{}, texts +{}   alive {}", e5_resp_e, e5_resp_t, e5_alive),
+        "(model 3, 2, 1)   nor on a respawn; the bot's rule does not run again");
+    info(12, format!("E5d  bot left: entities +{}, texts +{}   Entity Exists {}", e5_left_e, e5_left_t, e5_exists),
+        "(model 1, 1, 111)   digits: the bot's effect, its icon, the global effect; L6: a bot-only text stays");
+    stage = 99;
+}

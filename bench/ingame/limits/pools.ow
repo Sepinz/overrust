@@ -1,0 +1,522 @@
+settings
+{
+    main {
+        Description: "OverRust pool probes E1 to E5. Walk out of the spawn room and stand still; the report appears about 25 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: bot
+		7: made
+		8: fresh
+		9: nulls
+		10: last_id
+		11: held
+		12: e0
+		13: t0
+		14: e1_host_fresh
+		15: e1_host_count
+		16: e1_bot_fresh
+		17: e1_bot_count
+		18: e1_host2_fresh
+		19: e1_host2_count
+		20: e1_all_count
+		21: e1_fill_fresh
+		22: e1_fill_count
+		23: e2_fx_fresh
+		24: e2_fx_count
+		25: e2_icon_fresh
+		26: e2_icon_count
+		27: e2_beam_fresh
+		28: e2_beam_count
+		29: e2_nulls
+		30: e2_mix_fx
+		31: e2_mix_text
+		32: e2_mix_ecount
+		33: e2_mix_tcount
+		34: e3_fill_fresh
+		35: e3_cap
+		36: e3_same_mid
+		37: e3_same_new
+		38: e3_same_count
+		39: e3_topup
+		40: e3_tick_mid
+		41: e3_tick_new
+		42: e3_tick_count
+		43: e3_ref_before
+		44: e3_ref_kind
+		45: e3_ref_kind2
+		46: e3_ref_count
+		47: e5_on
+		48: e5_rule_ran
+		49: bot_fx
+		50: bot_icon
+		51: bot_text
+		52: g_fx
+		53: g_text
+		54: e5_join_e
+		55: e5_join_t
+		56: e5_dead
+		57: e5_dead_e
+		58: e5_dead_t
+		59: e5_alive
+		60: e5_resp_e
+		61: e5_resp_t
+		62: e5_left_e
+		63: e5_left_t
+		64: e5_exists
+		65: label
+		66: detail
+		67: detail_2
+		68: label_2
+		69: detail_3
+		70: label_3
+		71: detail_4
+		72: detail_5
+		73: label_4
+		74: detail_6
+		75: label_5
+		76: detail_7
+		77: label_6
+		78: detail_8
+		79: label_7
+		80: label_8
+		81: label_9
+		82: label_10
+		83: make_texts_viewers
+		84: make_texts_n
+		85: make_effects_n
+}
+
+subroutines
+{
+	0: make_texts
+	1: make_effects
+	2: make_icons
+	3: make_beams
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.bot = Null;
+		Global.last_id = Null;
+		Global.held = Null;
+		Global.e5_on = False;
+		Global.bot_fx = Null;
+		Global.bot_icon = Null;
+		Global.bot_text = Null;
+		Global.g_fx = Null;
+		Global.g_text = Null;
+	}
+}
+
+rule("probe: E5 bot's own entities")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.e5_on == True;
+	}
+
+	actions
+	{
+		Create Effect(All Players(All Teams), Ring, Color(Yellow), Position Of(Event Player), 1.5, Visible To Position and Radius);
+		Global.bot_fx = Last Created Entity;
+		Create Icon(All Players(All Teams), Position Of(Event Player) + Vector(0, 2.5, 0), Skull, Visible To and Position, Color(Yellow), True);
+		Global.bot_icon = Last Created Entity;
+		Create HUD Text(All Players(All Teams), Custom String("E5  the bot's own text"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.bot_text = Last Text ID;
+		Global.e5_rule_ran += 1;
+	}
+}
+
+rule("pool probes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("E1 running: texts per viewer"));
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(1.5, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Destroy All HUD Text;
+		Wait(0.25, Ignore Condition);
+		Global.t0 = Text Count;
+		Global.make_texts_viewers = Global.host;
+		Global.make_texts_n = 100;
+		Call Subroutine(make_texts);
+		Global.e1_host_fresh = Global.fresh;
+		Global.e1_host_count = Text Count - Global.t0;
+		Global.make_texts_viewers = Global.bot;
+		Global.make_texts_n = 100;
+		Call Subroutine(make_texts);
+		Global.e1_bot_fresh = Global.fresh;
+		Global.e1_bot_count = Text Count - Global.t0;
+		Global.make_texts_viewers = Global.host;
+		Global.make_texts_n = 100;
+		Call Subroutine(make_texts);
+		Global.e1_host2_fresh = Global.fresh;
+		Global.e1_host2_count = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Wait(0.5, Ignore Condition);
+		Global.t0 = Text Count;
+		Create HUD Text(All Players(All Teams), Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Wait(0.25, Ignore Condition);
+		Global.e1_all_count = Text Count - Global.t0;
+		Global.make_texts_viewers = Null;
+		Global.make_texts_n = 200;
+		Call Subroutine(make_texts);
+		Global.e1_fill_fresh = Global.fresh;
+		Global.e1_fill_count = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Wait(0.5, Ignore Condition);
+		Destroy Dummy Bot(Global.bot_team, 4);
+		Wait(1, Ignore Condition);
+		Global.stage = 2;
+		Small Message(All Players(All Teams), Custom String("E2 running: one entity pool?"));
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.25, Ignore Condition);
+		Global.e0 = Entity Count;
+		Global.make_effects_n = 100;
+		Call Subroutine(make_effects);
+		Global.e2_fx_fresh = Global.fresh;
+		Global.e2_nulls = Global.nulls;
+		Global.e2_fx_count = Entity Count - Global.e0;
+		Call Subroutine(make_icons);
+		Global.e2_icon_fresh = Global.fresh;
+		Global.e2_nulls += Global.nulls;
+		Global.e2_icon_count = Entity Count - Global.e0;
+		Call Subroutine(make_beams);
+		Global.e2_beam_fresh = Global.fresh;
+		Global.e2_nulls += Global.nulls;
+		Global.e2_beam_count = Entity Count - Global.e0;
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+		Global.e0 = Entity Count;
+		Global.t0 = Text Count;
+		Global.make_effects_n = 128;
+		Call Subroutine(make_effects);
+		Global.e2_mix_fx = Global.fresh;
+		Global.make_texts_viewers = Null;
+		Global.make_texts_n = 128;
+		Call Subroutine(make_texts);
+		Global.e2_mix_text = Global.fresh;
+		Global.e2_mix_ecount = Entity Count - Global.e0;
+		Global.e2_mix_tcount = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Destroy All Effects;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 3;
+		Small Message(All Players(All Teams), Custom String("E3 running: slot reuse"));
+		Global.e0 = Entity Count;
+		Global.make_effects_n = 140;
+		Call Subroutine(make_effects);
+		Global.e3_fill_fresh = Global.fresh;
+		Global.e3_cap = Entity Count - Global.e0;
+		Wait(0.5, Ignore Condition);
+		Global.last_id = Last Created Entity;
+		Destroy Effect(Global.held);
+		Global.e3_same_mid = Entity Count - Global.e0;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.e3_same_new = (Last Created Entity == Null) ? 1 : ((Last Created Entity == Global.last_id) ? 0 : 2);
+		If(Global.e3_same_new == 2);
+			Global.held = Last Created Entity;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.e3_same_count = Entity Count - Global.e0;
+		Global.make_effects_n = 4;
+		Call Subroutine(make_effects);
+		Global.e3_topup = Global.fresh;
+		Wait(0.5, Ignore Condition);
+		Global.last_id = Last Created Entity;
+		Destroy Effect(Global.held);
+		Global.e3_tick_mid = Entity Count - Global.e0;
+		Wait(0.016, Ignore Condition);
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.e3_tick_new = (Last Created Entity == Null) ? 1 : ((Last Created Entity == Global.last_id) ? 0 : 2);
+		If(Global.e3_tick_new == 2);
+			Global.held = Last Created Entity;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.e3_tick_count = Entity Count - Global.e0;
+		Destroy Effect(Global.held);
+		Wait(0.5, Ignore Condition);
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.last_id = Last Created Entity;
+		Wait(0.25, Ignore Condition);
+		Global.e3_ref_before = Entity Count - Global.e0;
+		Wait(0.016, Ignore Condition);
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.e3_ref_kind = (Last Created Entity == Null) ? 1 : ((Last Created Entity == Global.last_id) ? 0 : 2);
+		Global.held = Last Created Entity;
+		Wait(0.016, Ignore Condition);
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.e3_ref_kind2 = (Last Created Entity == Null) ? 1 : ((Last Created Entity == Global.held) ? 0 : 2);
+		Wait(0.25, Ignore Condition);
+		Global.e3_ref_count = Entity Count - Global.e0;
+		Destroy All Effects;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 5;
+		Small Message(All Players(All Teams), Custom String("E5 running: a bot dies, respawns and leaves"));
+		Global.e0 = Entity Count;
+		Global.t0 = Text Count;
+		Global.e5_on = True;
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 5, Position Of(Global.host) + Vector(4, 0, 0), Forward);
+		Wait(1.5, Ignore Condition);
+		Global.bot = Players In Slot(5, Global.bot_team);
+		Create Effect(Global.bot, Sphere, Color(Blue), Position Of(Global.host) + Vector(0, 0, 6), 1, None);
+		Global.g_fx = Last Created Entity;
+		Create HUD Text(Global.bot, Custom String("E5  global, bot only"), Null, Null, Right, 91, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g_text = Last Text ID;
+		Wait(1, Ignore Condition);
+		Global.e5_join_e = Entity Count - Global.e0;
+		Global.e5_join_t = Text Count - Global.t0;
+		Kill(Global.bot, Null);
+		Wait(1, Ignore Condition);
+		If(Is Dead(Global.bot));
+			Global.e5_dead = 1;
+		End;
+		Global.e5_dead_e = Entity Count - Global.e0;
+		Global.e5_dead_t = Text Count - Global.t0;
+		Respawn(Global.bot);
+		Wait(1.5, Ignore Condition);
+		If(Is Alive(Global.bot));
+			Global.e5_alive = 1;
+		End;
+		Global.e5_resp_e = Entity Count - Global.e0;
+		Global.e5_resp_t = Text Count - Global.t0;
+		Destroy Dummy Bot(Global.bot_team, 5);
+		Wait(1.5, Ignore Condition);
+		Global.e5_left_e = Entity Count - Global.e0;
+		Global.e5_left_t = Text Count - Global.t0;
+		If(Entity Exists(Global.bot_fx));
+			Global.e5_exists += 100;
+		End;
+		If(Entity Exists(Global.bot_icon));
+			Global.e5_exists += 10;
+		End;
+		If(Entity Exists(Global.g_fx));
+			Global.e5_exists += 1;
+		End;
+		Global.stage = 6;
+		Destroy All HUD Text;
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust pool probes   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   values: measured (simulator or model)", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.label = Custom String("E1a  texts: 100 host-only, 100 bot-only, 100 host-only: new ids {0}, {1}, {2}", Global.e1_host_fresh, Global.e1_bot_fresh, Global.e1_host2_fresh);
+		Global.detail = Custom String("(sim 100, 28, 0)   Text Count after each {0}, {1}, {2}   (sim 100, 128, 128)", Global.e1_host_count, Global.e1_bot_count, Global.e1_host2_count);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail, Null, Right, 1, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_2 = Custom String("Text Count +{0} (sim 1)", Global.e1_all_count);
+		If(Global.e1_all_count == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E1b  one text visible to everyone counts 1 in Text Count"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E1b  one text visible to everyone counts 1 in Text Count"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.label_2 = Custom String("E1c  beside it, texts for nobody that fit: {0} of 200", Global.e1_fill_fresh);
+		Global.detail_3 = Custom String("Text Count {0} in all   (sim 127, 128; 126 would mean it costs one per viewer)", Global.e1_fill_count);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Global.detail_3, Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_3 = Custom String("E2a  effects, icons, beams, 100 each: new ids {0}, {1}, {2}", Global.e2_fx_fresh, Global.e2_icon_fresh, Global.e2_beam_fresh);
+		Global.detail_4 = Custom String("(sim 100, 28, 0)   Entity Count after each {0}, {1}, {2}", Global.e2_fx_count, Global.e2_icon_count, Custom String("{0}   (sim 100, 128, 128)   Null ids {1} (sim 172)", Global.e2_beam_count, Global.e2_nulls));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Global.detail_4, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_5 = Custom String("new ids {0} effects, {1} texts (sim 128, 128)   counts {2}", Global.e2_mix_fx, Global.e2_mix_text, Custom String("{0}, {1} (sim 128, 128)", Global.e2_mix_ecount, Global.e2_mix_tcount));
+		If((((Global.e2_mix_fx == 128) && (Global.e2_mix_text == 128)) && (Global.e2_mix_ecount == 128)) && (Global.e2_mix_tcount == 128));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E2b  texts and effects are separate pools: 128 of each fit together"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E2b  texts and effects are separate pools: 128 of each fit together"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.label_4 = Custom String("E3a  same tick: destroy one at the cap, create one: id kind {0}", Global.e3_same_new);
+		Global.detail_6 = Custom String("(sim 2)   0 same id, 1 Null, 2 new id   count after destroy {0} (sim 127), after {1} (sim 128), cap {2} (sim 128)", Global.e3_same_mid, Global.e3_same_count, Global.e3_cap);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_4), Global.detail_6, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_5 = Custom String("E3b  one tick between destroy and create: id kind {0}", Global.e3_tick_new);
+		Global.detail_7 = Custom String("(sim 2)   count after destroy {0} (sim 127), after {1} (sim 128)   top-up new ids {2} (sim 0)", Global.e3_tick_mid, Global.e3_tick_count, Global.e3_topup);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_5), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_6 = Custom String("E3c  creating at the cap leaves Last Created Entity: kind {0}, then {1}", Global.e3_ref_kind, Global.e3_ref_kind2);
+		Global.detail_8 = Custom String("(sim 1, 1)   0 previous id, 1 Null, 2 new id   count before {0} (sim 128), after {1} (sim 128)", Global.e3_ref_before, Global.e3_ref_count);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_6), Global.detail_8, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_7 = Custom String("E5a  bot joined: entities +{0}, texts +{1}   bot rule ran {2}", Global.e5_join_e, Global.e5_join_t, Global.e5_rule_ran);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_7), Custom String("(model 3, 2, 1)   the bot's effect and icon and a global effect it alone sees; its text and a global one"), Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_8 = Custom String("E5b  bot killed: entities +{0}, texts +{1}   dead {2}", Global.e5_dead_e, Global.e5_dead_t, Global.e5_dead);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_8), Custom String("(model 3, 2, 1)   the simulator removes nothing on a death"), Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_9 = Custom String("E5c  bot respawned: entities +{0}, texts +{1}   alive {2}", Global.e5_resp_e, Global.e5_resp_t, Global.e5_alive);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_9), Custom String("(model 3, 2, 1)   nor on a respawn; the bot's rule does not run again"), Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_10 = Custom String("E5d  bot left: entities +{0}, texts +{1}   Entity Exists {2}", Global.e5_left_e, Global.e5_left_t, Global.e5_exists);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_10), Custom String("(model 1, 1, 111)   digits: the bot's effect, its icon, the global effect; L6: a bot-only text stays"), Null, Right, 12, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}
+
+rule("make_texts")
+{
+	event
+	{
+		Subroutine;
+		make_texts;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_texts_n);
+			Create HUD Text(Global.make_texts_viewers, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+			If(Last Text ID == Null);
+				Global.nulls += 1;
+			Else If(Last Text ID != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_effects")
+{
+	event
+	{
+		Subroutine;
+		make_effects;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < Global.make_effects_n);
+			Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Created Entity;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_icons")
+{
+	event
+	{
+		Subroutine;
+		make_icons;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < 100);
+			Create Icon(Null, Vector(0, 0, 0), Flag, None, Color(White), True);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_beams")
+{
+	event
+	{
+		Subroutine;
+		make_beams;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < 100);
+			Create Beam Effect(Null, Good Beam, Vector(0, 0, 0), Left, Color(Red), None);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}

@@ -26,15 +26,24 @@ import bench3 as B  # noqa: E402
 import common as C  # noqa: E402
 import tools3 as T  # noqa: E402
 
-EVID = Path("C:/OverRust-durable/evidence/phase3-heldout")
-RUN = EVID / "run"
-CLONES = Path("C:/OverRust-durable/heldout/clones")
+# HO_SET=2 runs HO-2 (PREREG-HO2.md) with the same code; HO_RUN names the run folder (default
+# "run"); HO_OVERRUST is the OverRust that compiles (default rc.4). The simulator that judges
+# behaviour stays rc.4's (bench3.compare uses tools3.OVERRUST), the fixed oracle of PREREG.md.
+import os  # noqa: E402
+
+SET = os.environ.get("HO_SET", "1")
+DOCS = HERE if SET == "1" else HERE.parent / "heldout2"
+EVID = Path("C:/OverRust-durable/evidence/phase3-heldout" + ("" if SET == "1" else SET))
+RUN = EVID / os.environ.get("HO_RUN", "run")
+CLONES = Path("C:/OverRust-durable/heldout" + ("" if SET == "1" else SET) + "/clones")
+OVERRUST = Path(os.environ.get("HO_OVERRUST", str(T.OVERRUST)))
 CLI = T.OVERPY_DIR / "cli.js"
 
 CONFIGS = {
-    "O": {"or-opy": T.CONFIGS["or-opy"].argv, "opy": T.CONFIGS["opy"].argv, "wk-nc": T.CONFIGS["wk-nc"].argv},
+    "O": {"or-opy": lambda src: [str(OVERRUST), "compile", str(src), "-q"], "opy": T.CONFIGS["opy"].argv,
+          "wk-nc": T.CONFIGS["wk-nc"].argv},
     "W": {
-        "or-ws": lambda src: [str(T.OVERRUST), "compile", str(src), "-q"],
+        "or-ws": lambda src: [str(OVERRUST), "compile", str(src), "-q"],
         "wk-ws": lambda src: [str(T.WRIGHT), "compile", "--kind", "workshop", str(src), "-o", "-", "--force",
                               "--no-cache", "--color", "never"],
         "opy-rt": None,  # decompile, then compile (below)
@@ -46,11 +55,11 @@ CODE = re.compile(r"\b(error\[[A-Z]?\d+\]|[A-Z]\d{4}|unknown-[a-z-]+|[a-z]+-[a-z
 
 def manifest() -> list[dict]:
     m = json.loads((EVID / "manifest.json").read_text(encoding="utf-8"))
-    frozen = (HERE / "FROZEN.md").read_text(encoding="utf-8")
+    frozen = (DOCS / "FROZEN.md").read_text(encoding="utf-8")
     h = hashlib.sha256((EVID / "manifest.json").read_bytes()).hexdigest()
     if h not in frozen:
         raise SystemExit("manifest.json does not match the hash in FROZEN.md")
-    spent = (HERE / "SPENT.md").read_text(encoding="utf-8") if (HERE / "SPENT.md").exists() else ""
+    spent = (DOCS / "SPENT.md").read_text(encoding="utf-8") if (DOCS / "SPENT.md").exists() else ""
     progs = m["programs"]
     for p in progs:
         p["src"] = CLONES / p["repo"].replace("/", "__") / p["path"]
