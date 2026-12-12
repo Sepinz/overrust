@@ -130,6 +130,53 @@ fn have_git() -> bool {
     ok
 }
 
+/// `overrust` in a new manifest: the `X.Y` of this build.
+fn this_release() -> String {
+    let core = env!("CARGO_PKG_VERSION").split(['-', '+']).next().unwrap();
+    let mut parts = core.split('.');
+    format!("{}.{}", parts.next().unwrap(), parts.next().unwrap())
+}
+
+#[test]
+fn new_writes_a_project_that_checks_tests_and_builds() {
+    let s = Sandbox::new("template");
+    let out = s.ok("", &["new", "koth"]);
+    assert!(
+        out.contains("koth/README.md") && out.contains("koth/.gitignore"),
+        "{out}"
+    );
+    let toml = s.read("koth/overrust.toml");
+    assert!(
+        toml.contains(&format!("overrust = \"{}\"\n", this_release())),
+        "{toml}"
+    );
+    let main = s.read("koth/main.ovr");
+    assert!(main.contains("settings {"), "{main}");
+    assert!(
+        main.contains("Description: \"koth, made with OverRust.\""),
+        "{main}"
+    );
+    assert!(s.read("koth/README.md").starts_with("# koth\n"));
+    assert!(s.read("koth/.gitignore").contains("/mode.txt"));
+    // No warnings either: the settings block's names are checked (W0510).
+    let o = s.run("koth", &["check"]);
+    assert!(o.status.success() && o.stderr.is_empty(), "{o:?}");
+    s.ok("koth", &["test"]);
+    s.ok("koth", &["compile", "-o", "mode.txt"]);
+    let built = s.read("koth/mode.txt");
+    assert!(
+        built.contains("settings") && built.contains("Skirmish"),
+        "{built}"
+    );
+
+    s.ok("", &["new", "kit", "--lib"]);
+    assert!(s.read("kit/README.md").contains("`kit::item`"));
+    assert!(s.read("kit/overrust.toml").contains("entry = \"lib.ovr\""));
+    s.ok("kit", &["test"]);
+    // An existing folder is refused.
+    assert!(s.fails("", &["new", "koth"]).contains("already exists"));
+}
+
 /// A library `kit` with versions 1.0.0 (adds 1), 1.1.0 (adds 2) and
 /// 2.0.0 (adds 3), each tagged.
 fn kit(s: &Sandbox) {

@@ -28,6 +28,9 @@ released in 1.0.0-rc.4 ([design](design/phase2.md),
 
 What comes after 1.0 is decided from that feedback, not from this list.
 
+Phase III, the work from 2026-12-12, has its own plan:
+[design/phase3.md](design/phase3.md).
+
 OverRust already compiles, checks, simulates and profiles Workshop modes.
 The next releases turn that into a toolchain that tells a mode author,
 before a match, **whether the mode works, why it costs what it costs, and

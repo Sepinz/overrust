@@ -8,7 +8,7 @@ only what it uses.
 
 ```text
 $ overrust new koth
-created mode `koth`: koth/overrust.toml and koth/main.ovr
+created mode `koth`: koth/overrust.toml, koth/main.ovr, koth/README.md and koth/.gitignore
 $ cd koth
 $ overrust add https://github.com/someone/ow-zones
 added `ow_zones` (version 1.3.0)
@@ -26,7 +26,7 @@ file, they use the dependencies of the package the file is in.
 [package]
 name = "koth"            # lower case, digits and _, at most 16 characters
 version = "0.1.0"        # needed only to be depended on by version
-overrust = "0.7"         # the oldest compiler that can build it (a pre-release such as 1.0.0-rc.1 counts as 1.0.0)
+overrust = "1.0"         # the oldest compiler that can build it (a pre-release such as 1.0.0-rc.1 counts as 1.0.0); `overrust new` writes its own release
 entry = "main.ovr"       # where its items start (default main.ovr; lib.ovr for a library)
 
 [dependencies]
@@ -103,7 +103,7 @@ always write the same bytes.
 
 | Command | Does |
 |---|---|
-| `overrust new NAME [--lib]` | A folder with `overrust.toml` and `main.ovr` (or `lib.ovr`), with a test. |
+| `overrust new NAME [--lib]` | A folder with `overrust.toml`, `main.ovr` (or `lib.ovr`) with a test, a `README.md` and a `.gitignore`; a mode also gets a `settings` block. |
 | `overrust add URL [--version R \| --tag T \| --rev C] [--name N]` | Adds a Git dependency. Without a version, the newest tag becomes the minimum. |
 | `overrust add PATH [--name N]` | Adds a folder dependency. |
 | `overrust remove NAME` | Removes it (and the lockfile, if nothing is left). |

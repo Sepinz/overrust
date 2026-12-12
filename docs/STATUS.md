@@ -745,7 +745,8 @@ on either.
 ## Roadmap (in priority order)
 
 The initial development roadmap is concluded with 1.0.0-rc.1; see
-[ROADMAP.md](ROADMAP.md) for the priorities until 1.0.
+[ROADMAP.md](ROADMAP.md) for the priorities until 1.0. Phase III's plan
+is [design/phase3.md](design/phase3.md).
 
 The plan after v0.1.0 (testing, optimisation reports, subroutine
 parameters, structs, static analysis, server stability, debugging, MCP)

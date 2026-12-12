@@ -4,7 +4,7 @@
 #   curl -fsSL https://sepinz.github.io/overrust/install.sh | sh
 #
 # Environment:
-#   OVERRUST_VERSION         release tag, such as v0.1.0 (default: the newest)
+#   OVERRUST_VERSION         release tag, such as v1.0.0-rc.4 (default: the newest)
 #   OVERRUST_HOME            install folder (default: ~/.overrust); the binary goes in bin/
 #   OVERRUST_NO_MODIFY_PATH  set to 1 to leave PATH and shell profiles alone
 #

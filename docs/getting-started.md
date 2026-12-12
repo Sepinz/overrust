@@ -57,9 +57,45 @@ cargo build --release        # target/release/overrust(.exe)
 The extension finds a compiler on your `PATH` when it has none bundled;
 `overrust.path` names another one.
 
-## 2. A first program
+## 2. A first project
 
-Save this as `hello.ovr` (it is also [examples/hello.ovr](../examples/hello.ovr)):
+```text
+overrust new koth
+cd koth
+overrust test
+```
+
+`overrust new` writes a small mode to start from:
+
+| | |
+|---|---|
+| `overrust.toml` | The package: its name, the OverRust release it needs and its dependencies ([packages.md](packages.md)). |
+| `main.ovr` | The mode: lobby `settings`, a rule that counts eliminations and a test of that rule. |
+| `README.md` | How to check, test and build it. |
+| `.gitignore` | Keeps the built `mode.txt` out of Git. |
+
+`overrust test` runs the `#[test]` functions in the simulator
+([testing.md](testing.md)). `overrust check` reports errors and warnings.
+Inside the folder, commands need no file name. `overrust new NAME --lib`
+starts a library instead ([packages.md](packages.md)).
+
+In VS Code, open the folder (*File > Open Folder*): errors show as you
+type, and the tests appear in the Test Explorer.
+
+## 3. Compile and paste
+
+```text
+overrust compile -o mode.txt
+```
+
+Open `mode.txt`, copy all of it, and in the game open a custom game's
+**Workshop** and choose **Paste Rule Set**. In VS Code,
+*OverRust: Compile and Copy Workshop Code* (`Ctrl+Shift+B`) does both steps.
+
+## 4. A single file
+
+A program needs no project. Save this as `hello.ovr` (it is also
+[examples/hello.ovr](../examples/hello.ovr)):
 
 ```rust
 player deaths: Number = 0;
@@ -82,21 +118,17 @@ rule "Count deaths" on died {
   Inside a player rule, `deaths` means the event player's.
 * `rule "…" on joined` runs when a player joins; `on died` when one dies.
   Without `on`, a rule runs once for the whole game.
-* Actions and values are the Workshop's, in snake_case: *Small Message* is
-  `small_message`. Arguments can be named and given in any order; the ones
-  you leave out take the Workshop's defaults.
+* Actions and values are the Workshop's, but their names are OverRust's
+  own: often the Workshop name in snake_case (*Small Message* is
+  `small_message`), sometimes shorter (*Sine From Degrees* is `sin_deg`).
+  They differ from OverPy's names too. Each entry of
+  [the reference](reference/README.md) gives the Workshop name, and a
+  Workshop or OverPy name written by mistake gets an error whose "did you
+  mean" names the OverRust one. Arguments can be named and given in any
+  order; the ones you leave out take the Workshop's defaults.
 
-## 3. Compile and paste
-
-```text
-overrust compile hello.ovr -o hello.ow
-```
-
-Open `hello.ow`, copy all of it, and in the game open a custom game's
-**Workshop** and choose **Paste Rule Set**. In VS Code,
-*OverRust: Compile and Copy Workshop Code* (`Ctrl+Shift+B`) does both steps.
-
-If something is wrong, the compiler says where and usually how to fix it:
+`overrust compile hello.ovr -o hello.ow` builds it. If something is
+wrong, the compiler says where and usually how to fix it:
 
 ```text
 error[E0410]: cannot find `death` in this scope
@@ -110,7 +142,7 @@ error[E0410]: cannot find `death` in this scope
 
 `overrust --explain E0410` says more about a code.
 
-## 4. The everyday commands
+## 5. The everyday commands
 
 | | |
 |---|---|
@@ -141,7 +173,7 @@ harness (`verify/load/`); the report then gives the load each scenario
 adds, with its 95% interval, and names the classes without a price.
 `--json` writes the whole report as JSON.
 
-## 5. Bigger programs
+## 6. Bigger programs
 
 Split a program into files with `mod`: `mod zone;` in `main.ovr` includes
 `zone.ovr` from the same directory, and `pub` items are shared.

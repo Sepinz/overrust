@@ -392,12 +392,25 @@ fn check_entry(s: &str) -> Result<(), String> {
 }
 
 /// A starter manifest. The name must already pass [`validate_name`].
+/// `overrust` asks for the release of OverRust that wrote it.
 pub fn new_manifest(name: &str, lib: bool) -> String {
     let entry = if lib { "lib.ovr" } else { "main.ovr" };
     format!(
-        "[package]\nname = {}\nversion = \"0.1.0\"\noverrust = \"0.7\"\nentry = \"{entry}\"\n\n[dependencies]\n",
-        toml::quote(name)
+        "[package]\nname = {}\nversion = \"0.1.0\"\noverrust = \"{}\"\nentry = \"{entry}\"\n\n[dependencies]\n",
+        toml::quote(name),
+        release_req(env!("CARGO_PKG_VERSION"))
     )
+}
+
+/// The `X.Y` of a Cargo version, for `overrust = "X.Y"`: `1.0.0-rc.4`
+/// gives `1.0` (a pre-release counts as its release), `0.9.2` gives `0.9`.
+fn release_req(cargo: &str) -> String {
+    let core = cargo.split(['-', '+']).next().unwrap_or(cargo);
+    let mut parts = core.split('.');
+    match (parts.next(), parts.next()) {
+        (Some(major), Some(minor)) => format!("{major}.{minor}"),
+        _ => core.to_string(),
+    }
 }
 
 // ---- text editing that keeps the user's comments and layout ----
@@ -559,6 +572,24 @@ t = { git = "https://github.com/x/t", tag = "v2.0.1" }
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn the_starter_manifest_asks_for_this_release() {
+        assert_eq!(release_req("1.0.0-rc.4"), "1.0");
+        assert_eq!(release_req("0.9.2"), "0.9");
+        assert_eq!(release_req("2.13.0+build"), "2.13");
+        let text = new_manifest("koth", false);
+        let m = Manifest::parse(&text).unwrap();
+        assert_eq!(m.name, "koth");
+        assert_eq!(m.entry.as_deref(), Some("main.ovr"));
+        let want = release_req(env!("CARGO_PKG_VERSION"));
+        assert!(text.contains(&format!("overrust = \"{want}\"\n")), "{text}");
+        // The compiler that wrote it accepts it.
+        let core = env!("CARGO_PKG_VERSION").split(['-', '+']).next().unwrap();
+        assert!(m.check_compiler(&Version::parse(core).unwrap()).is_ok());
+        let lib = Manifest::parse(&new_manifest("kit", true)).unwrap();
+        assert_eq!(lib.entry.as_deref(), Some("lib.ovr"));
     }
 
     #[test]
