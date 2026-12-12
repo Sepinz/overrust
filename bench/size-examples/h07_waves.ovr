@@ -1,5 +1,5 @@
 //! Wave survival with bots: each wave is bigger; counters and thresholds.
-//! Held-out set.
+//! Development example.
 
 const FIRST_WAVE: Number = 3;
 const WAVE_STEP: Number = 2;

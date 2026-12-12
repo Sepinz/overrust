@@ -1,5 +1,5 @@
 //! Tutorial hints: a table of lines shown one after another to each new
-//! player, and a table of rewards. Held-out set.
+//! player, and a table of rewards. Development example.
 
 global tips: Array<String>;
 global rewards: Array<Number>;

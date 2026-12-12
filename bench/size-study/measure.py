@@ -11,7 +11,7 @@ on the corpus paths and reads only its numeric reports (the element count
 and the work counters). It never reads, prints or keeps a program's text
 or the compiler's output for it.
 
-  python measure.py --overrust PATH --out FILE [--sets workloads,corpus,heldout]
+  python measure.py --overrust PATH --out FILE [--sets workloads,corpus,examples]
                     [--configs a,b,c] [--work] [-j 6]
 
 Environment: BENCH_HOME is the bench worktree (default C:/Projects/OverRust-bench/bench).
@@ -102,7 +102,7 @@ def corpus_files() -> dict[str, Path]:
     return out
 
 
-def heldout_files(d: Path) -> dict[str, Path]:
+def example_files(d: Path) -> dict[str, Path]:
     return {p.stem: p for p in sorted(d.glob("*.ovr"))}
 
 
@@ -158,7 +158,7 @@ def main() -> int:
     ap.add_argument("--overrust", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--sets", default="workloads,corpus")
-    ap.add_argument("--heldout-dir", default=str(ROOT / "bench" / "size-heldout"))
+    ap.add_argument("--examples-dir", default=str(ROOT / "bench" / "size-examples"))
     ap.add_argument("--configs", default="noopt,default,size")
     ap.add_argument("--extra", action="append", default=[], help="name=flags")
     ap.add_argument("--work", action="store_true", help="also run cost --json")
@@ -171,7 +171,7 @@ def main() -> int:
     progs: dict[str, tuple[str, Path]] = {}
     for s in a.sets.split(","):
         files = {"workloads": workload_files, "corpus": corpus_files,
-                 "heldout": lambda: heldout_files(Path(a.heldout_dir))}[s]()
+                 "examples": lambda: example_files(Path(a.examples_dir))}[s]()
         for k, f in files.items():
             progs[k] = (s, f)
 

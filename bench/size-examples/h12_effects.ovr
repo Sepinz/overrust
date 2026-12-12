@@ -1,5 +1,5 @@
 //! Visuals: HUD texts, icons and effects with many constant arguments.
-//! Held-out set.
+//! Development example.
 
 global spawn_point: Vector;
 global pad_effect: Any;

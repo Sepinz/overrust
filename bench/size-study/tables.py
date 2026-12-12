@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Markdown tables of the size study from measure.py results (sums only).
 
-  python tables.py RESULT.json [--set workloads|corpus|heldout] [--work]
+  python tables.py RESULT.json [--set workloads|corpus|examples] [--work]
 """
 from __future__ import annotations
 

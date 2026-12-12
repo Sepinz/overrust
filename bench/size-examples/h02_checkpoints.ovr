@@ -1,5 +1,5 @@
 //! Parkour with checkpoints: a table of positions, a name for each stage
-//! and a timer per player. Held-out set.
+//! and a timer per player. Development example.
 
 const STAGES: Number = 6;
 

@@ -29,8 +29,10 @@
 //! is not measured, is acceptable (an array in a hot loop is built each
 //! time either way).
 
-use crate::serverload::living::map_exprs;
+use crate::serverload::living::{Memo, map_slots};
+use overrust_catalog::Tags;
 use overrust_workshop::Special;
+use overrust_workshop::build::Builder;
 use overrust_workshop::count::Counter;
 use overrust_workshop::ir::{Expr, ExprId, Program};
 
@@ -45,18 +47,63 @@ fn allowed(c: char) -> bool {
     c.is_ascii_alphabetic() || ('1'..='9').contains(&c) || c == ' ' || MARKS.contains(c)
 }
 
-/// Rewrites `prog`; returns how many arrays were packed.
+/// Rewrites `prog`; returns how many arrays were packed. Arguments of a
+/// value the catalog marks `[literal]` (Workshop settings: the game wants
+/// an array literal of Custom Strings for a combo's options, U3,
+/// 2026-12-10) are left as written, with everything inside them.
 pub fn run(prog: &mut Program) -> usize {
+    let mut packed = 0;
+    map_slots(prog, |b, memo, e| walk(b, memo, e, &mut packed));
+    packed
+}
+
+fn walk(b: &mut Builder, memo: &mut Memo, e: ExprId, packed: &mut usize) -> ExprId {
+    if let Some(&n) = memo.get(&e) {
+        return n;
+    }
+    let sp = Special::get();
+    let out = match b.get(e).clone() {
+        Expr::Value(v, _) if overrust_catalog::catalog().value(v).tags.has(Tags::LITERAL) => e,
+        Expr::Value(v, args) => {
+            let new: Vec<ExprId> = args.iter().map(|&a| walk(b, memo, a, packed)).collect();
+            let node = if new[..] == args[..] {
+                e
+            } else {
+                b.value(v, &new)
+            };
+            match (v == sp.array).then(|| pack(b, node)).flatten() {
+                Some(n) => {
+                    *packed += 1;
+                    n
+                }
+                None => node,
+            }
+        }
+        Expr::Player(p, v) => {
+            let np = walk(b, memo, p, packed);
+            if np == p {
+                e
+            } else {
+                b.add(Expr::Player(np, v))
+            }
+        }
+        _ => e,
+    };
+    memo.insert(e, out);
+    out
+}
+
+/// The packed form of the array `e`, if it is one and is smaller.
+fn pack(b: &mut Builder, e: ExprId) -> Option<ExprId> {
     let sp = Special::get();
     let cat = overrust_catalog::catalog();
     let split = cat.must_value("string_split");
     let append = cat.must_value("append_to_array");
-    let mut packed = 0;
-    map_exprs(prog, |b, e| {
-        let Expr::Value(v, items) = b.get(e).clone() else {
+    {
+        let Expr::Value(_, items) = b.get(e).clone() else {
             return None;
         };
-        if v != sp.array || items.len() < 2 {
+        if items.len() < 2 {
             return None;
         }
         let texts: Vec<String> = items
@@ -89,13 +136,8 @@ pub fn run(prog: &mut Program) -> usize {
         }
         let new = out?;
         let counter = Counter::new(&b.prog);
-        if counter.expr(new) >= counter.expr(e) {
-            return None;
-        }
-        packed += 1;
-        Some(new)
-    });
-    packed
+        (counter.expr(new) < counter.expr(e)).then_some(new)
+    }
 }
 
 /// The text of `Custom String("text")` with no arguments, if it is one

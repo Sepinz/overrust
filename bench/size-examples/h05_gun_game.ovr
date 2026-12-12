@@ -1,5 +1,5 @@
 //! Gun game: every final blow raises the level; a table of names and
-//! speeds per level. Held-out set.
+//! speeds per level. Development example.
 
 const LEVELS: Number = 8;
 

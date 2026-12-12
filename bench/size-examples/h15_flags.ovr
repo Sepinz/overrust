@@ -1,4 +1,4 @@
-//! Flags and counters: many tests against zero and one. Held-out set.
+//! Flags and counters: many tests against zero and one. Development example.
 
 global flag_taken1: Number;
 global flag_taken2: Number;

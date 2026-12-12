@@ -1,5 +1,5 @@
 //! Round-based arena: a small state machine with resets that repeat.
-//! Held-out set.
+//! Development example.
 
 enum State { Lobby, Fight, Between }
 

@@ -1,5 +1,5 @@
 //! A bounce pad and a speed ring: arithmetic on constants and small ifs.
-//! Held-out set.
+//! Development example.
 
 const PAD_POWER: Number = 2.5 * 4;
 const RING_SPEED: Number = 100 + 25;

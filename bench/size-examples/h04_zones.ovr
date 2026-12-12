@@ -1,5 +1,5 @@
 //! Three capture zones that all behave the same way: the same actions
-//! repeat for each. Held-out set.
+//! repeat for each. Development example.
 
 const RADIUS: Number = 5;
 

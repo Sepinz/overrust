@@ -1,5 +1,5 @@
 //! Free-for-all deathmatch: first to a score wins, with a scoreboard HUD.
-//! Written for the size study's held-out set (never used to tune a pass).
+//! Written for the size study as a development example (see docs/research/phase3/size-study.md).
 
 const TARGET: Number = 20;
 const SPAWN_SHIELD: Number = 3;

@@ -23,18 +23,23 @@ the **release** profile (`cargo build --release`, fat LTO), by the scripts in
 3. What is left is large. Measured on the 48 corpus programs that compile
    (default = 583,482 elements): outlining -3.8% (`--goal size`: -3.9% with
    +0.45% simulated work), shorter forms of 0 and 1 in `Number` parameters
-   -2.1%, packing string tables -0.19%, `If` of one action as `Skip If`
-   -0.12%. Together `--goal size` plus those: **-6.0%**, behaviour identical
-   in `compare` on all 71 programs. OverPy's own size and strict size modes
-   are -3.7% on the 42 programs both compile.
+   -2.0%, packing string tables -0.05%, `If` of one action as `Skip If`
+   -0.12%. Together `--goal size` plus those: **-5.8%**, behaviour identical
+   in `compare` on all 71 programs. (An earlier version of the packing and
+   number-form passes also rewrote the arguments of Workshop settings, which
+   the game refuses; the review caught it and these are the figures after
+   the fix. Packing fell from -0.19% to -0.05%.) OverPy's size modes are
+   not compared like for like here (section 4).
 4. Every one of the prototypes rests on an in-game fact not yet measured
    (a `Bool` where a parameter wants a `Number`, `Call Subroutine`'s load,
    `String Split` on letters); the registered target is in two tiers for
    that reason (section 6).
-5. Held-out (16 fresh programs, section 7): `size` + outline -0.28% (T1's
-   2.5% missed: the programs are short and do not repeat action sequences),
-   with the three prototypes -11.2% (T2's 6% met, but 174 of 241 elements are
-   string packing, which these programs over-represent; -3.1% without it).
+5. The 16 programs in `bench/size-examples/` are **development examples,
+   not a held-out test** (section 7): the study's author wrote them to cover
+   the candidates and measured them 44 seconds after committing the targets.
+   They are reported (`size` + outline -0.28%, with the prototypes -11.2%,
+   -3.1% without string packing) but prove nothing. The targets are restated
+   in section 6 for Session 2's HO-1.
 
 ## 1. Method
 
@@ -68,8 +73,10 @@ the **release** profile (`cargo build --release`, fat LTO), by the scripts in
   workloads was read; its output on the corpus went to a scratch file that
   only `overrust stats --no-opt` read.
 - Scripts: `measure.py` (elements, work, per configuration),
-  `aggregate.py`, `tables.py`, `behaviour.py`, `opy_counts.py`,
-  `opy_compare.py`. The held-out set is `bench/size-heldout/`.
+  `aggregate.py`, `tables.py`, `behaviour.py`, and the development examples are `bench/size-examples/`. (The scripts that
+  counted OverPy's output on the corpus were removed from the branch: they
+  copied corpus files, which the black-box rule does not allow; their copies
+  and outputs were deleted.)
 
 ## 2. Inventory: passes and where the goal matters
 
@@ -178,9 +185,9 @@ are the last three rows).
 | condition-order | +29 | -1,249,571 | 6 | 0 | -1,248,953 |
 | inspector-off | +28 | +5 | 17 | +28 | +5 |
 | operand-order, loop-builtins, no-churn, reevaluation, packed-structs | 0 | 0 | 0 | 0 | 0 |
-| const-forms (slot) | -12,090 | 0 | 38 | -12,078 | 0 |
-| pack-strings | -1,086 | -20 | 16 | -1,086 | -20 |
-| skip-if | -707 | -1,400 | 35 | -707 | -1,400 |
+| const-forms (slot) | -11,883 | 0 | 38 | -11,871 | 0 |
+| pack-strings | -263 | -20 | 11 | -263 | -20 |
+| skip-if | -699 | -1,400 | 35 | -699 | -1,400 |
 
 (`condition-order` is a load pass: the 20% fewer model work is condition
 checks, which is not what this study is about.) `outline` under `size` adds
@@ -202,10 +209,10 @@ nothing is measured in game. Percentages are of the default's 583,482
 | C3 | more hoisting: 32 temporaries a rule instead of 8 | -82 (0.014%) | 0 / 0 | none | not run | the same rules; not a candidate |
 | C4 | CSE across statements (existing `hoist`) | -9,385 taken off (1.6%) | 33 / 33 | work -99 | same | already in the default; more would need to cross waits and rules, where another rule can change a value: unsound, not measured |
 | C5 | repeated action sequences: `outline` | -22,000 default goal, -22,358 `size` (3.8%) | -13,178 or -13,363 / -1 | +0.08% (default goal), +0.41% (`size`) work; +24,742 calls/s under `size` | same on 71 | A10 passed in game: a subroutine sees the caller's event values; sequences with waits or jumps refused; limit 128 subroutines |
-| C6 | shorter forms of 0 and 1 in `Number` parameters (`const-forms`, `slot`): `Vector(10, 0, 5)` as `Vector(10, False, 5)`, `Wait(1)` as `Wait(True)` | -12,090 (2.07%) | -519 / -36 | none | same on 71 | needs a `Bool` in a `Number` parameter to read as 0/1 (not measured; A11 measured `+`, `*`, `+=` and `==`). Type-independent, because the parameter's own type decides |
+| C6 | shorter forms of 0 and 1 in `Number` parameters (`const-forms`, `slot`): `Vector(10, 0, 5)` as `Vector(10, False, 5)`, `Wait(1)` as `Wait(True)` | -11,883 (2.04%) | -519 / -36 | none | same on 71 | needs a `Bool` in a `Number` parameter to read as 0/1 (not measured; A11 measured `+`, `*`, `+=` and `==`). Type-independent, because the parameter's own type decides. Never inside a `[literal]` value (Workshop settings) |
 | C7 | the same, in more places (`const-forms` contexts, one at a time) | arith -1,071; modify -463; set -2,505; cmp-eq -1,066; cmp-ord -1,831; cmp-one -1,637 | (23 only) -277 / -1,059 / -95 / -102 / -314 / -188 | none | arith, modify, cmp-eq, cmp-ord: same on 71. **set: differs on 28 of 71 programs**, **cmp-one: differs on 29** | arith and modify need the other operand to be a number (`Vector + True` unmeasured) and `-`/`/` with a Bool; set stores a Bool or Null that arrays and strings can tell from 0; `cmp-eq`/`cmp-ord` need Null against non-zero values and the tolerance; `x == 1` as `x == True` is wrong (`7 == True`, A11) and only counted |
-| C8 | constant arrays of plain strings as one split text (`pack-strings`) | -1,086 (0.19%) | -34 / -34 (c04: 141 to 107) | none modelled; the load of `String Split` on every evaluation is not | same | uses the `compressed` encoding (K1 to K16 passed); needs the pieces of `String Split` to equal the literals, letter case and spaces included (measured for digits and marks) |
-| C9 | `If` of one action as `Skip If(!c, True)` (`skip-if`) | -707 (0.12%); with `<`/`>` flipped -976 | 0 / 0 (flipped: -249 on the 23) | work -1,400 | same on 71 (flipped: same on 71) | same actions in the same order; negation without a `Not` only for `!x`, `==`/`!=`, `Is Alive`/`Is Dead`; the count `True` is C6's fact; the flipped `<` needs total order (mixed types are not) |
+| C8 | constant arrays of plain strings as one split text (`pack-strings`) | -263 (0.05%; was -1,086 before the setting fix) | -34 / -34 (c04: 141 to 107) | none modelled; the load of `String Split` on every evaluation is not | same | uses the `compressed` encoding (K1 to K16 passed); needs the pieces of `String Split` to equal the literals, letter case and spaces included (measured for digits and marks). The load of splitting an array that is re-evaluated every tick (a HUD, a loop) is **not priced** here or in the simulator. Never inside a `[literal]` value: the game refused a combo's options as anything but an array literal (U3, 2026-12-10) |
+| C9 | `If` of one action as `Skip If(!c, True)` (`skip-if`) | -699 (0.12%); with `<`/`>` flipped -968 | 0 / 0 (flipped: -249 on the 23) | work -1,400 | same on 71 (flipped: same on 71) | same actions in the same order; negation without a `Not` only for `!x` and `==`/`!=` (`Is Alive` as `Is Dead` was dropped: A9 did not check a Null player, a player who left, or hero select); the count `True` is C6's fact; the flipped `<` needs total order (mixed types are not) |
 | C10 | `f32-fold` (existing) | -2,220 (0.38%) | 0 / 0 | work -533 | same | A16 pending |
 | C11 | `const-tables` (existing) | -456 | 0 / 0 | work -148 | same | the Phase II B6 decision: load A/B did not show it neutral |
 | C12 | techniques in OverPy's size output on our workloads | see below | | | | |
@@ -238,15 +245,25 @@ against 725), `c07` (91 against 97) and `p03` (36 against 48), equal on
 `c05` (35), and OverPy is ahead on `c01` (35 against 38: item 5, and the
 `!!` and `&&` folds on types ours does not know), and `c03` (9 against 10: item 4); ours is smaller on `c06` (12 against 13).
 
-**Against OverPy on the corpus.** On the 42 corpus programs OverPy
-(four modes) and OverRust (default, size) both compile, relative to our
-default (527,202 elements): OverPy default +1.2%, `size` -3.8%, `size` with
-`strict` -3.7%, our `size` -0.03%, `size` with outline -4.0%, with
-outline, const-forms, pack-strings and skip-if **-6.2%**, and with the unsound
-contexts too -7.5%. OverPy `size+strict` is smaller than our default on 31
-programs and larger on 8; our `size+outline+forms+pack+skip` is smaller than
-it on 29 of 38 compared. (The baseline's 5.1% was on its own selection; this is
-the same comparison on the programs that compile in my scratch copy.)
+**Against OverPy on the corpus: limits.** A one-off run, before the setting
+fix, counted OverPy's output for the corpus programs it compiled in a scratch
+copy (42 of the 48 that OverRust compiles; the other six failed there, the
+reason not looked at) and compared the sums with OverRust's on the same 42.
+Relative to our default on those 42 (527,202 elements): OverPy `size`
+-3.8%, `size` + `strict` -3.7%; ours then: `size` + outline -4.0%, with the
+three prototypes -6.2%, and with the unsound contexts -7.5%. That is not the
+baseline's 5.1%, and I cannot reconcile them: the baseline used its own
+selection of programs (and its own OverPy invocation), and the run cannot be
+repeated from the branch (the script was removed, see section 1). Treat it
+as: OverPy's size mode reduces our default by roughly 4 to 5%, and
+`--goal size` with outline alone is about 4% on the corpus. Limits of the
+comparison: OverRust refuses 17 programs that OverPy compiles; OverPy's size
+output changes behaviour on 23 of 48 programs in Session 2's follow-ups (E6),
+so its element counts are for programs that may do something else; and the
+workload comparison above uses `const-forms` contexts and flipped
+comparisons that this study calls unsound. The earlier "29 of 38" (programs
+where the best configuration was smaller than OverPy `size+strict`) used 38 of
+the 42 (four ties are not counted) and is dropped from the targets.
 
 ### Prototypes
 
@@ -269,9 +286,21 @@ differed on 32 of 48 corpus programs. Bisecting by callee found four causes:
   `Ammo(p, 1)` and `Ammo(p, True)` are two draws (left alone: no
   differential check can vouch for them).
 
-`Min`, `Max`, `Chase ... Variable ...` and the effect family are also left
-alone, as a precaution not seen to matter (they pass an argument through or
-store it). After that the three prototypes are **same on all 71 programs**,
+The exclusions fall in three classes:
+
+- **principled**: the catalog's `[literal]` values (Workshop settings) and
+  the control variable's start in a `For` (assigned as written). They are
+  skipped by the catalog's `[literal]` tag, not by name (the review found
+  that the first version, which listed three setting values by name, still
+  rewrote `Workshop Setting Toggle` and `Hero` and packed a combo's options);
+- **simulator gap**: `String Slice` (bounds read only from numbers), and the
+  oracle-drawn `Ammo`, `Max Ammo`, `Objective Position`,
+  `Direction From Angles` (stand-in drawn from the arguments'
+  representation); these hide a difference the simulator cannot judge, and
+  go when the simulator reads Number parameters through `to_num`;
+- **precaution**: `Min`, `Max`, `Chase ... Variable ...` and the effect
+  family (they pass an argument through, store it, or keep it), not seen to
+  matter in any run. After that the three prototypes are **same on all 71 programs**,
 alone and together with `--goal size` and outline. The generator suites
 (`differential`, `payload_differential`, the mode suites) run each flag
 automatically, since they enumerate `FLAGS`.
@@ -295,38 +324,41 @@ action sees it. That is also the in-game question C6 asks, so it waits for it
 - OverPy's corpus output was counted, never read; whether its output agrees
   with ours in game is E6's question and item 3 of the next sitting.
 
-## 6. Registered target and implementation order (for P1b)
+## 6. Targets for P1b, and order
 
-_Written before the held-out programs were compiled for size (only
-checked to compile). The corpus and workload numbers above were known._
+_Restated after review. The targets were first written, with the study's
+numbers in view, 44 seconds before the development examples were measured;
+that was not a pre-registration in any useful sense. They are targets for
+P1b, **to be judged on Session 2's held-out corpus (HO-1)**, release build,
+reported by Session 2, and not on anything in this repository: nothing here
+was run on HO-1._
 
-**Measured the same way** (release build, default goal as the reference,
-`overrust stats` elements, `overrust cost` work, `overrust compare` for
-behaviour). "Corpus" is the 48 programs; "held-out" the 16 of
-`bench/size-heldout/` here, and Session 2's HO-1 when they run it.
+Measured the same way (default goal as the reference, `overrust stats`
+elements, `overrust cost` work, `overrust compare` for behaviour). For
+orientation, the corpus figures below are the 48 compilable programs.
 
 - **T1: `--goal size` = the default passes + outline** (no new in-game
-  fact: A10 passed).
-  Corpus: at least 3.5% fewer elements than the default (measured 3.9%);
-  simulated work at most +0.6% (measured +0.45%) and no program over +5%
-  (measured largest +4.6%). Held-out: at least 2.5% fewer.
-- **T2: T1 + `const-forms` (slot) + `pack-strings` + `skip-if`** (needs
+  fact: A10 passed). At least 3.5% fewer elements than the default on HO-1
+  (corpus here: 3.9%); simulated work at most +0.6% (here +0.45%) and no
+  program over +5% (here the largest is +4.6%).
+- **T2: T1 + `const-forms` (slot) + `skip-if` + `pack-strings`** (needs
   in-game fact F1 of section 8 for `True`/`False` as a number, F2 for the
-  split text). Corpus: at least 5.5% fewer (measured 6.0%); work at most
-  +0.6%. Held-out: at least 6% fewer. At least 70% of the programs both
-  compile smaller than OverPy `size+strict` (measured 29 of 38).
+  split text). At least 5.5% fewer on HO-1 (corpus here: 5.8%), work at most
+  +0.6%.
 - **Always**: behaviour identical in `compare` on every program in every
-  world; the generator suites in every mode and a `--goal size` sweep;
-  an independent review of each rewrite's soundness argument; an in-game
-  sheet for each new action shape; no program larger than under the default.
-- **The held-out check on the registration itself**: if held-out T2 is under
-  4%, the corpus numbers are specific to OverPy-style programs and T2 is
-  restated before P1b relies on it.
-- **Stretch (not a target)**: the ceiling of section 4 with the contexts
-  that need types (-7.5% on 42 programs) is reachable only for OverRust
-  source, once the type checker passes numbers to the optimiser as it passes
-  Bools (`Program::bools`). It is OverPy's size mode's number, but its
-  behaviour on 23 of 48 programs is not a safe reference (E6).
+  world; the generator suites in every mode and a `--goal size` sweep; an
+  independent review of each rewrite's soundness argument; an in-game sheet
+  for each new action shape; no program larger than under the default;
+  nothing rewritten that the catalog marks `[literal]`.
+- **If HO-1 comes out well below the corpus** (T2 under 4%), the corpus
+  numbers are specific to the programs it holds and T2 is restated before
+  P1b relies on it.
+- **Stretch (not a target)**: the contexts that need types (arith, modify,
+  cmp-eq, cmp-ord, set: -7.2% on the corpus with everything, section 4) are
+  reachable only for OverRust source, once the type checker passes numbers
+  to the optimiser as it passes Bools (`Program::bools`). OverPy's size mode
+  does them regardless of type, and its behaviour on 23 of 48 programs is
+  not a safe reference (E6).
 
 **Order of implementation (P1b)**, cheapest and best-founded first:
 
@@ -336,12 +368,12 @@ behaviour). "Corpus" is the 48 programs; "held-out" the 16 of
    (F3), which prices the balanced rate.
 2. **Coercion in the simulator, then `const-forms` slot.** Read every
    `Number` parameter through `to_num` in the simulator, drop the
-   per-callee exclusions, qualify with the sheet F1. -2.1%, no work cost.
+   per-callee exclusions, qualify with the sheet F1. -2.0%, no work cost.
    Write `Skip If`'s count the same way.
 3. **`skip-if`, sound negations** (-0.12%; and flipped orders where the type
    checker proves both operands numbers).
-4. **`pack-strings`** (-0.19% on the corpus, -24% on a string-table
-   program): after F2, with a size check on the packed text (128-character
+4. **`pack-strings`** (-0.05% on the corpus, -24% on a string-table
+   program, `c04`): after F2, with a size check on the packed text (128-character
    pieces) and a work price on arrays evaluated in loops.
 5. **`f32-fold` and `const-tables` under `size`** (-0.4% and -0.1%): after
    A16 and a load A/B on tables.
@@ -350,17 +382,19 @@ behaviour). "Corpus" is the 48 programs; "held-out" the 16 of
 7. Not worth it: more `_hoist` temporaries (-0.014%), `x == 1` as
    `x == True` (wrong), cross-rule CSE.
 
-## 7. Held-out results
+## 7. Development examples (not a held-out test)
 
-Measured after the registration was committed (`0d369d9`), with the same
-release build; no prototype or pass was changed after seeing them. 16
-programs written for the study (`bench/size-heldout/`, 2,246 elements
-unoptimised, 2,158 by default: 80 to 235 elements each, far smaller than the
-corpus's programs), in the style of `examples/`, covering the patterns the
-candidates target: counters and single-action ifs (all), string tables
-(`h02`, `h05`, `h08`, `h13`, `h16`), three zones or five shop items that
-repeat (`h04`, `h06`, `h16`), repeated expressions (`h04`, `h09`), constant
-arithmetic (`h14`).
+**These 16 programs are not a held-out test.** The study's author wrote
+them, after reading the candidates, to cover the patterns the candidates
+target (counters and single-action ifs, string tables, repeated rules,
+constant arithmetic), and measured them 44 seconds after committing the
+targets, so they cannot count as an independent test. They are
+kept in `bench/size-examples/` as examples of the shapes, with the numbers
+the release build gives, and none of it counts toward T1 or T2. No pass was
+changed after they were measured, except the setting fix, which came from
+the review (their numbers did not move). They are 80 to 235 elements each
+(2,246 unoptimised, 2,158 by default), far smaller than the corpus's
+programs.
 
 | program | unoptimised | default | S1 (`size` + outline) | S2 (+ forms, pack, skip) | S2 vs default |
 |---|---:|---:|---:|---:|---:|
@@ -387,26 +421,11 @@ By prototype: outline -6, `const-forms` -58, `pack-strings` -174, `skip-if`
 hoist +36, nothing else. Simulated work: S2 -0.02%, S1 +0.00%; behaviour
 identical in `compare` for `size`, S1, S2 and S3 on all 16.
 
-Against the registered target:
-
-- **T1 held-out (>= 2.5%): missed**, -0.28%. Outline pays where a sequence of
-  actions repeats; these programs are short and the repeats (`h04`'s zones
-  are written with conditions and `if`/`else if`, not a repeated sequence of
-  plain actions) are not the shape it takes. On the corpus it is 3.9% and the
-  median program gains 2.2%. The registered threshold stands as a statement
-  about programs of corpus size; Session 2's HO-1 is the check that
-  matters for T1, and the generated workloads `rules10` to `rules1000` (-13% to -43%)
-  show its ceiling.
-- **T2 held-out (>= 6%): met**, -11.2%, and the tripwire (under 4%) is clear.
-  But 174 of the 241 elements are `pack-strings`, which these programs,
-  written to cover string tables, over-represent (5 of 16 have one; on the
-  corpus it is 0.19%). Without it T2 is -3.1% (const-forms -2.7%): the
-  honest figure for an average mode is between the two, and nearer the
-  corpus's 2% for the number forms. The corpus (-6.0% for S2) carries T2's
-  claim; the held-out set only confirms the direction and that no program
-  grows.
-- **Always**: behaviour identical on all 16; no program larger than under the
-  default; the other gates (suites, review, in-game sheet) are P1b's.
+What they show, as examples only: outline gains almost nothing on short
+programs without repeated action sequences (-0.28%); the number forms gain
+2.7%; string packing gains 8.1% because five of the sixteen hold string
+tables (it is 0.05% on the corpus); without packing the three prototypes are
+-3.1%. Behaviour identical in `compare`; no program grew.
 
 ## 8. Questions for the in-game sheets
 
@@ -428,3 +447,12 @@ F1 to F3 are for P1b; Q1 to Q4 are the existing ones.
 - Q3 of the next sitting (whether OverPy's size mode changes behaviour)
   would say whether F1 holds in the game, since OverPy's size output relies
   on it.
+- **F4**. Bool or Null indexes and amounts: `Set Global Variable At Index`,
+  `Modify ... At Index`, `Array Slice`, `Players In Slot` with a `True` or
+  `False`; `Absolute Value(True)` and `Round To Integer(True)` shown in a
+  string; `Set Player Score(p, False)`, `Set Match Time(True)`; `String
+  Slice` with `Bool` bounds. (Each is a slot `const-forms` rewrites and the
+  simulator does not judge.)
+- **F5**. `Is Alive(p)` against `Is Dead(p)` for a Null player, a player who
+  left, and a player at hero select (A9 did not cover them): needed before
+  `skip-if` may write one as the other.

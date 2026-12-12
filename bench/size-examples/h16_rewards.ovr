@@ -1,4 +1,4 @@
-//! A shop of rewards: the same purchase written for each item. Held-out set.
+//! A shop of rewards: the same purchase written for each item. Development example.
 
 global prices: Array<Number>;
 global item_names: Array<String>;

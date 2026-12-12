@@ -1,5 +1,5 @@
 //! A dash with a cooldown, a shield with a cooldown and a scan with a
-//! cooldown, each written the same way. Held-out set.
+//! cooldown, each written the same way. Development example.
 
 global dash_wait: Number;
 global shield_wait: Number;

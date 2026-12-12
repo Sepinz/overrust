@@ -2,7 +2,9 @@
 """Does a configuration change what a program does in the simulator?
 
 Compiles each program under the base and the variant configurations to
-Workshop text in a scratch folder (never read or printed) and runs
+Workshop text in a scratch folder (never read or printed; each file is
+deleted as soon as its comparison is done, and the folder must be outside
+the corpus and the repository) and runs
 `overrust compare` on the pair, keeping only the exit code. Prints counts.
 The simulator is the only judge here: it is a model of the game, so
 "same" means "same in the model", not "same in game".
@@ -44,7 +46,7 @@ def main() -> int:
     progs = {}
     for s in a.sets.split(","):
         fs = {"workloads": measure.workload_files, "corpus": measure.corpus_files,
-              "heldout": lambda: measure.heldout_files(Path(__file__).resolve().parents[1] / "size-heldout")}[s]()
+              "examples": lambda: measure.example_files(Path(__file__).resolve().parents[1] / "size-examples")}[s]()
         progs.update({k: (s, f) for k, f in fs.items()})
     if a.keys:
         keep = set(a.keys.split(","))

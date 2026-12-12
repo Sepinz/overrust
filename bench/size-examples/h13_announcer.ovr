@@ -1,4 +1,4 @@
-//! An announcer with many canned lines, picked by index. Held-out set.
+//! An announcer with many canned lines, picked by index. Development example.
 
 global openers: Array<String>;
 global closers: Array<String>;

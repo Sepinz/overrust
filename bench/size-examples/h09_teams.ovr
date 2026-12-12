@@ -1,4 +1,4 @@
-//! Team balance: the same expressions on both teams. Held-out set.
+//! Team balance: the same expressions on both teams. Development example.
 
 global size1: Number;
 global size2: Number;

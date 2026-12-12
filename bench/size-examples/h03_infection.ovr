@@ -1,5 +1,5 @@
 //! Infection: one player starts infected and spreads it by final blows.
-//! Held-out set.
+//! Development example.
 
 global infected_count: Number;
 global started: Bool;

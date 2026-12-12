@@ -1,5 +1,5 @@
 //! Laps around a ring of gates; arithmetic on constants and positions.
-//! Held-out set.
+//! Development example.
 
 const LAPS: Number = 3;
 const GATES: Number = 4;

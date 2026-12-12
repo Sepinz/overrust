@@ -17,12 +17,13 @@
 //! such a jump lands. It runs after the nesting pass, which cannot add a
 //! temporary inside a rule with a counted jump (it reports an error).
 //!
-//! `!c` is written without a `Not` (which would cost the saving):
+//! `!c` is written without a `Not` (which would cost the saving). `Is Alive`
+//! as `Is Dead` is left out: A9 did not cover a Null player, a player who
+//! left or hero select.
 //!
 //! * `!x` is `x`: `If(!x)` runs when `x` is falsy, `Skip If(x)` skips when
 //!   it is truthy, for any type;
 //! * `a == b` is `a != b` and back (valid for every type, as `opt` uses);
-//! * `Is Alive` is `Is Dead` and back (check A9);
 //! * with `OVERRUST_SKIP_IF=ordered` (study only, for the ceiling): `<` is
 //!   `>=` and `>` is `<=`, which is not proved for every type:
 //!   mixed-type comparisons are neither symmetric nor transitive
@@ -162,14 +163,6 @@ fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
     };
     if v == sp.not {
         return Some(args[0]);
-    }
-    if v == sp.is_alive || v == sp.is_dead {
-        let other = if v == sp.is_alive {
-            sp.is_dead
-        } else {
-            sp.is_alive
-        };
-        return Some(b.value(other, &args));
     }
     if v == sp.compare && args.len() == 3 {
         let Expr::Literal(en, var) = *b.get(args[1]) else {

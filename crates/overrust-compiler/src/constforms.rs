@@ -102,11 +102,6 @@ const EXCLUDED: &[&str] = &[
     "chase_player_var_over_time",
     // The simulator reads the slice's bounds only from numbers.
     "string_slice",
-    // A setting's default, minimum and maximum define what the lobby
-    // shows: a Bool is not a number there.
-    "workshop_setting_combo",
-    "workshop_setting_integer",
-    "workshop_setting_real",
     // A precaution, not seen to matter: an effect's arguments are kept
     // and recorded as written.
     "create_effect",
@@ -212,6 +207,13 @@ impl Cx {
     }
 
     fn action(&mut self, b: &mut Builder, id: overrust_catalog::ActionId, args: &mut [ExprId]) {
+        if catalog()
+            .action(id)
+            .tags
+            .has(overrust_catalog::Tags::LITERAL)
+        {
+            return;
+        }
         let sp = self.sp;
         let params = &catalog().action(id).params;
         let last = args.len().saturating_sub(1);
@@ -265,6 +267,11 @@ impl Cx {
         match b.get(e).clone() {
             Expr::Num(n) => self.literal(b, e, n, at),
             Expr::Value(v, args) => {
+                // Settings take literals only: no argument is rewritten
+                // (the catalog's `[literal]`, not a list of names).
+                if catalog().value(v).tags.has(overrust_catalog::Tags::LITERAL) {
+                    return e;
+                }
                 let sp = self.sp;
                 let mut new = Vec::with_capacity(args.len());
                 let params = &catalog().value(v).params;
