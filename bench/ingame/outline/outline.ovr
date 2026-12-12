@@ -45,6 +45,13 @@
 //! G5c (131072) control: the same action written in the rule itself
 //! G5d (262144) Loop If Condition Is True in a subroutine: what repeats,
 //!           and when it stops
+//! G6c (524288) Session 1's `cal` shape: a subroutine creates a HUD text,
+//!           called from Roadhog's Took Damage rule (the G3 damage) and
+//!           his Died rule (the G7 kill); each caller reads Last Text ID
+//!           after the call and three messages: the callee's text?
+//! G8c (1048576) Session 1's `ep` shape: a Took Damage rule with
+//!           conditions waits 0.5 s (the global G8 rule calls meanwhile),
+//!           then calls the G8 subroutine: Event Player still Roadhog?
 //! G10 (INFO) a re-evaluating HUD text and in-world text created inside a
 //!           subroutine called from a bot's player rule, with an identical
 //!           pair created inline in the rule: the mode changes the bot's
@@ -158,6 +165,20 @@ global g5_loops: Number = 0;
 global g5_loop_entries: Number = 0;
 global g5_loop_after: Number = 0;
 global g5_loop_caller_after: Number = 0;
+
+// G6c: index 1 took damage, 2 died
+global g6c_tag: Number = 0;
+global g6c_fired: Array<Number> = [];
+global g6c_made: Array<TextId> = [];
+global g6c_own: Array<TextId> = [];
+global g6c_after: Array<TextId> = [];
+
+// G8c
+global g8c_armed: Number = 0;
+global g8c_fired: Number = 0;
+global g8c_done: Number = 0;
+global g8c_rule_ep = null;
+global g8c_sub_ep = null;
 
 // G10
 global g10_bot = null;
@@ -400,6 +421,49 @@ rule "G8b wait, then call" on each_player(team: All, player: All) when event_pla
     g8_read();
     g8b_seen = g8_seen;
     g8b_done = 1;
+}
+
+// ------------------------------------------------------------ G6c
+
+/// G6c (`cal`): the callee creates a text and files its id under the tag.
+#[subroutine]
+fn g6c_make() {
+    hidden_text("G6c made by the callee");
+    g6c_made[g6c_tag] = last_text_id();
+}
+
+/// One G6c caller: its own text first, then the call, three messages (as
+/// in `cal`, sent to nobody), and Last Text ID.
+fn g6c_probe(tag: Number) {
+    g6c_fired[tag] = 1;
+    hidden_text("G6c made by the rule");
+    g6c_own[tag] = last_text_id();
+    g6c_tag = tag;
+    g6c_make();
+    small_message(null, "b");
+    small_message(null, "c");
+    small_message(null, "d");
+    g6c_after[tag] = last_text_id();
+}
+
+rule "G6c took damage" on took_damage(team: All, player: All) when g3_armed == 1 && event_player() == bot1 && attacker() == host {
+    g6c_probe(1);
+}
+
+rule "G6c died" on died(team: All, player: All) when g7_armed == 1 && event_player() == bot1 && attacker() == host {
+    g6c_probe(2);
+}
+
+// ------------------------------------------------------------ G8c
+
+// G8c (`ep`): a damage rule with conditions, a wait, then the call.
+rule "G8c took damage, wait, call" on took_damage(team: All, player: All) when g8c_armed == 1 && event_player() == bot1 && attacker() == host {
+    g8c_fired = 1;
+    wait(0.5);
+    g8c_rule_ep = event_player();
+    g8_read();
+    g8c_sub_ep = g8_seen;
+    g8c_done = 1;
 }
 
 // ------------------------------------------------------------ G9
@@ -705,6 +769,21 @@ rule "OverRust outline verification" {
     report(13, 4096, "G8b  after a wait, with a global call in between",
         g8b_done == 1 && g8b_seen == host && g8_global_runs == 2,
         format!("player call reads {} ({})   global calls {} (2)", g8b_seen, host, g8_global_runs));
+    // G8c: Roadhog's Took Damage rule waits 0.5 s; the global rule calls
+    // the same subroutine meanwhile.
+    g8c_armed = 1;
+    damage(bot1, host, 11);
+    wait(0.2);
+    g8c_armed = 0;
+    g8_go = 1;
+    wait_until(g8c_done == 1, 3);
+    if g8c_fired == 1 {
+        report(21, 1048576, "G8c  damage rule with conditions: wait, then a call reading Event Player",
+            g8c_done == 1 && g8c_sub_ep == bot1 && g8c_rule_ep == bot1,
+            format!("subroutine reads {} ({})   rule reads {} ({})", g8c_sub_ep, bot1, g8c_rule_ep, bot1));
+    } else {
+        inconclusive(21, "G8c  the damage event never fired", "");
+    }
 
     stage = 8;
     // G5a: the rule's condition is false by the time of the call.
@@ -750,6 +829,20 @@ rule "OverRust outline verification" {
     g7_armed = 0;
     g3_row(18, 512, "G7a  Died rule (bot) -> subroutine", 3);
     g3_row(19, 1024, "G7b  Elimination rule (host), same kill -> subroutine", 4);
+    // G6c: its Took Damage caller ran with the G3 damage, its Died caller
+    // with this kill.
+    if g6c_fired[1] == 1 && g6c_fired[2] == 1 {
+        report(20, 524288, "G6c  Took Damage and Died rules read Last Text ID after the call",
+            g6c_after[1] == g6c_made[1] && g6c_after[1] != g6c_own[1]
+                && g6c_after[2] == g6c_made[2] && g6c_after[2] != g6c_own[2]
+                && g6c_made[1] != g6c_made[2],
+            format!("took damage: callee's {} (1) own {} (0)   died: callee's {} (1) own {} (0)",
+                flag(g6c_after[1] == g6c_made[1]), flag(g6c_after[1] == g6c_own[1]),
+                flag(g6c_after[2] == g6c_made[2]), flag(g6c_after[2] == g6c_own[2])));
+    } else {
+        inconclusive(20, "G6c  an event never fired",
+            format!("took damage {} (1)   died {} (1)", g6c_fired[1], g6c_fired[2]));
+    }
 
     stage = 10;
     // G10: texts made in a subroutine called from Mei's player rule.
