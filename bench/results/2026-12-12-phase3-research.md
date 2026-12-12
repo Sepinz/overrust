@@ -38,12 +38,15 @@ Seventeen gaps are open (review table). Most are low value for optimisation. Ran
   A "same" or "differs" near these edges depends on which notion is used. The competitor "differs" counts in the baseline already carry this caveat.
 - **Recommendation (to Session 1, after the sitting):** add one in-game paste per pass whose `compare` evidence is circular. Do not treat a `compare` "same" as soundness evidence for those passes.
 
-**Docs out of step with code or evidence** (handed to Session 1; I do not edit docs/):
+**Docs out of step with code or evidence.** Handed to Session 1, who applied all of them in 12e7f87 after checking each against the evidence (I do not edit docs/). Three were adjusted:
+- A27 passed once, not twice.
+- no-churn's evidence is the 12-01 promotion audit, so only O8 is fully circular.
+- The "locale leftovers" item was withdrawn: it came from the inventory reviewer and names no rows.
 - `simulator-fidelity.md` says "15 measured"; `fidelity.rs` registers 16.
 - Its "Where it stands" section is stale on `==` and on Resurrect.
 - `std-and-packages.md` labels per-player text accounting "measured (L1)". It is not measured: L1 used texts visible to nobody.
 - `phase3.md` says entity caps are "unverified, 32–128". N4–N6 measured 128 each.
-- The simulator's call depth is 64, but C6 ran 1,001 levels in game, where the probe stopped. W0653's note still calls the depth unknown.
+- W0653's note still called the call depth unknown (C6 ran 1,001 levels in game, where the probe stopped). Corrected after Session 1's check: the simulator already stops at 10,000 levels, and the 64 cited by the source review was the debugger's break point and stale message text. W0653 now cites 1,024 (12e7f87).
 - `verify/schedule-observed.txt` still shows a FAIL against an old prediction.
 
 ## 2. Measuring server load, and comparing compiler outputs at runtime
