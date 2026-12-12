@@ -195,6 +195,13 @@ and rules (packages, hooks, or relaxing std's rule). Then the `entity` and
 variables, and elements per function, report-only, on migrated programs
 and the flagship mode.
 
+**State (implemented on `phase3/accounting`).** `stats --variables`,
+`--by-function` and `--json`; the std cost table (D0.3) is
+[std-costs.md](../std-costs.md), generated and checked in CI. The
+measurements on our own programs are in
+[resource-accounting.md](../research/phase3/resource-accounting.md). The
+migrated corpus projects and design partners' modes are still to run.
+
 ## P8 Semantic diagnostics in under 50 ms on large programs (M1)
 
 After M0 a semantic edit on rules1000 still takes 157 ms: a debounce of
