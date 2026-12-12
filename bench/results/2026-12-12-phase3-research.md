@@ -17,7 +17,7 @@ The probes that answer the open questions are written, compiled with rc.4 and si
 
 ## 1. Which fidelity gaps block which optimisations
 
-Seventeen gaps are open (review table). Most are low value for optimisation. Ranked by the size of the optimisation they hold back:
+Seventeen gaps are open (review table), and an eighteenth was found later (row 7). Most are low value for optimisation. Ranked by the size of the optimisation they hold back:
 
 | Rank | Gap | Holds back | Size | Probe |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@ Seventeen gaps are open (review table). Most are low value for optimisation. Ran
 | 4 | The `==` band: the game's lies in [1.0e-5, 1e-4); the simulator uses 1/65536 absolute. | f32-fold; the comparison forms of const-forms | −0.38% | Not prepared (X9 refinement, `1+k·1e-5`). Proposed for the sitting after this one. |
 | 5 | Entity re-evaluation per viewer (A25 has no row). | O8; the destroy-then-create rewrite | small | Not prepared. It needs two teams. |
 | 6 | String Split on letters (F2). | pack-strings | part of T2 | F2 (`facts/`) |
+| 7 | **Saturated ticks are clipped silently** (found 2026-12-12 with Session 1's load_corpus errata). The simulator stops a tick at the action cap (`sched.action-cap`, 50,000 actions, Assumed) or at the provisional work budget (`sched.tick-budget`, 100,000 units: an action 1, a value 0.25; not fitted). `cost` then reports the clipped rate and gives no sign that it did. A bare `While(True)` gives exactly 3,125,062.5 actions/s in every scenario (50,001 × 62.5 ticks). Corpus programs 61 and 77 give exactly 2,584,000/s (41,344 a tick) in every scenario under both builds. That is below the action cap, so it is the work budget if their values run at about 234,624 a tick (14.66 M/s), otherwise a cap not yet identified. Either way both builds hit the same ceiling. | Any pass on a program that saturates: its saving cannot be seen. v0.9's `living-players`/`loop-builtins` (−11.6% on 61 and 77 under v0.9's simulator) reads as 0 on the current one. Also every ranking (W0602, `balanced`) on such programs. | 2 of 191 corpus programs known; not surveyed | None in game: the game shuts such a server down, which neither cap reproduces quantitatively. Simulator side (Session 1): `cost` should report the number of clipped ticks and which cap clipped them, and refuse a work comparison when either side clipped. |
 
 **Circularity: `compare` cannot settle these alone.**
 - `no-churn` and O8 use the same recording rules (A24, A25) in the optimiser and in the simulator. A `compare` "same" for those passes therefore only shows that the two agree with each other.
