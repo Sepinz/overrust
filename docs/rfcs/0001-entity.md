@@ -14,6 +14,33 @@
   (`cd docs/rfcs/sketches/demo && overrust check`); the sketch is not a
   library (no simulator test, no in-game sheet). Anything the current
   compiler refuses is marked **needs a language feature**.
+- Revised 2026-12-13 after an independent review (leave cleanup and
+  question 8, the adopt hazard, what is and is not measured about texts
+  at the cap and about a leaving bot, the demo's own cleanup).
+
+## Glossary
+
+- **Glue rule**: a short rule the mode's author writes (copies from the
+  library's docs) that calls one library function at the right moment,
+  for example on a death. Under option (a) a library has no rules of its
+  own, so glue is how it reacts to events.
+- **Option (a) / (b)**: the two designs of the
+  [library design note](../design/library-architecture.md): (a) the mode
+  writes every rule, (b) the compiler generates library rules ("hooks")
+  for the mode's variables.
+- **Inlined**: an OverRust function is copied into every place that calls
+  it, so its cost is paid at each call site; a `#[subroutine]` is not.
+- **Slot**: one of the 128 places the game has for entities (effects,
+  beams, icons), or one of the separate 128 for texts.
+- **E0301, W0608, ...**: OverRust's diagnostics, E for errors (the program
+  is refused) and W for warnings; each is listed in
+  [diagnostics.md](../diagnostics.md).
+- **Principle 3**: the roadmap's rule that each library ships with
+  simulator tests, an in-game sheet, a cost table checked in CI, docs with
+  examples, and a mode that uses it ([phase3.md](../design/phase3.md)).
+- **Question 8**: the open in-game question whether a `left` rule can
+  still read the leaving player's variables
+  ([phase3-work-packages.md](../design/phase3-work-packages.md)).
 
 ## Summary
 
@@ -22,8 +49,8 @@ beams, icons and the four kinds of text), a pool that remembers who owns
 each handle so it can be destroyed by owner, budget checks read from the
 game's own counts, and a server-load throttle. It declares no variables
 and no rules: the mode declares every handle and pool with the library's
-types, and writes four short, numbered glue rules (death, leave, reset,
-load) that each call one library function.
+types, and writes short, numbered glue rules (death, leave, reset, load)
+that call library functions.
 
 ## Motivation
 
@@ -55,13 +82,14 @@ pools paste, rows E1–E5; durable evidence
 | Effects, icons and beams share **one** pool of 128 slots | E2a | one budget for all three kinds, whoever creates them: the mode, `ui`'s bars do not count here, but every effect does |
 | Texts are a **separate** pool of 128 | E2b | `entity`'s budget never counts texts; `ui` owns the text budget |
 | A freed slot is reusable **in the same tick**, with a new id | E3a, E3b | "destroy the oldest, create the new one" works in one tick; a stored id is never reused for another entity |
-| Creating at the cap sets Last Created Entity (and Last Text ID) to **Null** | E3c | a handle adopted at the cap is none; the library must test for it |
+| Creating at the cap sets Last Created Entity to **Null** | E3c | a handle adopted at the cap is none; the library must test for it. **Last Text ID at the text cap is not measured** (E3c tested entities only): see in-game question 3 |
 | A dummy bot's **death** and **respawn** destroy nothing | E5b, E5c | cleanup on death is the mode's choice, not the game's |
-| When a dummy bot **leaves**, an icon attached to it is destroyed; its effects and the global effect stay | E5d | on leave, effects leak unless the mode destroys them; an icon handle may already be dead |
+| When a dummy bot **leaves**, the two readings disagree. `Entity Exists` of its three entities read 1, 0, 1 (its effect yes, its icon no, the global effect yes; the model predicted 1, 1, 1). The entity count after the leave was +1 over the start, after +3 while the bot was in (model +1), which implies **two** slots were freed, not one | E5d | the icon attached to the bot is gone; whether its effect survives is **not settled** (in-game question 4). `entities_free` relies on `Entity Count`, so which reading is right matters to the budget |
 | Last Created Entity and Last Text ID carry across subroutine calls (three levels) | outline paste, G8c and G9 | a creating `#[subroutine]` can return its handle through `last_created_entity()` in the caller |
 
 The simulator's `entity.cap` row (one shared 128) is now confirmed; its
-model of a leaving bot (all three entities kept) is not (the icon goes).
+model of a leaving bot (all three entities kept) is not (the icon goes,
+and the count suggests more went).
 Before this sitting, phase3.md D0.4 and the design note called the shared
 pool untested; that is answered.
 
@@ -111,8 +139,58 @@ fn place_hill(at: Vector) {
 ```
 
 `destroy()` destroys and sets the handle to none, so calling it twice, or
-on a handle never set, is harmless (whether the game minds a destroy of
-Null or of a dead id is an in-game question, below).
+on a handle never set, issues a destroy of Null (whether the game minds a
+destroy of Null or of a dead id is in-game question 5, below).
+
+**The adopt hazard.** The handle's kind is *asserted* by the author, not
+checked. `adopt()` reads whatever `Last Created Entity` (or `Last Text
+ID`) holds when it runs. All of these compile with no diagnostic (checked
+on this branch):
+
+- `Marker::adopt()` straight after `create_effect` (an effect typed as an
+  icon, later destroyed with `Destroy Icon`);
+- `Fx::adopt()` straight after `create_hud_text` (Last Created Entity is
+  not the text: it is whatever entity was created before);
+- `create_effect(..)`, then `wait(1)`, then `Fx::adopt()`: during the
+  wait another rule may create an entity, and the handle then names that
+  one, so this rule's later `destroy()` removes another rule's effect.
+
+Proposed **lint**: `X::adopt()` must follow a creating action of the
+matching kind in the same rule, with no `wait` and no subroutine call in
+between; otherwise a warning naming the action it would adopt.
+
+**The alternative that removes the hazard**: create and adopt in one call,
+so no wrong kind and no wait can come between. The sketch has one,
+`Fx::effect(to, kind, color, position, radius, reevaluation)`:
+
+```rust
+global spark: Fx;
+
+rule "Spark (create and adopt in one call)" when is_button_held(host_player(), Button::PrimaryFire) {
+    spark.destroy();
+    spark = Fx::effect(
+        || all_players(),
+        Effect::Sparkles,
+        Color::Yellow,
+        || hill_pos,
+        || 2,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+}
+```
+
+Fairly compared:
+
+| | Catalog call + `adopt()` | `Fx::effect(..)` and the like |
+|---|---|---|
+| Wrong kind, wait in between | possible, silent (lint proposed) | impossible |
+| Arguments | the catalog's names and defaults; plain values | every re-read argument must be written as a closure (`\|\| 2`), and `kind` and `reevaluation` are untyped `Any` (E0301) |
+| Defaults | all of the game's | none for closures (E0450 at the call) |
+| Library surface | one `adopt()` per handle type | one function per creating action (seven), to keep in step with the catalog |
+| Cost | 7 elements | 7 elements (measured, the same effect and options) |
+
+The draft offers both; which one the docs lead with is a design partner
+question. The `ui` functions of RFC 0002 are all of the second kind.
 
 ### Shape helpers and live arguments
 
@@ -124,7 +202,9 @@ argument once, at the call; in a creating action the compiler then keeps
 that value in a variable of its own, so the effect would follow the
 value of the moment it was made, and cost a variable for ever. A closure
 is substituted where the function uses it, so the effect reads the
-mode's own variable, live, at no cost. Checked: `Fx::at` with a plain
+mode's own variable, live, at no cost. (That holds when the closure
+reads a global or player variable; a closure over a rule's `let` keeps the
+local in a variable of its own, checked.) Checked: `Fx::at` with a plain
 `position: Vector` cost 9 elements and **1 global variable**; with
 `position: fn() -> Vector` it costs 7 and none.
 
@@ -134,10 +214,16 @@ player tether: Fx;
 
 rule "Aura" on each_player(team: All, player: All) when event_player().is_alive() && aura.is_none() {
     aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
+    // Created at the cap, it is none and the condition stays true: try
+    // again in a second (an Ongoing rule does not restart on its own).
+    wait(1);
+    loop_if_condition_is_true();
 }
 
 rule "Tether" on each_player(team: All, player: All) when event_player().is_alive() && tether.is_none() {
     tether = Fx::beam(BeamEffect::GoodBeam, || event_player(), || hill_pos, Color::Yellow);
+    wait(1);
+    loop_if_condition_is_true();
 }
 ```
 
@@ -153,6 +239,8 @@ const TRAIL_MAX: Number = 48;
 const ENTITY_RESERVE: Number = 16;
 global trails: Pool<Fx> = Pool::empty();
 
+// The pool is shared on purpose; W0608 is about values a rule expects to keep.
+#[allow(W0608)]
 rule "Trail" on each_player(team: All, player: All) when event_player().is_alive() && load.allows(0) {
     if entities_free(ENTITY_RESERVE) > 0 {
         create_effect(
@@ -177,25 +265,55 @@ from a full pool.
 ### The rules you write (glue)
 
 Under option (a) the library has no rules. A mode that uses handles
-writes some of these four, each calling one library function. They are
-numbered so the library's docs, tests and a future lint can name them.
+writes some of these, each calling library functions. They are numbered
+so the library's docs, tests and a future lint can name them.
 
 ```rust
 // E1: death destroys nothing in the game, so the mode decides what goes.
+// After "Kill removes the victim's tether" (below) the tether is already
+// none, so this destroys Null: harmless only if in-game question 5 says so.
 rule "entity: cleanup on died" on died(team: All, player: All) {
     aura.destroy();
     tether.destroy();
     trails.release(event_player());
 }
 
-// E2: a player who leaves takes only an icon attached to them; the rest stays.
+// E2: a `left` rule is a player rule, so the compiler keeps a loop's
+// counters in the leaver's own player variables. This rule only raises a
+// flag, and a global rule sweeps the pool with global temporaries.
+global sweep: Bool;
+
 rule "entity: cleanup on left" on left(team: All, player: All) {
-    trails.release_gone();
+    sweep = true;
 }
 
-// E3: a reset destroys what the round made.
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    // Whether the leaver still exists during its own `left` tick is
+    // in-game question 2; a tick later it does not (facts paste F5e).
+    wait(0.016);
+    trails.release_gone();
+    // Another leave during the wait set the flag again: sweep again.
+    loop_if_condition_is_true();
+}
+
+// E2b: the leaver's own handles. Reading them at all depends on in-game
+// question 1 (the work packages' question 8); if no, keep these in pools.
+rule "entity: leaver's handles" on left(team: All, player: All) {
+    aura.destroy();
+    tether.destroy();
+}
+
+// E3: a reset destroys what the round made: the pool and every player's
+// handles (another player's handle is dropped by value, then reset).
 rule "Round reset" when is_button_held(host_player(), Button::Ultimate) {
     trails.clear();
+    for p in all_players() {
+        drop(p.aura);
+        p.aura = Fx::none();
+        drop(p.tether);
+        p.tether = Fx::none();
+    }
 }
 
 // E4: the throttle's one loop.
@@ -209,11 +327,18 @@ rule "entity: load" {
 
 E2 uses `release_gone`, which destroys the entries of every owner that no
 longer exists (`Entity Exists` of a player who has left is False: facts
-paste F5e, 2026-12-12). It does not need to read the leaver's variables,
-which is still unmeasured (question 8). A per-player handle
-(`player aura: Fx`) can be destroyed on leave only if that question comes
-back yes; until then, an entity that must not outlive its owner belongs
-in a pool.
+paste F5e, 2026-12-12). The function reads no player variable of the
+leaver, **but where it runs matters**: written directly in the `left`
+rule (the first draft of this RFC), it compiles to a loop whose counters
+are the event player's own variables (`For Player Variable(Event Player,
+_tmp1, ..)`, `Event Player._tmp0`), so it depends on question 8 as much
+as reading `aura` does. Run from a global rule, as above, its counters
+are globals (checked in the compiled demo). Making player-event rules
+such as `left` use global temporaries is a compiler work item (below).
+
+A per-player handle (`player aura: Fx`, E2b) can be destroyed on leave
+only if question 8 comes back yes; until then, an entity that must not
+outlive its owner belongs in a pool.
 
 Another player's handle (a victim's) cannot take a `&mut` method (E0337:
 `&mut self` needs a variable of this rule), so it is dropped by value and
@@ -285,6 +410,7 @@ icon and the effect beside it are two pools, or two handles.
 
 | Function | What it does |
 |---|---|
+| `Fx::effect(to, kind, color, position, radius, reevaluation) -> Fx` | create and adopt in one call (the alternative to `adopt()`); `to`, `position`, `radius` are closures |
 | `Fx::follow(kind, at: fn() -> Any, radius, color) -> Fx` | effect for everyone, position and radius re-read |
 | `Fx::at(kind, position: fn() -> Vector, radius, color) -> Fx` | effect for everyone, read once (`None`) |
 | `Fx::beam(kind, from: fn() -> Any, to: fn() -> Any, color) -> Fx` | beam for everyone, both ends re-read |
@@ -312,7 +438,7 @@ Everything. One variable per handle (global or player), two per pool
 (ids, owners), one per throttle. Under option (a) a library that needs no
 variables of its own has nothing for `overrust tree` to report: the
 sketch's demo shows `entity 0 elements, 0 rules, 0 global and 0 player
-variables`, and the mode's 14 globals and 6 player variables are its own.
+variables`, and the mode's 16 globals and 6 player variables are its own.
 
 ### Budgets
 
@@ -340,6 +466,7 @@ counts both as "Entities"; the library's table should split them).
 |---|---:|---:|---:|---:|
 | `f = Fx::none()` / `Fx::adopt()` | 1 | 0 | 0 | 0 |
 | `create_effect(...)` + `Fx::adopt()` (catalog, by name) | 7 | 0 | 0 | 1 |
+| `Fx::effect(..)`, the same effect | 7 | 0 | 0 | 1 |
 | `Fx::follow(.., \|\| event_player(), ..)` | 6 | 0 | 0 | 1 |
 | `Fx::at(.., \|\| v, ..)` (closure) | 7 | 0 | 0 | 1 |
 | `Fx::at` with a plain `Vector` parameter (rejected design) | 9 | **1** | 0 | 1 |
@@ -354,18 +481,26 @@ counts both as "Entities"; the library's table should split them).
 | `pool.recycle_oldest()` | 14 | 0 | | −1 |
 | `pool.clear()` | 13 | 0 | | −n |
 | `pool.len()` / `entities_free(16)` | 3 / 4 | 0 | 0 | 0 |
-| `t.update(180, 240, 20)` | 47 | 0 | 0 | 0 |
+| `t.update(180, 240, 20)` | 47 | 1 (shared) | 0 | 0 |
 | `t.allows(1)` | 6 | 0 | 0 | 0 |
 
-The whole demo (both libraries, 15 rules) is 609 elements, 16 global and
-10 player variables, of which 2 and 4 are temporaries. The four
-glue rules E1–E4 are 52, 49, 18 and 53 elements as the demo writes them.
+The pool's figures count the shared temporaries a probe adds; `update`'s
+was 0 in the probe only because the probe's baseline already had one. The
+whole demo (both libraries, 18 rules) is 667 elements, 20 global and 10
+player variables; of the globals, 3 are shared temporaries and 1 a hoisted
+temporary, and the 4 player ones are shared temporaries. The glue rules
+as the demo writes them: E1 52 elements, E2 2 + 49 (the flag and the
+sweep), E2b 9, E3 44, E4 53.
 
 **Server work.** A handle costs nothing while it exists; the game's work
 is in re-evaluation. `follow`, `beam` and `over` choose the reevaluation
 that re-reads position (and radius), which is what moving things need
 and no more; `at` re-reads nothing. A condition on `aura.is_none()` reads
-a variable and is checked when it changes. `load.allows(n)` likewise.
+a variable, and *in the cost model* (`overrust cost`'s default
+on-change-strict model) it is checked only when that variable changes;
+that model is supported by the v0.9 load sitting but is still a model, as
+is `overrust cost`'s timing of re-evaluation (the simulator's
+`entity.reevaluation` assumption). `load.allows(n)` likewise.
 `release` and `release_gone` loop over the pool (Filtered/Index work
 per entry) and run on deaths and leaves, not per tick. The throttle reads
 `Server Load Average` twice a second in one rule.
@@ -393,14 +528,16 @@ yet merged here) will warn about it.
 | The entity pool is full | the game creates nothing and sets Last Created Entity to Null (E3c) | `adopt()` gives none; `keep` destroys nothing (there is nothing) and stores nothing; `is_none()` is how the mode notices. `entities_fit(n)` lets it check first |
 | A pool is at its own `max` | | `keep` destroys the new entity at once (it used a slot for less than a tick) |
 | Room is needed now | a slot freed is reusable in the same tick, new id (E3a) | `recycle_oldest()` then create |
-| A Null handle | | `destroy()` on none issues the destroy of Null (in-game question 2) and stays none |
+| A Null handle | | `destroy()` on none issues the destroy of Null (in-game question 5) and stays none. The demo does this: a final blow drops the victim's tether, then E1 destroys it again |
 | A player dies | nothing is destroyed (E5b) | E1, if the mode wants it |
 | A player respawns | nothing is destroyed or re-run (E5c) | the `is_none()` conditions in the examples re-create only what E1 destroyed |
-| A player leaves | an icon attached to them is destroyed; effects stay (E5d, a dummy bot) | E2 `release_gone()`; a `Marker` handle may be dead already, and its destroy must be harmless (question 2) |
-| The round resets | nothing, unless the mode does it | E3 `clear()` per pool, `destroy()` per handle |
+| A player leaves | an icon attached to a leaving bot is destroyed; whether its effect stays is unsettled (E5d: `Entity Exists` says yes, the count says two slots were freed) | E2 sweep with `release_gone()`; E2b for the leaver's own handles (question 8); a `Marker` handle may be dead already, and its destroy must be harmless (question 5) |
+| The round resets | nothing, unless the mode does it | E3: `clear()` per pool, and `drop` + reset for every player's handles |
 | A stored id after destroy | slots come back with new ids (E3a/b): an old id never names a new entity | `destroy()` sets none, so a stale id is not kept |
 | Many creations in one tick | W0654 at more than 20 | pacing is the mode's (question for partners) |
 | Load is high | | the throttle's level; the mode's rules act on it |
+| Adopted at the cap (an aura) | the handle is none | the demo's Aura rule retries every second (`wait(1); loop_if_condition_is_true();`); without that, an Ongoing rule whose condition stays true never runs again |
+| `adopt()` of the wrong kind, or after a wait | compiles silently; names another entity | the lint proposed above; `Fx::effect` avoids it |
 
 Re-evaluation and server load: see Resource accounting. The library
 never picks "re-evaluate everything" options; a mode that needs another
@@ -424,7 +561,9 @@ which no compiler accepts today; **needs a language feature**):
   so hooks would need an opt-out per variable: the death rule (E1) is the
   one where modes differ (some keep auras on corpses, some remove them).
 - What hooks would not fix: the leave case still depends on question 8
-  (a hook on `left` reads the leaver's variables exactly as E2 would).
+  (a hook on `left` reads the leaver's variables exactly as E2b does, and
+  its loop counters would be the leaver's too unless the compiler gives
+  `left` rules global temporaries).
 
 Under (a), the design note's proposed lint covers the forgettable part:
 a mode that declares a `Pool` and has no `died` or `left` rule calling
@@ -445,66 +584,50 @@ a mode that declares a `Pool` and has no `died` or `left` rule calling
    the budget reads the game's counts.
 4. **Value parameters for positions** (`Fx::at(kind, position: Vector,
    ..)`). Measured: a variable per call site and a frozen position. A
-   closure costs nothing and stays live.
+   closure over a global or player variable costs nothing and stays live.
 5. **`Option<Fx>` for "maybe none".** `Option` admits only `Player`
    (E0490 for `Option<EntityId>`); `is_none()` on a Null id is the same at
    run time. G2 may make `Option<EntityId>` possible; `Fx` would then not
    need `none()`.
 6. **A per-player registry of handles instead of `release_gone`.**
    Needed only if both question 8 is no *and* `Entity Exists` of a leaver
-   turns out unreliable inside the `left` rule; held in reserve.
+   turns out unreliable; held in reserve.
+7. **Create-and-adopt functions only** (`Fx::effect` and one per creating
+   action) and no `adopt()`. Removes the adopt hazard; costs the catalog's
+   defaults and typed options, and every re-read argument becomes a
+   closure. Presented beside `adopt()` above; partners decide.
 
 ## Unresolved questions
 
-In game (for the next sitting's sheet):
-
-1. **Question 8** of the work packages: in a `left` rule, can the
-   leaver's player variables be read (and destroyed through)? Decides
-   whether per-player handles can be cleaned on leave or must be pooled.
-2. Is `Destroy Effect`/`Destroy Icon` of **Null**, of an **already
-   destroyed** id, and of an icon the game removed on leave (E5d)
-   harmless? And what does `Destroy Effect` do to an icon id (does the
-   type split matter in game, or only for clarity)?
-3. During the `left` rule itself, is `Entity Exists(Event Player)`
-   already False, and is the event player equal to a stored reference to
-   that player? (`release_gone` assumes neither is needed: it sweeps
-   owners that do not exist. If the leaver still exists during the rule,
-   E2 needs a `wait(0.016)` first.)
-4. E5d was a dummy bot. Is an icon attached to a **human** player who
-   leaves also destroyed, and are effects that follow a leaver (position
-   `Event Player`) kept, frozen where they were?
-5. **Vector ± number**: the facts paste read `v + True` and `v - True`
-   as a number (F1j/F1k, low confidence on the control). The sketch never
-   adds a number to a vector (`hill_pos + vector(0, 3, 0)`), and the
-   library's docs must say why until a clean repeat settles it.
-6. **Throttle thresholds**: what `Server Load Average` reads in a busy
-   lobby. 180/240 in the examples are placeholders, not measurements; the
-   v0.9 load work measures cost, not this value.
+The in-game questions are listed together at the end of this RFC.
 
 Design:
 
-7. Names: `Fx`, `Marker` and the text names avoid the catalog's `Effect`
+1. Names: `Fx`, `Marker` and the text names avoid the catalog's `Effect`
    and `Icon` (a struct named `Effect` compiles beside `Effect::Ring`,
    checked, but reads badly).
-8. Does `entity` own the text handle types (as drafted, so one `Handle`
+2. Does `entity` own the text handle types (as drafted, so one `Handle`
    trait and one `Pool` cover both pools) or does `ui`?
-9. Should `keep` return whether it kept? A value-returning call as a
-   statement warns (W0102, "has no effect") although this one has
-   effects; returning nothing avoids a false warning in every use.
-10. W0608 warns "possible" on a shared pool read in a looping per-player
-    rule (the demo's Trail rule). Pools are meant to be shared; the
-    warning needs a way to say so, or the lint needs to know.
+3. Should `keep` return whether it kept? Calling a value-returning
+   function as a statement warns W0102 ("unused value") although this one
+   has effects; returning nothing avoids that warning in every use.
+4. W0608 warns "possible" on a shared pool read in a looping per-player
+   rule. `#[allow(W0608)]` on the rule silences it (the demo's Trail rule
+   does); should the library's docs tell authors to write it, or should
+   pools be marked shared once, where they are declared?
+5. Catalog + `adopt()`, or create-and-adopt functions (`Fx::effect`), or
+   both? Which do the docs lead with?
 
 ## Principle 3 checklist
 
 | Item | Status |
 |---|---|
-| Simulator tests | not written. Planned: one test per function, and one per glue rule E1–E4 using exactly the snippet the docs show (design note's added item); the simulator's leave model must first learn E5d (icon removed) |
-| In-game sheet | not written. Rows: questions 1–4 above; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
+| Simulator tests | not written. Planned: one test per function, and one per glue rule E1–E4 using exactly the snippet the docs show (design note's added item); the simulator's leave model must first learn what E5d settles (in-game question 4) |
+| In-game sheet | not written. Rows: the in-game questions below; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
 | Per-function cost table, checked in CI | figures above are from the sketch by hand; the library's table is generated like `docs/std-costs.md`, with text and entity slots split |
 | Documentation with examples | this RFC's guide section; the library page gets "Rules you write" (E1–E4) |
 | A mode that uses it | E1 flagship (phase3.md); the koth port's ring and flag (F4) are the first use |
-| Every glue rule in the example mode and in a simulator test | E1–E4 are in the sketch's demo; tests not written |
+| Every glue rule in the example mode and in a simulator test | E1–E4 (and E2b) are in the sketch's demo; tests not written |
 
 ## What needs language or compiler work
 
@@ -515,7 +638,10 @@ Design:
 | A value parameter used in a re-evaluated argument is frozen and takes a variable, silently | no diagnostic | a warning naming the parameter and suggesting a closure |
 | An argument the chosen reevaluation never re-reads (`None`) still gets its own variable | measured on `Fx::at` | a compiler improvement: such an argument may be a temporary |
 | Missing glue rule | silent | the design note's lint |
-| W0608 on shared pools | "possible" warning | a way to mark shared state |
+| W0608 on shared pools | "possible" warning; `#[allow(W0608)]` on the rule silences it | nothing needed; perhaps a way to mark a pool shared where it is declared |
+| Rules on player events (`left` above all) keep loop counters and temporaries in the event player's variables | `release_gone` in a `left` rule uses `Event Player._tmp0..2` | **compiler work item** (not built): `left` rules, at least, should use global temporaries, so a sweep does not depend on the leaver's variables; until then, the flag-and-global-rule E2 |
+| `adopt()` after a creating action of another kind, or after a wait or a call | compiles silently | a lint: adopt must follow a creating action of the matching kind with no wait or call between |
+| Default values for closure parameters | accepted at the declaration, E0450 at the call that leaves them out | would let `Fx::effect` take the catalog's defaults |
 | Default parameter values (`reserve: Number = 0`) | accepted and working, **not documented** in `docs/language.md` | document and test them before a library relies on them |
 
 ## Design partner questions
@@ -526,7 +652,8 @@ Design:
 2. Is "create with the catalog, then `adopt()`" clear enough, or do you
    want a helper per shape? Which shapes do you make most?
 3. Would you rather pass a plain value and accept a variable per call
-   (simpler to read), or write `|| x` (free and live)? Do you understand
+   (simpler to read), or write `|| x` (live, and free when `x` is a
+   global or player variable)? Do you understand
    why the closure is there from the docs alone?
 4. Pools: do you pool by owner, by kind or by feature? Is one kind per
    pool a problem (an icon with its ring)?
@@ -536,6 +663,44 @@ Design:
 6. Is a `clear()` that destroys more than 20 in one tick a problem you
    have seen (a crash or a stall on reset)? Should the library pace it?
 7. Names: `Fx`, `Marker`, `Hud`, `WorldText`, `HudBar`, `WorldBar`?
-8. Four glue rules: would you forget one? Would a compiler warning for a
-   missing one be enough, or do you want the library to add them (option
-   (b))?
+8. The glue rules (E1, E2 as a flag plus a sweep, E2b, E3, E4): would
+   you forget one? Would a compiler warning for a missing one be enough,
+   or do you want the library to add them (option (b))?
+9. **The adopt hazard.** `adopt()` takes whatever the game created last.
+   After a `wait`, that can be another rule's entity, and your later
+   `destroy()` removes theirs. Have you had this bug in your own modes?
+   Would you rather lose the catalog's named defaults and use
+   create-and-adopt functions (`Fx::effect(..)`), or keep `adopt()` with a
+   compiler warning for the risky cases?
+
+## In-game questions (for the next sitting's sheet)
+
+1. **Question 8** of the work packages: in a `left` rule, can the
+   leaver's player variables be read, and destroyed through? Decides E2b
+   and whether any per-player handle can be cleaned on leave.
+2. During the `left` rule itself, is `Entity Exists(Event Player)`
+   already False, and is the event player equal to a stored reference to
+   that player? (The E2 sweep waits a tick to be safe.)
+3. **Last Text ID at the text cap**: is it Null, as Last Created Entity
+   is at the entity cap (E3c), or does it keep the previous text's id? If
+   it keeps it, `adopt()` at the cap takes another text's id, and a later
+   `destroy()` removes that text. Unmeasured; E3c tested entities only.
+4. **E5d, the leaving bot**: `Entity Exists` read its effect alive and its
+   icon gone, while the entity count fell by two slots. Which is right?
+   Repeat with the count read per kind, and with a human player leaving
+   (is an attached icon destroyed too, and an effect that follows the
+   leaver kept, frozen where it was?). `entities_free` relies on
+   `Entity Count`.
+5. Is `Destroy Effect`/`Destroy Icon` of **Null**, of an **already
+   destroyed** id, and of an icon the game removed on leave harmless? What
+   does `Destroy Effect` do to an icon id?
+6. (If worth a row) **adopt across a wait**: create in one rule, wait,
+   create in another, then adopt in the first: does it take the second
+   rule's entity, as the Workshop's documentation implies? Worth probing
+   only if partners keep `adopt()`.
+7. **Vector ± number**: the facts paste read `v + True` and `v - True`
+   as a number (F1j/F1k, low confidence on the control). The sketch never
+   adds a number to a vector (`hill_pos + vector(0, 3, 0)`), and the
+   library's docs must say why until a clean repeat settles it.
+8. **Throttle thresholds**: what `Server Load Average` reads in a busy
+   lobby. 180/240 in the examples are placeholders, not measurements.

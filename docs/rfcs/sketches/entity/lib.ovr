@@ -61,6 +61,28 @@ impl Fx {
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
     }
+    /// Creates an effect and adopts it in one call, so no wrong kind and
+    /// no wait can come between (the alternative to the catalog call and
+    /// `adopt()`). Every argument the game may re-read is a closure;
+    /// `reevaluation` is an `EffectReevaluation` (typed `Any`: E0301).
+    pub fn effect(
+        to: fn() -> Any,
+        kind: Any,
+        color: Color,
+        position: fn() -> Any,
+        radius: fn() -> Number,
+        reevaluation: Any,
+    ) -> Self {
+        create_effect(
+            visible_to: to(),
+            type: kind,
+            color: color,
+            position: position(),
+            radius: radius(),
+            reevaluation: reevaluation,
+        );
+        Fx { id: last_created_entity() }
+    }
     /// An effect that follows `at` (a player or a position), re-read every tick.
     pub fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self {
         create_effect(

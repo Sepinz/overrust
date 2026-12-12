@@ -84,13 +84,37 @@ rule "Move the hill" when is_button_held(host_player(), Button::Interact) {
 rule "Aura" on each_player(team: All, player: All)
     when event_player().is_alive() && aura.is_none() {
     aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
+    // Created at the cap, it is none and the condition stays true: try
+    // again in a second (an Ongoing rule does not restart on its own).
+    wait(1);
+    loop_if_condition_is_true();
 }
 
 rule "Tether" on each_player(team: All, player: All)
     when event_player().is_alive() && tether.is_none() {
     tether = Fx::beam(BeamEffect::GoodBeam, || event_player(), || hill_pos, Color::Yellow);
+    wait(1);
+    loop_if_condition_is_true();
 }
 
+// The alternative to catalog + adopt: create and adopt in one call.
+global spark: Fx;
+
+rule "Spark (create and adopt in one call)"
+    when is_button_held(host_player(), Button::PrimaryFire) {
+    spark.destroy();
+    spark = Fx::effect(
+        || all_players(),
+        Effect::Sparkles,
+        Color::Yellow,
+        || hill_pos,
+        || 2,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+}
+
+// The pool is shared on purpose; W0608 is about values a rule expects to keep.
+#[allow(W0608)]
 rule "Trail" on each_player(team: All, player: All)
     when event_player().is_alive() && load.allows(0) {
     if entities_free(ENTITY_RESERVE) > 0 {
@@ -140,25 +164,57 @@ rule "Text budget" when is_button_held(host_player(), Button::Reload) {
 // ------------------------------------------------------------ glue rules
 
 // E1: death destroys nothing in the game, so the mode decides what goes.
+// After "Kill removes the victim's tether" the tether is already none, so
+// this destroys Null: harmless only if in-game question 5 says so.
 rule "entity: cleanup on died" on died(team: All, player: All) {
     aura.destroy();
     tether.destroy();
     trails.release(event_player());
 }
 
-// E2: a player who leaves takes only an icon attached to them; the rest stays.
+// E2: a player who leaves takes only an icon attached to them. A `left`
+// rule is a player rule, so the compiler keeps a loop's counters in the
+// leaver's own player variables: `release_gone` there depends on in-game
+// question 8. This version only raises a flag, and a global rule sweeps
+// the pool with global temporaries.
+global sweep: Bool;
+
 rule "entity: cleanup on left" on left(team: All, player: All) {
-    trails.release_gone();
+    sweep = true;
 }
 
-// U1: the per-player text, on leave (the game keeps it).
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    // Whether the leaver still exists during its own `left` tick is
+    // in-game question 2; a tick later it does not (facts paste F5e).
+    wait(0.016);
+    trails.release_gone();
+    // Another leave during the wait set the flag again: sweep again.
+    loop_if_condition_is_true();
+}
+
+// E2b: the leaver's own handles. Reading them at all depends on in-game
+// question 1 (the work packages' question 8); if no, keep these in pools.
+rule "entity: leaver's handles" on left(team: All, player: All) {
+    aura.destroy();
+    tether.destroy();
+}
+
+// U1: the per-player text, on leave (the game keeps it). Question 8 too.
 rule "ui: cleanup on left" on left(team: All, player: All) {
     personal.destroy();
 }
 
-// E3: a reset destroys what the round made.
+// E3: a reset destroys what the round made: the pool and every player's
+// handles (another player's handle is dropped by value, then reset).
 rule "Round reset" when is_button_held(host_player(), Button::Ultimate) {
     trails.clear();
+    for p in all_players() {
+        drop(p.aura);
+        p.aura = Fx::none();
+        drop(p.tether);
+        p.tether = Fx::none();
+    }
 }
 
 // E4: the throttle's one loop, and what this mode does with it.
