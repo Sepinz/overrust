@@ -59,8 +59,14 @@ and at what server cost?
    tuning.
 
 Deliverable: `docs/research/phase3/size-study.md` with the table, the
-registered target (stretch: OverPy size + strict's reduction), and the
-order of implementation. Reviewed independently before P1b starts.
+registered target, and the order of implementation. OverPy's size mode
+is not a safe reference: in Session 2's follow-ups it behaves differently
+from OverPy's default on 23 of 48 corpus programs, strict or not
+(`bench/results/2026-12-12-phase3-followups.md`, erratum E6). Its
+reduction is a reference only for what is reachable; the target counts
+only reductions that keep behaviour identical in every check. The final
+evaluation is on Session 2's held-out corpus (HO-1), release build,
+reported by Session 2; the study never tunes against it. Reviewed independently before P1b starts.
 
 **P1b Size implementation (M1–M3)**: per rewrite, a soundness argument
 reviewed independently, generator suites in every mode plus a size-goal
@@ -118,3 +124,16 @@ the debounce can shrink; cache per-file results keyed on content. Target:
 first semantic diagnostics under 50 ms on rules1000 without more CPU per
 keystroke than today. Measured with Session 2's LSP harness, release
 build.
+
+## Questions for the next in-game sitting
+
+From Session 2's follow-ups; each decides whether OverRust changes.
+Programs behind a change move to the held-out set's `SPENT.md` first.
+
+1. Does the game accept the hero name `McCree` (OverRust refuses it,
+   OverPy accepts it)?
+2. Does the game accept `Nearest` where OverRust writes `To Nearest`?
+3. Does OverPy's size mode change behaviour, as `compare` reports on 23 of
+   48 corpus programs?
+4. On the 4 programs where OverPy's default and unoptimised outputs
+   disagree at tick 0, which is right?

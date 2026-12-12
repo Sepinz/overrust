@@ -189,15 +189,15 @@ test('docs pages link to the previous and next page in the menu’s order', { sk
   const html = read('docs/testing/index.html');
   const prev = html.match(/class="prev" href="([^"]+)"/)?.[1];
   const next = html.match(/class="next" href="([^"]+)"/)?.[1];
-  assert.equal(target('docs/testing/index.html', prev), 'docs/packages/index.html');
+  assert.equal(target('docs/testing/index.html', prev), 'docs/publishing/index.html');
   assert.equal(target('docs/testing/index.html', next), 'docs/fidelity/index.html');
   assert.doesNotMatch(read('docs/getting-started/index.html'), /class="prev"/);
 });
 
-test('the menu has the guides a test run or a package points to, and not the concluded roadmap', { skip }, () => {
+test('the menu has the guides a test run, a package or a release points to, and not the concluded roadmap', { skip }, () => {
   const page = 'docs/getting-started/index.html';
   const menu = read(page).match(/<nav class="sidebar"[^]*?<\/nav>/)[0];
-  for (const doc of ['std', 'packages', 'fidelity', 'optimisation']) {
+  for (const doc of ['std', 'packages', 'publishing', 'fidelity', 'ai-assistants', 'optimisation']) {
     const href = menu.match(new RegExp(`href="([^"]*docs/${doc}/)"`))?.[1];
     assert.equal(href && target(page, href), `docs/${doc}/index.html`, doc);
   }

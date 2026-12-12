@@ -61,6 +61,7 @@ const DOCS = [
       ['docs/language/', 'docs/language.md', 'Language guide'],
       ['docs/std/', 'docs/std.md', 'Standard library'],
       ['docs/packages/', 'docs/packages.md', 'Packages'],
+      ['docs/publishing/', 'docs/publishing.md', 'Publishing'],
     ],
   },
   {
@@ -69,6 +70,7 @@ const DOCS = [
       ['docs/testing/', 'docs/testing.md', 'Testing'],
       ['docs/fidelity/', 'docs/fidelity.md', 'Simulator fidelity'],
       ['docs/debugging/', 'docs/debugging.md', 'Debugging'],
+      ['docs/ai-assistants/', 'docs/ai-assistants.md', 'AI assistants'],
       ['docs/diagnostics/', 'docs/diagnostics.md', 'Diagnostics'],
       ['docs/optimisation/', 'docs/optimisation.md', 'Optimisations'],
       ['docs/source-maps/', 'docs/source-maps.md', 'Source maps'],
