@@ -73,8 +73,10 @@ the mechanism, found by Session 1 and confirmed here with its fresh reproduction
     difference, and that a one-printed-unit difference is still caught.
   - **Full-precision re-check** (`selfnoise/simonly-json.jsonl`): all 24 pairs whose globals
     differed only in `simulate`'s printout were re-run with `--json`.
-    - On `c4a2767c8`, OverPy's unoptimised build, OverRust's default build and OverRust's size
-      build are each within 32-bit rounding of OverPy's default. The difference is about
+    - **24 pairs, all distinct:** 3 on `c4a2767c8` and 21 on other programs. All 24 ran with
+      exit code 0, and none was skipped.
+    - The 3 on `c4a2767c8` are OverPy's unoptimised build, OverRust's default build and
+      OverRust's size build, each against OverPy's default. Each is within 32-bit rounding. The difference is about
       1.2e-7, two units in the last place.
     - The other 21 pairs are equal after coercion (False against 0).
     - No pair differs. This confirms errata E2 and E4 with full-precision values instead of
