@@ -1,0 +1,767 @@
+//! OverRust outline verification mode (Phase III, P1b).
+//!
+//! Checks, inside the real game, the subroutine behaviours the `outline`
+//! optimisation relies on or refuses to rely on: questions G1 to G10 of
+//! docs/research/phase3/size-study.md section 9 (G4, recursion depth, is
+//! C6 in verify/calls.ovr and is not repeated). Every row states what the
+//! simulator predicts: PASS means the game agrees. See README.md in this
+//! folder.
+//!
+//! Compiled with `--no-opt`, so the optimiser neither inlines nor outlines
+//! anything: every `Call Subroutine` under test is in the paste exactly as
+//! written here. Rows are `G*`; the bit after each is its bit in the
+//! report code.
+//!
+//! G1a (1)   a subroutine creates an effect; after the call, the calling
+//!           (global) rule reads Last Created Entity: the callee's effect?
+//! G1b (2)   the reverse: the global rule creates an effect, then calls a
+//!           subroutine that reads Last Created Entity: the caller's?
+//! G6a (4)   as G1a with a HUD text and Last Text ID
+//! G6b (8)   as G1b with a HUD text and Last Text ID
+//! G1c (16)  G1a and G6a from a player rule (the host's)
+//! G1d (32)  G1b and G6b from a player rule (the host's)
+//! G2  (64)  rule A (bot A) calls O, O calls S, S waits 1 s; rule B (bot
+//!           B) calls O 0.3 s later. Event Player read in S after its wait
+//!           and in O after S returns, for both callers
+//! G3a (128) one Damage(bot, host): the host's Player Dealt Damage rule
+//!           calls a subroutine reading Event Player, Victim, Attacker,
+//!           Event Damage: the same as the rule reads?
+//! G3b (256) the same damage instance, the bot's Player Took Damage rule
+//!           calls the same subroutine (a different Event Player)
+//! G7a (512) the same subroutine from a Player Died rule (Kill(bot, host))
+//! G7b (1024) and from the host's Player Earned Elimination rule, same kill
+//! G8a (2048) a subroutine reading Event Player, called by a bot's player
+//!           rule and then by an Ongoing - Global rule: what does the global
+//!           call read?
+//! G8b (4096) a player rule waits, and meanwhile the global rule calls the
+//!           subroutine again; then the player rule calls it: its own
+//!           Event Player?
+//! G9a (8192) event values three call levels down (Took Damage rule ->
+//!           L1 -> L2 -> L3)
+//! G9b (16384) Last Text ID three levels down, both ways
+//! G5a (32768) Abort If Condition Is False in a subroutine, the calling
+//!           rule's condition false by then
+//! G5b (65536) the same with the calling rule's condition still true
+//! G5c (131072) control: the same action written in the rule itself
+//! G5d (262144) Loop If Condition Is True in a subroutine: what repeats,
+//!           and when it stops
+//! G10 (INFO) a re-evaluating HUD text and in-world text created inside a
+//!           subroutine called from a bot's player rule, with an identical
+//!           pair created inline in the rule: the mode changes the bot's
+//!           variable to 4242 and moves the bot; all four must follow
+//!
+//! Inputs are globals set at run time and every row's detail line shows
+//! the measured value with the predicted one in parentheses.
+
+settings {
+    main {
+        Description: "OverRust outline probes. Step out of the spawn room and press Interact; read the report after about 25 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global host = null;
+global bot_team = null;
+global bot1 = null;
+global bot2 = null;
+global bot3 = null;
+
+// G1 / G6
+global g1_caller_own = null;
+global g1_callee_made = null;
+global g1_callee_read = null;
+global g1_after = null;
+global g6_caller_own = null;
+global g6_callee_made = null;
+global g6_callee_read = null;
+global g6_after = null;
+global g1p_go: Number = 0;
+global g1p_done: Number = 0;
+global g1c_ent_new: Number = 0;
+global g1c_ent_old: Number = 0;
+global g1c_txt_new: Number = 0;
+global g1c_txt_old: Number = 0;
+global g1d_ent: Number = 0;
+global g1d_txt: Number = 0;
+
+// G2
+global g2_a = null;
+global g2_b = null;
+global g2_go_a: Number = 0;
+global g2_go_b: Number = 0;
+global g2_done: Number = 0;
+global g2_log: Array<Player> = [];
+
+// G3 / G7: index 1 dealt damage, 2 took damage, 3 died, 4 elimination
+global g3_armed: Number = 0;
+global g7_armed: Number = 0;
+global g3_tag: Number = 0;
+global g3_fired: Array<Number> = [];
+global g3_rule_ep: Array<Player> = [];
+global g3_rule_vic: Array<Player> = [];
+global g3_rule_att: Array<Player> = [];
+global g3_rule_dmg: Array<Number> = [];
+global g3_sub_ep: Array<Player> = [];
+global g3_sub_vic: Array<Player> = [];
+global g3_sub_att: Array<Player> = [];
+global g3_sub_dmg: Array<Number> = [];
+
+// G8
+global g8_seen = null;
+global g8_go: Number = 0;
+global g8_pgo: Number = 0;
+global g8b_go: Number = 0;
+global g8_calls: Number = 0;
+global g8_player_seen = null;
+global g8_global_seen = null;
+global g8_global_runs: Number = 0;
+global g8b_seen = null;
+global g8b_done: Number = 0;
+
+// G9
+global g9_armed: Number = 0;
+global g9_fired: Number = 0;
+global g9_rule_ep = null;
+global g9_rule_vic = null;
+global g9_rule_dmg: Number = 0;
+global g9_sub_ep = null;
+global g9_sub_vic = null;
+global g9_sub_dmg: Number = 0;
+global g9_rule_text = null;
+global g9_l3_saw = null;
+global g9_l3_text = null;
+global g9_after_text = null;
+
+// G5: index 1 condition false by the call, 2 condition true, 3 inline
+global g5_tag: Number = 0;
+global g5a_go: Number = 0;
+global g5b_go: Number = 0;
+global g5c_go: Number = 0;
+global g5_entered: Array<Number> = [];
+global g5_reached: Array<Number> = [];
+global g5_caller_after: Array<Number> = [];
+global g5l_go: Number = 0;
+global g5_loops: Number = 0;
+global g5_loop_entries: Number = 0;
+global g5_loop_after: Number = 0;
+global g5_loop_caller_after: Number = 0;
+
+// G10
+global g10_bot = null;
+global g10_go: Number = 0;
+player g10_val: Number = 0;
+
+/// 1 when `b` holds, else 0: a number shows the same in every language.
+fn flag(b: Bool) -> Number {
+    if b { 1 } else { 0 }
+}
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A row whose event never fired, so it could not be judged.
+fn inconclusive(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("??     {}", label),
+        subheader: detail,
+        location: HudLocation::Left,
+        sort_order: row,
+        header_color: Color::Yellow,
+        subheader_color: Color::Gray,
+    );
+}
+
+/// An informational row: no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+/// A hidden effect: only its handle matters.
+fn hidden_effect() {
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, -50, 0), radius: 1, reevaluation: EffectReevaluation::None);
+}
+
+/// A hidden HUD text: only its handle matters.
+fn hidden_text(label: String) {
+    create_hud_text(visible_to: null, header: label, location: HudLocation::Right, sort_order: 90, reevaluation: HudReevaluation::None);
+}
+
+// ------------------------------------------------------------ G1 / G6
+
+/// G1a, G1c: the callee creates an entity.
+#[subroutine]
+fn g1_make_entity() {
+    hidden_effect();
+    g1_callee_made = last_created_entity();
+}
+
+/// G1b, G1d: the callee reads the caller's entity.
+#[subroutine]
+fn g1_read_entity() {
+    g1_callee_read = last_created_entity();
+}
+
+/// G6a, G1c: the callee creates a text.
+#[subroutine]
+fn g6_make_text() {
+    hidden_text("G6 made by the callee");
+    g6_callee_made = last_text_id();
+}
+
+/// G6b, G1d: the callee reads the caller's text.
+#[subroutine]
+fn g6_read_text() {
+    g6_callee_read = last_text_id();
+}
+
+// G1c, G1d: the same four subroutines called from a player rule.
+rule "G1c G1d from a player rule" on each_player(team: All, player: All) when event_player() == host && g1p_go == 1 {
+    // G1c: the callee creates; the rule reads after the call.
+    hidden_effect();
+    g1_caller_own = last_created_entity();
+    g1_make_entity();
+    g1c_ent_new = flag(last_created_entity() == g1_callee_made && g1_callee_made != null);
+    g1c_ent_old = flag(last_created_entity() == g1_caller_own);
+    hidden_text("G1c made by the rule");
+    g6_caller_own = last_text_id();
+    g6_make_text();
+    g1c_txt_new = flag(last_text_id() == g6_callee_made && g6_callee_made != null);
+    g1c_txt_old = flag(last_text_id() == g6_caller_own);
+    // G1d: the rule creates; the callee reads.
+    hidden_effect();
+    g1_caller_own = last_created_entity();
+    g1_callee_read = null;
+    g1_read_entity();
+    g1d_ent = flag(g1_callee_read == g1_caller_own && g1_caller_own != null);
+    hidden_text("G1d made by the rule");
+    g6_caller_own = last_text_id();
+    g6_callee_read = null;
+    g6_read_text();
+    g1d_txt = flag(g6_callee_read == g6_caller_own && g6_caller_own != null);
+    g1p_done = 1;
+}
+
+// ------------------------------------------------------------ G2
+
+/// G2: O, the middle level. Logs Event Player before and after S.
+#[subroutine]
+fn g2_outer() {
+    g2_log.push(event_player());
+    g2_inner();
+    g2_log.push(event_player());
+}
+
+/// G2: S, which waits.
+#[subroutine]
+fn g2_inner() {
+    wait(1);
+    g2_log.push(event_player());
+}
+
+rule "G2 rule A" on each_player(team: All, player: All) when event_player() == g2_a && g2_go_a == 1 {
+    g2_outer();
+    g2_done += 1;
+}
+
+rule "G2 rule B" on each_player(team: All, player: All) when event_player() == g2_b && g2_go_b == 1 {
+    g2_outer();
+    g2_done += 1;
+}
+
+// ------------------------------------------------------------ G3 / G7
+
+/// G3, G7: one subroutine reading the event values, from four events.
+/// The caller sets `g3_tag` first; the subroutine files what it reads
+/// under it.
+#[subroutine]
+fn g3_read_events() {
+    g3_sub_ep[g3_tag] = event_player();
+    g3_sub_vic[g3_tag] = victim();
+    g3_sub_att[g3_tag] = attacker();
+    g3_sub_dmg[g3_tag] = event_damage();
+}
+
+/// What the rule itself reads, filed under `tag`, then the call.
+fn g3_probe(tag: Number) {
+    g3_tag = tag;
+    g3_fired[tag] = 1;
+    g3_rule_ep[tag] = event_player();
+    g3_rule_vic[tag] = victim();
+    g3_rule_att[tag] = attacker();
+    g3_rule_dmg[tag] = event_damage();
+    g3_read_events();
+}
+
+rule "G3a dealt damage" on dealt_damage(team: All, player: All) when g3_armed == 1 && event_player() == host && victim() == bot1 {
+    g3_probe(1);
+}
+
+rule "G3b took damage" on took_damage(team: All, player: All) when g3_armed == 1 && event_player() == bot1 && attacker() == host {
+    g3_probe(2);
+}
+
+rule "G7a died" on died(team: All, player: All) when g7_armed == 1 && event_player() == bot1 && attacker() == host {
+    g3_probe(3);
+}
+
+rule "G7b elimination" on elimination(team: All, player: All) when g7_armed == 1 && event_player() == host && victim() == bot1 {
+    g3_probe(4);
+}
+
+/// The row of one G3 / G7 caller: the subroutine's reads against the
+/// rule's own.
+fn g3_row(row: Number, bit: Number, label: String, tag: Number) {
+    if g3_fired[tag] == 1 {
+        report(row, bit, label,
+            g3_sub_ep[tag] == g3_rule_ep[tag] && g3_sub_vic[tag] == g3_rule_vic[tag]
+                && g3_sub_att[tag] == g3_rule_att[tag] && g3_sub_dmg[tag] == g3_rule_dmg[tag],
+            format!("Event Player {} ({})   Victim {} ({})   Attacker {} ({})   damage {} ({})",
+                g3_sub_ep[tag], g3_rule_ep[tag], g3_sub_vic[tag], g3_rule_vic[tag],
+                g3_sub_att[tag], g3_rule_att[tag], g3_sub_dmg[tag], g3_rule_dmg[tag]));
+    } else {
+        inconclusive(row, label, "the event never fired");
+    }
+}
+
+// ------------------------------------------------------------ G8
+
+/// G8: reads Event Player, whoever calls it.
+#[subroutine]
+fn g8_read() {
+    g8_seen = event_player();
+    g8_calls += 1;
+}
+
+// The catalog form of the call: `g8_read()` here is refused (E0504),
+// because the compiler follows Event Player into the subroutine. The
+// Workshop text is the same `Call Subroutine(g8_read)`.
+rule "G8 global caller" when g8_go == 1 {
+    call_subroutine(g8_read);
+    g8_global_seen = g8_seen;
+    g8_global_runs += 1;
+    g8_go = 0;
+}
+
+rule "G8 player caller" on each_player(team: All, player: All) when event_player() == bot3 && g8_pgo == 1 {
+    g8_read();
+    g8_player_seen = g8_seen;
+}
+
+rule "G8b wait, then call" on each_player(team: All, player: All) when event_player() == host && g8b_go == 1 {
+    wait(1);
+    g8_read();
+    g8b_seen = g8_seen;
+    g8b_done = 1;
+}
+
+// ------------------------------------------------------------ G9
+
+rule "G9 took damage" on took_damage(team: All, player: All) when g9_armed == 1 && event_player() == bot1 && attacker() == host {
+    g9_fired = 1;
+    g9_rule_ep = event_player();
+    g9_rule_vic = victim();
+    g9_rule_dmg = event_damage();
+    hidden_text("G9 made by the rule");
+    g9_rule_text = last_text_id();
+    g9_level1();
+    g9_after_text = last_text_id();
+}
+
+#[subroutine]
+fn g9_level1() {
+    g9_level2();
+}
+
+#[subroutine]
+fn g9_level2() {
+    g9_level3();
+}
+
+#[subroutine]
+fn g9_level3() {
+    g9_sub_ep = event_player();
+    g9_sub_vic = victim();
+    g9_sub_dmg = event_damage();
+    g9_l3_saw = last_text_id();
+    hidden_text("G9 made three levels down");
+    g9_l3_text = last_text_id();
+}
+
+// ------------------------------------------------------------ G5
+
+/// G5a, G5b: Abort If Condition Is False inside a called subroutine.
+#[subroutine]
+fn g5_abort_probe() {
+    g5_entered[g5_tag] = 1;
+    abort_if_condition_is_false();
+    g5_reached[g5_tag] = 1;
+}
+
+rule "G5a caller, condition false by the call" when g5a_go == 1 {
+    g5a_go = 0;
+    g5_tag = 1;
+    g5_abort_probe();
+    g5_caller_after[1] = 1;
+}
+
+rule "G5b caller, condition still true" when g5b_go == 1 {
+    g5_tag = 2;
+    g5_abort_probe();
+    g5_caller_after[2] = 1;
+    g5b_go = 0;
+}
+
+rule "G5c control, abort in the rule" when g5c_go == 1 {
+    g5c_go = 0;
+    g5_entered[3] = 1;
+    abort_if_condition_is_false();
+    g5_reached[3] = 1;
+}
+
+/// G5d: Loop If Condition Is True inside a called subroutine. The calling
+/// rule's condition turns false on the third pass; the eighth pass
+/// returns whatever happens, so the probe cannot run away.
+#[subroutine]
+fn g5_loop_probe() {
+    g5_loops += 1;
+    if g5_loops >= 3 {
+        g5l_go = 0;
+    }
+    if g5_loops >= 8 {
+        return;
+    }
+    wait(0.05);
+    loop_if_condition_is_true();
+    g5_loop_after += 1;
+}
+
+rule "G5d caller of the loop probe" when g5l_go == 1 {
+    g5_loop_entries += 1;
+    g5_loop_probe();
+    g5_loop_caller_after += 1;
+}
+
+// ------------------------------------------------------------ G10
+
+/// G10: a HUD text and an in-world text that keep re-evaluating the event
+/// player's variable, made inside a subroutine.
+#[subroutine]
+fn g10_make() {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("G10 made in the subroutine: {}   value {}", event_player(), event_player().g10_val),
+        location: HudLocation::Right,
+        sort_order: 31,
+        header_color: Color::Orange,
+        reevaluation: HudReevaluation::String,
+    );
+    create_in_world_text(
+        visible_to: all_players(),
+        header: format!("subroutine {}", event_player().g10_val),
+        position: position_of(event_player()) + vector(0, 2.5, 0),
+        scale: 2,
+        clipping: Clipping::DoNotClip,
+        reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
+        text_color: Color::Orange,
+        spectators: SpectatorVisibility::DefaultVisibility,
+    );
+}
+
+rule "G10 bot rule" on each_player(team: All, player: All) when event_player() == g10_bot && g10_go == 1 {
+    g10_make();
+    // The control: the same two texts written in the rule.
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("G10 made in the rule: {}   value {}", event_player(), event_player().g10_val),
+        location: HudLocation::Right,
+        sort_order: 32,
+        header_color: Color::LimeGreen,
+        reevaluation: HudReevaluation::String,
+    );
+    create_in_world_text(
+        visible_to: all_players(),
+        header: format!("rule {}", event_player().g10_val),
+        position: position_of(event_player()) + vector(0, 3.2, 0),
+        scale: 2,
+        clipping: Clipping::DoNotClip,
+        reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
+        text_color: Color::LimeGreen,
+        spectators: SpectatorVisibility::DefaultVisibility,
+    );
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust outline verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "OverRust outline probes: step out of the spawn room and press Interact to start",
+        location: HudLocation::Top,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    wait_until(!is_in_spawn_room(host_player()) && is_button_held(host_player(), Button::Interact), 9999);
+    destroy_all_hud_text();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust outline probes   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    // G1a: the callee creates, the global rule reads after the call.
+    hidden_effect();
+    g1_caller_own = last_created_entity();
+    g1_make_entity();
+    g1_after = last_created_entity();
+    report(1, 1, "G1a  callee creates an effect, caller reads Last Created Entity",
+        g1_after == g1_callee_made && g1_callee_made != null && g1_after != g1_caller_own,
+        format!("caller sees the callee's effect {} (1)   still its own {} (0)",
+            flag(g1_after == g1_callee_made && g1_callee_made != null), flag(g1_after == g1_caller_own)));
+    // G1b: the global rule creates, the callee reads.
+    hidden_effect();
+    g1_caller_own = last_created_entity();
+    g1_callee_read = null;
+    g1_read_entity();
+    report(2, 2, "G1b  caller creates an effect, callee reads Last Created Entity",
+        g1_callee_read == g1_caller_own && g1_caller_own != null,
+        format!("callee sees the caller's effect {} (1)", flag(g1_callee_read == g1_caller_own && g1_caller_own != null)));
+    // G6a: as G1a with a text.
+    hidden_text("G6a made by the rule");
+    g6_caller_own = last_text_id();
+    g6_make_text();
+    g6_after = last_text_id();
+    report(3, 4, "G6a  callee creates a text, caller reads Last Text ID",
+        g6_after == g6_callee_made && g6_callee_made != null && g6_after != g6_caller_own,
+        format!("caller sees the callee's text {} (1)   still its own {} (0)",
+            flag(g6_after == g6_callee_made && g6_callee_made != null), flag(g6_after == g6_caller_own)));
+    // G6b: as G1b with a text.
+    hidden_text("G6b made by the rule");
+    g6_caller_own = last_text_id();
+    g6_callee_read = null;
+    g6_read_text();
+    report(4, 8, "G6b  caller creates a text, callee reads Last Text ID",
+        g6_callee_read == g6_caller_own && g6_caller_own != null,
+        format!("callee sees the caller's text {} (1)", flag(g6_callee_read == g6_caller_own && g6_caller_own != null)));
+
+    stage = 2;
+    // G1c, G1d: the same from the host's player rule.
+    g1p_go = 1;
+    wait_until(g1p_done == 1, 3);
+    if g1p_done == 1 {
+        report(5, 16, "G1c  player rule: callee creates, caller reads (effect, text)",
+            g1c_ent_new == 1 && g1c_ent_old == 0 && g1c_txt_new == 1 && g1c_txt_old == 0,
+            format!("effect: callee's {} (1) own {} (0)   text: callee's {} (1) own {} (0)",
+                g1c_ent_new, g1c_ent_old, g1c_txt_new, g1c_txt_old));
+        report(6, 32, "G1d  player rule: caller creates, callee reads (effect, text)",
+            g1d_ent == 1 && g1d_txt == 1,
+            format!("effect: caller's {} (1)   text: caller's {} (1)", g1d_ent, g1d_txt));
+    } else {
+        inconclusive(5, "G1c G1d  the host's player rule never ran", "");
+    }
+
+    stage = 3;
+    // Three bots on the other team, outside the spawn room.
+    create_dummy_bot(Hero::Roadhog, bot_team, 1, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Mei, bot_team, 2, position_of(host) + vector(-3, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Junkrat, bot_team, 3, position_of(host) + vector(0, 0, 3), vector(0, 0, 1));
+    wait(1.5);
+    bot1 = players_in_slot(1, bot_team);
+    bot2 = players_in_slot(2, bot_team);
+    bot3 = players_in_slot(3, bot_team);
+    // The simulator does not create bots (its world has four players): there,
+    // stand in other players who are not the host. In the game the bots are
+    // there and this changes nothing.
+    if bot1 == null {
+        bot1 = all_players(Team::AllTeams).filter(|p| p != host)[0];
+    }
+    if bot2 == null {
+        bot2 = all_players(Team::AllTeams).filter(|p| p != host && p != bot1)[0];
+    }
+    if bot3 == null {
+        bot3 = all_players(Team::AllTeams).filter(|p| p != host && p != bot1 && p != bot2)[0];
+    }
+
+    stage = 4;
+    // G2: A (Mei) enters O at t, B (Junkrat) at t + 0.3; S waits 1 s.
+    g2_a = bot2;
+    g2_b = bot3;
+    g2_log = [];
+    g2_done = 0;
+    g2_go_a = 1;
+    wait(0.3);
+    g2_go_b = 1;
+    wait_until(g2_done == 2, 4);
+    if g2_done == 2 {
+        report(7, 64, "G2  Event Player after a wait one level down, two callers",
+            g2_a != null && g2_b != null && g2_a != g2_b
+                && g2_log.len() == 6 && g2_log[0] == g2_a && g2_log[1] == g2_b
+                && g2_log[2] == g2_a && g2_log[3] == g2_a && g2_log[4] == g2_b && g2_log[5] == g2_b,
+            format!("A in S {} ({})  in O {} ({})   B in S {} ({})  in O {} ({})",
+                g2_log[2], g2_a, g2_log[3], g2_a, g2_log[4], g2_b, g2_log[5], g2_b));
+    } else {
+        inconclusive(7, "G2  the two calls did not both return", format!("returned {} (2)", g2_done));
+    }
+
+    stage = 5;
+    // G3: one damage instance, two rules of different events.
+    g3_fired = [];
+    g3_armed = 1;
+    damage(bot1, host, 20);
+    wait(1);
+    g3_armed = 0;
+    g3_row(8, 128, "G3a  Dealt Damage rule (host) -> subroutine", 1);
+    g3_row(9, 256, "G3b  Took Damage rule (bot), same damage -> subroutine", 2);
+
+    stage = 6;
+    // G9: three levels down from a Took Damage rule.
+    g9_armed = 1;
+    damage(bot1, host, 17);
+    wait(1);
+    g9_armed = 0;
+    if g9_fired == 1 {
+        report(10, 8192, "G9a  event values three call levels down",
+            g9_sub_ep == g9_rule_ep && g9_sub_vic == g9_rule_vic && g9_sub_dmg == g9_rule_dmg && g9_rule_dmg > 0,
+            format!("Event Player {} ({})   Victim {} ({})   damage {} ({})",
+                g9_sub_ep, g9_rule_ep, g9_sub_vic, g9_rule_vic, g9_sub_dmg, g9_rule_dmg));
+        report(11, 16384, "G9b  Last Text ID three call levels down, both ways",
+            g9_l3_saw == g9_rule_text && g9_after_text == g9_l3_text && g9_l3_text != g9_rule_text,
+            format!("level 3 sees the rule's text {} (1)   rule sees level 3's text {} (1)",
+                flag(g9_l3_saw == g9_rule_text), flag(g9_after_text == g9_l3_text && g9_l3_text != g9_rule_text)));
+    } else {
+        inconclusive(10, "G9  the damage event never fired", "");
+    }
+
+    stage = 7;
+    // G8a: a bot's player rule calls first, then the global rule.
+    g8_pgo = 1;
+    wait(0.3);
+    g8_go = 1;
+    wait(0.3);
+    report(12, 2048, "G8a  Event Player in a subroutine called from a global rule",
+        bot3 != null && g8_player_seen == bot3 && g8_global_runs == 1 && g8_global_seen == null,
+        format!("global call reads {} (null) is null {} (1)   player call reads {} ({})",
+            g8_global_seen, flag(g8_global_seen == null), g8_player_seen, bot3));
+    // G8b: the host's rule waits 1 s; the global rule calls meanwhile.
+    g8b_go = 1;
+    wait(0.4);
+    g8_go = 1;
+    wait_until(g8b_done == 1, 3);
+    report(13, 4096, "G8b  after a wait, with a global call in between",
+        g8b_done == 1 && g8b_seen == host && g8_global_runs == 2,
+        format!("player call reads {} ({})   global calls {} (2)", g8b_seen, host, g8_global_runs));
+
+    stage = 8;
+    // G5a: the rule's condition is false by the time of the call.
+    g5_entered = [];
+    g5_reached = [];
+    g5_caller_after = [];
+    g5a_go = 1;
+    wait(0.3);
+    // G5b: the rule's condition is still true at the call.
+    g5b_go = 1;
+    wait(0.3);
+    // G5c: the control, in the rule itself.
+    g5c_go = 1;
+    wait(0.3);
+    report(14, 32768, "G5a  Abort If Condition Is False in a subroutine, caller's condition false",
+        g5_entered[1] == 1 && g5_reached[1] == 0 && g5_caller_after[1] == 1,
+        format!("entered {} (1)   went on past it {} (0)   caller went on {} (1)",
+            g5_entered[1], g5_reached[1], g5_caller_after[1]));
+    report(15, 65536, "G5b  the same, caller's condition true",
+        g5_entered[2] == 1 && g5_reached[2] == 1 && g5_caller_after[2] == 1,
+        format!("entered {} (1)   went on past it {} (1)   caller went on {} (1)",
+            g5_entered[2], g5_reached[2], g5_caller_after[2]));
+    report(16, 131072, "G5c  control: the same action in the rule",
+        g5_entered[3] == 1 && g5_reached[3] == 0,
+        format!("entered {} (1)   went on past it {} (0)", g5_entered[3], g5_reached[3]));
+    // G5d: Loop If Condition Is True in a subroutine.
+    g5_loops = 0;
+    g5_loop_entries = 0;
+    g5_loop_after = 0;
+    g5_loop_caller_after = 0;
+    g5l_go = 1;
+    wait(1.5);
+    report(17, 262144, "G5d  Loop If Condition Is True in a subroutine",
+        g5_loops == 3 && g5_loop_entries == 1 && g5_loop_after == 1 && g5_loop_caller_after == 1,
+        format!("passes {} (3)   rule entered {} (1)   past the loop {} (1)   caller went on {} (1)",
+            g5_loops, g5_loop_entries, g5_loop_after, g5_loop_caller_after));
+
+    stage = 9;
+    // G7: one kill, a Died rule and an Elimination rule.
+    g7_armed = 1;
+    kill(bot1, host);
+    wait(1);
+    g7_armed = 0;
+    g3_row(18, 512, "G7a  Died rule (bot) -> subroutine", 3);
+    g3_row(19, 1024, "G7b  Elimination rule (host), same kill -> subroutine", 4);
+
+    stage = 10;
+    // G10: texts made in a subroutine called from Mei's player rule.
+    g10_bot = bot2;
+    bot2.g10_val = 11;
+    g10_go = 1;
+    info(30, "G10  watch the two lines below and the two texts over Mei",
+        "now: all four show 11; in 3 s they must change to 4242 and Mei moves 4 m");
+    wait(3);
+    bot2.g10_val = 4242;
+    teleport(bot2, position_of(bot2) + vector(0, 0, 4));
+    wait(1);
+    stage = 99;
+    info(40, "done", "screenshot the whole screen (both columns) and the texts over Mei");
+}

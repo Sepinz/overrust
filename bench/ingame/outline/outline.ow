@@ -1,0 +1,1151 @@
+settings
+{
+    main {
+        Description: "OverRust outline probes. Step out of the spawn room and press Interact; read the report after about 25 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: bot1
+		7: bot2
+		8: bot3
+		9: g1_caller_own
+		10: g1_callee_made
+		11: g1_callee_read
+		12: g1_after
+		13: g6_caller_own
+		14: g6_callee_made
+		15: g6_callee_read
+		16: g6_after
+		17: g1p_go
+		18: g1p_done
+		19: g1c_ent_new
+		20: g1c_ent_old
+		21: g1c_txt_new
+		22: g1c_txt_old
+		23: g1d_ent
+		24: g1d_txt
+		25: g2_a
+		26: g2_b
+		27: g2_go_a
+		28: g2_go_b
+		29: g2_done
+		30: g2_log
+		31: g3_armed
+		32: g7_armed
+		33: g3_tag
+		34: g3_fired
+		35: g3_rule_ep
+		36: g3_rule_vic
+		37: g3_rule_att
+		38: g3_rule_dmg
+		39: g3_sub_ep
+		40: g3_sub_vic
+		41: g3_sub_att
+		42: g3_sub_dmg
+		43: g8_seen
+		44: g8_go
+		45: g8_pgo
+		46: g8b_go
+		47: g8_calls
+		48: g8_player_seen
+		49: g8_global_seen
+		50: g8_global_runs
+		51: g8b_seen
+		52: g8b_done
+		53: g9_armed
+		54: g9_fired
+		55: g9_rule_ep
+		56: g9_rule_vic
+		57: g9_rule_dmg
+		58: g9_sub_ep
+		59: g9_sub_vic
+		60: g9_sub_dmg
+		61: g9_rule_text
+		62: g9_l3_saw
+		63: g9_l3_text
+		64: g9_after_text
+		65: g5_tag
+		66: g5a_go
+		67: g5b_go
+		68: g5c_go
+		69: g5_entered
+		70: g5_reached
+		71: g5_caller_after
+		72: g5l_go
+		73: g5_loops
+		74: g5_loop_entries
+		75: g5_loop_after
+		76: g5_loop_caller_after
+		77: g10_bot
+		78: g10_go
+		79: _tmp0
+		80: _tmp1
+		81: detail
+		82: detail_2
+		83: detail_3
+		84: detail_4
+		85: detail_5
+		86: detail_6
+		87: detail_7
+		88: detail_8
+		89: detail_9
+		90: detail_10
+		91: detail_11
+		92: detail_12
+		93: detail_13
+		94: detail_14
+		95: detail_15
+		96: detail_16
+		97: detail_17
+		98: detail_18
+		99: detail_19
+		100: detail_20
+
+	player:
+		0: g10_val
+}
+
+subroutines
+{
+	0: g1_make_entity
+	1: g1_read_entity
+	2: g6_make_text
+	3: g6_read_text
+	4: g2_outer
+	5: g2_inner
+	6: g3_read_events
+	7: g8_read
+	8: g9_level1
+	9: g9_level2
+	10: g9_level3
+	11: g5_abort_probe
+	12: g5_loop_probe
+	13: g10_make
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.bot1 = Null;
+		Global.bot2 = Null;
+		Global.bot3 = Null;
+		Global.g1_caller_own = Null;
+		Global.g1_callee_made = Null;
+		Global.g1_callee_read = Null;
+		Global.g1_after = Null;
+		Global.g6_caller_own = Null;
+		Global.g6_callee_made = Null;
+		Global.g6_callee_read = Null;
+		Global.g6_after = Null;
+		Global.g2_a = Null;
+		Global.g2_b = Null;
+		Global.g2_log = Empty Array;
+		Global.g3_fired = Empty Array;
+		Global.g3_rule_ep = Empty Array;
+		Global.g3_rule_vic = Empty Array;
+		Global.g3_rule_att = Empty Array;
+		Global.g3_rule_dmg = Empty Array;
+		Global.g3_sub_ep = Empty Array;
+		Global.g3_sub_vic = Empty Array;
+		Global.g3_sub_att = Empty Array;
+		Global.g3_sub_dmg = Empty Array;
+		Global.g8_seen = Null;
+		Global.g8_player_seen = Null;
+		Global.g8_global_seen = Null;
+		Global.g8b_seen = Null;
+		Global.g9_rule_ep = Null;
+		Global.g9_rule_vic = Null;
+		Global.g9_sub_ep = Null;
+		Global.g9_sub_vic = Null;
+		Global.g9_rule_text = Null;
+		Global.g9_l3_saw = Null;
+		Global.g9_l3_text = Null;
+		Global.g9_after_text = Null;
+		Global.g5_entered = Empty Array;
+		Global.g5_reached = Empty Array;
+		Global.g5_caller_after = Empty Array;
+		Global.g10_bot = Null;
+	}
+}
+
+rule("G1c G1d from a player rule")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.host;
+		Global.g1p_go == 1;
+	}
+
+	actions
+	{
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.g1_caller_own = Last Created Entity;
+		Call Subroutine(g1_make_entity);
+		Global.g1c_ent_new = ((Last Created Entity == Global.g1_callee_made) && (Global.g1_callee_made != Null)) ? 1 : 0;
+		Global.g1c_ent_old = (Last Created Entity == Global.g1_caller_own) ? 1 : 0;
+		Create HUD Text(Null, Custom String("G1c made by the rule"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g6_caller_own = Last Text ID;
+		Call Subroutine(g6_make_text);
+		Global.g1c_txt_new = ((Last Text ID == Global.g6_callee_made) && (Global.g6_callee_made != Null)) ? 1 : 0;
+		Global.g1c_txt_old = (Last Text ID == Global.g6_caller_own) ? 1 : 0;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.g1_caller_own = Last Created Entity;
+		Global.g1_callee_read = Null;
+		Call Subroutine(g1_read_entity);
+		Global.g1d_ent = ((Global.g1_callee_read == Global.g1_caller_own) && (Global.g1_caller_own != Null)) ? 1 : 0;
+		Create HUD Text(Null, Custom String("G1d made by the rule"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g6_caller_own = Last Text ID;
+		Global.g6_callee_read = Null;
+		Call Subroutine(g6_read_text);
+		Global.g1d_txt = ((Global.g6_callee_read == Global.g6_caller_own) && (Global.g6_caller_own != Null)) ? 1 : 0;
+		Global.g1p_done = 1;
+	}
+}
+
+rule("G2 rule A")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.g2_a;
+		Global.g2_go_a == 1;
+	}
+
+	actions
+	{
+		Call Subroutine(g2_outer);
+		Global.g2_done += 1;
+	}
+}
+
+rule("G2 rule B")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.g2_b;
+		Global.g2_go_b == 1;
+	}
+
+	actions
+	{
+		Call Subroutine(g2_outer);
+		Global.g2_done += 1;
+	}
+}
+
+rule("G3a dealt damage")
+{
+	event
+	{
+		Player Dealt Damage;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.g3_armed == 1;
+		Event Player == Global.host;
+		Victim == Global.bot1;
+	}
+
+	actions
+	{
+		Global.g3_tag = 1;
+		Global.g3_fired[1] = 1;
+		Global.g3_rule_ep[1] = Event Player;
+		Global.g3_rule_vic[1] = Victim;
+		Global.g3_rule_att[1] = Attacker;
+		Global.g3_rule_dmg[1] = Event Damage;
+		Call Subroutine(g3_read_events);
+	}
+}
+
+rule("G3b took damage")
+{
+	event
+	{
+		Player Took Damage;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.g3_armed == 1;
+		Event Player == Global.bot1;
+		Attacker == Global.host;
+	}
+
+	actions
+	{
+		Global.g3_tag = 2;
+		Global.g3_fired[2] = 1;
+		Global.g3_rule_ep[2] = Event Player;
+		Global.g3_rule_vic[2] = Victim;
+		Global.g3_rule_att[2] = Attacker;
+		Global.g3_rule_dmg[2] = Event Damage;
+		Call Subroutine(g3_read_events);
+	}
+}
+
+rule("G7a died")
+{
+	event
+	{
+		Player Died;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.g7_armed == 1;
+		Event Player == Global.bot1;
+		Attacker == Global.host;
+	}
+
+	actions
+	{
+		Global.g3_tag = 3;
+		Global.g3_fired[3] = 1;
+		Global.g3_rule_ep[3] = Event Player;
+		Global.g3_rule_vic[3] = Victim;
+		Global.g3_rule_att[3] = Attacker;
+		Global.g3_rule_dmg[3] = Event Damage;
+		Call Subroutine(g3_read_events);
+	}
+}
+
+rule("G7b elimination")
+{
+	event
+	{
+		Player Earned Elimination;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.g7_armed == 1;
+		Event Player == Global.host;
+		Victim == Global.bot1;
+	}
+
+	actions
+	{
+		Global.g3_tag = 4;
+		Global.g3_fired[4] = 1;
+		Global.g3_rule_ep[4] = Event Player;
+		Global.g3_rule_vic[4] = Victim;
+		Global.g3_rule_att[4] = Attacker;
+		Global.g3_rule_dmg[4] = Event Damage;
+		Call Subroutine(g3_read_events);
+	}
+}
+
+rule("G8 global caller")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.g8_go == 1;
+	}
+
+	actions
+	{
+		Call Subroutine(g8_read);
+		Global.g8_global_seen = Global.g8_seen;
+		Global.g8_global_runs += 1;
+		Global.g8_go = 0;
+	}
+}
+
+rule("G8 player caller")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.bot3;
+		Global.g8_pgo == 1;
+	}
+
+	actions
+	{
+		Call Subroutine(g8_read);
+		Global.g8_player_seen = Global.g8_seen;
+	}
+}
+
+rule("G8b wait, then call")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.host;
+		Global.g8b_go == 1;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Call Subroutine(g8_read);
+		Global.g8b_seen = Global.g8_seen;
+		Global.g8b_done = 1;
+	}
+}
+
+rule("G9 took damage")
+{
+	event
+	{
+		Player Took Damage;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.g9_armed == 1;
+		Event Player == Global.bot1;
+		Attacker == Global.host;
+	}
+
+	actions
+	{
+		Global.g9_fired = 1;
+		Global.g9_rule_ep = Event Player;
+		Global.g9_rule_vic = Victim;
+		Global.g9_rule_dmg = Event Damage;
+		Create HUD Text(Null, Custom String("G9 made by the rule"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g9_rule_text = Last Text ID;
+		Call Subroutine(g9_level1);
+		Global.g9_after_text = Last Text ID;
+	}
+}
+
+rule("G5a caller, condition false by the call")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.g5a_go == 1;
+	}
+
+	actions
+	{
+		Global.g5a_go = 0;
+		Global.g5_tag = 1;
+		Call Subroutine(g5_abort_probe);
+		Global.g5_caller_after[1] = 1;
+	}
+}
+
+rule("G5b caller, condition still true")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.g5b_go == 1;
+	}
+
+	actions
+	{
+		Global.g5_tag = 2;
+		Call Subroutine(g5_abort_probe);
+		Global.g5_caller_after[2] = 1;
+		Global.g5b_go = 0;
+	}
+}
+
+rule("G5c control, abort in the rule")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.g5c_go == 1;
+	}
+
+	actions
+	{
+		Global.g5c_go = 0;
+		Global.g5_entered[3] = 1;
+		Abort If Condition Is False;
+		Global.g5_reached[3] = 1;
+	}
+}
+
+rule("G5d caller of the loop probe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.g5l_go == 1;
+	}
+
+	actions
+	{
+		Global.g5_loop_entries += 1;
+		Call Subroutine(g5_loop_probe);
+		Global.g5_loop_caller_after += 1;
+	}
+}
+
+rule("G10 bot rule")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.g10_bot;
+		Global.g10_go == 1;
+	}
+
+	actions
+	{
+		Call Subroutine(g10_make);
+		Create HUD Text(All Players(All Teams), Custom String("G10 made in the rule: {0}   value {1}", Event Player, Event Player.g10_val), Null, Null, Right, 32, Color(Lime Green), Color(White), Color(White), String, Default Visibility);
+		Create In-World Text(All Players(All Teams), Custom String("rule {0}", Event Player.g10_val), Position Of(Event Player) + Vector(0, 3.2, 0), 2, Do Not Clip, Visible To Position and String, Color(Lime Green), Default Visibility);
+	}
+}
+
+rule("OverRust outline verification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust outline probes: step out of the spawn room and press Interact to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Wait Until((!Is In Spawn Room(Host Player)) && Is Button Held(Host Player, Button(Interact)), 9999);
+		Destroy All HUD Text;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust outline probes   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.g1_caller_own = Last Created Entity;
+		Call Subroutine(g1_make_entity);
+		Global.g1_after = Last Created Entity;
+		Global._tmp0 = ((Global.g1_after == Global.g1_callee_made) && (Global.g1_callee_made != Null)) && (Global.g1_after != Global.g1_caller_own);
+		Global.detail = Custom String("caller sees the callee's effect {0} (1)   still its own {1} (0)", ((Global.g1_after == Global.g1_callee_made) && (Global.g1_callee_made != Null)) ? 1 : 0, (Global.g1_after == Global.g1_caller_own) ? 1 : 0);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G1a  callee creates an effect, caller reads Last Created Entity"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G1a  callee creates an effect, caller reads Last Created Entity"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.g1_caller_own = Last Created Entity;
+		Global.g1_callee_read = Null;
+		Call Subroutine(g1_read_entity);
+		Global._tmp0 = (Global.g1_callee_read == Global.g1_caller_own) && (Global.g1_caller_own != Null);
+		Global.detail_2 = Custom String("callee sees the caller's effect {0} (1)", ((Global.g1_callee_read == Global.g1_caller_own) && (Global.g1_caller_own != Null)) ? 1 : 0);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G1b  caller creates an effect, callee reads Last Created Entity"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G1b  caller creates an effect, callee reads Last Created Entity"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Create HUD Text(Null, Custom String("G6a made by the rule"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g6_caller_own = Last Text ID;
+		Call Subroutine(g6_make_text);
+		Global.g6_after = Last Text ID;
+		Global._tmp0 = ((Global.g6_after == Global.g6_callee_made) && (Global.g6_callee_made != Null)) && (Global.g6_after != Global.g6_caller_own);
+		Global.detail_3 = Custom String("caller sees the callee's text {0} (1)   still its own {1} (0)", ((Global.g6_after == Global.g6_callee_made) && (Global.g6_callee_made != Null)) ? 1 : 0, (Global.g6_after == Global.g6_caller_own) ? 1 : 0);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G6a  callee creates a text, caller reads Last Text ID"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G6a  callee creates a text, caller reads Last Text ID"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Create HUD Text(Null, Custom String("G6b made by the rule"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g6_caller_own = Last Text ID;
+		Global.g6_callee_read = Null;
+		Call Subroutine(g6_read_text);
+		Global._tmp0 = (Global.g6_callee_read == Global.g6_caller_own) && (Global.g6_caller_own != Null);
+		Global.detail_4 = Custom String("callee sees the caller's text {0} (1)", ((Global.g6_callee_read == Global.g6_caller_own) && (Global.g6_caller_own != Null)) ? 1 : 0);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G6b  caller creates a text, callee reads Last Text ID"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G6b  caller creates a text, callee reads Last Text ID"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 2;
+		Global.g1p_go = 1;
+		Wait Until(Global.g1p_done == 1, 3);
+		If(Global.g1p_done == 1);
+			Global._tmp0 = (((Global.g1c_ent_new == 1) && (Global.g1c_ent_old == 0)) && (Global.g1c_txt_new == 1)) && (Global.g1c_txt_old == 0);
+			Global.detail_5 = Custom String("effect: callee's {0} (1) own {1} (0)   text: callee's {2}", Global.g1c_ent_new, Global.g1c_ent_old, Custom String("{0} (1) own {1} (0)", Global.g1c_txt_new, Global.g1c_txt_old));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G1c  player rule: callee creates, caller reads (effect, text)"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G1c  player rule: callee creates, caller reads (effect, text)"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 16;
+			End;
+			Global._tmp1 = (Global.g1d_ent == 1) && (Global.g1d_txt == 1);
+			Global.detail_6 = Custom String("effect: caller's {0} (1)   text: caller's {1} (1)", Global.g1d_ent, Global.g1d_txt);
+			If(Global._tmp1);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G1d  player rule: caller creates, callee reads (effect, text)"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G1d  player rule: caller creates, callee reads (effect, text)"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 32;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G1c G1d  the host's player rule never ran"), Custom String(""), Null, Left, 5, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.stage = 3;
+		Create Dummy Bot(Hero(Roadhog), Global.bot_team, 1, Position Of(Global.host) + Vector(3, 0, 0), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Mei), Global.bot_team, 2, Position Of(Global.host) + Vector(-3, 0, 0), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Junkrat), Global.bot_team, 3, Position Of(Global.host) + Vector(0, 0, 3), Vector(0, 0, 1));
+		Wait(1.5, Ignore Condition);
+		Global.bot1 = Players In Slot(1, Global.bot_team);
+		Global.bot2 = Players In Slot(2, Global.bot_team);
+		Global.bot3 = Players In Slot(3, Global.bot_team);
+		If(Global.bot1 == Null);
+			Global.bot1 = Filtered Array(All Players(All Teams), Current Array Element != Global.host)[0];
+		End;
+		If(Global.bot2 == Null);
+			Global.bot2 = Filtered Array(All Players(All Teams), (Current Array Element != Global.host) && (Current Array Element != Global.bot1))[0];
+		End;
+		If(Global.bot3 == Null);
+			Global.bot3 = Filtered Array(All Players(All Teams), ((Current Array Element != Global.host) && (Current Array Element != Global.bot1)) && (Current Array Element != Global.bot2))[0];
+		End;
+		Global.stage = 4;
+		Global.g2_a = Global.bot2;
+		Global.g2_b = Global.bot3;
+		Global.g2_log = Empty Array;
+		Global.g2_done = 0;
+		Global.g2_go_a = 1;
+		Wait(0.3, Ignore Condition);
+		Global.g2_go_b = 1;
+		Wait Until(Global.g2_done == 2, 4);
+		If(Global.g2_done == 2);
+			Global._tmp0 = (((((((((Global.g2_a != Null) && (Global.g2_b != Null)) && (Global.g2_a != Global.g2_b)) && (Count Of(Global.g2_log) == 6)) && (Global.g2_log[0] == Global.g2_a)) && (Global.g2_log[1] == Global.g2_b)) && (Global.g2_log[2] == Global.g2_a)) && (Global.g2_log[3] == Global.g2_a)) && (Global.g2_log[4] == Global.g2_b)) && (Global.g2_log[5] == Global.g2_b);
+			Global.detail_7 = Custom String("A in S {0} ({1})  in O {2}", Global.g2_log[2], Global.g2_a, Custom String("{0} ({1})   B in S {2}", Global.g2_log[3], Global.g2_a, Custom String("{0} ({1})  in O {2} ({1})", Global.g2_log[4], Global.g2_b, Global.g2_log[5])));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G2  Event Player after a wait one level down, two callers"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G2  Event Player after a wait one level down, two callers"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 64;
+			End;
+		Else;
+			Global.detail_8 = Custom String("returned {0} (2)", Global.g2_done);
+			Create HUD Text(All Players(All Teams), Custom String("??     G2  the two calls did not both return"), Global.detail_8, Null, Left, 7, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.stage = 5;
+		Global.g3_fired = Empty Array;
+		Global.g3_armed = 1;
+		Damage(Global.bot1, Global.host, 20);
+		Wait(1, Ignore Condition);
+		Global.g3_armed = 0;
+		If(Global.g3_fired[1] == 1);
+			Global._tmp0 = (((Global.g3_sub_ep[1] == Global.g3_rule_ep[1]) && (Global.g3_sub_vic[1] == Global.g3_rule_vic[1])) && (Global.g3_sub_att[1] == Global.g3_rule_att[1])) && (Global.g3_sub_dmg[1] == Global.g3_rule_dmg[1]);
+			Global.detail_9 = Custom String("Event Player {0} ({1})   Victim {2}", Global.g3_sub_ep[1], Global.g3_rule_ep[1], Custom String("{0} ({1})   Attacker {2}", Global.g3_sub_vic[1], Global.g3_rule_vic[1], Custom String("{0} ({1})   damage {2}", Global.g3_sub_att[1], Global.g3_rule_att[1], Custom String("{0} ({1})", Global.g3_sub_dmg[1], Global.g3_rule_dmg[1]))));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G3a  Dealt Damage rule (host) -> subroutine"), Global.detail_9, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G3a  Dealt Damage rule (host) -> subroutine"), Global.detail_9, Null, Left, 8, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 128;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G3a  Dealt Damage rule (host) -> subroutine"), Custom String("the event never fired"), Null, Left, 8, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		If(Global.g3_fired[2] == 1);
+			Global._tmp0 = (((Global.g3_sub_ep[2] == Global.g3_rule_ep[2]) && (Global.g3_sub_vic[2] == Global.g3_rule_vic[2])) && (Global.g3_sub_att[2] == Global.g3_rule_att[2])) && (Global.g3_sub_dmg[2] == Global.g3_rule_dmg[2]);
+			Global.detail_10 = Custom String("Event Player {0} ({1})   Victim {2}", Global.g3_sub_ep[2], Global.g3_rule_ep[2], Custom String("{0} ({1})   Attacker {2}", Global.g3_sub_vic[2], Global.g3_rule_vic[2], Custom String("{0} ({1})   damage {2}", Global.g3_sub_att[2], Global.g3_rule_att[2], Custom String("{0} ({1})", Global.g3_sub_dmg[2], Global.g3_rule_dmg[2]))));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G3b  Took Damage rule (bot), same damage -> subroutine"), Global.detail_10, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G3b  Took Damage rule (bot), same damage -> subroutine"), Global.detail_10, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 256;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G3b  Took Damage rule (bot), same damage -> subroutine"), Custom String("the event never fired"), Null, Left, 9, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.stage = 6;
+		Global.g9_armed = 1;
+		Damage(Global.bot1, Global.host, 17);
+		Wait(1, Ignore Condition);
+		Global.g9_armed = 0;
+		If(Global.g9_fired == 1);
+			Global._tmp0 = (((Global.g9_sub_ep == Global.g9_rule_ep) && (Global.g9_sub_vic == Global.g9_rule_vic)) && (Global.g9_sub_dmg == Global.g9_rule_dmg)) && (Global.g9_rule_dmg > 0);
+			Global.detail_11 = Custom String("Event Player {0} ({1})   Victim {2}", Global.g9_sub_ep, Global.g9_rule_ep, Custom String("{0} ({1})   damage {2}", Global.g9_sub_vic, Global.g9_rule_vic, Custom String("{0} ({1})", Global.g9_sub_dmg, Global.g9_rule_dmg)));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G9a  event values three call levels down"), Global.detail_11, Null, Left, 10, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G9a  event values three call levels down"), Global.detail_11, Null, Left, 10, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 8192;
+			End;
+			Global._tmp1 = ((Global.g9_l3_saw == Global.g9_rule_text) && (Global.g9_after_text == Global.g9_l3_text)) && (Global.g9_l3_text != Global.g9_rule_text);
+			Global.detail_12 = Custom String("level 3 sees the rule's text {0} (1)   rule sees level 3's text {1} (1)", (Global.g9_l3_saw == Global.g9_rule_text) ? 1 : 0, ((Global.g9_after_text == Global.g9_l3_text) && (Global.g9_l3_text != Global.g9_rule_text)) ? 1 : 0);
+			If(Global._tmp1);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G9b  Last Text ID three call levels down, both ways"), Global.detail_12, Null, Left, 11, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G9b  Last Text ID three call levels down, both ways"), Global.detail_12, Null, Left, 11, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 16384;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G9  the damage event never fired"), Custom String(""), Null, Left, 10, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.stage = 7;
+		Global.g8_pgo = 1;
+		Wait(0.3, Ignore Condition);
+		Global.g8_go = 1;
+		Wait(0.3, Ignore Condition);
+		Global._tmp0 = (((Global.bot3 != Null) && (Global.g8_player_seen == Global.bot3)) && (Global.g8_global_runs == 1)) && (Global.g8_global_seen == Null);
+		Global.detail_13 = Custom String("global call reads {0} (null) is null {1} (1)   player call reads {2}", Global.g8_global_seen, (Global.g8_global_seen == Null) ? 1 : 0, Custom String("{0} ({1})", Global.g8_player_seen, Global.bot3));
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G8a  Event Player in a subroutine called from a global rule"), Global.detail_13, Null, Left, 12, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G8a  Event Player in a subroutine called from a global rule"), Global.detail_13, Null, Left, 12, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2048;
+		End;
+		Global.g8b_go = 1;
+		Wait(0.4, Ignore Condition);
+		Global.g8_go = 1;
+		Wait Until(Global.g8b_done == 1, 3);
+		Global._tmp0 = ((Global.g8b_done == 1) && (Global.g8b_seen == Global.host)) && (Global.g8_global_runs == 2);
+		Global.detail_14 = Custom String("player call reads {0} ({1})   global calls {2} (2)", Global.g8b_seen, Global.host, Global.g8_global_runs);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G8b  after a wait, with a global call in between"), Global.detail_14, Null, Left, 13, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G8b  after a wait, with a global call in between"), Global.detail_14, Null, Left, 13, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4096;
+		End;
+		Global.stage = 8;
+		Global.g5_entered = Empty Array;
+		Global.g5_reached = Empty Array;
+		Global.g5_caller_after = Empty Array;
+		Global.g5a_go = 1;
+		Wait(0.3, Ignore Condition);
+		Global.g5b_go = 1;
+		Wait(0.3, Ignore Condition);
+		Global.g5c_go = 1;
+		Wait(0.3, Ignore Condition);
+		Global._tmp0 = ((Global.g5_entered[1] == 1) && (Global.g5_reached[1] == 0)) && (Global.g5_caller_after[1] == 1);
+		Global.detail_15 = Custom String("entered {0} (1)   went on past it {1} (0)   caller went on {2} (1)", Global.g5_entered[1], Global.g5_reached[1], Global.g5_caller_after[1]);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5a  Abort If Condition Is False in a subroutine, caller's condition false"), Global.detail_15, Null, Left, 14, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5a  Abort If Condition Is False in a subroutine, caller's condition false"), Global.detail_15, Null, Left, 14, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32768;
+		End;
+		Global._tmp1 = ((Global.g5_entered[2] == 1) && (Global.g5_reached[2] == 1)) && (Global.g5_caller_after[2] == 1);
+		Global.detail_16 = Custom String("entered {0} (1)   went on past it {1} (1)   caller went on {2} (1)", Global.g5_entered[2], Global.g5_reached[2], Global.g5_caller_after[2]);
+		If(Global._tmp1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5b  the same, caller's condition true"), Global.detail_16, Null, Left, 15, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5b  the same, caller's condition true"), Global.detail_16, Null, Left, 15, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 65536;
+		End;
+		Global._tmp0 = (Global.g5_entered[3] == 1) && (Global.g5_reached[3] == 0);
+		Global.detail_17 = Custom String("entered {0} (1)   went on past it {1} (0)", Global.g5_entered[3], Global.g5_reached[3]);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5c  control: the same action in the rule"), Global.detail_17, Null, Left, 16, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5c  control: the same action in the rule"), Global.detail_17, Null, Left, 16, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 131072;
+		End;
+		Global.g5_loops = 0;
+		Global.g5_loop_entries = 0;
+		Global.g5_loop_after = 0;
+		Global.g5_loop_caller_after = 0;
+		Global.g5l_go = 1;
+		Wait(1.5, Ignore Condition);
+		Global._tmp0 = (((Global.g5_loops == 3) && (Global.g5_loop_entries == 1)) && (Global.g5_loop_after == 1)) && (Global.g5_loop_caller_after == 1);
+		Global.detail_18 = Custom String("passes {0} (3)   rule entered {1} (1)   past the loop {2}", Global.g5_loops, Global.g5_loop_entries, Custom String("{0} (1)   caller went on {1} (1)", Global.g5_loop_after, Global.g5_loop_caller_after));
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5d  Loop If Condition Is True in a subroutine"), Global.detail_18, Null, Left, 17, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5d  Loop If Condition Is True in a subroutine"), Global.detail_18, Null, Left, 17, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 262144;
+		End;
+		Global.stage = 9;
+		Global.g7_armed = 1;
+		Kill(Global.bot1, Global.host);
+		Wait(1, Ignore Condition);
+		Global.g7_armed = 0;
+		If(Global.g3_fired[3] == 1);
+			Global._tmp0 = (((Global.g3_sub_ep[3] == Global.g3_rule_ep[3]) && (Global.g3_sub_vic[3] == Global.g3_rule_vic[3])) && (Global.g3_sub_att[3] == Global.g3_rule_att[3])) && (Global.g3_sub_dmg[3] == Global.g3_rule_dmg[3]);
+			Global.detail_19 = Custom String("Event Player {0} ({1})   Victim {2}", Global.g3_sub_ep[3], Global.g3_rule_ep[3], Custom String("{0} ({1})   Attacker {2}", Global.g3_sub_vic[3], Global.g3_rule_vic[3], Custom String("{0} ({1})   damage {2}", Global.g3_sub_att[3], Global.g3_rule_att[3], Custom String("{0} ({1})", Global.g3_sub_dmg[3], Global.g3_rule_dmg[3]))));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G7a  Died rule (bot) -> subroutine"), Global.detail_19, Null, Left, 18, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G7a  Died rule (bot) -> subroutine"), Global.detail_19, Null, Left, 18, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 512;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G7a  Died rule (bot) -> subroutine"), Custom String("the event never fired"), Null, Left, 18, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		If(Global.g3_fired[4] == 1);
+			Global._tmp0 = (((Global.g3_sub_ep[4] == Global.g3_rule_ep[4]) && (Global.g3_sub_vic[4] == Global.g3_rule_vic[4])) && (Global.g3_sub_att[4] == Global.g3_rule_att[4])) && (Global.g3_sub_dmg[4] == Global.g3_rule_dmg[4]);
+			Global.detail_20 = Custom String("Event Player {0} ({1})   Victim {2}", Global.g3_sub_ep[4], Global.g3_rule_ep[4], Custom String("{0} ({1})   Attacker {2}", Global.g3_sub_vic[4], Global.g3_rule_vic[4], Custom String("{0} ({1})   damage {2}", Global.g3_sub_att[4], Global.g3_rule_att[4], Custom String("{0} ({1})", Global.g3_sub_dmg[4], Global.g3_rule_dmg[4]))));
+			If(Global._tmp0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   G7b  Elimination rule (host), same kill -> subroutine"), Global.detail_20, Null, Left, 19, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   G7b  Elimination rule (host), same kill -> subroutine"), Global.detail_20, Null, Left, 19, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 1024;
+			End;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("??     G7b  Elimination rule (host), same kill -> subroutine"), Custom String("the event never fired"), Null, Left, 19, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.stage = 10;
+		Global.g10_bot = Global.bot2;
+		Global.bot2.g10_val = 11;
+		Global.g10_go = 1;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   G10  watch the two lines below and the two texts over Mei"), Custom String("now: all four show 11; in 3 s they must change to 4242 and Mei moves 4 m"), Null, Right, 30, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(3, Ignore Condition);
+		Global.bot2.g10_val = 4242;
+		Teleport(Global.bot2, Position Of(Global.bot2) + Vector(0, 0, 4));
+		Wait(1, Ignore Condition);
+		Global.stage = 99;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   done"), Custom String("screenshot the whole screen (both columns) and the texts over Mei"), Null, Right, 40, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("g1_make_entity")
+{
+	event
+	{
+		Subroutine;
+		g1_make_entity;
+	}
+
+	actions
+	{
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.g1_callee_made = Last Created Entity;
+	}
+}
+
+rule("g1_read_entity")
+{
+	event
+	{
+		Subroutine;
+		g1_read_entity;
+	}
+
+	actions
+	{
+		Global.g1_callee_read = Last Created Entity;
+	}
+}
+
+rule("g6_make_text")
+{
+	event
+	{
+		Subroutine;
+		g6_make_text;
+	}
+
+	actions
+	{
+		Create HUD Text(Null, Custom String("G6 made by the callee"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g6_callee_made = Last Text ID;
+	}
+}
+
+rule("g6_read_text")
+{
+	event
+	{
+		Subroutine;
+		g6_read_text;
+	}
+
+	actions
+	{
+		Global.g6_callee_read = Last Text ID;
+	}
+}
+
+rule("g2_outer")
+{
+	event
+	{
+		Subroutine;
+		g2_outer;
+	}
+
+	actions
+	{
+		Modify Global Variable(g2_log, Append To Array, Event Player);
+		Call Subroutine(g2_inner);
+		Modify Global Variable(g2_log, Append To Array, Event Player);
+	}
+}
+
+rule("g2_inner")
+{
+	event
+	{
+		Subroutine;
+		g2_inner;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Modify Global Variable(g2_log, Append To Array, Event Player);
+	}
+}
+
+rule("g3_read_events")
+{
+	event
+	{
+		Subroutine;
+		g3_read_events;
+	}
+
+	actions
+	{
+		Global.g3_sub_ep[Global.g3_tag] = Event Player;
+		Global.g3_sub_vic[Global.g3_tag] = Victim;
+		Global.g3_sub_att[Global.g3_tag] = Attacker;
+		Global.g3_sub_dmg[Global.g3_tag] = Event Damage;
+	}
+}
+
+rule("g8_read")
+{
+	event
+	{
+		Subroutine;
+		g8_read;
+	}
+
+	actions
+	{
+		Global.g8_seen = Event Player;
+		Global.g8_calls += 1;
+	}
+}
+
+rule("g9_level1")
+{
+	event
+	{
+		Subroutine;
+		g9_level1;
+	}
+
+	actions
+	{
+		Call Subroutine(g9_level2);
+	}
+}
+
+rule("g9_level2")
+{
+	event
+	{
+		Subroutine;
+		g9_level2;
+	}
+
+	actions
+	{
+		Call Subroutine(g9_level3);
+	}
+}
+
+rule("g9_level3")
+{
+	event
+	{
+		Subroutine;
+		g9_level3;
+	}
+
+	actions
+	{
+		Global.g9_sub_ep = Event Player;
+		Global.g9_sub_vic = Victim;
+		Global.g9_sub_dmg = Event Damage;
+		Global.g9_l3_saw = Last Text ID;
+		Create HUD Text(Null, Custom String("G9 made three levels down"), Null, Null, Right, 90, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.g9_l3_text = Last Text ID;
+	}
+}
+
+rule("g5_abort_probe")
+{
+	event
+	{
+		Subroutine;
+		g5_abort_probe;
+	}
+
+	actions
+	{
+		Global.g5_entered[Global.g5_tag] = 1;
+		Abort If Condition Is False;
+		Global.g5_reached[Global.g5_tag] = 1;
+	}
+}
+
+rule("g5_loop_probe")
+{
+	event
+	{
+		Subroutine;
+		g5_loop_probe;
+	}
+
+	actions
+	{
+		Global.g5_loops += 1;
+		If(Global.g5_loops >= 3);
+			Global.g5l_go = 0;
+		End;
+		If(Global.g5_loops >= 8);
+			Abort;
+		End;
+		Wait(0.05, Ignore Condition);
+		Loop If Condition Is True;
+		Global.g5_loop_after += 1;
+	}
+}
+
+rule("g10_make")
+{
+	event
+	{
+		Subroutine;
+		g10_make;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("G10 made in the subroutine: {0}   value {1}", Event Player, Event Player.g10_val), Null, Null, Right, 31, Color(Orange), Color(White), Color(White), String, Default Visibility);
+		Create In-World Text(All Players(All Teams), Custom String("subroutine {0}", Event Player.g10_val), Position Of(Event Player) + Vector(0, 2.5, 0), 2, Do Not Clip, Visible To Position and String, Color(Orange), Default Visibility);
+	}
+}
