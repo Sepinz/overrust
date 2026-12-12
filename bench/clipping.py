@@ -40,6 +40,7 @@ def refuse_old(exe: str) -> SystemExit:
 _WARNING = re.compile(r"^WARNING: clipped(?: in the (\S+) scenario)?:", re.M)
 _NONE = re.compile(r"^clipping: none$", re.M)
 _COMPARE = re.compile(r"^.* was clipped in the (\S+) world by (\S+) at tick (\d+)", re.M)
+_COMPARE_LINE = re.compile(r"^clipping: (none|clipped in .*)$", re.M)
 
 
 def text_clips(stdout: str) -> list[str]:
@@ -86,6 +87,23 @@ def work_clipped(work: dict | None) -> bool:
     if "clipped" not in work:
         raise OldBuild("the stored work has no `clipped` field")
     return bool(work["clipped"])
+
+
+def compare_verdict(returncode: int, stdout: str) -> str:
+    """What `overrust compare` found, with clipping told apart: `same`,
+    `clipped` (no difference, but a simulator cap cut a run short, so only
+    the ticks before the cut or the stop were compared: not "same"),
+    `different` (a difference is a difference, clipped or not) or `error`.
+
+    Raises OldBuild when a verdict of 0 or 1 has no `clipping:` line."""
+    if returncode not in (0, 1):
+        return "error"
+    m = _COMPARE_LINE.search(stdout)
+    if not m:
+        raise OldBuild("no `clipping:` line in the compare output")
+    if returncode == 1:
+        return "different"
+    return "same" if m.group(1) == "none" else "clipped"
 
 
 def mark(before: list[str], after: list[str]) -> dict:

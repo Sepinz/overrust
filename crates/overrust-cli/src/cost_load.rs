@@ -95,7 +95,9 @@ pub(crate) fn condition_rows(s: &mut String, runs: &[Run], model: ConditionModel
                 &format!("  {label}{mark}"),
                 runs,
                 &|r| match r.outcome.cost.classes(m) {
-                    Some(w) => format!("{:.1}", w.get(class) as f64 / r.seconds),
+                    Some(w) => r.rate_seconds().map_or("-".into(), |sec| {
+                        format!("{:.1}", w.get(class) as f64 / sec)
+                    }),
                     None => "-".into(),
                 },
             );
@@ -117,8 +119,10 @@ pub(crate) fn class_table(s: &mut String, runs: &[Run]) {
     for c in CLASSES {
         let _ = write!(s, "  {:<25}", c.name());
         for r in runs {
-            let rate = r.outcome.cost.work.get(c) as f64 / r.seconds;
-            let cell = format!("{rate:.1} ({})", r.outcome.cost.peak.get(c));
+            let rate = r.rate_seconds().map_or("-".into(), |sec| {
+                format!("{:.1}", r.outcome.cost.work.get(c) as f64 / sec)
+            });
+            let cell = format!("{rate} ({})", r.outcome.cost.peak.get(c));
             let _ = write!(s, "{cell:>18}");
         }
         let _ = writeln!(s);
@@ -160,7 +164,11 @@ pub(crate) fn load_lines(s: &mut String, runs: &[Run], prices: Option<&Prices>) 
                 let _ = write!(s, "{:>24}", "-");
                 continue;
             };
-            let e = p.estimate(&w, r.seconds);
+            let Some(sec) = r.rate_seconds() else {
+                let _ = write!(s, "{:>24}", "-");
+                continue;
+            };
+            let e = p.estimate(&w, sec);
             unpriced.extend(e.unpriced.iter().copied());
             let _ = write!(s, "{:>24}", interval(&e));
         }
@@ -287,12 +295,20 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             r.scenario.config(1).players.len(),
             num(r.seconds)
         );
-        by_model(&mut s, &mut |out, m| {
-            c.classes(m).is_some_and(|w| {
-                work_object(out, &w, r.seconds);
-                true
-            })
-        });
+        match r.rate_seconds() {
+            Some(sec) => by_model(&mut s, &mut |out, m| {
+                c.classes(m).is_some_and(|w| {
+                    work_object(out, &w, sec);
+                    true
+                })
+            }),
+            None => s.push_str("null"),
+        }
+        s.push_str(",\"rate_unavailable\":");
+        match r.outcome.clip {
+            Some(k) => string(&mut s, &crate::clipping::no_rate(k, r.requested)),
+            None => s.push_str("null"),
+        }
         s.push_str(",\"clipped\":");
         s.push_str(&crate::clipping::json(
             r.outcome.clip,
@@ -302,14 +318,14 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         s.push_str(",\"peak\":");
         work_object(&mut s, &c.peak, 1.0);
         s.push_str(",\"load\":");
-        match j.prices {
-            Some(pr) => by_model(&mut s, &mut |out, m| {
+        match (j.prices, r.rate_seconds()) {
+            (Some(pr), Some(sec)) => by_model(&mut s, &mut |out, m| {
                 c.classes(m).is_some_and(|w| {
-                    estimate_object(out, &pr.estimate(&w, r.seconds));
+                    estimate_object(out, &pr.estimate(&w, sec));
                     true
                 })
             }),
-            None => s.push_str("null"),
+            _ => s.push_str("null"),
         }
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
@@ -335,11 +351,14 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
                 .map(|w| of_rule(w, j.conditions))
                 .unwrap_or_default();
             s.push_str("{\"per_second\":");
-            work_object(&mut s, &w, r.seconds);
-            s.push_str(",\"load\":");
-            match j.prices {
-                Some(pr) => estimate_object(&mut s, &pr.estimate(&w, r.seconds)),
+            match r.rate_seconds() {
+                Some(sec) => work_object(&mut s, &w, sec),
                 None => s.push_str("null"),
+            }
+            s.push_str(",\"load\":");
+            match (j.prices, r.rate_seconds()) {
+                (Some(pr), Some(sec)) => estimate_object(&mut s, &pr.estimate(&w, sec)),
+                _ => s.push_str("null"),
             }
             s.push('}');
         }

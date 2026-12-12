@@ -78,6 +78,14 @@ pub(crate) struct Run {
     pub(crate) requested: u32,
 }
 
+impl Run {
+    /// The seconds the figures are rates over; `None` for a clipped run,
+    /// which has no rate: its ticks are the cap's, not the program's.
+    pub(crate) fn rate_seconds(&self) -> Option<f64> {
+        self.outcome.clip.is_none().then_some(self.seconds)
+    }
+}
+
 /// How to run and show the report.
 #[derive(Clone, Copy)]
 pub struct Settings<'a> {
@@ -169,18 +177,40 @@ pub fn report(
     let cx = Ctx { model, prices };
     let mut s = String::new();
     summary(&mut s, &p, &runs, (goal, mode), &cx);
+    let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
+    // A clipped scenario has no rate, so it is out of the rankings.
+    let (clipped, runs): (Vec<Run>, Vec<Run>) =
+        runs.into_iter().partition(|r| r.outcome.clip.is_some());
+    if runs.is_empty() {
+        let _ = writeln!(
+            s,
+            "\nno rankings or suggestions: every scenario was clipped, so none has a rate"
+        );
+    } else if !clipped.is_empty() {
+        let _ = writeln!(
+            s,
+            "\n(the rankings and suggestions leave out the clipped scenarios: they have no rate)"
+        );
+    }
+    if runs.is_empty() {
+        return Ok(finish(s, &all));
+    }
     rules(&mut s, &p, &runs, &places, &cx);
     conditions(&mut s, &p, &runs, &places, &cx);
     actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs, &cx);
-    let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
+    Ok(finish(s, &all))
+}
+
+/// The report's closing note on what its figures rest on.
+fn finish(mut s: String, all: &Reliance) -> String {
     if let Some(line) = all.line(4) {
         let _ = writeln!(
             s,
             "\nsimulated figures: {line}\n(not measured in game: `overrust simulate` lists where; see docs/fidelity.md)"
         );
     }
-    Ok(s)
+    s
 }
 
 /// The elements of Workshop text as written: what the game's editor counts
@@ -799,6 +829,12 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
             );
         }
         assert!(!text.contains("clipping: none"), "{text}");
+        // No rate for a clipped scenario, and nothing to rank.
+        assert!(
+            text.contains("every scenario was clipped, so none has a rate"),
+            "{text}"
+        );
+        assert!(!text.contains("busiest rules"), "{text}");
         let out = report(
             SPIN,
             &[],
@@ -824,6 +860,14 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
             assert_eq!(k.at(&["by_cap", "sched.tick-budget"]).as_u32(), Some(0));
             assert_eq!(k.get("ticks_run").as_u32(), Some(1));
             assert_eq!(k.get("ticks_requested").as_u32(), Some(313));
+            assert!(sc.get("per_second").is_null() && sc.get("load").is_null());
+            assert!(
+                sc.get("rate_unavailable")
+                    .as_str()
+                    .unwrap()
+                    .contains("sched.action-cap")
+            );
+            assert!(sc.at(&["peak", "action"]).as_f64().is_some());
         }
     }
 
@@ -862,6 +906,12 @@ clipping: none
             assert_eq!(k.get("ticks").as_u32(), Some(0));
             assert!(k.get("cap").is_null() && k.get("first_tick").is_null());
             assert_eq!(k.get("ticks_run"), k.get("ticks_requested"));
+            assert!(sc.get("rate_unavailable").is_null());
+            assert!(
+                sc.at(&["per_second", "every-tick", "action"])
+                    .as_f64()
+                    .is_some()
+            );
         }
     }
 

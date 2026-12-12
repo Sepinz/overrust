@@ -30,6 +30,8 @@ import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
+sys.path.insert(0, str(BENCH))
+import clipping  # noqa: E402
 ROOT = BENCH.parent
 EXE = ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")
 OVERPY = BENCH / "competitors" / "overpy" / "node_modules" / "overpy"
@@ -327,7 +329,14 @@ def main() -> int:
             status = "OverPy writes invalid text"
         else:
             c = run([str(EXE), "compare", r["out"], str(w3), "--seconds", "3", "--scenario", "duel"])
-            if c.returncode == 0:
+            try:
+                verdict = clipping.compare_verdict(c.returncode, c.stdout)
+            except clipping.OldBuild:
+                raise clipping.refuse_old(str(EXE)) from None
+            if verdict == "clipped":
+                # Only the ticks before a simulator cap's cut were compared.
+                status = "clipped"
+            elif verdict == "same":
                 status = "same"
             else:
                 status = "DIFFERENT"

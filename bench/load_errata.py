@@ -75,9 +75,16 @@ def one(a: argparse.Namespace, f: Path, t: Path) -> dict:
         return row
     r = subprocess.run(
         [a.old, "compare", str(base), str(flagged), "--seconds", str(a.seconds)],
-        capture_output=True, timeout=1800,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
     )
-    row["same"] = r.returncode == 0
+    # The old build compares, and may not say whether it clipped; the new
+    # one does, and a run clipped there is "clipped", never "same".
+    try:
+        verdict = clipping.compare_verdict(r.returncode, r.stdout)
+    except clipping.OldBuild:
+        verdict = "same" if r.returncode == 0 else "different"
+    row["compare"] = verdict
+    row["same"] = verdict == "same"
     s = str(min(a.seconds, 20))
     cmds = {
         "old": [a.old, "cost"],
@@ -124,7 +131,8 @@ def main() -> None:
         "errors": sum(1 for r in rows if r.get("error")),
         "changed": len(changed),
         "clipped": sum(1 for r in changed if clipping.is_clipped(r["clipped"])),
-        "different": sum(1 for r in changed if not r["same"]),
+        "different": sum(1 for r in changed if r["compare"] == "different"),
+        "compare_clipped": sum(1 for r in changed if r["compare"] == "clipped"),
     }
     for way in WAYS:
         ok = [r[way] for r in changed if None not in r[way]]

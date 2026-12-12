@@ -123,12 +123,24 @@ pub(crate) fn render(
         })
         .collect();
     let c = o.cost;
+    // A clipped run has no per-tick rate (null): its ticks are the cap's.
     let ticks = f64::from(cfg.ticks.max(1));
+    let per_tick = |n: u64| {
+        if o.clip.is_some() {
+            Json::Null
+        } else {
+            Json::Num(n as f64 / ticks)
+        }
+    };
     let work = obj([
         ("actions", Json::Num(c.actions as f64)),
         ("values", Json::Num(c.values as f64)),
-        ("actions_per_tick", Json::Num(c.actions as f64 / ticks)),
-        ("values_per_tick", Json::Num(c.values as f64 / ticks)),
+        ("actions_per_tick", per_tick(c.actions)),
+        ("values_per_tick", per_tick(c.values)),
+        (
+            "ticks_run",
+            o.clip.map_or(cfg.ticks, |k| k.ticks_run()).into(),
+        ),
         ("peak_actions", Json::Num(c.peak_actions as f64)),
         ("peak_values", Json::Num(c.peak_values as f64)),
     ]);
@@ -455,6 +467,8 @@ rule(\"m\")
         assert!(k.get("cap").is_null() && k.get("first_tick").is_null());
         assert_eq!(k.get("ticks_run").as_u32(), Some(63));
         assert_eq!(k.get("ticks_requested").as_u32(), Some(63));
+        assert!(all.at(&["work", "actions_per_tick"]).as_f64().is_some());
+        assert_eq!(all.at(&["work", "ticks_run"]).as_u32(), Some(63));
         for cap in [
             "sched.action-cap",
             "sched.tick-budget",
@@ -498,7 +512,16 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
         assert_eq!(k.get("ticks_requested").as_u32(), Some(63));
         assert_eq!(k.at(&["by_cap", "sched.action-cap"]).as_u32(), Some(1));
         assert_eq!(k.at(&["by_cap", "sched.tick-budget"]).as_u32(), Some(0));
+        // A clipped run has no per-tick rate; the totals stay.
+        assert!(j.at(&["work", "actions_per_tick"]).is_null());
+        assert!(j.at(&["work", "values_per_tick"]).is_null());
+        assert_eq!(j.at(&["work", "ticks_run"]).as_u32(), Some(1));
+        assert_eq!(j.at(&["work", "actions"]).as_u32(), Some(50_001));
         let text = run(SPIN, opts(false));
+        assert!(
+            text.contains("no per-tick rate: clipped, 1 of 63 ticks ran"),
+            "{text}"
+        );
         assert!(
             text.contains(
                 "WARNING: clipped: stopped at tick 0 (0.000 s) of 63 by sched.action-cap"

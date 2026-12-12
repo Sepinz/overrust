@@ -709,17 +709,29 @@ fn compare(
             ExitCode::FAILURE
         }
     };
-    // A run cut short by a cap was compared only up to its clipped tick.
-    for (world, clips) in &c.clips {
-        for (path, clip) in [a, b].iter().zip(clips) {
-            if let Some(k) = clip {
-                println!(
-                    "`{}` was clipped in the {world} world by {} at tick {} of {ticks}: compared only before that tick",
-                    path.display(),
-                    k.cap.id(),
-                    k.tick
-                );
-            }
+    // A run a cap cut short: the comparison covers the ticks before the cut
+    // when both runs were cut alike, else everything up to the first stop.
+    // The `clipping:` line is always there, for scripts to require.
+    if c.clips.is_empty() {
+        println!("clipping: none");
+    } else {
+        let worlds: Vec<&str> = c.clips.iter().map(|w| w.world).collect();
+        println!("clipping: clipped in {}", worlds.join(", "));
+    }
+    for w in &c.clips {
+        for (path, clip) in [a, b].iter().zip(&w.clips) {
+            let Some(k) = clip else { continue };
+            let covered = match w.cut {
+                Some(t) => format!("compared only before tick {t}"),
+                None => format!("compared through tick {}", w.through),
+            };
+            println!(
+                "`{}` was clipped in the {} world by {} at tick {} of {ticks}: {covered}",
+                path.display(),
+                w.world,
+                k.cap.id(),
+                k.tick
+            );
         }
     }
     // A verdict is only as sure as what the simulator relied on.

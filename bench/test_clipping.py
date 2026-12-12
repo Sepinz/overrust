@@ -58,6 +58,18 @@ class Reading(unittest.TestCase):
         self.assertEqual(clipping.compare_clips(out), [("duel", "sched.action-cap", 3)])
         self.assertEqual(clipping.compare_clips("same behaviour\n"), [])
 
+    def test_compare_verdict_never_calls_a_clipped_comparison_same(self):
+        none = "same behaviour in a (1 s each)\nclipping: none\n"
+        clipped = ("same behaviour in a (1 s each)\nclipping: clipped in duel\n"
+                   "`x.ow` was clipped in the duel world by sim.array-len at tick 3 of 63: compared through tick 3\n")
+        self.assertEqual(clipping.compare_verdict(0, none), "same")
+        self.assertEqual(clipping.compare_verdict(0, clipped), "clipped")
+        self.assertEqual(clipping.compare_verdict(1, "different in `duel`: x\nclipping: none\n"), "different")
+        self.assertEqual(clipping.compare_verdict(1, "different in `duel`: x\n" + clipped), "different")
+        self.assertEqual(clipping.compare_verdict(2, ""), "error")
+        with self.assertRaises(clipping.OldBuild):
+            clipping.compare_verdict(0, "same behaviour in a (1 s each)\n")
+
     def test_mark(self):
         m = clipping.mark(["b", "a"], [])
         self.assertEqual(m, {"before": ["a", "b"], "after": []})
@@ -77,6 +89,21 @@ class Scripts(unittest.TestCase):
         with mock.patch("subprocess.run", return_value=completed(CLEAN)):
             value, clipped = load_corpus.work("overrust", Path("x.ow"), 20)
         self.assertEqual((value, clipped), (330.0, []))
+
+    def test_scripts_count_a_clipped_compare_apart_from_same(self):
+        import opy_diff
+        import tempfile as _t  # noqa: F401
+
+        out = "same behaviour in a (1 s each)\nclipping: clipped in duel\n"
+        with mock.patch.object(opy_diff, "run", return_value=completed(out)):
+            ok, why = opy_diff.same(Path("a"), Path("b"), 1.0)
+        self.assertFalse(ok)
+        self.assertTrue(why.startswith("clipped:"))
+        with mock.patch.object(opy_diff, "run", return_value=completed("same behaviour\nclipping: none\n")):
+            self.assertEqual(opy_diff.same(Path("a"), Path("b"), 1.0)[0], True)
+        with mock.patch.object(opy_diff, "run", return_value=completed("same behaviour\n")):
+            with self.assertRaises(SystemExit):
+                opy_diff.same(Path("a"), Path("b"), 1.0)
 
     def test_load_corpus_refuses_a_build_that_does_not_say(self):
         with mock.patch("subprocess.run", return_value=completed(OLD)):

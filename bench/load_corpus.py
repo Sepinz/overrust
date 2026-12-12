@@ -155,8 +155,13 @@ def main() -> None:
                     [o, "compare", str(base), str(flagged), "--seconds", str(a.seconds)],
                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
                 )
-                row["same"] = r.returncode == 0
-                if not row["same"]:
+                try:
+                    row["compare"] = clipping.compare_verdict(r.returncode, r.stdout)
+                except clipping.OldBuild:
+                    raise clipping.refuse_old(o) from None
+                # A run a simulator cap cut short is "clipped", never "same".
+                row["same"] = row["compare"] == "same"
+                if row["compare"] in ("different", "error"):
                     row["why"] = (r.stdout + r.stderr).strip()[-400:]
                 row["compare_clipped"] = [list(c) for c in clipping.compare_clips(r.stdout)]
                 before, c_before = work(o, base, min(a.seconds, 20))
@@ -167,16 +172,18 @@ def main() -> None:
                 row["work_before"] = None if clipped else before
                 row["work_after"] = None if clipped else after
             rows.append(row)
-            mark = "same" if row.get("same", True) else "DIFFERENT"
+            mark = "clipped" if row.get("compare") == "clipped" else "same" if row.get("same", True) else "DIFFERENT"
             note = "  work CLIPPED (not compared)" if row.get("clipped") and clipping.is_clipped(row["clipped"]) else ""
             print(f"{f.name:>12}  {'changed' if row['changed'] else 'unchanged':>9}  {mark}{note}")
     changed = [r for r in rows if r.get("changed")]
-    different = [r for r in changed if not r.get("same")]
+    different = [r for r in changed if r.get("compare") in ("different", "error")]
+    compare_clipped = [r for r in changed if r.get("compare") == "clipped"]
     errors = [r for r in rows if "error" in r]
     clipped = [r for r in changed if clipping.is_clipped(r["clipped"])]
     print(
         f"\n{a.flag}: {len(rows)} programs, {len(changed)} changed, "
-        f"{len(different)} behave differently, {len(errors)} did not compile, "
+        f"{len(different)} behave differently, {len(compare_clipped)} compared only in part (clipped), "
+        f"{len(errors)} did not compile, "
         f"{len(clipped)} with work clipped by a simulator cap (figure left out)"
     )
     for r in different:

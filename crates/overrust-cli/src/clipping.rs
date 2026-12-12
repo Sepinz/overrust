@@ -47,3 +47,13 @@ pub(crate) fn json(clip: Option<Clip>, requested: u32, cfg: &Config) -> String {
         c.ticks()
     )
 }
+
+/// Why a clipped scenario has no rate (`per_second` and `load` are null).
+pub(crate) fn no_rate(c: Clip, requested: u32) -> String {
+    format!(
+        "clipped by {} at tick {} of {requested}: the figures cover {} ticks, not a rate of the program",
+        c.cap.id(),
+        c.tick,
+        c.ticks_run()
+    )
+}

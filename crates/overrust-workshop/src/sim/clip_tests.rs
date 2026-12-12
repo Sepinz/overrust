@@ -185,8 +185,10 @@ fn a_comparison_names_the_worlds_where_a_side_was_clipped() {
     let both = compare::compare_relying(&s, &s, &[world], 10);
     assert_eq!(both.difference, None);
     assert_eq!(both.clips.len(), 1);
-    assert_eq!(both.clips[0].0, "duel");
-    assert!(both.clips[0].1.iter().all(Option::is_some));
+    assert_eq!(both.clips[0].world, "duel");
+    assert!(both.clips[0].clips.iter().all(Option::is_some));
+    // The action cap in the same tick on both sides cuts the comparison.
+    assert_eq!(both.clips[0].cut, Some(0));
     let none = compare::compare_relying(&c, &c, &[world], 10);
     assert!(none.clips.is_empty());
 }

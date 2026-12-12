@@ -544,7 +544,7 @@ impl Trace {
         out
     }
 
-    /// The trace as JSON: `{entries, truncated, summary, end}`.
+    /// The trace as JSON: `{entries, truncated, summary, end, clipped}`.
     pub fn json(&self, launch: &Launch) -> Json {
         let map = &launch.map;
         let loc = |chain: u32| -> Json {
@@ -680,6 +680,32 @@ impl Trace {
             ("truncated", Json::Bool(self.truncated)),
             ("summary", summary),
             ("end", self.ending().trim_end().into()),
+            ("clipped", self.clipped(&launch.cfg)),
+        ])
+    }
+
+    /// Whether a simulator cap cut the run short (`sim/clip.rs`), as the
+    /// `clipped` object of `simulate --json`: the figures of a clipped run
+    /// cover only the ticks that ran.
+    fn clipped(&self, cfg: &overrust_workshop::sim::Config) -> Json {
+        let k = self.outcome.clip;
+        obj([
+            ("clipped", Json::Bool(k.is_some())),
+            ("cap", k.map(|k| k.cap.id()).into()),
+            (
+                "limit",
+                k.and_then(|k| k.cap.limit(cfg))
+                    .map_or(Json::Null, Json::Num),
+            ),
+            (
+                "tick",
+                k.map_or(Json::Null, |k| Json::Num(f64::from(k.tick))),
+            ),
+            (
+                "ticks_run",
+                Json::Num(f64::from(k.map_or(cfg.ticks, |k| k.ticks_run()))),
+            ),
+            ("ticks_requested", Json::Num(f64::from(cfg.ticks))),
         ])
     }
 }
