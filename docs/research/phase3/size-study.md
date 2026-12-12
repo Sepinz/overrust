@@ -549,7 +549,9 @@ the licensed corpus for elements**: 3.00%, a shortfall of 0.50 points
 program (+4.64%) are inside. Session 2's qualification (d6e1813) measured
 the same +0.395% independently, and `Call Subroutine` a second +41% on the
 corpus and about 38 times on HO-1 under size: the work units count a call
-as one plain action, so that load is unpriced until F3. Without the depth cap the corpus gives 3.67% (margin 0.17), so the
+as one plain action, so that load is unpriced in the work units. In game, the v0.9.0 calibration's P:call_subroutine read +0.5 [-0.3, +1.2] (inconclusive, below the noise); Session 2 reads that, at the dose used, as a bound of about 0.03 load per 1,000 calls a second, which the withdrawn F3 dose pastes could not have resolved below.
+
+**Against the competitors** (Session 2, as written, corpus programs compiled by both, n = 40): OverPy's size mode is still 0.7% smaller in total than M1 `--goal size` (geomean 1.8%), smaller on 24 of 40, even in its strict mode without coercion rewrites; rc.4's gap was about 3.9%, so step 1 narrows it without closing it. WrightKit's size mode: 10 programs only, mixed. Without the depth cap the corpus gives 3.67% (margin 0.17), so the
 cap is what breaks it: it was kept on purpose, soundness over the target.
 The soundness changes took 0.86 points off the study's 3.86%: waiting
 callees 0.08, G1 0.08, G3 0.01, the depth cap 0.67, M1 and M2 0.01. T1 is
