@@ -237,3 +237,135 @@ target. It is not implemented.
   behave the same in the simulator, but were checked in game before.
 - Simulation cost remains for the 18 programs, `--goal speed` and
   outlining: conditions every tick are 70% of it.
+
+## Simulator
+
+_2026-12-12, branch `phase3/sim-speed` (P3b), from `phase3/main` at
+`b77c598`. The simulator is faster with identical results; nothing it
+reports changes, so no hoisting decision or compiled output moves._
+
+### Where the time goes
+
+Temporary counters, a phase sampler (a thread reading which phase the
+simulation is in every 3 us) and timers on one call in 64, all removed.
+On the 18 corpus programs that still profile (`profile_counts`, slowest
+scenario of each; the corpus stayed a black box, only counts and times
+were read), before the change:
+
+- 5.8 M conditions evaluated in 4.3 M checks. 59% were replayed from the
+  kept result (`memo.rs`), 18% were evaluated again because the world had
+  changed (any change of any player ended every kept result that read a
+  player), 21% cannot be kept (oracle values such as `Is Button Held`,
+  time, random values), 2% because a variable they read changed.
+- Of 12.6 M visits to a rule instance (`schedule`), 7.5 M (60%) were
+  to instances of `Each Player` rules whose team or hero filter the player
+  does not match: checks that do nothing.
+- By time, roughly: conditions 55% (evaluating 35%, replaying 12-18%), the
+  instance loop and scheduling 20-30%, entity re-evaluation 5-8%, actions
+  4%. The shares are rough: the sampler's own stores and the timers
+  perturb them. A replay costs about 50 ns, an evaluation of a miss
+  about 4 times that.
+- Not the cause: the loop over the instances itself (an empty tick loop
+  costs 0.6% of the run), array operations and allocation (the values
+  evaluated per miss are few, 5 to 12; the oracle path is already
+  pooled).
+
+### Changes
+
+All in `sim/`; results, counts, ledger and random sequence are those of
+evaluating, as before.
+
+1. **Kept results note what they read of the players** (`Sim::read_world`).
+   Evaluating a condition records which players it read, in three groups:
+   who and what a player is (slot, team, hero, life, left, bot), health,
+   position. Every read of `Sim::world`, `Script::gone` and `Script::bot`
+   by a value a condition can keep passes through it. A result that read
+   no player (a variable test) does not depend on the world at all; one
+   that read `Is Alive(Event Player)` depends on that player's identity
+   group only.
+2. **The world is diffed, not counted** (`Sim::sync_world`). The
+   generation (`world_gen`) still says that something may have changed
+   (every site bumps it, as before). The next kept-result check compares
+   the players with the world as it last saw them and stamps, per player
+   and group, what really changed (`Memo::world_changed`); a roster or
+   seating change changes all. A kept result is valid if nothing it read
+   changed since it was kept. The old rule ended every result on any
+   change. Misses because of the world went from 18% of conditions to
+   0.4%.
+3. **Idle instances are skipped** (`Sim::is_idle`): an instance with no
+   thread, whose player is in the match but does not match the filter, and
+   whose previous check already said so, does nothing at a check; the
+   instance loop no longer calls `schedule` for it (7.5 M calls of 12.6 M).
+   `resume_waits` looks at the thread first.
+4. A replay reads the kept echoes in place (one validity check instead of
+   two), and walks the players a result read by set bit instead of 63
+   positions (a first version that scanned all 63 slowed `rules1000`
+   `simulate` by 20% and cancelled change 2; found by timing the
+   workloads, not only the corpus).
+
+Debug builds check what a result read: `verify_kept` compares the
+fingerprint of exactly the players and groups it read, found afresh,
+against the one at the time it was kept (`Sim::world_print`); a variable
+row added by a bot that joined must read as 0.
+
+### Identity
+
+- Release builds of `b77c598` and the branch: `compile`, `simulate --json`,
+  `simulate --json --scenario brawl` and `cost --json` give the same
+  SHA-256 of standard output (and exit code) on 92 programs: the 23
+  workloads and 4 more hand-written ones, the examples, and the 65
+  corpus programs (48 compile). Hashes only for the corpus. 0 differ.
+- All suites (`cargo nextest run --workspace --cargo-profile ci`, 1,566
+  tests, debug assertions on), including the existing differential tests
+  (`memo::tests`: every replay checked against evaluating it; each
+  invalidation site left out on purpose is caught), `perf_baseline`
+  unchanged. fmt, clippy `-D warnings`, `wasm32-wasip1` web profile.
+- New (`sim/memo_tests.rs`): 24 programs drawn from a seed, whose
+  conditions read health, position, life, hero, team, slot, rosters,
+  distances and variables while rules damage, heal, teleport, kill,
+  respawn, force heroes and move teams, run in four worlds (plain,
+  deaths, bots, test world) with the memo and without it
+  (`Sim::memo = None`, the old evaluator); the outcomes, as `Debug`
+  text, must be equal, and every replay is checked by `check_memo`. Leaving
+  out the position read in `as_vec` makes it fail (tried). A second test
+  shows a teleport does not end results that read only who is alive.
+
+### Before and after
+
+Release builds, fastest of 3 (corpus) or 5, runs of the two builds
+interleaved, on a machine that was not quiet (other builds ran; the base
+build measured 1,512 to 2,429 ms on the same heavy set in different
+runs), so read the ratios:
+
+| | base | branch |
+|---|---|---|
+| corpus compile time, 42 programs `stats` reads | 1,895 ms | 1,642 ms (-13%) |
+| median us/element, 1,000+ elements (35 programs) | 2.53 | 2.42 |
+| the 23 programs of 25 ms or more: median us/element | 3.16 | 2.92 |
+| their `emit` phase (hoisting profile), sum | 1,146 ms | 915 ms (-20%) |
+| `rules1000` compile | 18.0 ms | 17.9 ms |
+| `simulate` `koth` | 18.6 ms | 18.4 ms |
+| `simulate` `rules1000` (24,710 elements) | 70.1 ms | 66.2 ms |
+| `simulate` the three largest corpus programs | 121 / 123 / 155 ms | 115 / 119 / 146 ms |
+
+The 1.5 us/element target is **not reached**: the median over all
+programs of 1,000+ elements is set by programs that never profile
+(front end), and the profile that remains costs, per check, a validity
+test, a replay and the scheduling around them, about 125 ns, with 76% of
+conditions replayed and 21% that cannot be kept at all. A further
+step has to cut the work per check rather than the number of redone
+evaluations; ideas not tried: one replay per rule instead of per
+condition, entries and echoes in one array, a per-rule list of the
+instances that can act.
+
+### Risks
+
+- A read of a player's state by a kept value that does not go through
+  `read_world` is a missed invalidation. The debug check and the random
+  test catch such a read only where a program exercises it; new kept
+  values (`memo::kept`) that read `Sim::world` must call it.
+- The world diff relies on the old invariant that every change of a player
+  bumps `world_gen`; the invalidation-site tests still cover it.
+- `is_idle` assumes `schedule` does nothing for such an instance (read
+  from the code, and shown by the identical outputs above); a new effect
+  of a check on a filtered-out instance would have to change it.
