@@ -211,9 +211,7 @@ impl Memo {
         if self.changed.len() < n {
             self.changed.resize(n, [0; 3]);
         }
-        for c in &mut self.changed {
-            *c = [self.clock; 3];
-        }
+        self.changed.fill([self.clock; 3]);
         self.changed_any = [self.clock; 3];
     }
 

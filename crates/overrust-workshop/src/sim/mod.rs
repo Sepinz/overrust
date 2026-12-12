@@ -2859,6 +2859,8 @@ mod tests;
 mod work_tests;
 
 #[cfg(test)]
+mod memo_tests;
+#[cfg(test)]
 mod recurring_tests;
 
 #[cfg(test)]

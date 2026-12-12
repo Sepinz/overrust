@@ -1271,10 +1271,7 @@ where
             },
             Op::SlotOf => stayed(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
             Op::TeamOf => match self.arg(args, 0, ev) {
-                Value::Player(p) => match {
-                    self.read_world(usize::from(p), super::memo::ID);
-                    self.world.get(usize::from(p))
-                } {
+                Value::Player(p) => match self.world_of(usize::from(p), super::memo::ID) {
                     Some(w) if !self.has_left(usize::from(p)) => {
                         Value::Enum(self.sp.team_enum, u16::from(w.team))
                     }
@@ -1365,6 +1362,12 @@ where
             Op::CustomColor => self.custom_color(args, ev),
             _ => Value::Null,
         }
+    }
+
+    /// Player `p`'s state, noting that group `g` of it was read.
+    fn world_of(&self, p: usize, g: usize) -> Option<&super::SimPlayer> {
+        self.read_world(p, g);
+        self.world.get(p)
     }
 
     /// `Custom Color(r, g, b, a)`. The components that are exactly a named
