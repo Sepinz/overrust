@@ -534,7 +534,9 @@ program under the default goal):
 
 **Work** (`overrust cost --json`, on-change-strict, units = action + 0.25 x
 (value + condition value), summed over skirmish, full, brawl, per second):
-corpus 6,738,183 to 6,759,762 (**+0.32%**), the largest program +4.64%,
+corpus 6,738,183 to 6,759,762 (+0.32% against `--goal size` before this
+step; **+0.395% against the default goal**, the reference T1 names), the
+largest program +4.64%,
 none over +5%; `Call Subroutine` 52,744 to 74,326 a second (sum over the
 three scenarios). The 23 workloads +10.4%, the largest program +11.7%
 (the generated `rulesN` programs repeat their shapes): they are not part
@@ -543,8 +545,11 @@ of T1.
 **Against T1** (registered target: corpus at least 3.5% fewer elements
 than the default, work at most +0.6%, no program over +5%): **not met on
 the licensed corpus for elements**: 3.00%, a shortfall of 0.50 points
-(2,900 elements); work (+0.32%) and the largest program (+4.64%) are
-inside. Without the depth cap the corpus gives 3.67% (margin 0.17), so the
+(2,900 elements); work (+0.395% against the default) and the largest
+program (+4.64%) are inside. Session 2's qualification (d6e1813) measured
+the same +0.395% independently, and `Call Subroutine` a second +41% on the
+corpus and about 38 times on HO-1 under size: the work units count a call
+as one plain action, so that load is unpriced until F3. Without the depth cap the corpus gives 3.67% (margin 0.17), so the
 cap is what breaks it: it was kept on purpose, soundness over the target.
 The soundness changes took 0.86 points off the study's 3.86%: waiting
 callees 0.08, G1 0.08, G3 0.01, the depth cap 0.67, M1 and M2 0.01. T1 is
