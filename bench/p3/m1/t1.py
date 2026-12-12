@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Part A of bench/p3/m1/PLAN.md: T1 (`--goal size` against the default goal) on HO-1.
+
+  HO_SET=1 python bench/p3/m1/t1.py --m1 C:/OverRust-durable/bench-tools/overrust-m1-<commit>.exe
+
+`HO_SET=2` runs the same procedure on HO-2. Per PREREG-HO2.md that is a supplement and does
+not change the T1 verdict.
+
+The script writes per-program numbers to evidence (outside Git) and prints only aggregates.
+Programs are handled as black boxes: they are compiled and measured, never printed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "heldout"))
+sys.path.insert(0, str(HERE.parent))
+import run_ho  # noqa: E402  (manifest(), FROZEN/SPENT checks; HO_SET picks the set)
+
+RC4 = Path("C:/OverRust-durable/bench-tools/overrust-rc4.exe")
+
+
+def sh(argv: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout)
+
+
+def elements(exe: Path, src: Path, size: bool) -> int | None:
+    r = sh([str(exe), "stats", str(src), "-q"] + (["--goal", "size"] if size else []))
+    if r.returncode != 0:
+        return None
+    for line in r.stdout.splitlines():
+        if line.startswith("elements"):
+            return int(line.split()[1])
+    return None
+
+
+def work(exe: Path, src: Path, size: bool) -> tuple[float, float] | None:
+    r = sh([str(exe), "cost", str(src), "-q", "--json"] + (["--goal", "size"] if size else []))
+    if r.returncode != 0:
+        return None
+    d = json.loads(r.stdout)
+    units = calls = 0.0
+    for s in d["scenarios"]:
+        p = s["per_second"]["on-change-strict"]
+        units += p["action"] + 0.25 * (p["value"] + p["condition_value"])
+        calls += p["call_subroutine"]
+    return units, calls
+
+
+def compile_to(exe: Path, src: Path, size: bool, dst: Path) -> bool:
+    r = sh([str(exe), "compile", str(src), "-q", "-o", str(dst)] + (["--goal", "size"] if size else []))
+    return r.returncode == 0 and dst.exists()
+
+
+def wsstats(exe: Path, ow: Path) -> int | None:
+    return elements(exe, ow, False)
+
+
+def same(exe: Path, a: Path, b: Path) -> tuple[bool, str]:
+    r = sh([str(exe), "compare", str(a), str(b), "--seconds", "20"], timeout=1200)
+    first = ((r.stdout + r.stderr).strip().splitlines() or [""])[0]
+    return r.returncode == 0 and first.startswith("same behaviour"), first[:120]
+
+
+def boot(rows: list[dict], key_a: str, key_b: str, groups: str | None, n: int = 10000) -> tuple[float, float]:
+    rng = random.Random(1)
+    units = {}
+    for r in rows:
+        units.setdefault(r[groups] if groups else r["id"], []).append(r)
+    keys = list(units)
+    vals = []
+    for _ in range(n):
+        pick = [x for k in (rng.choice(keys) for _ in keys) for x in units[k]]
+        a = sum(x[key_a] for x in pick)
+        b = sum(x[key_b] for x in pick)
+        vals.append(b / a - 1)
+    vals.sort()
+    return vals[int(0.025 * n)], vals[int(0.975 * n) - 1]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--m1", required=True, type=Path)
+    a = ap.parse_args()
+    tag = a.m1.stem.replace("overrust-", "")
+    ev = run_ho.EVID / f"t1-{tag}"
+    (ev / "out").mkdir(parents=True, exist_ok=True)
+    progs = [p for p in run_ho.manifest() if not p["spent"]]
+    rows, fails = [], {"default": 0, "size": 0, "both": 0}
+    for p in progs:
+        d_ow, s_ow = ev / "out" / f"{p['id']}.default.ow", ev / "out" / f"{p['id']}.size.ow"
+        okd, oks = compile_to(a.m1, p["src"], False, d_ow), compile_to(a.m1, p["src"], True, s_ow)
+        if not (okd and oks):
+            fails["both" if not (okd or oks) else ("default" if not okd else "size")] += 1
+            continue
+        ed, es = elements(a.m1, p["src"], False), elements(a.m1, p["src"], True)
+        wd, ws = work(a.m1, p["src"], False), work(a.m1, p["src"], True)
+        same_rc4, line_rc4 = same(RC4, d_ow, s_ow)
+        same_m1, line_m1 = same(a.m1, d_ow, s_ow)
+        rows.append({"id": p["id"], "stratum": p["stratum"], "repo": p["repo"],
+                     "el_d": ed, "el_s": es, "ws_d": wsstats(RC4, d_ow), "ws_s": wsstats(RC4, s_ow),
+                     "w_d": wd[0] if wd else None, "w_s": ws[0] if ws else None,
+                     "calls_d": wd[1] if wd else None, "calls_s": ws[1] if ws else None,
+                     "same_rc4": same_rc4, "same_m1": same_m1, "cmp_rc4": line_rc4, "cmp_m1": line_m1})
+    (ev / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    ok = [r for r in rows if None not in (r["el_d"], r["el_s"], r["w_d"], r["w_s"])]
+    el = 1 - sum(r["el_s"] for r in ok) / sum(r["el_d"] for r in ok)
+    wk = sum(r["w_s"] for r in ok) / sum(r["w_d"] for r in ok) - 1
+    per = [r["w_s"] / r["w_d"] - 1 for r in ok if r["w_d"] > 0]
+    gm = math.exp(sum(math.log(r["el_s"] / r["el_d"]) for r in ok) / len(ok)) - 1
+    larger = sum(1 for r in ok if r["el_s"] > r["el_d"])
+    ws_dir = sum(1 for r in ok if r["ws_d"] and r["ws_s"] and (r["ws_s"] - r["ws_d"]) * (r["el_s"] - r["el_d"]) < 0)
+    summary = {
+        "set": os.environ.get("HO_SET", "1"), "build": tag, "programs": len(progs), "measured": len(ok),
+        "compile_failures": fails, "by_stratum": {s: sum(1 for r in ok if r["stratum"] == s) for s in ("O", "W")},
+        "repos": len({r["repo"] for r in ok}),
+        "elements_saving": round(el, 5),
+        "elements_ci_programs": [round(-x, 5) for x in reversed(boot(ok, "el_d", "el_s", None))],
+        "elements_ci_repos": [round(-x, 5) for x in reversed(boot(ok, "el_d", "el_s", "repo"))],
+        "elements_geomean_change": round(gm, 5),
+        "work_change": round(wk, 5), "work_ci_programs": [round(x, 5) for x in boot(ok, "w_d", "w_s", None)],
+        "work_ci_repos": [round(x, 5) for x in boot(ok, "w_d", "w_s", "repo")],
+        "work_max_program": round(max(per), 5) if per else None,
+        "programs_larger_under_size": larger, "wsstats_direction_disagreements": ws_dir,
+        "behaviour_same_rc4": sum(r["same_rc4"] for r in ok), "behaviour_same_m1": sum(r["same_m1"] for r in ok),
+        "simulators_disagree": sum(r["same_rc4"] != r["same_m1"] for r in ok),
+        "calls_per_second_size": round(sum(r["calls_s"] for r in ok), 2),
+    }
+    summary["T1"] = {"i_elements": el >= 0.035, "ii_work": wk <= 0.006 and (max(per) if per else 0) <= 0.05,
+                     "iii_behaviour": summary["behaviour_same_rc4"] == len(ok)}
+    summary["T1"]["met"] = all(summary["T1"].values())
+    (ev / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    print(json.dumps(summary, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
