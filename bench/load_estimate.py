@@ -30,6 +30,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clipping  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS = Path("C:/Projects/OverRust/bench/out/opy_diff")
 EXE_NAME = "overrust.exe" if sys.platform == "win32" else "overrust"
@@ -85,18 +88,27 @@ def cost(exe: Path, f: Path, args) -> dict:
         report = json.loads(p.stdout)
     except json.JSONDecodeError as e:
         return {"file": f.name, "error": f"bad JSON: {e}"}
-    return summarise(f.name, report, args.conditions)
+    try:
+        clipped = clipping.json_clips(report)
+    except clipping.OldBuild:
+        raise clipping.refuse_old(str(exe)) from None
+    return summarise(f.name, report, args.conditions, clipped)
 
 
-def summarise(name: str, report: dict, model: str) -> dict:
-    """The program's heaviest scenario: by load with prices, else by work."""
+def summarise(name: str, report: dict, model: str, clipped: list[str] | None = None) -> dict:
+    """The program's heaviest scenario: by load with prices, else by work.
+
+    `clipped` names the scenarios a simulator cap cut short (`clipping.py`):
+    the figure of such a scenario is the cap's, so the row says so.
+    """
     best = None
     for sc in report.get("scenarios", []):
         rates = sc["per_second"].get(model) or sc["per_second"]["every-tick"]
         load = (sc.get("load") or {}).get(model)
         key = load["load"] if load else work_units(rates)
         row = {"scenario": sc["name"], "rates": rates, "load": load,
-               "work": work_units(rates), "peak": sc.get("peak", {}), "key": key}
+               "work": work_units(rates), "peak": sc.get("peak", {}), "key": key,
+               "clipped": sc["name"] in (clipped or [])}
         if best is None or key > best["key"]:
             best = row
     return {"file": name, "elements": report.get("elements"), "best": best}
@@ -109,7 +121,9 @@ def table(rows: list[dict], priced: bool) -> str:
     out = [head]
     for r in rows:
         b = r["best"]
-        line = f"{r['file'][:16]:<16} {r['elements'] or 0:>8} {b['scenario']:<9} "
+        # A clipped scenario's figures are the simulator cap's, not the program's.
+        name = ("!" if b["clipped"] else "") + r["file"]
+        line = f"{name[:16]:<16} {r['elements'] or 0:>8} {b['scenario']:<9} "
         if priced:
             l = b["load"]
             cell = f"{l['load']:.2f} ({l['low']:.2f}..{l['high']:.2f})" if l else "-"
@@ -158,6 +172,9 @@ def main() -> int:
     print(f"{len(done)} programs from {folder}, {args.seconds:g} s per scenario, "
           f"conditions {args.conditions}; per second in each program's heaviest scenario")
     print(table(done, priced))
+    if any(r["best"]["clipped"] for r in done):
+        print("! clipped: a simulator cap cut that scenario's run short, so its figures are "
+              "the cap's, not the program's: do not compare or rank on them (`overrust help cost`)")
     if not priced:
         print("* work = actions + 0.25 x values: simulated work, not server load "
               "(no prices file; see `overrust help cost`)")
@@ -168,7 +185,7 @@ def main() -> int:
         b = r["best"]
         figure = (f"{b['load']['load']:.2f} ({b['load']['low']:.2f}..{b['load']['high']:.2f})"
                   if priced and b["load"] else f"{b['work']:.1f} work/s")
-        print(f"  {k}. {r['file']}  {figure}  [{b['scenario']}]")
+        print(f"  {k}. {r['file']}  {figure}  [{b['scenario']}]{' CLIPPED' if b['clipped'] else ''}")
     if failed:
         print(f"\n{len(failed)} programs not measured:")
         for r in failed:

@@ -53,6 +53,9 @@ jobs:
       # The load harness scripts (verify/load/) and their pastes.
       - if: runner.os == 'Linux'
         run: python3 -m unittest discover -s verify/load -p "test_*.py"
+      # The bench scripts that refuse a work figure a simulator cap clipped.
+      - if: runner.os == 'Linux'
+        run: python3 -m unittest bench/test_clipping.py
 
   msrv:
     name: build with Rust 1.88

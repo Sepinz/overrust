@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import clipping  # noqa: E402
 
 PASSES = ["fold", "long-strings", "inline-locals", "living-players", "loop-builtins", "hoist"]
 
@@ -21,8 +26,21 @@ def main() -> int:
     skip = tuple(x for x in a.exclude.split(",") if x)
     progs = {k: v for k, v in d.items() if v["set"] == a.set and not (skip and k.startswith(skip))}
 
+    left: set[str] = set()
+
     def ok(names):
-        return [k for k, v in progs.items() if all(v.get(n, {}).get("elements") is not None for n in names)]
+        """Programs compiled in all of `names`, and whose work no simulator
+        cap clipped in any of them (`bench/clipping.py`: a clipped run's
+        figure is the cap's, so the program is left out of every sum)."""
+        out = []
+        for k, v in progs.items():
+            if not all(v.get(n, {}).get("elements") is not None for n in names):
+                continue
+            if any(clipping.work_clipped(v[n].get("work")) for n in names):
+                left.add(k)
+                continue
+            out.append(k)
+        return out
 
     def el(ks, n):
         return sum(progs[k][n]["elements"] for k in ks)
@@ -77,6 +95,9 @@ def main() -> int:
         e = el(ks3, n)
         sm = sum(progs[k][n]["elements"] < progs[k]["default"]["elements"] for k in ks3)
         print(f"| {n} | {e} | {100 * (e - b3) / b3:+.2f}% | {100 * (wk(ks3, n) - w3) / w3:+.2f}% | {calls(ks3, n) - calls(ks3, 'default'):+.0f} | {sm} |")
+    if left:
+        print(f"\n{len(left)} programs are left out of every sum above: a simulator cap clipped their work "
+              "in a compared configuration (`bench/clipping.py`).")
     return 0
 
 

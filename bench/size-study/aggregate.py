@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import clipping  # noqa: E402
 
 
 def main() -> int:
@@ -31,12 +36,18 @@ def main() -> int:
         ok = [k for k, v in progs.items()
               if all(v.get(n, {}).get("elements") is not None for n in {a.base, *names} if n in v)]
         print(f"\n## {s}: {len(progs)} programs, {len(ok)} compile in every configuration")
-        tot = lambda n, key=lambda x: x["elements"]: sum(key(progs[k][n]) for k in ok)  # noqa: E731
+        # Work sums leave out a program whose work a simulator cap clipped
+        # in any configuration (`bench/clipping.py`): the figure is the cap's.
+        okw = [k for k in ok if not any(clipping.work_clipped(v.get("work")) for v in progs[k].values()
+                                         if isinstance(v, dict))] if a.work else ok
+        if a.work and len(okw) != len(ok):
+            print(f"work: {len(ok) - len(okw)} programs left out, clipped by a simulator cap")
+        tot = lambda n, key=lambda x: x["elements"], ks=None: sum(key(progs[k][n]) for k in (ok if ks is None else ks))  # noqa: E731
         base = tot(a.base)
         noopt = tot("noopt") if "noopt" in names and "noopt" in progs[ok[0]] else 0
         print(f"{'config':<22}{'elements':>9}{'vs ' + a.base:>9}{'vs noopt':>9}{'changed':>8}{'smaller':>8}{'larger':>7}", end="")
         print(f"{'work/s':>11}{'vs base':>9}" if a.work else "")
-        wb = tot(a.base, lambda x: x["work"]["units"]) if a.work else 0
+        wb = tot(a.base, lambda x: x["work"]["units"], okw) if a.work else 0
         for n in names:
             if n not in progs[ok[0]]:
                 continue
@@ -46,7 +57,7 @@ def main() -> int:
             lg = sum(progs[k][n]["elements"] > progs[k][a.base]["elements"] for k in ok)
             line = f"{n:<22}{t:>9}{t - base:>+9}{(t - noopt) if noopt else 0:>+9}{ch:>8}{sm:>8}{lg:>7}"
             if a.work and progs[ok[0]][n]["work"]:
-                w = tot(n, lambda x: x["work"]["units"])
+                w = tot(n, lambda x: x["work"]["units"], okw)
                 line += f"{w:>11.1f}{100 * (w - wb) / wb if wb else 0:>+8.2f}%"
             print(line)
     return 0
