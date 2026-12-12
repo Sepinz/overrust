@@ -144,12 +144,16 @@ def fetch(full: str, branch: str) -> tuple[Path, str]:
                 if not any(bad.search(part) for part in n.split("/"))
                 and (Path(n).suffix.lower() in WS_EXT | {".opy"} or "/" not in n and n.lower().startswith(
                     ("license", "licence", "copying", "unlicense")))]
-        (d / ".git" / "info").mkdir(parents=True, exist_ok=True)
-        (d / ".git" / "info" / "sparse-checkout").write_text("".join("/" + n + "\n" for n in keep), encoding="utf-8")
-        subprocess.run(["git", "config", "core.sparseCheckout", "true"], cwd=d, check=True)
-        r = subprocess.run(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=d)
-        if r.returncode != 0:
-            raise RuntimeError(f"{full}: cannot check out even sparsely")
+        # Write those files straight from the object store; no checkout (git refuses any
+        # checkout of a tree holding a path Windows cannot create).
+        for n in keep:
+            data = subprocess.run(["git", "cat-file", "blob", f"FETCH_HEAD:{n}"], cwd=d, capture_output=True,
+                                  check=True).stdout
+            dest = d / n
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        sha = subprocess.run(["git", "rev-parse", "FETCH_HEAD"], cwd=d, capture_output=True, text=True).stdout.strip()
+        return d, sha
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=d, capture_output=True, text=True).stdout.strip()
     return d, sha
 
