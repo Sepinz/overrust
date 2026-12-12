@@ -61,7 +61,7 @@ def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
 
 def elements(path: Path, *flags: str) -> int | None:
     r = run([str(EXE), "stats", str(path), "-q", *flags])
-    m = re.search(r"elements\s+(\d+)", r.stdout)
+    m = re.search(r"^elements\s+(\d+)", r.stdout, re.M)
     return int(m.group(1)) if m else None
 
 
