@@ -438,6 +438,45 @@ def phase_dx_lsp_common(pd: Path, args) -> int:
     return 0
 
 
+def phase_dx_lsp_p8(pd: Path, args) -> int:
+    """Supplement: the language servers again, after OverRust's incremental-diagnostics change (P8),
+    with the published rc.4 and the development build side by side in one run so the two differ
+    only in the binary. Same edit method as dx (lsp_latency). Two rounds, the second in reverse
+    server order, on the two hand-written workloads and the largest corpus program all three
+    compilers compile."""
+    out = pd / "dx-lsp-p8.jsonl"
+    if out.exists():
+        raise SystemExit(f"{out} exists; raw evidence is never overwritten")
+    C.pin_to_p_cores()
+    biggest = _biggest(C.EVIDENCE / "pass-A" / "verify.jsonl", need=("or-opy", "wk-nc"))
+    if not biggest:
+        raise SystemExit("pass A's verify.jsonl names no corpus program all three compile")
+    sink = C.Sink(out)
+    sink.put(kind="meta", what="dx-lsp-p8 supplement", program=biggest,
+             overrust_rc4=str(T.OVERRUST), overrust_rc4_sha256=C.sha256_file(T.OVERRUST),
+             overrust_dev=str(T.OVERRUST_DEV), overrust_dev_sha256=C.sha256_file(T.OVERRUST_DEV),
+             overrust_dev_commit="30f8531")
+    hw = {w.name: w for w in W.hand_written()}
+    big = {w.name: w for w in W.corpus()}[biggest]
+    ostw = [str(T.OSTW_DIR / "Deltinteger.exe"), "--langserver"]
+    jobs = []
+    for w in (hw["koth"], hw["rules1000"]):
+        jobs += [("overrust-lsp rc.4", [str(T.OVERRUST), "lsp"], w.files["ovr"], "overrust", "errors", w.name),
+                 ("overrust-lsp P8", [str(T.OVERRUST_DEV), "lsp"], w.files["ovr"], "overrust", "errors", w.name),
+                 ("wright-lsp (OverPy language)", [str(T.WRIGHT_LSP)], w.files["opy"], "opy", "errors", w.name),
+                 ("ostw-langserver", ostw, w.files["del"], "ostw", "next", w.name)]
+    jobs += [("overrust-lsp rc.4", [str(T.OVERRUST), "lsp"], big.files["opy"], "opy", "errors", big.name),
+             ("overrust-lsp P8", [str(T.OVERRUST_DEV), "lsp"], big.files["opy"], "opy", "errors", big.name),
+             ("wright-lsp (OverPy language)", [str(T.WRIGHT_LSP)], big.files["opy"], "opy", "errors", big.name)]
+    for rnd, order in enumerate((jobs, list(reversed(jobs)))):
+        sink.put(kind="meta", what="round", round=rnd)
+        for label, argv, src, lang, crit, wl in order:
+            lsp_latency(sink, label, argv, src, lang, criterion=crit, wl=wl)
+            print(f"round {rnd}: {label} on {wl}", flush=True)
+    sink.close()
+    return 0
+
+
 def main(pd: Path, args) -> int:
     return {"warm": phase_warm, "dx": phase_dx, "dx-lsp": phase_dx_lsp,
-            "dx-lsp-common": phase_dx_lsp_common}[args.phase](pd, args)
+            "dx-lsp-common": phase_dx_lsp_common, "dx-lsp-p8": phase_dx_lsp_p8}[args.phase](pd, args)

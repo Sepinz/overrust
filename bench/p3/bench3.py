@@ -460,7 +460,7 @@ def phase_hval(pd: Path, args) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "hval", "warm", "dx", "dx-lsp", "dx-lsp-common", "seal"])
+    ap.add_argument("phase", choices=["env", "verify", "equiv", "time", "corpus-time", "mem", "hval", "warm", "dx", "dx-lsp", "dx-lsp-common", "dx-lsp-p8", "seal"])
     ap.add_argument("--pass", dest="pass_name", default="A")
     ap.add_argument("--tier", default="T0,T1,T2,T3")
     ap.add_argument("--configs", default="")
@@ -476,7 +476,7 @@ def main() -> int:
     if C.sha256_file(T.OVERRUST) != T.OVERRUST_SHA:
         raise SystemExit(f"{T.OVERRUST} is not the published rc.4 overrust.exe (sha256 mismatch)")
     pd = pass_dir(args.pass_name)
-    if args.phase in ("warm", "dx", "dx-lsp", "dx-lsp-common"):
+    if args.phase in ("warm", "dx", "dx-lsp", "dx-lsp-common", "dx-lsp-p8"):
         import warm3  # noqa: PLC0415
         return warm3.main(pd, args)
     if args.phase == "seal":

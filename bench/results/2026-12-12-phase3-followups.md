@@ -356,6 +356,67 @@ OverRust, OverPy and WrightKit all compile (23,548 bytes). It ran in the same qu
   measured loss in Phase III.
 - **OSTW's server was not included** (see §7).
 
+## 6b. LSP latency after P8 (pass S6, development build)
+
+Session 1 changed OverRust's server on `phase3/main` (P8, merged at `30f8531`, not released).
+It now checks the first change after a pause at once. Changes within a typing burst still
+wait for the debounce, and a pause is at most 120 ms since the last `didChange`.
+
+**How the pass was run.**
+- One run timed the published rc.4 and a release build of `30f8531` side by side, so the two
+  differ only in the binary. The build's sha256 is `e286e206…c7856`. Its `--version` still
+  reads `1.0.0-rc.4`, so the evidence identifies it by hash and commit.
+- wright-lsp and the OSTW language server were timed in the same run, on koth, rules1000 and
+  `c7af90c37`.
+- There were two rounds, the second in reverse server order, with 30 edits per server per
+  round. All 22 server runs succeeded.
+- Session 1 paused its builds for the run.
+- The edit method is unchanged from the baseline (`lsp_latency`):
+  - Each edit is a full-text change that alternately appends a syntax error and removes it.
+  - It is timed from `didChange` to the first publish for that version whose error count
+    shows the change.
+  - There is a 300 ms pause after each answer.
+- Evidence: `pass-S6/dx-lsp-p8.jsonl`, with the log and `MANIFEST.sha256`.
+
+Medians of 60 edits per cell (30 adding the error, 30 removing it), written as add / remove.
+The P10–P90 ranges are in the raw file.
+
+| program | overrust-lsp rc.4 | overrust-lsp P8 | wright-lsp (OverPy language) | ostw-langserver (indicative) |
+|---|---|---|---|---|
+| koth | 121.4 / 124.9 ms | 0.4 / 4.1 ms | 1.3 / 2.5 ms | 54.7 / 60.5 ms |
+| rules1000 | 124.7 / 155.9 ms | 3.3 / 40.5 ms | 15.1 / 32.7 ms | 259.8 / 240.5 ms |
+| `c7af90c37` (the same `.opy` file for both OverPy-language servers) | 126.7 / 126.8 ms | 6.1 / 6.0 ms | 6.6 / 13.2 ms | — |
+
+Time from start-up to the first diagnostics on `c7af90c37` was 21.0–21.7 ms for both
+OverRust builds, against 60.2 ms for wright-lsp. In S5 the figures were 22.0 and 70.0 ms.
+Peak working sets were unchanged by P8 (14.8–22.4 MiB).
+
+**What this shows.**
+- **rc.4 reproduces S5.** On `c7af90c37` it took 126.7 / 126.8 ms, against 126.9 / 126.5 ms
+  in S5. wright-lsp also reproduces (6.6 / 13.2 against 6.6 / 13.3 ms).
+- **P8 removes most of the loss §6 called OverRust's clearest.** On the one file both
+  OverPy-language servers read, P8 matches wright-lsp when an error is added (6.1 against
+  6.6 ms). It is about 2× faster when the error is removed (6.0 against 13.2 ms).
+- **On the hand-written workloads the result is mixed.** P8 is faster when an error is added
+  (0.4 against 1.3 ms on koth, 3.3 against 15.1 ms on rules1000). wright-lsp is faster when
+  the error is removed (2.5 against 4.1 ms on koth, 32.7 against 40.5 ms on rules1000).
+  These rows are not like for like: each server reads its own language's version of the
+  workload.
+
+**Caveats.**
+- **The two directions measure different work.** Adding the error is a syntax error, which
+  P8 answers from its syntax pass. Removing it needs a full check. What wright-lsp does per
+  edit is not known, since its internals are out of scope, so equal times do not mean equal
+  work.
+- **Typing bursts were not measured.** The harness waits 300 ms between edits, which is
+  longer than P8's pause threshold, so every edit takes the immediate path. Edits less than
+  120 ms apart still wait for the debounce. A person pausing to look sees these figures; a
+  person mid-word does not.
+- **This is a development build.** rc.4 remains the baseline and is unchanged. Baseline
+  recommendation 1 is implemented on `phase3/main` but not in any release.
+- **The OSTW server ran with default initialisation options.** Those rows stay indicative
+  (§7).
+
 ## 7. Items deliberately not done
 
 - **OSTW's language server with its extension's initialisation options.** Learning those

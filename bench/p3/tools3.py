@@ -11,6 +11,8 @@ from common import BENCH, sh, sha256_file, sha256_tree
 COMP = Path(os.environ.get("P3_COMPETITORS", BENCH / "competitors"))
 OVERRUST = Path(os.environ.get("P3_OVERRUST", "C:/OverRust-durable/bench-tools/overrust-rc4.exe"))
 OVERRUST_SHA = "27112256c8a936544d6853d512d57e57089dd66b13c47708a87bfaa95cf34c5f"
+# A development build, used only by the dx-lsp-p8 supplement next to rc.4 (never for the baseline).
+OVERRUST_DEV = Path(os.environ.get("P3_OVERRUST_DEV", "C:/OverRust-durable/bench-tools/overrust-p8-30f8531.exe"))
 OVERPY_DIR = COMP / "overpy" / "node_modules" / "overpy"
 WRIGHT = COMP / "wright-0.50.3" / "wright-0.50.3-x86_64-pc-windows-msvc" / "wright.exe"
 WRIGHT_LSP = WRIGHT.parent / "wright-lsp.exe"
