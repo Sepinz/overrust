@@ -1,0 +1,225 @@
+# Phase III follow-ups to the rc.4 baseline
+
+Date: 2026-12-12. Companion to
+[2026-12-12-phase3-baseline.md](2026-12-12-phase3-baseline.md) (the "baseline", immutable).
+Corrections to the baseline are in [the errata](2026-12-12-phase3-baseline-errata.md). The tools,
+machine and harness are the baseline's.
+- Raw evidence: `C:/OverRust-durable/evidence/phase3-bench/` (passes `S3` and `S4`,
+  `selfnoise/`) and `C:/OverRust-durable/evidence/phase3-heldout/`.
+- Only aggregates are committed, as in the baseline.
+
+## 1. The behavioural discrepancy on `c4a2767c8` and the "compare blind spot" (lead 5)
+
+**Verdict: there is no divergence and no blind spot.** The harness compared `simulate`'s
+two-decimal printout as text, and one value sits on a rounding halfway point. Erratum E2 gives
+the mechanism, found by Session 1 and confirmed here with its fresh reproduction.
+
+- **Printed rounding.** OverPy's default optimiser folds `-0.15 * 7` to the literal `-1.05`.
+  OverRust, and OverPy's own unoptimised build, compute it in 32-bit.
+  - `simulate` prints -0.91 for one and -0.92 for the other.
+  - `compare` compares final globals numerically (within about 1e-5) and reports the same,
+    correctly.
+- **The action check was a prefix.** `simulate` prints the first 200 or so actions, so "190
+  actions match" covered 190 of about 5,210 (erratum E3).
+- **Two worlds** (erratum E4). `simulate`'s default world is skirmish with no deaths, which
+  `compare` never runs.
+- **Reference self-noise** (`bench/p3/selfnoise.py`, on pass A's verified outputs). The same
+  checks were run between each compiler's own variants:
+
+  | pair | text identical | `compare` same | `compare` differs | of which not comparable | global differs only in `simulate`'s printout |
+  |---|---|---|---|---|---|
+  | OverRust default ~ noopt | 8 | 37 | 0 | 0 | 0 |
+  | OverRust default ~ size | 33 | 15 | 0 | 0 | 0 |
+  | OverPy default ~ noopt | 0 | 38 | 10 | 6 (5 over the element limit, 1 removed placeholder) | 4 |
+  | OverPy default ~ size | 0 | 25 | 23 | 1 | 4 |
+  | OverPy default ~ size + strict | 0 | 25 | 23 | 1 | 4 |
+
+  - **Numeric re-check** (`selfnoise/simonly-numeric.json`). Every global that differed only in
+    `simulate`'s printout, between any two outputs, was compared numerically after the game's
+    Null/False/0 coercion.
+    - It is within one printed unit on `c4a2767c8`.
+    - On every other program it is a coercion-only difference (False against 0).
+    - None is a real divergence in the deathless world.
+  - **OverPy's two paths disagree on 4 programs.** OverPy's default and unoptimised outputs
+    differ in `compare` at tick 0: HUD text in 3, a Bool argument in 1. OverRust's output agrees
+    with OverPy's default in `compare` on all four. Whether OverPy's optimiser or its
+    unoptimised path is wrong there, or the simulator models something unfaithfully, is not
+    settled.
+  - **OverRust's own variants never disagree with each other** on the corpus. This is a
+    self-consistency result on OverRust's simulator, not a proof of correctness.
+- **Harness changes.**
+  - The global comparison will move to full-precision values when `overrust simulate --json`
+    lands (Session 1, phase3/main), and `fold.opy` becomes the harness's regression case.
+  - Until then, the levels above use the numeric re-check.
+
+## 2. E0944 on `cbd4e009b` (lead 6)
+
+E0944 is a correct, documented refusal; details and a fresh reproduction are in
+[bench/p3/followups/e0944.md](../p3/followups/e0944.md).
+- OverPy compiles `Gamemode.__removed_from_ow2__` to `Game Mode(  removed from ow2  )`, which is
+  not a Workshop value.
+- WrightKit refuses it, and OverRust refuses it with E0944.
+- One cosmetic nit remains. For `Button.__removed_from_ow2__`, which OverPy itself rejects,
+  OverRust says "removed from the game" where "unknown member" would be accurate.
+
+## 3. OSTW port with a shared loop counter (pass S4)
+
+The baseline's `.del` workloads declared a loop counter per loop, while the OverPy and OverRust
+versions share one global `i`. A new configuration, `ostw-sharedi`, generated from the same
+`.del` files, adds `globalvar define i;` and writes `for (i = ...)`.
+
+| workload | OverRust `or` | OverPy | OSTW (per-loop counters) | OSTW (shared counter) | OSTW globals: per-loop → shared |
+|---|---|---|---|---|---|
+| rules10 | 290 | 290 | 315 | 315 | 7 → 6 |
+| rules100 | 2,510 | 2,504 | 2,724 | 2,724 | 22 → 6 |
+| rules1000 | 24,710 | 24,638 | 26,808 | 26,808 | 172 → 6 |
+| koth | 776 | 785 | 821 | 821 | – |
+
+- **The variable-limit result was purely the port.** With a shared counter OSTW's `rules1000`
+  uses 6 globals, and its output now passes the behaviour check ("same"). Before, it could not
+  be run, because 172 globals exceed the game's 128. In-game question (b) of the baseline is
+  withdrawn (erratum E5).
+- **The size gap is not the port.** Element counts are identical with either port. OSTW's
+  output is 8.1–8.6% larger than OverRust's from `rules10` up, and 5.8% larger on `koth`. This
+  is now a measured property of OSTW 3.5.0 on these programs, written by the benchmark's
+  author.
+- Every other hand-written workload gives the same element counts and the same behaviour
+  levels under both ports.
+
+## 4. Competitor memory on corpus programs (pass S3)
+
+Three rounds per cell, with every run's output hash checked. All 765 runs succeeded with the
+verified hash. Figures are per-program medians, in MiB.
+
+| configuration | programs | peak commit (job), median [min–max] | peak working set, median [min–max] |
+|---|---|---|---|
+| OverRust `or-opy` | 48 | 9.6 [3.0–44.3] | 16.7 [12.8–45.2] |
+| OverPy `opy` | 48 | 170.7 [90.0–419.4] | 129.3 [70.5–383.7] |
+| OverPy `opy-size` | 48 | 171.9 [90.3–422.4] | 131.3 [70.5–386.9] |
+| WrightKit `wk-nc` | 19 | 75.9 [50.0–182.5] | 28.7 [25.2–67.9] |
+
+- **Paired ratios, competitor / OverRust, geometric mean (range):**
+  - OverPy, 46 shared programs: 18.0× (3.0–32.3) by peak commit and 7.3× (2.5–12.2) by working
+    set. OverRust is lower on all 46.
+  - WrightKit, 18 shared programs: 16.0× (8.9–23.5) by peak commit and 2.2× (1.9–2.8) by
+    working set. OverRust is lower on all 18.
+- **Caveats.**
+  - Peak commit covers the whole job, so WrightKit's figure includes its provider process.
+  - WrightKit's working-set figure is its main process only, as in the baseline. That
+    favours WrightKit on that metric.
+- **How this compares with the baseline.** The baseline's generated-workload range (11–38× by
+  commit, 2–5.5× by working set) holds on real programs. The working-set gap to WrightKit stays
+  around 2×.
+
+## 5. Held-out corpus HO-1
+
+**Design.** The selection rule was pre-registered in [PREREG.md](../p3/heldout/PREREG.md)
+(commit 04b5642) before anything was fetched. It recorded two deviations, both before any
+program was selected or compiled:
+
+1. P2's verdict comes from `compare`.
+2. A checkout fallback for paths Windows cannot create.
+
+[FROZEN.md](../p3/heldout/FROZEN.md) (dddf8af) fixed the manifest hash before the first
+compile. Sources and outputs stay outside Git; only aggregates are reported, and HO-1 program
+ids are hashes. No HO-1 program has been used to change OverRust, so the evaluation set is
+intact (no `SPENT.md` entries).
+
+**Pool.** 1,739 candidate repositories; 157 eligible. Most were dropped for having no licence
+(1,223) or no candidate files (311); 35 were dropped as development material, and 13 because a
+compared tool or OverRust owns them. The result is 21 programs:
+
+- **Stratum O:** 6 OverPy programs, all from one repository.
+- **Stratum W:** 15 Workshop-text programs from 10 repositories.
+
+The licensed OverPy pool outside the development corpus is essentially used up. That is a
+finding in itself: the in-sample corpus already holds most public OverPy code.
+
+### Stratum O: uninformative
+
+All three tools reject all 6 programs, OverPy 9.7.21 included:
+
+| tool | failures |
+|---|---|
+| OverPy | 3 unknown function name, 2 "Expected", 1 unknown token |
+| OverRust (`or-opy`) | 6 E0901, a parse error at the top level |
+| WrightKit (`wk-nc`) | 5 parse errors, 1 lex error |
+
+The most likely explanation is an older OverPy dialect, since the reference compiler itself
+refuses them. I did not read the sources, so this is not confirmed. The stratum separates no
+tool from another, and no P2 or P3 figures exist for it.
+
+### Stratum W: Workshop text, against the original as ground truth
+
+**P1: compile success** (Wilson 95% intervals):
+
+| configuration | success | interval | failures |
+|---|---|---|---|
+| OverRust (`or-ws`) | 12/15 | 0.55–0.93 | 3 × E0700 |
+| OverPy decompile → compile (`opy-rt`) | 12/15 | 0.55–0.93 | 3, each a different error |
+| WrightKit (`wk-ws`) | 5/15 | 0.15–0.58 | 4 parse errors, 2 unknown values, 2 unsupported constructs, 2 unknown localised strings |
+
+- **Paired tests** (exact McNemar, Holm-corrected over 2 comparisons):
+  - OverRust against WrightKit: OverRust-only 7, WrightKit-only 0, Holm p = 0.031.
+  - OverRust against OverPy round trip: 1 each way, p = 1.
+- **OverRust's three failures** are not all OverRust's fault:
+  - **Two are genuine incompatibilities in the original text** (`h1bca5729`, `h86809d04`):
+    syntax errors that OverPy and WrightKit also reject. The original text does not
+    load in OverRust's own simulator either (the control fails), so it may be invalid for the
+    game as well. No tool compiles either one.
+  - **One is a real OverRust gap** (`ha166f1fd`): the program names the hero `McCree`.
+    OverRust's catalogue knows only the current name, Cassidy, and rejects the old one with
+    E0700. OverPy's round trip accepts it. Whether today's game still accepts `McCree` in pasted
+    text is an open in-game question. If it does, OverRust should accept it as an alias. This is
+    reported as a held-out finding and not fixed here.
+- **WrightKit writes `To Nearest` as `Nearest`** (in `Round To Integer`). Its output on 3
+  programs therefore fails OverRust's parser, so those programs count as "not run" for
+  behaviour. A fresh three-line reproduction confirms it (black box). Whether the game accepts
+  `Nearest` is an open in-game question. Until then, this is either a WrightKit output bug or a
+  gap in OverRust's parser.
+
+**P2: behaviour** against the original (`compare`, 20 s, four scenarios). Controls are usable
+on 12 of 15 programs.
+
+| configuration | same | same up to coercion / Null-as-White | differs | not run |
+|---|---|---|---|---|
+| OverRust | 12 | 0 | 0 | 0 (3 failed to compile) |
+| OverPy round trip | 8 | 2 | 1 | 1 (control unusable) |
+| WrightKit | 2 | 0 | 0 | 3 (output not parsed by OverRust) |
+
+- **The OverPy round trip differs on `h24930ada`** (one effect differs). Because the
+  reference here is the original text, that difference comes from OverPy's decompiler or
+  compiler, not from OverRust. OverRust's own simulator is the judge, so the verdict carries the
+  same caveat as every behaviour result in this benchmark.
+- **OverRust matches the original on every program it compiles**, 12 of 12.
+
+**P3: output elements** (wsstats):
+
+- **All configurations succeed on only 5 programs.** On that set, the ratio to the original's
+  elements, as a geometric mean with a bootstrap 95% interval:
+  - OverRust: 0.959 (0.883–1.025);
+  - OverPy round trip: 0.969 (0.888–1.034);
+  - WrightKit: 1.012 (1.000–1.037).
+  - With n = 5, these intervals overlap and nothing is concluded.
+- **Not pre-registered: OverRust and OverPy alone** (11 programs from 7 repositories):
+  - Each tool's output against the original: OverRust 0.977 (0.937–1.008), OverPy 0.961
+    (0.912–1.004).
+  - OverRust's output against OverPy's: 1.016 (0.989–1.064) weighting programs equally, 1.035
+    (0.995–1.106) weighting repositories equally.
+  - OverRust is smaller on 6, equal on 3 and larger on 2.
+  - One of the two is `h8f51a4a9`, where OverPy's output is 20% smaller but behaves only "the
+    same up to coercion".
+  - Restricted to the 8 programs where OverPy's output behaves exactly the same, OverRust's is
+    0.990 (0.982–0.997) of OverPy's.
+  - This is post hoc, and is reported because the pre-registered set is too small.
+- **Consistent with the baseline.**
+  - In sample, OverRust's default output was 0.991 of OverPy's default (baseline §3, 40
+    programs).
+  - On held-out Workshop text, OverRust's output is 1.016 of the round trip's
+    (0.989–1.064).
+  - Neither set shows a size advantage for either tool.
+  - The inputs differ: hand-written Workshop text against OverPy source, so this is a check of
+    direction, not a replication.
+
+**S1–S2 (compile time and memory):** (pending; timed batch)
+
