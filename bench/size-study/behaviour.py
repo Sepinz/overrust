@@ -21,6 +21,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import clipping  # noqa: E402
 import measure  # noqa: E402
 
 
@@ -67,7 +69,12 @@ def main() -> int:
                 continue
             r = subprocess.run([a.overrust, "compare", str(b), str(v), "--seconds", a.seconds],
                                capture_output=True, encoding="utf-8", errors="replace", timeout=900)
-            row[name] = "same" if r.returncode == 0 else ("differs" if r.returncode == 1 else f"rc{r.returncode}")
+            try:
+                verdict = clipping.compare_verdict(r.returncode, r.stdout)
+            except clipping.OldBuild:
+                raise clipping.refuse_old(a.overrust) from None
+            # A run a simulator cap cut short is "clipped", never "same".
+            row[name] = {"same": "same", "clipped": "clipped", "different": "differs"}.get(verdict, f"rc{r.returncode}")
             v.unlink(missing_ok=True)
         b.unlink(missing_ok=True)
         return k, row

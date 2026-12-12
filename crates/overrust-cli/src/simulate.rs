@@ -125,6 +125,9 @@ fn render(o: &Outcome, cfg: &Config, scenario: Option<&Scenario>, at: &At<'_>) -
             f64::from(tick) * TICK
         );
     }
+    if let Some(c) = o.clip {
+        let _ = writeln!(s, "{}", crate::clipping::warning(c, cfg.ticks, cfg, None));
+    }
     // Names starting with `_` are the compiler's temporaries.
     let globals: Vec<_> = o
         .globals
@@ -138,16 +141,26 @@ fn render(o: &Outcome, cfg: &Config, scenario: Option<&Scenario>, at: &At<'_>) -
         }
     }
     let c = o.cost;
-    let ticks = f64::from(cfg.ticks.max(1));
+    // A clipped run has no per-tick rate: its ticks are the cap's.
+    let per_tick = match o.clip {
+        Some(k) => format!(
+            "no per-tick rate: clipped, {} of {} ticks ran",
+            k.ticks_run(),
+            cfg.ticks
+        ),
+        None => {
+            let ticks = f64::from(cfg.ticks.max(1));
+            format!(
+                "{:.1} and {:.1} per tick",
+                c.actions as f64 / ticks,
+                c.values as f64 / ticks
+            )
+        }
+    };
     let _ = writeln!(
         s,
-        "\nwork: {} actions and {} values evaluated ({:.1} and {:.1} per tick)\nbusiest tick: {} actions, {} values",
-        c.actions,
-        c.values,
-        c.actions as f64 / ticks,
-        c.values as f64 / ticks,
-        c.peak_actions,
-        c.peak_values
+        "\nwork: {} actions and {} values evaluated ({per_tick})\nbusiest tick: {} actions, {} values",
+        c.actions, c.values, c.peak_actions, c.peak_values
     );
     reliance_section(&mut s, &o.reliance, &|src| at.of(src));
     s

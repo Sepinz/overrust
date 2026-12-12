@@ -4,6 +4,7 @@ mod accounting;
 mod args;
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
+mod clipping;
 mod cost;
 mod cost_load;
 mod debugging;
@@ -722,6 +723,31 @@ fn compare(
             ExitCode::FAILURE
         }
     };
+    // A run a cap cut short: the comparison covers the ticks before the cut
+    // when both runs were cut alike, else everything up to the first stop.
+    // The `clipping:` line is always there, for scripts to require.
+    if c.clips.is_empty() {
+        println!("clipping: none");
+    } else {
+        let worlds: Vec<&str> = c.clips.iter().map(|w| w.world).collect();
+        println!("clipping: clipped in {}", worlds.join(", "));
+    }
+    for w in &c.clips {
+        for (path, clip) in [a, b].iter().zip(&w.clips) {
+            let Some(k) = clip else { continue };
+            let covered = match w.cut {
+                Some(t) => format!("compared only before tick {t}"),
+                None => format!("compared through tick {}", w.through),
+            };
+            println!(
+                "`{}` was clipped in the {} world by {} at tick {} of {ticks}: {covered}",
+                path.display(),
+                w.world,
+                k.cap.id(),
+                k.tick
+            );
+        }
+    }
     // A verdict is only as sure as what the simulator relied on.
     for (path, r) in [a, b].iter().zip(&c.reliance) {
         if let Some(line) = r.line(4) {

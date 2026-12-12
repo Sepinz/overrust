@@ -34,14 +34,29 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clipping  # noqa: E402
 from load_corpus import compile_to, inputs, parse_work  # noqa: E402
 
 WAYS = ("old", "written", "noopt")
 
 
-def run_cost(args: list[str]) -> float | None:
+def run_cost(args: list[str], reports_clipping: bool) -> tuple[float | None, list[str]]:
+    """The work `cost` prints, and the scenarios it says a cap clipped.
+
+    An old build cannot say (`reports_clipping` False: it is the point of
+    this script to run one); then none are reported, and the clipping of
+    the same text under the new build decides.
+    """
     r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
-    return parse_work(r.stdout) if r.returncode == 0 else None
+    if r.returncode != 0:
+        return None, []
+    try:
+        clips = clipping.text_clips(r.stdout)
+    except clipping.OldBuild:
+        if reports_clipping:
+            raise clipping.refuse_old(args[0]) from None
+        clips = []
+    return parse_work(r.stdout), clips
 
 
 def digest(p: Path) -> str:
@@ -60,17 +75,33 @@ def one(a: argparse.Namespace, f: Path, t: Path) -> dict:
         return row
     r = subprocess.run(
         [a.old, "compare", str(base), str(flagged), "--seconds", str(a.seconds)],
-        capture_output=True, timeout=1800,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
     )
-    row["same"] = r.returncode == 0
+    # The old build compares, and may not say whether it clipped; the new
+    # one does, and a run clipped there is "clipped", never "same".
+    try:
+        verdict = clipping.compare_verdict(r.returncode, r.stdout)
+    except clipping.OldBuild:
+        verdict = "same" if r.returncode == 0 else "different"
+    row["compare"] = verdict
+    row["same"] = verdict == "same"
     s = str(min(a.seconds, 20))
     cmds = {
         "old": [a.old, "cost"],
         "written": [a.written, "cost"],
         "noopt": [a.old, "cost", "--no-opt"],
     }
+    seen: dict[str, list[list[str]]] = {}
     for way, cmd in cmds.items():
-        row[way] = [run_cost(cmd + [str(p), "--seconds", s]) for p in (base, flagged)]
+        got = [run_cost(cmd + [str(p), "--seconds", s], cmd[0] == a.written) for p in (base, flagged)]
+        row[way] = [g[0] for g in got]
+        seen[way] = [g[1] for g in got]
+    # Clipped as the build that reports it says; the figures of a clipped
+    # run are the cap's, so none of its three ways is compared.
+    row["clipped"] = clipping.mark(seen["written"][0], seen["written"][1])
+    if clipping.is_clipped(row["clipped"]):
+        for way in WAYS:
+            row[way] = [None, None]
     return row
 
 
@@ -99,7 +130,9 @@ def main() -> None:
         "programs": len(rows),
         "errors": sum(1 for r in rows if r.get("error")),
         "changed": len(changed),
-        "different": sum(1 for r in changed if not r["same"]),
+        "clipped": sum(1 for r in changed if clipping.is_clipped(r["clipped"])),
+        "different": sum(1 for r in changed if r["compare"] == "different"),
+        "compare_clipped": sum(1 for r in changed if r["compare"] == "clipped"),
     }
     for way in WAYS:
         ok = [r[way] for r in changed if None not in r[way]]

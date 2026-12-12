@@ -177,12 +177,23 @@ harness (`verify/load/`); the report then gives the load each scenario
 adds, with its 95% interval, and names the classes without a price.
 `--json` writes the whole report as JSON.
 
+A scenario stops at the first tick that passes one of the simulator's caps
+(50,000 actions, the provisional budget of 100,000 work units, nested calls,
+memory bounds), and its figures then cover only the ticks that ran: the
+report prints `WARNING: clipped in the NAME scenario`, with the cap and the
+tick, and `clipping: none` when none did. Do not compare the work of a
+clipped scenario: two builds that both clip report the same figure. `--json`
+has `clipped` at the top, and in each scenario a `clipped` object:
+`clipped`, `ticks` (clipped), `by_cap` (the count for each cap), `cap`,
+`limit`, `first_tick`, `ticks_run` and `ticks_requested`. See
+[fidelity.md](fidelity.md#clipped-runs).
+
 `simulate --json` writes the result of the run as one line of JSON on
 standard output (the text report is not printed), with every number as the
 simulator computed it, not rounded to two decimals. Numbers are the
 game's 32-bit values written exactly as 64-bit numbers: 0.1 appears as
-`0.10000000149011612`. The object starts with `"schema": 1`, which changes
-if a field changes meaning. It works with
+`0.10000000149011612`. The object starts with `"schema": 2`, which changes
+if a field changes meaning (schema 2 added `clipped`). It works with
 `--seconds`, `--scenario` (one world), `--no-opt` and the other compile
 options. The object has:
 
@@ -192,6 +203,14 @@ options. The object has:
 * `stop`: `null` when the run reached its end, otherwise `reason`
   (`action_limit`, `work_limit`, `call_depth`, `resource_limit`,
   `halted`), `tick`, `seconds`, `message` and `source`.
+* `clipped`: whether a simulator cap cut the run short, always present:
+  `clipped`, `ticks` (clipped: 0, or 1, a run stopping at its first),
+  `by_cap` (that count for `sched.action-cap`, `sched.tick-budget`,
+  `sim.call-depth`, `sim.array-len` and `sim.effects`), `cap` and `limit`
+  (`null` when not clipped), `first_tick`, `ticks_run` and
+  `ticks_requested`. The `work` of a clipped run covers `ticks_run` ticks,
+  where its `*_per_tick` figures divide by `ticks_requested`; do not compare
+  it with another run's. The text report prints a `WARNING: clipped` line.
 * `effects_total`: the number of actions on the game. `effects`: those
   actions (all of them, or the first `--limit N`), each with `tick`, `seconds`,
   `action`, `args`, `text` (as the text report shows it) and `source`

@@ -51,6 +51,7 @@ OVERPY = HOME / "competitors" / "overpy" / "node_modules" / "overpy"
 CORPUS = HOME / "competitors" / "opy-corpus"
 
 sys.path.insert(0, str(BENCH))
+import clipping  # noqa: E402
 from run import run_with_memory  # noqa: E402  (Windows job objects)
 
 
@@ -79,7 +80,15 @@ def elements(ow: Path, *flags: str) -> int | None:
 def work(ow: Path, seconds: float) -> dict | None:
     r = sh([str(EXE), "cost", str(ow), "-q", "--no-opt", "--scenario", "full",
             "--seconds", str(seconds), "--color", "never"])
-    got = {}
+    if r.returncode != 0:
+        return None
+    try:
+        # The figures of a run a simulator cap cut short are the cap's
+        # (`clipping.py`): the row is marked and left out of the sums.
+        clipped = bool(clipping.text_clips(r.stdout))
+    except clipping.OldBuild:
+        raise clipping.refuse_old(str(EXE)) from None
+    got = {"clipped": clipped}
     for key, label in [("actions", "actions"), ("action_values", "values in actions"),
                        ("checks", "rule condition checks"),
                        ("condition_values", "values in conditions")]:
@@ -164,14 +173,16 @@ def report(rows, opy_ver, node, ours_ver, runs, seconds) -> None:
     ex = sum(r["our_el_x"] for r in elx)
     print(f"| Elements with the experimental flags (off by default) | {sum(r['opy_el'] for r in elx):,} "
           f"| {ex:,} | {ex / sum(r['opy_el'] for r in elx):.4f} |")
-    wk = [r for r in rows if r["opy_work"] and r["our_work"]]
+    both = [r for r in rows if r["opy_work"] and r["our_work"]]
+    wk = [r for r in both if not r["opy_work"]["clipped"] and not r["our_work"]["clipped"]]
     for key, label in [("actions", "Simulated actions per second, summed"),
                        ("action_values", "Values in actions per second, summed"),
                        ("condition_values", "Values in rule conditions per second, summed")]:
         a = sum(r["opy_work"][key] for r in wk)
         b = sum(r["our_work"][key] for r in wk)
         print(f"| {label} | {a:,.0f} | {b:,.0f} | {b / a:.4f} |" if a else f"| {label} | 0 | {b:,.0f} | |")
-    print(f"\n({len(wk)} programs simulated; work is in the `full` scenario: 12 players.)")
+    print(f"\n({len(wk)} programs simulated; work is in the `full` scenario: 12 players; "
+          f"{len(both) - len(wk)} more left out: a simulator cap clipped a run, so its work is the cap's.)")
 
 
 if __name__ == "__main__":

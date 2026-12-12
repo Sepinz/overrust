@@ -367,6 +367,14 @@ tick. It runs one world of four players whose events fire every few
 ticks (or, with --scenario, one named world); `cost` and `compare` run
 several. The simulator models the Workshop, not the whole game.
 
+A run stops at the first tick that passes one of the simulator's caps: 50,000
+actions, the provisional work budget of 100,000 units (an action 1, a value
+0.25), 10,000 nested calls, or its memory bounds. The text report then prints
+a `WARNING: clipped` line, and `clipped` in the JSON names the cap and the
+tick. The work totals of such a run cover only the ticks that ran, and it has
+no per-tick rate (null in the JSON, `ticks_run` beside it): do not compare it
+with another run's.
+
 OPTIONS:
     --seconds <N>         How long to run (default 10)
     --scenario <NAME>     Run in one named world (skirmish, duel, full,
@@ -374,7 +382,8 @@ OPTIONS:
     --json                Write the result as JSON on standard output:
                           configuration, stop reason, every action, final
                           global and player variables at full precision,
-                          and the work (schema: docs/getting-started.md)
+                          the work, and `clipped` (schema 2:
+                          docs/getting-started.md)
 ";
 
 const COST: &str = "\
@@ -423,7 +432,22 @@ OPTIONS:
     --json                The report as one JSON object: per scenario, the
                           work by class per second under each condition
                           model, the busiest tick and the load; per rule,
-                          its work by class per second
+                          its work by class per second; each scenario has
+                          `clipped` (below), and the report has `clipped`
+
+CLIPPING: a scenario stops at the first tick that passes one of the
+simulator's caps (sched.action-cap: 50,000 actions; sched.tick-budget: the
+provisional 100,000 work units, an action 1 and a value 0.25; sim.call-depth,
+sim.array-len, sim.effects: the simulator's own bounds). Its figures then
+cover only the ticks that ran, whatever the program would do after, so two
+builds that both clip can report the same work. The report says so: a
+`WARNING: clipped in the NAME scenario` line (`clipping: none` when no
+scenario clipped), a `clipped at tick` row, and in `--json` each scenario's
+`clipped`: `clipped`, `ticks` (clipped), `by_cap`, `cap`, `limit`,
+`first_tick`, `ticks_run` and `ticks_requested`. A clipped scenario has no
+rate: its `per_second` and `load` are null (`rate_unavailable` says why), its
+cells in the text are `-`, and it is left out of the rankings. The bench
+scripts refuse or leave it out.
 ";
 
 const FMT: &str = "\
@@ -481,6 +505,11 @@ OPTIONS:
                           bots, the skirmish in which dummy bots join as
                           players, only when named
     --no-opt              Compile source files without optimising
+
+A `clipping:` line says `none` or which worlds a simulator cap cut short
+(see `overrust help cost`), then one line each names the world, the cap and
+the tick, and how much was compared: only before the cut tick when both runs
+were cut alike, else through the tick the first run stopped in.
 ";
 
 const LSP: &str = "\

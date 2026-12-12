@@ -31,6 +31,8 @@ from pathlib import Path
 BENCH_HOME = Path(os.environ.get("BENCH_HOME", "C:/Projects/OverRust-bench/bench"))
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE.parent))
+import clipping  # noqa: E402
 
 PASSES = ["fold", "long-strings", "inline-locals", "living-players", "loop-builtins", "hoist"]
 EXPERIMENTAL = [
@@ -139,6 +141,10 @@ def work(exe: str, f: Path, flags: list[str]):
         j = json.loads(r.stdout)
     except json.JSONDecodeError:
         return None
+    try:
+        clipped = clipping.json_clips(j)
+    except clipping.OldBuild:
+        raise clipping.refuse_old(exe) from None
     a = v = cv = cc = calls = 0.0
     for s in j["scenarios"]:
         w = s["per_second"]["on-change-strict"]
@@ -150,6 +156,9 @@ def work(exe: str, f: Path, flags: list[str]):
     return {
         "action": a, "value": v, "cond_value": cv, "cond_check": cc, "calls": calls,
         "units": a + 0.25 * (v + cv),
+        # Scenarios a simulator cap cut short: their figures are the cap's,
+        # and the aggregators leave the program out (`bench/clipping.py`).
+        "clipped": clipped,
     }
 
 

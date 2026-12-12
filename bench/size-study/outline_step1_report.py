@@ -5,7 +5,11 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from statistics import median
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import clipping  # noqa: E402
 
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 SETS = ["workloads", "corpus", "examples", "size-examples"]
@@ -15,7 +19,8 @@ def ok(v):
     """Measured by both builds, in everything the sums use: the sums over
     base and new then cover the same programs."""
     return all(v[b][k] is not None for b in ("base", "new")
-               for k in ("size_elements", "default_elements", "size_work"))
+               for k in ("size_elements", "default_elements", "size_work")) and not any(
+        clipping.work_clipped(v[b]["size_work"]) for b in ("base", "new"))
 
 
 for s in SETS:
@@ -26,7 +31,10 @@ for s in SETS:
     same_size = sum(v["base"]["size_hash"] == v["new"]["size_hash"] for v in good.values())
     failed_new_only = [k for k, v in rows.items()
                        if (v["base"]["default_hash"] is None) != (v["new"]["default_hash"] is None)]
-    print(f"== {s}: {len(rows)} programs, {len(good)} measured by both builds in everything")
+    left = sum(1 for v in rows.values() if any(
+        clipping.work_clipped(v[b]["size_work"]) for b in ("base", "new")))
+    print(f"== {s}: {len(rows)} programs, {len(good)} measured by both builds in everything"
+          + (f"; {left} left out: a simulator cap clipped their work" if left else ""))
     print(f"   default goal: {same_def}/{len(comp)} compile to identical text (SHA-256), "
           f"{len(failed_new_only)} differ in whether they compile")
     if not good:

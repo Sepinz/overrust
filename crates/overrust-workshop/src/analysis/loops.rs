@@ -398,7 +398,7 @@ fn recursion(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
         };
         let mut f = Finding::new("W0603", Confidence::Proven, first, cx.src(first, at), msg)
             .note("every call nests inside the last, without end, in one tick")
-            .note("the game's call depth limit is not known (check C6); the simulator stops at 64")
+            .note("the simulator stops at 10,000 nested calls; the game's limit is 1,024 per the patch notes (not checked in game, check C6)")
             .help("stop the recursion with a condition, or wait before the call");
         for &(m, cpc) in &chain[1..] {
             f = f.related(m, cx.src(m, cpc), "calls on from here");

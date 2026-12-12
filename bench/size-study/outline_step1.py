@@ -35,6 +35,8 @@ from pathlib import Path
 
 BENCH_P3 = Path(os.environ.get("BENCH_P3", "C:/Projects/OverRust-bench/bench/p3"))
 ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "bench"))
+import clipping  # noqa: E402
 
 
 def programs() -> dict[str, tuple[str, Path]]:
@@ -81,6 +83,10 @@ def work(exe: str, f: Path, flags: list[str]):
         j = json.loads(r.stdout)
     except json.JSONDecodeError:
         return None
+    try:
+        clipped = clipping.json_clips(j)
+    except clipping.OldBuild:
+        raise clipping.refuse_old(exe) from None
     a = v = cv = calls = 0.0
     for s in j["scenarios"]:
         w = s["per_second"]["on-change-strict"]
@@ -88,7 +94,7 @@ def work(exe: str, f: Path, flags: list[str]):
         v += w["value"]
         cv += w["condition_value"]
         calls += w["call_subroutine"]
-    return {"units": a + 0.25 * (v + cv), "calls": calls}
+    return {"units": a + 0.25 * (v + cv), "calls": calls, "clipped": clipped}
 
 
 def best_time(exe: str, f: Path, flags: list[str], n: int):

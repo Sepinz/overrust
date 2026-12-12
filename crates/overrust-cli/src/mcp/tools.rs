@@ -861,7 +861,7 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_simulate",
             "Simulate",
-            "Run the program in the simulator and list what it does to the game (messages, effects, damage...), each with its source line, then the work it took.",
+            "Run the program in the simulator and list what it does to the game (messages, effects, damage...), each with its source line, then the work it took (and a WARNING when a simulator cap cut the run short).",
             vec![
                 ("seconds", n("Seconds of game (default 10)")),
                 ("test", s("Run this #[test] build instead")),
@@ -871,7 +871,12 @@ pub(crate) fn list() -> Json {
                         "One world: skirmish, duel, full, brawl or bots (default: the plain world of four players, without deaths)",
                     ),
                 ),
-                ("json", b("The result as one JSON object (schema 1)")),
+                (
+                    "json",
+                    b(
+                        "The result as one JSON object (schema 2; `clipped` says whether a simulator cap cut the run short)",
+                    ),
+                ),
                 (
                     "limit",
                     n(
@@ -885,7 +890,7 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_cost",
             "Profile",
-            "Profile elements, simulated work per rule and server load: where the program spends its budget.",
+            "Profile elements, simulated work per rule and server load: where the program spends its budget. A scenario a simulator cap cut short is flagged (WARNING: clipped; `clipped` in the JSON): its work figures are the cap's, not comparable.",
             vec![
                 ("seconds", n("Seconds of game (default 10)")),
                 ("test", s("Profile this #[test] build instead")),
