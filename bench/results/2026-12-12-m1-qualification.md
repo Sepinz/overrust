@@ -1,78 +1,184 @@
 # M1 (phase3/main d6e1813) qualification against rc.4 and the competitors
 
-The bench session did this independently, following `bench/p3/m1/PLAN.md` (registered before the
-build was named; deviation 1 recorded before any M1 run).
+This qualification was done independently by the bench session, following `bench/p3/m1/PLAN.md`. The plan was
+registered before the build was named, and deviation 1 was recorded before any M1 run. An
+independent reviewer recomputed every figure; their corrections are applied (see the end).
 
 **Build.**
-- d6e1813 (code identical to 052224c), release profile, built from a detached worktree.
+- d6e1813 (code = 052224c), release profile, from a detached worktree.
 - `overrust-m1-d6e1813.exe`, sha256 `df45866c03804dc353e2110438265e886dfb75866528381623bac774734a6b58`.
-- `--version` still reports 1.0.0-rc.4.
+- `--version` still says 1.0.0-rc.4.
 
-**Baseline.** rc.4, sha `27112256…cf34c5f`. The competitors are the baseline's tools, unchanged.
+**Baseline.** rc.4, sha `27112256…cf34c5f`. The competitors are the baseline's builds, unchanged.
 
-**Evidence.** Raw evidence is outside Git:
-- `C:/OverRust-durable/evidence/phase3-bench/pass-m1-d6e1813/` (untimed);
+**Evidence** (outside Git):
+- `evidence/phase3-bench/pass-m1-d6e1813/` (untimed);
 - `pass-m1-d6e1813-time/` (timed);
+- `m1-d6e1813-recheck.json`, plus its row files `-globals.jsonl` and `-corpus-work.jsonl` (recomputations);
 - `phase3-heldout*/t1-m1-d6e1813*/` (T1).
 
-## Summary
+Scripts are in `bench/p3/m1/`: `qualify.py`, `t1.py`, `timed.py`, `recheck.py`.
 
-| Check | Result |
-|---|---|
-| Test suite (nextest, release) | 1,573 run, 1,573 pass, 5 skipped |
-| Compile success vs rc.4 (23 workloads × 7 OverRust configurations; 65 corpus × 3) | No program changes status, in either direction |
-| Default output vs rc.4, workloads | 23/23 byte-identical in every non-size configuration |
-| Default output vs rc.4, corpus (48 that compile) | 18 identical; 30 differ, all "same behaviour" (rc.4's simulator, 4 worlds, 20 s); elements −51 in total; declared globals −27 |
-| `--goal size` vs rc.4 `--goal size`, corpus | 38 differ, all "same"; elements −2.98% (−3.01% against rc.4's default). This agrees with Session 1's −3.00%. |
-| **T1 on HO-1** (registered) | **Not met**: −2.91% elements (95% CI 1.68–3.54%) against the 3.5% bar. Work +0.19% (largest program +0.54%), behaviour 12/12 same in both simulators, no program larger. |
-| `verify/` pastes | 14 of 28 outputs changed. 13 are "same". `verify.ovr` differs only in the element count it prints about itself (2713 → 2702), as expected. |
-| Cold compile time, default, corpus | **M1 is faster**: the per-program geometric mean of time ratios is 0.75, the total 0.67 (3.17 s → 2.13 s over 44 programs); the best program runs at 0.29× |
-| Cold compile time, default, workloads | Unchanged to slightly faster: geomean 0.987 (`or`) and 0.982 (`or-opy`) |
-| Cold compile time, `--goal size`, corpus | **M1 is slower**: geomean 1.61×, total 2.15× (1.50 s → 3.21 s), worst program 3.9×. The slowest program takes 259 ms. |
-| Cold compile time, `--goal size`, workloads | geomean 1.05×; `rules1000` 32 → 73 ms (2.3×) |
-| Peak memory | Unchanged: per-workload median ratio 1.00, largest increase +5.9% (`or-opy`); maximum 21.6 MiB |
-| LSP latency | Measured earlier on the P8 build (pass S6, followups §6b). Not re-run. |
+**Element measures.** Two different counters appear below, and they are not interchangeable:
+- **"stats"** is `overrust stats FILE`. On a source file this is the compiler's own count, the measure T1 is registered on. On a `.ow` file it compiles the text again through rc.4's optimiser and drops the variable declarations.
+- **"as written"** is `bench/wsstats.py` on the output text, the baseline's counter.
 
-**Timing method.** The baseline's method:
-- P-cores pinned;
-- interleaved, shuffled per round;
-- workloads: 2 warm-up and 7 timed rounds;
-- corpus: 1 warm-up and 5 timed rounds;
-- every run's output hash checked: 0 failures in 2,664 timed runs.
+The first draft of this report used "stats" on outputs. It now gives the as-written figures for outputs.
 
-Session 1's builds were paused for the whole run. Per round, the CPU's busy mean was at most 2.1% and its maximum at most 17.7%.
+## 1. Correctness and compatibility (untimed)
 
-## Competitors
+**Tests.** `cargo nextest run --release --workspace` on d6e1813: 1,573 run, 1,573 pass, 5 skipped.
+- The kept log is only the tail of the run: it does not record which 5 tests were skipped.
+- Session 1 reports 1,583 with doctests, plus clean clippy and wasm runs.
 
-The anchors were re-timed in the same rounds. Their ratios against OverRust are essentially the
-baseline's:
+**Compile success.** No program changes status in either direction:
+- 23 workloads × 7 OverRust configurations (`or`, `or-size`, `or-port`, `or-opy`, `or-opy-size`, and the two no-opt configurations);
+- 65 corpus programs × 3 configurations.
 
-| Anchor | Workloads (geomean, against M1 `or-opy`) | Corpus |
+**Outputs against rc.4, behaviour by `compare` with rc.4's simulator (4 worlds, 20 s):**
+
+| Set / configuration | Identical | Differ, "same" | Differ, "differs" | Elements as written, rc.4 → M1 |
+|---|---|---|---|---|
+| Workloads, `or`, `or-port`, `or-opy`, no-opt | 23/23 each | 0 | 0 | unchanged |
+| Workloads, `or-size` | 15 | 8 | 0 | 37,249 → 24,042 (−35.5%) |
+| Workloads, `or-opy-size` | 15 | 8 | 0 | 37,254 → 22,389 (−39.9%) |
+| Corpus, `or-opy` (48 compile) | 18 | 30 | 0 | 526,157 → 526,140 (−17; 46 programs, 2 not parsed by wsstats) |
+| Corpus, `or-opy-size` | 10 | 38 | 0 | 525,997 → 509,903 (−3.06% against rc.4's size goal) |
+
+Notes on the table:
+- **Workload size figures.** The workloads are synthetic and highly repetitive, so their size figures are not representative. rc.4's size goal saved nothing on them.
+- **Declared globals, corpus `or-opy`:** 2,424 → 2,397, which is −27 (rows in `m1-d6e1813-globals.jsonl`). Session 1 reports the same delta from a total of 2,418; the absolute count differs by 6, which is a counting difference.
+- **Corpus, "stats" measure** (Session 1's): `--goal size` against the default is −3.00% in Session 1's figure and −2.98% here against rc.4's size goal.
+
+**Corpus work, `--goal size` against M1's default** (`m1-d6e1813-corpus-work.jsonl`; PLAN step 4):
+- 48 programs. Work units as registered (on-change-strict; action + 0.25 × (value + condition_value); summed over scenarios, with the scenario sets checked to match).
+- Total **+0.395%**, largest program **+4.64%**. This matches Session 1's current figure (+0.395% at cap 2). Their earlier +0.32% claim is superseded.
+- **Calls:** `Call Subroutine` actions per second, summed, go from 52,745 to 74,326 (+41%).
+- The registered work units count a call as one action. The load harness has measured that price as indistinguishable from 0 (`P:call_subroutine`, +0.5 [−0.3, +1.2] at 640 a tick), but it is not modelled separately.
+
+**`verify/` pastes.** 14 of 28 outputs changed.
+- 13 are "same".
+- `verify.ovr` differs in `compare` in one place: the element count it prints about itself, `element_count!()`, a "stats" count of the source. That count goes from 2713 to 2702 because 3 hoist globals are gone.
+- "stats" on the two outputs gives 2683 for both, because it recompiles the text and drops declarations. That is why the two figures do not reconcile.
+- In game, the Workshop editor should show 2702 on re-paste.
+- promo-o6 and promo-o9 changed and are now on Session 1's re-paste list.
+
+## 2. T1 on HO-1 (registered; PLAN part A and deviation 1)
+
+**Sample.**
+- 21 programs are not spent. 9 fail under both goals:
+  - all 6 in stratum O;
+  - 3 in stratum W.
+
+  rc.4, OverPy and WrightKit fail the same programs in the PREREG run, so this is a property of the set, not of M1.
+- That leaves 12 programs, all stratum W, from 8 repositories. The plan expected about 10 repositories.
+- One program holds 49% of the elements. Without it, the saving is 2.20%.
+
+| Condition | Result | Bar | Holds |
+|---|---|---|---|
+| (i) elements ("stats", Σ ratio) | −2.91%. Bootstrap 95% CI 1.68–3.54% by programs, 1.59–3.48% by repositories. As written: also −2.91%. | ≥ 3.5% | **no** |
+| (ii) work | Σ +0.19%; largest program +0.54% | ≤ +0.6%; ≤ +5% | yes |
+| (iii) behaviour | 12/12 "same", with rc.4's simulator and with M1's | all | yes |
+| (iv) no program larger | 0 | 0 | yes |
+
+**Verdict: T1 not met**, on elements.
+- The interval by programs touches the bar; the interval by repositories does not.
+- T1 was registered before the two-level call cap was added. The target was not moved.
+- Session 1 measured the corpus with a cap of 3 at −3.62% against −3.00% at cap 2. So an in-game G9 pass is unlikely to lift HO-1 past 3.5%.
+
+**Calls under the size goal:** 17.8 → 670.8 a second, summed over scenarios.
+
+**Supplements** (not part of the verdict):
+- **HO-2:** 2 programs, −1.56%, with work, behaviour and size passing.
+- **Untargeted:** `--goal size --experimental const-forms,skip-if,pack-strings` on HO-1 gives −4.91% (CI 3.15–5.89%), work +0.15%, 12/12 "same", none larger.
+
+## 3. Compile time and memory (timed)
+
+**Method.** The baseline's harness, reduced:
+- P-cores pinned, every cell once per round, shuffled per round, output hash checked on every run.
+- Workloads: 2 warm-up and 7 timed rounds. Corpus: 1 warm-up and 5 timed rounds. One pass each.
+- The baseline ran 20–30 rounds in two passes, with BCa intervals and Holm-corrected tests. This pass reports the geometric mean of per-program paired ratios (median over rounds of the per-round ratio), with a bootstrap 95% interval over programs.
+- 2,664 timed runs, with 0 exit-code or hash failures.
+- Session 1's builds were paused throughout. The busy maximum over the timed rounds was 6.3%; 17.7% was in a warm-up round. Busy is sampled only in the second before each round.
+
+| Comparison | n | Geomean ratio (95% CI) | Total time |
+|---|---|---|---|
+| Corpus, default: M1 / rc.4 | 44 | **0.753 (0.686–0.823)** | 3.17 s → 2.13 s |
+| Workloads `or`: M1 / rc.4 | 23 | 0.987 (0.971–0.999) | 384 → 378 ms |
+| Workloads `or-opy`: M1 / rc.4 | 23 | 0.983 (0.966–0.995) | 402 → 394 ms |
+| Corpus, size: M1 / rc.4 | 44 | **1.606 (1.398–1.857)** | 1.50 s → 3.21 s |
+| Corpus, M1 size / M1 default | 44 | 1.266 (1.124–1.431) | 2.13 s → 3.21 s |
+| Corpus, rc.4 size / rc.4 default | 44 | 0.595 (0.517–0.687) | 3.17 s → 1.50 s |
+| Workloads `or-size`: M1 / rc.4 | 23 | 1.052 (0.987–1.151) | 382 → 434 ms (`rules1000` 32 → 73 ms) |
+
+**The default speed-up is broad.**
+- 25 of 44 programs are below 0.95×, and none is above 1.05× (per-round paired ratios).
+- Every program that took rc.4 more than 49 ms got faster. The small programs, dominated by start-up, stayed at about 1.0×.
+- Without the five largest savers, the total ratio is still 0.73.
+- This confirms Session 1's compile-time scaling claim (P3) on black-box programs.
+
+**The size-goal slowdown, decomposed.** M1's size goal takes 1.72 s more than rc.4's on the corpus.
+- rc.4's size goal skipped passes the default runs, and was 0.60× its default.
+- M1's size goal runs the default passes plus outlining.
+- About 1.08 s is the size goal over M1's own default (1.27× by geomean, 1.51× in total), which bounds the cost of outlining.
+- About 0.64 s comes from the size goal now running the default passes.
+- The slowest program is 259 ms. No profiling was done, so this split is by goal, not by pass.
+
+**Memory** (workloads only, 3 rounds, no warm-up; the corpus was not measured, a deviation from PLAN step 5):
+
+| Configuration | Peak commit (the baseline's headline): median ratio, largest | Peak working set: median, largest |
 |---|---|---|
-| OverPy (`opy`) | 7.3× slower | 8.0× slower |
-| WrightKit (`wk-nc`) | 2.6× slower | 2.7× slower (14 programs) |
-| OSTW | 17.4× slower | — |
+| `or` | 1.003, +2.8% (rules10); max 9.7 MiB | 1.000, +0.8% |
+| `or-size` | 1.007, **+10.3%** (rules300); max 9.9 MiB | 1.005, +2.9% |
+| `or-opy` | 0.996, +3.9% (rules1000); max 16.8 MiB | 0.996, +5.9%; max 21.6 MiB |
 
-The size and behaviour comparisons against competitors are unchanged from the baseline for the default goal: no workload output changed. The corpus outputs that changed lost 51 elements in total out of about 583,000.
+## 4. Competitors
 
-## Findings worth acting on
+The anchors were timed in the same rounds. Their ratios move because OverRust got faster, not because the competitors changed.
 
-1. **`--goal size` compile time doubles.**
-   - On the corpus, M1 takes 2.15× rc.4's time under `--goal size`. The worst program runs at 3.9×.
-   - rc.4's size goal was faster than its default goal, because it skipped passes. M1's size goal now costs about what rc.4's default did.
-   - The absolute times stay small: at most 259 ms.
-   - This is outlining's cost, not a regression in the default path. It should be stated in the release notes, and watched if outlining grows to the three-level cap.
-2. **Default compile time improved by a third on the corpus.** This confirms Session 1's compile-time scaling claim (P3) on independent, black-box programs.
-3. **T1 is not met on HO-1**, consistent with the corpus figure under the two-level call cap.
-   - The registration predates that cap. The target was not moved.
-   - Lifting the cap depends on in-game G9, and recovers at most 0.67 points in sample.
-4. **No behaviour difference was found anywhere.** That covers the 84 changed outputs (30 corpus default, 38 corpus size, 8 workloads `or-size`, 8 workloads `or-opy-size`) and the 14 `verify/` pastes, compared in rc.4's simulator. The usual limits of `compare` apply: equality notions, unmodelled world actions, and O8's circularity, though O8 is experimental and not in these builds' defaults.
+| Anchor / OverRust `or-opy` | n | Against rc.4 | Against M1 | Baseline |
+|---|---|---|---|---|
+| OverPy, corpus | 42 | 6.16× (5.49–6.92) | 7.95× (7.34–8.59) | 6.2× |
+| WrightKit `wk-nc`, corpus | 14 | 2.35× (2.00–2.67) | 2.68× (2.57–2.79) | 2.34× |
+| OverPy, workloads | 23 | 7.14× | 7.24× | — |
+| WrightKit, workloads | 23 | 2.58× | 2.62× | — |
+| OSTW, workloads | 23 | 17.1× | 17.4× | — |
 
-## Not done
+**Selection.** The corpus anchors exclude the 4 programs with empty output (timed.py:54). OverPy is faster on exactly those programs (baseline §2), so n is 42 against the baseline's 46, and this favours OverRust. The OverPy figure should be read with that in mind.
 
-- **HO-1 remaining set under the PREREG configurations with M1** (plan step 6). Covered in substance by T1, which compiled every non-spent HO-1 program with M1 under both goals. The OverPy and WrightKit configurations do not depend on the M1 build.
-- **In-game confirmation** of the changed pastes. These are listed for the R1 re-paste: the inventory's 13, plus promo-o6 and promo-o9.
+For the default goal, size and behaviour comparisons against competitors are unchanged: no workload output changed, and the corpus outputs changed by −17 elements as written.
+
+## 5. Findings
+
+1. **No behaviour difference was found in any changed output** (84 compiler outputs, all "same"). The `verify/` pastes have one expected difference: `verify.ovr`'s printed self-count. The usual limits of `compare` apply.
+2. **Default compile time on the corpus improved by about a quarter** by geomean (a third in total). The improvement is broad and confirmed.
+3. **`--goal size` compiles 1.6× slower than rc.4's size goal** on the corpus, and 1.27× slower than M1's own default. It costs about what rc.4's default did. Worth a release-notes line.
+4. **T1 is not met on HO-1** (−2.91%). It agrees with the corpus figure (−3.00%) at the two-level cap.
+5. **Calls are not priced.** The size goal raises `Call Subroutine` counts by 41% on the corpus and about 38× on HO-1. The registered work units count them as ordinary actions. The existing in-game bound says that is acceptable, but nothing models it.
+
+## 6. Not done
+
+- **HO-1 under the PREREG competitor configurations with M1** (plan step 6). Covered for OverRust by T1; the competitor configurations do not depend on M1.
+- **Corpus peak memory** (plan step 5).
+- **Size and work comparisons against the competitors' size configurations under M1** (plan step 4).
+  - Elements under the default are unchanged.
+  - Under size, M1's corpus total as written is 509,903, against rc.4's 525,997.
+  - The baseline's size table needs re-running with M1 to restate the rankings.
+- **The full nextest log**, with the skipped test names.
+- **In-game confirmation** of the changed pastes (the sitting's R1).
 
 ## Independent review
 
-(pending)
+A reviewer recomputed every number from the raw evidence. Test counts, compile status, identity counts, timing, memory and T1 all reproduced, and the T1 computation matches the registered definition.
+
+**Corrections applied:**
+- the competitor ratios were not "essentially the baseline's", and the anchor selection was undisclosed;
+- "the baseline's method" was an overclaim;
+- the size-goal slowdown was attributed to outlining without decomposition;
+- registered measures were missing: corpus work, calls, the untargeted figure, HO-2, corpus memory;
+- the T1 sample was not described;
+- the memory metric was working set, not the baseline's peak commit;
+- "no behaviour difference anywhere" contradicted the `verify.ovr` row;
+- the globals figure had no raw rows.
+
+**Found during the corrections:** "stats" on `.ow` outputs is not the as-written count. As-written figures replace it above. The T1 figure was unaffected: it is registered on "stats" of the source, and as-written agrees.
