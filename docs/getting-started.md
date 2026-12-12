@@ -155,7 +155,11 @@ error[E0410]: cannot find `death` in this scope
 | `overrust test main.ovr` | Run the `#[test]` functions in the simulator ([testing.md](testing.md)). |
 | `overrust decompile game.ow` | Turn Workshop code copied from the game into OverRust. |
 
-`simulate` runs the program in one simulated world of four players.
+`simulate` runs the program in one simulated world of four players, with
+an event for each every few seconds and no deaths (this default world is
+not `skirmish`, in which a player dies every 10 s). `--scenario NAME` runs
+one named world instead (`skirmish`, `duel`, `full`, `brawl`, `bots`); a
+list is an error, as `simulate` runs one world.
 `cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
 (`--scenario` picks others). Between them you can see what a program does
 and what it costs before taking it into a match. They are
@@ -172,6 +176,40 @@ estimated only with `--prices FILE`, prices measured in game by the load
 harness (`verify/load/`); the report then gives the load each scenario
 adds, with its 95% interval, and names the classes without a price.
 `--json` writes the whole report as JSON.
+
+`simulate --json` writes the result of the run as one line of JSON on
+standard output (the text report is not printed), with every number as the
+simulator computed it, not rounded to two decimals. Numbers are the
+game's 32-bit values written exactly as 64-bit numbers: 0.1 appears as
+`0.10000000149011612`. The object starts with `"schema": 1`, which changes
+if a field changes meaning. It works with
+`--seconds`, `--scenario` (one world), `--no-opt` and the other compile
+options. The object has:
+
+* `config`: `scenario` (`"default"` or the world's name), `seconds`,
+  `ticks`, `players`, `event_period`, `rare_event_period`,
+  `death_period`, `bots`, and `seed` (a string: it may exceed 2^53).
+* `stop`: `null` when the run reached its end, otherwise `reason`
+  (`action_limit`, `work_limit`, `call_depth`, `resource_limit`,
+  `halted`), `tick`, `seconds`, `message` and `source`.
+* `effects_total`: the number of actions on the game. `effects`: those
+  actions (all of them, or the first `--limit N`), each with `tick`, `seconds`,
+  `action`, `args`, `text` (as the text report shows it) and `source`
+  (`null` when unknown).
+* `globals`: each named global (the compiler's `_` temporaries left out)
+  with its Workshop variable `index`, `name`, `value` and `text` (the
+  text report's rendering). `player_variables`: one entry per player
+  (`player`, `variables`), the same shape.
+* `work`: `actions`, `values`, `actions_per_tick`, `values_per_tick`,
+  `peak_actions`, `peak_values`. `reliance`: what the run rests on that
+  is not measured in game (`id`, `evidence`, `count`, `first_tick`,
+  `source`, `summary`).
+
+Values: a number is a JSON number, a Boolean `true`/`false`, null `null`,
+text a string, a vector `[x, y, z]`, an array a nested array, a player
+`{"player": n}`, an enum constant `{"enum": "name"}` and a value the
+simulator does not model `{"opaque": "#xxxxxx"}`. A three-number array and
+a vector look alike; `text` tells them apart (`{1, 2, 3}` or `(1, 2, 3)`).
 
 ## 6. Bigger programs
 

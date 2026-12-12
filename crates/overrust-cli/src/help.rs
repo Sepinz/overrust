@@ -308,16 +308,22 @@ OPTIONS:
 ";
 
 const SIMULATE: &str = "\
-overrust simulate <FILE> [--seconds N] [OPTIONS]
+overrust simulate <FILE> [--seconds N] [--scenario NAME] [--json] [OPTIONS]
 
 Compiles FILE and runs it in the simulator: prints every action on the
 game (messages, HUDs, ...), the final variables and the work done per
 tick. It runs one world of four players whose events fire every few
-ticks; `cost` and `compare` run the named scenarios. The simulator models
-the Workshop, not the whole game.
+ticks (or, with --scenario, one named world); `cost` and `compare` run
+several. The simulator models the Workshop, not the whole game.
 
 OPTIONS:
     --seconds <N>         How long to run (default 10)
+    --scenario <NAME>     Run in one named world (skirmish, duel, full,
+                          brawl, bots) instead of the default one
+    --json                Write the result as JSON on standard output:
+                          configuration, stop reason, every action, final
+                          global and player variables at full precision,
+                          and the work (schema: docs/getting-started.md)
 ";
 
 const COST: &str = "\

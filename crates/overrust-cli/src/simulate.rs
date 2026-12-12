@@ -7,39 +7,78 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::Program;
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
+use overrust_workshop::sim::scenario::Scenario;
 use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate};
 use std::fmt::Write;
 
-/// Simulates Workshop text and renders the report. `lines` is the source
-/// of each line of `text` (empty when it is not known).
+/// What a `simulate` run is asked for.
+#[derive(Clone, Copy, Debug)]
+pub struct Opts {
+    pub seconds: f64,
+    /// The named world (`--scenario`); `None`: the default world of four
+    /// players.
+    pub scenario: Option<&'static Scenario>,
+    /// Write the result as JSON (`--json`) instead of text.
+    pub json: bool,
+    /// With `json`: at most this many effects are written (`None`: all).
+    pub limit: Option<usize>,
+}
+
+/// Simulates Workshop text in the default world and renders the text
+/// report. `lines` is the source of each line of `text` (empty when it is
+/// not known).
+#[cfg(test)]
 pub fn report(text: &str, lines: &SourceLines, seconds: f64) -> Result<String, String> {
+    report_with(
+        text,
+        lines,
+        &Opts {
+            seconds,
+            scenario: None,
+            json: false,
+            limit: None,
+        },
+    )
+}
+
+/// [`report`] with options: a named world, JSON output.
+pub fn report_with(text: &str, lines: &SourceLines, opts: &Opts) -> Result<String, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
         return Err(crate::unreadable(&d));
     }
-    let cfg = Config {
-        ticks: (seconds / TICK).round().clamp(1.0, 1e7) as u32,
-        ..Config::default()
+    let ticks = (opts.seconds / TICK).round().clamp(1.0, 1e7) as u32;
+    let cfg = match opts.scenario {
+        Some(s) => s.config(ticks),
+        None => Config {
+            ticks,
+            ..Config::default()
+        },
     };
     let at = At {
         p: &p,
         lines,
         index: LineIndex::new(text),
     };
-    Ok(render(&simulate(&p, &cfg), &cfg, &at))
+    let o = simulate(&p, &cfg);
+    Ok(if opts.json {
+        crate::simulate_json::render(&o, &cfg, opts.scenario, opts.limit, &at)
+    } else {
+        render(&o, &cfg, opts.scenario, &at)
+    })
 }
 
 /// Source lines of the program's actions.
-struct At<'a> {
-    p: &'a Program,
-    lines: &'a SourceLines,
-    index: LineIndex,
+pub(crate) struct At<'a> {
+    pub(crate) p: &'a Program,
+    pub(crate) lines: &'a SourceLines,
+    pub(crate) index: LineIndex,
 }
 
 impl At<'_> {
     /// `main.ovr:4 via main.ovr:13`, or empty.
-    fn of(&self, src: Src) -> String {
+    pub(crate) fn of(&self, src: Src) -> String {
         self.p
             .origin_of(src)
             .map(|o| self.lines.describe(self.index.line(o.span.lo)))
@@ -47,14 +86,15 @@ impl At<'_> {
     }
 }
 
-fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
+fn render(o: &Outcome, cfg: &Config, scenario: Option<&Scenario>, at: &At<'_>) -> String {
     let mut s = String::new();
     let _ = writeln!(
         s,
-        "Simulated {:.2} s ({} ticks) with {} players; player events fire about every {} ticks.\n",
+        "Simulated {:.2} s ({} ticks) with {} players{}; player events fire about every {} ticks.\n",
         f64::from(cfg.ticks) * TICK,
         cfg.ticks,
         cfg.players.len(),
+        scenario.map_or(String::new(), |s| format!(" in the {} world", s.name)),
         cfg.event_period
     );
     const SHOWN: usize = 200;
@@ -74,29 +114,7 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
         let _ = writeln!(s, "(no actions on the game)");
     }
     if let Some(stop) = o.stop {
-        let (why, tick) = match stop {
-            Stop::ActionLimit { tick } => (
-                format!(
-                    "more than {} actions in one tick (a loop without a wait?)",
-                    cfg.max_actions_per_tick
-                ),
-                tick,
-            ),
-            Stop::WorkLimit { tick } => (
-                format!(
-                    "more work in one tick than the provisional budget of {} units (an action 1, a value 0.25)",
-                    cfg.tick_budget.unwrap_or(f64::INFINITY)
-                ),
-                tick,
-            ),
-            Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
-            Stop::ResourceLimit { tick } => (
-                "the simulator's memory bound was reached (an array of more than 65536 elements, or over a million actions on the game)"
-                    .to_string(),
-                tick,
-            ),
-            Stop::Halted { tick } => ("stopped by the debugger".to_string(), tick),
-        };
+        let (why, tick) = stop_text(stop, cfg);
         let place = match at.of(o.stopped_at) {
             w if w.is_empty() => String::new(),
             w => format!(", in {w}"),
@@ -133,6 +151,33 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
     );
     reliance_section(&mut s, &o.reliance, &|src| at.of(src));
     s
+}
+
+/// Why a run stopped, in a sentence, and the tick.
+pub(crate) fn stop_text(stop: Stop, cfg: &Config) -> (String, u32) {
+    match stop {
+        Stop::ActionLimit { tick } => (
+            format!(
+                "more than {} actions in one tick (a loop without a wait?)",
+                cfg.max_actions_per_tick
+            ),
+            tick,
+        ),
+        Stop::WorkLimit { tick } => (
+            format!(
+                "more work in one tick than the provisional budget of {} units (an action 1, a value 0.25)",
+                cfg.tick_budget.unwrap_or(f64::INFINITY)
+            ),
+            tick,
+        ),
+        Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
+        Stop::ResourceLimit { tick } => (
+            "the simulator's memory bound was reached (an array of more than 65536 elements, or over a million actions on the game)"
+                .to_string(),
+            tick,
+        ),
+        Stop::Halted { tick } => ("stopped by the debugger".to_string(), tick),
+    }
 }
 
 /// What a run relied on that is not measured in game, one line each, most

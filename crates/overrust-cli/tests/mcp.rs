@@ -178,6 +178,26 @@ fn an_agent_checks_tests_and_traces_a_program() {
     assert!(err && text.contains("not a file"), "{text}");
 }
 
+/// `overrust_simulate` takes a world and asks for JSON.
+#[test]
+fn simulate_takes_a_scenario_and_json() {
+    let mut a = Agent::start();
+    let src = quote(PROGRAM);
+    let (text, err) = a.call(
+        "overrust_simulate",
+        &format!(r#"{{"source":{src},"scenario":"duel","json":true,"seconds":1,"limit":1}}"#),
+    );
+    assert!(!err, "{text}");
+    let j = parse(text.lines().next().unwrap()).expect("the first line is the JSON");
+    assert_eq!(j.get("schema").as_u32(), Some(1));
+    assert_eq!(j.at(&["config", "scenario"]).as_str(), Some("duel"));
+    let (text, err) = a.call(
+        "overrust_simulate",
+        &format!(r#"{{"source":{src},"scenario":"all"}}"#),
+    );
+    assert!(err || text.contains("one world"), "{text}");
+}
+
 #[test]
 fn an_agent_debugs_a_test() {
     let mut a = Agent::start();

@@ -61,13 +61,15 @@ pub(crate) struct Args {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) poll_ms: u64,
     pub(crate) seconds: f64,
+    /// `simulate --json --limit N`: at most this many effects are written.
+    pub(crate) limit: Option<usize>,
     /// `--message-format json`.
     pub(crate) json: bool,
     /// `cost --conditions MODEL`: the condition model of the rankings.
     pub(crate) conditions: overrust_workshop::sim::ConditionModel,
     /// `cost --prices FILE`: prices measured in game.
     pub(crate) prices: Option<PathBuf>,
-    /// `cost --json`: the report as JSON.
+    /// `cost --json`, `simulate --json`: the report as JSON.
     pub(crate) cost_json: bool,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
@@ -365,6 +367,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut flags = crate::project::Flags::default();
     let (mut fix, mut fix_guesses) = (false, false);
     let mut simulate = false;
+    let mut limit = None;
     let mut seconds_set = false;
     let mut help = false;
     let mut tables: Vec<&'static overrust_compiler::po::Translation> = Vec::new();
@@ -442,6 +445,18 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .next()
                     .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
                 opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
+                only.push((
+                    "--scenario",
+                    &[Command::Simulate, Command::Cost, Command::Analyze],
+                ));
+            }
+            "--limit" => {
+                let v = it.next().ok_or("`--limit` needs a number")?;
+                limit = Some(
+                    v.parse::<usize>()
+                        .map_err(|_| format!("`--limit` needs a whole number, not `{v}`"))?,
+                );
+                only.push(("--limit", &[Command::Simulate]));
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
@@ -490,7 +505,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--json" => {
                 cost_json = true;
-                only.push(("--json", &[Command::Cost]));
+                only.push(("--json", &[Command::Cost, Command::Simulate]));
             }
             "--fix" => {
                 fix = true;
@@ -590,6 +605,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     return Ok(Parsed::ExperimentalHelp);
                 }
                 for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if let Some(w) = overrust_compiler::experimental::deprecation(name) {
+                        eprintln!("warning: {w}");
+                    }
                     if !opts.experimental.enable(name) {
                         return Err(format!(
                             "unknown experimental flag `{name}` (try `--experimental help`)"
@@ -696,6 +714,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         stdout,
         poll_ms,
         seconds,
+        limit,
         json,
         conditions,
         prices,

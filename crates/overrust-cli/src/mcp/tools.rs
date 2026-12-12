@@ -655,6 +655,11 @@ fn command_line(name: &str, args: &Json) -> Option<Result<CommandLine, String>> 
         "overrust_simulate" | "overrust_cost" => {
             value(&mut flags, args, "seconds", "--seconds");
             value(&mut flags, args, "test", "--test");
+            if name == "overrust_simulate" {
+                value(&mut flags, args, "scenario", "--scenario");
+                flag(&mut flags, args, "json", "--json");
+                value(&mut flags, args, "limit", "--limit");
+            }
         }
         "overrust_compare" => {
             value(&mut flags, args, "seconds", "--seconds");
@@ -721,6 +726,16 @@ pub(crate) fn list() -> Json {
                     (
                         "description",
                         "The program's text, instead of `path`".into(),
+                    ),
+                ]),
+            ),
+            (
+                "file_name",
+                obj([
+                    ("type", "string".into()),
+                    (
+                        "description",
+                        "With `source`: a name such as main.ovr or mode.txt that settles whether the text is OverRust or Workshop text (letters, digits, `_`, `-`, `.`)".into(),
                     ),
                 ]),
             ),
@@ -841,6 +856,19 @@ pub(crate) fn list() -> Json {
             vec![
                 ("seconds", n("Seconds of game (default 10)")),
                 ("test", s("Run this #[test] build instead")),
+                (
+                    "scenario",
+                    s(
+                        "One world: skirmish, duel, full, brawl or bots (default: the plain world of four players, without deaths)",
+                    ),
+                ),
+                ("json", b("The result as one JSON object (schema 1)")),
+                (
+                    "limit",
+                    n(
+                        "With `json`: at most this many effects are listed (`effects_total` counts all)",
+                    ),
+                ),
             ],
             &[],
             true,
@@ -849,7 +877,10 @@ pub(crate) fn list() -> Json {
             "overrust_cost",
             "Profile",
             "Profile elements, simulated work per rule and server load: where the program spends its budget.",
-            vec![("seconds", n("Seconds of game (default 10)"))],
+            vec![
+                ("seconds", n("Seconds of game (default 10)")),
+                ("test", s("Profile this #[test] build instead")),
+            ],
             &[],
             true,
         ),
@@ -913,6 +944,12 @@ pub(crate) fn list() -> Json {
                 ("b", s("The second program's file")),
                 ("b_source", s("Or its text")),
                 ("seconds", n("Seconds each scenario runs")),
+                (
+                    "file_name",
+                    s(
+                        "With `a_source`/`b_source`: a name such as main.ovr that settles OverRust or Workshop text",
+                    ),
+                ),
             ],
             &[],
             true,

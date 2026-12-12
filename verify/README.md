@@ -488,8 +488,8 @@ does.
 | Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, is not restarted: one start and one finish per player (the game, 2026-12-09) |
 
 A FAIL in Q1 or Q2 shows the game's order in the detail line: the
-simulator then runs rules in that order, and `loop-builtins` (O6) and
-`global-rules` (O4) learn whether their first-tick assumption holds. Q3
+simulator then runs rules in that order, and `loop-builtins` (O6)
+learns whether its first-tick assumption holds. Q3
 moves its entry to Measured, or the simulator stops restarting event
 rules.
 

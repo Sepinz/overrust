@@ -17,6 +17,7 @@ mod node;
 mod pkgcmd;
 mod project;
 mod simulate;
+mod simulate_json;
 mod testing;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
@@ -549,11 +550,18 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        Command::Simulate => match simulate::report(
-            out,
-            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
-            args.seconds,
-        ) {
+        Command::Simulate => match simulate_world(args).and_then(|scenario| {
+            simulate::report_with(
+                out,
+                &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
+                &simulate::Opts {
+                    seconds: args.seconds,
+                    scenario,
+                    json: args.cost_json,
+                    limit: args.limit,
+                },
+            )
+        }) {
             Ok(r) => print!("{r}"),
             Err(e) => {
                 eprintln!("error: {e}");
@@ -562,6 +570,23 @@ fn run(args: &Args) -> ExitCode {
         },
     }
     ExitCode::SUCCESS
+}
+
+/// The world `simulate` runs in: the default one, or the one scenario
+/// `--scenario` names.
+fn simulate_world(
+    args: &Args,
+) -> Result<Option<&'static overrust_workshop::sim::scenario::Scenario>, String> {
+    if args.opts.scenarios.is_default() {
+        return Ok(None);
+    }
+    match args.opts.scenarios.list().as_slice() {
+        [one] => Ok(Some(one)),
+        more => Err(format!(
+            "`simulate` runs one world: `--scenario` names {} (use a single name)",
+            more.len()
+        )),
+    }
 }
 
 /// `overrust compare`: runs two programs in the simulator's worlds and
@@ -1334,6 +1359,36 @@ mod tests {
         assert!(a.opts.experimental.outline);
         assert!(args("sim a.ovr --seconds 0").is_err());
         assert!(args("sim a.ovr --seconds x").is_err());
+    }
+
+    #[test]
+    fn parses_simulate_json_with_the_other_options() {
+        let Ok(Parsed::Run(a)) = args(
+            "simulate a.ovr --json --seconds 2 --scenario duel --no-opt --experimental outline",
+        ) else {
+            panic!()
+        };
+        assert!(a.cost_json && !a.opts.optimize);
+        assert_eq!(a.seconds, 2.0);
+        assert_eq!(simulate_world(&a).unwrap().map(|s| s.name), Some("duel"));
+        let Ok(Parsed::Run(many)) = args("simulate a.ovr --scenario all") else {
+            panic!()
+        };
+        assert!(simulate_world(&many).is_err());
+        let Ok(Parsed::Run(plain)) = args("simulate a.ovr") else {
+            panic!()
+        };
+        assert!(simulate_world(&plain).unwrap().is_none());
+        assert!(args("compile a.ovr --json").is_err());
+        // Options only some commands take are refused by the others.
+        assert!(args("compile a.ovr --scenario duel").is_err());
+        assert!(args("check a.ovr --limit 3").is_err());
+        let Ok(Parsed::Run(l)) = args("simulate a.ovr --json --limit 3") else {
+            panic!()
+        };
+        assert_eq!(l.limit, Some(3));
+        assert!(args("simulate a.ovr --limit x").is_err());
+        assert!(args("cost a.ovr --scenario duel").is_ok());
     }
 
     #[test]

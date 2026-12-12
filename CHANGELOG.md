@@ -7,6 +7,25 @@ version may change the language.
 
 ## [Unreleased]
 
+* `overrust simulate --json` writes the result of a run as one JSON
+  object (configuration, stop reason, every action, final global and
+  player variables by name and index at full precision, work counts,
+  `"schema": 1`); `--limit N` caps the effects listed. See
+  [docs/getting-started.md](docs/getting-started.md). The MCP tool
+  `overrust_simulate` takes `scenario`, `json` and `limit`, and the tool
+  schemas list `file_name`.
+* **Changed:** `simulate --scenario NAME` now runs in that world. It used
+  to be ignored, so a list such as `all` or `duel,full` ran the default
+  world; it now fails, because `simulate` runs one world. The default
+  world (four players, an event every 47 ticks, no deaths) is not
+  `skirmish`: `skirmish` has a death every 10 s. `--scenario` is now
+  refused by commands that do not use it, as other options are. With a
+  named world the text header names it.
+* The `global-rules` experimental flag, which did nothing, is retired. It
+  is still accepted, with a deprecation warning, so scripts keep working;
+  it no longer appears in `--experimental help`, and `--experimental all`
+  has one flag fewer. No compiler output changes.
+
 ## [1.0.0-rc.4] - Unreleased
 
 The Phase II release: language and compiler work on top of 1.0.0-rc.3,
