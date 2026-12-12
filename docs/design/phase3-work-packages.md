@@ -19,7 +19,7 @@ Rules for every package:
   differential suites in every mode, `perf_baseline`, an independent
   review, and an in-game sheet for any new action shape.
 
-## M0 (in progress)
+## M0 (done)
 
 | Package | State |
 |---|---|
@@ -30,6 +30,28 @@ Rules for every package:
 | F0: E0944 on cbd4e009b | correct, documented refusal of OverPy's `__removed_from_ow2__` placeholder; the message now says "unknown member" on enums where OverPy has no placeholder |
 | A2/A3: design partners, first-hour test | needs the owner: recruiting means posting in outside communities |
 | A1: Marketplace | waits on the owner's publisher accounts |
+
+## M1 (integrated on `phase3/main`, 2026-12-12)
+
+Every package below was reviewed independently and its findings fixed
+before the merge. Numbers are local, on a machine that was not always
+quiet; Session 2's qualification of the combined build is the official
+measure.
+
+| Package | Merge | Result |
+|---|---|---|
+| P8 semantic diagnostics | `30f8531` | Session 2, quiet machine: rules1000 add/remove an error 3.3 / 40.5 ms (rc.4 124.7 / 155.9; wright-lsp 15.1 / 32.7) |
+| P2 hoist temporaries | `2576a9a` | corpus globals 2,418 to 2,391; the four 128-global programs end at 127 (+7 elements each, a recorded deviation) |
+| P1 size study | `3b9ecd9` | [size-study.md](../research/phase3/size-study.md); `const-forms`, `pack-strings`, `skip-if` experimental, default output unchanged |
+| P3 hoisting profile | `b77c598` | corpus compile time 2,489 to 1,652 ms; median 4.00 to 2.24 us per element on programs of 1,000+ elements; **target 1.5 not reached**: hot loops still simulate, by design |
+| P1b step 1: `--goal size` outlines | `c1c7de8` | -3.00% elements against the default goal, work +0.32%; **T1 (3.5%) missed** by keeping calls within two levels (3.67% without; in-game G9) |
+| P3b simulator memo | `052224c` | identical output on 92 programs; corpus compile time a further -13% |
+| P4 compile-speed | none | already in rc.4 |
+
+Open from M1: P3's target (the rest of the simulation cost; condition
+evaluation that cannot be kept), T1 (G9 in game), P1b steps 2 to 4 (the
+in-game questions F1 to F5 and G1 to G10 in the size study), and the
+re-pastes below (items 5 and 6).
 
 ## P0.1 `overrust simulate --json` (M0, small)
 
