@@ -52,9 +52,10 @@ Notes on the table:
 
 **Corpus work, `--goal size` against M1's default** (`m1-d6e1813-corpus-work.jsonl`; PLAN step 4):
 - 48 programs. Work units as registered (on-change-strict; action + 0.25 × (value + condition_value); summed over scenarios, with the scenario sets checked to match).
-- Total **+0.395%**, largest program **+4.64%**. This matches Session 1's current figure (+0.395% at cap 2). Their earlier +0.32% claim is superseded.
-- **Calls:** `Call Subroutine` actions per second, summed, go from 52,745 to 74,326 (+41%).
+- Total **+0.395%**, largest program **+4.64%**. This matches Session 1's current figure (+0.395% at cap 2). Their earlier +0.32% claim is superseded. *Corrected below: +0.430% without the two clipped programs.*
+- **Calls:** `Call Subroutine` actions per second, summed, go from 52,745 to 74,326 (+41%). *Not reliable: two clipped programs carry most of these calls; on the other 46, 5,584 → 26,380 (about 4.7×). See the clipping check below.*
 - The registered work units count a call as one action. The load harness has measured that price as indistinguishable from 0 (`P:call_subroutine`, +0.5 [−0.3, +1.2] at 640 a tick), but it is not modelled separately.
+- **Clipping check (added 2026-12-13, fidelity gap 7).** With the clip-report build (`overrust cost --json`, top-level `clipped`), two of the 48 programs, `c5c6d6f73` and `c222cc23a`, are clipped in both forms. Their work figures are therefore lower bounds, not measurements. Without them (46 programs): total **+0.430%** (with them +0.395%); largest program still **+4.64%**; calls 5,584 → 26,380. The two clipped programs carried 47,161 of the 52,745 default calls, so the "+41%" call figure is dominated by clipped programs and is not a reliable measure. The sign and size of the work conclusion do not change. HO-1 (T1, section 2): all 21 programs scanned, none clipped.
 
 **`verify/` pastes.** 14 of 28 outputs changed.
 - 13 are "same".
