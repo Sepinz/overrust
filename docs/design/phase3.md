@@ -1,9 +1,12 @@
 # Phase III: Proof of Superiority
 
-_Draft 2, 2026-12-12. Starting point: v1.0.0-rc.4 (`b28c11e`). Branch
-`phase3/main`. Evidence: [docs/research/phase3/](../research/phase3/).
-Draft 1 was reviewed by four independent reviewers (adversarial,
-feasibility, product, scope); section 10 lists what changed and why._
+_Draft 3, approved by the owner on 2026-12-12. Starting point: v1.0.0-rc.4
+(`b28c11e`). Branch `phase3/main`. Evidence:
+[docs/research/phase3/](../research/phase3/) and the competitive baseline
+(`bench/results/2026-12-12-phase3-baseline.md` on `phase3/bench`,
+`2cccb6b`). Draft 1 was reviewed by four independent reviewers
+(adversarial, feasibility, product, scope); draft 3 adds the baseline's
+findings and the owner's decisions. Section 10 lists what changed and why._
 
 ## 1. Thesis
 
@@ -62,6 +65,25 @@ Details: [architecture](../research/phase3/architecture-and-debt.md),
 - **CI takes 77–144 minutes per platform** (rc.3: 27–32), and release
   repeats it: debug builds, serial binaries and seed loops, 83 compile modes
   per generated program.
+- **The competitive baseline** (rc.4 against OverPy 9.7.21, OSTW 3.5.0 and
+  WrightKit 0.50.3; two timed passes an hour apart, 1,175 outputs
+  byte-identical between them; 23 hand-written workloads and 65 corpus
+  programs, which are in-sample for OverRust):
+  - *editor latency*: 123–148 ms from an edit to diagnostics, against
+    1.8–22.8 ms for WrightKit's server; a 120 ms debounce is most of it;
+  - *optimiser effectiveness*: our passes remove 4.8% of elements on the
+    corpus, OverPy's 11.2%; `--goal size` produces the default's output on
+    all 23 workloads; OverPy's size + strict mode is 5.1% smaller than our
+    default. Our unoptimised lowering is already 8% smaller than OverPy's,
+    so the gap is in the optimiser;
+  - *variable pressure*: `_hoist` temporaries add 1–8 globals on 40 of 65
+    programs, and four programs end at exactly 128 globals (OverPy: 124);
+  - *large-program scaling*: 3–7.6 µs per element on the largest real
+    programs, against 0.7 µs on rules1000;
+  - *possible defects*: one program ends with a global whose final value
+    differs from OverPy's output although `compare` finds no difference in
+    four worlds (a defect, or a blind spot of `compare`); one program is
+    refused with E0944.
 
 ## 3. Principles
 
@@ -109,6 +131,9 @@ Details: [architecture](../research/phase3/architecture-and-debt.md),
 
 ### B. Developer experience quick wins (M0)
 
+- **editor latency**: parse diagnostics published at once, the full check
+  debounced; target under 30 ms to first diagnostics on rules1000
+  (baseline: 140 ms), measured on a release build;
 - getting started leads with `overrust new`; fix the template's `0.7` pin;
   template gets `settings`, `.gitignore`, a README;
 - `compile --copy` (clipboard) and `overrust watch`;
@@ -225,9 +250,15 @@ Overwatch patch, and a CI job that checks it against the current catalog.
 
 A second flagship (PvE waves) follows only if E3 does not cover that genre.
 
-### F. Compiler work for fit (after Session 2's baseline)
+### F. Compiler: correctness, size, fit and scale
 
-Measure first:
+**F0 Correctness first (M0).** Explain the program whose final global
+differs from OverPy's output (an OverRust defect, an OverPy defect, or a
+blind spot of `compare`); close any blind spot with a regression test.
+Classify E0944 on the refused program with Session 2 (compatibility gap,
+correct refusal or defect); fix it with a test, or document the refusal.
+
+For F1–F3, measure first:
 
 1. **Where variables go** in real OverRust programs (migrated corpus
    projects, E1, design partners' modes): `overrust stats` reports declared,
@@ -250,6 +281,27 @@ Then, only what the measurements justify:
   inlined (E0337, E0534), and calls in conditions, closures and
   expression arms stay refused as subroutine calls.
 - **F3 Rule-size check** against the in-game measurement (D0.4).
+- **F4 A size profile that works** (`--goal size`, which today changes
+  nothing). *Study (M1)*: for every pass and candidate rewrite, the
+  elements it saves on the 23 workloads and the 65 corpus programs, and
+  the server work it costs. Candidates: rewrites the default goal declines
+  for speed, techniques seen in OverPy's size-mode output (studied
+  black-box, from outputs only), and `_hoist` temporaries the size goal
+  can drop. The study registers the target before implementation; the
+  stretch goal is at least OverPy size + strict's reduction on the same
+  programs. *Implementation (M1–M3)*: what the study justifies.
+  *Qualification*: every rewrite through the generator suites in every
+  mode, a size-goal sweep, an independent review of each rewrite's
+  soundness argument, in-game sheets for new action shapes, and a
+  held-out set of programs not used during development.
+- **F5 Hoist temporaries**: `_hoist` temporaries stop taking globals where
+  variables are scarce (shared with the temporary pool, or no hoisting
+  near the limit).
+- **F6 Large-program scaling**: profile the three corpus programs with the
+  highest cost per element and remove super-linear work; target: real
+  programs within 2× of rules1000's cost per element.
+- **F7 Optimiser effectiveness for the default goal**: rewrites from the F4
+  study that also pay off without `--goal size`, qualified the same way.
 
 Every code-generation change: measured against the baseline, the
 differential and generator suites, and an in-game sheet.
@@ -280,17 +332,17 @@ associated types, `where`, const generics.
 
 | Milestone | Contents | Exit criteria (all checkable) |
 |---|---|---|
-| **M0 Open the door** | A1–A5, B, C, H (test helpers, retire `global-rules`) | CI p90 over ten runs under 20 min per platform, with test lists and counts equal before and after; every item of B on `phase3/main`; first-hour test run with ≥3 newcomers (before numbers); ≥3 design partners recruited; A1 published, or recorded as waiting on the owner's accounts |
-| **M1 Baseline** | Session 2's sealed baseline; `p2/compile-speed` measured against it | baseline report reviewed by an agent or person that did not produce it; compile-speed merged to `phase3/main` or rejected with numbers |
+| **M0 Open the door** | A1–A5, B (with editor latency), C, F0, H (test helpers, retire `global-rules`) | CI p90 over ten runs under 20 min per platform, with test lists and counts equal before and after; every item of B on `phase3/main`; first diagnostics under 30 ms on rules1000; F0's two cases explained, each fixed with a regression test or documented; first-hour test run with ≥3 newcomers (before numbers); ≥3 design partners recruited; A1 published, or recorded as waiting on the owner's accounts |
+| **M1 Baseline and size study** | Session 2's sealed baseline (done: `2cccb6b`); `p2/compile-speed` measured against it; F4 study; F5; F6 profile | baseline reviewed independently (done); F4 study with registered targets; F5 merged or rejected with numbers; F6 profile and findings; compile-speed merged to `phase3/main` or rejected with numbers |
 | **M2 First libraries** | D0, D1 (`entity`, `ui`), G1, G2 if `entity` needs it, E1, first E2 study, F measurements, H (JSON module, architecture sections) | koth port and its friction log; library design note decided; per-library checklist (Principle 3) met; flagship mode played in game and published; one migrated project with before/after numbers; ≥2 design partners used a library and their feedback is recorded |
-| **M3 Fit** | F1–F3 as justified; `modifiers`; E3 | each compiler change: baseline comparison, suites, in-game sheet; at least one partner's mode measured |
+| **M3 Fit and size** | F1–F3 as justified; F4 and F7 implementation; F6 fixes; `modifiers`; E3 | each compiler change: baseline comparison, suites, in-game sheet; at least one partner's mode measured |
 | **M4 Wave B** | D2 as re-ranked; tutorial on E1; first-hour test again | tutorial timed by ≥3 newcomers; libraries moved into stable std only when used by ≥2 outside modes |
 | **M5 Proof release** | E4; release candidate qualified like rc.4 | proof page reviewed against the registered metrics by a reviewer who did not build the work (named when M5 starts) |
 
-M0 overlaps Session 2's baseline: nothing in A, B, C or H changes the
-compiler's code, so its performance is unchanged. The `ci` profile is a
-separate test build; it does not change the release profile that
-benchmarks use. It is announced to Session 2 before it lands.
+The baseline is sealed (`2cccb6b`) and stays as published: later
+comparisons are new runs, reported against it, never edits to it. They
+use the release profile, never the `ci` test profile (whose checks make
+OverRust slower than it is).
 
 ## 6. Measures
 
@@ -336,20 +388,37 @@ benchmarks use. It is announced to Session 2 before it lands.
   promise covers only what has outside users.
 - Phase III releases follow 1.0 as minor versions, each qualified as rc.4 was.
 
-## 9. Decisions for the owner
+## 9. Decisions
 
-1. Marketplace and Open VSX publisher accounts.
-2. Where new libraries live: official packages, or unstable std modules,
-   until two outside modes use them.
-3. Migration studies: may permissively licensed corpus projects be migrated
-   and published as case studies with attribution?
-4. In-game sittings available per milestone.
-5. Community channel: GitHub Discussions only, or also a Discord.
-6. CI mode growth: per-commit pairwise sweep with the full sweep on main and
-   tags (section 4.C.6).
-7. When 1.0.0 final ships.
+The owner approved this roadmap on 2026-12-12. Adopted as proposed:
+
+- new libraries ship as official packages or unstable std modules until
+  two outside modes use them (section 4.D);
+- CI mode growth (section 4.C.6): every pass alone and every pair per
+  commit, the full subset sweep on pushes to main and on tags, but only
+  once C.1–C.5 are measured and miss the target; until then the full
+  sweep stays per commit;
+- the size profile (F4) is a Phase III goal, justified by measurements and
+  independently verified.
+
+Still with the owner, because they need the owner's accounts, time or
+publication: Marketplace and Open VSX publisher accounts; publishing
+migration studies; in-game sittings per milestone; a community channel
+beyond GitHub Discussions; the date of 1.0.0 final. Nothing merges into
+main or is published without the owner's approval.
 
 ## 10. Changes from draft 1 (and why)
+
+Draft 3 (owner's approval and the competitive baseline):
+
+- the baseline's findings ranked into the plan: editor latency into M0
+  (B), possible defects first (F0), a size profile that works (F4) and the
+  default optimiser's gap (F7), hoist temporaries (F5) and large-program
+  scaling (F6);
+- M1 becomes "Baseline and size study"; M3 "Fit and size";
+- section 9 records the owner's decisions.
+
+Draft 2:
 
 - **Adoption moved from M4 to M0** (product, adversarial): the Marketplace
   gap, newcomers' first hour and outside authors decide whether anyone

@@ -1,0 +1,120 @@
+# Phase III work packages
+
+_2026-12-12. The work after M0, broken into packages a session can pick up
+cold. The plan and its reasons are in [phase3.md](phase3.md); the
+competitive baseline is `bench/results/2026-12-12-phase3-baseline.md` on
+`phase3/bench` (`2cccb6b`)._
+
+Rules for every package:
+
+- Work on a branch from `phase3/main`; merge into `phase3/main` only after
+  its qualification; nothing goes to `main` or is published without the
+  owner's approval.
+- The baseline is immutable. Comparisons with it are new runs, built with
+  the **release** profile, never `ci`.
+- The licensed corpus is a black box: run tools on its paths and read only
+  their reports; never open a corpus program or any tool's output for one.
+  Regression tests are written fresh.
+- Code-generation changes are qualified like Phase II: generator and
+  differential suites in every mode, `perf_baseline`, an independent
+  review, and an in-game sheet for any new action shape.
+
+## M0 (in progress)
+
+| Package | State |
+|---|---|
+| C: fast CI (`ci` profile, nextest, parallel seeds, release reuses CI) | implemented; planted-fault proof done (serial and parallel reports identical); p90 to be measured over ten runs |
+| B: quick wins (template, guide, menu, grammar, snippets) | implemented |
+| B: editor latency, `compile --copy`, `watch`, grouped diagnostics, Workshop/OverPy names | implemented and reviewed. Syntax errors reach the editor in 0.4 ms (koth) and 4.2 ms (rules1000), from 123 and 140 ms (release build, median). A semantic edit still takes 35 ms (koth) and 157 ms (rules1000): the debounce, at least 100 ms for a large program, plus a full check (P8) |
+| F0: c4a2767c8 | explained: not a miscompile. OverPy's optimiser folds a constant product to a decimal literal one 32-bit step from the game's result; the harness compared two-decimal text. Fix in the harness (Session 2) and `overrust simulate --json` (P0.1) |
+| F0: E0944 on cbd4e009b | correct, documented refusal of OverPy's `__removed_from_ow2__` placeholder; the message now says "unknown member" on enums where OverPy has no placeholder |
+| A2/A3: design partners, first-hour test | needs the owner: recruiting means posting in outside communities |
+| A1: Marketplace | waits on the owner's publisher accounts |
+
+## P0.1 `overrust simulate --json` (M0, small)
+
+Full-precision final globals and player variables, effects and work, as
+JSON, so tools (the benchmark harness, CI, editors) compare values, not
+two-decimal text. Done when: documented, tested against the text output,
+and Session 2's harness can use it.
+
+## P1 Size study (F4, M1)
+
+Question: how many elements can `--goal size` remove beyond the default,
+and at what server cost?
+
+1. Per pass: elements removed and work added on the 23 workloads and the
+   65 corpus programs (`overrust stats`, `simulate` work), default against
+   `--goal size`, release build.
+2. Candidates, each measured as a prototype behind an experimental flag:
+   - rewrites the default goal declines for speed (list them from the
+     passes' `Goal` checks);
+   - `_hoist` temporaries the size goal drops (also P2);
+   - techniques visible in OverPy's size-mode output on the **hand-written
+     workloads only** (ours, not licensed), studied from output, never from
+     its source;
+   - common sub-expressions, repeated action sequences (the experimental
+     `outline` pass), shorter equivalent value forms.
+3. A held-out set: 10–20 programs written for the study and not used for
+   tuning.
+
+Deliverable: `docs/research/phase3/size-study.md` with the table, the
+registered target (stretch: OverPy size + strict's reduction), and the
+order of implementation. Reviewed independently before P1b starts.
+
+**P1b Size implementation (M1–M3)**: per rewrite, a soundness argument
+reviewed independently, generator suites in every mode plus a size-goal
+sweep, held-out results, in-game sheet for new action shapes.
+
+## P2 Hoist temporaries (F5, M1)
+
+Four corpus programs end at exactly 128 globals because of `_hoist`
+temporaries (OverPy: 124). Make hoisting variable-aware: reuse the
+temporary pool where lifetimes allow; do not hoist when the program is
+near the variable limit; report what was hoisted in `stats`. Done when the
+four programs end below 128 with element counts no worse, all suites pass,
+and `perf_baseline` is unchanged or better.
+
+## P3 Large-program scaling (F6, M1 profile, M3 fixes)
+
+Cost per element is 3–7.6 µs on the three slowest corpus programs against
+0.7 µs on rules1000. Profile them with the `bench` profile (sampling
+profiler, black-box: the tool reads the program, we read the profile),
+list the super-linear work, fix it. Target: within 2× of rules1000.
+Check against the baseline method (release build, two passes).
+
+## P4 `p2/compile-speed` (M1)
+
+`6167e57`: rules1000 19.87 → 18.11 ms, identical output. Rebase on
+`phase3/main`, re-measure on the baseline's method, merge or reject with
+numbers.
+
+## P5 Default-goal optimiser (F7, M3)
+
+From P1: the rewrites that also pay off without `--goal size`. Same
+qualification as P1b.
+
+## P6 koth on existing std and the library design note (D0, M2)
+
+Port `examples/koth` onto `Countdown`, `Circle::holders` and `Round`; log
+every friction point; write the design note on how libraries own state
+and rules (packages, hooks, or relaxing std's rule). Then the `entity` and
+`ui` RFCs for design partners.
+
+## P7 Variable and element accounting (F measurements, M2)
+
+`overrust stats` reports declared, pooled, struct-field and hoisted
+variables, and elements per function, report-only, on migrated programs
+and the flagship mode.
+
+## P8 Semantic diagnostics in under 50 ms on large programs (M1)
+
+After M0 a semantic edit on rules1000 still takes 157 ms: a debounce of
+at least 100 ms (so typing does not start a full compile per key) plus a
+full check of about 40 ms. Options, measured before choosing: check only
+the edited rule and what depends on it (incremental name resolution and
+typing per item); cancel a running check when a newer edit arrives, so
+the debounce can shrink; cache per-file results keyed on content. Target:
+first semantic diagnostics under 50 ms on rules1000 without more CPU per
+keystroke than today. Measured with Session 2's LSP harness, release
+build.
