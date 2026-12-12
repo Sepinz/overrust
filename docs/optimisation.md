@@ -109,9 +109,14 @@ ends a running instance when it stops matching (`sim/filter.rs`), and
 models `Move Player To Team` in the test world so team and slot changes
 can be tested.
 
-## `global-rules` (O4)
+## `global-rules` (O4), retired
 
-Does nothing: no case was found that the compiler can prove. An `Each
+The flag was removed: it did nothing, and no case was found that the
+compiler can prove. `--experimental global-rules` is still accepted, with
+a deprecation warning, so existing scripts keep working; it is not listed
+in `--experimental help`. The reasoning stays here.
+
+No case was found that the compiler can prove. An `Each
 Player` rule that uses no player value still differs from one global
 rule in three ways:
 

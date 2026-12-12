@@ -281,8 +281,7 @@ counter live across a recursive call in the loop is now E0464
   -17.4 / -18.2 load units); in real modes it is not measured.
 * Experimental optimisations (`--experimental`):
   * v0.9's server-load passes, each alone with `--experimental NAME`:
-    `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
-    documented no-op), `no-churn` (O7, never `Start Accelerating` or
+    `operand-order` (O2), `event-filter` (O3), `no-churn` (O7, never `Start Accelerating` or
     `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
     `packed-structs` (Phase II A5) keeps each struct variable in one
     array variable, as `#[packed]` does for one struct; `const-tables`

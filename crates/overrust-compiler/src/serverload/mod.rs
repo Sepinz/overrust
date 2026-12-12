@@ -9,7 +9,6 @@
 
 pub mod churn;
 pub mod filters;
-pub mod globalrules;
 pub mod inspector;
 pub mod living;
 pub mod loops;
@@ -38,9 +37,6 @@ pub fn rewrite(prog: &mut Program, x: &Experimental, passes: &Passes) {
     }
     if x.event_filter {
         filters::run(prog);
-    }
-    if x.global_rules {
-        globalrules::run(prog);
     }
     if x.no_churn {
         churn::run(prog);

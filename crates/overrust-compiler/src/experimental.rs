@@ -40,8 +40,6 @@ pub struct Experimental {
     pub operand_order: bool,
     /// Move hero, team and slot conditions of `Each Player` rules into the event filter (v0.9).
     pub event_filter: bool,
-    /// Turn `Each Player` rules that use no player value into one global rule, where proved (v0.9).
-    pub global_rules: bool,
     /// The full `loop-builtins` (O6): also loops over a global known to be
     /// an array only from the first rule. The conservative form is a
     /// default pass (`crate::passes`) since the v0.9 promotion audit.
@@ -100,11 +98,6 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "move hero, team and slot conditions of `Each Player` rules into the event filter",
     ),
     (
-        "global-rules",
-        "A23, load O4",
-        "turn `Each Player` rules that use no player value into one global rule (no case proved yet: a no-op)",
-    ),
-    (
         "loop-builtins",
         "A27, load O6",
         "default since v0.9 in a conservative form (`--no-opt=loop-builtins` turns it off); the flag adds loops over a global known to be an array only from the first rule",
@@ -140,6 +133,22 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "set each constant array written more than once in one global at the start, where that saves elements",
     ),
 ];
+
+/// Flags that were retired and are still accepted, so that scripts keep
+/// working: `(flag name, what to tell the user)`. Enabling one does
+/// nothing; the command line warns ([`deprecation`]).
+pub const RETIRED: &[(&str, &str)] = &[(
+    "global-rules",
+    "it did nothing (no case could be proved safe, see docs/optimisation.md) and has been removed; drop it from the command line",
+)];
+
+/// The warning for a retired flag, `None` for any other name.
+pub fn deprecation(name: &str) -> Option<String> {
+    RETIRED
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(n, why)| format!("`--experimental {n}` is deprecated: {why}"))
+}
 
 /// `(flag name, what is not yet known)`, in the order of [`FLAGS`]: why
 /// the flag is not a default. Shown by `--experimental help`.
@@ -180,10 +189,6 @@ pub const LIMITS: &[(&str, &str)] = &[
     (
         "event-filter",
         "Applied only to `Ongoing - Each Player` rules that cannot be running when a player changes hero, team or slot (no wait or loop) and never read their own conditions, so whether a filter stops a running rule does not matter. Assumes a player who comes to match the filter starts the rule as the condition turning true would (A22), and that the filter is cheaper than the condition (load experiment O3).",
-    ),
-    (
-        "global-rules",
-        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; and the global rules' first pass runs before any player is present, measured in game). See docs/optimisation.md.",
     ),
     (
         "loop-builtins",
@@ -233,7 +238,6 @@ impl Experimental {
             "f32-fold" => &mut self.f32_fold,
             "operand-order" => &mut self.operand_order,
             "event-filter" => &mut self.event_filter,
-            "global-rules" => &mut self.global_rules,
             "loop-builtins" => &mut self.loop_builtins,
             "no-churn" => &mut self.no_churn,
             "reevaluation" => &mut self.reevaluation,
@@ -256,8 +260,13 @@ impl Experimental {
     }
 
     /// Enables a flag by name (`all` enables every flag). Returns false for
-    /// an unknown name.
+    /// an unknown name. A retired flag ([`RETIRED`]) is accepted and does
+    /// nothing.
     pub fn enable(&mut self, name: &str) -> bool {
+        // A retired flag is accepted and does nothing.
+        if RETIRED.iter().any(|(n, _)| *n == name) {
+            return true;
+        }
         if name == "all" {
             *self = Self::all();
             return true;
@@ -295,7 +304,6 @@ impl Experimental {
             self.f32_fold,
             self.operand_order,
             self.event_filter,
-            self.global_rules,
             self.loop_builtins,
             self.no_churn,
             self.reevaluation,
@@ -333,6 +341,12 @@ mod tests {
         }
         let mut x = Experimental::default();
         assert!(!x.enable("bogus"));
+        // A retired flag is accepted, changes nothing and is not listed.
+        assert!(x.enable("global-rules"));
+        assert!(x.enabled().is_empty());
+        assert!(deprecation("global-rules").unwrap().contains("deprecated"));
+        assert!(deprecation("outline").is_none());
+        assert!(!FLAGS.iter().any(|f| RETIRED.iter().any(|r| r.0 == f.0)));
         assert!(x.enable("all"));
         assert_eq!(x.enabled().len(), FLAGS.len());
         // `enabled` lists the fields in the order of FLAGS.
