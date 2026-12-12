@@ -12,7 +12,10 @@ SETS = ["workloads", "corpus", "examples", "size-examples"]
 
 
 def ok(v):
-    return v["base"]["size_elements"] is not None and v["new"]["size_elements"] is not None
+    """Measured by both builds, in everything the sums use: the sums over
+    base and new then cover the same programs."""
+    return all(v[b][k] is not None for b in ("base", "new")
+               for k in ("size_elements", "default_elements", "size_work"))
 
 
 for s in SETS:
@@ -23,12 +26,12 @@ for s in SETS:
     same_size = sum(v["base"]["size_hash"] == v["new"]["size_hash"] for v in good.values())
     failed_new_only = [k for k, v in rows.items()
                        if (v["base"]["default_hash"] is None) != (v["new"]["default_hash"] is None)]
-    print(f"== {s}: {len(rows)} programs, {len(good)} compile under --goal size")
+    print(f"== {s}: {len(rows)} programs, {len(good)} measured by both builds in everything")
     print(f"   default goal: {same_def}/{len(comp)} compile to identical text (SHA-256), "
           f"{len(failed_new_only)} differ in whether they compile")
     if not good:
         continue
-    de = sum(v["base"]["default_elements"] for v in good.values() if v["base"]["default_elements"])
+    de = sum(v["base"]["default_elements"] for v in good.values())
     b = sum(v["base"]["size_elements"] for v in good.values())
     n = sum(v["new"]["size_elements"] for v in good.values())
     print(f"   elements: default {de}, size before {b}, size now {n}: "
@@ -39,21 +42,21 @@ for s in SETS:
     larger_than_before = [k for k, v in good.items() if v["new"]["size_elements"] > v["base"]["size_elements"]]
     print(f"   programs smaller: {len(changed)}; larger than default goal: {len(larger_than_default)}; "
           f"larger than before: {len(larger_than_before)}")
-    wb = sum(v["base"]["size_work"]["units"] for v in good.values() if v["base"]["size_work"])
-    wn = sum(v["new"]["size_work"]["units"] for v in good.values() if v["new"]["size_work"])
-    cb = sum(v["base"]["size_work"]["calls"] for v in good.values() if v["base"]["size_work"])
-    cn = sum(v["new"]["size_work"]["calls"] for v in good.values() if v["new"]["size_work"])
+    wb = sum(v["base"]["size_work"]["units"] for v in good.values())
+    wn = sum(v["new"]["size_work"]["units"] for v in good.values())
+    cb = sum(v["base"]["size_work"]["calls"] for v in good.values())
+    cn = sum(v["new"]["size_work"]["calls"] for v in good.values())
     print(f"   work units/s (sum over scenarios): {wb:.0f} -> {wn:.0f} ({100 * (wn - wb) / wb:+.3f}%); "
           f"Call Subroutine/s {cb:.0f} -> {cn:.0f}")
     inc = []
     for v in good.values():
         x, y = v["base"]["size_work"], v["new"]["size_work"]
-        if x and y and x["units"] > 0:
+        if x["units"] > 0:
             inc.append(100 * (y["units"] - x["units"]) / x["units"])
     if inc:
         print(f"   per-program work change: largest {max(inc):+.2f}%, median {median(inc):+.3f}%, "
               f"over +5%: {sum(i > 5 for i in inc)}")
-    if all("size_seconds" in v["base"] for v in good.values()):
+    if all(v[b].get("size_seconds") is not None for v in good.values() for b in ("base", "new")):
         tb = sum(v["base"]["size_seconds"] for v in good.values())
         tn = sum(v["new"]["size_seconds"] for v in good.values())
         db = sum(v["base"]["default_seconds"] for v in good.values())

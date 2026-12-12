@@ -24,11 +24,11 @@ version may change the language.
 * **Changed:** `--goal size` now outlines repeated action sequences into
   generated subroutines (`_outline0`, ...), as `--experimental outline`
   did (check A10, passed in game), and it is a goal of its own for the
-  first time: on the 48 corpus programs OverRust compiles it gives 3.68%
-  fewer elements than the default goal (it was 0.03%), at 0.35% more
+  first time: on the 48 corpus programs OverRust compiles it gives 3.00%
+  fewer elements than the default goal (it was 0.03%), at 0.32% more
   simulated work. It takes no profile, but its search for repeats makes
   `--goal size` compile more than twice as slowly as before (the 48 corpus
-  programs: 1.6 s to 3.5 s; the default goal, unchanged, 2.4 s); making
+  programs: 1.6 s to 3.3 s; the default goal, unchanged, 2.4 s); making
   the search incremental is a follow-up. The
   default goal's output is byte-identical to before.
   Refusals new for every goal that outlines: a sequence that calls a
@@ -36,7 +36,9 @@ version may change the language.
   subroutine are left as they are, a creation (`Last Created Entity`, `Last
   Text ID`, ...) is never separated from the reads of what it made, and a
   sequence reading `Victim` or another event value is shared only between
-  rules of one event; a generated name skips a
+  rules of one event, a call counts as what its subroutine does,
+  a call to one that refers to the rule's conditions (`Abort If Condition
+  Is ...`) stays, and no chain of calls gets deeper than two levels; a generated name skips a
   name the program already uses. See
   [docs/optimisation.md](docs/optimisation.md) and the
   [size study](docs/research/phase3/size-study.md). A program that a goal

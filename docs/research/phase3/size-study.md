@@ -472,8 +472,8 @@ printed, copied or diffed. Session 2's held-out corpus was not run or opened._
 profile (calls are free, so the profile that only prices them is not
 taken). The other goals are as before, and `--experimental outline`
 still works under every goal. Soundness changes, for every goal that
-outlines (together 1,079 corpus elements, 0.18%, against 560,918 for the
-unguarded pass):
+outlines (together they give up 5,048 of the unguarded pass's 22,534
+corpus elements, 0.87% of the default; the depth cap is 3,908 of them):
 
 - a `Call Subroutine` of a subroutine that can wait (directly or through
   what it calls) is not moved into an outlined subroutine;
@@ -492,6 +492,20 @@ unguarded pass):
   as its own); this cost 55. Every rule that can read `Event Player` has
   one, so it is shared freely; restricting it as well cost 5,000 elements
   and T1 (2.84%).
+- M1: `Call S` counts as everything `S` does, transitively: the `Last ...`
+  kinds it creates or reads and the event values it reads, for the two
+  checks above. A sequence that calls a subroutine that creates a kind the
+  rule reads outside, or reads one the sequence does not create, stays;
+- M2: a call to a subroutine that, transitively, holds `Abort If Condition
+  Is ...` or `Loop If Condition Is ...` (they refer to the calling rule's
+  conditions) stays in place, and those actions are never moved
+  themselves. M1 and M2 together cost 61 corpus elements;
+- depth: no chain of calls is made deeper than two, counting the program's
+  own subroutines (A10 verified two levels). A sequence moves into a
+  subroutine only where the rule's own depth plus the new level plus the
+  calls inside it is at most two, computed from the program as it stands
+  after each outline (generated subroutines included). Cost: 3,908 corpus
+  elements (0.67 points), which is why T1 is not met below.
 
 **Soundness conditions, for each case the pass handles.**
 
@@ -513,30 +527,33 @@ program under the default goal):
 
 | set | default | `--goal size` before | now | vs default |
 |---|---:|---:|---:|---:|
-| corpus, 48 programs | 583,452 | 583,276 | 561,997 | -21,279 from before; **-3.68%** (38 programs smaller, none larger) |
+| corpus, 48 programs | 583,452 | 583,276 | 565,966 | -17,310 from before; **-3.00%** (none larger; 562,058, -3.67%, without the depth cap) |
 | 23 workloads | 37,249 | 37,249 | 24,042 | -35.5% (`rules1000` 24,710 to 14,817 is most of it; `koth` 776 to 775); 8 programs smaller |
 | `bench/size-examples/` (16) | 2,158 | 2,158 | 2,152 | -0.28%, as in section 7 |
 | `examples/` (3) | 233 | 233 | 233 | 0 |
 
 **Work** (`overrust cost --json`, on-change-strict, units = action + 0.25 x
 (value + condition value), summed over skirmish, full, brawl, per second):
-corpus 6,738,183 to 6,761,512 (**+0.35%**), the largest program +4.64%,
-none over +5%; `Call Subroutine` 52,744 to 76,076 a second (sum over the
+corpus 6,738,183 to 6,759,762 (**+0.32%**), the largest program +4.64%,
+none over +5%; `Call Subroutine` 52,744 to 74,326 a second (sum over the
 three scenarios). The 23 workloads +10.4%, the largest program +11.7%
 (the generated `rulesN` programs repeat their shapes): they are not part
 of T1.
 
 **Against T1** (registered target: corpus at least 3.5% fewer elements
-than the default, work at most +0.6%, no program over +5%): **met on the
-licensed corpus** (3.68%, +0.35%, +4.64%) and, as stated in section 6,
-judged finally on HO-1, which was not run. The margin on elements is
-0.18 points and on the largest program 0.36 points, and the soundness
-changes took 0.18 points off the study's 3.86% (waiting callees 0.08, G1 0.08, G3 0.01).
+than the default, work at most +0.6%, no program over +5%): **not met on
+the licensed corpus for elements**: 3.00%, a shortfall of 0.50 points
+(2,900 elements); work (+0.32%) and the largest program (+4.64%) are
+inside. Without the depth cap the corpus gives 3.67% (margin 0.17), so the
+cap is what breaks it: it was kept on purpose, soundness over the target.
+The soundness changes took 0.86 points off the study's 3.86%: waiting
+callees 0.08, G1 0.08, G3 0.01, the depth cap 0.67, M1 and M2 0.01. T1 is
+judged finally on HO-1, which was not run.
 
 **Compile time** (`overrust compile`, release, best of 5 per program,
 one process at a time): corpus, summed over the 48 programs, `--goal size`
-1.56 s before and 3.49 s now (the default goal 2.39 s and unchanged);
-workloads 0.393 s to 0.460 s; the program with the largest increase
+1.55 s before and 3.30 s now (the default goal 2.41 s and unchanged);
+workloads 0.374 s to 0.430 s; the program with the largest increase
 (28,695 elements) 0.070 s under the default goal, 0.235 s under size. The pass does no
 simulation here; the time is its candidate search, which hashes every
 sequence again after each subroutine it makes (up to 128 times). An
@@ -557,13 +574,15 @@ already one of the modes of `tests/common/mod.rs` (so of `differential`,
 `nesting_all`; it is now also in `workshop_roundtrip`,
 `loop_builtins_typed` and `serverload_patterns`, and `--goal size
 --experimental all` joined the common modes, `eval_order` and
-`serverload_patterns`. New: `tests/size_outline.rs` (nine cases above, each
+`serverload_patterns`. New: `tests/size_outline.rs` (sixteen cases, each
 run in the simulator against the unoptimised build). `perf_baseline`: only
 the `size` rows moved (elements `checks` 2,662 to 2,506, `verify` 2,702 to
 2,636, `koth` 776 to 775, and more `Call Subroutine`s and actions), and the
 baseline was re-recorded for them; default and speed rows are unchanged.
 
-**In-game questions (for the next sitting).**
+**In-game questions (for the next sitting).** G5 to G9 come from the
+review's probe programs; the reviewer's own six questions were not among my
+inputs, so any not covered by G1 to G9 still has to be added.
 
 - **G1**. `Last Created Entity`, `Last Text ID` and `Last Created Effect`
   across a subroutine call: a creation in a subroutine and a read of the
@@ -580,13 +599,31 @@ baseline was re-recorded for them; default and speed rows are unchanged.
   between rules of one event, and `Event Player` between any rules.
 - **G4**. How deep calls nest (C6 stopped at 1,001): if the limit is large,
   recursion may be outlined as well.
+- **G5** (probe `cond.ow`). `Abort If Condition Is False` and `Loop If
+  Condition Is True` in a called subroutine: do they test the calling
+  rule's conditions, the subroutine's (it has none), or nothing? Outline
+  keeps every call whose subroutine holds one where it is.
+- **G6** (probe `cal.ow`). A subroutine that creates a text or entity, and
+  the caller that reads `Last Text ID` or `Last Created Entity` after the
+  call; and the reverse (the caller creates, the callee reads). Part of G1;
+  the probe is the shape that matters.
+- **G7** (probe `g3.ow`). A subroutine that reads `Victim`, called from a
+  death rule and from a took-damage rule: does each call see its own
+  caller's `Victim`? Part of G3.
+- **G8** (probe `ep.ow`). `Event Player` in a subroutine called from a
+  global rule (the game refuses it in the rule itself), and after a
+  `Wait` in a rule of another kind. Outline never shares `Event Player`
+  sequences with a global rule.
+- **G9**. Event values and `Last ...` values three levels down: A10 and
+  the other checks cover two. Outline stays within two levels, which costs
+  3,908 corpus elements; a yes would give them back.
 - **F3** (unchanged): the load of `Call Subroutine`, which `--goal size`
   ignores and `balanced` would need.
 
 **Risks.** (1) Server load: size adds about 24,000 calls a second in the
 model's three scenarios on the corpus, and the cost of a call is
 unmeasured, so a mode that runs a sequence every tick gets heavier in game
-for a few elements. (2) G2 to G4 are not tested in game. (3) The margin
-over T1 is 0.18 points, and compile time under size more than doubled. (4) The result is
+for a few elements. (2) G2 to G9 are not tested in game. (3) T1 is missed
+on elements by 0.50 points, and compile time under size doubled. (4) The result is
 the corpus's; HO-1 may differ.
 

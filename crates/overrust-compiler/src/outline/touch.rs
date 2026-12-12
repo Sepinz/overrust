@@ -31,6 +31,21 @@ pub struct Touch {
     pub creates: u32,
     /// `EV_PLAYER`, `EV_OTHER`.
     pub events: u32,
+    /// The deepest chain of calls it makes: 0 for none, else the depth of
+    /// the deepest subroutine it calls (1 for one that calls nothing).
+    pub depth: u8,
+}
+
+impl Touch {
+    /// Adds what `o` touches; whether anything was new.
+    pub fn union(&mut self, o: &Touch) -> bool {
+        let before = (self.reads, self.creates, self.events, self.depth);
+        self.reads |= o.reads;
+        self.creates |= o.creates;
+        self.events |= o.events;
+        self.depth = self.depth.max(o.depth);
+        before != (self.reads, self.creates, self.events, self.depth)
+    }
 }
 
 pub struct Touches {
@@ -38,6 +53,10 @@ pub struct Touches {
     expr: Vec<u32>,
     /// The actions that set a `Last ...` value, and its kind.
     creation: Vec<(ActionId, usize)>,
+    /// Per subroutine, what a call to it does (all it can touch, through
+    /// what it calls too). One past the end is unknown: everything.
+    calls: Vec<Touch>,
+    call: Option<ActionId>,
 }
 
 impl Touches {
@@ -46,7 +65,35 @@ impl Touches {
         Touches {
             expr: Vec::new(),
             creation: Vec::new(),
+            calls: Vec::new(),
+            call: None,
         }
+    }
+
+    /// Sets what each subroutine's calls do.
+    pub fn set_calls(&mut self, calls: Vec<Touch>) {
+        self.calls = calls;
+    }
+
+    /// What a call statement does, if `s` is one.
+    fn call_touch(&self, p: &Program, s: &Stmt) -> Option<Touch> {
+        let Stmt::Action { id, args, .. } = s else {
+            return None;
+        };
+        if Some(*id) != self.call {
+            return None;
+        }
+        Some(
+            super::kinds::callee(p, args)
+                .and_then(|i| self.calls.get(i).copied())
+                // A target not known: it may do anything.
+                .unwrap_or(Touch {
+                    reads: KIND_BITS,
+                    creates: KIND_BITS,
+                    events: EVENT_BITS,
+                    depth: super::kinds::MAX_DEPTH + 1,
+                }),
+        )
     }
 
     pub fn new(p: &Program) -> Self {
@@ -72,6 +119,8 @@ impl Touches {
         let mut t = Touches {
             expr: Vec::new(),
             creation,
+            calls: Vec::new(),
+            call: Some(c.must_action("call_subroutine")),
         };
         let mut memo: Vec<Option<u32>> = vec![None; p.exprs.len()];
         for i in 0..p.exprs.len() {
@@ -120,9 +169,15 @@ impl Touches {
     }
 
     /// The bits of what `s` itself evaluates, not the statements in it.
-    fn own(&self, s: &Stmt) -> u32 {
+    fn own(&self, p: &Program, s: &Stmt, calls: bool) -> u32 {
         match s {
-            Stmt::Action { args, .. } => args.iter().fold(0, |f, a| f | self.bits(*a)),
+            Stmt::Action { args, .. } => {
+                let c = self
+                    .call_touch(p, s)
+                    .filter(|_| calls)
+                    .map_or(0, |t| t.reads | t.events);
+                args.iter().fold(c, |f, a| f | self.bits(*a))
+            }
             Stmt::If { cond, elifs, .. } => elifs
                 .iter()
                 .fold(self.bits(*cond), |f, (c, _)| f | self.bits(*c)),
@@ -150,20 +205,27 @@ impl Touches {
         }
     }
 
-    /// What `s` and the statements in it touch.
-    pub fn touch(&self, s: &Stmt) -> Touch {
-        let own = self.own(s);
+    /// What `s` and the statements in it touch, a call included.
+    pub fn touch(&self, p: &Program, s: &Stmt) -> Touch {
+        self.touch_with(p, s, true)
+    }
+
+    /// [`touch`](Self::touch); with `calls` false a call counts for
+    /// nothing (the subroutine's own summary is being made).
+    pub fn touch_with(&self, p: &Program, s: &Stmt, calls: bool) -> Touch {
+        let own = self.own(p, s, calls);
         let mut t = Touch {
             reads: own & KIND_BITS,
             creates: self.creates_top(s).map_or(0, |k| 1 << k),
             events: own & EVENT_BITS,
+            depth: 0,
         };
+        if let Some(c) = self.call_touch(p, s).filter(|_| calls) {
+            t.union(&c);
+        }
         for b in super::weights::blocks_of(s) {
             for s in b {
-                let n = self.touch(s);
-                t.reads |= n.reads;
-                t.creates |= n.creates;
-                t.events |= n.events;
+                t.union(&self.touch_with(p, s, calls));
             }
         }
         t
@@ -171,24 +233,24 @@ impl Touches {
 
     /// Adds to `out`, per kind, the statements in `s` (itself included)
     /// that read it.
-    pub fn read_counts(&self, s: &Stmt, out: &mut Counts) {
-        let reads = self.own(s) & KIND_BITS;
+    pub fn read_counts(&self, p: &Program, s: &Stmt, out: &mut Counts) {
+        let reads = self.own(p, s, true) & KIND_BITS;
         for (k, n) in out.iter_mut().enumerate() {
             *n += (reads >> k) & 1;
         }
         for b in super::weights::blocks_of(s) {
             for s in b {
-                self.read_counts(s, out);
+                self.read_counts(p, s, out);
             }
         }
     }
 
     /// The statements of `block` (and of the blocks in them) that read each
     /// kind.
-    pub fn totals(&self, block: &[Stmt]) -> Counts {
+    pub fn totals(&self, p: &Program, block: &[Stmt]) -> Counts {
         let mut c = [0; MAX_KINDS];
         for s in block {
-            self.read_counts(s, &mut c);
+            self.read_counts(p, s, &mut c);
         }
         c
     }

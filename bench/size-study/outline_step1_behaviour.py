@@ -6,6 +6,14 @@ arguments), the final global and player variables, and the stop reason.
 Prints counts only: no output of a program is printed, written or kept, and
 the licensed corpus is passed by path.
 
+Limitation: `simulate --scenario NAME` also sets the scenarios the default
+goal's profile-guided decisions use (hoisting), so in the four named worlds
+the default build is not the shipped default (which profiles skirmish, full
+and brawl). The fifth world, the default one (no `--scenario`), runs the
+shipped default build on both sides. Compiling once and simulating the
+compiled text in each world would avoid this, but writes a licensed program's
+compiled output to disk, which the black-box rule does not allow.
+
   PYTHONDONTWRITEBYTECODE=1 python outline_step1_behaviour.py --overrust EXE [--seconds 10]
 """
 from __future__ import annotations
@@ -20,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outline_step1 as o  # noqa: E402
 
-WORLDS = ["duel", "skirmish", "full", "brawl"]
+WORLDS = [None, "duel", "skirmish", "full", "brawl"]  # None: the default world
 
 
 def key(j: dict):
@@ -31,7 +39,8 @@ def key(j: dict):
 
 
 def run(exe: str, f: Path, flags: list[str], world: str, seconds: str):
-    r = subprocess.run([exe, "simulate", str(f), "-q", "--json", "--limit", "100000000", "--scenario", world,
+    world_flags = ["--scenario", world] if world else []
+    r = subprocess.run([exe, "simulate", str(f), "-q", "--json", "--limit", "100000000", *world_flags,
                         "--seconds", seconds, *flags], capture_output=True, cwd=f.parent, timeout=900)
     if r.returncode != 0:
         return None

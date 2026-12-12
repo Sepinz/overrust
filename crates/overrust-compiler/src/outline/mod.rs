@@ -27,6 +27,11 @@
 //!   of the program reads it, nor is the rule a subroutine's: the callers
 //!   read after it). Whether the game keeps them across a call is not
 //!   known (G1);
+//! * a `Call Subroutine` counts as everything its subroutine does,
+//!   transitively (the `Last ...` and event values it touches); one that
+//!   refers to the rule's conditions (`Abort If Condition Is ...`) stays;
+//! * no chain of calls deeper than two levels, the program's own
+//!   subroutines counted (`kinds::MAX_DEPTH`);
 //! * a sequence that reads an event value other than `Event Player` is
 //!   shared only between rules of the same event;
 //! * nothing in the rule of a subroutine on a call cycle (recursion): a
@@ -53,10 +58,11 @@
 //! and only candidates that still save something are taken. Without a
 //! profile, element savings alone decide.
 
+mod kinds;
 mod touch;
 mod weights;
 
-use overrust_catalog::catalog;
+use kinds::{Kinds, MAX_DEPTH};
 use overrust_syntax::FxHashMap;
 use overrust_syntax::intern::FxHasher;
 use overrust_workshop::count::Counter;
@@ -64,7 +70,7 @@ use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 use overrust_workshop::sim::Profile;
 use std::hash::{Hash, Hasher};
-use touch::{Counts, EV_OTHER, MAX_KINDS, Touches};
+use touch::{Counts, MAX_KINDS};
 use weights::{W, add_into, blocks_of, blocks_of_mut};
 
 /// Longest sequence considered, in statements.
@@ -79,7 +85,7 @@ const RULE_COST: u32 = 1;
 /// at run time when a profile is given. Returns how many subroutines were
 /// added.
 pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
-    let kinds = Kinds::of(p);
+    let mut kinds = Kinds::of(p);
     let sp = overrust_workshop::Special::get();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
     let mut weights: Vec<Vec<W>> = p
@@ -93,17 +99,36 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         .collect();
     let mut added = 0;
     while p.subroutine_names.len() < MAX_SUBROUTINES {
-        let Some(Best {
-            seq: best,
-            need,
-            class,
-            touched,
-            counts,
-        }) = best_candidate(p, &weights, &kinds, seconds, rate)
-        else {
+        let Some(found) = best_candidate(p, &weights, &kinds, seconds, rate) else {
             break;
         };
-        let sub_reads = if touched == 0 { 0 } else { kinds.sub_reads(p) };
+        let best = &found.seq;
+        let sub_reads = if found.touched == 0 {
+            0
+        } else {
+            kinds.sub_reads(p)
+        };
+        // Where it may go, judged on the program as it stands.
+        let sites: Vec<bool> = p
+            .rules
+            .iter()
+            .map(|r| {
+                !sp.counted_jumps(&r.actions)
+                    && !kinds.cyclic_rule(r)
+                    // Event values mean the same only in rules of one kind.
+                    && kinds.class(r, found.need) == found.class
+                    // No chain of calls deeper than `MAX_DEPTH`.
+                    && kinds.depth_in(r) + 1 + found.depth <= MAX_DEPTH
+                    // A creation and the reads of what it made stay together.
+                    && (found.touched == 0
+                        || RuleInfo::new(p, r, &kinds).closed(
+                            found.touched,
+                            &found.counts,
+                            count_in(&r.actions, best),
+                            sub_reads,
+                        ))
+            })
+            .collect();
         let sub = SubIdx(p.subroutine_names.len() as u8);
         // A subroutine or rule of the program may already have the name.
         let name = (added..)
@@ -122,24 +147,12 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
             src: Src::NONE,
         };
         let mut sub_w = None;
-        for (r, w) in p.rules.iter_mut().zip(weights.iter_mut()) {
-            if sp.counted_jumps(&r.actions) || kinds.cyclic_rule(r) {
-                continue;
+        for ((r, w), ok) in p.rules.iter_mut().zip(weights.iter_mut()).zip(&sites) {
+            if *ok {
+                replace_in(&mut r.actions, w, best, &call, &mut sub_w);
             }
-            // Event values mean the same only in rules of the same kind.
-            if kinds.class(r, need) != class {
-                continue;
-            }
-            // A creation and the reads of what it made stay together.
-            if touched != 0 {
-                let occurrences = count_in(&r.actions, &best);
-                let info = RuleInfo::new(r, &kinds);
-                if !info.closed(touched, &counts, occurrences, sub_reads) {
-                    continue;
-                }
-            }
-            replace_in(&mut r.actions, w, &best, &call, &mut sub_w);
         }
+        let best = found.seq;
         weights.push(sub_w.unwrap_or_else(|| weights::zero(&best)));
         p.subroutine_names.push(Some(name.clone()));
         p.rules.push(Rule {
@@ -150,200 +163,11 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
             disabled: false,
             origin: None,
         });
+        // The calls changed: what reaches what, and how deep.
+        kinds.graph(p);
         added += 1;
     }
     added
-}
-
-/// Actions that decide where a sequence may run.
-struct Kinds {
-    call: overrust_catalog::ActionId,
-    brk: overrust_catalog::ActionId,
-    /// Actions that must not move into a subroutine.
-    pinned: Vec<overrust_catalog::ActionId>,
-    /// The subroutines that may wait, directly or through what they call:
-    /// a call to one is not moved (see the module docs). Indexed by the
-    /// program's subroutines; the ones outlining adds (past the end) never
-    /// wait.
-    waiting: Vec<bool>,
-    /// The subroutines on a call cycle (recursion): their rules are left
-    /// as they are, so no cycle gains a level of calls. As `waiting`.
-    cyclic: Vec<bool>,
-    /// What statements read and create of the `Last ...` and event values.
-    touches: Touches,
-}
-
-impl Kinds {
-    /// The kinds for a program: also which subroutines wait and recurse.
-    fn of(p: &Program) -> Self {
-        let mut k = Self::new();
-        let n = p.subroutine_names.len();
-        let wait = [k.pinned[0], k.pinned[1]];
-        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
-        let mut waiting = vec![false; n];
-        for r in &p.rules {
-            let EventHeader::Subroutine(SubIdx(i)) = r.event else {
-                continue;
-            };
-            let i = usize::from(i);
-            if i < n {
-                scan_calls(p, &r.actions, &k, &wait, &mut edges[i], &mut waiting[i]);
-            }
-        }
-        for e in &mut edges {
-            e.retain(|&j| j < n);
-        }
-        k.waiting = waiting;
-        k.touches = Touches::new(p);
-        // Waiting spreads to the callers, to a fixed point.
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for i in 0..n {
-                if !k.waiting[i] && edges[i].iter().any(|&j| k.waiting[j]) {
-                    k.waiting[i] = true;
-                    changed = true;
-                }
-            }
-        }
-        // A subroutine is cyclic if it can reach itself.
-        k.cyclic = (0..n)
-            .map(|i| {
-                let mut seen = vec![false; n];
-                let mut stack = edges[i].clone();
-                while let Some(j) = stack.pop() {
-                    if j == i {
-                        return true;
-                    }
-                    if !std::mem::replace(&mut seen[j], true) {
-                        stack.extend(&edges[j]);
-                    }
-                }
-                false
-            })
-            .collect();
-        k
-    }
-
-    /// Whether the rule's body must stay as it is: the rule of a
-    /// subroutine on a call cycle.
-    fn cyclic_rule(&self, r: &Rule) -> bool {
-        matches!(r.event, EventHeader::Subroutine(SubIdx(i))
-            if self.cyclic.get(usize::from(i)).copied().unwrap_or(false))
-    }
-
-    fn new() -> Self {
-        let c = catalog();
-        let pinned = [
-            "wait",
-            "wait_until",
-            "abort",
-            "abort_if",
-            "abort_if_condition_is_false",
-            "abort_if_condition_is_true",
-            "loop",
-            "loop_if",
-            "loop_if_condition_is_false",
-            "loop_if_condition_is_true",
-            "skip",
-            "skip_if",
-            "continue",
-        ]
-        .iter()
-        .map(|n| c.must_action(n))
-        .collect();
-        Kinds {
-            call: c.must_action("call_subroutine"),
-            brk: c.must_action("break"),
-            pinned,
-            waiting: Vec::new(),
-            cyclic: Vec::new(),
-            touches: Touches::empty(),
-        }
-    }
-
-    /// The kinds of `Last ...` value that the rules of the program's
-    /// subroutines read.
-    fn sub_reads(&self, p: &Program) -> u32 {
-        p.rules
-            .iter()
-            .filter(|r| matches!(r.event, EventHeader::Subroutine(_)))
-            .flat_map(|r| &r.actions)
-            .fold(0, |f, s| f | self.touches.touch(s).reads)
-    }
-
-    /// What decides which rules may share a sequence that reads the event
-    /// values `need`: nothing if it reads none, or only `Event Player` (which
-    /// every rule that can read it has, and means the caller's); the rule's
-    /// own event if it reads another (`Victim`, `Event Damage`, ...), so the
-    /// callers' events agree on them. A subroutine's rule is its own kind:
-    /// what its callers' events are is not known.
-    fn class(&self, r: &Rule, need: u32) -> u64 {
-        if need & EV_OTHER == 0 {
-            return 0;
-        }
-        match &r.event {
-            EventHeader::Global(e) | EventHeader::Player { event: e, .. } => 0x100 + u64::from(e.0),
-            EventHeader::Subroutine(SubIdx(i)) => 0x1_0000 + u64::from(*i),
-        }
-    }
-
-    /// Whether `s` may run in a subroutine. `in_loop`: `s` is inside a loop
-    /// that is itself part of the sequence.
-    fn movable(&self, p: &Program, s: &Stmt, in_loop: bool) -> bool {
-        match s {
-            Stmt::Action { id, args, .. } if *id == self.call => {
-                // A call moves unless it may wait or its target is not a
-                // plain reference (then it stays where it is).
-                callee(p, args).is_some_and(|i| !self.waiting.get(i).copied().unwrap_or(false))
-            }
-            Stmt::Action { id, .. } => !self.pinned.contains(id) && (*id != self.brk || in_loop),
-            Stmt::If {
-                then, elifs, els, ..
-            } => {
-                let ok = |b: &[Stmt]| b.iter().all(|s| self.movable(p, s, in_loop));
-                ok(then) && elifs.iter().all(|(_, b)| ok(b)) && els.as_deref().is_none_or(ok)
-            }
-            Stmt::While { body, .. } | Stmt::For { body, .. } => {
-                body.iter().all(|s| self.movable(p, s, true))
-            }
-        }
-    }
-}
-
-/// The subroutine a `Call Subroutine`'s arguments name, if plainly.
-fn callee(p: &Program, args: &[overrust_workshop::ir::ExprId]) -> Option<usize> {
-    match p.expr(*args.first()?) {
-        Expr::SubRef(SubIdx(i)) => Some(usize::from(*i)),
-        _ => None,
-    }
-}
-
-/// Collects what the statements `block` call into `edges` and whether they
-/// wait (an unnamed target counts as waiting: it could be anything).
-fn scan_calls(
-    p: &Program,
-    block: &[Stmt],
-    k: &Kinds,
-    wait: &[overrust_catalog::ActionId; 2],
-    edges: &mut Vec<usize>,
-    waits: &mut bool,
-) {
-    for s in block {
-        if let Stmt::Action { id, args, .. } = s {
-            if wait.contains(id) {
-                *waits = true;
-            } else if *id == k.call {
-                match callee(p, args) {
-                    Some(i) => edges.push(i),
-                    None => *waits = true,
-                }
-            }
-        }
-        for b in blocks_of(s) {
-            scan_calls(p, b, k, wait, edges, waits);
-        }
-    }
 }
 
 /// Finds the sequence whose outlining saves the most: elements, less the
@@ -358,7 +182,7 @@ fn best_candidate(
     let counter = Counter::new(p);
     let mut blocks: Blocks = Vec::new();
     let sp = overrust_workshop::Special::get();
-    let infos: Vec<RuleInfo> = p.rules.iter().map(|r| RuleInfo::new(r, kinds)).collect();
+    let infos: Vec<RuleInfo> = p.rules.iter().map(|r| RuleInfo::new(p, r, kinds)).collect();
     let sub_reads = kinds.sub_reads(p);
     for ((r, w), info) in p.rules.iter().zip(weights).zip(&infos) {
         // A rule that jumps by counting actions keeps its layout.
@@ -394,11 +218,12 @@ fn best_candidate(
     }
     best.map(|(_, g)| {
         let seq = blocks[g.block].0[g.start..g.end].to_vec();
-        let (mut touched, mut counts) = (0, [0; MAX_KINDS]);
+        let (mut touched, mut counts, mut depth) = (0, [0; MAX_KINDS], 0);
         for s in &seq {
-            let t = kinds.touches.touch(s);
+            let t = kinds.touches.touch(p, s);
             touched |= t.reads | t.creates;
-            kinds.touches.read_counts(s, &mut counts);
+            depth = depth.max(t.depth);
+            kinds.touches.read_counts(p, s, &mut counts);
         }
         Best {
             seq,
@@ -406,6 +231,7 @@ fn best_candidate(
             class: g.class,
             touched,
             counts,
+            depth,
         }
     })
 }
@@ -420,6 +246,8 @@ struct Best {
     /// statements read each.
     touched: u32,
     counts: Counts,
+    /// The deepest chain of calls inside it (0: none).
+    depth: u8,
 }
 
 /// What a rule reads of the `Last ...` values.
@@ -427,13 +255,16 @@ struct RuleInfo<'a> {
     rule: &'a Rule,
     /// Per kind, the statements of the rule that read it.
     totals: Counts,
+    /// How deep calls reach the rule (0 for a rule, not a subroutine).
+    depth_in: u8,
 }
 
 impl<'a> RuleInfo<'a> {
-    fn new(rule: &'a Rule, kinds: &Kinds) -> Self {
+    fn new(p: &Program, rule: &'a Rule, kinds: &Kinds) -> Self {
         RuleInfo {
             rule,
-            totals: kinds.touches.totals(&rule.actions),
+            totals: kinds.touches.totals(p, &rule.actions),
+            depth_in: kinds.depth_in(rule),
         }
     }
 
@@ -495,7 +326,7 @@ fn collect(
     let runs = |i: usize| w.get(i).map_or(0, |x| x.runs);
     let hashes: Vec<u64> = block.iter().map(stmt_hash).collect();
     let movable: Vec<bool> = block.iter().map(|s| kinds.movable(p, s, false)).collect();
-    let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(s)).collect();
+    let touches: Vec<touch::Touch> = block.iter().map(|s| kinds.touches.touch(p, s)).collect();
     let tops: Vec<Option<usize>> = block.iter().map(|s| kinds.touches.creates_top(s)).collect();
     let costs: Vec<u32> = block
         .iter()
@@ -505,6 +336,7 @@ fn collect(
         let mut h = FxHasher::default();
         let mut cost = 0;
         let mut need = 0;
+        let mut depth = 0;
         let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
             if !movable[j] {
@@ -514,6 +346,12 @@ fn collect(
             cost += costs[j];
             need |= touches[j].events;
             let t = &touches[j];
+            depth = depth.max(t.depth);
+            // Calls inside, and the call that replaces them, make a chain
+            // no deeper than the limit.
+            if info.depth_in + 1 + depth > MAX_DEPTH {
+                break;
+            }
             // A read of what an earlier statement of the sequence did not
             // create would depend on what happened before it.
             if t.reads & !created != 0 {
@@ -522,7 +360,7 @@ fn collect(
             if t.reads | t.creates != 0 {
                 touched |= t.reads | t.creates;
                 if t.reads != 0 {
-                    kinds.touches.read_counts(&block[j], &mut read_in);
+                    kinds.touches.read_counts(p, &block[j], &mut read_in);
                 }
                 if let Some(k) = tops[j] {
                     created |= 1 << k;
@@ -710,6 +548,7 @@ fn hash_block(b: &[Stmt], h: &mut impl Hasher) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use overrust_catalog::catalog;
     use overrust_workshop::ir::{ExprId, VarIdx};
 
     /// Small deterministic generator (xorshift), so failures reproduce.

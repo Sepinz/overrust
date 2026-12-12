@@ -4,6 +4,13 @@
 //! waits, recurse or read event values, a name the program already uses,
 //! and the Workshop's 128 subroutines. Each case is also run in the
 //! simulator and must do what the unoptimised program does.
+//!
+//! The simulator cannot see the hazards of G1 (`Last ...` values across a
+//! call), G3 (event values across rules of other events), M2 (condition
+//! actions in a called subroutine) and the depth of calls: it keeps such
+//! values global and gives every caller what it needs. Those cases are
+//! guarded by what the output looks like (what an outlined rule holds and
+//! where a call stays), and the shape assertions below are what holds them.
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
@@ -331,6 +338,7 @@ fn reads() {{ destroy_hud_text(last_text_id()); }}
     for r in outlined_rules(&out) {
         assert!(!r.contains("Create HUD Text"), "{r}");
     }
+    same_behaviour(&sub, Goal::Size);
 }
 
 #[test]
@@ -353,4 +361,223 @@ fn event_values_are_shared_only_between_rules_of_the_same_event() {
     let out = output(&same, options(Goal::Size));
     assert_eq!(outlined_rules(&out).len(), 1, "{out}");
     same_behaviour(&same, Goal::Size);
+}
+
+// ---- the reviewer's probes (Workshop text), as shapes
+
+use overrust_compiler::compile_program;
+use overrust_workshop::ir::{EventHeader, Expr, Stmt, SubIdx};
+
+fn ow_output(src: &str, goal: Goal) -> String {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(src, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let c = compile_program(p, options(goal));
+    c.output.expect("compiles")
+}
+
+const TAIL3: &str = " Small Message(All Players(All Teams), Custom String(\"b\"));\n \
+    Small Message(All Players(All Teams), Custom String(\"c\"));\n \
+    Small Message(All Players(All Teams), Custom String(\"d\"));\n";
+
+/// A subroutine that creates a text, called by two rules that then read
+/// `Last Text ID` after the call: the call may not move without the read.
+#[test]
+fn a_call_that_creates_a_last_value_does_not_move_away_from_its_reads() {
+    let src = format!(
+        "variables {{ global: 0: h 1: k }}\nsubroutines {{ 0: mk }}\n\
+         rule(\"mk\") {{ event {{ Subroutine; mk; }} actions {{\n \
+         Create HUD Text(All Players(All Teams), Custom String(\"x\"), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);\n}} }}\n\
+         rule(\"a\") {{ event {{ Player Died; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3} Global.h = Last Text ID;\n}} }}\n\
+         rule(\"b\") {{ event {{ Player Took Damage; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3} Global.k = Last Text ID;\n}} }}\n"
+    );
+    let out = ow_output(&src, Goal::Size);
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Call Subroutine(mk)"), "{r}");
+    }
+    assert_eq!(out.matches("Call Subroutine(mk)").count(), 2, "{out}");
+}
+
+/// A subroutine that reads `Victim`, called in rules of two events: a
+/// sequence with the call is not shared between them.
+#[test]
+fn a_call_that_reads_an_event_value_is_shared_only_within_one_event() {
+    let rule = |name: &str, event: &str| {
+        format!(
+            "rule(\"{name}\") {{ event {{ {event}; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3}}} }}\n"
+        )
+    };
+    let head = "variables { global: 0: h }\nsubroutines { 0: mk }\n\
+         rule(\"mk\") { event { Subroutine; mk; } actions {\n Small Message(All Players(All Teams), Victim);\n} }\n";
+    let two = format!(
+        "{head}{}{}",
+        rule("a", "Player Died"),
+        rule("b", "Player Took Damage")
+    );
+    let out = ow_output(&two, Goal::Size);
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Call Subroutine(mk)"), "{r}");
+    }
+    // The same event twice: the call and the messages move together.
+    let same = format!(
+        "{head}{}{}",
+        rule("a", "Player Died"),
+        rule("b", "Player Died")
+    );
+    let out = ow_output(&same, Goal::Size);
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Call Subroutine(mk)")),
+        "{out}"
+    );
+}
+
+/// `Abort If Condition Is False` in a subroutine refers to the calling
+/// rule's conditions: the call stays where it is, and the action is never
+/// moved.
+#[test]
+fn a_call_to_a_subroutine_that_aborts_on_the_rule_s_condition_stays() {
+    let rule = |name: &str| {
+        format!(
+            "rule(\"{name}\") {{ event {{ Ongoing - Global; }} conditions {{ Global.k == 0; }} actions {{\n \
+             Global.k = 1;\n Call Subroutine(guard);\n{TAIL3}}} }}\n"
+        )
+    };
+    for body in [
+        "Abort If Condition Is False;",
+        "Loop If Condition Is True;",
+        // Two levels down.
+        "Call Subroutine(inner);",
+    ] {
+        let inner = if body.starts_with("Call") {
+            "rule(\"inner\") { event { Subroutine; inner; } actions {\n Abort If Condition Is False;\n} }\n"
+        } else {
+            ""
+        };
+        let subs = if inner.is_empty() {
+            "subroutines { 0: guard }"
+        } else {
+            "subroutines { 0: guard 1: inner }"
+        };
+        let src = format!(
+            "variables {{ global: 0: h 1: k }}\n{subs}\n\
+             rule(\"guard\") {{ event {{ Subroutine; guard; }} actions {{\n {body}\n Global.h += 1;\n}} }}\n{inner}{}{}",
+            rule("a"),
+            rule("b")
+        );
+        let out = ow_output(&src, Goal::Size);
+        for r in outlined_rules(&out) {
+            assert!(!r.contains("Call Subroutine(guard)"), "{body}: {r}");
+            assert!(!r.contains("Condition Is"), "{body}: {r}");
+        }
+    }
+}
+
+/// `Event Player` in a global rule (which has none) is not shared with
+/// player rules.
+#[test]
+fn event_player_is_not_shared_with_a_global_rule() {
+    let body = "Event Player.p = 5;\n Small Message(Event Player, Custom String(\"b\"));\n \
+                Small Message(Event Player, Custom String(\"c\"));\n";
+    let src = format!(
+        "variables {{ global: 0: h  player: 0: p }}\n\
+         rule(\"g\") {{ event {{ Ongoing - Global; }} actions {{\n Wait(1, Ignore Condition);\n {body}}} }}\n\
+         rule(\"e\") {{ event {{ Ongoing - Each Player; All; All; }} actions {{\n {body}}} }}\n\
+         rule(\"crit\") {{ event {{ Player Dealt Damage; All; All; }} conditions {{ Event Was Critical Hit == True; }} actions {{\n {body}}} }}\n"
+    );
+    let out = ow_output(&src, Goal::Size);
+    let g = out
+        .split("rule(\"")
+        .find(|r| r.starts_with("g\""))
+        .expect("rule g");
+    assert!(!g.contains("_outline"), "{g}");
+    assert_eq!(outlined_rules(&out).len(), 1, "{out}");
+}
+
+/// The longest chain of calls, counting the program's own subroutines.
+fn call_depth(p: &Program) -> usize {
+    fn calls(b: &[Stmt], p: &Program, out: &mut Vec<usize>) {
+        for s in b {
+            match s {
+                Stmt::Action { args, .. } => {
+                    if let Some(a) = args.first()
+                        && let Expr::SubRef(SubIdx(i)) = p.expr(*a)
+                    {
+                        out.push(usize::from(*i));
+                    }
+                }
+                Stmt::If {
+                    then, elifs, els, ..
+                } => {
+                    calls(then, p, out);
+                    for (_, b) in elifs {
+                        calls(b, p, out);
+                    }
+                    if let Some(b) = els {
+                        calls(b, p, out);
+                    }
+                }
+                Stmt::While { body, .. } | Stmt::For { body, .. } => calls(body, p, out),
+            }
+        }
+    }
+    fn depth(i: usize, p: &Program, seen: &mut Vec<usize>) -> usize {
+        if seen.contains(&i) {
+            return 99;
+        }
+        seen.push(i);
+        let mut out = Vec::new();
+        for r in &p.rules {
+            if r.event == EventHeader::Subroutine(SubIdx(i as u8)) {
+                calls(&r.actions, p, &mut out);
+            }
+        }
+        let d = 1 + out.iter().map(|&j| depth(j, p, seen)).max().unwrap_or(0);
+        seen.pop();
+        d
+    }
+    p.rules
+        .iter()
+        .filter(|r| !matches!(r.event, EventHeader::Subroutine(_)))
+        .map(|r| {
+            let mut out = Vec::new();
+            calls(&r.actions, p, &mut out);
+            out.iter()
+                .map(|&i| depth(i, p, &mut Vec::new()))
+                .max()
+                .unwrap_or(0)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn outlining_never_makes_a_chain_of_calls_deeper_than_two() {
+    // A rule calls `a`, which calls `b`: two levels. Moving `a(); messages`
+    // into a subroutine would make three.
+    let rule = |n: &str| format!("rule \"{n}\" {{ a(); {MSGS} }}\n");
+    let src = format!(
+        "global n: Number = 0;\n#[subroutine(global)]\nfn b() {{ n += 1; }}\n\
+         #[subroutine(global)]\nfn a() {{ b(); n += 2; }}\n{}{}",
+        rule("x"),
+        rule("y")
+    );
+    let out = output(&src, options(Goal::Size));
+    assert_eq!(call_depth(&program(&out)), 2, "{out}");
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Call Subroutine(a)"), "{r}");
+    }
+    // A user subroutine called by a rule holds a repeat: a call to its
+    // outline is a second level, and there it stays.
+    let inside = format!(
+        "global n: Number = 0;\n#[subroutine(global)]\nfn a() {{ {MSGS} n += 1; {MSGS} n += 2; {MSGS} }}\n\
+         rule \"x\" {{ a(); }}\nrule \"y\" {{ {MSGS} }}\n"
+    );
+    let out = output(&inside, options(Goal::Size));
+    assert!(call_depth(&program(&out)) <= 2, "{out}");
+    // The reviewer's larger program.
+    let big = include_str!("data/size_outline_big.ovr");
+    let out = output(big, options(Goal::Size));
+    assert!(call_depth(&program(&out)) <= 2, "{out}");
 }

@@ -48,15 +48,15 @@ second under `balanced`, never under `speed`) and only a profit remains
 a profit. Under `size` a call costs nothing, so no profile is taken and
 compilation does not simulate the program for it; the search for repeats
 more than doubles compile time under `size` (corpus, 48 programs: 1.6 s
-to 3.5 s, against 2.4 s for the default goal; the candidate search is
+to 3.3 s, against 2.4 s for the default goal; the candidate search is
 not incremental yet). Under `size`, a large program takes about three
 times as long as it did, and longer than under the default goal.
 
-On the 48 corpus programs OverRust compiles, `--goal size` is 3.68%
-(21,279 elements) smaller than the default goal, 38 programs are smaller
-and the largest gain is about 24%. It adds 0.35% simulated work (`overrust
+On the 48 corpus programs OverRust compiles, `--goal size` is 3.00%
+(17,347 elements) smaller than the default goal, 38 programs are smaller
+and the largest gain is about 24%. It adds 0.32% simulated work (`overrust
 cost`, the model's work units; no program more than 4.64%) and about
-23,000 `Call Subroutine`s a second (sum over three scenarios). King of
+22,000 `Call Subroutine`s a second (sum over three scenarios). King of
 the Hill shrinks by one element (776 to 775); the generated 1,000-rule
 workload, which repeats its shapes, by 40% (24,710 to 14,817). The default
 goal's output does not change.
@@ -83,6 +83,16 @@ What does not move into a subroutine, and why:
   (`Victim`, `Event Damage`, ...) is shared only between rules of the same
   event, so every caller has the value (G3). `Event Player` is shared
   freely: a rule that reads it has one;
+* a call to a subroutine counts as everything the subroutine does,
+  through what it calls too: its creations and reads of `Last ...`
+  values, its event values, and a call to one that holds `Abort If
+  Condition Is ...` or `Loop If Condition Is ...` (they refer to the
+  calling rule's conditions) stays in place;
+* a chain of calls deeper than two levels, the program's own subroutines
+  counted (A10 verified two). A sequence moves only where the rule's depth,
+  the new subroutine and the calls inside the sequence add up to two or
+  less. This is what keeps `--goal size` from the 3.7% it would otherwise
+  give;
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is only known to be at least 1,001 (C6);
