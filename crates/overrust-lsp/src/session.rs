@@ -7,7 +7,10 @@
 //! * a request the client has cancelled is answered without being started;
 //! * a document change is applied at once, but the compile for its
 //!   diagnostics waits until the client has been quiet for the debounce
-//!   time, so a burst of keystrokes costs one compile;
+//!   time, so a burst of keystrokes costs one compile; the exception is the
+//!   change that follows a pause as long as the debounce (see
+//!   `Server::leads`): it is compiled at once, so an isolated edit is
+//!   answered in the time of one compile, and a burst costs one more;
 //! * a request for the whole document (semantic tokens, hints, folding)
 //!   waits for a quiet moment too, and is dropped as stale when a change to
 //!   its program arrived in the meantime: the client asks again.
@@ -116,7 +119,10 @@ impl<W: Write> Server<W> {
         match m {
             Incoming::Err(e) => Err(e),
             Incoming::Msg(body) => {
-                match parse(&body) {
+                let started = Instant::now();
+                let parsed = parse(&body);
+                crate::server::trace("json", started);
+                match parsed {
                     Ok(m) => inbox.push_back(m),
                     Err(e) => self.send(&obj([
                         ("jsonrpc", "2.0".into()),
@@ -261,7 +267,9 @@ impl<W: Write> Server<W> {
     /// `didOpen` and `didChange`: the text is stored first, on its own, so
     /// that a failure while compiling can never lose what the user typed.
     fn serve_document(&mut self, msg: &Json, method: &str) -> io::Result<()> {
+        let started = Instant::now();
         let stored = catch_unwind(AssertUnwindSafe(|| self.store_doc(msg)));
+        crate::server::trace("store", started);
         let uri = match stored {
             Ok(u) => u,
             Err(p) => {
@@ -286,7 +294,7 @@ impl<W: Write> Server<W> {
 
     /// Compiles the program of `uri` and publishes its diagnostics, and
     /// survives a panic in the compiler: the diagnostics stay as they were.
-    fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
+    pub(crate) fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
         let r = catch_unwind(AssertUnwindSafe(|| {
             if let Some(hook) = &self.config.hook {
                 hook("publishDiagnostics");
@@ -361,6 +369,30 @@ impl<W: Write> Server<W> {
         self.changes += 1;
         let root = self.root_of(name);
         self.touched.insert(root, self.changes);
+    }
+
+    /// Notes that the program of `uri` is being edited now.
+    pub(crate) fn note_edit(&mut self, uri: &str) {
+        let root = self.root_of(&name_of_uri(uri));
+        self.last_edit.insert(root, Instant::now());
+    }
+
+    /// Whether a change to `uri` comes after a pause as long as the debounce,
+    /// which is to say that it starts a burst of typing instead of continuing
+    /// one. Its diagnostics need not wait: a program typed into without a
+    /// pause pays for one more check at most (the change that starts the
+    /// burst), and an isolated edit pays for the same one check as before,
+    /// without the wait. Notes the edit.
+    pub(crate) fn leads(&mut self, uri: &str) -> bool {
+        if self.shutdown {
+            return false;
+        }
+        let name = name_of_uri(uri);
+        let root = self.root_of(&name);
+        let now = Instant::now();
+        self.last_edit
+            .insert(root, now)
+            .is_some_and(|t| now.duration_since(t) >= self.debounce_for(&name))
     }
 
     /// Asks for the diagnostics of the program of `uri` after the debounce.

@@ -69,6 +69,14 @@ pub struct Server<W: Write> {
     /// no syntax error in it: what to show again when its syntax is fixed,
     /// until the next full check.
     pub(crate) last_clean: HashMap<String, Vec<Json>>,
+    /// When each program last had a document opened or changed, by root
+    /// file: an edit after a pause is checked at once (see
+    /// `Server::leads`).
+    pub(crate) last_edit: HashMap<String, Instant>,
+    /// Whether each open document's text had syntax errors when it was
+    /// parsed, with `changes` at that time: the check that follows need not
+    /// parse the text again to tell.
+    pub(crate) syntax_known: HashMap<String, (u64, bool)>,
     /// The size (bytes) of each program's source at its last compile, by
     /// root file: what a compile costs depends on all of it.
     pub(crate) sizes: RefCell<HashMap<String, usize>>,
@@ -82,6 +90,18 @@ pub struct Server<W: Write> {
     pub(crate) touched_all: u64,
     /// The workspace's folders, for the symbols of files not open.
     pub folders: Vec<PathBuf>,
+}
+
+/// With `OVERRUST_LSP_TRACE` set, says on standard error how long a piece of
+/// work took (`overrust-lsp: KIND MS ms`), for the latency example, which
+/// adds them up as the server's CPU time.
+pub(crate) fn trace(what: &str, since: Instant) {
+    if std::env::var_os("OVERRUST_LSP_TRACE").is_some() {
+        eprintln!(
+            "overrust-lsp: {what} {:.2} ms",
+            since.elapsed().as_secs_f64() * 1000.0
+        );
+    }
 }
 
 /// A function the server calls before it does a piece of work.
@@ -262,6 +282,10 @@ pub fn declares_mod(line: &str, stem: &str) -> bool {
 
 /// The modules a text declares.
 fn mod_names(text: &str) -> Vec<&str> {
+    // Most texts have no line to look at: one search says so.
+    if !text.contains("mod") {
+        return Vec::new();
+    }
     text.lines().filter_map(mod_decl).collect()
 }
 
@@ -429,6 +453,8 @@ impl<W: Write> Server<W> {
             pending: BTreeMap::new(),
             syntax_dirty: HashSet::new(),
             last_clean: HashMap::new(),
+            last_edit: HashMap::new(),
+            syntax_known: HashMap::new(),
             sizes: RefCell::new(HashMap::new()),
             deferred: Vec::new(),
             changes: 0,
@@ -549,6 +575,7 @@ impl<W: Write> Server<W> {
                 self.touch(&name);
                 self.docs.remove(&name);
                 self.syntax_dirty.remove(&name);
+                self.syntax_known.remove(&name);
                 self.last_clean.remove(&name);
                 self.roots.borrow_mut().clear();
                 self.pending.remove(&root);
@@ -612,30 +639,28 @@ impl<W: Write> Server<W> {
         }
         // The server asks for full synchronisation, but a change with a
         // range (an edit) is applied too, in order.
-        let old = self
-            .docs
-            .get(&name)
-            .map(|d| d.text.clone())
-            .unwrap_or_default();
-        let mut text = old.clone();
+        let old: &str = self.docs.get(&name).map_or("", |d| d.text.as_str());
+        let mut edited: Option<String> = None;
         for c in p.get("contentChanges").as_arr() {
             let Some(new) = c.get("text").as_str() else {
                 continue;
             };
             let r = c.get("range");
             if r.is_null() {
-                text = new.to_string();
+                edited = Some(new.to_string());
                 continue;
             }
-            let a = self.offset_in(&text, r.get("start"));
-            let b = self.offset_in(&text, r.get("end"));
+            let text = edited.get_or_insert_with(|| old.to_string());
+            let a = self.offset_in(text, r.get("start"));
+            let b = self.offset_in(text, r.get("end"));
             let (lo, hi) = (a.min(b).min(text.len()), a.max(b).min(text.len()));
             if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
                 text.replace_range(lo..hi, new);
             }
         }
+        let text = edited.unwrap_or_else(|| old.to_string());
         // Which file includes which changes only with a `mod` line.
-        if mod_names(&old) != mod_names(&text) {
+        if mod_names(old) != mod_names(&text) {
             self.roots.borrow_mut().clear();
         }
         // A change without a version (the protocol requires one) leaves
@@ -662,10 +687,22 @@ impl<W: Write> Server<W> {
     pub(crate) fn after_doc(&mut self, opened: bool, uri: &str) -> io::Result<()> {
         if opened {
             self.unschedule(uri);
+            self.note_edit(uri);
             self.publish(uri)
         } else {
+            let leads = self.leads(uri);
             self.schedule(uri);
-            self.publish_syntax(uri)
+            self.publish_syntax(uri, !leads)?;
+            // The first change after a pause is checked at once: its answer
+            // is not worth waiting for, and nothing waits behind it. Syntax
+            // errors have been published already; the check that follows
+            // the debounce reports the rest.
+            let name = name_of_uri(uri);
+            if leads && self.known_syntax(&name) != Some(true) {
+                self.unschedule(uri);
+                return self.publish_guarded(uri);
+            }
+            Ok(())
         }
     }
 
@@ -866,6 +903,7 @@ impl<W: Write> Server<W> {
             return hit;
         }
         let text = self.text_of(root_name)?;
+        let started = Instant::now();
         let seen = Recorder::new(&overlay);
         let mut sm = SourceMap::new();
         let root = sm.add(root_name.to_string(), text.clone());
@@ -903,6 +941,7 @@ impl<W: Write> Server<W> {
             .map(|(_, f)| f.text.len())
             .sum();
         self.sizes.borrow_mut().insert(root_name.to_string(), size);
+        trace("check", started);
         let c = Rc::new(Compiled {
             sm,
             list: diags.list,
@@ -982,7 +1021,7 @@ impl<W: Write> Server<W> {
             let has_errors = list.iter().any(|d| d.get("severity").as_u32() == Some(1));
             // Only a program with errors can have syntax errors; parsing
             // again tells whether these are.
-            if has_errors && self.syntax_of(&file).is_some_and(|(_, d)| d.has_errors()) {
+            if has_errors && self.has_syntax_errors(&file) {
                 self.syntax_dirty.insert(file.clone());
             } else {
                 self.syntax_dirty.remove(&file);
@@ -1020,6 +1059,34 @@ impl<W: Write> Server<W> {
         )
     }
 
+    /// What the last parse of the open document `name` found, if the text
+    /// has not changed since.
+    fn known_syntax(&self, name: &str) -> Option<bool> {
+        let root = self.root_of(name);
+        let stamp = self
+            .touched
+            .get(&root)
+            .copied()
+            .unwrap_or(0)
+            .max(self.touched_all);
+        self.syntax_known
+            .get(name)
+            .filter(|(at, _)| *at >= stamp)
+            .map(|(_, bad)| *bad)
+    }
+
+    /// Whether the open document `name` has syntax errors: what the last
+    /// parse of its text found, or else a parse now.
+    fn has_syntax_errors(&mut self, name: &str) -> bool {
+        if let Some(bad) = self.known_syntax(name) {
+            return bad;
+        }
+        let bad = self.syntax_of(name).is_some_and(|(_, d)| d.has_errors());
+        self.syntax_known
+            .insert(name.to_string(), (self.changes, bad));
+        bad
+    }
+
     /// The syntax errors of one document, parsed alone, with the source map
     /// their spans belong to. `None` for what is not OverRust source.
     fn syntax_of(&self, name: &str) -> Option<(SourceMap, Diagnostics)> {
@@ -1049,8 +1116,9 @@ impl<W: Write> Server<W> {
     /// keystroke; when a syntax error is fixed, those diagnostics come back
     /// until the full check follows the debounce and replaces them. Without
     /// a version for the text (a change that gave none) nothing is
-    /// published early.
-    pub(crate) fn publish_syntax(&mut self, uri: &str) -> io::Result<()> {
+    /// published early. Without `restore` a fixed document gets nothing:
+    /// its full check is about to follow.
+    pub(crate) fn publish_syntax(&mut self, uri: &str, restore: bool) -> io::Result<()> {
         if self.shutdown {
             return Ok(());
         }
@@ -1058,10 +1126,16 @@ impl<W: Write> Server<W> {
         if self.docs.get(&name).is_none_or(|d| d.version.is_none()) {
             return Ok(());
         }
+        let started = Instant::now();
         let Some((sm, d)) = self.syntax_of(&name) else {
             return Ok(());
         };
-        if !d.has_errors() && !self.syntax_dirty.contains(&name) {
+        trace("syntax", started);
+        self.syntax_known
+            .insert(name.clone(), (self.changes, d.has_errors()));
+        if !d.has_errors() && !(restore && self.syntax_dirty.contains(&name)) {
+            // (A check that follows at once, `restore` unset, publishes
+            // what the fixed text has, not what an older one had.)
             return Ok(());
         }
         let list: Vec<Json> = if d.has_errors() {
