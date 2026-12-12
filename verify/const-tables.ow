@@ -38,9 +38,6 @@ variables
 		20: _table20
 		21: _hoist21
 		22: _hoist22
-		23: _hoist23
-		24: _hoist24
-		25: _hoist25
 }
 
 rule("OverRust: initialize globals")
@@ -181,10 +178,10 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 4;
 		End;
 		Global.stage = 4;
-		Global._hoist22 = Global._table19[3 * Global.one];
-		Global._hoist23 = Global._table19[0 * Global.one];
-		Global.detail_4 = Custom String("{0} (60)   {1} (10)", Global._hoist22, Global._hoist23);
-		If((Global._hoist22 == 60) && (Global._hoist23 == 10));
+		Global._hoist21 = Global._table19[3 * Global.one];
+		Global._hoist22 = Global._table19[0 * Global.one];
+		Global.detail_4 = Custom String("{0} (60)   {1} (10)", Global._hoist21, Global._hoist22);
+		If((Global._hoist21 == 60) && (Global._hoist22 == 10));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T4  an action reads a table by index"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -203,10 +200,10 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 16;
 		End;
 		Global.stage = 6;
-		Global._hoist24 = Global._table20[2 * Global.one];
-		Global._hoist25 = Index Of Array Value(Global._table20, Custom String("platinum"));
-		Global.detail_6 = Custom String("{0} (gold)   {1} (3)", Global._hoist24, Global._hoist25);
-		If((Global._hoist24 == Custom String("gold")) && (Global._hoist25 == 3));
+		Global._hoist21 = Global._table20[2 * Global.one];
+		Global._hoist22 = Index Of Array Value(Global._table20, Custom String("platinum"));
+		Global.detail_6 = Custom String("{0} (gold)   {1} (3)", Global._hoist21, Global._hoist22);
+		If((Global._hoist21 == Custom String("gold")) && (Global._hoist22 == 3));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T6  a table of strings"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

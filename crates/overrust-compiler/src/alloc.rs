@@ -29,6 +29,35 @@ pub struct AllocStats {
     pub player_slots: u32,
     pub shared_global: u32,
     pub shared_player: u32,
+    /// Global variables the finished program declares, and how many of
+    /// them are `_hoist` temporaries the optimiser added.
+    pub declared_global: u32,
+    pub hoisted_global: u32,
+}
+
+impl AllocStats {
+    /// The counts of `prog`'s global variables, given its names before the
+    /// optimiser ran.
+    #[must_use]
+    pub fn with_global_use(
+        mut self,
+        prog: &overrust_workshop::Program,
+        before: &[Option<String>],
+    ) -> Self {
+        let named = |names: &[Option<String>], i: usize| names.get(i).is_some_and(Option::is_some);
+        let mut declared = 0;
+        let mut hoisted = 0;
+        for (i, n) in prog.global_names.iter().enumerate() {
+            let Some(n) = n else { continue };
+            declared += 1;
+            if !named(before, i) && n.starts_with("_hoist") {
+                hoisted += 1;
+            }
+        }
+        self.declared_global = declared;
+        self.hoisted_global = hoisted;
+        self
+    }
 }
 
 /// Greedy interval colouring; returns a colour per input (in input order).

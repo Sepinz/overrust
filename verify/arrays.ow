@@ -43,8 +43,6 @@ variables
 		25: top
 		26: _hoist26
 		27: _hoist27
-		28: _hoist28
-		29: _hoist29
 }
 
 rule("OverRust: initialize globals")
@@ -120,9 +118,9 @@ rule("OverRust array verification")
 			End;
 		End;
 		Global._tmp0 = Global.rows[399];
-		Global._hoist28 = Global._tmp0[2];
-		Global.detail_2 = Custom String("rows {0} (400)   last row length {1} (3)   last value {2} (1197)", Count Of(Global.rows), Count Of(Global._tmp0), Global._hoist28);
-		If(((Count Of(Global.rows) == 400) && (Count Of(Global._tmp0) == 3)) && (Global._hoist28 == 1197));
+		Global._hoist26 = Global._tmp0[2];
+		Global.detail_2 = Custom String("rows {0} (400)   last row length {1} (3)   last value {2} (1197)", Count Of(Global.rows), Count Of(Global._tmp0), Global._hoist26);
+		If(((Count Of(Global.rows) == 400) && (Count Of(Global._tmp0) == 3)) && (Global._hoist26 == 1197));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R2  400 rows of 3 numbers: the 1,000 limit counts rows"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -132,9 +130,9 @@ rule("OverRust array verification")
 		End;
 		Global.stage = 3;
 		Global._tmp0 = Count Of(Global.rows);
-		Global._hoist29 = Global._tmp0 - 1;
-		Global._tmp1 = Global.rows[Global._hoist29];
-		Global.rows = Array Slice(Global.rows, 0, Global._hoist29);
+		Global._hoist26 = Global._tmp0 - 1;
+		Global._tmp1 = Global.rows[Global._hoist26];
+		Global.rows = Array Slice(Global.rows, 0, Global._hoist26);
 		Global.detail_3 = Custom String("row length {0} (3)   first value {1} (399)   rows left {2} (399)", Count Of(Global._tmp1), First Of(Global._tmp1), Count Of(Global.rows));
 		If(((Count Of(Global._tmp1) == 3) && (First Of(Global._tmp1) == 399)) && (Count Of(Global.rows) == 399));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R3  popping a row returns it whole"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);

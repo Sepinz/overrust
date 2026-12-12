@@ -1124,6 +1124,10 @@ fn print_stats(c: &Compilation, total: Duration) {
         a.global_slots, a.shared_global
     );
     println!(
+        "globals     {:>7} / 128 declared, {} hoisted temporaries",
+        a.declared_global, a.hoisted_global
+    );
+    println!(
         "player vars {:>7} / 128 ({} shared temporaries)",
         a.player_slots, a.shared_player
     );

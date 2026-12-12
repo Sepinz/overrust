@@ -36,7 +36,6 @@ variables
 		14: _hoist14
 		15: _hoist15
 		16: _hoist16
-		17: _hoist17
 }
 
 rule("Inputs")
@@ -49,17 +48,17 @@ rule("Inputs")
 	actions
 	{
 		Global.one = 1;
-		Global._hoist14 = 2 * Global.one;
-		Global._hoist15 = 3 * Global.one;
-		Global.three = Array(Global.one, Global._hoist14, Global._hoist15);
+		Global._hoist13 = 2 * Global.one;
+		Global._hoist14 = 3 * Global.one;
+		Global.three = Array(Global.one, Global._hoist13, Global._hoist14);
 		Global.empty = Empty Array;
-		Global._hoist16 = 5 * Global.one;
-		Global.single = Array(Global._hoist16);
-		Global._hoist17 = 7 * Global.one;
-		Global.seven = Global._hoist17;
+		Global._hoist15 = 5 * Global.one;
+		Global.single = Array(Global._hoist15);
+		Global._hoist16 = 7 * Global.one;
+		Global.seven = Global._hoist16;
 		Global.nothing = Null;
-		Global.nested = Array(Array(Global.one, Global._hoist14), Array(Global._hoist15));
-		Global.many = Array(Global.one, Global._hoist14, Global._hoist15, 4 * Global.one, Global._hoist16, 6 * Global.one, Global._hoist17, 8 * Global.one, 9 * Global.one, 10 * Global.one, 11 * Global.one, 12 * Global.one, 13 * Global.one, 14 * Global.one);
+		Global.nested = Array(Array(Global.one, Global._hoist13), Array(Global._hoist14));
+		Global.many = Array(Global.one, Global._hoist13, Global._hoist14, 4 * Global.one, Global._hoist15, 6 * Global.one, Global._hoist16, 8 * Global.one, 9 * Global.one, 10 * Global.one, 11 * Global.one, 12 * Global.one, 13 * Global.one, 14 * Global.one);
 		Global._hoist13 = Vector(0, Global.one, 0);
 		Global.up = Global._hoist13;
 		Global.word = Custom String("abc");

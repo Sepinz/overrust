@@ -64,6 +64,10 @@ pub const VALUE_WEIGHT: f64 = 0.25;
 /// Most temporaries the pass adds to a program.
 const MAX_TEMPS: usize = 8;
 
+/// Global variable slots the pass never takes: with fewer than this many
+/// free besides the temporaries, it hoists less (or not at all).
+const RESERVE: usize = 1;
+
 struct Ids {
     assigns: Vec<ActionId>,
     barriers: Vec<ActionId>,
@@ -699,13 +703,19 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, rp: &mut Replace) -> bool {
 /// The best move in a block: `(expr, first, last, score)`.
 type Move = (ExprId, usize, usize, f64);
 
+/// A temporary held in one block: its slot (an index into the pass's
+/// temporaries) and the statements from its assignment to its last read.
+type Held = (usize, usize, usize);
+
 struct Pass {
     rate: f64,
     seconds: f64,
     temps: Vec<u16>,
-    /// Temporaries live at this point, and most live at once.
-    used: usize,
-    peak: usize,
+    /// For each temporary: how many enclosing statements it is live
+    /// across (a temporary read in a statement is live over the whole
+    /// statement, nested blocks included), and whether any move used it.
+    live: Vec<u32>,
+    taken: Vec<bool>,
     hoisted: u32,
     facts: Facts,
     /// Saw a move out of a loop that costs elements: only the work it
@@ -787,7 +797,14 @@ impl Scan {
 impl Pass {
     /// Finds the most valuable hoist in a block, given its statements'
     /// scans and runs.
-    fn best(&mut self, p: &Program, scans: &[Scan], runs: &[Runs]) -> Option<Move> {
+    fn best(
+        &mut self,
+        p: &Program,
+        stmts: &[Stmt],
+        scans: &[Scan],
+        runs: &[Runs],
+        held: &[Held],
+    ) -> Option<Move> {
         let counter = Counter::new(p);
         // The occurrences of each expression together, in the program's
         // expression order (deterministic); the sort is stable, so each
@@ -867,11 +884,46 @@ impl Pass {
                 }
                 continue;
             }
-            if self.safe(p, e, sh, spans, first, last) {
+            if self.slot_for(p, stmts, held, e, first, last).is_some()
+                && self.safe(p, e, sh, spans, first, last)
+            {
                 best = Some((e, first, last, score));
             }
         }
         best
+    }
+
+    /// A temporary free over the statements `first..=last` of the current
+    /// block: not live across an enclosing statement, and not held by a
+    /// move whose statements overlap. The lowest one, so the pool stays
+    /// as small as it can.
+    ///
+    /// A move may also take the slot of a temporary that dies in it: one
+    /// assigned before `first` whose every read from `first` on is inside
+    /// the moved expression `e`, which the new assignment evaluates before
+    /// it writes the slot. A chain of temporaries, each computed from the
+    /// last, needs one slot for the whole chain.
+    fn slot_for(
+        &self,
+        p: &Program,
+        stmts: &[Stmt],
+        held: &[Held],
+        e: ExprId,
+        first: usize,
+        last: usize,
+    ) -> Option<usize> {
+        (0..self.temps.len()).find(|&t| {
+            self.live[t] == 0
+                && held
+                    .iter()
+                    .filter(|&&(slot, a, b)| slot == t && a <= last && first <= b)
+                    .all(|&(_, a, b)| {
+                        a < first
+                            && stmts[first..=b.min(stmts.len() - 1)]
+                                .iter()
+                                .all(|s| !reads_outside(p, s, self.temps[t], e))
+                    })
+        })
     }
 
     /// Nothing in the range can change `e`'s value (see the module docs).
@@ -898,7 +950,8 @@ impl Pass {
 
     fn block(&mut self, p: &mut Program, stmts: &mut Vec<Stmt>, runs: &mut Vec<Runs>) {
         runs.resize(stmts.len(), Runs::default());
-        let mut scans: Vec<Scan> = if self.used < self.temps.len() {
+        let mut held: Vec<Held> = Vec::new();
+        let mut scans: Vec<Scan> = if self.live.contains(&0) {
             stmts
                 .iter()
                 .zip(runs.iter())
@@ -908,12 +961,19 @@ impl Pass {
             Vec::new()
         };
         // Hoist at this level until nothing pays.
-        while self.used < self.temps.len() {
-            let Some((e, first, last, _)) = self.best(p, &scans, runs) else {
+        while !scans.is_empty() {
+            let Some((e, first, last, _)) = self.best(p, stmts, &scans, runs, &held) else {
                 break;
             };
-            let t = self.temps[self.used];
-            self.used += 1;
+            let Some(slot) = self.slot_for(p, stmts, &held, e, first, last) else {
+                break;
+            };
+            // The temporaries that die in this move end at its assignment.
+            let dying: Vec<usize> = (0..held.len())
+                .filter(|&k| held[k].0 == slot && held[k].1 <= last && first <= held[k].2)
+                .collect();
+            self.taken[slot] = true;
+            let t = self.temps[slot];
             self.hoisted += 1;
             let read = p.add(Expr::Global(VarIdx(t)));
             let mut rp = Replace::new(e, read);
@@ -924,6 +984,20 @@ impl Pass {
             let target = p.add(Expr::VarRef(VarScope::Global, VarIdx(t)));
             // The computation comes from the first statement that used it.
             let src = stmts[first].src();
+            // The assignment goes in before `first`: the moves held so far
+            // shift with the statements they cover.
+            for h in &mut held {
+                if first <= h.1 {
+                    h.1 += 1;
+                }
+                if first <= h.2 {
+                    h.2 += 1;
+                }
+            }
+            for k in dying {
+                held[k].2 = first;
+            }
+            held.push((slot, first, last + 1));
             stmts.insert(
                 first,
                 Stmt::Action {
@@ -950,11 +1024,14 @@ impl Pass {
             }
             scans.insert(first, Scan::of(p, &stmts[first], &runs[first]));
         }
-        self.peak = self.peak.max(self.used);
-        // Then inside nested blocks, with the temporaries taken here still
-        // live: they may be read anywhere below.
-        let mark = self.used;
-        for (s, r) in stmts.iter_mut().zip(runs.iter_mut()) {
+        // Then inside nested blocks, with the temporaries held across the
+        // statement still live: they may be read anywhere below.
+        for (i, (s, r)) in stmts.iter_mut().zip(runs.iter_mut()).enumerate() {
+            let across: Vec<usize> = held
+                .iter()
+                .filter(|h| h.1 <= i && i <= h.2)
+                .map(|h| h.0)
+                .collect();
             let kids: Vec<&mut Vec<Stmt>> = match s {
                 Stmt::Action { .. } => Vec::new(),
                 Stmt::If {
@@ -968,24 +1045,91 @@ impl Pass {
             if r.kids.len() < kids.len() {
                 r.kids.resize(kids.len(), Vec::new());
             }
+            for &t in &across {
+                self.live[t] += 1;
+            }
             for (b, rk) in kids.into_iter().zip(r.kids.iter_mut()) {
                 self.block(p, b, rk);
-                self.used = mark;
+            }
+            for &t in &across {
+                self.live[t] -= 1;
             }
         }
     }
 }
 
+/// Whether `s` reads the global `t` anywhere `replace` of `skip` would not
+/// remove the read: not inside an occurrence of `skip` it would replace.
+fn reads_outside(p: &Program, s: &Stmt, t: u16, skip: ExprId) -> bool {
+    let reads = |e: ExprId| expr_reads(p, e, t, skip, false);
+    let all = |b: &[Stmt]| b.iter().any(|s| reads_outside(p, s, t, skip));
+    match s {
+        Stmt::Action { disabled: true, .. } => false,
+        Stmt::Action { id, args, .. } => {
+            let keep = ids().reevaluate.contains(id);
+            args.iter().any(|&a| expr_reads(p, a, t, skip, keep))
+        }
+        Stmt::If {
+            cond,
+            then,
+            elifs,
+            els,
+            ..
+        } => {
+            reads(*cond)
+                || all(then)
+                || elifs.iter().any(|(c, b)| reads(*c) || all(b))
+                || els.as_deref().is_some_and(all)
+        }
+        Stmt::While { cond, body, .. } => reads(*cond) || all(body),
+        Stmt::For {
+            player,
+            start,
+            stop,
+            step,
+            body,
+            ..
+        } => {
+            player.is_some_and(reads) || reads(*start) || reads(*stop) || reads(*step) || all(body)
+        }
+    }
+}
+
+/// Whether `e` reads global `t`, other than inside `skip` where `replace`
+/// would replace it (`kept`: it would not, in a lambda body or an action
+/// that keeps re-evaluating its arguments).
+fn expr_reads(p: &Program, e: ExprId, t: u16, skip: ExprId, kept: bool) -> bool {
+    if e == skip && !kept {
+        return false;
+    }
+    match p.expr(e) {
+        Expr::Global(v) => v.0 == t,
+        Expr::Value(v, args) => {
+            let lambda = ids().lambdas.contains(v);
+            args.iter()
+                .enumerate()
+                .any(|(i, &a)| expr_reads(p, a, t, skip, kept || (lambda && i > 0)))
+        }
+        Expr::Player(pl, _) => expr_reads(p, *pl, t, skip, kept),
+        _ => false,
+    }
+}
+
 /// Free global variable slots for temporaries.
+///
+/// The pass leaves [`RESERVE`] slots free: a program near the limit keeps
+/// room for the user's next variable (and the game's own, for the
+/// Workshop's count is a hard error), and the user sees how much is left.
 fn free_globals(p: &Program, n: usize) -> Vec<u16> {
-    (0..128u16)
+    let free: Vec<u16> = (0..128u16)
         .filter(|&i| {
             p.global_names
                 .get(usize::from(i))
                 .is_none_or(|x| x.is_none())
         })
-        .take(n)
-        .collect()
+        .collect();
+    let spare = free.len().saturating_sub(RESERVE);
+    free.into_iter().take(n.min(spare)).collect()
 }
 
 /// What [`hoist`] did.
@@ -1009,14 +1153,16 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
         rate: if profile.is_some() { goal.rate() } else { 0.0 },
         seconds: profile.map_or(1.0, |pr| pr.seconds.max(1e-9)),
         temps,
-        used: 0,
-        peak: 0,
+        live: Vec::new(),
+        taken: Vec::new(),
         hoisted: 0,
         facts: Facts::default(),
     };
     if pass.temps.is_empty() {
         return Hoisted::default();
     }
+    pass.live = vec![0; pass.temps.len()];
+    pass.taken = vec![false; pass.temps.len()];
     let mut rules = std::mem::take(&mut p.rules);
     for (i, r) in rules.iter_mut().enumerate() {
         // A rule that jumps by counting actions keeps its layout.
@@ -1032,11 +1178,15 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
         let high = runs_block(&r.actions, high, &mut 0);
         let low = runs_block(&r.actions, low, &mut 0);
         let mut runs = with_entries(low, &high);
-        pass.used = 0;
         pass.block(p, &mut r.actions, &mut runs);
     }
     p.rules = rules;
-    for &t in &pass.temps[..pass.peak] {
+    for (&t, _) in pass
+        .temps
+        .iter()
+        .zip(&pass.taken)
+        .filter(|(_, used)| **used)
+    {
         let i = usize::from(t);
         if p.global_names.len() <= i {
             p.global_names.resize(i + 1, None);

@@ -42,8 +42,6 @@ variables
 		24: _hoist24
 		25: _hoist25
 		26: _hoist26
-		27: _hoist27
-		28: _hoist28
 }
 
 rule("OverRust: initialize globals")
@@ -102,36 +100,42 @@ rule("Values")
 		Create HUD Text(All Players(All Teams), Custom String("V3"), Custom String("an empty array as text   {0}", Global.value_3), Null, Left, 3, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.value_4 = Custom String("<{0}>", Global.nested);
 		Create HUD Text(All Players(All Teams), Custom String("V4"), Custom String("{{1, 2}, {3}} as text   {0}", Global.value_4), Null, Left, 4, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global._hoist24 = Global.seven > 1;
-		Global._hoist27 = Global.seven < 1;
-		Global._hoist28 = 3 * Global.one;
-		Global.value_5 = Custom String("<{0}> <{1}> <{2}", Global._hoist24, Global._hoist27, Custom String("{0}> <{1}> <{2}>", Global._hoist28, Global.one / 2));
+		Global._hoist21 = Global.seven > 1;
+		Global._hoist24 = Global.seven < 1;
+		Global._hoist25 = 3 * Global.one;
+		Global.value_5 = Custom String("<{0}> <{1}> <{2}", Global._hoist21, Global._hoist24, Custom String("{0}> <{1}> <{2}>", Global._hoist25, Global.one / 2));
 		Create HUD Text(All Players(All Teams), Custom String("V5"), Custom String("true, false, 3, 0.5, Null as text   {0}", Global.value_5), Null, Left, 5, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("V6"), Custom String("Up, and First Of(Up), as text   <{0}> <{1}>", Up, First Of(Up)), Null, Left, 6, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.value_6 = Custom String("<{0}> <{1}> <{2}>", Count Of(Global.seven), Count Of(Global.empty), Count Of(Null));
 		Create HUD Text(All Players(All Teams), Custom String("V7"), Custom String("Count Of 7, of an empty array, of Null   {0}", Global.value_6), Null, Left, 7, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.value_7 = Custom String("<{0}> <{1}> <{2}", (Global.seven * 0) == Global.empty, Global.seven == Global.empty, Custom String("{0}> <{1}>", Null == Global.empty, (Global.seven * 0) != Null));
+		Global._hoist22 = Global.seven * 0;
+		Global.value_7 = Custom String("<{0}> <{1}> <{2}", Global._hoist22 == Global.empty, Global.seven == Global.empty, Custom String("{0}> <{1}>", Null == Global.empty, Global._hoist22 != Null));
 		Create HUD Text(All Players(All Teams), Custom String("V8"), Custom String("0, 7, Null == Empty Array; 0 != Null   {0}", Global.value_7), Null, Left, 8, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global._hoist22 = 5 * Global.one;
-		Global._hoist26 = 0 * Global.one;
-		Global.value_8 = Custom String("<{0}> <{1}> <{2}", Count Of(Global.three) || Global._hoist26, Count Of(Global.empty) || Global._hoist22, Custom String("{0}> <{1}>", Global._hoist24 && Global._hoist22, Global._hoist27 && Global._hoist22));
+		Global._hoist23 = 0 * Global.one;
+		Global.value_8 = Custom String("<{0}> <{1}> <{2}", Count Of(Global.three) || Global._hoist23, Count Of(Global.empty) || Global._hoist22, Custom String("{0}> <{1}>", Global._hoist21 && Global._hoist22, Global._hoist24 && Global._hoist22));
 		Create HUD Text(All Players(All Teams), Custom String("V9"), Custom String("Or(3, 0), Or(0, 5), And(True, 5), And(False, 5)   {0}", Global.value_8), Null, Left, 9, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.value_9 = Custom String("<{0}> <{1}> <{2}>", First Of(Global.empty), First Of(Global.seven), First Of(Null));
 		Create HUD Text(All Players(All Teams), Custom String("V10"), Custom String("First Of an empty array, of 7, of Null   {0}", Global.value_9), Null, Right, 10, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.value_10 = Custom String("<{0}> <{1}> <{2}>", Global.three[7 * Global.one], Global.seven[Global._hoist26], Global.three[Global._hoist24]);
+		Global._hoist24 = 7 * Global.one;
+		Global.value_10 = Custom String("<{0}> <{1}> <{2}>", Global.three[Global._hoist24], Global.seven[Global._hoist23], Global.three[Global._hoist21]);
 		Create HUD Text(All Players(All Teams), Custom String("V11"), Custom String("{1, 2, 3}[7], 7[0], {1, 2, 3}[True]   {0}", Global.value_10), Null, Right, 11, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.value_11 = Custom String("<{0}> <{1}>", Count Of(Global.three) ? Custom String("yes") : Custom String("no"), First Of(Global.empty) ? Custom String("yes") : Custom String("no"));
+		Global._hoist21 = Custom String("yes");
+		Global._hoist26 = Custom String("no");
+		Global.value_11 = Custom String("<{0}> <{1}>", Count Of(Global.three) ? Global._hoist21 : Global._hoist26, First Of(Global.empty) ? Global._hoist21 : Global._hoist26);
 		Create HUD Text(All Players(All Teams), Custom String("V12"), Custom String("If-Then-Else on 3, on First Of {}   {0}", Global.value_11), Null, Right, 12, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global._hoist21 = String Split(Custom String("a(0.00, 1.00, 0.00)b"), First Of(Up));
-		Global.value_12 = Custom String("<{0}> <{1}> <{2}>", Count Of(Global._hoist21), Global._hoist21[Global._hoist26], Global._hoist21[Global.one]);
+		Global.value_12 = Custom String("<{0}> <{1}> <{2}>", Count Of(Global._hoist21), Global._hoist21[Global._hoist23], Global._hoist21[Global.one]);
 		Create HUD Text(All Players(All Teams), Custom String("V13"), Custom String("Split a(0.00, 1.00, 0.00)b on First Of(Up): count, [0], [1]   {0}", Global.value_12), Null, Right, 13, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.value_13 = Custom String("<{0}> <{1}>", Count Of(String Split(Custom String("x0y0z"), First Of(Null))), Count Of(String Split(Custom String("x0y0z"), Global.empty)));
+		Global._hoist21 = Custom String("x0y0z");
+		Global.value_13 = Custom String("<{0}> <{1}>", Count Of(String Split(Global._hoist21, First Of(Null))), Count Of(String Split(Global._hoist21, Global.empty)));
 		Create HUD Text(All Players(All Teams), Custom String("V14"), Custom String("Split x0y0z on First Of(Null), on {}: counts   {0}", Global.value_13), Null, Right, 14, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global._hoist23 = Custom String("abcdef");
-		Global._hoist25 = 2 * Global.one;
-		Global.value_14 = Custom String("<{0}> <{1}> <{2}", String Replace(Custom String("a, b, c"), Custom String(", c"), Global.empty), String Slice(Global._hoist23, (-2) * Global.one, 4), Custom String("{0}> <{1}> <{2}>", String Slice(Global._hoist23, Global._hoist25, 0), String Slice(Global._hoist23, Global._hoist25, 0 - Global.one), String Slice(Global._hoist23, 9 * Global.one, 2)));
+		Global._hoist21 = Custom String("abcdef");
+		Global._hoist23 = 2 * Global.one;
+		Global._hoist26 = 9 * Global.one;
+		Global.value_14 = Custom String("<{0}> <{1}> <{2}", String Replace(Custom String("a, b, c"), Custom String(", c"), Global.empty), String Slice(Global._hoist21, (-2) * Global.one, 4), Custom String("{0}> <{1}> <{2}>", String Slice(Global._hoist21, Global._hoist23, 0), String Slice(Global._hoist21, Global._hoist23, 0 - Global.one), String Slice(Global._hoist21, Global._hoist26, 2)));
 		Create HUD Text(All Players(All Teams), Custom String("V15"), Custom String("Replace in a, b, c; Slice abcdef (-2, 4) (2, 0) (2, -1) (9, 2)   {0}", Global.value_14), Null, Right, 15, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.value_15 = Custom String("<{0}, {1}, {2}", Global.one, Global._hoist25, Custom String("{0}, {1}, {2}", Global._hoist28, 4 * Global.one, Custom String("{0}, {1}, {2}", Global._hoist22, 6 * Global.one, Custom String("{0}, {1}, {2}", 7 * Global.one, 8 * Global.one, Custom String("{0}, {1}, {2}", 9 * Global.one, 10 * Global.one, Custom String("{0}, {1}, {2}>", 11 * Global.one, 12 * Global.one, 13 * Global.one))))));
+		Global.value_15 = Custom String("<{0}, {1}, {2}", Global.one, Global._hoist23, Custom String("{0}, {1}, {2}", Global._hoist25, 4 * Global.one, Custom String("{0}, {1}, {2}", Global._hoist22, 6 * Global.one, Custom String("{0}, {1}, {2}", Global._hoist24, 8 * Global.one, Custom String("{0}, {1}, {2}", Global._hoist26, 10 * Global.one, Custom String("{0}, {1}, {2}>", 11 * Global.one, 12 * Global.one, 13 * Global.one))))));
 		Create HUD Text(All Players(All Teams), Custom String("V16"), Custom String("Six nested Custom Strings   {0}", Global.value_15), Null, Right, 16, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 	}
 }
