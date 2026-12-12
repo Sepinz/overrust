@@ -1,0 +1,8 @@
+[package]
+name = "ui"
+version = "0.0.0"
+overrust = "1.0"
+entry = "lib.ovr"
+
+[dependencies]
+entity = { path = "../entity" }
