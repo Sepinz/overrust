@@ -1091,7 +1091,8 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
             (prog.rules, prog.global_names) = before.clone();
             let stake = hoist::at_stake(prog, opts.goal);
             if opts.goal.rate() <= goal::BALANCED_RATE
-                && u64::from(stake) * 100 <= u64::from(total) * STAKE_PERCENT
+                && !stake.hot
+                && u64::from(stake.elements) * 100 <= u64::from(total) * STAKE_PERCENT
             {
                 (prog.rules, prog.global_names) = first;
             } else {
@@ -1356,6 +1357,46 @@ rule(\"r\")
         }
         // The test would pass vacuously if nothing ran.
         assert!(ran > 0);
+    }
+
+    /// The same where it could differ: a later condition draws a random
+    /// number. The full profile evaluates it quietly after an earlier one
+    /// that is false and puts the generator back; the counts-only profile
+    /// does not evaluate it, and must leave the generator as it was. And a
+    /// run the simulator stops gives no profile in either.
+    #[test]
+    fn a_lean_profile_follows_random_conditions_and_stopped_runs() {
+        let random = "variables { global: 0: x 1: n }
+            rule(\"flip\") { event { Ongoing - Global; } actions { While(True); Global.x = Random Integer(0, 1); Wait(0.016, Ignore Condition); End; } }
+            rule(\"draw\") { event { Ongoing - Global; } conditions { Global.x == 0; Random Integer(0, 9) > 4; } actions { Global.n += Random Integer(0, 9); Wait(0.016, Ignore Condition); Global.n += 1; } }
+            rule(\"after\") { event { Ongoing - Global; } conditions { Global.n > 3; } actions { For Global Variable(x, 0, 3, 1); Global.n += Random Integer(0, 2); End; } }
+";
+        let spin = "variables { global: 0: x }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 1; End; } }
+";
+        let worlds = ScenarioSet::default().list();
+        for (name, src, runs) in [("random", random, true), ("spin", spin, false)] {
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+            assert!(!d.has_errors(), "{name}: {:?}", d.list);
+            let full = profile_scenarios(&p, &worlds, false, None, false);
+            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            assert_eq!(full.len(), lean.len(), "{name}");
+            assert_eq!(full.is_empty(), !runs, "{name}");
+            for (a, b) in full.iter().zip(&lean) {
+                assert_eq!(a.counts, b.counts, "{name}");
+                assert_eq!(a.low, b.low, "{name}");
+                assert_eq!(a.seconds, b.seconds, "{name}");
+            }
+            if runs {
+                // The draws and the false checks happen.
+                assert!(
+                    lean.iter()
+                        .flat_map(|x| x.counts.iter().flatten())
+                        .any(|&n| n > 1)
+                );
+            }
+        }
     }
 
     /// condition-order takes its profiles under the strict on-change model

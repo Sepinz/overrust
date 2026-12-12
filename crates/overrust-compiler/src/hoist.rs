@@ -72,6 +72,12 @@ const RESERVE: usize = 1;
 /// takes them all: positive, and below any move that saves elements.
 const PROBE_SCORE: f64 = 1e-6;
 
+/// Value evaluations a loop with constant bounds saves per entry for which
+/// a move out of it is taken without a profile: the work that repays two
+/// elements at the default rate over the profile's 5 seconds, a rule
+/// entered about once a second.
+const TRIP_BREAK_EVEN: f64 = 20.0;
+
 struct Ids {
     assigns: Vec<ActionId>,
     barriers: Vec<ActionId>,
@@ -447,10 +453,27 @@ struct Occ {
     straight: bool,
     /// In a branch of an `If-Then-Else`: evaluated only when it is taken.
     branch: bool,
+    /// Loops of the statement that enclose it (a `While` or `For`'s own
+    /// header counts as inside it).
+    depth: u32,
+    /// Iterations per entry of the statement, where the loops enclosing it
+    /// have constant bounds (a `While` counts once).
+    trips: u64,
+}
+
+/// Iterations of a `For` with constant bounds; 1 when they are not.
+fn constant_trips(p: &Program, start: ExprId, stop: ExprId, step: ExprId) -> u64 {
+    match (p.expr(start), p.expr(stop), p.expr(step)) {
+        (Expr::Num(a), Expr::Num(b), Expr::Num(c)) if *c > 0.0 && b > a => {
+            ((b - a) / c).ceil().clamp(1.0, 1e6) as u64
+        }
+        _ => 1,
+    }
 }
 
 /// Collects the occurrences in statement `idx` of a block: every
 /// expression node outside lambda bodies, with how often it is evaluated.
+#[allow(clippy::too_many_arguments)] // the walk's state, passed down as it is
 fn occurrences(
     p: &Program,
     s: &Stmt,
@@ -458,36 +481,43 @@ fn occurrences(
     idx: usize,
     looped: bool,
     straight: bool,
+    (depth, trips): (u32, u64),
     out: &mut Vec<(ExprId, Occ)>,
 ) {
-    let add =
-        |e: ExprId, evals: u64, looped: bool, straight: bool, out: &mut Vec<(ExprId, Occ)>| {
-            walk(p, e, false, &mut |x, branch| {
-                // Leaves (numbers, variables, constants) are never worth a
-                // temporary.
-                if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
-                    && !matches!(p.expr(x), Expr::Player(..))
-                {
-                    return;
-                }
-                out.push((
-                    x,
-                    Occ {
-                        stmt: idx,
-                        evals,
-                        looped,
-                        straight: straight && !looped && !branch,
-                        branch,
-                    },
-                ))
-            });
-        };
+    let add = |e: ExprId,
+               evals: u64,
+               looped: bool,
+               straight: bool,
+               (depth, trips): (u32, u64),
+               out: &mut Vec<(ExprId, Occ)>| {
+        walk(p, e, false, &mut |x, branch| {
+            // Leaves (numbers, variables, constants) are never worth a
+            // temporary.
+            if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
+                && !matches!(p.expr(x), Expr::Player(..))
+            {
+                return;
+            }
+            out.push((
+                x,
+                Occ {
+                    stmt: idx,
+                    evals,
+                    looped,
+                    straight: straight && !looped && !branch,
+                    branch,
+                    depth,
+                    trips,
+                },
+            ))
+        });
+    };
     match s {
         Stmt::Action { disabled: true, .. } => {}
         Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
         Stmt::Action { args, .. } => args
             .iter()
-            .for_each(|&a| add(a, r.runs, looped, straight, out)),
+            .for_each(|&a| add(a, r.runs, looped, straight, (depth, trips), out)),
         Stmt::If {
             cond,
             then,
@@ -495,7 +525,7 @@ fn occurrences(
             els,
             ..
         } => {
-            add(*cond, r.runs, looped, straight, out);
+            add(*cond, r.runs, looped, straight, (depth, trips), out);
             let blocks = std::iter::once(then)
                 .chain(elifs.iter().map(|(_, b)| b))
                 .chain(els.iter());
@@ -503,16 +533,23 @@ fn occurrences(
                 let rk = r.kids.get(k);
                 for (i, s) in b.iter().enumerate() {
                     let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-                    occurrences(p, s, &ri, idx, looped, false, out);
+                    occurrences(p, s, &ri, idx, looped, false, (depth, trips), out);
                 }
             }
             for (c, _) in elifs {
-                add(*c, r.runs, looped, false, out);
+                add(*c, r.runs, looped, false, (depth, trips), out);
             }
         }
         Stmt::While { cond, body, .. } => {
-            add(*cond, r.runs + r.iters, true, false, out);
-            body_occ(p, body, r, idx, out);
+            add(
+                *cond,
+                r.runs + r.iters,
+                true,
+                false,
+                (depth + 1, trips),
+                out,
+            );
+            body_occ(p, body, r, idx, (depth + 1, trips), out);
         }
         Stmt::For {
             player,
@@ -523,23 +560,31 @@ fn occurrences(
             ..
         } => {
             for &e in player.iter().chain([start]) {
-                add(e, r.runs, looped, straight, out);
+                add(e, r.runs, looped, straight, (depth, trips), out);
             }
+            let inner = (depth + 1, trips * constant_trips(p, *start, *stop, *step));
             // The simulator re-evaluates the stop and the step on every
             // iteration (an open question for the game).
             for &e in [stop, step] {
-                add(e, r.runs + r.iters, true, false, out);
+                add(e, r.runs + r.iters, true, false, inner, out);
             }
-            body_occ(p, body, r, idx, out);
+            body_occ(p, body, r, idx, inner, out);
         }
     }
 }
 
-fn body_occ(p: &Program, body: &[Stmt], r: &Runs, idx: usize, out: &mut Vec<(ExprId, Occ)>) {
+fn body_occ(
+    p: &Program,
+    body: &[Stmt],
+    r: &Runs,
+    idx: usize,
+    inside: (u32, u64),
+    out: &mut Vec<(ExprId, Occ)>,
+) {
     let rk = r.kids.first();
     for (i, s) in body.iter().enumerate() {
         let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-        occurrences(p, s, &ri, idx, true, false, out);
+        occurrences(p, s, &ri, idx, true, false, inside, out);
     }
 }
 
@@ -704,8 +749,8 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, rp: &mut Replace) -> bool {
     changed | nested
 }
 
-/// The best move in a block: `(expr, first, last, score, d_elements)`.
-type Move = (ExprId, usize, usize, f64, f64);
+/// The best move in a block: `(expr, first, last, score, d_elements, hot)`.
+type Move = (ExprId, usize, usize, f64, f64, bool);
 
 /// A temporary held in one block: its slot (an index into the pass's
 /// temporaries) and the statements from its assignment to its last read.
@@ -730,6 +775,11 @@ struct Pass {
     /// adds up the elements those moves cost.
     probe: bool,
     stake: u32,
+    /// Some move a probe made is out of a loop likely to run often (see
+    /// [`Pass::hot`]).
+    hot: bool,
+    /// Loops around the block being hoisted.
+    loops: u32,
 }
 
 /// The effects of a block's statements, indexed so that what a range of
@@ -798,7 +848,7 @@ impl Scan {
         let mut occ = Vec::new();
         // The statement's index is set when the scans are grouped: moves
         // insert statements before it.
-        occurrences(p, s, r, 0, false, true, &mut occ);
+        occurrences(p, s, r, 0, false, true, (0, 1), &mut occ);
         Scan { fx, occ }
     }
 }
@@ -902,10 +952,32 @@ impl Pass {
             if self.slot_for(p, stmts, held, e, first, last).is_some()
                 && self.safe(p, e, sh, spans, first, last)
             {
-                best = Some((e, first, last, score, d_elements));
+                best = Some((
+                    e,
+                    first,
+                    last,
+                    score,
+                    d_elements,
+                    needs_work && self.hot(list, v),
+                ));
             }
         }
         best
+    }
+
+    /// Whether a move out of a loop is one of those that decide the work
+    /// and not the size, by what is known without running the program: its
+    /// copies sit two loops deep or more (a rule-level `While` counts), or
+    /// the loops around the copies have constant bounds and run it often
+    /// enough per entry to repay the assignment (`TRIP_BREAK_EVEN`
+    /// evaluations saved). Whether a rule runs for each player is not
+    /// asked: most OverPy rules do, and a loop that runs once per player
+    /// is not hot unless it is nested or repeated, which the first test
+    /// sees.
+    fn hot(&self, list: &[(ExprId, Occ)], values: f64) -> bool {
+        let depth = list.iter().map(|(_, o)| o.depth).max().unwrap_or(0);
+        let trips = list.iter().map(|(_, o)| o.trips).max().unwrap_or(1);
+        self.loops + depth >= 2 || trips as f64 * (values - 1.0) >= TRIP_BREAK_EVEN
     }
 
     /// A temporary free over the statements `first..=last` of the current
@@ -988,7 +1060,8 @@ impl Pass {
         };
         // Hoist at this level until nothing pays.
         while !scans.is_empty() {
-            let Some((e, first, last, _, cost)) = self.best(p, stmts, &scans, runs, &held) else {
+            let Some((e, first, last, _, cost, hot)) = self.best(p, stmts, &scans, runs, &held)
+            else {
                 break;
             };
             let Some(slot) = self.slot_for(p, stmts, &held, e, first, last) else {
@@ -1001,6 +1074,7 @@ impl Pass {
             self.taken[slot] = true;
             if self.probe && cost > 0.0 {
                 self.stake += cost as u32;
+                self.hot |= hot;
             }
             let t = self.temps[slot];
             self.hoisted += 1;
@@ -1054,6 +1128,7 @@ impl Pass {
             scans.insert(first, Scan::of(p, &stmts[first], &runs[first]));
         }
         // Then inside nested blocks, with the temporaries held across the
+        // (a loop's body has one more loop around it)
         // statement still live: they may be read anywhere below.
         for (i, (s, r)) in stmts.iter_mut().zip(runs.iter_mut()).enumerate() {
             let across: Vec<usize> = held
@@ -1061,6 +1136,7 @@ impl Pass {
                 .filter(|h| h.1 <= i && i <= h.2)
                 .map(|h| h.0)
                 .collect();
+            let s_is_loop = matches!(s, Stmt::While { .. } | Stmt::For { .. });
             let kids: Vec<&mut Vec<Stmt>> = match s {
                 Stmt::Action { .. } => Vec::new(),
                 Stmt::If {
@@ -1077,9 +1153,12 @@ impl Pass {
             for &t in &across {
                 self.live[t] += 1;
             }
+            let looping = u32::from(s_is_loop);
+            self.loops += looping;
             for (b, rk) in kids.into_iter().zip(r.kids.iter_mut()) {
                 self.block(p, b, rk);
             }
+            self.loops -= looping;
             for &t in &across {
                 self.live[t] -= 1;
             }
@@ -1174,6 +1253,7 @@ pub struct Hoisted {
     /// The elements the moves that need the work they save would cost; set
     /// only by [`at_stake`].
     pub stake: u32,
+    pub hot: bool,
 }
 
 /// Hoists what pays under `goal`, given the program's profile. Without
@@ -1182,12 +1262,26 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
     run(p, profile, goal, false)
 }
 
+/// What a probe found: see [`at_stake`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stake {
+    /// Elements the moves out of loops would cost together.
+    pub elements: u32,
+    /// Some of them are out of a loop that is likely to run often: its work
+    /// may matter more than the elements, whatever they are.
+    pub hot: bool,
+}
+
 /// The elements that the moves out of loops, which [`hoist`] makes only for
 /// the work they save, would cost together: all that a profile can change
 /// in the program's size. Hoists `p` as it would with every such move made,
 /// so `p` is changed: give it a copy.
-pub fn at_stake(p: &mut Program, goal: Goal) -> u32 {
-    run(p, None, goal, true).stake
+pub fn at_stake(p: &mut Program, goal: Goal) -> Stake {
+    let done = run(p, None, goal, true);
+    Stake {
+        elements: done.stake,
+        hot: done.hot,
+    }
 }
 
 fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> Hoisted {
@@ -1196,6 +1290,8 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
         wants_profile: false,
         probe,
         stake: 0,
+        hot: false,
+        loops: 0,
         rate: if profile.is_some() { goal.rate() } else { 0.0 },
         seconds: profile.map_or(1.0, |pr| pr.seconds.max(1e-9)),
         temps,
@@ -1251,6 +1347,7 @@ fn run(p: &mut Program, profile: Option<&Profile>, goal: Goal, probe: bool) -> H
         moved: pass.hoisted,
         wants_profile: pass.wants_profile,
         stake: pass.stake,
+        hot: pass.hot,
     }
 }
 

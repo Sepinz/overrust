@@ -137,14 +137,15 @@ Check against the baseline method (release build, two passes).
 The fix (deciding moves without simulating the whole program) follows P2,
 which changes the same code.
 
-**Fixed** on `phase3/scaling`, see the Fix section of the profile note.
-Hoisting's profile keeps only the counts it reads (identical decisions,
--26% total compile time), and is skipped when the moves out of loops that
-cost elements together cost at most 1% of the program (they cost 1 or 2
-elements each): the first pass stands, as at `--goal size`. Corpus compile
-time 2,474 to 898 ms; median 3.98 to 1.37 us per element on programs of
-1,000+ elements (`rules1000`: 0.70). The 23 workloads are byte-identical;
-14 corpus programs differ (elements -184 in all, work +0.74% at most).
+**Fixed in part** on `phase3/scaling`, see the Fix section of the profile
+note. Hoisting's profile keeps only the counts it reads (identical
+decisions, -26% total compile time), and is skipped when the moves out of
+loops that cost elements cost at most 1% of the program and none is hot
+(two loops deep or more, or a constant-bound loop that saves 20
+evaluations per entry). Corpus compile time 2,489 to 1,652 ms; median 4.00
+to 2.24 us per element on programs of 1,000+ elements (target 1.5, not
+reached: 18 of 24 corpus programs still profile); 69 of 71 programs
+unchanged. Option e in the note reaches 1.36 and changes 20 programs.
 
 ## P4 `p2/compile-speed` (M1)
 

@@ -122,20 +122,22 @@ these shares.
 
 All 71 programs (rows come from separate runs on a machine that was not
 always quiet: compare the rows loosely, the columns of one run exactly),
-total compile time (ms), median compile time per element
-on the 38 programs of 1,000+ elements, and what changed in the output
-against the baseline build:
+total compile time (ms), median compile time per element on the 38
+programs of 1,000+ elements, and what changed in the output against the
+baseline build:
 
 | option | total ms | median us/el | output |
 |---|---|---|---|
-| baseline (`40b8595`) | 2,538 | 3.98 | |
-| a. settle moves statically | | | not possible exactly (above) |
+| baseline (`3b9ecd9`) | 2,553 | 4.00 | |
+| a. settle moves statically, exactly | | | not possible (above) |
 | c. profile 104 ticks, not 313 | 1,360 | 2.11 | 10 programs differ |
 | c. profile skirmish only | 1,306 | 2.05 | 12 programs differ |
 | d. counts-only profile (identical decisions) | 1,883 | 2.75 | none differs |
 | accept every move out of a loop, no profile | 925 | 1.34 | 25 differ, +668 elements, one program +2.9% work |
-| reject every such move, no profile | 918 | 1.33 | 14 differ, -184 elements, work +0.74% at most |
-| b. profile only when the stake exceeds 1% (chosen) | 958 | 1.37 | the same 14; the stake probe costs 40 ms in all |
+| reject every such move, no profile | 918 | 1.33 | 14 differ, -184 elements, work +0.74% at most; but a hot loop in a large program loses 47% to 133% of its work (review) |
+| b. profile unless the stake is under 1% (first fix) | 958 | 1.37 | same as reject-all: the review's three hot loops lose work |
+| b'. as b, but profile when a move is hot (**chosen**) | 1,712 | 2.24 | 2 programs differ |
+| e. as b, but take the hot moves and never simulate | 957 | 1.36 | 20 differ, -25 elements, work +0.66% at most; not chosen |
 
 - Fewer ticks or scenarios cut the time but not enough, and change
   decisions with it (a shorter run also raises the per-second rate of work
@@ -145,76 +147,93 @@ against the baseline build:
   per-entry value count, condition statistics and condition-result
   patterns (for outlining and condition ordering), which made every
   condition check build a vector. `sim::profile_counts` leaves them out.
-  Counts are the same run for run (test
-  `a_lean_profile_has_the_counts_of_the_full_one`); elements, global
-  variables and work are the same on all 71 programs. It saves 26% of the
-  total. It is used unless outlining (experimental, off) is on.
+  Counts are the same run for run (tests
+  `a_lean_profile_has_the_counts_of_the_full_one` and
+  `a_lean_profile_follows_random_conditions_and_stopped_runs`, which has a
+  `Random` in a later condition and a run stopped by the tick budget);
+  elements, global variables and work are the same on all 71 programs. It
+  saves 26% of the total. It is used unless outlining (experimental, off)
+  is on.
 - **Stake (kept).** The moves that need the profile cost 1 or 2 elements
   each, so they can only change a program's size by their sum, the
-  *stake*. `hoist::at_stake` makes all of them (on a copy of the rules, as
-  hoisting is cheap, 1 to 2 ms on the largest programs) and adds up the
-  elements they cost. When that is at most 1% of the program, and the
-  goal's rate is at most the default's (0.25), the first pass stands and
-  the simulation is skipped. Size is therefore decided by elements alone,
-  as at `--goal size`. A higher rate (`--goal speed`, `--goal rate=...`)
-  and a program whose stake exceeds 1% (the small ones) still profile. In
-  the corpus the stake is 0.03% to 0.51% of the elements, so the profile
-  is no longer taken on any of the 71 programs.
+  *stake*. `hoist::at_stake` makes all of them (on a copy of the rules; it
+  costs 1 to 2 ms on the largest programs) and adds up the elements they
+  cost. When that is at most 1% of the program, nothing is hot (below),
+  and the goal's rate is at most the default's (0.25), the first pass
+  stands and the simulation is skipped. The size is then decided by
+  elements alone, as at `--goal size`. A higher rate (`--goal speed`,
+  `--goal rate=...`) always profiles.
+- **Why the stake is not enough (review of the first fix).** A move out of
+  a loop costs 2 elements however large the expression, so the elements
+  say nothing about the work: in programs of 2,450 elements a hot loop
+  lost 47% (`flat`), 60% (`each`) and 133% (`nest`) of its work with 0.16%
+  of the elements at stake.
+- **Hot guard (kept).** The probe also reports *hot* when any move it makes
+  is out of a loop that is likely to run often, by what is known without
+  running: (1) its copies are two loops deep or more, counting a
+  rule-level `While`/`loop` (`nest`, `flat` and `each` are all this);
+  (2) the loops around it have constant bounds and the trips times the
+  value count less one reach 20 per entry, the break-even of the rate over
+  the profile's 5 seconds (`for i in 0..60`). Then the profile decides, as
+  before. "Each player" was tried and dropped: 20 of the 25 programs
+  with such moves are each-player rules (OverPy writes most rules so), so
+  it would undo the fix; the loop that makes one hot is caught by (1)
+  anyway. Hot moves exist in 18 of the 24 corpus programs that have moves
+  of this kind, so those 18 profile again (the workloads: none).
 
 ### Before and after
 
 | | before | after |
 |---|---|---|
-| corpus compile time, 48 programs | 2,474 ms | 898 ms |
-| median us/element, 1,000+ elements (38 programs) | 3.98 | 1.37 |
-| `rules1000` | 0.71 | 0.70 |
-| `koth` (776 elements) | 4.89 ms, 6.30 us/el | 2.58 ms, 3.32 us/el |
-| elements, 71 programs | 620,709 | 620,525 |
+| corpus compile time, 48 programs | 2,489 ms | 1,652 ms |
+| median us/element, 1,000+ elements (38 programs) | 4.00 | 2.24 |
+| `rules1000` | 0.71 | 0.72 |
+| `koth` (776 elements) | 5.07 ms, 6.53 us/el | 2.64 ms, 3.40 us/el |
+| elements, 71 programs | 620,709 | 620,701 |
 
-The median is within 2x of `rules1000` (1.37 against 2 x 0.70).
+**The median is 2.24 us per element, above the 1.5 target** (2x
+`rules1000` is 1.44). The 18 programs that profile again are where the
+time is; the counts-only profile alone gets them from 4.0 to about 2.8.
+The guard is kept: without it, option b reaches 1.37.
 
-### Output
+### Output against `3b9ecd9`
 
-The 23 workloads are byte-identical (`koth` too). On the corpus 14 of 48
-programs differ; the others have the same elements, global variables and
-work. Elements before and after, and the work (actions plus values per
-second, summed over the three scenarios) after as a change from before:
+69 of 71 programs have the same elements, global variables and work, among
+them the 23 workloads and `koth`. Two corpus programs differ: `ccca95b88`
+(26,909 to 26,905 elements, work +0.27%) and `c5b4e8b89` (29,366 to
+29,362, +0.26%), each a cold loop whose move is left out. The review's
+`nest`, `flat` and `each` are again as the baseline made them (work per
+second 242,189 / 24,063 / 29,188 to 201,187, as before) and are tests in
+`tests/hoist_stake.rs`, which assert that a hot loop in a program of
+2,000+ elements is hoisted and has less work than with the move left out.
+That file also states the rule precisely: in a program of 200 elements or
+more, one 2-element move is under 1%, so a cold loop there is skipped;
+koth (776 elements) has one and does not profile; only a program of fewer
+elements profiles it.
 
-| program | elements | work |
-|---|---|---|
-| `c86754b49`, `cb0b9f20e`, `cc4f43ee3`, `cd91d6a6c` | 23,650 to 23,620 | +0.74% |
-| `ccca95b88` | 26,909 to 26,905 | +0.27% |
-| `c5b4e8b89` | 29,366 to 29,362 | +0.26% |
-| `c5c6d6f73` | 17,698 to 17,686 | +0.06% |
-| `cff03e651` | 31,031 to 31,025 | +0.06% |
-| `cd7210b34` | 31,120 to 31,119 | +0.01% |
-| `c9761fff5`, `c300fe921` | 13,963 to 13,957 | -0.06% |
-| `c476bd3c6`, `c21db6700` | 13,542 to 13,536 | -0.08% |
-| `c19fc3ac3` | 14,292 to 14,279 | -0.08% |
-
-Elements fall by 184 in all (at most 0.13% of a program); work rises by at
-most 0.74% on four programs of one family. The profile had accepted a few
-moves that the static decision leaves out, each one a loop that runs
-enough to repay its two elements.
-
-The same holds for the programs in the repository: `verify/audit.ow`
+Regenerated for the first fix and still current: `verify/audit.ow`
 (temporaries renumbered), `verify/compressed.ow` (two loops keep
-`Count Of(want)` in the `For` stop; the temporary `_hoist10` is gone),
-`verify/struct-arrays.ow` (`_hoist33` is gone) and the pinned
-`generics.ovr`, `struct_arrays.ovr`, `audit.ovr`, `promo-o6.ovr` were
-regenerated. `perf_baseline` is unchanged. A fresh test
-(`tests/hoist_stake.rs`) shows both sides: the same hot loop is hoisted in
-a small program, left alone in a large one (equal to the `--goal size`
-output), and hoisted again in the large one at `--goal speed` or a rate
-above 0.25, with the size difference under 1%.
+`Count Of(want)` in the `For` stop), `verify/struct-arrays.ow` (`_hoist33`
+is gone), and the pins of `generics.ovr`, `struct_arrays.ovr`,
+`audit.ovr`, `promo-o6.ovr`: single loops of unknown length. `perf_baseline`
+is unchanged.
+
+### Proposal
+
+To reach 1.5 without losing the hot loops, take the moves the guard calls
+hot and make them without simulating (option e): median 1.36, work at most
++0.66% on the corpus, elements -25 in all (at most +12 on a program), but
+20 programs differ and the reviewer's three come out within 0.4% to 7% of
+the profiled work in one scenario. It trades exactness on hot loops for the
+target. It is not implemented.
 
 ### Risks
 
-- A hot loop in a large program costs more work than the profile would
-  have allowed: bounded by 1% in elements, but not in work. Where that
-  matters, `--goal speed` or a higher rate still decides by simulation.
-- Four `verify` pastes changed (renumbering, or fewer temporaries). They
+- A cold loop in a large program that is not marked hot may still cost
+  more work than the profile would have allowed (a constant-bound loop of
+  fewer than 20 saved evaluations, a loop of unknown length run often by a
+  rule that is not itself a loop). The guard is a heuristic, not a bound.
+- Three `verify` pastes changed (renumbering, or fewer temporaries). They
   behave the same in the simulator, but were checked in game before.
-- The simulation's cost remains for `--goal speed` and for outlining:
-  conditions every tick are 72% of it. Evaluating them is the next
-  hot spot (`analyze` and `simulate` share it).
+- Simulation cost remains for the 18 programs, `--goal speed` and
+  outlining: conditions every tick are 70% of it.
