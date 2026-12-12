@@ -66,6 +66,9 @@ pub(crate) enum Fault {
 #[cfg(debug_assertions)]
 #[derive(Clone, Debug)]
 pub(crate) struct Seen {
+    /// The condition read no player (`Entry::wmask` is 0): the world is
+    /// not part of its state.
+    pub(crate) free: bool,
     /// [`super::Sim::world_print`].
     pub(crate) world: u64,
     /// The values of the variables the condition reads, in `Reads` order
@@ -88,6 +91,9 @@ pub(crate) struct Entry {
     stamp: u64,
     world: u64,
     pub(crate) truthy: bool,
+    /// The players its evaluation read the state of (`Sim::read_world`):
+    /// 0, none, and the world's generation does not matter.
+    wmask: u64,
     /// Values evaluated.
     pub(crate) values: u64,
     pub(crate) echoes: Vec<Echo>,
@@ -178,7 +184,7 @@ impl Memo {
     pub(crate) fn valid(&mut self, k: usize, ev: Option<u8>, world: u64) -> Option<&mut Entry> {
         let slot = ev.map_or(0, |p| usize::from(p) + 1);
         let e = self.entries.get_mut(k)?.get_mut(slot)?.as_mut()?;
-        if e.world != world {
+        if e.wmask != 0 && e.world != world {
             return None;
         }
         if e.stamp == self.clock {
@@ -224,6 +230,7 @@ impl Memo {
         ev: Option<u8>,
         world: u64,
         truthy: bool,
+        wmask: u64,
         values: u64,
         echoes: Vec<Echo>,
     ) {
@@ -239,6 +246,7 @@ impl Memo {
             stamp,
             world,
             truthy,
+            wmask,
             values,
             echoes,
             #[cfg(debug_assertions)]
@@ -545,7 +553,7 @@ rule("bot") { event { Ongoing - Each Player; All; All; } conditions { Is Dummy B
         let p = parse(BUSY);
         let mut m = Memo::new(&p, eval::ops()).unwrap();
         let k = m.index(1, 0).unwrap();
-        m.keep(k, None, 0, true, 3, Vec::new());
+        m.keep(k, None, 0, true, u64::MAX, 3, Vec::new());
         assert!(m.valid(k, None, 0).is_some());
         // Another variable, another player's: still kept.
         m.wrote_global(1);
@@ -560,7 +568,7 @@ rule("bot") { event { Ongoing - Each Player; All; All; } conditions { Is Dummy B
         assert!(m.valid(k, None, 0).is_none());
         // A player variable of the event player, not of another player.
         let mine = m.index(4, 1).unwrap();
-        m.keep(mine, Some(2), 0, true, 4, Vec::new());
+        m.keep(mine, Some(2), 0, true, u64::MAX, 4, Vec::new());
         m.wrote_player(1, 0);
         assert!(m.valid(mine, Some(2), 0).is_some());
         m.wrote_player(2, 0);

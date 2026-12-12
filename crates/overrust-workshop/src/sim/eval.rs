@@ -548,10 +548,12 @@ where
     pub(crate) fn as_vec(&mut self, v: &Value) -> [f64; 3] {
         match v {
             Value::Vector(v) => *v,
-            Value::Player(p) => self
-                .world
-                .get(usize::from(*p))
-                .map_or([0.0; 3], |p| p.position),
+            Value::Player(p) => {
+                self.read_world(usize::from(*p));
+                self.world
+                    .get(usize::from(*p))
+                    .map_or([0.0; 3], |p| p.position)
+            }
             Value::Array(a) => match a.first() {
                 Some(x) => {
                     let x = x.clone();
@@ -1127,6 +1129,7 @@ where
     /// The players of team `team` (0: all) and state `life`, in player
     /// order: an array kept while the world does not change.
     fn players_where(&mut self, team: u8, life: Life) -> Value {
+        self.read_world_all();
         let at = match life {
             Life::Any => Some(0),
             Life::Alive => Some(1),
@@ -1173,6 +1176,7 @@ where
 
     /// The players of [`Sim::players_where`], by index, in player order.
     fn players_iter(&self, team: u8, life: Life) -> impl Iterator<Item = usize> + '_ {
+        self.read_world_all();
         (0..self.world.len()).filter(move |&i| {
             let p = &self.world[i];
             !self.is_gone(i)
@@ -1206,7 +1210,10 @@ where
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
         let player = |s: &mut Self| match s.arg(args, 0, ev) {
-            Value::Player(p) => s.world.get(usize::from(p)).copied(),
+            Value::Player(p) => {
+                s.read_world(usize::from(p));
+                s.world.get(usize::from(p)).copied()
+            }
             _ => None,
         };
         // `Hero Of`, `Slot Of` and `Team Of` of a player who left the match
@@ -1214,7 +1221,14 @@ where
         // (evidence/join-tick-2026-12-07, O). Only these three are measured;
         // the other values keep the player's last state.
         let stayed = |s: &mut Self| match s.arg(args, 0, ev) {
-            Value::Player(p) if !s.has_left(usize::from(p)) => s.world.get(usize::from(p)).copied(),
+            Value::Player(p) => {
+                s.read_world(usize::from(p));
+                if s.has_left(usize::from(p)) {
+                    None
+                } else {
+                    s.world.get(usize::from(p)).copied()
+                }
+            }
             _ => None,
         };
         match op {
@@ -1256,7 +1270,10 @@ where
             },
             Op::SlotOf => stayed(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
             Op::TeamOf => match self.arg(args, 0, ev) {
-                Value::Player(p) => match self.world.get(usize::from(p)) {
+                Value::Player(p) => match {
+                    self.read_world(usize::from(p));
+                    self.world.get(usize::from(p))
+                } {
                     Some(w) if !self.has_left(usize::from(p)) => {
                         Value::Enum(self.sp.team_enum, u16::from(w.team))
                     }

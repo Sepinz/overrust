@@ -788,6 +788,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Conditions' results kept between checks (`memo.rs`): a speedup,
     /// in runs no observer watches.
     memo: Option<Box<memo::Memo>>,
+    /// The players whose state the evaluation under way has read
+    /// (`Sim::read_world`); a condition's kept result takes it.
+    wmask: std::cell::Cell<u64>,
     /// While a kept condition is evaluated: what it did besides counting
     /// values, to replay.
     echo: Option<Vec<memo::Echo>>,
@@ -1464,6 +1467,7 @@ where
             world_gen: 0,
             players_seen: Default::default(),
             memo: None,
+            wmask: std::cell::Cell::new(0),
             echo: None,
             memo_check: false,
             #[cfg(debug_assertions)]
@@ -1694,6 +1698,10 @@ where
     /// longer passes the rule's filter, which `schedule` ends (A22c).
     fn resume_waits(&mut self, instances: &mut [Instance], started: &mut Vec<(usize, Thread)>) {
         for inst in instances.iter_mut() {
+            // No thread, nothing to resume: what follows only reads.
+            if inst.thread.is_none() {
+                continue;
+            }
             if let Some(k) = inst.ev {
                 let k = usize::from(k);
                 if self.unseated(k) || self.is_gone(k) {
@@ -1748,6 +1756,14 @@ where
         // game may see late if they read a sampled value.
         let changed = inst.last_cond.is_some_and(|c| c != cond) && passes;
         inst.last_cond = Some(cond);
+        if inst.thread.is_none() && !(cond && !inst.latched) {
+            // Nothing to start, end or resume: only a false condition
+            // unlatches (the general case below, with no thread).
+            if !cond {
+                inst.latched = false;
+            }
+            return;
+        }
         let mut th = inst.thread.take();
         if !passes && th.is_some() {
             // A player who stops matching the filter ends the running
@@ -2321,7 +2337,9 @@ where
         let stopped = self.stop.is_some();
         self.echo = Some(log);
         let before = self.evaluated;
+        self.wmask.set(0);
         let truthy = self.eval(c, ev).truthy();
+        let wmask = self.wmask.get();
         let log = self.echo.take().unwrap_or_default();
         let values = self.evaluated - before;
         if let Some(k) = kept {
@@ -2334,10 +2352,10 @@ where
         if self.stop.is_some() == stopped
             && let Some(m) = self.memo.as_deref_mut()
         {
-            m.keep(k, ev, world, truthy, values, log);
+            m.keep(k, ev, world, truthy, wmask, values, log);
             #[cfg(debug_assertions)]
             if self.verify {
-                let seen = self.seen(k, ev);
+                let seen = self.seen(k, ev, wmask == 0);
                 if let Some(m) = self.memo.as_deref_mut() {
                     m.note(k, ev, seen);
                 }
@@ -2349,7 +2367,7 @@ where
     /// Debug builds: the state condition `k` for instance `ev` reads, found
     /// afresh (not through the write clock or the world generation).
     #[cfg(debug_assertions)]
-    fn seen(&self, k: usize, ev: Option<u8>) -> memo::Seen {
+    fn seen(&self, k: usize, ev: Option<u8>, free: bool) -> memo::Seen {
         let mut vars = Vec::new();
         if let Some(m) = self.memo.as_deref() {
             let (globals, mine, anyone) = m.reads(k);
@@ -2368,6 +2386,7 @@ where
             }
         }
         memo::Seen {
+            free,
             world: self.world_print(),
             vars,
         }
@@ -2412,15 +2431,20 @@ where
         else {
             return;
         };
-        let now = self.seen(k, ev);
-        let what = if then.world != now.world {
+        let now = self.seen(k, ev, then.free);
+        let what = if !then.free && then.world != now.world {
             "the world changed, its generation did not"
-        } else if then.vars.len() != now.vars.len()
+        } else if then.vars.len() > now.vars.len()
             || then
                 .vars
                 .iter()
                 .zip(&now.vars)
                 .any(|(a, b)| !debug::identical(a, b))
+            // Players added since (a bot joined) have the variables of a
+            // player not in the world: 0.
+            || now.vars[then.vars.len()..]
+                .iter()
+                .any(|v| !debug::identical(v, &Value::ZERO))
         {
             "a variable it reads changed, no write was stamped"
         } else {
@@ -2443,6 +2467,24 @@ where
                 memo::Echo::Class(c, n) => self.count_class(c, n),
             }
         }
+    }
+
+    /// An evaluation read the state of player `p` (its position, health,
+    /// life, team, slot or hero, or whether it has left or is a bot): a
+    /// result that read none of the world's players is not tied to the
+    /// world's generation (`memo.rs`). Every read of `Sim::world`,
+    /// `Script::gone` and `Script::bot` by a value a condition can keep
+    /// comes through here (debug builds check it: `Sim::verify_kept`).
+    #[inline(always)]
+    pub(crate) fn read_world(&self, p: usize) {
+        let bit = if p < 63 { 1u64 << p } else { u64::MAX };
+        self.wmask.set(self.wmask.get() | bit);
+    }
+
+    /// An evaluation read the state of every player.
+    #[inline(always)]
+    pub(crate) fn read_world_all(&self) {
+        self.wmask.set(u64::MAX);
     }
 
     /// The players, who has left or who is a bot changed: no kept
