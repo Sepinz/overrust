@@ -221,5 +221,78 @@ on 12 of 15 programs.
   - The inputs differ: hand-written Workshop text against OverPy source, so this is a check of
     direction, not a replication.
 
-**S1–S2 (compile time and memory):** (pending; timed batch)
+**S1: cold compile time.**
+
+- **Setup.** Pinned to the P-cores, 2 warm-up and 7 measured rounds, interleaved, seed
+  20261212. Session 1's builds were paused; CPU load was 2% at the start, and sampled
+  background busy-ness never exceeded 4.6%. The run took 11:50:30–11:51:59. Every compile
+  exited 0, and every output hash matched its verify run.
+- **Results.** Ratio of medians, geometric mean, with a bootstrap 95% interval:
+  - OverRust against WrightKit (`wk-ws`, 5 programs): 0.419 (0.406–0.440). OverRust is faster
+    on 5 of 5.
+  - OverRust against OverPy compiling its own decompiled source (11 programs): 0.149
+    (0.132–0.177). OverRust is faster on 11 of 11.
+  - OverRust against the whole OverPy round trip, decompile plus compile: 0.066 (0.060–0.075).
+- **Medians:** OverRust 16.9 ms, WrightKit 40.2 ms, OverPy compile 132.2 ms, OverPy
+  decompile 155.8 ms.
+- **Caveats.**
+  - OverPy has no direct Workshop-text compiler, so the round trip is not the same job. The
+    compile-only ratio is the fairer one.
+  - Both OverPy figures include Node.js start-up, as in the baseline.
+  - These are the same orders of magnitude as the baseline's in-sample cold-compile results, so
+    the speed advantage holds on held-out input.
+
+**S2: peak memory** (one run per cell, job-object peak commit and peak working set):
+
+| configuration | programs | median peak commit | median peak working set |
+|---|---|---|---|
+| OverRust | 12 | 3.1 MiB | 13.0 MiB |
+| WrightKit | 5 | 81.5 MiB | 47.8 MiB |
+| OverPy compile | 12 | 102.9 MiB | 78.3 MiB |
+| OverPy decompile | 12 | 101.0 MiB | 80.8 MiB |
+
+OverRust is lower on both measures on every shared program: 11 of 11 against OverPy, 5 of 5
+against WrightKit.
+
+**Summary of HO-1.**
+- **Confirmed on held-out input:**
+  - OverRust compiles as much as the OverPy round trip, and much more than WrightKit.
+  - Everything it compiles behaves the same as the original.
+  - It is faster and uses less memory.
+- **Not confirmed:** any output-size advantage.
+- **A gap it exposed:** the legacy hero name `McCree`.
+- **Limits.** The sample is small: 15 Workshop programs and an uninformative OverPy stratum.
+  The behaviour oracle is OverRust's own simulator.
+
+## 6. LSP latency on a program all three tools compile (pass S5)
+
+The baseline timed the language servers on a file WrightKit rejects (baseline §7, a
+withdrawn comparison). This supplement uses `c7af90c37`, the largest corpus program that
+OverRust, OverPy and WrightKit all compile (23,548 bytes). It ran in the same quiet window.
+
+| server | open → first diagnostics | edit that breaks (median of 15) | edit that fixes (median of 15) | peak working set |
+|---|---|---|---|---|
+| overrust-lsp | 22.0 ms | 127.0 ms | 126.5 ms | 19.7 MiB |
+| wright-lsp (OverPy language) | 70.0 ms | 6.7 ms | 13.3 ms | 21.7 MiB |
+
+- **On a valid file, wright-lsp answers edits 10–19× faster.**
+- **OverRust's server opens faster, but loses on every edit.** Its edit latency sits at the
+  documented 120 ms debounce plus about 7 ms of work, so the debounce is almost all of it.
+- **Baseline recommendation 1 stands, and is now measured on comparable input:** publish
+  parse diagnostics immediately, or make the debounce adaptive. This is OverRust's clearest
+  measured loss in Phase III.
+- **OSTW's server was not included** (see §7).
+
+## 7. Items deliberately not done
+
+- **OSTW's language server with its extension's initialisation options.** Learning those
+  options would mean reading what the VS Code extension sends at start-up, which is
+  implementation detail. That conflicts with the rule against inspecting competitor
+  internals. The baseline's OSTW server row stays marked indicative.
+- **A runtime-cost appendix.** The only available cost model is the one OverRust's optimiser
+  was tuned against. Scoring competitors with it would be biased by construction.
+- **In-game checks.** These need the sitting:
+  - Does the game accept `McCree` in pasted text?
+  - Does it accept WrightKit's `Nearest`?
+  - Which of OverPy's two outputs on the 4 tick-0 disagreements (§1) matches the game?
 
