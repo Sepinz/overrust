@@ -1,0 +1,205 @@
+# How libraries own state and rules (D0.2)
+
+Status: **Proposed — owner decides.** Nothing here is implemented.
+Written 2026-12-12 on `phase3/koth-port` (from `phase3/main` `d5097a5`),
+with the koth port ([friction log](../research/phase3/koth-port-friction.md))
+as its evidence. Read with [phase3.md](phase3.md) D0–D2 and Principle 3,
+[v0.7-packages.md](v0.7-packages.md) and [std.md](../std.md).
+
+## The question
+
+Three facts constrain every official library:
+
+1. **std declares no variables and no rules.** A mode declares its state
+   with std's types (`global hill: Circle`), and std's functions and
+   methods are inlined where they are called. This is a design rule
+   (`docs/std.md`), not something the compiler enforces.
+2. **A package's rules always run once the mode mentions the package**,
+   with every variable and subroutine they reach; whatever nothing reaches
+   is pruned (`docs/packages.md`, "What a dependency costs").
+3. **No library rule can act on state the mode declares.** A library
+   cannot name the mode's items, so a library rule sees only the
+   library's own variables.
+
+So a library today can give the mode types and functions, or it can own
+state and rules of its own, but it cannot run a rule over a variable the
+mode declared with its type. D1 needs a decision before `entity` and `ui`
+are drafted: (a) official packages for stateful libraries, with glue rules
+the author writes; (b) a hook mechanism, a library rule over a type the
+mode registers; (c) relaxing std's rule.
+
+## Evidence
+
+### The koth port
+
+koth used `Round`, `Countdown` and `Circle`. **It needed no library rule
+and no library-owned variable.** Its friction (F1–F7 in the log) was in
+what the types express and cost:
+
+- `Round`'s phase set is fixed (no overtime): +3 globals, +6 conditions,
+  +24% condition values in a played full lobby;
+- `Countdown` cannot pause, and the cheap way to act when it ends (wait
+  on it in an action list, not test it in a condition) is undocumented;
+- `Circle` stores a constant radius in a variable and counts by position;
+- `show` helpers have fixed options and return no handle; the HUD helpers
+  show the game's state, not the mode's;
+- two struct fields the mode never reads (`Round`'s `number` and `since`)
+  cost a global each.
+
+Every rule the port has, the original had. Where a library rule might have
+helped ("move the hill when the countdown ends"), a mode rule that waits on
+the countdown was both clear and cheaper than any rule that polls it.
+
+### What `entity` and `ui` need (phase3.md D1)
+
+| Need | State | Rule | Who can own it today |
+|---|---|---|---|
+| typed handles for effects, beams, icons, texts | one variable per handle, declared where the mode keeps it (15 of 18 projects keep handles, 11 in arrays) | none | the mode, with a library type |
+| pools within measured budgets | arrays and a count | none: creation and release are calls | the mode (`global fx: Pool`), or the library |
+| cleanup on **death** | the dying player's handles (mode variables) | an `on died` rule over them | only the mode (fact 3) |
+| cleanup on **leave** | the leaver's handles | an `on player_left` rule | the mode; whether the leaver's player variables can still be read in that rule is **unmeasured**, so a registry of owners (global arrays) may be needed, which either side can own |
+| cleanup on **reset** | all handles | the mode's own reset rule | the mode |
+| server-load throttle (the 17-line guard shared by 5 projects) | a flag or level | one global rule reading Server Load | either |
+| HUD and screen-space builders, panels, bars, scoreboards | none (each text is created once and re-evaluates) | none | functions |
+| per-player panels | none | an `on each_player` rule that creates them | the mode, or a library rule |
+| text budget helpers | a count of live texts | none: creation and destruction are calls | either |
+
+The measured limits bear on who should size state:
+
+- effects, beams and icons stop at **128 each when created alone**
+  (`verify/entities-observed.txt` N4–N6); whether they share one 128 is
+  untested;
+- texts stop at **128** (L1), but L1's texts were visible to nobody and
+  came from one global rule: whether the budget is one pool or **per
+  viewer** is unmeasured;
+- **128 global and 128 player variables**, and every struct field is a
+  variable (the port: `Round` costs 3, `Circle` 2, `Countdown` 1).
+
+A pool's size, a budget's ceiling and which entities count against it
+depend on the mode and on measurements not yet made. A library that
+declares its own pool fixes those numbers for every mode that mentions it.
+
+## The options
+
+### (a) Libraries own types and functions; the mode owns every variable and every rule
+
+Stateful libraries ship as official packages (or unstable std modules,
+below) whose types the mode declares. Where a rule is needed, the library
+documents it as a **glue rule**: a numbered snippet of one to three lines
+that calls one library function, which the author pastes
+(`rule "fx: cleanup on death" on died(...) { fx.release(event_player()); }`).
+
+- **Compiler:** nothing.
+- **Fit to the evidence:** everything koth needed. Every `entity` and `ui`
+  need above has a home: handles, pools and budgets are mode-declared
+  values of library types, sized by the mode; cleanup and per-player panels
+  are glue rules; the throttle is a library function the mode's rule calls.
+- **Cost:** only what the mode declares and calls, visible in its own
+  `stats`; the per-function cost table (D0.3) covers every call.
+- **Risk:** a forgotten glue rule. A missing death cleanup leaks entities
+  towards the 128 cap; a missing leave cleanup leaks them for the rest of
+  the match. Mitigations: glue rules are few and named in each library's
+  page; the library's simulator tests and its example mode use them, so a
+  wrong snippet fails a test; a library can expose a check (`fx.live()`)
+  for the author's own `#[test]`.
+- **Principle 3:** fully met with no new machinery: simulator tests are
+  modes with the glue rules; the in-game sheet runs the same; the cost
+  table is per function; the docs show the glue; E1 uses it.
+
+### (b) Hooks: a library rule over a type the mode registers
+
+For example `impl Pool { #[on(died)] fn release_dead(&mut self) { ... } }`:
+for each mode variable of type `Pool`, the compiler generates one rule on
+that event calling the method on that variable.
+
+- **Compiler:** a new attribute and event vocabulary; rule generation per
+  variable (like `#[each]`), for globals and player variables, arrays of
+  structs and packages; pruning; debug information and source maps for
+  rules nobody wrote; `stats`, `cost` and `tree` attributing generated
+  rules to the type; the language server; diagnostics; docs. Weeks, and
+  language surface that is hard to take back once modes depend on it.
+- **Fit:** removes the forgettable glue for cleanup and per-player panels.
+  Nothing in koth needed it.
+- **Cost and clarity:** rules appear in the output that the author did not
+  write, one per variable per event, each with its own condition checks.
+  Their order against the author's rules on the same event (both on
+  `died`) decides what each sees, and must be specified and tested.
+- **Principle 3:** needs new reporting (a hook's cost per registered
+  variable) before a library using it can have a correct cost table.
+
+### (c) Relax std's rule
+
+Let std modules declare variables and rules, pruned when unused like any
+package's.
+
+- **Compiler:** almost nothing (std is already a package in all but name).
+- **Fit:** gives std a place for the throttle and a registry, but does not
+  answer fact 3: a std rule still cannot touch the mode's variables, so
+  cleanup of mode-held handles still needs glue or hooks.
+- **Cost:** library-owned state is sized by the library, not the mode,
+  against 128-slot budgets the mode also spends; and std is versioned with
+  the compiler, so a change to its state layout is a compiler release.
+  phase3.md already admits new libraries to stable std only after two
+  outside modes use them, so in M2 nothing new would be stable std anyway.
+
+## Recommendation
+
+**(a)**, with one rule stated for every official library:
+
+> A library gives types and functions. The mode declares every variable
+> (with the library's types) and writes every rule. Where a rule is needed,
+> the library documents it as a glue rule that calls one library function,
+> and the library's tests and example mode use exactly that snippet.
+
+Why: it is the only option the koth port and the D1 needs fully support
+without compiler work; it keeps every number the limits depend on (pool
+sizes, budgets, which entities count) in the mode, where the unmeasured
+entity and text questions can be answered per mode; it keeps cost visible
+in the mode's own `stats`; and it leaves (b) open, because hooks would call
+the same functions the glue rules call.
+
+Keep (b) as the planned escalation, with the triggers below. Do not relax
+std's rule (c) now: it does not remove the glue for mode-held state, and it
+moves state sizing into the library.
+
+### Consequences
+
+- **Compiler:** no change for this decision. What the port found in the
+  compiler belongs elsewhere: struct fields nothing reads still take a
+  variable each (F1, `Round`; an F-workstream measurement), and two
+  formatter defects (`#[subroutine(r#global)]`, and a doc comment glued
+  to `impl X {`; friction log, tooling 1–2).
+- **Packages and std:** no change to either system. Where `entity` and `ui`
+  ship is the owner's existing choice (official packages or unstable std
+  modules). Under (a) both work, with one difference that matters for
+  adoption: **the playground compiles std but not packages**, so an
+  official package cannot be tried in the browser (there is no `bundle`
+  yet). If the libraries should work in the playground and in the A3
+  first-hour test, ship them as unstable std modules; under (a) that needs
+  no change to std's rule, because they declare nothing.
+- **Docs:** each library page gets a "Rules you write" section listing its
+  glue rules; `docs/std.md` keeps its rule and links this note; the
+  Principle 3 checklist gains one item: "every glue rule is in the
+  example mode and in a simulator test".
+- **Existing programs and migration:** none. If (b) comes later, a glue
+  rule becomes removable (the hook calls the same function); `overrust fix`
+  could remove the duplicates.
+- **D2 inputs from the port** (not decided here): a phase set the mode
+  chooses, or overtime in `Round`; `Countdown::pause` and a documented
+  "wait on it" pattern; `show` helpers that take options and return the
+  handle; a circle of constant radius; HUD helpers over the mode's values.
+
+### What would change the decision
+
+- **Towards (b):** a forgotten or mis-copied glue rule causes a defect in
+  E1, a migration study (E2) or a design partner's mode; or a typical mode
+  needs more than about three glue rules per library; or design partners
+  say the glue is the part they get wrong.
+- **Towards library-owned state (a package that owns a registry or a
+  budget, or (c)):** the in-game sheet shows that the leaver's player
+  variables cannot be read on `player_left` *and* a mode-declared registry
+  costs too many variables; or the entity and text caps turn out to be one
+  server-wide pool that every library must share, so one owner of the
+  count is safer than many.
+- **Towards std placement for `entity`/`ui`:** the owner wants them in the
+  playground before packages are.
