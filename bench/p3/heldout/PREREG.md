@@ -158,4 +158,14 @@ OSTW reads neither OverPy nor Workshop text, so it is not part of HO-1.
 
 ## Deviations
 
-(none yet)
+1. **Behaviour levels (2026-12-12; before any held-out program was fetched or compiled).**
+   - **Finding.** The self-noise work on the development corpus found two things. First,
+     `simulate` lists only the first 200 or so actions, so the baseline's action comparison
+     was a prefix. Second, some differences appear only in `simulate`'s default world, and
+     there OverPy's own variants differ too. See the baseline doc, section 6, "Equivalence
+     oracle".
+   - **Change.** For HO-1, P2's verdict comes from `compare`, which covers all four scenarios
+     for the whole run. A difference that appears only in `simulate`'s world is reported as
+     its own level, "differs only in simulate's world", and is not counted as "differs". The
+     baseline's levels are still recorded next to it, unchanged, so both readings can be
+     checked.
