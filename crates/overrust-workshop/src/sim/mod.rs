@@ -28,6 +28,7 @@ pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
+pub(crate) use exec::MAX_CALL_DEPTH;
 pub mod fidelity;
 mod filter;
 mod held;

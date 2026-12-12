@@ -27,7 +27,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
-/// The simulator's limit on nested calls.
+/// Where the call-depth exception breaks: the debugger's own early
+/// stop, not the simulator's (which stops runaway recursion at 10,000)
+/// nor the game's (1,024 by the patch notes of 2020-02-25; check C6 ran
+/// 1,001).
 const MAX_CALL_DEPTH: usize = 64;
 
 /// Actions between two looks at the command channel while running.
