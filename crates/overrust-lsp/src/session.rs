@@ -32,6 +32,13 @@ use std::time::Instant;
 /// a client that never pauses still gets its answers.
 const MAX_WAIT: u32 = 10;
 
+/// Sizes of a document's text (bytes) up to which the debounce is a quarter
+/// and a half of the configured one.
+const SMALL: usize = 32 << 10;
+const MEDIUM: usize = 96 << 10;
+/// The least debounce of a program larger than that.
+const LARGE_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
+
 impl<W: Write> Server<W> {
     /// Serves the messages of `rx` until `exit` or the end of the input.
     /// Returns whether `shutdown` came first.
@@ -176,11 +183,7 @@ impl<W: Write> Server<W> {
     /// When the next timer is due: a program's diagnostics after the
     /// debounce, the deferred requests after the idle time.
     fn deadline(&self, last: Instant) -> Option<Instant> {
-        let diags = self
-            .pending
-            .values()
-            .map(|(_, at)| *at + self.config.debounce)
-            .min();
+        let diags = self.pending.values().map(|(_, at)| *at).min();
         let idle = self.config.idle;
         let requests = self
             .deferred
@@ -199,7 +202,7 @@ impl<W: Write> Server<W> {
         let due: Vec<String> = self
             .pending
             .iter()
-            .filter(|(_, (_, at))| all || now >= *at + self.config.debounce)
+            .filter(|(_, (_, at))| all || now >= *at)
             .map(|(root, _)| root.clone())
             .collect();
         for root in due {
@@ -366,7 +369,35 @@ impl<W: Write> Server<W> {
             return;
         }
         let root = self.root_of(&name_of_uri(uri));
-        self.pending.insert(root, (uri.to_string(), Instant::now()));
+        let wait = self.debounce_for(&name_of_uri(uri));
+        self.pending
+            .insert(root, (uri.to_string(), Instant::now() + wait));
+    }
+
+    /// How long to wait for the typing to pause before compiling the program
+    /// of `name`. A compile takes time in proportion to the whole program
+    /// (as of its last compile; the document's own size before the first),
+    /// so a small program is compiled sooner. A large one waits at least
+    /// `LARGE_FLOOR`, so a typist does not start a compile of 40 ms or
+    /// more at every pause. Syntax errors do not wait at all (see
+    /// `publish_syntax`).
+    fn debounce_for(&self, name: &str) -> std::time::Duration {
+        let root = self.root_of(name);
+        let len = self
+            .sizes
+            .borrow()
+            .get(&root)
+            .copied()
+            .or_else(|| self.docs.get(name).map(|d| d.text.len()))
+            .unwrap_or(0);
+        let full = self.config.debounce;
+        if len <= SMALL {
+            full / 4
+        } else if len <= MEDIUM {
+            full / 2
+        } else {
+            full.max(LARGE_FLOOR)
+        }
     }
 
     /// Forgets a wait for diagnostics that are about to be published.

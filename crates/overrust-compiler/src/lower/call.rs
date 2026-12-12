@@ -340,19 +340,18 @@ impl<'a> Lowerer<'a> {
             .map(|((_, k), _)| self.name(*k).to_string())
             .collect();
         cands.extend(user.iter().map(String::as_str));
-        let s = suggest(n, cands).map(str::to_string);
-        // Also find catalog entries whose Workshop name matches loosely.
-        let wn = self
-            .cat
-            .values
-            .iter()
-            .chain(self.cat.actions.iter())
-            .find(|f| f.wname.eq_ignore_ascii_case(&n.replace('_', " ")))
-            .map(|f| f.ident);
+        // A Workshop or OverPy spelling that reads alike is the surest
+        // answer (`getAllPlayers`, `All Players`); a near miss of the names
+        // here comes next, then a near miss of those spellings.
+        let exact = aliases::alias_of_exact(self.cat, n, stmt);
+        let s = exact
+            .map(str::to_string)
+            .or_else(|| suggest(n, cands).map(str::to_string))
+            .or_else(|| aliases::alias_of(self.cat, n, stmt).map(str::to_string));
         let d = self
             .err("E0443", format!("cannot find function `{n}`"), span)
             .with_label("not found");
-        if let Some(s) = s.or(wn.map(str::to_string)) {
+        if let Some(s) = s {
             d.did_you_mean(&s);
         }
     }

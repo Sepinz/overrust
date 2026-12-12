@@ -17,6 +17,7 @@ COMMANDS:
     explain   Show what optimisation saved or spent on each source line
     test      Run the program's #[test] functions in the simulator
     analyze   Find infinite loops, leaks, races and other server hazards
+    watch     Compile again each time the program's files change
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -88,6 +89,9 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --color <WHEN>        auto | always | never (default: auto; NO_COLOR turns auto off)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
+    --all-diagnostics     Print every diagnostic. By default only the first
+                          3 of each code are printed, then a count of the
+                          rest (JSON output and editors always list all)
     -q, --quiet           Suppress warnings
 ";
 
@@ -99,6 +103,12 @@ Paste Rule Set). Writes to standard output unless `-o` names a file.
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+    --copy                Copy the Workshop text to the clipboard, ready to
+                          paste in the game, instead of printing it (`-o -`
+                          prints it too). Uses the system's tool: PowerShell
+                          or clip.exe, pbcopy, wl-copy, xclip or xsel; set
+                          OVERRUST_CLIPBOARD to another program that reads
+                          the text from standard input
     --test <NAME>         Build with the test NAME compiled in, as `test`
                           runs it (its asserts log to the Inspector)
     --source-map <FILE>   Write where each output line came from to FILE,
@@ -229,6 +239,24 @@ OPTIONS:
                           report what is left
     --fix-guesses         As --fix, and also take the nearest known name
                           for a misspelt one
+";
+
+const WATCH: &str = "overrust watch [FILE] [-o FILE] [--copy] [--poll MS] [OPTIONS]
+
+Compiles FILE (or the package around the current folder), prints the
+diagnostics, and does it again each time a file of the program changes: the
+file itself, its `mod` files and its packages. It runs until interrupted
+(Ctrl-C). A change is found by looking at each file's modification time
+and size, every 250 ms unless `--poll` says. With neither `-o` nor
+`--copy` it only checks the program; with them, each round that compiles
+without error writes the file or fills the clipboard. A round that fails
+leaves the last good output in place.
+
+OPTIONS:
+    -o, --output <FILE>   Write the Workshop text to FILE after each good round
+    --copy                Copy the Workshop text to the clipboard after each
+                          good round (see `overrust help compile`)
+    --poll <MS>           How often to look for changes, 10 to 60000 (default 250)
 ";
 
 const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
@@ -482,6 +510,7 @@ pub fn command(cmd: &str) -> Option<String> {
         "explain" => (EXPLAIN, true),
         "test" => (TEST, true),
         "analyze" | "analyse" => (ANALYZE, true),
+        "watch" => (WATCH, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -537,7 +566,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 23);
+        assert_eq!(n, 24);
         assert!(command("nope").is_none());
     }
 }
