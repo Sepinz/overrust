@@ -64,9 +64,21 @@ the mechanism, found by Session 1 and confirmed here with its fresh reproduction
   - **OverRust's own variants never disagree with each other** on the corpus. This is a
     self-consistency result on OverRust's simulator, not a proof of correctness.
 - **Harness changes.**
-  - The global comparison will move to full-precision values when `overrust simulate --json`
-    lands (Session 1, phase3/main), and `fold.opy` becomes the harness's regression case.
-  - Until then, the levels above use the numeric re-check.
+  - [simjson.py](../p3/simjson.py) reads `overrust simulate --json` (schema 1, phase3/main
+    3bee01c, built locally as `overrust-simjson-3bee01c.exe`, sha256 b0debdfd…c393a) and
+    compares globals numerically: relative tolerance 1e-5, then the game's Null/False/0
+    coercion. That build judges behaviour only; all timing still uses the published rc.4.
+  - [regress/test_fold.py](../p3/regress/test_fold.py) is the regression case. It checks that
+    `fold.opy` still differs in the printout, that the numeric comparison reports no
+    difference, and that a one-printed-unit difference is still caught.
+  - **Full-precision re-check** (`selfnoise/simonly-json.jsonl`): all 24 pairs whose globals
+    differed only in `simulate`'s printout were re-run with `--json`.
+    - On `c4a2767c8`, OverPy's unoptimised build, OverRust's default build and OverRust's size
+      build are each within 32-bit rounding of OverPy's default. The difference is about
+      1.2e-7, two units in the last place.
+    - The other 21 pairs are equal after coercion (False against 0).
+    - No pair differs. This confirms errata E2 and E4 with full-precision values instead of
+      printed ones.
 
 ## 2. E0944 on `cbd4e009b` (lead 6)
 
