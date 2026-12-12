@@ -218,7 +218,7 @@ class Renamer:
             seg = r[a:b]
             for m in re.finditer(rf"\bGlobal\.({IDENT})", seg):
                 edits.append((a + m.start(1), a + m.end(1), self._name(self.g, m.group(1))))
-            for m in re.finditer(rf"(?<![\w.])(?<!Global)\.({IDENT})", seg):
+            for m in re.finditer(rf"(?<![0-9])\.({IDENT})", seg):
                 if seg[max(0, m.start() - 6):m.start()] == "Global":
                     continue
                 edits.append((a + m.start(1), a + m.end(1), self._name(self.pv, m.group(1))))
@@ -249,7 +249,12 @@ class Renamer:
             out.append(new)
             last = s1
         out.append(r[last:])
-        return "".join(out)
+        done = "".join(out)
+        for a, b in outside_strings(done):
+            for m in re.finditer(rf"(?<![0-9])\.({IDENT})", done[a:b]):
+                if not re.fullmatch(r"x\d+[gp]\d+", m.group(1)):
+                    raise SystemExit(f"a variable access was not renamed: .{m.group(1)}")
+        return done
 
 
 # ------------------------------------------------------------ gating, copies, ticks
