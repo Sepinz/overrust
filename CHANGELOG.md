@@ -7,6 +7,29 @@ version may change the language.
 
 ## [Unreleased]
 
+* `overrust stats --by-function` reports where the elements go: each source
+  function (std functions too) and rule with its own elements, its total
+  with what it calls, and its calls, and a glue row for code with no
+  source function; the rows and the glue add up to the program.
+  `--variables` reports where the variables go, global and player against
+  the 128 limits: declared, struct fields, pooled locals, a rule's own
+  locals, subroutine slots and hoist temporaries, which add up to the
+  totals `stats` already prints. `--json` writes the report (for Workshop
+  text too, with its `mode`) as one JSON object, and `--top N` limits the
+  rows. All report-only: the compiled text, the usual report and `-q` are
+  unchanged (Phase III P7). A function whose body is one expression is
+  inlined into its caller's statement, so its elements are the caller's;
+  `calls` says how often it was inlined.
+  A program over the element limit is accounted too; initial values of globals are
+  one row; under `--goal size` each outlined subroutine is a row with its
+  callers; packed struct variables are counted apart from fields; `--top`
+  without `--by-function` warns; the JSON carries `"schema":1`.
+* [docs/std-costs.md](docs/std-costs.md) is the cost of one call of each
+  public std function: elements, variables, texts and entities, and whether
+  which arguments it reads more than once (so costs more than a read each
+  time). It is generated
+  (`cargo run -p overrust-compiler --example std_costs`) and a test and CI
+  fail when it is out of date (Phase III D0.3).
 * **Changed:** `overrust stats` and `overrust cost` of Workshop text
   (`.ow`, `.txt`, `.workshop`, or text that is Workshop text without an
   extension) measure the text as it is written. They used to compile it

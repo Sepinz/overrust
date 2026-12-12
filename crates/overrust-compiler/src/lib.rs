@@ -3,6 +3,7 @@
 //! Pipeline: parse (all modules) → lower (resolve + type check + IR) →
 //! optimise → allocate variables → count elements → emit Workshop text.
 
+pub mod account;
 pub mod alloc;
 pub mod analysis;
 pub mod condorder;
@@ -27,6 +28,7 @@ pub mod serverload;
 pub mod settings;
 mod skipif;
 pub mod srcmap;
+pub mod stdcosts;
 pub mod stdlib;
 pub mod strmerge;
 mod substitute;
@@ -100,6 +102,9 @@ pub struct Options {
     /// OverPy's `#!postCompileHook` runs over the output, with Node.js
     /// (`--allow-hooks`); otherwise it is refused.
     pub allow_hooks: bool,
+    /// Records what `overrust stats --by-function` needs ([`Compilation::account`]);
+    /// nothing it records changes the output.
+    pub account: bool,
 }
 
 impl Default for Options {
@@ -124,6 +129,7 @@ impl Default for Options {
             per_player: None,
             allow_scripts: false,
             allow_hooks: false,
+            account: false,
         }
     }
 }
@@ -264,6 +270,8 @@ pub struct Compilation {
     /// What each package costs, the program first; empty for a program
     /// without dependencies.
     pub packages: Vec<PackageCost>,
+    /// What the accounting needs, with [`Options::account`].
+    pub account: Option<account::Data>,
 }
 
 /// What one package of a program costs in the Workshop: the rules it
@@ -415,6 +423,7 @@ pub fn compile(
             analysis: analysis::Summary::default(),
             debug: None,
             packages: Vec::new(),
+            account: None,
         }
     };
     if diags.has_errors() {
@@ -434,6 +443,7 @@ pub fn compile(
             packed_all: opts.experimental.packed_structs,
             translation: opts.translation,
             per_player: opts.per_player,
+            account: opts.account,
         },
     );
     timings.lower = t.elapsed();
@@ -530,9 +540,16 @@ pub fn compile(
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
+    let kept_text = opts.account.then(|| output.clone());
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
     let packages = package_costs(&prog, &lowered, &ast);
+    let account = opts.account.then(|| account::Data {
+        fns: std::mem::take(&mut lowered.fn_table),
+        subroutines: lowered.subroutine_names.iter().flatten().count() as u32,
+        inits: std::mem::take(&mut lowered.init_spans),
+        text: kept_text.filter(|_| output.is_none()),
+    });
     let rules = prog
         .rules
         .iter()
@@ -554,6 +571,7 @@ pub fn compile(
         analysis: summary,
         debug,
         packages,
+        account,
     }
 }
 
@@ -837,6 +855,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         analysis: summary,
         debug: None,
         packages: Vec::new(),
+        account: None,
     }
 }
 

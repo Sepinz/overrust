@@ -1259,6 +1259,7 @@ impl<'a> Lowerer<'a> {
         let targs = self.pending_targs.take();
         let struct_targs = self.pending_struct_targs.take();
         let expected = self.call_expected.take();
+        self.note_call(fi);
         if self.fns[fi].sub.is_some() {
             if targs.is_some() {
                 let n = self.name(f.name.sym).to_string();

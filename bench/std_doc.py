@@ -38,6 +38,9 @@ Each module has tests that run in the simulator
 (`crates/overrust-compiler/std/tests`). This page is generated from the
 sources by `bench/std_doc.py`.
 
+What one call of each function costs (elements, variables, texts, entities)
+is in [std-costs.md](std-costs.md).
+
 """
 
 

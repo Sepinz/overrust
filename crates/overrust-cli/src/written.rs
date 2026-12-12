@@ -79,7 +79,7 @@ pub(crate) fn run(args: &Args, opts: &Options, text: String, start: Instant) -> 
     match args.cmd {
         Command::Stats => {
             let w = analyse(&prog);
-            print(&w, AS_WRITTEN, start.elapsed(), None);
+            print(&w, AS_WRITTEN, start.elapsed(), None, args.cost_json);
             // As a compilation does, fail a program over the game's limit.
             if w.counts.elements > ELEMENT_LIMIT {
                 eprintln!(
@@ -116,7 +116,17 @@ pub(crate) fn run(args: &Args, opts: &Options, text: String, start: Instant) -> 
 
 /// The report of `stats` on a program counted by [`analyse`]. `compiled`
 /// has what only a compilation knows (see [`Compiled`]).
-pub(crate) fn print(w: &Written, mode: &str, total: Duration, compiled: Option<&Compiled>) {
+pub(crate) fn print(
+    w: &Written,
+    mode: &str,
+    total: Duration,
+    compiled: Option<&Compiled>,
+    json: bool,
+) {
+    if json {
+        print!("{}", crate::accounting::json_written(w, mode, total));
+        return;
+    }
     let k = &w.counts;
     let pct = f64::from(k.elements) * 100.0 / ELEMENT_LIMIT as f64;
     println!("mode        {mode}");
@@ -209,7 +219,11 @@ pub(crate) fn print_unwritten(c: &overrust_compiler::Compilation, total: Duratio
 
 /// `stats` of Workshop text after the optimiser: the compiled output, read
 /// back and counted as written.
-pub(crate) fn print_optimised(c: &overrust_compiler::Compilation, total: Duration) -> bool {
+pub(crate) fn print_optimised(
+    c: &overrust_compiler::Compilation,
+    total: Duration,
+    json: bool,
+) -> bool {
     let Some(out) = &c.output else {
         return false;
     };
@@ -222,6 +236,6 @@ pub(crate) fn print_optimised(c: &overrust_compiler::Compilation, total: Duratio
         experimental: &c.experimental,
         timings: &c.timings,
     };
-    print(&analyse(&prog), OPTIMISED, total, Some(&compiled));
+    print(&analyse(&prog), OPTIMISED, total, Some(&compiled), json);
     true
 }

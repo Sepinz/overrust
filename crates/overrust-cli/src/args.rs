@@ -71,6 +71,12 @@ pub(crate) struct Args {
     pub(crate) prices: Option<PathBuf>,
     /// `cost --json`, `simulate --json`: the report as JSON.
     pub(crate) cost_json: bool,
+    /// `stats --by-function`: where the elements go, by source function.
+    pub(crate) by_function: bool,
+    /// `stats --variables`: where the variables go.
+    pub(crate) variables: bool,
+    /// `stats --top N`: rows of `--by-function` (0: every one).
+    pub(crate) top: usize,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
     /// `--exact`: the filter is a whole test name.
@@ -359,6 +365,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut conditions = overrust_workshop::sim::ConditionModel::default();
     let mut prices = None;
     let mut cost_json = false;
+    let (mut by_function, mut variables, mut top) = (false, false, STATS_TOP);
+    let mut top_set = false;
     let mut filter = None;
     let mut exact = false;
     let mut test = None;
@@ -513,7 +521,26 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--json" => {
                 cost_json = true;
-                only.push(("--json", &[Command::Cost, Command::Simulate]));
+                only.push((
+                    "--json",
+                    &[Command::Cost, Command::Simulate, Command::Stats],
+                ));
+            }
+            "--by-function" => {
+                by_function = true;
+                only.push(("--by-function", &[Command::Stats]));
+            }
+            "--variables" => {
+                variables = true;
+                only.push(("--variables", &[Command::Stats]));
+            }
+            "--top" => {
+                let v = it.next().ok_or("`--top` needs a number")?;
+                top = v
+                    .parse()
+                    .map_err(|_| format!("`--top` needs a whole number, not `{v}`"))?;
+                top_set = true;
+                only.push(("--top", &[Command::Stats]));
             }
             "--fix" => {
                 fix = true;
@@ -712,6 +739,12 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             });
         }
     }
+    if top_set && !by_function {
+        eprintln!("warning: `--top` limits the rows of `--by-function`, which was not given");
+    }
+    if cmd == Command::Stats && (by_function || variables || cost_json) {
+        opts.account = true;
+    }
     Ok(Parsed::Run(Box::new(Args {
         cmd,
         input,
@@ -730,6 +763,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         conditions,
         prices,
         cost_json,
+        by_function,
+        variables,
+        top,
         filter,
         exact,
         test,
@@ -762,6 +798,9 @@ fn passes_help() -> String {
     );
     s
 }
+
+/// Rows `stats --by-function` prints unless `--top` says otherwise.
+pub(crate) const STATS_TOP: usize = 20;
 
 /// The longest simulation `--seconds` asks for: ten million ticks.
 pub(crate) const MAX_SECONDS: f64 = 160_000.0;
