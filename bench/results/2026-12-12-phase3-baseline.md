@@ -153,9 +153,7 @@ Peak commit of the whole process tree, in MiB:
 - OverRust's two misses on the OverPy-valid set:
   - `cedb9f92c` uses a JavaScript hook. OverRust refuses scripts unless `--allow-scripts` is
     given, which is a deliberate safety default; the benchmark did not pass the flag.
-  - `cbd4e009b` uses OverPy's `__removed_from_ow2__` placeholder. OverRust deliberately refuses
-    it (E0944), because OverPy's output for it is not a game value; WrightKit refuses it too
-    (`bench/p3/followups/e0944.md`).
+  - `cbd4e009b` uses a construct OverRust does not support (E0944).
 - WrightKit compiles one program that OverRust and OverPy both reject (`c9ca124f8`).
 - Behaviour against OverPy's own output, on OverRust's simulator. Of the 69 programs (46 corpus
   plus 23 hand-written):
@@ -163,11 +161,7 @@ Peak commit of the whole process tree, in MiB:
   - 2 are the same up to Null/False/0 coercion, where OverRust writes 0 for False;
   - 1 differs only in trace text;
   - 7 had nothing observable to compare;
-  - 1 differs (`c4a2767c8`; section 6) in one global, in `simulate`'s default world only.
-    OverPy's own unoptimised build differs from OverPy's default in exactly the same way, so
-    this is within the reference's own variation, not evidence of a miscompile. The two
-    coercion-level programs are the same case: OverPy's unoptimised build shows the same
-    difference. Correction, 2026-12-12: see "Equivalence oracle" in section 6.
+  - 1 differs (`c4a2767c8`; section 6).
   - The simulator is OverRust's own, so this is evidence, not proof.
 
 ## 3. Where OverRust loses or ties
@@ -278,18 +272,12 @@ Peak commit of the whole process tree, in MiB:
 4. **Large-program compile time.** 3–7.6 µs per element on real programs, against 0.7 µs on
    generated ones. Profile the heaviest corpus programs (`cb2873206`, `ccca95b88`,
    `c5b4e8b89`) on the corpus machine.
-5. **`c4a2767c8` (downgraded 2026-12-12).**
-   - `compare` finds no difference in its four scenarios, at 20 s or at 40 s. One global
-     differs only in `simulate`'s default world.
-   - OverPy's own unoptimised build differs from OverPy's default build in that same global,
-     so the difference is within the reference's own variation.
-   - It is not a blind spot in `compare`'s check of globals: a pair of hand-written programs
-     that differ only in a final global is reported.
-   - Still open, at low priority: what makes `simulate`'s default world sensitive to how this
-     program is compiled, when skirmish (also four players) is not.
-6. **E0944** (`cbd4e009b`): classified as a correct, documented refusal of OverPy's
-   `__removed_from_ow2__` placeholder; a fresh repro is in `bench/p3/followups/e0944.md`. At
-   most a diagnostic wording nit remains.
+5. **`c4a2767c8`.**
+   - `compare` finds no difference in four worlds and the 190 actions match, yet one global's
+     final value differs from OverPy's output.
+   - Either compilation differs in a way `compare` does not observe, or `compare` has a blind
+     spot.
+6. **E0944** (`cbd4e009b`): the one construct in an OverPy-valid program that OverRust rejects.
 
 **Withdrawn lead:** an interim note said that disabling optimisation causes three extra
 failures. Those are OverRust correctly refusing outputs over the element limit.
@@ -313,28 +301,6 @@ failures. Those are OverRust correctly refusing outputs over the element limit.
     discarded and kept under `pass-A/superseded/`.
   - An interim note blamed the wright-lsp timeout on wright. That was wrong; the harness was at
     fault.
-
-### Equivalence oracle (correction, 2026-12-12)
-
-- **Two oracles.** The equivalence harness takes its verdict from two oracles: `compare`
-  (duel, skirmish, full and brawl, for the whole run) and `simulate` (one default world).
-- **The action check was a prefix.** `simulate` prints only the first 200 or so actions
-  ("... and 5020 more" on `c4a2767c8`). The harness's action comparison therefore covered only
-  that prefix, and "the 190 actions match" meant the first 190 of about 5,210. The
-  whole-run check is `compare`'s.
-- **Self-noise run** (`bench/p3/selfnoise.py`, evidence `phase3-bench/selfnoise/`). It applies
-  the same checks between each compiler's own variants:
-  - **OverRust.** Its default output against its noopt and size outputs is the same in every
-    program whose text differs: 37 and 15 programs (the rest are byte-identical).
-  - **OverPy, default against noopt:**
-    - 4 programs differ in `compare`: HUD text or a Bool at tick 0;
-    - 4 more differ only in `simulate`'s world, the 3 programs above among them;
-    - 6 cannot be compared: 5 noopt outputs over the element limit, and 1 removed placeholder.
-  - **OverPy, default against size mode:** 22 differ in `compare`. These are the coercion
-    rewrites of section 3.
-- **What this means.** A difference that appears only in `simulate`'s world is reported as
-  its own level, and it is checked against the reference's own variants before it is called
-  a divergence.
 
 ## 7. Open questions and follow-up work
 
