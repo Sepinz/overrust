@@ -436,13 +436,19 @@ def phase_hval(pd: Path, args) -> None:
         if out.exists():
             raise SystemExit(f"{out} exists")
         sink = C.Sink(out)
-        rng = random.Random(seed_for(args, "hval"))
+        seed = seed_for(args, "hval")
+        rng = random.Random(seed)
+        mask = C.core_masks()["p_mask"]
+        sink.put(kind="meta", seed=seed, rounds=args.rounds, warmup=3, pinned=True,
+                 cells=len(todo), affinity=hex(mask))
         for rnd in range(-3, args.rounds):
+            busy = C.core_busy(mask, 1.0)
             rng.shuffle(todo)
             for label, wl, argv, cwd, env, key in todo:
                 r = C.timed(argv, cwd, env=env, stdin_bytes=b"\r\n" if label == "ostw-exe" else None)
                 sink.put(kind="wall", round=rnd, cfg=label, wl=wl, ms=round(r.ms, 4), rc=r.rc,
-                         sha_ok=None if key is None else r.sha == exp.get(key), nbytes=r.nbytes)
+                         sha_ok=None if key is None else r.sha == exp.get(key), nbytes=r.nbytes,
+                         busy=round(busy["mean"], 4), busy_max=round(busy["max"], 4))
             print(f"hval round {rnd}", flush=True)
         sink.close()
     finally:

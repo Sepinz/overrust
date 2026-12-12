@@ -220,11 +220,13 @@ def section_time(out: list[str], data: dict, passes: list[str], name: str, title
             out.append(f"_pass {pn}: no data_\n")
             continue
         meta = next((r for r in rows if r.get("kind") == "meta"), {})
-        busy = [r["busy"] for r in rows if r.get("kind") == "wall"]
+        busy = [r["busy"] for r in rows if r.get("kind") == "wall" and "busy" in r]
         n_busy = len({r["round"] for r in rows if r.get("kind") == "wall" and flagged(r)})
-        out.append(f"\n### Pass {pn} (seed {meta.get('seed')}, {meta.get('rounds')} rounds + "
-                   f"{meta.get('warmup')} timed warm-up, affinity {meta.get('affinity')}; "
-                   f"rounds flagged for background load: {n_busy}; median busy {np.median(busy):.1%})\n")
+        load = (f"rounds flagged for background load: {n_busy}; median busy {np.median(busy):.1%}" if busy
+                else "background load not measured in this file")
+        out.append(f"\n### Pass {pn} (seed {meta.get('seed', 'not recorded')}, "
+                   f"{meta.get('rounds', 'see data')} rounds + {meta.get('warmup', 'see data')} timed "
+                   f"warm-up, affinity {meta.get('affinity', 'P-cores')}; {load})\n")
         t, invalid = wall_table(rows, drop_busy=False)
         tq, _ = wall_table(rows, drop_busy=True)
         first = first_runs(rows)
