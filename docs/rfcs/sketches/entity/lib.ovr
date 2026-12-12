@@ -57,7 +57,10 @@ impl Fx {
     pub fn adopt() -> Self {
         Fx { id: last_created_entity() }
     }
-    /// Whether the game still has it.
+    /// The game's `Entity Exists` of the id. **Not "alive"**: an effect
+    /// reads True a second after `Destroy Effect` (nulls U14); for icons
+    /// and beams after a destroy it is unmeasured. Use `is_none()`, which
+    /// `destroy()` makes true, to know whether this handle holds something.
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
     }
@@ -144,6 +147,10 @@ impl Marker {
     pub fn adopt() -> Self {
         Marker { id: last_created_entity() }
     }
+    /// The game's `Entity Exists` of the id. **Not "alive"**: an effect
+    /// reads True a second after `Destroy Effect` (nulls U14); for icons
+    /// and beams after a destroy it is unmeasured. Use `is_none()`, which
+    /// `destroy()` makes true, to know whether this handle holds something.
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
     }
@@ -181,6 +188,10 @@ impl Hud {
     pub fn none() -> Self {
         Hud { id: null }
     }
+    /// The text the last create action made. **At the text cap the game
+    /// refuses the text and keeps the previous `Last Text ID`** (measured,
+    /// L1, game 2.25.1): adopted then, this names another text. Create only
+    /// when `ui::texts_fit(1)` (the `ui` functions do), or not at all.
     pub fn adopt() -> Self {
         Hud { id: last_text_id() }
     }
@@ -203,6 +214,13 @@ impl Handle for Hud {
 }
 
 impl WorldText {
+    pub fn none() -> Self {
+        WorldText { id: null }
+    }
+    /// The text the last create action made. **At the text cap the game
+    /// refuses the text and keeps the previous `Last Text ID`** (measured,
+    /// L1, game 2.25.1): adopted then, this names another text. Create only
+    /// when `ui::texts_fit(1)` (the `ui` functions do), or not at all.
     pub fn adopt() -> Self {
         WorldText { id: last_text_id() }
     }
@@ -225,12 +243,26 @@ impl Handle for WorldText {
 }
 
 impl HudBar {
+    pub fn none() -> Self {
+        HudBar { id: null }
+    }
+    /// The text the last create action made. **At the text cap the game
+    /// refuses the text and keeps the previous `Last Text ID`** (measured,
+    /// L1, game 2.25.1): adopted then, this names another text. Create only
+    /// when `ui::texts_fit(1)` (the `ui` functions do), or not at all.
     pub fn adopt() -> Self {
         HudBar { id: last_text_id() }
     }
 }
 
 impl WorldBar {
+    pub fn none() -> Self {
+        WorldBar { id: null }
+    }
+    /// The text the last create action made. **At the text cap the game
+    /// refuses the text and keeps the previous `Last Text ID`** (measured,
+    /// L1, game 2.25.1): adopted then, this names another text. Create only
+    /// when `ui::texts_fit(1)` (the `ui` functions do), or not at all.
     pub fn adopt() -> Self {
         WorldBar { id: last_text_id() }
     }
@@ -284,9 +316,11 @@ impl<H: Handle> Pool<H> {
         self.owners.len()
     }
     /// Keeps `h` for `owner` if it names something and fewer than `max` are
-    /// kept; otherwise destroys it.
+    /// kept; destroys it if the pool is full. A none handle (a creation the
+    /// game refused) is neither kept nor destroyed, so `keep` never issues
+    /// a destroy of Null.
     pub fn keep(&mut self, h: H, owner: Player, max: Number) {
-        if h.is_none() || self.owners.len() >= max {
+        if h.is_none() {} else if self.owners.len() >= max {
             H::destroy_id(h.raw());
         } else {
             self.ids.push(h.raw());

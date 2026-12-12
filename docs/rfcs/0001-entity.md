@@ -14,6 +14,11 @@
   (`cd docs/rfcs/sketches/demo && overrust check`); the sketch is not a
   library (no simulator test, no in-game sheet). Anything the current
   compiler refuses is marked **needs a language feature**.
+- Revised again 2026-12-13 on `phase3/rfcs-2` after Session 2's evidence
+  review (`phase3-sim/lib-verify-design.md`, section 0): Last Text ID at
+  the text cap is measured; id reuse, `exists()` after a destroy and
+  which entities a leaving bot took are not; `keep` no longer destroys
+  Null.
 - Revised 2026-12-13 after an independent review (leave cleanup and
   question 8, the adopt hazard, what is and is not measured about texts
   at the cap and about a leaving bot, the demo's own cleanup).
@@ -81,15 +86,17 @@ pools paste, rows E1–E5; durable evidence
 |---|---|---|
 | Effects, icons and beams share **one** pool of 128 slots | E2a | one budget for all three kinds, whoever creates them: the mode, `ui`'s bars do not count here, but every effect does |
 | Texts are a **separate** pool of 128 | E2b | `entity`'s budget never counts texts; `ui` owns the text budget |
-| A freed slot is reusable **in the same tick**, with a new id | E3a, E3b | "destroy the oldest, create the new one" works in one tick; a stored id is never reused for another entity |
-| Creating at the cap sets Last Created Entity to **Null** | E3c | a handle adopted at the cap is none; the library must test for it. **Last Text ID at the text cap is not measured** (E3c tested entities only): see in-game question 3 |
+| A freed slot is reusable **in the same tick** | E3a, E3b | "destroy the oldest, create the new one" works in one tick. **Whether the new entity can get the destroyed one's id is not measured**: E3a/b compared the new id with Null, not with the destroyed id (in-game question 3) |
+| Creating at the entity cap sets Last Created Entity to **Null** | E3c (and N4–N6: 129 id changes in 200 creations, one of them to Null) | a handle adopted at the cap is none; the library must test for it |
+| Creating at the **text** cap **keeps the previous Last Text ID** | limits check L1, 2026-12-01, game 2.25.1: 128 id changes in 200 creations; one run, the simulator models it | a text handle adopted at the cap names **another text**, and its `destroy()` removes that text. Text creation must check the count first: the `ui` functions do (RFC 0002) |
+| After `Destroy Effect`, `Entity Exists` of the effect still reads **True** a second later | nulls U14, 2026-12-09 | `exists()` does not mean "alive"; `is_none()` (set by `destroy()`) is the handle's own answer. For icons and beams after a destroy it is unmeasured |
 | A dummy bot's **death** and **respawn** destroy nothing | E5b, E5c | cleanup on death is the mode's choice, not the game's |
-| When a dummy bot **leaves**, the two readings disagree. `Entity Exists` of its three entities read 1, 0, 1 (its effect yes, its icon no, the global effect yes; the model predicted 1, 1, 1). The entity count after the leave was +1 over the start, after +3 while the bot was in (model +1), which implies **two** slots were freed, not one | E5d | the icon attached to the bot is gone; whether its effect survives is **not settled** (in-game question 4). `entities_free` relies on `Entity Count`, so which reading is right matters to the budget |
+| When a dummy bot **leaves**, two of its three entities went, and only the icon is identified. The count was +3 while it was in and +1 after the leave: **two** slots freed (measured). `Entity Exists` read 1, 0, 1 (its own effect, its icon, a global effect made for it); the icon's 0 is measured, but the effect's 1 carries no information, since a destroyed effect also reads True (U14). Two readings fit: (a) its own effect and its icon went, the global one stayed; (b) its icon and the global one went, its own stayed | E5d | **derived**: (a) is the simpler reading and is what `phase3/sim-evidence` encodes; (b) is not excluded (in-game question 4). Under (a) the mode need not destroy a leaver's own effects; the draft's E2b still does, which is safe either way only if destroying a removed id is harmless (question 5) |
 | Last Created Entity and Last Text ID carry across subroutine calls (three levels) | outline paste, G8c and G9 | a creating `#[subroutine]` can return its handle through `last_created_entity()` in the caller |
 
 The simulator's `entity.cap` row (one shared 128) is now confirmed; its
 model of a leaving bot (all three entities kept) is not (the icon goes,
-and the count suggests more went).
+and the count says one more went).
 Before this sitting, phase3.md D0.4 and the design note called the shared
 pool untested; that is answered.
 
@@ -141,6 +148,23 @@ fn place_hill(at: Vector) {
 `destroy()` destroys and sets the handle to none, so calling it twice, or
 on a handle never set, issues a destroy of Null (whether the game minds a
 destroy of Null or of a dead id is in-game question 5, below).
+
+**At the text cap, `adopt()` is wrong, not none.** A refused entity sets
+Last Created Entity to Null, so `Fx::adopt()` at the cap gives none. A
+refused **text** leaves Last Text ID at the previous text (measured, L1),
+so `Hud::adopt()` at the text cap names someone else's text, and a later
+`destroy()` removes it. Create texts through `ui` (each function checks
+the count first and returns none when full), or guard a catalog call by
+hand (abridged, so not in the demo; the full form was probed: 22 elements,
+against 13 unguarded):
+
+```rust
+h = Hud::none();
+if ui::texts_fit(1) {
+    create_hud_text(..);
+    h = Hud::adopt();
+}
+```
 
 **The adopt hazard.** The handle's kind is *asserted* by the author, not
 checked. `adopt()` reads whatever `Last Created Entity` (or `Last Text
@@ -397,8 +421,13 @@ pub struct Pool<H> { ids: Array<Any>, owners: Array<Player> }
 pub struct Throttle { level: Number }
 ```
 
-`Fx` and `Marker` also have `exists()` (`Entity Exists`); there is no
-such value for texts. Every handle has `none()` and `adopt()`
+`Fx` and `Marker` also have `exists()` (`Entity Exists`), which is **not
+"alive"**: a destroyed effect reads True (nulls U14). To know whether a
+handle still holds something, use `is_none()`: `destroy()` sets the handle
+to none, so a handle the mode destroyed through the library is none, and
+one the game removed (an icon on a leave) is the only case `exists()`
+detects (False, E5d). There is no such value for texts. `exists()` may be
+dropped from the library if partners do not need that one case. Every handle has `none()` and `adopt()`
 (`Last Created Entity` or `Last Text ID`).
 
 `Pool<H>` keeps bare ids, not an `Array<H>`: a struct cannot hold an array
@@ -415,9 +444,9 @@ icon and the effect beside it are two pools, or two handles.
 | `Fx::at(kind, position: fn() -> Vector, radius, color) -> Fx` | effect for everyone, read once (`None`) |
 | `Fx::beam(kind, from: fn() -> Any, to: fn() -> Any, color) -> Fx` | beam for everyone, both ends re-read |
 | `Marker::over(icon, at: fn() -> Any, color) -> Marker` | icon for everyone, shown off screen, position re-read |
-| `X::adopt()`, `X::none()`, `x.destroy()`, `x.is_none()`, `x.exists()` | as above |
+| `X::adopt()`, `X::none()`, `x.destroy()`, `x.is_none()`, `x.exists()` | as above; `exists()` is `Entity Exists`, not "alive" (U14) |
 | `drop(h)` | destroy a handle given by value (another player's) |
-| `pool.keep(h, owner, max)` | keep, or destroy at once if none or full |
+| `pool.keep(h, owner, max)` | keep; destroy at once if the pool is full; do nothing if `h` is none (no destroy of Null) |
 | `pool.release(owner)` | destroy and forget `owner`'s |
 | `pool.release_gone()` | destroy and forget those of players no longer in the game |
 | `pool.recycle_oldest()` | destroy the oldest, to make room in the same tick (E3a) |
@@ -475,7 +504,7 @@ counts both as "Entities"; the library's table should split them).
 | `x.destroy()` (any kind) | 3 | 0 | −1 or 0 | −1 or 0 |
 | `x.is_none()` / `x.exists()` | 5 / 3 | 0 | 0 | 0 |
 | `drop(victim().h)` and reset | 4 | 0 | | |
-| `pool.keep(Fx::adopt(), who, 48)` | 23 | 1 (shared) | 0 | 0 |
+| `pool.keep(Fx::adopt(), who, 48)` (guarded: no destroy of Null) | 22 | 1 (shared) | 0 | 0 |
 | `pool.release(who)` | 37 | 3 (shared) | | −n |
 | `pool.release_gone()` | 42 | 2 (shared) | | −n |
 | `pool.recycle_oldest()` | 14 | 0 | | −1 |
@@ -486,7 +515,8 @@ counts both as "Entities"; the library's table should split them).
 
 The pool's figures count the shared temporaries a probe adds; `update`'s
 was 0 in the probe only because the probe's baseline already had one. The
-whole demo (both libraries, 18 rules) is 667 elements, 20 global and 10
+whole demo (both libraries, 18 rules) is 758 elements (667 before the
+`ui` functions checked the text count, below and in RFC 0002), 20 global and 10
 player variables; of the globals, 3 are shared temporaries and 1 a hoisted
 temporary, and the 4 player ones are shared temporaries. The glue rules
 as the demo writes them: E1 52 elements, E2 2 + 49 (the flag and the
@@ -525,15 +555,16 @@ yet merged here) will warn about it.
 
 | Situation | What happens | What the library does |
 |---|---|---|
-| The entity pool is full | the game creates nothing and sets Last Created Entity to Null (E3c) | `adopt()` gives none; `keep` destroys nothing (there is nothing) and stores nothing; `is_none()` is how the mode notices. `entities_fit(n)` lets it check first |
+| The entity pool is full | the game creates nothing and sets Last Created Entity to Null (E3c) | `adopt()` gives none; `keep` neither stores nor destroys it; `is_none()` is how the mode notices. `entities_fit(n)` lets it check first |
+| The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1) | a bare `Hud::adopt()` would name another text. The `ui` functions check `Text Count < 128` first and return none; a hand-written catalog call must do the same (`if ui::texts_fit(1) { ..; h = Hud::adopt(); }`, 22 elements against 13 unguarded) |
 | A pool is at its own `max` | | `keep` destroys the new entity at once (it used a slot for less than a tick) |
-| Room is needed now | a slot freed is reusable in the same tick, new id (E3a) | `recycle_oldest()` then create |
-| A Null handle | | `destroy()` on none issues the destroy of Null (in-game question 5) and stays none. The demo does this: a final blow drops the victim's tether, then E1 destroys it again |
+| Room is needed now | a slot freed is reusable in the same tick (E3a) | `recycle_oldest()` then create |
+| A Null handle | | `destroy()` on none issues the destroy of Null (in-game question 5) and stays none. The demo does this: a final blow drops the victim's tether, then E1 destroys it again. `keep` does **not** (it skips a none handle, at no extra cost: 22 elements against 23) |
 | A player dies | nothing is destroyed (E5b) | E1, if the mode wants it |
 | A player respawns | nothing is destroyed or re-run (E5c) | the `is_none()` conditions in the examples re-create only what E1 destroyed |
-| A player leaves | an icon attached to a leaving bot is destroyed; whether its effect stays is unsettled (E5d: `Entity Exists` says yes, the count says two slots were freed) | E2 sweep with `release_gone()`; E2b for the leaver's own handles (question 8); a `Marker` handle may be dead already, and its destroy must be harmless (question 5) |
+| A player leaves | two of a leaving bot's three entities go (measured by count); that they are its icon and its own effect is **derived**, not measured (E5d reading (a); (b) not excluded) | E2 sweep with `release_gone()`; E2b for the leaver's own handles (question 8); a `Marker` handle may be dead already, and its destroy must be harmless (question 5) |
 | The round resets | nothing, unless the mode does it | E3: `clear()` per pool, and `drop` + reset for every player's handles |
-| A stored id after destroy | slots come back with new ids (E3a/b): an old id never names a new entity | `destroy()` sets none, so a stale id is not kept |
+| A stored id after destroy | **unknown** whether a new entity can take a destroyed one's id (in-game question 3) | `destroy()` and the pool's `release`/`clear`/`recycle_oldest` drop the id as they destroy, so the library itself keeps no stale id. What is exposed: a copy the mode keeps elsewhere, a `drop(victim().h)` without the reset, and an id the **game** removed (a leaver's icon), which stays in its handle or pool: if ids are reused, that handle's later `destroy()` could remove a new entity. Until question 3 is answered the docs say: reset a handle when you drop it, and treat E2b's destroys as relying on no reuse |
 | Many creations in one tick | W0654 at more than 20 | pacing is the mode's (question for partners) |
 | Load is high | | the throttle's level; the mode's rules act on it |
 | Adopted at the cap (an aura) | the handle is none | the demo's Aura rule retries every second (`wait(1); loop_if_condition_is_true();`); without that, an Ongoing rule whose condition stays true never runs again |
@@ -681,16 +712,15 @@ Design:
 2. During the `left` rule itself, is `Entity Exists(Event Player)`
    already False, and is the event player equal to a stored reference to
    that player? (The E2 sweep waits a tick to be safe.)
-3. **Last Text ID at the text cap**: is it Null, as Last Created Entity
-   is at the entity cap (E3c), or does it keep the previous text's id? If
-   it keeps it, `adopt()` at the cap takes another text's id, and a later
-   `destroy()` removes that text. Unmeasured; E3c tested entities only.
-4. **E5d, the leaving bot**: `Entity Exists` read its effect alive and its
-   icon gone, while the entity count fell by two slots. Which is right?
-   Repeat with the count read per kind, and with a human player leaving
-   (is an attached icon destroyed too, and an effect that follows the
-   leaver kept, frozen where it was?). `entities_free` relies on
-   `Entity Count`.
+3. **Id reuse**: after `Destroy Effect` (and `Destroy Icon`), can the
+   next creation get the destroyed id? Compare the new id with the stored
+   one (ids read as numbers, nulls U3), at the cap and below it. Decides
+   whether a stale handle can ever name a new entity.
+4. **E5d, the leaving bot**: which two entities went? Separate readings
+   (a) and (b) by counts alone, without `Entity Exists` (which reads True
+   for a destroyed effect): leave with only the bot's own effect, then
+   with only a global one made for it. Repeat with a human player.
+   `entities_free` relies on `Entity Count`.
 5. Is `Destroy Effect`/`Destroy Icon` of **Null**, of an **already
    destroyed** id, and of an icon the game removed on leave harmless? What
    does `Destroy Effect` do to an icon id?
@@ -704,3 +734,7 @@ Design:
    library's docs must say why until a clean repeat settles it.
 8. **Throttle thresholds**: what `Server Load Average` reads in a busy
    lobby. 180/240 in the examples are placeholders, not measurements.
+9. **`Entity Exists` after `Destroy Icon`** and after destroying a beam
+   (U14 measured effects only), if `exists()` stays in the API.
+10. Repeat **L1 on 2.26** with a direct row: at the text cap, does Last
+    Text ID keep the previous id (measured once, on 2.25.1)?
