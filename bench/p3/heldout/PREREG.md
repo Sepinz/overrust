@@ -173,4 +173,4 @@ OSTW reads neither OverPy nor Workshop text, so it is not part of HO-1.
    repository has a path Windows cannot create, which stopped the first selection run. When a
    full checkout fails, the script now checks out only the candidate file types and licence
    files, which is everything the rule reads. GitHub API answers are cached in the evidence
-   folder, so the rerun sees the same metadata. The rule itself is unchanged.
+   folder, so any later rerun sees the same metadata. The second run re-read the metadata, minutes after the first. The rule itself is unchanged.
