@@ -1180,6 +1180,9 @@ where
                     if inst.ev.is_some_and(|k| sim.unseated(usize::from(k))) {
                         continue;
                     }
+                    if sim.is_idle(inst) {
+                        continue;
+                    }
                     sim.schedule(inst);
                     sim.start_threads(&mut started);
                     if sim.stop.is_some() {
@@ -1822,6 +1825,26 @@ where
             th = None;
         }
         inst.thread = th;
+    }
+
+    /// Whether a check of `inst` would do nothing (`Sim::schedule`): it
+    /// has no thread and has not fired; its player, who is still in the
+    /// match, does not match its filter, and the check before this one
+    /// found that already.
+    #[inline]
+    fn is_idle(&self, inst: &Instance) -> bool {
+        let (Some(f), Some(k)) = (&inst.filter, inst.ev) else {
+            return false;
+        };
+        let k = usize::from(k);
+        inst.thread.is_none()
+            && inst.last_cond == Some(false)
+            && !inst.latched
+            && inst.fires.is_none()
+            && inst.queued.is_none()
+            && !self.world.get(k).is_some_and(|p| f.passes(p))
+            && !self.has_left(k)
+            && !self.observed_run()
     }
 
     /// Under late sampling, the conditions an instance keeps from its
