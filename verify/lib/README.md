@@ -148,7 +148,7 @@ Every in-game question of `docs/rfcs/0001-entity.md` (E) and `docs/rfcs/0002-ui.
 
 ## Differential run: N = 60, seed 1000
 
-`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 with the build of phase3/sim-sitting-1213, after the model and the simulator took the sitting's readings (sha256 `682be0f179315227cfd0e90f94617cdf07c930f0dc0e28f7b057e7ab349989fd`).
+`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 with the build of phase3/sim-sitting-1213 at 044c3728, after the model and the simulator took the sitting's readings (sha256 `ac4b615116c1c71924c2fa23acb26b31dd96448dbf33785eb774aa92b00f54fd`).
 
 **Totals**
 
