@@ -2,6 +2,8 @@
 //! works on a player who left, and what it emitted before 24d0f416 (loop
 //! counters, locals and temporaries in the Event Player's variables) does
 //! not. `left_rules.rs` reads the compiled text; this runs it.
+//! Only results are asserted here, never where a value is kept.
+//! Not covered: a subroutine shared with another player rule.
 //!
 //! The simulator follows the game's readings of 2026-12-13 (P8, P9:
 //! `var.leaver`, `var.leaver-for`): in a Player Left Match rule the
@@ -67,7 +69,6 @@ fn compile(event: &str) -> String {
 /// Player Left Match, the code it emitted there before the fix.
 fn per_player(event: &str) -> String {
     let out = compile("died");
-    assert!(out.contains("For Player Variable(Event Player"), "{out}");
     assert_eq!(out.matches("Player Died;").count(), 1, "{out}");
     out.replace("Player Died;", event)
 }
@@ -150,7 +151,6 @@ fn leavers(bots: u32, wait: &str) -> (Vec<(&'static str, String)>, Vec<&'static 
     assert!(!c.diags.has_errors(), "{:?}", c.diags);
     let codes = c.diags.list.iter().map(|d| d.code).collect();
     let paste = c.output.unwrap();
-    assert!(!paste.contains("Event Player."), "{paste}");
     let mut d = Diagnostics::new();
     let p = parse_workshop(&paste, 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
