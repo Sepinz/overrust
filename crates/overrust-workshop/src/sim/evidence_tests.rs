@@ -87,10 +87,10 @@ fn a_false_in_an_unmeasured_ordered_row_is_reported() {
     ));
     // Below every number, equal to another False: the same reading.
     assert_eq!(global(&o, "a"), "{False, False, True, False}");
-    // A True is 1 as a number, unmeasured in an ordered comparison.
+    // A True as well (num-b.ow Q14, 2026-12-13: `True > 0` is False).
     assert_eq!(global(&o, "b"), "{False}");
     assert!(relies_on(&o, "num.order-bool"));
-    assert_eq!(evidence_of("num.order-bool"), fidelity::Evidence::Unknown);
+    assert_eq!(evidence_of("num.order-bool"), fidelity::Evidence::Derived);
     assert_eq!(evidence_of("num.order-false"), fidelity::Evidence::Measured);
 }
 
@@ -120,11 +120,11 @@ fn f5a_a_null_player_is_alive_and_not_dead_and_the_two_agree() {
 }
 
 #[test]
-fn is_alive_of_a_non_player_is_reported_as_unmeasured() {
+fn is_alive_of_a_number_is_as_of_null() {
     let o = run(&mode("Global.a = Array(Is Alive(0), Is Dead(0));"));
-    assert_eq!(global(&o, "a"), "{False, True}");
-    assert!(relies_on(&o, "world.alive-left"));
-    assert_eq!(evidence_of("world.alive-left"), fidelity::Evidence::Unknown);
+    // Read as the opposite until num-b.ow Q15 (2026-12-13).
+    assert_eq!(global(&o, "a"), "{True, False}");
+    assert!(relies_on(&o, "world.alive-null"));
 }
 
 #[test]
@@ -156,18 +156,19 @@ fn n3_the_arcsine_at_the_end_is_not_exactly_90_and_the_arccosine_not_180() {
     assert_eq!(global(&o, "a"), "-183.11 -167.85");
     // N3b: asin(2) - asin(1) is 0 exactly; asin(2) == 90 is False.
     assert_eq!(global(&o, "b"), "-183.11 0 False");
-    // asin(2) and acos(-2) are the measured arguments; asin(1) rests on a
-    // row partly under the title box, so it is reported as unmeasured.
+    // asin(1), which rested on a row partly under the title box, was read
+    // clearly on 2026-12-13 (num-a.ow Q3a).
     assert!(relies_on(&o, "num.trig-domain"));
-    assert!(relies_on(&o, "num.trig-ends"));
+    assert!(!relies_on(&o, "num.trig-ends"));
 }
 
 #[test]
-fn the_unmeasured_trig_ends_stay_exact_and_are_reported() {
+fn the_unread_trig_ends_are_reported() {
     let o = run(&mode(
         "Global.a = Array(Arcsine In Degrees(-1), Arccosine In Degrees(1), Arccosine In Degrees(0), Arcsine In Degrees(0));",
     ));
-    assert_eq!(global(&o, "a"), "{-90, 0, 90, 0}");
+    // The ends beyond which 2 and -2 were read (num-a.ow Q3b, 2026-12-13).
+    assert_eq!(global(&o, "a"), "{-90.00, 0.00, 90, 0}");
     assert!(relies_on(&o, "num.trig-ends"));
     assert_eq!(evidence_of("num.trig-ends"), fidelity::Evidence::Unknown);
 }
@@ -200,15 +201,13 @@ fn n4_a_number_beyond_the_ceiling_is_held_at_it_not_zero() {
 }
 
 #[test]
-fn numbers_below_the_ceiling_are_not_changed() {
+fn numbers_up_to_1e8_are_not_changed() {
     let o = run(&mode(
         "Global.one = 1;
-         Global.a = Array(100000000 * 10 * Global.one, 1000000 * 1000000 * Global.one, 16777216 + Global.one);",
+         Global.a = Array(100000000 * Global.one, -100000000 * Global.one, 16777216 + Global.one);",
     ));
-    assert_eq!(global(&o, "a"), "{1000000000, 999999995904, 16777216}");
-    // Above 1e8 the game may hold a number at the ceiling: the run says
-    // so, though the simulator holds only a number beyond 1e30.
-    assert_eq!(relied(&o), ["num.ceiling-value"]);
+    assert_eq!(global(&o, "a"), "{100000000, -100000000, 16777216}");
+    assert!(relied(&o).is_empty(), "{:?}", relied(&o));
 }
 
 #[test]

@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import Sequence
 
 from .obs import UNKNOWN, Obs, Trace, is_unknown
-from .params import Params
+from .params import ROW_OF, Params
 
 ENTITY_KINDS = ("effect", "beam", "icon")
 TEXT_KINDS = ("hud", "world", "hud_bar", "world_bar")
@@ -328,6 +328,17 @@ def _remove(w: World, item: Item, how: str) -> World:
 # ------------------------------------------------------------------ rules
 
 
+def _same_tick_row(w: World, kind: str, freed: int) -> str:
+    """C9 if every text freed this tick and the new one are HUD texts (P1 T5),
+    else the assumed C9b."""
+    texts = [d.kind for d in w.dead if d.kind in TEXT_KINDS][-freed:]
+    return "C9" if {kind, *texts} == {"hud"} else "C9b"
+
+
+# The wrong-kind destroys P3 D3 read (C21); any other pair is C21b.
+WRONG_KIND_READ = {("effect", "icon"), ("icon", "effect"), ("hud", "world")}
+
+
 def _create(w: World, p: Params, kind: str, var: str | None, maker: str, visible_to: str) -> World:
     main = maker == "global"
     w = _use(w, "C12")
@@ -358,12 +369,13 @@ def _create(w: World, p: Params, kind: str, var: str | None, maker: str, visible
         accepted = n < p.text_cap
         t, freed = w.freed_texts
         if accepted and t == w.tick and p.text_cap - n <= freed:
-            w = _use(w, "C9")
+            row = _same_tick_row(w, kind, freed)
+            w = _use(w, row)
             same = p.text_slot_same_tick
             if same == "no":
                 accepted = False
             elif same == "unknown":
-                w = _taint(w, "C9")
+                w = _taint(w, row)
         if not accepted:
             w = _use(w, "C11")
             w, keep = _consult(w, p, "text_refused_lti")
@@ -425,12 +437,13 @@ def _destroy_value(w: World, p: Params, action: str, value) -> World:
     item = find_live(w, value)
     if item is not None:
         if item.kind not in ACTION_TARGETS[action]:
-            w = _use(w, "C21")
+            row = "C21" if (action, item.kind) in WRONG_KIND_READ else "C21b"
+            w = _use(w, row)
             w, how = _consult(w, p, "destroy_wrong_kind")
             if how == "destroys":
                 return _remove(w, item, "destroy")
             if how == "unknown":
-                return _taint(w, "C21")
+                return _taint(w, row)
             return w
         if item.kind == "beam":
             w = _use(w, "C22")
@@ -451,8 +464,9 @@ def _destroy_value(w: World, p: Params, action: str, value) -> World:
 
 
 def _use_destroy_rows(w: World, kind: str) -> World:
-    """C7 and C8 are measured for effects only (pools E3a); for the other
-    kinds the same behaviour is assumed (C7b, C8b)."""
+    """The count in the destroy's tick is measured for effects only (C7, pools
+    E3a), else assumed (C7b); the freed slot for effects (C8) and for icons
+    and beams (C8b, P7 B)."""
     if kind == "effect":
         return _use(w, "C7", "C8")
     if kind in ENTITY_KINDS:
@@ -465,11 +479,11 @@ def _destroy_all(w: World, p: Params, action: str) -> World:
         if item.kind not in ACTION_TARGETS[action]:
             continue
         if item.kind == "beam":
-            w = _use(w, "C22")
+            w = _use(w, "C22b")
             if p.destroy_effect_removes_beam == "no":
                 continue
             if p.destroy_effect_removes_beam == "unknown":
-                w = _taint(w, "C22")
+                w = _taint(w, "C22b")
                 continue
         w = _remove(_use_destroy_rows(w, item.kind), item, "all")
     return w
@@ -481,10 +495,10 @@ def _leave(w: World, p: Params, name: str) -> World:
     for item in list(w.live):
         if item.maker == name:
             key = f"leave_removes_own.{item.kind}"
-            w = _use(w, {"hud": "C26", "effect": "C28", "icon": "C28"}.get(item.kind, "C30"))
+            w = _use(w, {"hud": "C26", "effect": "C28", "icon": "C28", "world_bar": "C30b"}.get(item.kind, "C30"))
         elif item.visible_to == name:
             key = f"leave_removes_viewer_only.{item.kind}"
-            w = _use(w, {"hud": "C27", "effect": "C29"}.get(item.kind, "C29"))
+            w = _use(w, {"hud": "C27", "effect": "C29", "icon": "C29"}.get(item.kind, "C27b"))
         else:
             w = _use(w, "X1")
             continue
@@ -492,7 +506,7 @@ def _leave(w: World, p: Params, name: str) -> World:
         if go == "yes":
             w = _remove(w, item, "leave")
         elif go == "unknown":
-            w = _taint(w, "C30")
+            w = _taint(w, ROW_OF[key.partition(".")[0]])
     w = _use(w, "T8")
     if p.left_event_on_bot_leave == "yes":
         life = dict(w.life)
@@ -556,7 +570,7 @@ def _exists(w: World, p: Params, value):
         return UNKNOWN, ()
     if d.how == "leave":
         v = p.get(f"exists_after_leave.{d.kind}")
-        row = "C19"
+        row = "C19" if d.kind == "icon" else "C19b"
     else:
         v = p.get(f"exists_after_destroy.{d.kind}")
         row = "C17" if d.kind == "effect" else "C18"

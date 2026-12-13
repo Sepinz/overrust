@@ -369,3 +369,44 @@ fn a_loop_over_rejoining_calls_is_analysed_once_per_function() {
         c.diags.list
     );
 }
+
+/// A vector plus a number is a number in game, the vector counted as 0
+/// (num-a.ow Q1, 2026-12-13). The type says so, so a lost vector is an
+/// error where a vector is wanted.
+#[test]
+fn a_vector_plus_a_number_is_typed_as_the_number_it_is() {
+    let codes = |body: &str| -> Vec<&'static str> {
+        let src = format!(
+            "global v: Vector; global a: Any; global n: Number;
+            rule \"r\" {{ a = 3; v = vector(1, 2, 3); {body} }}"
+        );
+        let (c, _) = compile_str("vec.ovr", &src, Options::default());
+        (c.diags.list.iter())
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| d.code)
+            .collect()
+    };
+    for lost in [
+        "v = add(v, 1);",
+        "v = add(1, v);",
+        "v = subtract(v, 0);",
+        "v = add(v, true);",
+    ] {
+        assert_eq!(codes(lost), ["E0313"], "{lost}");
+    }
+    // What an `Any` holds is not known, so neither is the sum's type.
+    for fine in [
+        "n = add(v, 1);",
+        "n = (v + a) + 0;",
+        "v = v + a;",
+        "n = (v + a).x;",
+        "v = (v + a) * 2;",
+        "v = add(v, v);",
+        "v = subtract(v, v) * 2;",
+        "v += a;",
+        "v = multiply(v, 2);",
+        "v = divide(v, 2);",
+    ] {
+        assert_eq!(codes(fine), [""; 0], "{fine}");
+    }
+}

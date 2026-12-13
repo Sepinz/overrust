@@ -90,8 +90,15 @@ MODEL_MUTANTS = {
     "leave_keeps_own_hud": _M.with_value("leave_removes_own.hud", "no"),
     "leave_removes_viewer_only_hud": _M.with_value("leave_removes_viewer_only.hud", "yes"),
 }
-# Not in the design's list: flipping T8 (Player Left Match on a bot's leave).
+# Not in the design's list: flipping T8 (Player Left Match on a bot's leave)
+# and the rows the 2026-12-13 sitting measured.
 EXTRA_MODEL_MUTANTS = {
+    "exists_after_destroy_icon_yes": _M.with_value("exists_after_destroy.icon", "yes"),
+    "exists_after_destroy_beam_no": _M.with_value("exists_after_destroy.beam", "no"),
+    "left_rule_reads_leaver_yes": _M.with_value("left_rule_reads_leaver", "yes"),
+    "leaver_exists_yes": _M.with_value("leaver_exists_in_left_tick", "yes"),
+    "leave_keeps_own_beam": _M.with_value("leave_removes_own.beam", "no"),
+    "lce_after_wait_own_last": _M.with_value("lce_after_wait", "own_last"),
     "no_left_event_on_bot_leave": _M.with_value("left_event_on_bot_leave", "no"),
 }
 

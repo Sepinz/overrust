@@ -890,6 +890,11 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// The values of the event the running thread was started by, in the
     /// test world.
     cur_data: Option<script::EventData>,
+    /// The player whose `Player Left Match` rule runs now: what it does
+    /// with their variables is measured (`Sim::rely_leaver`).
+    leaving: Option<u8>,
+    /// `Player Left Match`.
+    left_event: Option<overrust_catalog::EventId>,
     /// Under an observer: the action loop hands back each action before
     /// running it (`exec.rs`, `run_observed`).
     observing: bool,
@@ -1550,6 +1555,8 @@ where
             work: vec![RuleWork::default(); prog.rules.len()],
             script: script::Script::default(),
             cur_data: None,
+            leaving: None,
+            left_event: catalog().event_by_ident("player_left_match"),
             observing: false,
             observed: false,
             observer: None,
@@ -1993,6 +2000,18 @@ where
             self.end_thread(inst.thread.take());
             return;
         }
+        self.leaving = inst.ev.filter(|_| self.is_left_rule(inst.rule));
+        self.run_event(inst, spread);
+        self.leaving = None;
+    }
+
+    /// Whether `rule` runs on `Player Left Match`.
+    fn is_left_rule(&self, rule: usize) -> bool {
+        matches!(&self.prog.rules[rule].event, crate::ir::EventHeader::Player { event, .. }
+            if Some(*event) == self.left_event)
+    }
+
+    fn run_event(&mut self, inst: &mut Instance, spread: u64) {
         let mut th = inst.thread.take();
         let data = inst
             .queued
@@ -2178,6 +2197,10 @@ where
     /// A player variable read by a rule.
     pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
         if let Value::Player(k) = p {
+            if self.is_leaver(*k) {
+                self.rely_leaver(*k);
+                return Value::ZERO;
+            }
             if let Some(t) = self.traced.as_mut() {
                 t.push(recurring::var_key(Some(*k), i));
             }
@@ -2760,6 +2783,41 @@ where
         }
     }
 
+    /// Whether player `k`'s variables are those of a leaver: they read 0
+    /// and take no writes (p8-leaver-heal.ow and p9-left-writes.ow,
+    /// 2026-12-13, runs 21 and 25: `var.leaver`).
+    pub(crate) fn is_leaver(&self, k: u8) -> bool {
+        self.has_left(usize::from(k))
+    }
+
+    /// Records a use of a leaver's variable: in their own `Player Left
+    /// Match` rule, where it was read, or anywhere else.
+    fn rely_leaver(&mut self, k: u8) {
+        self.rely(if self.leaving == Some(k) {
+            fidelity::LEAVER_VARS.dep()
+        } else {
+            fidelity::LEAVER_VARS_OTHER.dep()
+        });
+    }
+
+    /// The same for a `For Player Variable` on `player`, who left.
+    pub(crate) fn rely_leaver_for(&mut self, player: Option<&Value>) {
+        let own = matches!(player, Some(Value::Player(p)) if self.leaving == Some(*p));
+        self.rely(if own {
+            fidelity::LEAVER_FOR.dep()
+        } else {
+            fidelity::LEAVER_FOR_OTHER.dep()
+        });
+    }
+
+    /// Player `p` is leaving: their variables are 0 from here on.
+    pub(crate) fn clear_player_vars(&mut self, p: u8) {
+        let n = self.pvars.get(usize::from(p)).map_or(0, Vec::len);
+        for i in 0..n {
+            self.store_player_var(p, i as u16, Value::ZERO);
+        }
+    }
+
     /// A player variable; 0 for anything that is not a player.
     pub(crate) fn player_var(&self, p: &Value, i: u16) -> Value {
         match p {
@@ -2777,14 +2835,22 @@ where
         let Value::Player(p) = p else {
             return;
         };
+        if self.is_leaver(*p) {
+            self.rely_leaver(*p);
+            return;
+        }
         if self.too_long(&v) {
             return;
         }
         self.used(order::Var::Player(*p, i), true);
-        let v = kept(v);
+        self.store_player_var(*p, i, kept(v));
+    }
+
+    /// Writes a player variable and tells whoever keeps results of it.
+    fn store_player_var(&mut self, p: u8, i: u16, v: Value) {
         let observed = self.observed_run();
         let unstamped = self.faulty(memo::Fault::PlayerWrite);
-        let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
+        let Some(vars) = self.pvars.get_mut(usize::from(p)) else {
             return;
         };
         let i = usize::from(i);
@@ -2792,18 +2858,18 @@ where
             vars.resize(i + 1, Value::ZERO);
         }
         if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
-            self.writes.changed(recurring::var_key(Some(*p), i as u16));
+            self.writes.changed(recurring::var_key(Some(p), i as u16));
         }
         if !unstamped && let Some(m) = self.memo.as_deref_mut() {
-            m.wrote_player(*p, i as u16);
+            m.wrote_player(p, i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_player(i as u16)
         {
-            w.wrote_player(*p, i as u16, !debug::identical(&vars[i], &v));
+            w.wrote_player(p, i as u16, !debug::identical(&vars[i], &v));
         }
         if observed {
-            self.observed_write(debug::VarRef::Player(*p, i as u16), v);
+            self.observed_write(debug::VarRef::Player(p, i as u16), v);
         } else {
             vars[i] = v;
         }
@@ -2950,3 +3016,5 @@ mod geometry_tests;
 mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;
+#[cfg(test)]
+mod sitting_1213_tests;

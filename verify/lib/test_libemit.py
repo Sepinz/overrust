@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE / "gen"))
 import lib_mutants  # noqa: E402
 from diff import libemit, librun  # noqa: E402
 from gen.generate import generate  # noqa: E402
+from pastes.glue_notes import as_written  # noqa: E402
 from refmodel import libspec as L  # noqa: E402
 from refmodel import pools as P  # noqa: E402
 from test_pastes import docs_glue  # noqa: E402
@@ -36,17 +37,22 @@ def lib_seqs(n=6):
 
 
 class Adapter(unittest.TestCase):
+    def test_no_glue_calls_the_leavers_variables_unmeasured(self):
+        for f in ("diff/libemit.py", "pastes/p5.py", "pastes/p5ui.py"):
+            text = " ".join((HERE / f).read_text(encoding="utf-8").replace("//", " ").split())
+            self.assertNotRegex(text, r"leaver's variables is not measured", f)
+
     def test_glue_is_the_docs_blocks(self):
         docs = docs_glue()
         if not docs:
             self.skipTest("git cannot show 435897f:docs/std/entity.md")
-        self.assertEqual(list(libemit.GLUE), docs[:3])
+        self.assertEqual([as_written(b) for b in libemit.GLUE], docs[:3])
 
     def test_fix_round_glue_is_the_docs_blocks(self):
         docs = docs_glue(libemit.FIX_COMMIT)
         if not docs:
             self.skipTest("git cannot show 0fb6ad6:docs/std/entity.md")
-        self.assertEqual(list(libemit.GLUE_FIX), docs[:3])
+        self.assertEqual([as_written(b) for b in libemit.GLUE_FIX], docs[:3])
 
     def test_fix_round_makes_texts_through_create_and_declares_auras(self):
         seen = False
@@ -91,6 +97,12 @@ class Adapter(unittest.TestCase):
             deaths = sum(isinstance(o, P.Die) for o in ops)
             self.assertEqual(sum(isinstance(o, L.GlueDeath) for o in ops), deaths)
 
+    def test_a_death_waits_for_nothing_of_its_own(self):
+        """The bots world no longer kills bots by itself (phase3/sim-died), so a
+        `Die` is the control's lines and no `Is Alive` wait."""
+        for seq in lib_seqs():
+            self.assertNotIn("is_alive(", libemit.ovr(seq))
+
     def test_the_audit_clear_is_every_pool(self):
         for seq in lib_seqs():
             names = [n for n, _, _ in seq.pools]
@@ -113,7 +125,7 @@ class Adapter(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
             self.skipTest("git cannot show 2344486:docs/std/ui.md")
-        self.assertIn(libemit.U1, r.stdout.replace("\r\n", "\n"))
+        self.assertIn(as_written(libemit.U1), r.stdout.replace("\r\n", "\n"))
 
     def test_ui_mode_guards_ui_lines_and_sweeps_hud_pools_with_u1(self):
         seen_hud = seen_line = False
@@ -155,10 +167,10 @@ class Adapter(unittest.TestCase):
         if r.returncode != 0:
             self.skipTest("git cannot show 067ce5c:docs/std/ui.md")
         docs = r.stdout.replace("\r\n", "\n")
-        self.assertIn(libemit.U1_UI2, docs)
+        self.assertIn(as_written(libemit.U1_UI2), docs)
         self.assertIn(libemit.U2_UI2, docs)
         entity = docs_glue(libemit.UI2_COMMIT)
-        self.assertEqual(entity[:3], [libemit.E1_FIX, libemit.E2_FIX, libemit.E3_UI2])
+        self.assertEqual(entity[:3], [libemit.E1_FIX, as_written(libemit.E2_FIX), libemit.E3_UI2])
 
     def test_ui2_mode_sweeps_resets_and_checks_every_ui_line(self):
         seen = False

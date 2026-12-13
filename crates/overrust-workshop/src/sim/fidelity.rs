@@ -98,17 +98,17 @@ macro_rules! registry {
 
 registry! {
     EQ_TOLERANCE = "num.eq-tolerance", Unknown,
-        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; check X9 (2026-12-09): `1 + 0.0001`, `1 + 0.001` and `1000 + 0.01` are not. An absolute band in [1.0014e-5, 1e-4) fits all of them, a band relative to the larger number does not (it holds 1000 + 0.01 equal); its exact size and its form at large magnitudes are not measured",
-        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)";
+        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; num-b.ow Q9 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `1 + 0.000012`, and each larger step tried up to `1 + 0.0001`, is not, nor are `1000 + 0.002` and `1000 + 0.005` equal to 1000; check X9 (2026-12-09): nor `1 + 0.001` and `1000 + 0.01`. So at 1 the band ends between 32-bit differences of 1.0014e-5 and 1.2040e-5, and a band relative to the larger number does not fit. Where in that gap it ends, and its form at magnitudes other than 1 and 1000, are not measured",
+        "`==` compared two numbers less than 0.1% apart, judged equal within 1.1e-5 (absolute)";
     ORDER_TOLERANCE = "num.order-tolerance", Derived,
         "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked",
         "`<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`)";
     ORDER_FALSE = "num.order-false", Measured,
-        "n-ledger.ow F1q, F1r (facts f1-coercion.ow, 2026-12-12, game 2.26.0.0): with `Global.f` False, `Global.f < 0` True and `Global.f <= 0` True, with the literal False `-1 < False` False (and `False == 0` True, check A11); Null ordered as 0 in every row (`Null < 0` False, `Null <= 0` True, `-1 < Null` True). A False does not order as 0: it is below 0 and below -1. Only those two numbers were measured; a model in which any Bool is below any Number predicts the same three rows, so the rows cannot tell it from \"False below every number\" (`num.order-bool`)",
-        "an ordered comparison (`<`, `<=`) of a False with 0, or of -1 with a False, took the False as below the number; a Null as 0; equality still took False as 0";
-    ORDER_BOOL = "num.order-bool", Unknown,
-        "n-ledger.ow F1q, F1r measured `False < 0`, `False <= 0` and `-1 < False` only; `>`, `>=`, False against any other number, against False or True, and True in an ordered comparison are not measured (True reads as 1 in arithmetic and as an argument, many contexts, F1a to F1e, F4e). The simulator's reading, a False below every number, is the most plausible extension, not a measurement; a type-rank model (any Bool below any Number) fits the three rows equally",
-        "an ordered comparison with a Bool operand other than the three measured rows took a False below every number (a False against a False, equal), and a True as 1: assumed";
+        "facts f1-coercion.ow F1q, F1r (2026-12-12, game 2.26.0.0), the False held in a variable or literal: `False < 0` True, `False <= 0` True, `-1 < False` False (and `False == 0` True, check A11); Null ordered as 0 in every row (`Null < 0` False, `Null <= 0` True, `-1 < Null` True); num-b.ow Q14 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `True < 2` True, `True > 0` False, `False > -1` False, `False >= False` True, `True <= 1` True, `0 > False` True. One reading fits every row of both sittings: any Bool is below any number, as if the types were compared first. A True taken as 1 does not fit `True > 0` False",
+        "an ordered comparison of a Bool with a number, in one of the rows read, took the Bool as below the number (a False against a False, equal), and a Null as 0; equality still took False as 0 and True as any other number";
+    ORDER_BOOL = "num.order-bool", Derived,
+        "`num.order-false` gives the rows read. Other numbers (a Bool against a large negative number), `True >=` a number, `True` against a Bool, and a Bool against Null are not measured: they follow from the one reading that fits all the rows, except that a True is taken as above a False, which is assumed",
+        "an ordered comparison with a Bool operand, other than the rows read, took the Bool as below every number and Null, and a False as below a True";
     MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Measured,
         "check I1 measured `-7 % 3` (-1, truncated); numerics.ow N1 (2026-12-09, again 2026-12-10): `7 % -3` showed 1 and `-7 % -3` -1",
         "a modulo by a negative number took the sign of the dividend (truncated)";
@@ -116,37 +116,61 @@ registry! {
         "numerics.ow N2 (2026-12-09): `Raise To Power(0, 0)` showed 0",
         "`Raise To Power(0, 0)` gave 0";
     OVERFLOW = "num.overflow", Measured,
-        "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; n-ledger.ow N4a, N4b (2026-12-12, game 2.26.0.0): `3e38 * 10`, `3e38` (built as `3 * 1e10 * 1e10 * 1e10 * 1e8`) and `1e30` (`1e10 * 1e10 * 1e10`) all acted as one value M: every quotient of two of them was 1 (`3e38 / 1e30` 1, not 300000032), `x > 1e8` True, `x == 1e8` and `x < 1e8` False; the HUD printed M as 100000000. The game holds a number that large at a ceiling; it does not overflow to 0",
-        "a number beyond `value::NUMBER_CEILING` (1e30, the simulator's M) was held at the ceiling and written as 100000000 in a text; a run that made a number above 1e8 records that the ceiling may have begun lower (`num.ceiling-value`)";
+        "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; n-ledger.ow N4a, N4b (2026-12-12): `3e38 * 10`, `3e38` and `1e30`, built at run time, all acted as one value M (every quotient of two of them 1), above 1e8 and not equal to it, shown as 100000000; num-a.ow Q2 (2026-12-13, game 2.26.0.0 - 155905.1, run 11): powers of ten built by repeated `* 10`: `10^8 / 10^7` 10 (control), `10^k / 10^(k-1)` 1 for k = 9, 10, 12, 15, 20, 25 and 30, 9 the first k with a quotient under 9.9, and 10^9 and 10^12 shown as 100000000. So a computed number above 1e8 is held, not only one above 1e30. A literal above 1e8 that nothing is computed from was not read",
+        "a number of 1e9 or more was held at the simulator's ceiling M (`value::NUMBER_CEILING`), written 100000000 in a text, and over 1e8 gave 1; a literal as well";
+    OVERFLOW_BETWEEN = "num.overflow-between", Derived,
+        "num-a.ow Q2 (2026-12-13, game 2.26.0.0 - 155905.1) read powers of ten: 10^8 as itself, 10^9 held. Nothing between the two was read; that the limit is one value, the 100000000 the game writes, is inferred",
+        "a result between 1e8 and 1e9 was held at the ceiling too (a random number generator that multiplies by a large constant meets this)";
     CEILING_VALUE = "num.ceiling-value", Unknown,
-        "n-ledger.ow N4 (2026-12-12): M is above 1e8 and the ceiling begins somewhere in (1e8, 1e30]; neither is determined, nor what M plus or times a number gives, nor what a number between 1e8 and the ceiling shows in a text, nor whether the ceiling has a negative side (the sign here is the simulator's)",
-        "a result above 1e8 may have been held at M by the game: the simulator holds only a number beyond 1e30 there (`value::NUMBER_CEILING`, shown as 100000000, and -100000000 negative) and leaves the others as they are";
+        "two readings, kept side by side: n-ledger.ow N4b (2026-12-12): M `> 1e8` True, `== 1e8` False; num-a.ow Q2a (2026-12-13, game 2.26.0.0 - 155905.1, run 11): `10^9 / 10^8` showed `1` (two decimals at most), so M is less than 0.5% above 1e8 if 10^8 is exact. Both hold for an M a hair above 1e8, or if a comparison sees a number that the division holds; neither sitting tells which. Below: `(0 - 10^40) / 10^40` -1 and `0 - 10^40 < -1e8` True (Q2d) only bound the negative limit. What M plus, minus, times, over (but for 1e8 and another held number) or modulo a number gives is not measured",
+        "a result above 1e8, or below -1e8, was held: at 100000008, the first 32-bit number above 1e8 (a stand-in for M), with its sign";
     SUBNORMAL = "num.subnormal", Derived,
         "numerics.ow N5 (2026-12-09): `1e-20 * 1e-20` (1e-40), scaled back by 1e40, showed 0; other results between the least subnormal (1.4e-45) and the least normal number are flushed the same way, not checked",
         "a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0";
     TRIG_DOMAIN = "num.trig-domain", Measured,
-        "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, neither equal to 90 or 180; n-ledger.ow N3a, N3b (2026-12-12, game 2.26.0.0): `(asin(2) - 90) * 1e6` -183.11, `(acos(-2) - 180) * 1e6` -167.85, `asin(2) - asin(1)` exactly 0, `asin(2) == 90` False (the row N3b, which gives `asin(1)`, was partly under the title box). Measured: `Arcsine In Degrees(2)` and `Arccosine In Degrees(-2)` are not 90 and 180, but 183.11 and 167.85 millionths less (so the argument is clamped); the single-precision values 90 - 24 * 2^-17 and 180 - 11 * 2^-16 are inferred from those two differences",
-        "`Arcsine In Degrees(2)` gave 183.11 millionths under 90 and `Arccosine In Degrees(-2)` 167.85 millionths under 180, as the simulator's inferred single-precision values 89.99981689453125 and 179.99983215332031";
+        "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, neither equal to 90 or 180; n-ledger.ow N3a, N3b (2026-12-12): `(asin(2) - 90) * 1e6` -183.11, `(acos(-2) - 180) * 1e6` -167.85, `asin(2) - asin(1)` 0; num-a.ow Q3 (2026-12-13, game 2.26.0.0 - 155905.1, run 11): `(asin(1) - 90) * 1e6` -183.11, `(acos(-1) - 180) * 1e6` -167.85, `(asin(-2) + 90) * 1e6` 183.11, `acos(2) * 1e6` 184.42, all in degrees, and in radians `(asin(2) - 1.5707964) * 1e6` -3.22. The single-precision values are inferred from those differences: 90 - 24 * 2^-17, 180 - 11 * 2^-16, 1.57079637 - 27 * 2^-23, and those 27 steps in degrees",
+        "`Arcsine In Degrees` of 1, 2 or -2, `Arccosine In Degrees` of -1, -2 or 2, or `Arcsine In Radians` of 2, gave the end value read in game, a hair short of the exact one";
     TRIG_ENDS = "num.trig-ends", Unknown,
-        "n-ledger.ow N3 (2026-12-12) measured only the arcsine of 2 and the arccosine of -2, in degrees; the arcsine of 1 (it rests on a partly hidden row), of other numbers from 1 up, and of -1 and below, the arccosine of -1, of other numbers up to -1 and of 1 and above, and the radian forms are not measured",
-        "an arcsine or arccosine of -1, 1 or beyond, other than the two measured arguments, was taken of the clamped argument: the end value of the measured ones for the arcsine from 1 up and the arccosine from -1 down, exact for the others";
+        "not read: the arcsine of -1, the arccosine of 1, arguments beyond the ends other than 2 and -2, the arcsine in radians but for 2, and the arccosine in radians",
+        "an arcsine or arccosine of -1, 1 or beyond, other than those read, gave the end value of the argument read on that side (in radians the arcsine's on both, and the arccosine's exact)";
     NUM_COERCION = "num.coercion", Unknown,
         "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
         "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
+    VECTOR_PLUS_NUMBER = "num.vector-plus-number", Measured,
+        "num-a.ow Q1 (2026-12-13, game 2.26.0.0 - 155905.1, run 11), with v = (1, 2, 3): `v + 1` 1, `v - 1` -1, `1 + v` 1, `v + 0` 0, `v + True` 1, `v - True` -1, and the same through Modify (`w = v; w += 1` 1, `w += True` 1, `w -= True` -1); `v + (1, 1, 1)` and `v * 2` were vectors (control), and so was `v * True`. It repeats the low-confidence rows F1j and F1k of 2026-12-12",
+        "a vector plus a number or a Bool (either order), or minus one, was the number: the vector counted as 0";
+    VECTOR_PLUS_OTHER = "num.vector-plus-other", Assumed,
+        "num-a.ow Q1 (2026-12-13, game 2.26.0.0 - 155905.1) read a vector first in every subtraction, and no Null",
+        "a number minus a vector, or a vector plus or minus Null, was taken as `num.vector-plus-number`: the vector counted as 0";
+    LEAVER_VARS = "var.leaver", Measured,
+        "p8-leaver-heal.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 21), the control read back 42 before the leave: in the bot's `Player Left Match` rule its variable read 0 through Event Player and through a reference stored before, and an effect's handle held in one was lost; p4-leave.ow V6 (run 7) the same; p9-left-writes.ow (run 25), the same steps in a joined rule as control: Set 7 read back 0, Modify + 3 read 0, an array of three Set counted 0, Set 9 and a wait of 0.25 s read 0, and a While on the leaver's counter never ended by it. Every leaver was a dummy bot destroyed by `Destroy Dummy Bot`: humans were not checked",
+        "a `Player Left Match` rule read a variable of its Event Player as 0, and writes to it did nothing";
+    LEAVER_VARS_OTHER = "var.leaver-other", Assumed,
+        "p8-leaver-heal.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 21): a global rule read 0 a second after the leave, through a stored reference. Nothing else was read outside the left rule: not a global rule in the ticks of the leave, nor a write, a write at an index or a chase by another rule. A rule of the leaver that is already waiting does not reach this: it ends when they leave (check L5)",
+        "a rule other than the leaver's own `Player Left Match` rule, or a chase, used a variable of a player who left: it read 0 from the moment they left, and writes did nothing";
+    LEAVER_FOR = "var.leaver-for", Measured,
+        "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 25): `For Player Variable(Event Player, i, 0, 5, 1)` in the bot's left rule ran no turn (its stop at 20 turns was not reached), where the For over a global ran 5 and the While 20. An observation only: it does not follow from `var.leaver`, by which the loop would never end. Other bounds, were not tried",
+        "a `For Player Variable` on the Event Player of a `Player Left Match` rule ran no turn";
+    LEAVER_FOR_OTHER = "var.leaver-for-other", Assumed,
+        "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1) ran the loop in the leaver's own left rule only; another rule, and a loop already running when its player leaves, were not tried",
+        "a `For Player Variable` on a player who left, in another rule than their `Player Left Match` rule, ran no turn (or no further one)";
     ARRAY_SET_PAST_END = "array.set-past-end", Measured,
         "numerics.ow N13 (2026-12-09, again 2026-12-10): a write at index 3 of an empty array gave length 4, `arr[1]` 0; arrays.ow R7: a write at index 2 of 0 gave 0, 0, 5",
         "a write past an array's end filled the gap with 0";
     ARRAY_NEGATIVE_INDEX = "array.negative-index", Measured,
         "numerics.ow N12 (2026-12-09, again 2026-12-10): `arr[-1]` read 0 (reads out of range are 0: check A6)",
         "a negative index read 0";
-    ARRAY_NEGATIVE_WRITE = "array.negative-write", Unknown,
-        "not checked in game (a read at a negative index is 0: numerics.ow N12)",
-        "a write at a negative index did nothing";
+    ARRAY_NEGATIVE_WRITE = "array.negative-write", Measured,
+        "arrays.ow Q8a (2026-12-13, game 2.26.0.0 - 155905.1, run 15): `a = [10, 20, 30]; a[-1] = 7` gave [7, 20, 30], length 3. A Set was read; a Modify at -1 is taken the same way. (A read at -1 is 0: `array.negative-index`)",
+        "a write at index -1 wrote element 0";
+    ARRAY_NEGATIVE_WRITE_OTHER = "array.negative-write-other", Unknown,
+        "arrays.ow Q8a (2026-12-13, game 2.26.0.0 - 155905.1) tried -1 only",
+        "a write at a negative index other than -1 did nothing";
     ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Derived,
         "numerics.ow N12 (2026-12-09): index 1.5 read index 2; arrays.ow R5: a slice from 1.5 began at index 2; rounding to the nearest, halves away from zero as `Round To Integer` (check X8), fits both; other fractions are not checked",
         "a fractional index was read rounded to the nearest, halves away from zero";
-    ARRAY_FRACTIONAL_WRITE = "array.fractional-write", Unknown,
-        "not checked in game (reads: numerics.ow N12)",
+    ARRAY_FRACTIONAL_WRITE = "array.fractional-write", Derived,
+        "arrays.ow Q8a, Q8b (2026-12-13, game 2.26.0.0 - 155905.1, run 15), on [10, 20, 30]: a write of 7 at 0.5 gave [10, 7, 30], at 1.5 [10, 20, 7], at 2.5 [10, 20, 30, 7]: halves round up, as reads do (numerics.ow N12). Other fractions, and negative ones, were not tried",
         "a write at a fractional index was rounded as a read is, to the nearest";
     ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Derived,
         "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked",
@@ -178,9 +202,12 @@ registry! {
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
         "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
         "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";
-    ARRAY_SLICE_COUNT = "array.slice-count", Unknown,
-        "not checked in game",
-        "an Array Slice had a negative or fractional length: rounded down, and a negative one taken as 0";
+    ARRAY_SLICE_COUNT = "array.slice-count", Measured,
+        "arrays.ow Q8d (2026-12-13, game 2.26.0.0 - 155905.1, run 15), on [10, 20, 30] from 0: a length of 1.5 gave [10, 20], of 0.4 nothing and of -1 nothing; F4c: True and False as start and length counted 1 and 0",
+        "an Array Slice had a length of 1.5 (two elements), 0.4 or -1 (none): rounded to the nearest, halves up, and a negative one taken as 0";
+    ARRAY_SLICE_COUNT_OTHER = "array.slice-count-other", Derived,
+        "arrays.ow Q8d (2026-12-13, game 2.26.0.0 - 155905.1) read the lengths 1.5, 0.4 and -1",
+        "an Array Slice had another fractional or negative length: taken by the rule that fits those read";
     ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
         "n-ledger.ow R4 (2026-12-12) measured `Array Contains` and `Index Of Array Value` (`array.contains-rows`, `array.index-of-flat`); `==` of two arrays and `Remove From Array` of an array value are not measured",
         "`==` of two arrays, and `Remove From Array` of an array, compared the arrays element by element";
@@ -188,11 +215,11 @@ registry! {
         "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09): `Array Contains` of an array needle was True for an equal row ([5, 6] in [[1, 2], [5, 6], [7]], in [[9], [5, 6]], in [[1, 2, 3], [5, 6]], in [[5], [5, 6]], in [[5, 6], [1, 2]]) and False for the same elements in another order ([[1, 2], [6, 5]]) or flat ([1, 2, 5, 6]); a number needle (5 in [[1, 2], [5, 6]]) was False",
         "`Array Contains` compared whole elements: an array needle matched only an equal array element (element by element), a number never matched an array element (other single values were not tried)";
     ARRAY_INDEX_OF_FLAT = "array.index-of-flat", Measured,
-        "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09), arrays.ow R4 (2026-12-12, row 4a): `Index Of Array Value` of an array needle searched the flattened haystack for the needle's first element: [5, 6] in [[1, 2], [5, 6], [7]] 2, in [[9], [5, 6]] 1, in [[1, 2, 3], [5, 6]] 3, in [[5], [5, 6]] 0, in [[5, 6], [1, 2]] 0, in [[1, 2], [6, 5]] 3 (the 5), in the flat [1, 2, 5, 6] 2; the number 5 in [[1, 2], [5, 6]] 2 and 2 in it 1",
-        "`Index Of Array Value` searched the haystack with its arrays spread into their elements, one level (the depth measured), for the first element of the needle (the needle itself if it is not an array), and gave the position in that flat list (one level of rows was measured)";
+        "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09), arrays.ow R4 (2026-12-12, row 4a): `Index Of Array Value` of an array needle searched the flattened haystack for the needle's first element: [5, 6] in [[1, 2], [5, 6], [7]] 2, in [[9], [5, 6]] 1, in [[1, 2, 3], [5, 6]] 3, in [[5], [5, 6]] 0, in [[5, 6], [1, 2]] 0, in [[1, 2], [6, 5]] 3 (the 5), in the flat [1, 2, 5, 6] 2; the number 5 in [[1, 2], [5, 6]] 2 and 2 in it 1; arrays.ow Q12 (2026-12-13, game 2.26.0.0 - 155905.1, run 15): `[]` in [[1, 2], [0]] -1, `[[5]]` in [[[5]], [1]] 0, 5 in [[[1], [5]]] 1, [5, 6] in [(5, 0, 0)] -1",
+        "`Index Of Array Value` searched the haystack with its arrays spread into their elements, two levels of rows at most, for the first element of the needle (the first single value of a nested one, the needle itself if it is no array), and gave the position in that flat list; an empty needle was not found";
     ARRAY_INDEX_OF_EDGE = "array.index-of-edge", Unknown,
-        "n-ledger.ow R4 (2026-12-12) measured arrays of numbers one level deep, needles of numbers and of arrays of numbers; an empty needle, a needle whose first element is an array, rows nested deeper, and rows of other values are not measured",
-        "`Index Of Array Value` took an empty needle as searching for 0 (as `First Of` of an empty array is 0), spread rows at every depth (one level was measured), and compared the single values as `==` does";
+        "n-ledger.ow R4 (2026-12-12) and arrays.ow Q12 (2026-12-13, game 2.26.0.0 - 155905.1) read numbers in rows nested up to two levels; deeper rows, and a nested needle that starts with an empty array, are not measured",
+        "`Index Of Array Value` met rows nested more than two levels deep, which it spread too, or a nested needle starting with an empty array, which it did not find";
     ARRAY_CONTAINS_DEEP = "array.contains-deep", Assumed,
         "n-ledger.ow R4 (2026-12-12) measured rows of numbers, one level of arrays; rows that hold arrays themselves were not tried",
         "`Array Contains` compared elements that hold arrays within arrays (two levels or more) element by element, as it does rows of numbers";
@@ -200,7 +227,7 @@ registry! {
         "the limit of 1,000 elements is measured for flat arrays (check L4); arrays.ow R2 (PASS in the sittings of 2026-12-05, 2026-12-09, the batch of 2026-12-10 and 2026-12-12): 400 rows of three numbers, 1,200 numbers in all, were kept whole (400 rows, last row of length 3, last value 1197), and R3 popped a row back whole. So the limit counts rows, not the numbers inside them, at that size. Not measured: rows of 1,000 or more, a row that holds arrays, other shapes",
         "an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit";
     ARRAY_WRITE_CAP = "array.write-cap", Assumed,
-        "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked",
+        "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked; arrays.ow Q13 (2026-12-13, game 2.26.0.0 - 155905.1, run 15): `a = []; a[1500] = 7` left 1,000 elements and `a[1500]` read 0, as the simulator does below its own limit",
         "a write at index 65,536 or more stopped the run (the simulator's limit, not the game's)";
     TICK_BUDGET = "sched.tick-budget", Assumed,
         "the game closes a server on work inside one tick (v0.9 load sittings); the prices (an action 1 unit, a value 0.25) and the budget (100,000 units) are provisional, not fitted: S7 fits them from load sitting 2",
@@ -269,7 +296,7 @@ registry! {
         "f5-alive.ow F5c (2026-12-12) and S05 2i run C: in hero select `Is Alive` was True, `Is Dead` False and `Has Spawned` False; `Is In Spawn Room` was False there and inside a Skirmish spawn room (IG01 5a). The simulator has no hero select, so the first two agree and `Has Spawned` differs, which nothing records",
         "a player was alive, had spawned and was in the match from the join; `Is In Spawn Room` was False for every player (a script query)";
     LEFT_PLAYER = "entity.left-player", Measured,
-        "nulls.ow U14 (S05, S09, B10): a player who left was not equal to Null and `Entity Exists` of them was False; facts f5-alive.ow F5e (2026-12-12): the same one second after the bot left. Their `Is Alive` and `Is Dead` are `world.alive-left`",
+        "nulls.ow U14 (S05, S09, B10): a player who left was not equal to Null and `Entity Exists` of them was False; facts f5-alive.ow F5e (2026-12-12): the same one second after the bot left. Their `Is Alive` and `Is Dead` are `world.alive-left`; p7-entity-facts.ow A (2026-12-13, game 2.26.0.0 - 155905.1, run 1): `Entity Exists` of a destroyed bot was 0 in the tick of the destroy and the two after, and it was still equal to the stored reference",
         "a player who left kept their handle: `Entity Exists` of it was False and it was not equal to Null";
     STATUS_RESTART = "world.status-restart", Measured,
         "check A24a (IG01 rows 10b and 11, 2026-12-01; S12 v09.ow, 2026-12-12): a `Set Status` re-issued after 1.5 s of 2 left the player rooted at 2.5 s (True): the duration restarts. The simulator ignores `Set Status` as an action (recorded as `ignored:set_status`) but its held value of `Has Status` restarts on a re-issue and reads True at 2.5 s too; nothing else of a status is measured",
@@ -286,6 +313,27 @@ registry! {
     KILL_NULL = "event.kill-null", Measured,
         "check T5 (S05, S09, S12): `Kill(player, Null)` fired `Player Died` whose `Attacker` was not Null: the victim itself",
         "`Kill(p, Null)` made the victim its own `Attacker`";
+    HEAL_NULL = "event.heal-null", Measured,
+        "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 25, Skirmish): `Heal(host, Null, 37)` took health from 100 to 137 and raised no `Player Received Healing`; `Heal(host, host, 37)` took it to 174 and raised one; verify.ovr A1 (2026-11-28) had found damage and healing with no source to raise no event; world-tdm.ow Q10a (run 16) read the same in Team Deathmatch",
+        "a `Heal` with no healer restored health and fired no `Player Received Healing`";
+    DESTROY_NOTHING = "entity.destroy-nothing", Measured,
+        "p3-destroys-vars.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 6): destroying Null (an effect and an icon as a literal, the four text kinds through a variable), an id already destroyed, and an id with another kind's action (an icon with Destroy Effect, an effect with Destroy Icon, an in-world text with Destroy HUD Text) changed no count. At import the game refuses a literal Null in `Destroy HUD Text`, `Destroy In-World Text` and both progress bar destroys, and takes it in `Destroy Effect` (run 26, no screenshots)",
+        "a destroy action given Null, an id already destroyed or an id of another kind did nothing";
+    ENTITY_IDS = "entity.id-reuse", Derived,
+        "p2-ids.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 3): no id came back in 300 cycles of creating and destroying an effect, 40 with the pool full, and 300 of a HUD text; the ids counted up. Bounded evidence, not proof that none ever does",
+        "every entity and text made in a run had an id of its own";
+    LAST_TEXT_REFUSED = "text.last-id-refused", Measured,
+        "check L1 (2026-12-01); p1-textcap.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 2): with 128 texts shown, a refused HUD text, in-world text or either progress bar text left `Last Text ID` as it was, so destroying it removed another text (127 left); progress bars share the 128 (new ids 100, 28, 0); a slot freed was used again in the same tick. Effects, icons and beams likewise reuse a slot in the tick of the destroy (p7-entity-facts.ow B, run 1)",
+        "a text refused at the limit of 128 left `Last Text ID` unchanged; a freed slot was usable at once";
+    LAST_IDS_GLOBAL = "entity.last-ids-global", Measured,
+        "p6-leave-texts.ow A1 (2026-12-13, game 2.26.0.0 - 155905.1, runs 4 and 5): after a wait in which another rule created one, `Last Created Entity` and `Last Text ID` named the other rule's",
+        "`Last Created Entity` and `Last Text ID` were one value for every rule";
+    EVENTS_LATER = "sched.no-interleaving", Measured,
+        "p7-entity-facts.ow E (2026-12-13, game 2.26.0.0 - 155905.1, run 1): between two actions with no wait, the rules that Damage, Set Status, Create HUD Text, Start Rule, Kill, a bot's join and its leave set off had not run (stamp 1), and ran later. The row for Heal is inconclusive: its rule never ran (`event.heal-null` is the likely reason). The row for Damage is doubtful: a damage rule did run, but this Damage had no damager, and one without raised no event on 2026-11-28 (verify.ovr A1), so the burning status or the kill may have set it off; A1 also tried a Damage and a Heal by the bot itself and by the host: not in between either",
+        "no other rule ran between two actions of a rule that has no wait between them";
+    BOOL_ARGUMENT = "num.bool-argument", Derived,
+        "r9-f1f.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 17): Set Move Speed(True) moved the host 0.12 m in 2 s, as 1% would (speed 100 gave 10.99 m), and False 0 m; r9-slots.ow (run 18): Players In Slot(True) was slot 1 and (False) slot 0; arrays.ow F4c: Array Slice; 2026-12-12 F1a to F1e, F4e, F4j. Other number parameters are taken the same way",
+        "True given where a number is expected counted as 1 and False as 0";
     ORDER_MIXED = "sched.order-mixed", Derived,
         "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09, again 2026-12-10): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked",
         "a global rule and a player rule used one variable in one tick, one writing it: the waits that end in the tick resumed first, then the global rules ran in list order, then the player rules, each player rule player by player (`Order::ResumedFirst`); a test run with `--fidelity strict` also runs it with the player rules first";
@@ -311,8 +359,8 @@ registry! {
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
     BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
-        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) and what players do to it are not modelled. With the host alone in game, a bot's `Player Died` count was that of the actions which killed it (events.ow T6, T4, T5: 1 by `Damage`, then 2 and 3 by `Kill`), so no bot is known to die by itself, though one read dead a second after it spawned, not explained (f5-alive.ow F5e); so the stand-in world's random events and deaths, which stand for players fighting, leave bots out",
-        "a dummy bot joined as a player that stands still, runs its player rules, and is hurt, healed or killed only by actions";
+        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves. What a bot does by itself is not modelled, nor is what the game does to it. A bot can die without any action of the program: bot-death.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 14) made two bots 3 m from the host, who stood in his spawn room: the enemy one died at 0.05 s with a `Player Died` event, the one on the host's team read alive in all 48 samples (12 s); in life.ow (run 13) an enemy bot spawned alive there and was dead within about 0.75 s. That the spawn room kills an enemy bot is likely, not checked: `Is In Spawn Room` read False for both bots at the end (True for the host), and the event's attacker looks to have been the bot itself. The bot read dead on 2026-12-12 (f5-alive.ow F5e) may have had the same cause, likewise not checked. In events.ow (T4 to T6) a bot's deaths were those its program caused. The stand-in world's random events and deaths, which stand for players fighting, leave bots out",
+        "a dummy bot joined as a player that stands still, runs its player rules, and is hurt, healed or killed only by actions: in the game one may also die without any";
     BOT_ENTITY = "world.bot-entity", Measured,
         "events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406)",
         "`Last Created Entity` after `Create Dummy Bot` was the new bot";
@@ -323,11 +371,11 @@ registry! {
         "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
         "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
     HEAL_AMOUNT = "world.heal-amount", Contradicted,
-        "events.ow T3 (2026-12-01 and 2026-12-09): `Heal(bot, host, 20)` with 30 missing healed 14, as both healing events reported, with no modifier set (a factor of 0.7); the cause (the mode, the healer, the hero, a cap) is not established",
-        "a `Heal` restored its whole amount (up to the maximum), where the game healed 0.7 of it in T3";
+        "events.ow T3 (2026-12-01 and 2026-12-09): `Heal(bot, host, 20)` with 30 missing healed 14, as both healing events reported, with no modifier set (a factor of 0.7); the cause (the mode, the healer, the hero, a cap) is not established; world-tdm.ow Q10 (2026-12-13, game 2.26.0.0 - 155905.1, run 16, Team Deathmatch, one Ana bot): heal 20 with 30 missing gave 14 again, by the host and by Null, and after Healing Received and Healing Dealt were set to 100: neither the healer nor those settings are the cause. In Skirmish (p8, p9, runs 21 and 25) a heal of 37 gave 37. A factor of the mode is likely, not checked, and the simulator has no mode to hang it on",
+        "a `Heal` restored its whole amount (up to the maximum), as in Skirmish, where Team Deathmatch gave 0.7 of it";
     SCORE_ACTIONS = "world.score-actions", Contradicted,
-        "events.ow T14 (2026-12-09, Team Deathmatch): `Set Player Score` 5 then `Modify Player Score` +2 read back 1 (`Modify Team Score` worked); Score Of before the actions was not read, so the rule is not established",
-        "`Set Player Score` and `Modify Player Score` set and added to `Score Of` as written";
+        "events.ow T14 (2026-12-09, Team Deathmatch): `Set Player Score` 5 then `Modify Player Score` +2 read back 1 (`Modify Team Score` worked); Score Of before the actions was not read, so the rule is not established; world-tdm.ow Q11a (2026-12-13, game 2.26.0.0 - 155905.1, run 16, Team Deathmatch, a bot's score, game in progress): 0 before, 0 after `Set Player Score` 5, 2 after `Modify Player Score` + 2; the host's row F4i failed its control (Set 3 read 0). So Set did nothing and Modify worked, in one mode and one run; the 1 of T14 (Set 5 then + 2) does not fit that and is not explained",
+        "`Set Player Score` and `Modify Player Score` set and added to `Score Of` as written, where Team Deathmatch ignored the Set";
     SET_HEALTH = "world.set-health", Unknown,
         "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
         "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
@@ -338,16 +386,19 @@ registry! {
         "the pools' sizes are measured (heroes.ow); armour's damage reduction, the order in which damage and healing take the pools, and the health after a hero change are not",
         "`Damage` or `Heal` on a hero with armour or shields was taken from the total, without armour's reduction, or a hero change gave the new hero's pools full";
     ALIVE_NULL = "world.alive-null", Measured,
-        "f5-alive.ow F5a (2026-12-12, game 2.26.0.0): `Is Alive(Null)` True, `Is Dead(Null)` False, and `Is Alive(x) == !Is Dead(x)` held for Null (F5a), the host at hero select (F5c, F5d) and a bot read dead a second after it spawned, for a reason not explained (F5e). A destroyed bot's reading (F5b) is low confidence and not counted here (`world.alive-left`)",
-        "`Is Alive` of Null was True and `Is Dead` of Null False, so `Is Alive` is `!Is Dead` for every value";
-    ALIVE_LEFT = "world.alive-left", Unknown,
-        "f5-alive.ow F5b (2026-12-12): the stored player of a destroyed bot read Is Alive True? and Is Dead 0? (partly under the title box: low confidence); `Entity Exists` of it was False and it was not == Null (F5e); the host at hero select read Is Alive True, Is Dead 0, Has Spawned False (F5c), which the simulator has no hero select for",
+        "f5-alive.ow F5a (2026-12-12): `Is Alive(Null)` True, `Is Dead(Null)` False; num-b.ow Q15 (2026-12-13, game 2.26.0.0 - 155905.1, run 12): `Is Alive(5)` True, `Is Dead(5)` 0, `Is Alive((0, 0, 0))` True. `Is Alive(x) == !Is Dead(x)` held wherever both were read (Null, 5, the host at hero select, two bots). `Is Dead` of a vector is taken the same way, not checked",
+        "`Is Alive` of Null, a number or a vector was True and `Is Dead` of it False";
+    ALIVE_OTHER = "world.alive-other", Assumed,
+        "f5-alive.ow F5a and num-b.ow Q15 read Null, 5 and (0, 0, 0); a Bool, a text, an entity and an array (of players as well) were not read",
+        "`Is Alive` of another value that is no player, an array included, was True and `Is Dead` of it False, as of Null";
+    ALIVE_LEFT = "world.alive-left", Derived,
+        "life.ow Q6 (2026-12-13, game 2.26.0.0 - 155905.1, run 13): one second after `Destroy Dummy Bot` a stored bot, alive when it left, read Is Alive True, Is Dead 0, Has Spawned False, Entity Exists False; f5-alive.ow F5b (2026-12-12, partly covered): a bot read dead before it left read Is Alive True after. The second reading, if right, says a leaver reads as Null does, alive whatever their state was; the simulator keeps their last state, which agrees for a player who was alive. One who left dead was not read clearly",
         "`Is Alive` and `Is Dead` of a player who left gave the player's state when they left";
     ENTITY_REEVAL = "entity.reevaluation", Assumed,
-        "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; entities.ow N1 (2026-12-09, two runs): a text re-evaluating its string showed the time counting on, the same text with None kept its creation time, as assumed; entities.ow N2 (2026-12-11, row 2t): a text a bot's damage rule made showed the bot's name and the damage, 30, from its creation until the bot left 2.7 s later, so it re-evaluates in its creator's context with that run's event values; that it is every tick and the cost are not measured",
+        "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; entities.ow N1 (2026-12-09, two runs): a text re-evaluating its string showed the time counting on, the same text with None kept its creation time, as assumed; entities.ow N2 (2026-12-11, row 2t): a text a bot's damage rule made showed the bot's name and the damage, 30, from its creation until the bot left 2.7 s later, so it re-evaluates in its creator's context with that run's event values; that it is every tick and the cost are not measured; p6-leave-texts.ow W7 (2026-12-13, game 2.26.0.0 - 155905.1, run 4, by eye): a text whose viewers were a variable appeared once the variable named the host, so `Visible To` is re-evaluated; row I: re-evaluated texts made in a global loop, each with `Evaluate Once` of the loop's player, kept their own player, seen for the host against the bots (three bots shared a name)",
         "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown";
-    ENTITY_AFTER_LEAVE = "entity.after-leave", Derived,
-        "entities.ow N3 (2026-12-09, run 2): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; pools.ow E5a to E5d (2026-12-12, game 2.26.0.0): a bot's own rule made a text, an effect and an icon, and a global rule a text and an effect for the bot: after the bot left the entity count was +1 of +3 and the text count +1 of +2, so two of the bot's entities and its text went; that they were its own effect and icon (the icon's `Entity Exists` was False, the effect's True either way) is derived, and beams and in-world texts are taken to go the same way, not checked",
+    ENTITY_AFTER_LEAVE = "entity.after-leave", Measured,
+        "entities.ow N3 (2026-12-09): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; p4-leave.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 7): a bot's own effect, icon and beam each went (-1 each), and its in-world text and HUD progress bar (-2; an in-world bar was not tried), while an effect and an icon a global rule made, seen by the bot only, stayed (0); p6-leave-texts.ow W1 to W5 (runs 4 and 5): global texts for the bot, on the bot, and made last before the leave stayed, the bot's own icon (-1) and texts (-3) went, and destroying their ids after did nothing. Every leaver was a dummy bot destroyed by the program",
         "a player left the match, and the texts, effects and icons their own rules had made went with them";
     CHASE_REEVAL = "chase.reevaluation", Assumed,
         "not checked in game: when a chase re-evaluates its destination and rate, and whether it ends on arrival",
@@ -355,17 +406,23 @@ registry! {
     ONGOING_REEVAL = "entity.ongoing-reevaluation", Assumed,
         "the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled",
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";
-    EXISTS_DESTROYED = "entity.exists-destroyed", Derived,
-        "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); beams and other entities made by actions are taken the same way, not checked; an icon `Destroy Icon` removed is `entity.exists-destroyed-other`, since an icon of a bot that left did not exist (`entity.exists-icon-left`)",
-        "`Entity Exists` of a destroyed effect was True (effects only: `entity.exists-destroyed-other` for the rest)";
-    EXISTS_DESTROYED_OTHER = "entity.exists-destroyed-other", Unknown,
-        "nulls.ow U14 (2026-12-09) saw only an effect; pools.ow E5d (2026-12-12) saw the icon of a bot that left not exist while its effect did, so an icon is not like an effect there; whether an icon `Destroy Icon` removed, a beam or another entity still exists is not measured",
-        "`Entity Exists` of an icon, beam or other entity a destroy action removed was True, as an effect's is";
+    EXISTS_DESTROYED = "entity.exists-destroyed", Measured,
+        "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); p3-destroys-vars.ow D0, D4 (2026-12-13, game 2.26.0.0 - 155905.1, run 6): True again for an effect, and True for a beam effect `Destroy Effect` removed",
+        "`Entity Exists` of a destroyed effect or beam effect was True";
+    EXISTS_DESTROYED_ICON = "entity.exists-destroyed-icon", Measured,
+        "p3-destroys-vars.ow D4 (2026-12-13, game 2.26.0.0 - 155905.1, run 6): `Entity Exists` of an icon `Destroy Icon` removed was False (life.ow Q7, run 13, read the same, but a control of that row failed). An icon that went with its player is the same (`entity.exists-icon-left`)",
+        "`Entity Exists` of an icon that was destroyed, or went with its player, was False";
+    EXISTS_TEXT = "entity.exists-text", Measured,
+        "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1, run 25): an in-world text just made (Text Count + 1) read `Entity Exists` False, and False after its destroy. Whether one exists cannot be asked this way",
+        "`Entity Exists` of an in-world text's id was False, shown or destroyed";
+    EXISTS_TEXT_OTHER = "entity.exists-text-other", Unknown,
+        "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1) asked of an in-world text only; a HUD text and a progress bar text were not read",
+        "`Entity Exists` of a HUD text or a progress bar text was True while it was shown and False after";
     EXISTS_ICON_LEFT = "entity.exists-icon-left", Measured,
         "pools.ow E5d (2026-12-12, game 2.26.0.0): a bot's own rule made a yellow ring (effect) and a skull icon on it; after `Destroy Dummy Bot`, `Entity Exists` read False for the icon (digits 101). The ring's True carries no information: a destroyed effect still exists (U14)",
         "`Entity Exists` of an icon made by a player's own rule, after the player left, was False";
     ENTITY_CAP = "entity.cap", Measured,
-        "entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); pools.ow E2a (2026-12-12, game 2.26.0.0): 100 effects, 100 icons and 100 beams gave new ids 100, 28, 0 and a count of 128, so the three kinds share the 128; E3c: a creation at the cap left `Last Created Entity` Null",
+        "entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); pools.ow E2a (2026-12-12, game 2.26.0.0): 100 effects, 100 icons and 100 beams gave new ids 100, 28, 0 and a count of 128, so the three kinds share the 128; E3c: a creation at the cap left `Last Created Entity` Null; p7-entity-facts.ow B (2026-12-13, game 2.26.0.0 - 155905.1, run 1): with 128 alive, an icon or a beam made in the tick of a destroy was kept",
         "an effect, beam effect or icon was refused over the 128 alive at once, counting all three kinds together, and `Last Created Entity` read null";
     GEOM_ZERO_VECTOR = "geom.zero-vector", Measured,
         "geometry.ow G1 (2026-12-09, again 2026-12-10): `Angle Between Vectors` of a zero vector and forward showed 90",
@@ -952,8 +1009,9 @@ pub fn reference() -> String {
 }
 
 /// Whether two numbers that `==` judges different would plausibly be
-/// equal in game: within 0.1% of the larger (the game's tolerance is
-/// larger than 1e-5 relative, check A16; its size is pending, X9).
+/// equal in game: within 0.1% of the larger. Wider than the band read in
+/// game (between 1.0e-5 and 1.2e-5 at 1, `num.eq-tolerance`), on purpose:
+/// what it is at other magnitudes is not measured.
 pub(crate) fn near_equal(a: f64, b: f64) -> bool {
     a != b && (a - b).abs() <= 1e-3 * a.abs().max(b.abs()).max(1.0)
 }

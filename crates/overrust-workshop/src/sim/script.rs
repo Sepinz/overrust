@@ -442,6 +442,9 @@ where
         if healed > 0.0 {
             self.held.dealt(healee, by);
         }
+        if healed > 0.0 && by.is_none() {
+            self.rely(super::fidelity::HEAL_NULL.dep());
+        }
         let Some(h) = by.filter(|_| healed > 0.0) else {
             return;
         };
@@ -702,6 +705,7 @@ where
     }
 
     fn remove_player(&mut self, k: usize) {
+        self.clear_player_vars(k as u8);
         self.script.gone[k] = true;
         if self.live.leave(k as u8) > 0 {
             self.rely(super::fidelity::ENTITY_AFTER_LEAVE.dep());

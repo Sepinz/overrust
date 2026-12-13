@@ -16,8 +16,9 @@ naming a destroyed entity smaller. It holds whatever other players do
 (the simulator's bots scenario has four players of its own who die and
 respawn), because E1 runs in the tick of every death.
 
-One reading rests on an unmeasured fact and is an INFO row: whether the
-game removes a leaver's own aura (C28, derived from E5d).
+One reading rested on an unmeasured fact when the paste was written, so it
+is an INFO row: whether the game removes a leaver's own aura (C28; it does,
+P4 V1 and V2, 2026-12-13).
 """
 
 from __future__ import annotations
@@ -33,9 +34,9 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pool, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pool, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
@@ -270,9 +271,9 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pools, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pools, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {

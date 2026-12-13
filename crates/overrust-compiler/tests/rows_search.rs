@@ -196,7 +196,8 @@ fn a_rows_held_in_any_or_nested_deeper_are_searched_by_row() {
     assert_eq!(g["at4"], "-1");
     // The sum is left to the game: above 1e8 nothing is folded.
     assert!(!out.contains("3000000000"), "{out}");
-    assert_eq!(g["s"], "3000000000");
+    // The game holds it at 1e8 (num-a.ow Q2, 2026-12-13).
+    assert_eq!(g["s"], "100000000");
 }
 
 #[test]

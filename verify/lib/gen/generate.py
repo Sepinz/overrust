@@ -346,7 +346,9 @@ class Builder:
                             self.checkpoint(f"glue:leave:{b}")
 
     def probe(self):
-        """One operation whose outcome depends on a state unknown, last."""
+        """One destroy of Null, of the wrong kind or of a dead id, last. The
+        2026-12-13 sitting read the first two as no-ops (C20, C21); the third
+        still rests on C13, id reuse."""
         options = []
         nulls = [v for v, val in self.world.vars if val is None]
         if nulls:

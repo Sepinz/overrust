@@ -63,9 +63,55 @@ pub(crate) struct Kind {
 }
 
 impl Kind {
+    /// Effects and beam effects, which still "exist" once destroyed.
+    fn is_effect(&self) -> bool {
+        self.creates.contains(&"create_effect")
+    }
+
     /// Whether its destroy-all names players: health pools.
     pub(crate) fn player_owned(&self) -> bool {
         self.creates == ["add_health_pool_to_player"]
+    }
+}
+
+/// [`Live::tracked`] of an object of no [`KINDS`] kind.
+const UNTRACKED: u8 = u8::MAX;
+
+/// What `Entity Exists` finds of an entity this run made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Existence {
+    Alive,
+    /// An effect or beam effect destroyed, or gone with its player.
+    DeadEffect,
+    /// An icon destroyed, or gone with its player.
+    DeadIcon,
+    /// An in-world text, shown or destroyed: its id names no entity.
+    InWorldText,
+    /// A HUD text or a progress bar text, and whether it is shown.
+    OtherText(bool),
+    /// Another kind (health pools, modifications), removed.
+    Gone,
+}
+
+impl Existence {
+    pub(crate) fn is_true(self) -> bool {
+        match self {
+            Existence::Alive | Existence::DeadEffect => true,
+            Existence::OtherText(shown) => shown,
+            Existence::DeadIcon | Existence::InWorldText | Existence::Gone => false,
+        }
+    }
+
+    /// The ledger entry the answer rests on, if it has one.
+    pub(crate) fn rule(self) -> Option<super::fidelity::Rule> {
+        use super::fidelity as f;
+        match self {
+            Existence::DeadEffect => Some(f::EXISTS_DESTROYED),
+            Existence::DeadIcon => Some(f::EXISTS_DESTROYED_ICON),
+            Existence::InWorldText => Some(f::EXISTS_TEXT),
+            Existence::OtherText(_) => Some(f::EXISTS_TEXT_OTHER),
+            Existence::Alive | Existence::Gone => None,
+        }
     }
 }
 
@@ -269,28 +315,24 @@ pub struct Live {
     /// or icon was made by, where a player's rule made it.
     pub(crate) maker: Option<u8>,
     made_by: HashMap<u64, u8>,
-    /// Effects, beam effects and icons destroyed: they still "exist"
-    /// (nulls.ow U14). One entry per one destroyed, for the run, like
+    /// Effects and beam effects destroyed: they still "exist" (nulls.ow
+    /// U14; p3-destroys.ow D0, D4), as an icon does not (D4). One entry per one destroyed, for the run, like
     /// `tracked`'s byte per object made.
     destroyed: HashSet<u64, BuildHasherDefault<Handles>>,
-    /// Of those, the icons (not effects, which nulls.ow U14 saw): what
-    /// `Entity Exists` says of them is not measured
-    /// (`fidelity::EXISTS_DESTROYED_OTHER`).
-    destroyed_icons: HashSet<u64, BuildHasherDefault<Handles>>,
     /// What the last [`Self::apply`] refused over a limit counts towards.
     last_refused: Option<Counts>,
-    /// Per kind of `CREATIONS`, whether each object made was of a tracked
-    /// kind (one byte each: hashing every creation's handle into a set
+    /// Per kind of `CREATIONS`, the [`KINDS`] kind of each object made, or
+    /// [`UNTRACKED`] (one byte each: hashing every creation's handle into a set
     /// cost more than the run's other work in programs that create
     /// entities every tick). It grows by one byte per object made, for
     /// the run: bounded by the actions the run may take (the action and
     /// work limits), not by the entity limits.
-    tracked: Vec<Vec<bool>>,
-    /// The handles of [`Self::tracked`] objects, alive or not, filled in
+    tracked: Vec<Vec<u8>>,
+    /// The handles and kinds of [`Self::tracked`] objects, alive or not, filled in
     /// only when `Entity Exists` asks ([`Self::catch_up`]), up to
     /// `indexed` objects of each kind; it grows likewise, by one handle per
     /// object made before the last such read.
-    seen: HashSet<u64, BuildHasherDefault<Handles>>,
+    seen: HashMap<u64, u8, BuildHasherDefault<Handles>>,
     indexed: Vec<u32>,
     /// The players each health pool was added to: removing all of a
     /// player's pools removes those added to that player (a pool added to
@@ -308,10 +350,9 @@ impl Default for Live {
             maker: None,
             made_by: HashMap::new(),
             destroyed: HashSet::default(),
-            destroyed_icons: HashSet::default(),
             last_refused: None,
             tracked: vec![Vec::new(); CREATIONS.len()],
-            seen: HashSet::default(),
+            seen: HashMap::default(),
             indexed: vec![0; CREATIONS.len()],
             owners: HashMap::new(),
         }
@@ -351,7 +392,7 @@ impl Live {
                 }
                 self.refused[h] = false;
                 self.made[h] += 1;
-                self.tracked[h].push(kind.is_some());
+                self.tracked[h].push(kind.unwrap_or(UNTRACKED));
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);
                 if let Some(p) = self.maker
@@ -369,21 +410,14 @@ impl Live {
                 Some(k)
             }
             Does::Destroy { kind, all } => {
-                if KINDS[usize::from(kind)].counts == Counts::Entity {
+                if KINDS[usize::from(kind)].is_effect() {
                     let set = &self.sets[usize::from(kind)];
-                    let icons = KINDS[usize::from(kind)].creates == ["create_icon"];
                     if all {
                         self.destroyed.extend(set.keys().copied());
-                        if icons {
-                            self.destroyed_icons.extend(set.keys().copied());
-                        }
                     } else if let Some(Value::Opaque(h)) = args.first()
                         && set.contains_key(h)
                     {
                         self.destroyed.insert(*h);
-                        if icons {
-                            self.destroyed_icons.insert(*h);
-                        }
                     }
                 }
                 let set = &mut self.sets[usize::from(kind)];
@@ -412,8 +446,11 @@ impl Live {
                     if KINDS[usize::from(kind)].player_owned() {
                         self.owners.clear();
                     }
-                } else if let Some(Value::Opaque(h)) = args.first() {
-                    set.remove(h);
+                } else if let Some(Value::Opaque(h)) = args.first()
+                    && set.remove(h).is_some()
+                {
+                    // An id of another kind is left alone, its maker as well
+                    // (p3-destroys-vars.ow D3, 2026-12-13).
                     self.owners.remove(h);
                     self.made_by.remove(h);
                 }
@@ -452,11 +489,11 @@ impl Live {
         let made_by = &self.made_by;
         for (k, set) in self.sets.iter_mut().enumerate() {
             let before = set.len();
-            let entity = KINDS[k].counts == Counts::Entity && KINDS[k].creates != ["create_icon"];
+            let effect = KINDS[k].is_effect();
             let destroyed = &mut self.destroyed;
             set.retain(|h, _| {
                 let keep = made_by.get(h) != Some(&p);
-                if !keep && entity {
+                if !keep && effect {
                     destroyed.insert(*h);
                 }
                 keep
@@ -477,35 +514,34 @@ impl Live {
     pub(crate) fn catch_up(&mut self) {
         for (h, made) in self.tracked.iter().enumerate() {
             let from = self.indexed[h] as usize;
-            for (i, _) in made.iter().enumerate().skip(from).filter(|(_, t)| **t) {
-                self.seen.insert(handle(h, i as u32 + 1));
+            for (i, &k) in made.iter().enumerate().skip(from) {
+                if k != UNTRACKED {
+                    self.seen.insert(handle(h, i as u32 + 1), k);
+                }
             }
             self.indexed[h] = made.len() as u32;
         }
     }
 
-    /// Whether the entity `handle` exists: `Some` for an entity of a
-    /// tracked kind this run made, `None` for any other; and whether the
-    /// answer is a destroyed effect, beam or icon's. Those still exist:
-    /// nulls.ow U14 (2026-12-09) read `Entity Exists` True a second after
-    /// `Destroy Effect` (`fidelity::EXISTS_DESTROYED`). Other kinds (health
-    /// pools, modifications) exist while alive. Indexed as of the last
-    /// [`Self::catch_up`].
-    pub(crate) fn exists(&self, handle: u64) -> Option<(bool, bool)> {
-        self.seen.contains(&handle).then(|| {
-            if self.sets.iter().any(|s| s.contains_key(&handle)) {
-                (true, false)
-            } else if self.destroyed.contains(&handle) {
-                (true, true)
-            } else {
-                (false, false)
-            }
+    /// What `Entity Exists` finds of `handle`: `Some` for an entity of a
+    /// tracked kind this run made, `None` for any other. Indexed as of the
+    /// last [`Self::catch_up`].
+    pub(crate) fn exists(&self, handle: u64) -> Option<Existence> {
+        let k = usize::from(*self.seen.get(&handle)?);
+        let alive = self.alive(k, handle);
+        Some(if KINDS[k].creates == ["create_in_world_text"] {
+            Existence::InWorldText
+        } else if KINDS[k].counts == Counts::Text {
+            Existence::OtherText(alive)
+        } else if alive {
+            Existence::Alive
+        } else if self.destroyed.contains(&handle) {
+            Existence::DeadEffect
+        } else if KINDS[k].counts == Counts::Entity {
+            Existence::DeadIcon
+        } else {
+            Existence::Gone
         })
-    }
-
-    /// Whether `handle` is an icon a destroy action removed.
-    pub(crate) fn destroyed_icon(&self, handle: u64) -> bool {
-        self.destroyed_icons.contains(&handle)
     }
 
     /// What the last [`Self::apply`] refused over a limit counts towards,

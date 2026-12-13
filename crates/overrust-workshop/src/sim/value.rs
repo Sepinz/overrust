@@ -230,22 +230,41 @@ impl Value {
     }
 }
 
-/// The simulator's value of the game's number ceiling M: a number beyond
-/// it is held here, with its sign (`num.overflow`).
+/// The simulator's value of the game's number ceiling M: a number above
+/// 1e8 is held here, with its sign (`num.overflow`).
 ///
-/// What is measured (n-ledger.ow N4, 2026-12-12, game 2.26.0.0): `3e38 *
-/// 10`, `3e38` and `1e30`, each worked out at run time, are one value M:
-/// every quotient of two of them is 1, `M > 1e8`, and a HUD text writes M
-/// as `100000000` ([`CEILING_TEXT`]). What is not: M itself, and where
-/// the ceiling begins (at or below 1e30). 1e30 is the largest number
-/// measured to act as M, so it is the stand-in for both: the simulator
-/// changes no number below it. `num.ceiling-value` is the entry for this.
-pub const NUMBER_CEILING: f64 = 1e30_f32 as f64;
+/// Two sittings read it:
+///
+/// * n-ledger.ow N4 (2026-12-12): `3e38 * 10`, `3e38` and `1e30`, worked
+///   out at run time, are one value M; `M > 1e8` is True and `M == 1e8`
+///   False; a HUD text writes it as `100000000` ([`CEILING_TEXT`]).
+/// * num-a.ow Q2 (2026-12-13, run 11): powers of ten built at run time are
+///   held from 10^9 on, and `10^9 / 10^8` is written `1`, as if M were 1e8.
+///
+/// The first 32-bit number above 1e8 (100000008) keeps every comparison of
+/// N4b, and [`ceiling_dividend`] the quotient of Q2. That M is this number
+/// is the simulator's stand-in, not a reading: `num.ceiling-value`.
+pub const NUMBER_CEILING: f64 = 100_000_008.0;
+
+/// The largest number the game was seen to compute and leave as it is
+/// (num-a.ow Q2c, 2026-12-13: `10^8 / 10^7` is 10).
+pub const LARGEST_PLAIN: f64 = 1e8;
+
+/// The dividend M of a division by `by`: 1e8 over 1e8, since `10^9 / 10^8`
+/// was written `1` (num-a.ow Q2a), where a quotient a step from 1 would be
+/// written `1.00` here. Over any other divisor M stays what it is: `M / 1`
+/// is M, as the compiler's `x / 1` to `x` takes it (neither was read).
+pub fn ceiling_dividend(n: f64, by: f64) -> f64 {
+    if n.abs() == NUMBER_CEILING && by.abs() == LARGEST_PLAIN {
+        LARGEST_PLAIN.copysign(n)
+    } else {
+        n
+    }
+}
 
 /// What a text shows for M (and, negative, with a minus sign): the HUD
-/// printed `3e38 * 10` as 100000000 although it is above 1e8 (N4a, N4b).
-/// What it shows for other numbers between 1e8 and the ceiling is not
-/// measured; the simulator writes those in full.
+/// printed `3e38 * 10` as 100000000 although it is above 1e8 (N4a, N4b),
+/// and 10^9 and 10^12 the same (num-a.ow Q2c).
 pub const CEILING_TEXT: &str = "100000000";
 
 /// Rounds to the game's 32-bit numbers; NaN and -0 become 0, and a number
@@ -255,8 +274,9 @@ pub fn f32_num(n: f64) -> f64 {
     if r.is_nan() {
         return 0.0;
     }
-    // A number above the ceiling is M (numerics.ow N4, n-ledger.ow N4a).
-    if r.abs() > NUMBER_CEILING {
+    // A number above 1e8 is M (numerics.ow N4, n-ledger.ow N4a, num-a.ow
+    // Q2).
+    if r.abs() > LARGEST_PLAIN {
         return NUMBER_CEILING.copysign(r);
     }
     // Numbers below the least normal 32-bit number are flushed to 0
@@ -353,12 +373,13 @@ impl fmt::Display for Value {
 }
 
 /// The absolute band within which the game's `==` holds two numbers
-/// equal, as modelled: 1/65536 (about 1.5e-5). Check A16 and numerics N6
-/// and N8 saw `1 + 0.00001` equal to 1 (a 32-bit difference of 1.0014e-5);
-/// check X9 (2026-12-09) saw `1 + 0.0001` and `1000 + 0.01` unequal. A
-/// band relative to the larger number would hold the second equal, so the
-/// band is absolute, somewhere in [1.0014e-5, 1e-4): `fidelity::EQ_TOLERANCE`.
-pub const EQ_BAND: f64 = 1.0 / 65536.0;
+/// equal, as modelled: 1.1e-5. Check A16 and numerics N6 and N8 saw
+/// `1 + 0.00001` equal to 1 (a 32-bit difference of 1.0014e-5); num-b.ow
+/// Q9 (2026-12-13) saw `1 + 0.000012` (1.2040e-5) and `1000 + 0.002`
+/// unequal. A band relative to the larger number would hold the last
+/// equal, so the band is absolute, its end somewhere in [1.0014e-5,
+/// 1.2040e-5): `fidelity::EQ_TOLERANCE`.
+pub const EQ_BAND: f64 = 1.1e-5;
 
 /// The game's `==` on two numbers, and whether the verdict rested on the
 /// band (`fidelity::near_equal`).

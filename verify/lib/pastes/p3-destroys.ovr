@@ -180,6 +180,7 @@ global d4_icon: Number = 0;
 global d4_icon_exists: Number = 0;
 global d4_made: Number = 0;
 global e1: Number = 0;
+global nul = null;
 
 #[subroutine(global)]
 fn make_six() {
@@ -237,19 +238,20 @@ rule "P3 destroys" {
     wait(0.25);
     d1_reached = 2;
     small_message(all_players(), "P3 D1: Destroy HUD Text of Null");
-    destroy_hud_text(null);
+    nul = null;
+    destroy_hud_text(nul);
     wait(0.25);
     d1_reached = 3;
     small_message(all_players(), "P3 D1: Destroy In-World Text of Null");
-    destroy_in_world_text(null);
+    destroy_in_world_text(nul);
     wait(0.25);
     d1_reached = 4;
     small_message(all_players(), "P3 D1: Destroy Progress Bar HUD Text of Null");
-    destroy_progress_bar_hud_text(null);
+    destroy_progress_bar_hud_text(nul);
     wait(0.25);
     d1_reached = 5;
     small_message(all_players(), "P3 D1: Destroy Progress Bar In-World Text of Null");
-    destroy_progress_bar_in_world_text(null);
+    destroy_progress_bar_in_world_text(nul);
     wait(0.25);
     d1_reached = 6;
     d1_e = entity_count() - e0;

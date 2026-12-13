@@ -630,11 +630,18 @@ where
         end: usize,
         ev: Option<u8>,
     ) -> usize {
+        // On a player who left it runs no turn, whatever the variable reads
+        // (p9-left-writes.ow, 2026-12-13: an observation, `var.leaver-for`).
+        let leaver = matches!(player, Some(Value::Player(p)) if self.is_leaver(*p));
         let v = self.for_var(player, var).to_num();
         let stop = self.eval(stop, ev).to_num();
         let step = self.eval(step, ev).to_num();
         // A step of 0 counts up: `For(i, 0, 3, 0)` runs for ever (check F1,
         // 2026-12-01), as W0107 warns.
+        if leaver {
+            self.rely_leaver_for(player);
+            return end + 1;
+        }
         let go = if step >= 0.0 { v < stop } else { v > stop };
         if go { head + 1 } else { end + 1 }
     }
@@ -897,9 +904,13 @@ where
                     if raw.fract() != 0.0 {
                         self.rely(super::fidelity::ARRAY_FRACTIONAL_WRITE.dep());
                     }
-                    let i = super::eval::fractional_index(raw);
-                    if i < 0.0 {
+                    let mut i = super::eval::fractional_index(raw);
+                    if raw == -1.0 {
+                        // Element 0 is written (arrays.ow Q8a, 2026-12-13).
                         self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE.dep());
+                        i = 0.0;
+                    } else if i < 0.0 {
+                        self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE_OTHER.dep());
                         continue;
                     }
                     let i = i as usize;
