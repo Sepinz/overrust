@@ -18,13 +18,16 @@ A reading that is inconclusive leaves its parameter unknown; it never becomes a 
 ## Running
 
 ```sh
-# all tests (test_diff needs the binary; it is skipped without one)
+# the binary is never guessed: name the build (a stale build gave a false C19 finding)
+export OVERRUST=/path/to/phase3-main/target/release/overrust.exe
+
+# all tests (test_diff's end-to-end tests are skipped without $OVERRUST)
 for t in verify/lib/test_*.py; do python -I "$t"; done
 
-# the differential run (binary: --overrust, $OVERRUST, or C:/Projects/OverRust-p3/target/release/overrust.exe)
+# the differential run; the report records the binary's path, sha256 and git describe
 python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --out r.json --save findings/
 
-# the pastes: write, compile, hash
+# the pastes: write, compile, simulate, hash
 python -I verify/lib/pastes/gen.py
 ```
 
@@ -69,20 +72,30 @@ The defaults are those of the design. `unknown` means a sequence that consults t
 
 Rows the model takes as given: X1 (assumed: a leave removes nothing it does not concern), X2 (assumed: Create Dummy Bot sets Last Created Entity to the bot), X3 (assumed: a live entity's Entity Exists is True) and C34. C23, C31 and C35 are out of the model.
 
+Three rows were measured on one kind only, so the other kinds rest on assumed rows. The runner classes a difference resting on one of these as *assumed*, never as a discrepancy:
+
+| Measured | Assumed |
+|---|---|
+| C7: counts update in the destroy's tick, effects only (pools E3a) | C7b: icons, beams, texts |
+| C8: a freed slot is usable in the same tick, effects only (E3a) | C8b: icons, beams |
+| C14: an id is never Null or 0, effect and text ids only (U3–U4) | C14b: icon and beam ids |
+
 ## Pastes
 
 | Paste | Rows | Control rows | sha256 (.ow) |
 |---|---|---|---|
 | `p1-textcap` | C3, C9, C11 | T0, T1, T4 | see MANIFEST.tsv |
 | `p2-ids` | C13 | I0, I3 | |
-| `p3-destroys` | C17, C18, C20–C22 | D0, D1 ×2 | |
-| `p4-leave` | C28–C30, C32, C33 | V0 ×3 | |
+| `p3-destroys` | C17, C18, C20–C22 | D0, D1 ×2, D4 made | |
+| `p4-leave` | C28–C30, C32, C33 | V0 ×3, V1–V6 made ×3 | |
 
-Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. INFO rows name the hypothesis each reading matches. All four compile, and all four reach stage 99 with every control row passing in `overrust simulate` (a smoke test, not evidence). They have not been run in Overwatch.
+Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. Every header is a fixed label of at most 40 characters; readings and verdicts are in the subheader. INFO rows name the hypothesis each reading matches. A reading about an entity counts only if a control row shows the entity was made; otherwise its INFO row says "not decided". V6 says "rule did not run" when the left rule never fired.
+
+`pastes/gen.py` compiles the pastes with the pinned build, phase3/main d5d1361 (`v1.0.0-rc.4-105-gd5d1361`, sha256 `78d2fbe5be3f0cbd25beb3c789ad6472f911bae89c5a7e9e8a8b4c0f5b1ebc5c`). `MANIFEST.tsv` names that build in its first line. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
 
 ## Differential run: N = 60, seed 1000
 
-`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants`. The run was made at commit 9b536c8 against `C:/Projects/OverRust-p3/target/release/overrust.exe` on 2026-12-13.
+`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 at commit 6669910, with the pinned build: phase3/main d5d1361, `v1.0.0-rc.4-105-gd5d1361`, sha256 `78d2fbe5be3f0cbd25beb3c789ad6472f911bae89c5a7e9e8a8b4c0f5b1ebc5c`.
 
 **Totals**
 
@@ -92,16 +105,15 @@ Each paste shows a top line `N passed N failed`, a report code (one bit per cont
 
 **Findings**
 
-There were 504 findings. Every one is a simulator difference from a *measured* row, and there are only two kinds:
+There were 361 findings, all from one simulator difference from a *measured* row:
 
 | Row | What the simulator does | Count | Seeds |
 |---|---|---|---|
-| T8 (measured: `verify/events.ovr` T8) | In `simulate --scenario bots`, `destroy_dummy_bot` fires no Player Left Match: `life:left_fired` reads 0 where the model has 1 or more. `overrust test` does fire it, so the bots scenario's world is what differs. | 361 | 38 sequences, every one with a leave |
-| C19 (measured: pools E5d) | The leaver's own icon is removed (Entity Count drops), but Entity Exists of it reads True, not False. Minimal reproduction: an icon made by a bot's own rule, then `destroy_dummy_bot`. | 143 | 11 sequences |
-
-The first run of the classifier put 48 of these (40 T8, 8 C19, all at `probe:` checkpoints) in "unexplained". At those checkpoints the field also depends on an unknown, and no value of the unknown reproduces the simulator's reading. The classifier now gives such a field the status of its known rows. Seeds 1006 and 1039 were re-run after the change and came out `measured` only.
+| T8 (measured: `verify/events.ovr` T8) | In `simulate --scenario bots`, `destroy_dummy_bot` fires no Player Left Match: `life:left_fired` reads 0 where the model has 1 or more. `overrust test` does fire it. The simulator disagrees with itself here: sim/script.rs fires the event only when `script.on`. Another branch owns that fix. | 361 | 38 sequences, every one with a leave |
 
 None of the differences fall in the classes *derived*, *assumed*, *unknown*, *runner* or *unexplained*.
+
+An earlier run (commit 9b536c8, 2026-12-13) against a 2026-12-12 build of `C:/Projects/OverRust-p3` also reported 143 C19 differences: a left owner's icon read Entity Exists True. That build predated d5d1361, which added `entity.exists-icon-left`. On the pinned build the icon reads 0, so that finding was an artefact of the stale binary. That is why `diff/sim.py` has no default binary any more.
 
 **What the simulator's hypotheses settle**
 
@@ -127,12 +139,12 @@ A model mutant is killed on a seed when it has more differences from the simulat
 | `text_refused_lti_null` | 36 |
 | `entity_refused_lce_keep` | 35 |
 | `exists_after_destroy_effect_no` | 33 |
+| `exists_after_leave_icon_yes` | 11 |
 | `leave_keeps_own_hud` | 17 |
 | `leave_removes_viewer_only_hud` | 7 |
-| `exists_after_leave_icon_yes` | survives |
 | `no_left_event_on_bot_leave` | survives |
 
-The two survivors are expected, because each matches one of the simulator differences above (C19 and T8).
+The one survivor is expected: it flips T8, the row the simulator itself breaks.
 
 **Library mutants**
 
@@ -161,3 +173,4 @@ The correct RFC library itself violates O14 and O9 at the text cap under C11 = k
 * **The runner uses `overrust simulate --scenario bots`, not `overrust test`**, because observations cannot be read out of a test.
   * The scenario's own players hold slots 0 and 1, so at most 4 bots are used, in Team 2 slots 2–5.
   * Observations are banked 8 checkpoints per array, because a Workshop array holds at most 1000 elements.
+* **Bytecode in history.** Commits 95784f5 to 31d5aed tracked 13 `__pycache__/*.pyc` files under `verify/lib`. Commit 9b536c8 untracked them, and `verify/lib/.gitignore` now ignores them. The history was left as it is.

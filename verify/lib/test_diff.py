@@ -35,9 +35,10 @@ POOL = 60  # candidate sequences: run.sequences(POOL, 1000), as the README run
 
 # Model mutants the simulator is expected to agree with: the simulator
 # itself differs from the measured row the mutant flips (README findings).
-KNOWN_SURVIVORS = {
-    "exists_after_leave_icon_yes": "simulator reads Entity Exists True for a left owner's icon (C19)",
-}
+# None among MODEL_MUTANTS on phase3/main d5d1361; the C19 survivor of the
+# 2026-12-12 build is gone. (EXTRA_MODEL_MUTANTS' no_left_event_on_bot_leave
+# survives by T8 and is not checked here.)
+KNOWN_SURVIVORS: dict[str, str] = {}
 
 
 def pick(seqs):
@@ -102,11 +103,11 @@ class EndToEnd(unittest.TestCase):
                 self.assertNotEqual(f.cls, "unexplained", (res.seed, f))
 
     def test_known_simulator_differences_are_classed_measured(self):
-        """The two simulator differences from measured rows found on
-        2026-12-13 (README): Player Left Match not fired in the
-        `--scenario bots` world (T8) and Entity Exists True for an icon
-        whose owner left (C19). Any other measured difference is new."""
-        known = {("life:left_fired", ("T8",)), ("exists", ("C19",))}
+        """The one simulator difference from a measured row on phase3/main
+        d5d1361 (README): Player Left Match is not fired in the
+        `--scenario bots` world (T8; sim/script.rs fires it only when
+        script.on). Any other measured difference is new."""
+        known = {("life:left_fired", ("T8",))}
         for res in self.results:
             for f in res.findings:
                 if f.cls == "measured":
