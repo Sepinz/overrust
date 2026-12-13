@@ -460,8 +460,15 @@ fn probes(f: &Func, m: &Module) -> Result<Probes, String> {
             plain_args.push(format!("|| {n}"));
             alt_args.push((t.to_string(), format!("|| {}", costlier(t, &n))));
         } else if ty == "fn" {
+            // A closure of a player that gives a number reads one of the
+            // player's numbers.
+            let of_player = f
+                .signature
+                .contains(&format!("{name}: fn(Player) -> Number"));
             let (a, b) = if *bool_closure {
                 ("|x| x > 0", "|x| x + 1 > 0")
+            } else if of_player {
+                ("|x| score_of(x)", "|x| score_of(x) + 1")
             } else {
                 ("|x| x", "|x| x + 1")
             };

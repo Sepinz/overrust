@@ -216,7 +216,7 @@ elements are in the caller's: price those calls with this table.
 | `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar` | 38 | 4 | 0 | 1 | 0 | fixed |
 | `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar` | 36 | 3 | 0 | 1 | 0 | fixed |
 | `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText` | 37 | 4 | 0 | 1 | 0 | fixed |
-| `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud` | - | - | - | - | - | not measured: probe: E0530: the closure `key` should give `Number`, but this gives `Player` |
+| `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud` | 74 | 4 | 1 | 1 | 0 | depends on arguments: reads `key` 3 times |
 | `fn texts_free(reserve: Number = 0) -> Number` | 7 | 0 | 0 | 0 | 0 | fixed |
 | `fn texts_fit(n: Number, reserve: Number = 0) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |
 
@@ -246,7 +246,3 @@ elements are in the caller's: price those calls with this table.
 | `fn Box::between(a: Vector, b: Vector) -> Self` | 44 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 6 times, reads `b` 6 times |
 | `fn Box::contains(&self, p: Player) -> Bool` | 56 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times |
 | `fn Box::players(&self, team: Team) -> Array<Player>` | 57 | 0 | 0 | 0 | 0 | fixed |
-
-Not measured:
-
-* fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud: probe: E0530: the closure `key` should give `Number`, but this gives `Player`
