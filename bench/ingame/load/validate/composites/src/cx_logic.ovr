@@ -1,0 +1,58 @@
+// CX-logic: derived from our hand-written workloads (bench/p3/gen/src), never corpus programs.
+// Bodies of c01_identities (identities), p02_deadbranch (configuration branches and a counter)
+// and c07_helper (a scoring helper used several times). Edits: the rules are merged into one
+// global rule without conditions (the harness gate replaces `match_time() > 0` and `x < 100`);
+// c07's player variables are globals and its `small_message` is left out (a message every tick
+// is not a realistic rate); `wait(1); loop_if_condition_is_true();` ends the rule (build.py drops
+// both when it takes the compiled actions into the harness loop).
+const DEBUG: Bool = false;
+const MODE: Number = 2;
+global a: Number;
+global b: Number;
+global r1: Number;
+global r2: Number;
+global r3: Number;
+global r4: Bool;
+global r5: Bool;
+global r6: Bool;
+global x: Number;
+global y: Number;
+global best: Number;
+global worst: Number;
+global total: Number;
+global kills: Number;
+global assists: Number;
+global deaths: Number;
+global rating: Number;
+fn score_of() -> Number {
+    kills * 3 + assists - deaths
+}
+rule "logic" {
+    r1 = a + 0;
+    r2 = b * 1;
+    r3 = a - a;
+    r4 = (a > 1) && true;
+    r5 = !(!(b > 2));
+    r6 = !(a > 1 || b > 2);
+    if DEBUG {
+        big_message(all_players(), format!("debug {}", x));
+        x = 0;
+    }
+    if MODE == 1 {
+        y = 10;
+    } else if MODE == 2 {
+        y = 20;
+    } else {
+        y = 30;
+    }
+    x += 1;
+    rating = score_of();
+    best = max(best, score_of());
+    worst = min(worst, score_of());
+    total += score_of();
+    if score_of() > 10 {
+        kills = 0;
+    }
+    wait(1);
+    loop_if_condition_is_true();
+}

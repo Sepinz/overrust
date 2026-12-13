@@ -1,0 +1,54 @@
+variables
+{
+	global:
+		0: a
+		1: b
+		2: r1
+		3: r2
+		4: r3
+		5: r4
+		6: r5
+		7: r6
+		8: x
+		9: y
+		10: best
+		11: worst
+		12: total
+		13: kills
+		14: assists
+		15: deaths
+		16: rating
+		17: _hoist17
+		18: _hoist18
+}
+
+rule("logic")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.r1 = Global.a + 0;
+		Global.r2 = Global.b * 1;
+		Global.r3 = Global.a - Global.a;
+		Global._hoist17 = Global.a > 1;
+		Global.r4 = Global._hoist17;
+		Global._hoist18 = Global.b > 2;
+		Global.r5 = Global._hoist18;
+		Global.r6 = !(Global._hoist17 || Global._hoist18);
+		Global.y = 20;
+		Global.x += 1;
+		Global.rating = ((Global.kills * 3) + Global.assists) - Global.deaths;
+		Modify Global Variable(best, Max, ((Global.kills * 3) + Global.assists) - Global.deaths);
+		Modify Global Variable(worst, Min, ((Global.kills * 3) + Global.assists) - Global.deaths);
+		Global.total += ((Global.kills * 3) + Global.assists) - Global.deaths;
+		If((((Global.kills * 3) + Global.assists) - Global.deaths) > 10);
+			Global.kills = 0;
+		End;
+		Wait(1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

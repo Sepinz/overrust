@@ -1,0 +1,52 @@
+variables
+{
+	global:
+		0: alive
+		1: ranked
+		2: hps
+		3: top
+		4: n
+		5: arr
+		6: first
+		7: last
+		8: everyone
+		9: heroes
+		10: result
+		11: target
+		12: _tmp0
+		13: _hoist13
+
+	player:
+		0: p_score
+}
+
+rule("players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._hoist13 = All Players(All Teams);
+		Global.alive = Filtered Array(Global._hoist13, Is Alive(Current Array Element) && (Current Array Element.p_score > 2));
+		Global.ranked = Sorted Array(Global.alive, Current Array Element.p_score * (-1));
+		Global.hps = Mapped Array(Global.ranked, Health(Current Array Element));
+		Global.top = First Of(Global.ranked);
+		Global.n = Count Of(Global.alive);
+		If(Array Contains(All Players(Team 1), Global.top));
+			Global.n += 100;
+		End;
+		Global.arr = Mapped Array(Global._hoist13, Health(Current Array Element));
+		Global.first = First Of(Global.arr);
+		Global.last = Global.arr[Count Of(Global.arr) - 1];
+		Global.everyone = Global._hoist13;
+		Global.heroes = Number Of Heroes(Hero(Ana), All Teams);
+		Global._tmp0 = Eye Position(Host Player);
+		Global.target = Ray Cast Hit Position(Global._tmp0, Global._tmp0 + (Facing Direction Of(Host Player) * 30), Global._hoist13, Host Player, True);
+		Global.result = (Health(Host Player) / Max Health(Host Player)) * 100;
+		Wait(1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

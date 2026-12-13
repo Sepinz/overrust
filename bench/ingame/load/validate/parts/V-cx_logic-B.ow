@@ -1,0 +1,231 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: cg0
+		11: cg1
+		12: cg2
+		13: cg3
+		14: cg4
+		15: cg5
+		16: cg6
+		17: cg7
+		18: cg8
+		19: cg9
+		20: cg10
+		21: cg11
+		22: cg12
+		23: cg13
+		24: cg14
+		25: cg15
+		26: cg16
+		27: cg17
+		28: cg18
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("V:cx_logic A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 9, 1);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("V:cx_logic B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 9, 1);
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+			Global.cg2 = Global.cg0 + 0;
+			Global.cg3 = Global.cg1 * 1;
+			Global.cg4 = Global.cg0 - Global.cg0;
+			Global.cg17 = Global.cg0 > 1;
+			Global.cg5 = Global.cg17;
+			Global.cg18 = Global.cg1 > 2;
+			Global.cg6 = Global.cg18;
+			Global.cg7 = !(Global.cg17 || Global.cg18);
+			Global.cg9 = 20;
+			Global.cg8 += 1;
+			Global.cg16 = ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			Modify Global Variable(cg10, Max, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Modify Global Variable(cg11, Min, ((Global.cg13 * 3) + Global.cg14) - Global.cg15);
+			Global.cg12 += ((Global.cg13 * 3) + Global.cg14) - Global.cg15;
+			If((((Global.cg13 * 3) + Global.cg14) - Global.cg15) > 10);
+				Global.cg13 = 0;
+			End;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

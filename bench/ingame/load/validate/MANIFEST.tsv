@@ -1,0 +1,46 @@
+order	file	sha256	experiments	rules	minutes	overrust_check
+1	pastes/V1-actions.ow	90c4eda0cf033de1e1e445d00b33d94723a780cff3d7124d2357dd069f26a888	P:value,F3-AA,V:act_vm,V:act_rm,V:act_lit1000,V:act_lit3000	24	14.8	pass
+2	pastes/V2-entities-hud.ow	22c708cb34d8c92f03bceeb38f25d75864801c370fb5065e775f28818cc063b5	P:value,F3-AA,V:hud4,V:hud9,V:hud_dh,V:iwt4	24	14.8	pass
+3	pastes/V3-entities-kinds.ow	def35a29c4c8946b480d0f8a4b7a23d983a78ec587de6ad458188e87e5a662c1	P:value,F3-AA,V:iwt_dall,V:icon4,V:effect4,V:beam4	24	14.8	pass
+4	pastes/V4-composites.ow	e7870d07ac35986cc777477d05288f5aff7b276b68810719d7a480ee575ae859	P:value,F3-AA,V:cx_tables,V:cx_logic,V:cx_players	22	12.8	pass
+-	controls/P-value.ow	9a036ef91005a2cf8702ff9abe96c21f535ec684a83e910336f41517fda09fa1	committed copy (standalone fallback)	14	4.8	pass
+-	controls/F3-AA.ow	e4d05de8b36c56285a6cd90bb4cd4f4b85b12dc8e8044c3c138e58c42e0f6590	committed copy (standalone fallback)	14	4.8	pass
+support	parts/F3-AA-A.ow	f32ace09241c0a4f0dd9d817ada3ae6c0d7939740f10102b967a4915f0502c97	standalone part for overrust cost	3	-	pass
+support	parts/F3-AA-B.ow	ac3c55500fbc65dd403394e35f47604ad3b0fb4c017ea2105dac6c46507e6a8a	standalone part for overrust cost	3	-	pass
+support	parts/P-value-A.ow	dceb28de5822827a268ab8683d1fb72d4f7ae9f313ea3e0cc784f6a3fe880536	standalone part for overrust cost	3	-	pass
+support	parts/P-value-B.ow	ac04e7c1db09570408e9ccf917b678aa0d01d830e9187031c49ceb39029f8525	standalone part for overrust cost	3	-	pass
+support	parts/V-act_lit1000-A.ow	6d70e502a17152f1cc5e70f97562a9e557401f5e2aa6f1c11be82fe93f2af404	standalone part for overrust cost	3	-	pass
+support	parts/V-act_lit1000-B.ow	c50c24f2949b3130e4aa2eedb1ef4b9f47e02657788ea93aea991229a5b1f91a	standalone part for overrust cost	3	-	pass
+support	parts/V-act_lit3000-A.ow	c4a8ccbb304a1170f381413d5ca7cebd7622a1bab67a13f533e3b0221608523d	standalone part for overrust cost	3	-	pass
+support	parts/V-act_lit3000-B.ow	f4cafb9e868f8eda31322c850770939325e862c43e47ba6d5cfca7635a2d85c5	standalone part for overrust cost	3	-	pass
+support	parts/V-act_rm-A.ow	0a6ade6df39f7afcd2263fa034355ef7dd9825b3df6e924d1b242c8866d8458d	standalone part for overrust cost	3	-	pass
+support	parts/V-act_rm-B.ow	97a01a9f6b90c6ef5a10c592d1002f8afc9610bb013e7376876d92e1cca47a5f	standalone part for overrust cost	3	-	pass
+support	parts/V-act_vm-A.ow	46a1a65825555e1b5240bf896d4767f178ff172879cc5cb78eec4f49e0ea2af7	standalone part for overrust cost	3	-	pass
+support	parts/V-act_vm-B.ow	e7bf0c2b2637367198637b0476b5bdd212634cab83b3cd1b432a0172169d43aa	standalone part for overrust cost	3	-	pass
+support	parts/V-beam4-A.ow	5ac9fbbadfe33a2062aecdf149629794846d3776831c3ca128ba2357777aea01	standalone part for overrust cost	3	-	pass
+support	parts/V-beam4-B.ow	6d06c2805e8ef1dacd3f0b9cc220eace4d13032d84ab1fc940c9074d39c161d3	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_logic-A.ow	9ce210ae7a8ec341cc2ca66c56f564e268cb05df1edc3179d7109fd3fff796e6	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_logic-B.ow	ee6f4fea82edc7916acee2b7024ddbc479fa08cfdc4920ba005d0ecf8ef91730	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_players-A.ow	69486e938562db8a55667ccfc756a9e4c846c963cf432f6ad0e55bbffd36229e	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_players-B.ow	495a03b30b6002b2286acf5c0151b1dc2b83612541afcaa7e2c9b3555c39cd24	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_tables-A.ow	d9cb5cf9fa293e58c94f507973da48c5754729c65c02244b28f31c353b4ec169	standalone part for overrust cost	3	-	pass
+support	parts/V-cx_tables-B.ow	a7edfc491872133007708ff367903cf47e84e1eaace7d7e303c1eec5a92dbadf	standalone part for overrust cost	3	-	pass
+support	parts/V-effect4-A.ow	ddc57b475148a5264e6129768f13c5519b2bee972ec561931cb586cb941a4862	standalone part for overrust cost	3	-	pass
+support	parts/V-effect4-B.ow	cb31e2473de2e68ab0f6c7f501ba24bc9b9fe5c18323f0a642abc75cabca3b48	standalone part for overrust cost	3	-	pass
+support	parts/V-hud4-A.ow	0a3033fc3443fdaf96b5894ce7ea13b2048e0a04fed16bfcad8be8b0326ab730	standalone part for overrust cost	3	-	pass
+support	parts/V-hud4-B.ow	9d51f2031db107dee97eef34034ef4793690001ee85ff8866f960119de9072c8	standalone part for overrust cost	3	-	pass
+support	parts/V-hud9-A.ow	e835dad916d1de7a2c865fdd8ac3f07765c364e8b57f78221c23b4682344c109	standalone part for overrust cost	3	-	pass
+support	parts/V-hud9-B.ow	c1820b2f69b803443cbcc48192c45eb3ea3bec57705e64f2085c4d1a14a91b60	standalone part for overrust cost	3	-	pass
+support	parts/V-hud_dh-A.ow	f9a574f32cb8d3f0144dece539f113b9deea03996006bc58fd30e3a1d38146ae	standalone part for overrust cost	3	-	pass
+support	parts/V-hud_dh-B.ow	13c6e9216ee6d54e5ce03f698f18c99c99e63562f8761e3d8650b034f270f886	standalone part for overrust cost	3	-	pass
+support	parts/V-icon4-A.ow	409532317626d38eec5719b28164f1c3757f6a5cf887d1eb8ac70b546986edd0	standalone part for overrust cost	3	-	pass
+support	parts/V-icon4-B.ow	526af384229014e03f8a1ac83c2bfe2359e0376ad5a7dae93ae0577b2bcdcd85	standalone part for overrust cost	3	-	pass
+support	parts/V-iwt4-A.ow	35c09a690503935f8c9caf1edda7903a24c8711d152c28797581405fcd7b12b7	standalone part for overrust cost	3	-	pass
+support	parts/V-iwt4-B.ow	870a3cb8cba56cab1afc9d306d811299288eb97a3140c65f0ad47e90d0b1dcf3	standalone part for overrust cost	3	-	pass
+support	parts/V-iwt_dall-A.ow	d3318348b28723e2a7550e8d3ab74462054ede14901dd6750c030647a7856d20	standalone part for overrust cost	3	-	pass
+support	parts/V-iwt_dall-B.ow	6ff512e96f11079c7d70997b6332eb84923e09bc28a836393c01fd87b51a7a43	standalone part for overrust cost	3	-	pass
+support	composites/cx_logic.compiled.ow	26db4ebc0b711633e8964f2f57308703dcb500d3eb60059ecfd6321cdd28382e	OverRust output of the composite source	1	-	pass
+support	composites/cx_players.compiled.ow	104b4e91c12c32700d1fc7dc0d74ba682d1959e910bec11ee3e14a303036433b	OverRust output of the composite source	1	-	pass
+support	composites/cx_tables.compiled.ow	4981e5be51d3142998c63e887efff39ed85c25dcd3ec97957f0779dabe90afac	OverRust output of the composite source	1	-	pass
+# binary	overrust 1.0.0-rc.4	commit c0d9477	sha256 d374adf5658e67d9eadcbf57ec7ebdd560fd82206524e1d1d63eee099e08001f
+# sitting	core (V1-V3) 44.4 min	with V4 composites 57.3 min	blocks of 16 s; 1.5 min a paste for pasting and start-up

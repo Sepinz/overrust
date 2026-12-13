@@ -1,0 +1,44 @@
+// CX-players: derived from our hand-written workloads (bench/p3/gen/src), never corpus programs.
+// Bodies of p05_arrays (filter, sort, map, index, count, membership over players), c02_builtins
+// (map, index patterns, filter by hero) and p06_temps (eye position, facing, a ray cast, a health
+// ratio). Edits: merged into one global rule without conditions (the harness gate replaces
+// `match_time() > 0` and the Interact button); p06's `event_player()` is `host_player()` and its
+// player variable a global; `wait(1); loop_if_condition_is_true();` ends the rule (build.py drops
+// both when it takes the compiled actions into the harness loop). It reads all players: the
+// paste runs it with the host and 3 dummy bots, as the simulator's skirmish has 4 players.
+global alive: Array<Player>;
+global ranked: Array<Player>;
+global hps: Array<Number>;
+global top: Player;
+global n: Number;
+global arr: Array<Number>;
+global first: Number;
+global last: Number;
+global everyone: Array<Player>;
+global heroes: Number;
+global result: Number;
+global target: Vector;
+player p_score: Number;
+rule "players" {
+    alive = all_players().filter(|p| p.is_alive() && p.p_score > 2);
+    ranked = alive.sorted(|p| -p.p_score);
+    hps = ranked.map(|p| health(p));
+    top = ranked[0];
+    n = alive.len();
+    if array_contains(all_players(Team::Team1), top) {
+        n += 100;
+    }
+    arr = all_players().map(|p| health(p));
+    first = arr[0];
+    last = arr[arr.len() - 1];
+    everyone = all_players(Team::AllTeams);
+    heroes = all_players().filter(|p| hero_of(p) == Hero::Ana).len();
+    let pos = eye_position(host_player());
+    let dir = facing_direction_of(host_player());
+    let far = pos + dir * 30;
+    let hp = health(host_player()) / max_health(host_player());
+    target = ray_cast_hit_position(pos, far, all_players(), host_player(), true);
+    result = hp * 100;
+    wait(1);
+    loop_if_condition_is_true();
+}

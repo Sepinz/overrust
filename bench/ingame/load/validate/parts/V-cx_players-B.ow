@@ -1,0 +1,228 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: cg0
+		11: cg1
+		12: cg2
+		13: cg3
+		14: cg4
+		15: cg5
+		16: cg6
+		17: cg7
+		18: cg8
+		19: cg9
+		20: cg10
+		21: cg11
+		22: cg12
+		23: cg13
+	player:
+		0: cp0
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("V:cx_players A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 4, 1);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("V:cx_players B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 4, 1);
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+			Global.cg13 = All Players(All Teams);
+			Global.cg0 = Filtered Array(Global.cg13, Is Alive(Current Array Element) && (Current Array Element.cp0 > 2));
+			Global.cg1 = Sorted Array(Global.cg0, Current Array Element.cp0 * (-1));
+			Global.cg2 = Mapped Array(Global.cg1, Health(Current Array Element));
+			Global.cg3 = First Of(Global.cg1);
+			Global.cg4 = Count Of(Global.cg0);
+			If(Array Contains(All Players(Team 1), Global.cg3));
+				Global.cg4 += 100;
+			End;
+			Global.cg5 = Mapped Array(Global.cg13, Health(Current Array Element));
+			Global.cg6 = First Of(Global.cg5);
+			Global.cg7 = Global.cg5[Count Of(Global.cg5) - 1];
+			Global.cg8 = Global.cg13;
+			Global.cg9 = Number Of Heroes(Hero(Ana), All Teams);
+			Global.cg12 = Eye Position(Host Player);
+			Global.cg11 = Ray Cast Hit Position(Global.cg12, Global.cg12 + (Facing Direction Of(Host Player) * 30), Global.cg13, Host Player, True);
+			Global.cg10 = (Health(Host Player) / Max Health(Host Player)) * 100;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

@@ -1,0 +1,48 @@
+variables
+{
+	global:
+		0: spawns
+		1: names
+		2: costs
+		3: v1
+		4: v2
+		5: v3
+		6: v4
+		7: v5
+		8: v6
+		9: a
+		10: b
+		11: c
+		12: d
+		13: e
+		14: f
+}
+
+rule("tables")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.spawns = Array(Vector(10, 0, 5), Vector(-12, 2, 8), Vector(30, 4, -20), Vector(-25, 1, -15), Vector(5, 6, 40), Vector(-40, 0, 12), Vector(18, 3, -33), Vector(-8, 7, 27), Vector(44, 2, 9), Vector(-36, 5, -5));
+		Global.names = Array(Custom String("Alpha"), Custom String("Bravo"), Custom String("Charlie"), Custom String("Delta"), Custom String("Echo"), Custom String("Foxtrot"), Custom String("Golf"), Custom String("Hotel"));
+		Global.costs = Array(100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650);
+		Global.v1 = Up;
+		Global.v2 = Down;
+		Global.v3 = Left;
+		Global.v4 = Right;
+		Global.v5 = Forward;
+		Global.v6 = Vector(0, 0, 0);
+		Global.a = 22;
+		Global.b = Vector(11, 14.5, 18);
+		Global.c = 4;
+		Global.d = True;
+		Global.e = 11;
+		Global.f = Array(8, 12, 16);
+		Wait(1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

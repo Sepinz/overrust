@@ -1,0 +1,151 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: cg0
+		11: cg1
+		12: cg2
+		13: cg3
+		14: cg4
+		15: cg5
+		16: cg6
+		17: cg7
+		18: cg8
+		19: cg9
+		20: cg10
+		21: cg11
+		22: cg12
+		23: cg13
+		24: cg14
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 1;
+	}
+}
+
+rule("V:cx_tables A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 6, 1);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("V:cx_tables B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 6, 1);
+			Global.cg0 = Array(Vector(10, 0, 5), Vector(-12, 2, 8), Vector(30, 4, -20), Vector(-25, 1, -15), Vector(5, 6, 40), Vector(-40, 0, 12), Vector(18, 3, -33), Vector(-8, 7, 27), Vector(44, 2, 9), Vector(-36, 5, -5));
+			Global.cg1 = Array(Custom String("Alpha"), Custom String("Bravo"), Custom String("Charlie"), Custom String("Delta"), Custom String("Echo"), Custom String("Foxtrot"), Custom String("Golf"), Custom String("Hotel"));
+			Global.cg2 = Array(100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650);
+			Global.cg3 = Up;
+			Global.cg4 = Down;
+			Global.cg5 = Left;
+			Global.cg6 = Right;
+			Global.cg7 = Forward;
+			Global.cg8 = Vector(0, 0, 0);
+			Global.cg9 = 22;
+			Global.cg10 = Vector(11, 14.5, 18);
+			Global.cg11 = 4;
+			Global.cg12 = True;
+			Global.cg13 = 11;
+			Global.cg14 = Array(8, 12, 16);
+			Global.cg0 = Array(Vector(10, 0, 5), Vector(-12, 2, 8), Vector(30, 4, -20), Vector(-25, 1, -15), Vector(5, 6, 40), Vector(-40, 0, 12), Vector(18, 3, -33), Vector(-8, 7, 27), Vector(44, 2, 9), Vector(-36, 5, -5));
+			Global.cg1 = Array(Custom String("Alpha"), Custom String("Bravo"), Custom String("Charlie"), Custom String("Delta"), Custom String("Echo"), Custom String("Foxtrot"), Custom String("Golf"), Custom String("Hotel"));
+			Global.cg2 = Array(100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650);
+			Global.cg3 = Up;
+			Global.cg4 = Down;
+			Global.cg5 = Left;
+			Global.cg6 = Right;
+			Global.cg7 = Forward;
+			Global.cg8 = Vector(0, 0, 0);
+			Global.cg9 = 22;
+			Global.cg10 = Vector(11, 14.5, 18);
+			Global.cg11 = 4;
+			Global.cg12 = True;
+			Global.cg13 = 11;
+			Global.cg14 = Array(8, 12, 16);
+			Global.cg0 = Array(Vector(10, 0, 5), Vector(-12, 2, 8), Vector(30, 4, -20), Vector(-25, 1, -15), Vector(5, 6, 40), Vector(-40, 0, 12), Vector(18, 3, -33), Vector(-8, 7, 27), Vector(44, 2, 9), Vector(-36, 5, -5));
+			Global.cg1 = Array(Custom String("Alpha"), Custom String("Bravo"), Custom String("Charlie"), Custom String("Delta"), Custom String("Echo"), Custom String("Foxtrot"), Custom String("Golf"), Custom String("Hotel"));
+			Global.cg2 = Array(100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650);
+			Global.cg3 = Up;
+			Global.cg4 = Down;
+			Global.cg5 = Left;
+			Global.cg6 = Right;
+			Global.cg7 = Forward;
+			Global.cg8 = Vector(0, 0, 0);
+			Global.cg9 = 22;
+			Global.cg10 = Vector(11, 14.5, 18);
+			Global.cg11 = 4;
+			Global.cg12 = True;
+			Global.cg13 = 11;
+			Global.cg14 = Array(8, 12, 16);
+			Global.cg0 = Array(Vector(10, 0, 5), Vector(-12, 2, 8), Vector(30, 4, -20), Vector(-25, 1, -15), Vector(5, 6, 40), Vector(-40, 0, 12), Vector(18, 3, -33), Vector(-8, 7, 27), Vector(44, 2, 9), Vector(-36, 5, -5));
+			Global.cg1 = Array(Custom String("Alpha"), Custom String("Bravo"), Custom String("Charlie"), Custom String("Delta"), Custom String("Echo"), Custom String("Foxtrot"), Custom String("Golf"), Custom String("Hotel"));
+			Global.cg2 = Array(100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650);
+			Global.cg3 = Up;
+			Global.cg4 = Down;
+			Global.cg5 = Left;
+			Global.cg6 = Right;
+			Global.cg7 = Forward;
+			Global.cg8 = Vector(0, 0, 0);
+			Global.cg9 = 22;
+			Global.cg10 = Vector(11, 14.5, 18);
+			Global.cg11 = 4;
+			Global.cg12 = True;
+			Global.cg13 = 11;
+			Global.cg14 = Array(8, 12, 16);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
