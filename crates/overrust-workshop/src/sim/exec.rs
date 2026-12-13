@@ -237,12 +237,79 @@ pub(crate) struct Thread {
     /// The action list it started in.
     pub root: usize,
     /// (action list, position) per call.
-    pub frames: Vec<(usize, usize)>,
+    pub frames: Frames,
     pub wake: u32,
     pub wait: Wait,
     pub prev_cond: bool,
     /// The values of the event that started it (test world).
     pub data: Option<super::script::EventData>,
+}
+
+/// A thread's call stack of (action list, position): the first frames live
+/// in the thread itself, so starting a rule allocates nothing (a rule
+/// that calls a subroutine from its body needs two; deeper calls move the
+/// stack to the heap). Behaves as the `Vec` it replaces.
+#[derive(Debug, Clone)]
+pub(crate) enum Frames {
+    Inline {
+        buf: [(usize, usize); 2],
+        len: usize,
+    },
+    Heap(Vec<(usize, usize)>),
+}
+
+impl Frames {
+    pub fn new(first: (usize, usize)) -> Frames {
+        Frames::Inline {
+            buf: [first, (0, 0)],
+            len: 1,
+        }
+    }
+
+    pub fn push(&mut self, f: (usize, usize)) {
+        match self {
+            Frames::Inline { buf, len } if *len < buf.len() => {
+                buf[*len] = f;
+                *len += 1;
+            }
+            Frames::Inline { buf, len } => {
+                let mut v = Vec::with_capacity(8);
+                v.extend_from_slice(&buf[..*len]);
+                v.push(f);
+                *self = Frames::Heap(v);
+            }
+            Frames::Heap(v) => v.push(f),
+        }
+    }
+
+    pub fn pop(&mut self) -> Option<(usize, usize)> {
+        match self {
+            Frames::Inline { buf, len } => {
+                *len = len.checked_sub(1)?;
+                Some(buf[*len])
+            }
+            Frames::Heap(v) => v.pop(),
+        }
+    }
+}
+
+impl std::ops::Deref for Frames {
+    type Target = [(usize, usize)];
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Frames::Inline { buf, len } => &buf[..*len],
+            Frames::Heap(v) => v,
+        }
+    }
+}
+
+impl std::ops::DerefMut for Frames {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        match self {
+            Frames::Inline { buf, len } => &mut buf[..*len],
+            Frames::Heap(v) => v,
+        }
+    }
 }
 
 impl Thread {
@@ -251,7 +318,7 @@ impl Thread {
             rule,
             ev,
             root,
-            frames: vec![(root, 0)],
+            frames: Frames::new((root, 0)),
             wake: tick,
             wait: Wait::None,
             prev_cond: true,
@@ -260,7 +327,7 @@ impl Thread {
     }
 
     pub fn restart(&mut self, tick: u32) {
-        self.frames = vec![(self.root, 0)];
+        self.frames = Frames::new((self.root, 0));
         self.wake = tick;
         self.wait = Wait::None;
     }
@@ -768,30 +835,50 @@ where
         let indexed =
             id == a.set_gv_at || id == a.set_pv_at || id == a.mod_gv_at || id == a.mod_pv_at;
         let modify = id == a.mod_gv || id == a.mod_pv || id == a.mod_gv_at || id == a.mod_pv_at;
-        let mut rest: Vec<Value> = Vec::with_capacity(args.len());
-        for &e in &args[at + 1..] {
-            rest.push(self.eval(e, ev));
-        }
-        let targets: Vec<Value> = if player {
+        // The values after the target, evaluated in order. Three at most
+        // in the catalog's actions, held on the stack.
+        let n_rest = args.len().saturating_sub(at + 1);
+        let mut few = [Value::Null, Value::Null, Value::Null];
+        let many: Vec<Value>;
+        let rest: &[Value] = if n_rest <= few.len() {
+            for (slot, &e) in few.iter_mut().zip(&args[at + 1..]) {
+                *slot = self.eval(e, ev);
+            }
+            &few[..n_rest]
+        } else {
+            let mut v = Vec::with_capacity(n_rest);
+            for &e in &args[at + 1..] {
+                v.push(self.eval(e, ev));
+            }
+            many = v;
+            &many
+        };
+        // The players it applies to (one, or each of an array), in order.
+        let (single, group) = if player {
             match self.eval(args[0], ev) {
-                Value::Array(ps) => ps.as_ref().clone(),
-                p => vec![p],
+                Value::Array(ps) => (Value::Null, Some(ps)),
+                p => (p, None),
             }
         } else {
-            vec![Value::Null]
+            (Value::Null, None)
         };
         let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
-        for target in targets {
+        let count = group.as_ref().map_or(1, |g| g.len());
+        for k in 0..count {
+            let target = match &group {
+                Some(g) => g[k].clone(),
+                None => single.clone(),
+            };
             let old = if player {
                 self.read_player_var(&target, var)
             } else {
                 self.read_global(var)
             };
             let new = match (indexed, modify) {
-                (false, false) => get(&rest, 0),
-                (false, true) => self.modify(&old, &get(&rest, 0), &get(&rest, 1)),
+                (false, false) => get(rest, 0),
+                (false, true) => self.modify(&old, &get(rest, 0), &get(rest, 1)),
                 (true, m) => {
-                    let raw = get(&rest, 0).to_num();
+                    let raw = get(rest, 0).to_num();
                     if raw.fract() != 0.0 {
                         self.rely(super::fidelity::ARRAY_FRACTIONAL_WRITE.dep());
                     }
@@ -812,9 +899,9 @@ where
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
                     let v = if m {
-                        self.modify(&elem, &get(&rest, 1), &get(&rest, 2))
+                        self.modify(&elem, &get(rest, 1), &get(rest, 2))
                     } else {
-                        get(&rest, 1)
+                        get(rest, 1)
                     };
                     if items.len() < i {
                         self.rely(super::fidelity::ARRAY_SET_PAST_END.dep());
