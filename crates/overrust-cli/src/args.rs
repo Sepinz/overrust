@@ -2,6 +2,8 @@
 
 use crate::help::{self, USAGE};
 use overrust_compiler::Options;
+use overrust_workshop::sim::prices::fitted;
+use overrust_workshop::sim::prices::table::Table;
 use std::path::PathBuf;
 
 /// How often `overrust watch` looks at its files, unless `--poll` says.
@@ -69,9 +71,9 @@ pub(crate) struct Args {
     pub(crate) conditions: overrust_workshop::sim::ConditionModel,
     /// `cost --prices FILE`: prices measured in game.
     pub(crate) prices: Option<PathBuf>,
-    /// `cost --prices fitted-2026-12`: the fitted price table, in load
+    /// `cost --prices fitted-2026-12-13`: a fitted price table, in load
     /// units, in place of a prices file.
-    pub(crate) fitted: bool,
+    pub(crate) fitted: Option<Table>,
     /// `cost --json`, `simulate --json`: the report as JSON.
     pub(crate) cost_json: bool,
     /// `stats --by-function`: where the elements go, by source function.
@@ -367,7 +369,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut json = false;
     let mut conditions = overrust_workshop::sim::ConditionModel::default();
     let mut prices = None;
-    let mut fitted = false;
+    let mut fitted = None;
     let mut cost_json = false;
     let (mut by_function, mut variables, mut top) = (false, false, STATS_TOP);
     let mut top_set = false;
@@ -921,23 +923,23 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
 }
 
 /// What `cost --prices` names: a built-in table (`registered`, today's
-/// units, which print no load; `fitted-2026-12`) or a prices file.
-fn price_table(v: &str) -> Result<(Option<PathBuf>, bool), String> {
-    use overrust_workshop::sim::prices::fitted;
+/// units, which print no load; a fitted table) or a prices file.
+fn price_table(v: &str) -> Result<(Option<PathBuf>, Option<Table>), String> {
     if v == fitted::REGISTERED {
-        return Ok((None, false));
+        return Ok((None, None));
     }
-    if v == fitted::NAME {
-        return Ok((None, true));
+    if let Some(t) = Table::parse(v) {
+        return Ok((None, Some(t)));
     }
     if v.starts_with("fitted-") {
         return Err(format!(
-            "no price table `{v}`: the tables are `{}` and `{}` (or give a prices file)",
+            "no price table `{v}`: the tables are `{}`, `{}` and the superseded `{}` (or give a prices file)",
             fitted::REGISTERED,
-            fitted::NAME
+            Table::Dec2026Refit.name(),
+            Table::Dec2026.name()
         ));
     }
-    Ok((Some(PathBuf::from(v)), false))
+    Ok((Some(PathBuf::from(v)), None))
 }
 
 #[cfg(test)]
@@ -998,11 +1000,18 @@ mod tests {
     #[test]
     fn price_tables_are_named_or_files() {
         use std::path::PathBuf;
-        assert_eq!(price_table("registered"), Ok((None, false)));
-        assert_eq!(price_table("fitted-2026-12"), Ok((None, true)));
+        assert_eq!(price_table("registered"), Ok((None, None)));
+        assert_eq!(
+            price_table("fitted-2026-12"),
+            Ok((None, Some(Table::Dec2026)))
+        );
+        assert_eq!(
+            price_table("fitted-2026-12-13"),
+            Ok((None, Some(Table::Dec2026Refit)))
+        );
         assert_eq!(
             price_table("p.toml"),
-            Ok((Some(PathBuf::from("p.toml")), false))
+            Ok((Some(PathBuf::from("p.toml")), None))
         );
         assert!(price_table("fitted-2027-01").is_err());
     }

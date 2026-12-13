@@ -23,6 +23,7 @@ use overrust_workshop::emit::emit_expr;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::prices::Prices;
+use overrust_workshop::sim::prices::table::Table;
 use overrust_workshop::sim::scenario::{Scenario, ScenarioSet};
 use overrust_workshop::sim::{ConditionModel, Outcome, Profile, TICK, profile_on_change};
 use std::fmt::Write;
@@ -96,8 +97,8 @@ pub struct Settings<'a> {
     /// The condition model the rankings and suggestions use.
     pub conditions: ConditionModel,
     pub prices: Option<&'a Prices>,
-    /// `--prices fitted-2026-12`: the fitted table's load estimate too.
-    pub fitted: bool,
+    /// `--prices fitted-2026-12-13`: that fitted table's load estimate too.
+    pub fitted: Option<Table>,
     /// The report as JSON.
     pub json: bool,
     /// What the figures measure: Workshop text `as written` or `after
@@ -109,8 +110,8 @@ pub struct Settings<'a> {
 struct Ctx<'a> {
     model: ConditionModel,
     prices: Option<&'a Prices>,
-    fitted: bool,
-    /// Entity kinds the text uses that the fitted table never measured.
+    fitted: Option<Table>,
+    /// Entity kinds the text uses that `fitted-2026-12` never measured.
     kinds: String,
 }
 
@@ -157,7 +158,7 @@ pub fn report(
         .into_iter()
         .map(|scenario| {
             let mut cfg = scenario.config_for_decisions(ticks);
-            if fitted {
+            if fitted.is_some() {
                 // Per-tick records carry the counts of the work the fitted
                 // table leaves unpriced; they change no count of work.
                 cfg.series = Some(Vec::new());
@@ -191,7 +192,7 @@ pub fn report(
         model,
         prices,
         fitted,
-        kinds: if fitted {
+        kinds: if fitted == Some(Table::Dec2026) {
             unmeasured_entities(text)
         } else {
             String::new()
@@ -224,7 +225,7 @@ pub fn report(
     Ok(finish(s, &all))
 }
 
-/// The entity kinds in Workshop text that the fitted table never measured
+/// The entity kinds in Workshop text that `fitted-2026-12` never measured
 /// (it has one row: HUD text), by their action names.
 fn unmeasured_entities(text: &str) -> String {
     let kinds: Vec<&str> = [
@@ -296,8 +297,8 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     let _ = writeln!(s, "  ({})", cost_load::MODELS_NOTE);
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
-    if cx.fitted {
-        crate::cost_fitted::lines(s, runs, cx.model, &cx.kinds);
+    if let Some(t) = cx.fitted {
+        crate::cost_fitted::lines(s, t, runs, cx.model, &cx.kinds);
     }
     for r in runs {
         let _ = writeln!(
@@ -817,7 +818,7 @@ rule("Poll")
             set: ScenarioSet::default(),
             conditions: ConditionModel::EveryTick,
             prices: None,
-            fitted: false,
+            fitted: None,
             json: false,
             mode: "compiled",
         }

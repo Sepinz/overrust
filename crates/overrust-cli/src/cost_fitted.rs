@@ -1,6 +1,7 @@
-//! `overrust cost --prices fitted-2026-12`: the load the fitted price table
-//! (`sim/prices/fitted.rs`) estimates, in the text report and as the
-//! optional `load_estimate` object of the JSON report.
+//! `overrust cost --prices fitted-2026-12-13` (or the superseded
+//! `fitted-2026-12`): the load a fitted price table (`sim/prices/table.rs`)
+//! estimates, in the text report and as the optional `load_estimate`
+//! object of the JSON report.
 //!
 //! Work the table cannot price is counted and shown apart, never priced 0:
 //! `not priced` (Nearest Walkable Position, player state re-issues, array
@@ -10,8 +11,11 @@
 use crate::cost::Run;
 use crate::cost_load::MODELS;
 use crate::json::string;
+use overrust_workshop::sim::ConditionModel;
+use overrust_workshop::sim::entity_work::EntityWork;
 use overrust_workshop::sim::prices::fitted::{self, Extras, LoadEstimate};
-use overrust_workshop::sim::{ConditionModel, Work};
+use overrust_workshop::sim::prices::fitted_1213;
+use overrust_workshop::sim::prices::table::Table;
 use std::fmt::Write;
 
 fn num(x: f64) -> String {
@@ -26,14 +30,46 @@ fn interval(e: &LoadEstimate) -> String {
     format!("{:.2} ({:.2} .. {:.2})", e.load, e.low, e.high)
 }
 
-/// The text report's section for the fitted table.
-pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str) {
+/// A run's entity creates and destroys by kind, over its rules.
+fn entities(r: &Run) -> EntityWork {
+    EntityWork::sum(r.outcome.rules.iter().map(|w| w.entities))
+}
+
+/// A run's estimate under a condition model; `None` for a clipped run.
+fn estimate(t: Table, r: &Run, m: ConditionModel) -> Option<(LoadEstimate, f64)> {
+    let (w, sec) = (r.outcome.cost.classes(m)?, r.rate_seconds()?);
+    Some((t.estimate(&w, &entities(r), sec), sec))
+}
+
+/// Where the table stands: superseded and why, or not validated.
+fn status(s: &mut String, t: Table) {
+    if let Some(by) = t.superseded_by() {
+        let _ = writeln!(
+            s,
+            "  SUPERSEDED by {}: kept only to reproduce old figures, do not quote it. An independent in-game validation (2026-12-13) falsified:",
+            by.name()
+        );
+        for (class, how) in t.falsified() {
+            let _ = writeln!(s, "    {class}: {how}");
+        }
+    } else {
+        let _ = writeln!(
+            s,
+            "  {}; a secondary metric, the registered work units stay the default",
+            fitted_1213::STATUS
+        );
+    }
+}
+
+/// The text report's section for a fitted table.
+pub(crate) fn lines(s: &mut String, t: Table, runs: &[Run], model: ConditionModel, kinds: &str) {
     let _ = writeln!(
         s,
         "\nfitted load estimate, Server Load Average added ({}): the interval is 95% for the PRICED classes only (the fit's covariance and a {:.1}% session term); it leaves out the uncertainty of the classes assumed 0, which the second block adds",
-        fitted::VERSION,
+        t.version(),
         fitted::SESSION_SD * 100.0
     );
+    status(s, t);
     let _ = write!(s, "  {:<25}", "conditions");
     for r in runs {
         let _ = write!(s, "{:>24}", r.scenario.name);
@@ -42,10 +78,7 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
     for (m, label) in MODELS {
         let _ = write!(s, "  {label:<25}");
         for r in runs {
-            let cell = match (r.outcome.cost.classes(m), r.rate_seconds()) {
-                (Some(w), Some(sec)) => interval(&fitted::estimate(&w, sec)),
-                _ => "-".into(),
-            };
+            let cell = estimate(t, r, m).map_or("-".into(), |(e, _)| interval(&e));
             let _ = write!(s, "{cell:>24}");
         }
         let _ = writeln!(s);
@@ -57,30 +90,28 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
     for (m, label) in MODELS {
         let _ = write!(s, "  {label:<25}");
         for r in runs {
-            let cell = match (r.outcome.cost.classes(m), r.rate_seconds()) {
-                (Some(w), Some(sec)) => {
-                    let e = fitted::estimate(&w, sec);
-                    format!("{:.2} .. {:.2}", e.bound_low, e.bound_high)
-                }
-                _ => "-".into(),
-            };
+            let cell = estimate(t, r, m).map_or("-".into(), |(e, _)| {
+                format!("{:.2} .. {:.2}", e.bound_low, e.bound_high)
+            });
             let _ = write!(s, "{cell:>24}");
         }
         let _ = writeln!(s);
     }
-    entity_notes(s, runs, model, kinds);
-    basis_notes(s);
+    match t {
+        Table::Dec2026 => entity_notes(s, runs, model, kinds),
+        Table::Dec2026Refit => pair_notes(s, runs),
+    }
+    basis_notes(s, t);
     let _ = writeln!(
         s,
         "  not priced: counted, left out of the estimate (the estimate is low by their load), per second, conditions {}:",
         model.name()
     );
     for r in runs {
-        let (Some(w), Some(sec)) = (r.outcome.cost.classes(model), r.rate_seconds()) else {
+        let Some((e, sec)) = estimate(t, r, model) else {
             continue;
         };
         let x = Extras::of_series(&r.outcome.series);
-        let e = fitted::estimate(&w, sec);
         let _ = writeln!(
             s,
             "    {:<10} {} ; player state re-issues {:.1} ; array copy elements {:.1} ; bots present {:.1} on average",
@@ -97,10 +128,9 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
         model.name()
     );
     for r in runs {
-        let (Some(w), Some(sec)) = (r.outcome.cost.classes(model), r.rate_seconds()) else {
+        let Some((e, sec)) = estimate(t, r, model) else {
             continue;
         };
-        let e = fitted::estimate(&w, sec);
         let _ = writeln!(
             s,
             "    {:<10} {}",
@@ -115,35 +145,58 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
 }
 
 /// The basis of every class: measured, inferred or unmeasured, and why.
-fn basis_notes(s: &mut String) {
+fn basis_notes(s: &mut String, t: Table) {
+    // The old table's column stays as it was.
+    let width = if t == Table::Dec2026 { 18 } else { 22 };
     let _ = writeln!(
         s,
         "  basis of each class (measured: a direct P:* probe of it; inferred: fitted from rows that mix it with other operations, or derived; unmeasured: assumed 0 or not priced):"
     );
-    for p in fitted::PRICED {
+    for p in t.priced() {
         let _ = writeln!(
             s,
-            "    {:<18} {:<10} {}",
-            p.class.name(),
+            "    {:<width$} {:<10} {}",
+            p.name,
             p.basis.name(),
             p.reason
         );
     }
-    for a in fitted::ASSUMED_ZERO {
+    for a in t.assumed_zero() {
         let _ = writeln!(
             s,
-            "    {:<18} {:<10} assumed 0: {}",
-            a.class.name(),
+            "    {:<width$} {:<10} assumed 0: {}",
+            a.name,
             a.basis.name(),
             a.reason
         );
     }
-    for (n, r) in fitted::NOT_PRICED_REASONS {
-        let _ = writeln!(s, "    {:<18} {:<10} not priced: {r}", n, "unmeasured");
+    for (n, r) in t.not_priced() {
+        let _ = writeln!(s, "    {n:<width$} {:<10} not priced: {r}", "unmeasured");
     }
 }
 
-/// Flags on the entity price, which rests on one row: a HUD text created
+/// Each scenario's entity rates against the doses the refit measured.
+fn pair_notes(s: &mut String, runs: &[Run]) {
+    let mut any = false;
+    for r in runs {
+        let Some(note) = r
+            .rate_seconds()
+            .and_then(|sec| fitted_1213::dose_note(&entities(r), sec))
+        else {
+            continue;
+        };
+        if !any {
+            let _ = writeln!(
+                s,
+                "  entities: each create is priced as a create and destroy pair of its kind (create and removal are not separated: without a destroy the estimate is too high), each destroy action beyond or short of one a create at the extra_destroy price; creates per second:"
+            );
+            any = true;
+        }
+        let _ = writeln!(s, "    {:<10} {note}", r.scenario.name);
+    }
+}
+
+/// Flags on `fitted-2026-12`'s entity price, which rests on one row: a HUD text created
 /// and destroyed, at n=9 a tick.
 fn entity_notes(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str) {
     use overrust_workshop::sim::Class;
@@ -185,27 +238,26 @@ fn entity_notes(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str
     }
 }
 
-fn list(v: &[(overrust_workshop::sim::Class, u64)], sec: f64) -> String {
+fn list(v: &[(&str, u64)], sec: f64) -> String {
     v.iter()
-        .map(|(c, n)| format!("{} {:.1}", c.name(), *n as f64 / sec))
+        .map(|(c, n)| format!("{c} {:.1}", *n as f64 / sec))
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-fn counts_json(s: &mut String, v: &[(overrust_workshop::sim::Class, u64)], sec: f64) {
+fn counts_json(s: &mut String, v: &[(&str, u64)], sec: f64) {
     s.push('{');
     for (i, (c, n)) in v.iter().enumerate() {
         if i > 0 {
             s.push(',');
         }
-        let _ = write!(s, "\"{}\":{}", c.name(), num(*n as f64 / sec));
+        let _ = write!(s, "\"{c}\":{}", num(*n as f64 / sec));
     }
     s.push('}');
 }
 
 /// An estimate as a JSON object; `rates` adds the work it leaves out.
-pub(crate) fn estimate_json(s: &mut String, w: &Work, sec: f64, rates: bool) {
-    let e = fitted::estimate(w, sec);
+pub(crate) fn estimate_json(s: &mut String, e: &LoadEstimate, sec: f64, rates: bool) {
     let _ = write!(
         s,
         "{{\"load\":{},\"low\":{},\"high\":{},\"bound_low\":{},\"bound_high\":{},\"fit_low\":{},\"fit_high\":{}",
@@ -228,7 +280,7 @@ pub(crate) fn estimate_json(s: &mut String, w: &Work, sec: f64, rates: bool) {
 
 /// A scenario's `load_estimate`: per condition model, and the proposed
 /// counts the table leaves unpriced (`null` for a clipped run).
-pub(crate) fn scenario_json(s: &mut String, r: &Run) {
+pub(crate) fn scenario_json(s: &mut String, t: Table, r: &Run) {
     s.push_str(",\"load_estimate\":");
     let Some(sec) = r.rate_seconds() else {
         s.push_str("null");
@@ -237,7 +289,7 @@ pub(crate) fn scenario_json(s: &mut String, r: &Run) {
     s.push_str("{\"models\":{");
     let mut first = true;
     for (m, _) in MODELS {
-        let Some(w) = r.outcome.cost.classes(m) else {
+        let Some((e, _)) = estimate(t, r, m) else {
             continue;
         };
         if !first {
@@ -245,7 +297,7 @@ pub(crate) fn scenario_json(s: &mut String, r: &Run) {
         }
         first = false;
         let _ = write!(s, "\"{}\":", m.name());
-        estimate_json(s, &w, sec, true);
+        estimate_json(s, &e, sec, true);
     }
     let x = Extras::of_series(&r.outcome.series);
     let _ = write!(
@@ -258,22 +310,39 @@ pub(crate) fn scenario_json(s: &mut String, r: &Run) {
 }
 
 /// The table itself, with its provenance: the report's `load_estimate`.
-pub(crate) fn table_json(s: &mut String) {
+pub(crate) fn table_json(s: &mut String, t: Table) {
     s.push_str(",\"load_estimate\":{\"table\":");
-    string(s, fitted::NAME);
+    string(s, t.name());
     s.push_str(",\"version\":");
-    string(s, fitted::VERSION);
+    string(s, t.version());
+    s.push_str(",\"validated\":false,\"superseded_by\":");
+    match t.superseded_by() {
+        Some(by) => string(s, by.name()),
+        None => s.push_str("null"),
+    }
+    s.push_str(",\"falsified\":[");
+    for (i, (class, how)) in t.falsified().iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str("{\"class\":");
+        string(s, class);
+        s.push_str(",\"how\":");
+        string(s, how);
+        s.push('}');
+    }
+    s.push(']');
     let _ = write!(
         s,
         ",\"unit\":\"Server Load Average per 1000 occurrences a second\",\"interval\":\"low/high: 95% for the priced classes only; bound_low/bound_high add the fit bounds of the assumed-0 classes\",\"session_sd\":{},\"priced\":[",
         num(fitted::SESSION_SD)
     );
-    for (i, p) in fitted::PRICED.iter().enumerate() {
+    for (i, p) in t.priced().iter().enumerate() {
         if i > 0 {
             s.push(',');
         }
         s.push_str("{\"class\":");
-        string(s, p.class.name());
+        string(s, p.name);
         let _ = write!(
             s,
             ",\"price\":{},\"low\":{},\"high\":{},\"experiment\":",
@@ -281,34 +350,34 @@ pub(crate) fn table_json(s: &mut String) {
             num(p.low),
             num(p.high)
         );
-        string(s, p.from.experiment);
+        string(s, p.experiment);
         let _ = write!(s, ",\"basis\":\"{}\",\"reason\":", p.basis.name());
         string(s, p.reason);
         s.push_str(",\"session\":");
-        string(s, p.from.session);
+        string(s, p.session);
         s.push('}');
     }
     s.push_str("],\"assumed_zero\":[");
-    for (i, a) in fitted::ASSUMED_ZERO.iter().enumerate() {
+    for (i, a) in t.assumed_zero().iter().enumerate() {
         if i > 0 {
             s.push(',');
         }
         s.push_str("{\"class\":");
-        string(s, a.class.name());
+        string(s, a.name);
         s.push_str(",\"fit\":");
         string(s, a.fit);
         s.push_str(",\"experiment\":");
-        string(s, a.from.experiment);
+        string(s, a.experiment);
         let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
         let _ = write!(s, ",\"basis\":\"{}\",\"reason\":", a.basis.name());
         string(s, a.reason);
         let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
         s.push_str(",\"session\":");
-        string(s, a.from.session);
+        string(s, a.session);
         s.push('}');
     }
     s.push_str("],\"not_priced\":[");
-    for (i, (n, r)) in fitted::NOT_PRICED_REASONS.iter().enumerate() {
+    for (i, (n, r)) in t.not_priced().iter().enumerate() {
         if i > 0 {
             s.push(',');
         }
