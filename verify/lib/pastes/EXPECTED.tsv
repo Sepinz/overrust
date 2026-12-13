@@ -1,0 +1,45 @@
+paste	row	reading	contract	parameter	expected
+p1-textcap	T0	LCE kind after a refused effect	C10	control	1
+p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128
+p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0
+p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = null	1
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	keep, bars share	0, 0, 0
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	null, bars share	1, 1, 1
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C3	bars do not share	x, 2, 2
+p1-textcap	T3	Text Count after destroying LTI after a refusal	C11	text_refused_lti = keep	127
+p1-textcap	T3	Text Count after destroying LTI after a refusal	C11/C20	null and destroy_null = noop	128
+p1-textcap	T4	one text visible to all	C5	control	+1
+p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = yes	100, 28, 0; 128
+p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = no	100, 100, 28; 228
+p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = yes	2; 128
+p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = no	0 or 1; 127
+p2-ids	I0	a == b, a == a	C14	control	0, 1
+p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = never	0, 0, 0
+p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = possible	any 1
+p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = never	0 (bounded evidence)
+p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = possible	> 0
+p2-ids	I3	Entity Count through 40 cycles at the cap	C1/C8	control	128
+p2-ids	I3	reused ids in 40 cycles at the cap	C13	id_reuse = never	0 (bounded evidence)
+p2-ids	I4	text comparisons and reuse	C13	id_reuse = never (texts)	0, 0, 0; 0
+p3-destroys	D0	Entity Count change	C7	control	-1
+p3-destroys	D0	Entity Exists after Destroy Effect	C17	measured (U14)	1
+p3-destroys	D1	stage reached; a live destroy afterwards	C20	control	6; -1
+p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = noop	0, 0
+p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = fault	stage stops below 6 / server closes
+p3-destroys	D2	count changes after destroying dead ids	C20	destroy_dead = noop (with id_reuse = never)	0, 0
+p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = noop	0, 0, 0
+p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = destroys	-1, -1, -1
+p3-destroys	D4	Destroy Effect of a beam	C22	destroy_effect_removes_beam = yes	-1
+p3-destroys	D4	Entity Exists of the destroyed beam	C18	exists_after_destroy.beam = yes / no	1 / 0
+p3-destroys	D4	Entity Exists of the destroyed icon	C18	exists_after_destroy.icon = yes / no	1 / 0
+p4-leave	V0	bots joined; counts; control destroy	T8/C24	control	7; 0, 0; -1
+p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = yes (finding 4 a)	-1
+p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = no (finding 4 b)	0
+p4-leave	V2	entity change; Entity Exists of the icon	C28/C19	leave_removes_own.icon = yes; exists_after_leave.icon = no	-1; 0
+p4-leave	V3	entity change, own beam	C30	leave_removes_own.beam = yes / no	-1 / 0
+p4-leave	V4	text change, own in-world text and bar	C30	leave_removes_own.world, .hud_bar = yes / no	-2 / 0 (-1: one of them)
+p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = no, .icon = no / yes	0 / -1
+p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = yes (finding 4 b)	-1 or -2
+p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0
+p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each
+p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0

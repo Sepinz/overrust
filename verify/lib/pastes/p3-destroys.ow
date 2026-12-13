@@ -1,0 +1,448 @@
+settings
+{
+    main {
+        Description: "OverRust library facts P3: destroying Null, dead ids and the wrong kind. Stand still; the report appears about 20 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: made
+		7: fresh
+		8: nulls
+		9: last_id
+		10: held
+		11: e0
+		12: t0
+		13: fx
+		14: ic
+		15: bm
+		16: ht
+		17: wt
+		18: hb
+		19: wb
+		20: d0_delta
+		21: d0_exists
+		22: d1_reached
+		23: d1_e
+		24: d1_t
+		25: d1_final
+		26: d2_e
+		27: d2_t
+		28: d3_fx_icon
+		29: d3_icon_fx
+		30: d3_hud_world
+		31: d4_beam
+		32: d4_beam_exists
+		33: d4_icon
+		34: d4_icon_exists
+		35: detail
+		36: label
+		37: detail_2
+		38: label_2
+		39: detail_3
+		40: label_3
+		41: label_4
+		42: detail_4
+		43: label_5
+		44: detail_5
+		45: label_6
+		46: detail_6
+		47: make_effects_n
+		48: make_texts_n
+		49: make_bars_n
+		50: make_world_n
+		51: _hoist51
+		52: _hoist52
+		53: _hoist53
+}
+
+subroutines
+{
+	0: make_effects
+	1: make_texts
+	2: make_bars
+	3: make_world
+	4: clear_all
+	5: make_six
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.last_id = Null;
+		Global.held = Null;
+		Global.fx = Null;
+		Global.ic = Null;
+		Global.bm = Null;
+		Global.ht = Null;
+		Global.wt = Null;
+		Global.hb = Null;
+		Global.wb = Null;
+	}
+}
+
+rule("P3 destroys")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Call Subroutine(clear_all);
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("P3 D0: a live effect"));
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.fx = Last Created Entity;
+		Wait(0.25, Ignore Condition);
+		Global.e0 = Entity Count;
+		Destroy Effect(Global.fx);
+		Wait(0.25, Ignore Condition);
+		Global.d0_delta = Entity Count - Global.e0;
+		Global.d0_exists = Entity Exists(Global.fx) ? 1 : 0;
+		Call Subroutine(clear_all);
+		Global.stage = 2;
+		Global.make_effects_n = 5;
+		Call Subroutine(make_effects);
+		Global.fx = Global.held;
+		Global.make_texts_n = 5;
+		Call Subroutine(make_texts);
+		Global.e0 = Entity Count;
+		Global.t0 = Text Count;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Effect of Null"));
+		Destroy Effect(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 1;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Icon of Null"));
+		Destroy Icon(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 2;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy HUD Text of Null"));
+		Destroy HUD Text(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 3;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy In-World Text of Null"));
+		Destroy In-World Text(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 4;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Progress Bar HUD Text of Null"));
+		Destroy Progress Bar HUD Text(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 5;
+		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Progress Bar In-World Text of Null"));
+		Destroy Progress Bar In-World Text(Null);
+		Wait(0.25, Ignore Condition);
+		Global.d1_reached = 6;
+		Global.d1_e = Entity Count - Global.e0;
+		Global.d1_t = Text Count - Global.t0;
+		Destroy Effect(Global.fx);
+		Wait(0.25, Ignore Condition);
+		Global.d1_final = Entity Count - Global.e0;
+		Call Subroutine(clear_all);
+		Global.stage = 3;
+		Small Message(All Players(All Teams), Custom String("P3 D2: destroying dead ids"));
+		Call Subroutine(make_six);
+		Destroy Effect(Global.fx);
+		Destroy Icon(Global.ic);
+		Destroy HUD Text(Global.ht);
+		Destroy In-World Text(Global.wt);
+		Destroy Progress Bar HUD Text(Global.hb);
+		Destroy Progress Bar In-World Text(Global.wb);
+		Wait(0.25, Ignore Condition);
+		Global.make_effects_n = 3;
+		Call Subroutine(make_effects);
+		Global.make_texts_n = 3;
+		Call Subroutine(make_texts);
+		Global.e0 = Entity Count;
+		Global.t0 = Text Count;
+		Destroy Effect(Global.fx);
+		Destroy Icon(Global.ic);
+		Destroy HUD Text(Global.ht);
+		Wait(0.016, Ignore Condition);
+		Destroy In-World Text(Global.wt);
+		Destroy Progress Bar HUD Text(Global.hb);
+		Destroy Progress Bar In-World Text(Global.wb);
+		Wait(0.25, Ignore Condition);
+		Global.d2_e = Entity Count - Global.e0;
+		Global.d2_t = Text Count - Global.t0;
+		Call Subroutine(clear_all);
+		Global.stage = 4;
+		Small Message(All Players(All Teams), Custom String("P3 D3: the wrong destroy action"));
+		Call Subroutine(make_six);
+		Global.e0 = Entity Count;
+		Global.t0 = Text Count;
+		Destroy Effect(Global.ic);
+		Wait(0.25, Ignore Condition);
+		Global.d3_fx_icon = Entity Count - Global.e0;
+		Global.e0 = Entity Count;
+		Destroy Icon(Global.fx);
+		Wait(0.25, Ignore Condition);
+		Global.d3_icon_fx = Entity Count - Global.e0;
+		Destroy HUD Text(Global.wt);
+		Wait(0.25, Ignore Condition);
+		Global.d3_hud_world = Text Count - Global.t0;
+		Call Subroutine(clear_all);
+		Global.stage = 5;
+		Small Message(All Players(All Teams), Custom String("P3 D4: beams and icons"));
+		Create Beam Effect(Null, Good Beam, Vector(0, 0, 0), Left, Color(Red), None);
+		Global.bm = Last Created Entity;
+		Create Icon(Null, Vector(0, 0, 0), Flag, None, Color(White), True);
+		Global.ic = Last Created Entity;
+		Wait(0.25, Ignore Condition);
+		Global.e0 = Entity Count;
+		Destroy Effect(Global.bm);
+		Wait(0.25, Ignore Condition);
+		Global.d4_beam = Entity Count - Global.e0;
+		Global.d4_beam_exists = Entity Exists(Global.bm) ? 1 : 0;
+		Global.e0 = Entity Count;
+		Destroy Icon(Global.ic);
+		Wait(0.25, Ignore Condition);
+		Global.d4_icon = Entity Count - Global.e0;
+		Global.d4_icon_exists = Entity Exists(Global.ic) ? 1 : 0;
+		Global.stage = 90;
+		Call Subroutine(clear_all);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust library facts P3 destroys   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.detail = Custom String("{0} (-1)", Global.d0_delta);
+		If(Global.d0_delta == (-1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   D0  destroying a live effect lowers Entity Count by 1"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   D0  destroying a live effect lowers Entity Count by 1"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.label = Custom String("D0  Entity Exists of the destroyed effect: {0}   C17: {1}", Global.d0_exists, (Global.d0_exists == 1) ? Custom String("True, as U14") : Custom String("False: U14 not repeated"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Custom String("U14 (2026-12-09) read True"), Null, Right, 2, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_2 = Custom String("reached {0} of 6", Global.d1_reached);
+		If(Global.d1_reached == 6);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   D1  every destroy of Null ran (stage reached 6)"), Global.detail_2, Null, Left, 3, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   D1  every destroy of Null ran (stage reached 6)"), Global.detail_2, Null, Left, 3, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global._hoist51 = Custom String("noop");
+		Global.label_2 = Custom String("D1  destroy of Null: Entity Count {0}, Text Count {1}   C20 Null: {2}", Global.d1_e, Global.d1_t, ((Global.d1_e == 0) && (Global.d1_t == 0)) ? Global._hoist51 : Custom String("REMOVED SOMETHING"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("0, 0 if a destroy of Null is harmless"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_3 = Custom String("{0} (-1)", Global.d1_final);
+		If(Global.d1_final == (-1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   D1  a live destroy still works afterwards"), Global.detail_3, Null, Left, 5, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   D1  a live destroy still works afterwards"), Global.detail_3, Null, Left, 5, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.label_3 = Custom String("D2  destroying dead ids: Entity Count {0}, Text Count {1}   C20 dead: {2}", Global.d2_e, Global.d2_t, ((Global.d2_e == 0) && (Global.d2_t == 0)) ? Global._hoist51 : Custom String("REMOVED SOMETHING (id reuse? see P2)"));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Custom String("0, 0 if a destroy of a dead id is harmless"), Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_4 = Custom String("D3  Destroy Effect(icon) {0}, Destroy Icon(effect) {1}, Destroy HUD Text(in-world) {2}", Global.d3_fx_icon, Global.d3_icon_fx, Global.d3_hud_world);
+		Global.detail_4 = Custom String("C21: {0}   (0 each: noop; -1: the wrong action destroys)", (((Global.d3_fx_icon == 0) && (Global.d3_icon_fx == 0)) && (Global.d3_hud_world == 0)) ? Global._hoist51 : ((((Global.d3_fx_icon == (-1)) && (Global.d3_icon_fx == (-1))) && (Global.d3_hud_world == (-1))) ? Custom String("destroys") : Custom String("mixed")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_4), Global.detail_4, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_5 = Custom String("D4  Destroy Effect of a beam: {0}   Entity Exists {1}", Global.d4_beam, Global.d4_beam_exists);
+		Global._hoist52 = Custom String("True");
+		Global._hoist53 = Custom String("False");
+		Global.detail_5 = Custom String("C22: {0}   C18 beam: {1}", (Global.d4_beam == (-1)) ? Custom String("removes beams") : Custom String("DOES NOT remove beams"), (Global.d4_beam_exists == 1) ? Global._hoist52 : Global._hoist53);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_5), Global.detail_5, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.label_6 = Custom String("D4  Destroy Icon of an icon: {0}   Entity Exists {1}", Global.d4_icon, Global.d4_icon_exists);
+		Global.detail_6 = Custom String("C18 icon: {0}", (Global.d4_icon_exists == 1) ? Global._hoist52 : Global._hoist53);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_6), Global.detail_6, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}
+
+rule("make_effects")
+{
+	event
+	{
+		Subroutine;
+		make_effects;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < Global.make_effects_n);
+			Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Created Entity;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_texts")
+{
+	event
+	{
+		Subroutine;
+		make_texts;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_texts_n);
+			Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+			If(Last Text ID == Null);
+				Global.nulls += 1;
+			Else If(Last Text ID != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Text ID;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_bars")
+{
+	event
+	{
+		Subroutine;
+		make_bars;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_bars_n);
+			Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_world")
+{
+	event
+	{
+		Subroutine;
+		make_world;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_world_n);
+			Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("clear_all")
+{
+	event
+	{
+		Subroutine;
+		clear_all;
+	}
+
+	actions
+	{
+		Destroy All HUD Text;
+		Destroy All In-World Text;
+		Destroy All Progress Bar HUD Text;
+		Destroy All Progress Bar In-World Text;
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+	}
+}
+
+rule("make_six")
+{
+	event
+	{
+		Subroutine;
+		make_six;
+	}
+
+	actions
+	{
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.fx = Last Created Entity;
+		Create Icon(Null, Vector(0, 0, 0), Flag, None, Color(White), True);
+		Global.ic = Last Created Entity;
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.ht = Last Text ID;
+		Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+		Global.wt = Last Text ID;
+		Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Global.hb = Last Text ID;
+		Create Progress Bar In-World Text(Null, 50, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Global.wb = Last Text ID;
+		Wait(0.25, Ignore Condition);
+	}
+}
