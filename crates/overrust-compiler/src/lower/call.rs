@@ -1074,6 +1074,32 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
+        // A constant that reached the slot through a parameter typed `Any`
+        // (std's shape helpers take catalog options that way, as option
+        // types cannot be parameter types, E0301) must be of the slot's own
+        // option type, as a typed argument must be (`Type::accepts`): a
+        // `BeamEffect` in `Create Effect` would paste as an option of
+        // unknown effect.
+        if let Base::Literal(want) = expected.base
+            && expected.depth == 0
+            && actual.is_any()
+            && !actual.is_error()
+            && let Expr::Literal(got, _) = self.b.get(e)
+            && got.0 != want
+        {
+            let p = &f.params[idx];
+            let es = self.ty_str(expected);
+            let gs = self.ty_str(Type::of(Base::Literal(got.0)));
+            self.err(
+                "E0451",
+                format!(
+                    "argument `{}` of `{}` must be a `{es}` constant, found `{gs}`",
+                    p.name, f.ident
+                ),
+                span,
+            );
+            return;
+        }
         // An option where an array function takes any value: appending
         // one, or searching for one, would put or look for Null in the
         // array, which waits on the in-game check, as arrays of options do.

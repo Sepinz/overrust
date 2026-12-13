@@ -110,9 +110,11 @@ hill_flag = Marker::over(Icon::Flag, || hill_pos + vector(0, 3, 0), Color::White
 `kind`, `icon` and `reevaluation` are typed `Any`: a catalog option type
 (`Effect`, `BeamEffect`, `Icon`, `EffectReevaluation`) cannot be a
 parameter's type yet (E0301). Pass the option constant; the compiler
-refuses anything else where the catalog wants a constant (E0451), but it
-does not check that an `Effect` was not passed where a `BeamEffect`
-belongs. `color`, and `radius` of `follow` and `at`, are plain values:
+refuses anything else where the catalog wants a constant, and a constant
+of another option type (a `BeamEffect` in `Fx::follow`, an `Effect` in
+`Marker::over`, an `IconReevaluation` in `Fx::effect`), with E0451, as it
+does for a typed argument. The error points at the creating action inside
+std, not at the call. `color`, and `radius` of `follow` and `at`, are plain values:
 pass constants, because a variable or an expression there costs a
 variable per call site (the cost table measures them as variables, below).
 
@@ -347,8 +349,9 @@ Listed in RFC 0001, "What needs language or compiler work":
 
 - The option arguments of the catalog's creating actions (`Effect`,
   `BeamEffect`, `Icon`, reevaluation options) cannot be a function's
-  parameter types (E0301), so a helper would type them `Any` and nothing
-  would check them.
+  parameter types (E0301), so the helpers type them `Any`; the creating
+  action checks the constant's option type when the helper is inlined,
+  and names the line inside std.
 - `Option<EntityId>` (E0490): handles use none (Null) instead.
 - Default argument values: the budget functions take `reserve` explicitly,
   because default parameter values are not documented in the language

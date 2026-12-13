@@ -132,6 +132,75 @@ fn destroy_and_discard_issue_no_destroy_of_a_none_handle() {
 }
 
 #[test]
+fn a_wrong_option_type_in_a_shape_helper_is_refused() {
+    // The helpers type their option arguments `Any` (E0301); the constant
+    // must still be of the option type the creating action wants.
+    let head = "use std::entity::{Fx, Marker};
+global f: Fx;
+global m: Marker;
+";
+    let cases = [
+        (
+            "f = Fx::follow(BeamEffect::GoodBeam, || host_player(), 1, Color::Red);",
+            "found `BeamEffect`",
+        ),
+        (
+            "f = Fx::at(Icon::Flag, || vector(0, 0, 0), 1, Color::Red);",
+            "found `Icon`",
+        ),
+        (
+            "m = Marker::over(Effect::Ring, || vector(0, 0, 0), Color::Red);",
+            "found `Effect`",
+        ),
+        (
+            "f = Fx::beam(Effect::Ring, || vector(0, 0, 0), || vector(0, 1, 0), Color::Red);",
+            "found `Effect`",
+        ),
+        (
+            "f = Fx::effect(|| all_players(), Effect::Ring, Color::Red, || vector(0, 0, 0), || 1,              IconReevaluation::VisibleToAndPosition);",
+            "found `IconReevaluation`",
+        ),
+        (
+            "f = Fx::follow(Effect::GoodAura, || host_player(), 1, Color::Red);",
+            "",
+        ),
+    ];
+    for (i, (call, want)) in cases.iter().enumerate() {
+        let src = format!(
+            "{head}rule \"x\" {{
+    {call}
+}}
+"
+        );
+        let p = std::env::temp_dir().join(format!(
+            "overrust-std-entity-option-{i}-{}.ovr",
+            std::process::id()
+        ));
+        std::fs::write(&p, src).unwrap();
+        let o = Command::new(EXE).arg("check").arg(&p).output().unwrap();
+        let _ = std::fs::remove_file(&p);
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        if want.is_empty() {
+            assert!(
+                o.status.success(),
+                "{call}
+{out}"
+            );
+        } else {
+            assert!(
+                !o.status.success() && out.contains("E0451") && out.contains(want),
+                "{call}
+{out}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_template_and_the_example_compile_without_a_diagnostic() {
     for file in [TEMPLATE, EXAMPLE] {
         let o = Command::new(EXE)
