@@ -65,5 +65,5 @@ and freezes only after outside modes use it.
 
 | RFC | Title | Status |
 |---|---|---|
-| [0001](0001-entity.md) | `entity`: typed handles, pools, cleanup and the server-load throttle | Draft, being implemented |
-| [0002](0002-ui.md) | `ui`: HUD and in-world text, bars, panels and the text budget | Draft, being implemented |
+| [0001](0001-entity.md) | `entity`: typed handles, pools, cleanup and the server-load throttle | Implemented, unstable (provisional API) |
+| [0002](0002-ui.md) | `ui`: HUD and in-world text, bars, panels and the text budget | Implemented, unstable (provisional API) |
