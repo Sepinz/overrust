@@ -1,20 +1,22 @@
-//! std::ui (unstable): HUD lines, bars, an in-world label, the text
-//! budget, and the one rule a mode writes for it.
+//! std::ui (unstable): HUD lines, a panel per player, scoreboard rows,
+//! bars, an in-world label, the text budget, and the one rule a mode
+//! writes for it.
 //!
 //! Two team scores at the top, each player's own kills in one text for
-//! the whole lobby, a capture bar at the top and over the hill, a line per
-//! player with their own time on the hill, and a label the host can put
-//! up when the text budget allows. The rules named `ui: ...` are the glue
+//! the whole lobby, a scoreboard of the three longest on the hill, a
+//! capture bar at the top and over the hill, a panel per player with their
+//! own time on the hill, and a label the host can put up when the text
+//! budget allows. The rules named `ui: ...` are the glue
 //! rules of docs/std/ui.md, copied verbatim: the library has no rules of
 //! its own, so the mode writes them.
 
 use std::entity::{Hud, HudBar, WorldBar, WorldText, Pool, Handle};
-use std::ui::{top, left_for, mine_left, bar_top, bar_at, label_at, texts_fit, texts_free};
+use std::ui::{top, mine_left, panel_left_for, score_row, bar_top, bar_at, label_at, texts_fit, texts_free};
 
 const WIN_SCORE: Number = 100;
 const HILL_RADIUS: Number = 6;
-/// One per-player line per player: a lobby has at most 12.
-const LINES_MAX: Number = 12;
+/// One panel per player: a lobby has at most 12.
+const PANELS_MAX: Number = 12;
 /// Text slots kept free for texts the mode must always be able to show.
 const TEXT_RESERVE: Number = 8;
 
@@ -30,13 +32,17 @@ global personal: Pool<Hud> = Pool::empty();
 
 player kills: Number;
 player hill_time: Number;
-player own_line: Hud;
+player own_panel: Hud;
 
 rule "HUD" {
     let _ = top(|| format!("Team 1: {} / {}", score1, WIN_SCORE), color: Color::Team1);
     let _ = top(|| format!("Team 2: {} / {}", score2, WIN_SCORE), sort: 1, color: Color::Team2);
     // One text for the lobby: each player sees their own kills.
     let _ = mine_left(|| format!("Kills: {}", local_player().kills));
+    // The rank is a constant: a loop's variable would be read for ever.
+    let _ = score_row(0, |p| p.hill_time, Color::Orange);
+    let _ = score_row(1, |p| p.hill_time);
+    let _ = score_row(2, |p| p.hill_time);
     capture_bar = bar_top(|| progress, || "Capture", sort: 3);
     hill_bar = bar_at(|| hill_pos + vector(0, 4, 0), || progress, || "Hill", Color::Yellow);
 }
@@ -64,18 +70,20 @@ rule "Kills" on final_blow(team: All, player: All) {
     kills += 1;
 }
 
-// A line per player takes one text slot per player, so it is kept in a
+// A panel per player takes one text slot per player, so it is kept in a
 // pool with its owner, which U1 sweeps when a player leaves.
 // The pool is shared on purpose; W0608 is about values a rule expects to keep.
 #[allow(W0608)]
-rule "Own line" on each_player(team: All, player: All) when own_line.is_none() {
-    own_line = left_for(
+rule "Own panel" on each_player(team: All, player: All) when own_panel.is_none() {
+    own_panel = panel_left_for(
         || event_player(),
+        || "You",
+        || hero_of(event_player()),
         || format!("Time on the hill: {} s", hill_time),
         sort: 2,
         color: Color::SkyBlue,
     );
-    personal.keep(own_line, event_player(), LINES_MAX);
+    personal.keep(own_panel, event_player(), PANELS_MAX);
     // Refused at the text cap, it is none and the condition stays true:
     // try again in a second.
     wait(1);

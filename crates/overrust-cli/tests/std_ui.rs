@@ -103,39 +103,40 @@ const PROBE: &str = r#"
 fn probe_ui_example() {
     wait(1.5);
     let a = players_in_slot(0, Team::Team1);
-    // Two team lines, the kills line, two bars, and a line per player.
+    // Two team lines, the kills line, three score rows, two bars, and a
+    // panel per player.
     assert(!capture_bar.is_none());
     assert(!hill_bar.is_none());
-    assert(!a.own_line.is_none());
+    assert(!a.own_panel.is_none());
     assert_eq(personal.len(), 2);
-    assert_eq(text_count(), 7);
-    // A bot joins: one more line, one more slot.
+    assert_eq(text_count(), 10);
+    // A bot joins: one more panel, one more slot.
     create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(5, 0, 5), vector(0, 0, 1));
     wait(1.5);
     assert_eq(personal.len(), 3);
-    assert_eq(text_count(), 8);
-    // U1: it leaves; the sweep forgets its line.
+    assert_eq(text_count(), 11);
+    // U1: it leaves; the sweep forgets its panel.
     destroy_dummy_bot(Team::Team2, 3);
     wait(0.3);
     assert(!ui_sweep);
     assert_eq(personal.len(), 2);
-    assert_eq(text_count(), 7);
+    assert_eq(text_count(), 10);
     // The label, within the budget: made once, replaced, not piled up.
     start_holding_button(host_player(), Button::Reload);
     wait(0.1);
     stop_holding_button(host_player(), Button::Reload);
     wait(0.1);
     assert(!bonus.is_none());
-    assert_eq(text_count(), 8);
-    assert_eq(free_texts, 128 - 8 - 8);
+    assert_eq(text_count(), 11);
+    assert_eq(free_texts, 128 - 8 - 11);
     start_holding_button(host_player(), Button::Reload);
     wait(0.1);
     stop_holding_button(host_player(), Button::Reload);
     wait(0.1);
-    assert_eq(text_count(), 8);
+    assert_eq(text_count(), 11);
     // Near the cap the budget keeps the reserve: no label.
     let i = 0;
-    while i < 128 - 8 - 8 + 1 {
+    while i < 128 - 8 - 11 + 1 {
         create_hud_text(visible_to: all_players(), header: "filler");
         i += 1;
     }
@@ -144,7 +145,7 @@ fn probe_ui_example() {
     stop_holding_button(host_player(), Button::Reload);
     wait(0.1);
     assert(bonus.is_none());
-    // At the cap a player who joins gets no line (none, not another
+    // At the cap a player who joins gets no panel (none, not another
     // text's id), and gets one once there is room.
     while text_count() < 128 {
         create_hud_text(visible_to: all_players(), header: "filler");
@@ -152,11 +153,11 @@ fn probe_ui_example() {
     create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(5, 0, 5), vector(0, 0, 1));
     wait(1.5);
     let bot = players_in_slot(3, Team::Team2);
-    assert(bot.own_line.is_none());
+    assert(bot.own_panel.is_none());
     assert_eq(personal.len(), 2);
     destroy_hud_text(last_text_id());
     wait(1.5);
-    assert(!bot.own_line.is_none());
+    assert(!bot.own_panel.is_none());
     assert_eq(personal.len(), 3);
     assert_eq(text_count(), 128);
 }
@@ -176,7 +177,7 @@ fn the_example_shows_its_texts_and_sweeps_a_leaver_in_the_simulator() {
 }
 
 #[test]
-fn without_the_sweep_a_leavers_line_stays_in_the_pool() {
+fn without_the_sweep_a_leavers_panel_stays_in_the_pool() {
     // The probe's U1 check is not met by the game's own leave: take the
     // sweep away and the bot's entry stays.
     let src = read(EXAMPLE);
@@ -316,4 +317,34 @@ fn a_plain_value_would_be_frozen_where_a_closure_is_live() {
         out.contains("Create HUD Text(All Players(All Teams), Global.score,"),
         "{out}"
     );
+}
+
+#[test]
+fn a_panel_is_three_lines_in_one_text_and_a_score_row_sorts_the_lobby() {
+    let src = r#"use std::entity::Hud;
+use std::ui::{panel_left, panel_left_for, score_row};
+player hill_time: Number;
+global h1: Hud;
+global h2: Hud;
+rule "HUD" {
+    h1 = panel_left(|| "Objective", || "Hold the hill", || local_player().hill_time, sort: 1, color: Color::Yellow);
+    h2 = score_row(1, |p| p.hill_time, Color::Orange);
+}
+rule "Panel" on each_player(team: All, player: All) {
+    let _ = panel_left_for(|| event_player(), || "You", || hero_of(event_player()), || hill_time);
+}
+"#;
+    let out = compiled(src, "panels");
+    for text in [
+        "Create HUD Text(All Players(All Teams), Custom String(\"Objective\"), Custom String(\"Hold the hill\"), Local Player.hill_time, Left, 1, Color(Yellow), Color(White), Color(White), Visible To Sort Order and String, Default Visibility);",
+        "Create HUD Text(Event Player, Custom String(\"You\"), Hero Of(Event Player), Event Player.hill_time, Left, 0, Color(White), Color(White), Color(White), Visible To Sort Order and String, Default Visibility);",
+        "Create HUD Text(All Players(All Teams), Null, Null, Custom String(\"{0}. {1} {2}\", 2, Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[1], Sorted Array(All Players(All Teams), 0 - Current Array Element.hill_time)[1].hill_time), Right, 11, Color(White), Color(White), Color(Orange), Visible To Sort Order and String, Default Visibility);",
+    ] {
+        assert!(
+            out.contains(text),
+            "no `{text}` in:
+{out}"
+        );
+    }
+    assert_eq!(out.matches("= Last Text ID;").count(), 3, "{out}");
 }

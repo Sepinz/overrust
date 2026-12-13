@@ -34,7 +34,7 @@ slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
-| [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, progress bars, in-world labels and the text budget, one short call each, every call checking the text count before it creates. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
+| [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, panels, progress bars, in-world labels, scoreboard rows and the text budget, one short call each, every call checking the text count before it creates. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
 | [`std::zone`](#stdmod-zone) | Areas on the map: circles and boxes, and who is inside them. |
 
@@ -252,9 +252,9 @@ not free. Read it after something else that rules a player out first.
 <a id="stdmod-ui"></a>
 ## `std::ui`
 
-**Unstable.** HUD lines, progress bars, in-world labels and the text
-budget, one short call each, every call checking the text count before
-it creates. The API is provisional
+**Unstable.** HUD lines, panels, progress bars, in-world labels,
+scoreboard rows and the text budget, one short call each, every call
+checking the text count before it creates. The API is provisional
 (RFC 0002) and may change in any release; see docs/std/ui.md, which
 also lists the rules a mode writes for it.
 
@@ -282,9 +282,12 @@ rule "HUD" {
 * `fn right_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the right for `to`.
 * `fn mine_left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left for everyone, where `text` reads `local_player()` so each player sees their own values: one text for the whole lobby, where a text per player takes one slot per player.
 * `fn mine_right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: As `mine_left`, on the right.
+* `fn panel_left(title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A panel on the left for everyone: a title and two lines in one text (one slot), in the header, subheader and body fonts.
+* `fn panel_left_for(to: fn() -> Any, title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A panel on the left for `to`.
 * `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar`: A progress bar at the top for everyone: `value` from 0 to 100, with `label` beside it.
 * `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar`: An objective bar in the world over `at`, for everyone, not hidden by walls: `value` from 0 to 100, with `label`.
 * `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText`: A label in the world over `at`, for everyone, hidden by walls.
+* `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud`: Row `rank` (0 first; pass a constant) of a scoreboard on the right, for everyone: the player with that rank by `key`, highest first, and the key, in sort order `10 + rank`. One text per row. Each row sorts the lobby twice whenever it is re-evaluated, and reads every player's key. Ties are in the order the game's sort leaves them.
 * `fn texts_free(reserve: Number = 0) -> Number`: Free text slots now, less `reserve` kept for the mode's own texts. It reads the game's `Text Count`, so it counts every text, the mode's and every library's.
 * `fn texts_fit(n: Number, reserve: Number = 0) -> Bool`: Whether `n` more texts fit, keeping `reserve` free.
 

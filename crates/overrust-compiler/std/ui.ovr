@@ -1,6 +1,6 @@
-//! **Unstable.** HUD lines, progress bars, in-world labels and the text
-//! budget, one short call each, every call checking the text count before
-//! it creates. The API is provisional
+//! **Unstable.** HUD lines, panels, progress bars, in-world labels,
+//! scoreboard rows and the text budget, one short call each, every call
+//! checking the text count before it creates. The API is provisional
 //! (RFC 0002) and may change in any release; see docs/std/ui.md, which
 //! also lists the rules a mode writes for it.
 //!
@@ -143,6 +143,49 @@ pub fn mine_right(text: fn() -> Any, sort: Number = 0, color: Color = Color::Whi
     right_for(|| all_players(), text, sort, color)
 }
 
+// ------------------------------------------------------------ panels
+
+/// A panel on the left for everyone: a title and two lines in one text
+/// (one slot), in the header, subheader and body fonts.
+pub fn panel_left(
+    title: fn() -> Any,
+    line1: fn() -> Any,
+    line2: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    panel_left_for(|| all_players(), title, line1, line2, sort, color)
+}
+
+/// A panel on the left for `to`.
+pub fn panel_left_for(
+    to: fn() -> Any,
+    title: fn() -> Any,
+    line1: fn() -> Any,
+    line2: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    let mut h = Hud::none();
+    let before = text_count();
+    if before < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: title(),
+            subheader: line1(),
+            text: line2(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        if text_count() == before + 1 {
+            h = Hud::adopt();
+        }
+    }
+    h
+}
+
 // ------------------------------------------------------------ bars
 
 /// A progress bar at the top for everyone: `value` from 0 to 100, with
@@ -223,6 +266,38 @@ pub fn label_at(
         );
         if text_count() == before + 1 {
             h = WorldText::adopt();
+        }
+    }
+    h
+}
+
+// ------------------------------------------------------------ scoreboards
+
+/// Row `rank` (0 first; pass a constant) of a scoreboard on the right, for
+/// everyone: the player with that rank by `key`, highest first, and the
+/// key, in sort order `10 + rank`. One text per row. Each row sorts the
+/// lobby twice whenever it is re-evaluated, and reads every player's key.
+/// Ties are in the order the game's sort leaves them.
+pub fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud {
+    let mut h = Hud::none();
+    let before = text_count();
+    if before < TEXT_CAP {
+        create_hud_text(
+            visible_to: all_players(),
+            header: null,
+            text: format!(
+                "{}. {} {}",
+                rank + 1,
+                all_players().sorted(|p| 0 - key(p))[rank],
+                key(all_players().sorted(|p| 0 - key(p))[rank]),
+            ),
+            location: HudLocation::Right,
+            sort_order: 10 + rank,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        if text_count() == before + 1 {
+            h = Hud::adopt();
         }
     }
     h

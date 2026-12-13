@@ -6,7 +6,8 @@
 > independently and reviewed by outside developers.
 
 `std::ui` makes the texts modes show (lines at the top, left and right,
-progress bars, in-world labels) one short call each, with named arguments
+panels, progress bars, in-world labels, scoreboard rows) one short call
+each, with named arguments
 and defaults, and returns a handle for each: the `std::entity` types
 `Hud`, `HudBar`, `WorldBar` and `WorldText`. Every call checks the game's
 text count before it creates, and the text budget is two functions that
@@ -93,6 +94,52 @@ name that says what they are for. How the game evaluates a
 the slot saving is measured, the server load against a text per player is
 not (RFC 0002 in-game question 4).
 
+## Panels
+
+A HUD text has three lines (header, subheader, body). A panel uses all
+three in one text, so one slot:
+
+| Function | Creates |
+|---|---|
+| `panel_left(title, line1, line2, sort = 0, color = White) -> Hud` | a panel on the left for everyone; `color` is the title's |
+| `panel_left_for(to, title, line1, line2, sort = 0, color = White) -> Hud` | the same for `to()`: a panel per player with `\|\| event_player()` |
+
+```rust
+let _ = panel_left(|| "Objective", || "Hold the hill", || format!("{} s on the hill", local_player().hill_time), sort: 1, color: Color::Yellow);
+```
+
+Three lines in one panel cost one slot; three lines as three texts cost
+three. A panel per player (`panel_left_for(|| event_player(), ..)` in an
+`each_player` rule) costs one slot per player and needs U1 below; a panel
+that reads `local_player()` costs one for the lobby.
+
+## Scoreboards
+
+`score_row(rank, key, color = White) -> Hud` is row `rank` (0 first) of a
+board on the right, for everyone: `1. <player> <key>`, the player with
+that rank by `key`, highest first, in sort order `10 + rank`. One text per
+row:
+
+```rust
+let _ = score_row(0, |p| p.hill_time, Color::Orange);
+let _ = score_row(1, |p| p.hill_time);
+let _ = score_row(2, |p| p.hill_time);
+```
+
+- **The rank must be a constant.** In a loop (`for i in 0..3`), a text
+  that reads `i` reads the loop's variable for ever, so every row ends up
+  showing the last rank; the compiler accepts it without a word. Write
+  the rows out, or wrap each use in `evaluate_once(i)`.
+- Each row sorts the lobby twice whenever it is re-evaluated (the name and
+  the key), and reads every player's key, so (in the simulator's model)
+  it is re-evaluated whenever any of them changes: a board of N rows is
+  2N sorts per change. A board refreshed every few seconds into a global
+  array, which the rows read, would cost less; it is not offered yet
+  (RFC 0002 design question 2).
+- With fewer players than `rank + 1`, the row reads past the end of the
+  sorted array; what the game shows for it is not checked. Ties are in the
+  order the game's sort leaves them, not checked either.
+
 ## Bars and labels
 
 | Function | Creates | Re-evaluates |
@@ -177,11 +224,11 @@ through it.
 
 **U1, on leave, for texts per player.** Keep each per-player text in a
 `Pool<Hud>` (`std::entity`) with the player it belongs to, as the
-example's "Own line" rule does:
+example's "Own panel" rule does:
 
 ```rust
-own_line = left_for(|| event_player(), || format!("Time on the hill: {} s", hill_time), sort: 2);
-personal.keep(own_line, event_player(), LINES_MAX);
+own_panel = panel_left_for(|| event_player(), || "You", || hero_of(event_player()), || format!("Time on the hill: {} s", hill_time), sort: 2);
+personal.keep(own_panel, event_player(), PANELS_MAX);
 ```
 
 A `left` rule is a player rule: the compiler keeps a loop's counters in
@@ -257,6 +304,8 @@ the call:
 | `let _ = top(\|\| format!("Score {}", s))` | 29 | 2 shared | 1 |
 | `h = left_for(\|\| event_player(), \|\| .., sort: 2)` in an `each_player` rule | 35 | 2 shared (player variables) | **1 per player** |
 | `h = mine_left(\|\| format!("Kills: {}", local_player().k))` | 34 | 2 shared | **1** |
+| `h = panel_left(\|\| "Objective", \|\| "Hold the hill", \|\| format!("{} s", local_player().k), sort: 1)` | 42 | 2 shared | 1 |
+| `h = score_row(1, \|p\| p.k)` | 59 | 2 shared | 1 |
 | `hb = bar_top(\|\| s, \|\| "Capture", sort: 3)` | 32 | 2 shared | 1 |
 | `wb = bar_at(\|\| v, \|\| s, \|\| "Hill")` | 33 | 2 shared | 1 |
 | `wt = label_at(\|\| v, \|\| "Hill")` | 31 | 2 shared | 1 |
@@ -315,7 +364,9 @@ considered and left out, because each would fire on correct programs:
 
 ## Not yet available
 
-- **Panels and scoreboard rows** are not in this version of the module.
+- **Panels on the right or at the top**: only `panel_left` is offered,
+  the layout RFC 0002 drafted; the location cannot be a parameter (E0301,
+  below).
 - **Columns** (`Name    Kills   Deaths`): aligning needs padding measured
   in the font's widths. OverRust has the measured widths (the HUD body
   and subheader fonts) only in its OverPy front end; a built-in that
