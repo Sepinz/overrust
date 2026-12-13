@@ -38,9 +38,9 @@ Row 5 uses 16 s blocks to fit the time; its resolution (1.73 load) is scaled fro
 
 ## Before the sitting
 
-- Re-run every prediction in `facts2/sim/` with the simulator from the merged phase3/sim-evidence
-  (and the ledger fixes), not rc.4. rc.4 still has the old overflow, Null and array models, so five
-  controls (Q3c, Q14c, Q15c, Q6c, Q12c) fail there by construction. Record which build made the
-  predictions in the manifest.
+- **Done 2026-12-13 (1df5758):** facts2 predictions re-run on phase3/main 67964c6 and embedded
+  in num-a, num-b and arrays, recompiled with 70ecf17. Every predicted row passes in the simulator except the
+  controls it cannot model (Q10c, Q11c, the F4i, F1f and F4g controls), which only the game can
+  settle. See `facts2/PREDICTIONS-main.md`. Re-run again only if the simulator changes before the sitting.
 - Q7's beam is destroyed with Destroy Effect, which is the Workshop's only way to remove a beam; that
   is the intended action.
