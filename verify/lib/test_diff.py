@@ -1,0 +1,105 @@
+"""End-to-end differential run against the simulator (needs `overrust`).
+
+The binary is found as diff/sim.py says (`OVERRUST`, then
+C:/Projects/OverRust-p3/target/release/overrust.exe, then this checkout's
+target/release); without one the tests are skipped.
+
+    python -I verify/lib/test_diff.py
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from diff import emit, run, sim  # noqa: E402
+from gen import mutants  # noqa: E402
+from gen.generate import generate  # noqa: E402
+from refmodel import pools as P  # noqa: E402
+from refmodel.obs import compare  # noqa: E402
+from refmodel.params import Params  # noqa: E402
+
+M = Params.measured()
+
+try:
+    BINARY = sim.find_binary()
+except FileNotFoundError:
+    BINARY = None
+
+POOL = 60  # candidate sequences: run.sequences(POOL, 1000), as the README run
+
+# Model mutants the simulator is expected to agree with: the simulator
+# itself differs from the measured row the mutant flips (README findings).
+KNOWN_SURVIVORS = {
+    "exists_after_leave_icon_yes": "simulator reads Entity Exists True for a left owner's icon (C19)",
+}
+
+
+def pick(seqs):
+    """The first sequence of each MIX entry, then (greedy, in seed order)
+    one sequence per model mutant on which the model itself tells the
+    mutant apart, so every mutant has a chance to be killed."""
+    allm = dict(mutants.MODEL_MUTANTS)
+    chosen = list(seqs[: len(run.MIX)])
+    for name, mp in allm.items():
+        if any(not compare(P.run(P.lower(s), M), P.run(P.lower(s), mp)).agree for s in chosen):
+            continue
+        hit = next((s for s in seqs if not compare(P.run(P.lower(s), M), P.run(P.lower(s), mp)).agree), None)
+        if hit is not None:
+            chosen.append(hit)
+    return chosen
+
+
+@unittest.skipIf(BINARY is None, "no overrust binary")
+class EndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.results = []
+        cls.pairs = []
+        for seq in pick(list(run.sequences(POOL, 1000))):
+            res, r = run.run_one(seq, BINARY)
+            cls.results.append(res)
+            if r.trace is not None:
+                cls.pairs.append((P.lower(seq), r.trace))
+
+    def test_every_run_finishes_and_decodes(self):
+        for res in self.results:
+            self.assertFalse([f for f in res.findings if f.cls == "runner"], res.seed)
+            self.assertGreater(res.compared, 100, res.seed)
+
+    def test_every_difference_is_explained(self):
+        for res in self.results:
+            for f in res.findings:
+                self.assertNotEqual(f.cls, "unexplained", (res.seed, f))
+
+    def test_known_simulator_differences_are_classed_measured(self):
+        """The two simulator differences from measured rows found on
+        2026-12-13 (README): Player Left Match not fired in the
+        `--scenario bots` world (T8) and Entity Exists True for an icon
+        whose owner left (C19). Any other measured difference is new."""
+        known = {("life:left_fired", ("T8",)), ("exists", ("C19",))}
+        for res in self.results:
+            for f in res.findings:
+                if f.cls == "measured":
+                    family = f.field if f.field.startswith("life:") else f.field.split(":")[0]
+                    self.assertIn((family, f.rows), known, (res.seed, f))
+
+    def test_model_mutants_are_killed_by_the_simulator(self):
+        kills = run.mutant_kills(self.pairs)
+        for name in mutants.MODEL_MUTANTS:
+            if name in KNOWN_SURVIVORS:
+                continue
+            with self.subTest(mutant=name):
+                self.assertTrue(kills[name], f"{name} agrees with the simulator as well as the model")
+
+    def test_emitted_program_is_a_pure_function_of_the_sequence(self):
+        s = P.lower(generate(1001, "sim", "lib", "regression"))
+        self.assertEqual(emit.ovr(s), emit.ovr(P.lower(generate(1001, "sim", "lib", "regression"))))
+
+
+if __name__ == "__main__":
+    unittest.main()
