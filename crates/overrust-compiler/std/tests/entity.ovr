@@ -1,0 +1,234 @@
+//! std::entity (unstable), in the simulator: handles, pools, budgets, and
+//! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
+//! global sweep), as docs/std/entity.md shows them.
+use std::entity::{Fx, Marker, Hud, Pool, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
+
+const TRAIL_MAX: Number = 3;
+
+global ring: Fx;
+global flag: Marker;
+global label: Hud;
+global spare: Fx;
+global trails: Pool<Fx> = Pool::empty();
+global marks: Pool<Marker> = Pool::empty();
+global sweep: Bool;
+global died_seen: Number;
+
+fn make_effect() {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::Sphere,
+        color: Color::Red,
+        position: vector(0, 0, 0),
+        radius: 1,
+        reevaluation: EffectReevaluation::None,
+    );
+}
+
+fn make_icon() {
+    create_icon(visible_to: all_players(), position: vector(0, 0, 0), icon: Icon::Flag);
+}
+
+// E1
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    trails.release(event_player());
+    died_seen += 1;
+}
+
+// E2
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    wait(0.016);
+    trails.release_gone();
+    loop_if_condition_is_true();
+}
+
+#[test]
+fn a_handle_starts_none_and_destroy_makes_it_none() {
+    assert(ring.is_none());
+    ring = Fx::none();
+    assert(ring.is_none());
+    make_effect();
+    ring = Fx::adopt();
+    assert(!ring.is_none());
+    assert_eq(entity_count(), 1);
+    ring.destroy();
+    assert(ring.is_none());
+    assert_eq(entity_count(), 0);
+    // Twice: stays none, destroys nothing else.
+    make_effect();
+    spare = Fx::adopt();
+    ring.destroy();
+    assert(ring.is_none());
+    assert_eq(entity_count(), 1);
+    spare.destroy();
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn an_icon_handle_destroys_an_icon() {
+    make_icon();
+    flag = Marker::adopt();
+    assert(!flag.is_none());
+    assert(flag.exists());
+    assert_eq(entity_count(), 1);
+    flag.destroy();
+    assert(flag.is_none());
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn a_text_handle_destroys_its_text() {
+    assert(texts_fit(1, 0));
+    create_hud_text(visible_to: all_players(), header: "Hi");
+    label = Hud::adopt();
+    assert(!label.is_none());
+    assert_eq(text_count(), 1);
+    assert_eq(texts_free(8), 128 - 8 - 1);
+    label.destroy();
+    assert(label.is_none());
+    assert_eq(text_count(), 0);
+}
+
+#[test]
+fn drop_destroys_a_handle_given_by_value() {
+    make_effect();
+    ring = Fx::adopt();
+    drop(ring);
+    assert_eq(entity_count(), 0);
+    // `drop` does not reset the variable: the mode does.
+    assert(!ring.is_none());
+    ring = Fx::none();
+    assert(ring.is_none());
+}
+
+#[test(players: 2)]
+fn a_pool_keeps_and_releases_by_owner() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), b, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 3);
+    assert_eq(entity_count(), 3);
+    trails.release(a);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.release(a);
+    assert_eq(trails.len(), 1);
+    trails.release(b);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn a_full_pool_destroys_the_new_handle_at_once() {
+    let a = players_in_slot(0, Team::Team1);
+    let i = 0;
+    while i < 5 {
+        make_effect();
+        trails.keep(Fx::adopt(), a, TRAIL_MAX);
+        i += 1;
+    }
+    assert_eq(trails.len(), TRAIL_MAX);
+    assert_eq(entity_count(), TRAIL_MAX);
+    trails.clear();
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn a_none_handle_is_neither_kept_nor_destroyed() {
+    let a = players_in_slot(0, Team::Team1);
+    make_effect();
+    spare = Fx::adopt();
+    trails.keep(Fx::none(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 1);
+    spare.destroy();
+}
+
+#[test(players: 1)]
+fn recycle_oldest_makes_room_in_the_same_tick() {
+    let a = players_in_slot(0, Team::Team1);
+    make_icon();
+    marks.keep(Marker::adopt(), a, 10);
+    make_icon();
+    marks.keep(Marker::adopt(), a, 10);
+    assert_eq(entity_count(), 2);
+    marks.recycle_oldest();
+    assert_eq(marks.len(), 1);
+    assert_eq(entity_count(), 1);
+    // `Entity Exists` of a destroyed icon is unmeasured: not asserted.
+    marks.recycle_oldest();
+    marks.recycle_oldest();
+    assert_eq(marks.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn at_the_cap_adopt_gives_none_and_keep_skips_it() {
+    let a = players_in_slot(0, Team::Team1);
+    let i = 0;
+    while i < 128 {
+        make_effect();
+        i += 1;
+    }
+    assert_eq(entity_count(), 128);
+    assert_eq(entities_free(0), 0);
+    assert(!entities_fit(1, 0));
+    make_effect();
+    ring = Fx::adopt();
+    assert(ring.is_none());
+    trails.keep(Fx::adopt(), a, 200);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 128);
+    destroy_all_effects();
+    assert_eq(entities_free(16), 112);
+    assert(entities_fit(112, 16));
+    assert(!entities_fit(113, 16));
+}
+
+#[test(players: 2)]
+fn the_died_glue_rule_releases_the_victims_handles() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), b, TRAIL_MAX);
+    kill(a, b);
+    wait(0.1);
+    assert_eq(died_seen, 1);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.clear();
+}
+
+#[test(players: 1)]
+fn the_left_glue_rules_sweep_a_leavers_handles() {
+    let a = players_in_slot(0, Team::Team1);
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));
+    wait(0.1);
+    let bot = players_in_slot(3, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), bot, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), bot, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 3);
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(0.25);
+    assert(!sweep);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.clear();
+}

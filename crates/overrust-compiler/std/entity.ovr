@@ -1,0 +1,345 @@
+//! **Unstable.** Typed handles for what the game caps (effects, beams,
+//! icons, texts), pools that destroy by owner, and budget checks read from
+//! the game's own counts. The API is provisional (RFC 0001) and may change
+//! in any release; see docs/std/entity.md, which also lists the rules a
+//! mode writes for it.
+//!
+//! Like all of std, this module declares no variables and no rules: the
+//! mode declares every handle and pool with these types, and writes the
+//! short glue rules (cleanup on death, on leave, on reset) that call these
+//! functions. Nothing here runs unless a rule of the mode calls it.
+//!
+//! ```
+//! use std::entity::{Fx, Pool, Handle, entities_free};
+//! global trails: Pool<Fx> = Pool::empty();
+//! rule "entity: cleanup on died" on died(team: All, player: All) {
+//!     trails.release(event_player());
+//! }
+//! ```
+
+/// The game's cap on effects, beams and icons together: one pool of 128
+/// (measured, pools.ow E2a, 2026-12-12). Texts are a separate pool of 128.
+pub const ENTITY_CAP: Number = 128;
+
+/// The game's cap on HUD, in-world and progress bar texts together.
+pub const TEXT_CAP: Number = 128;
+
+/// What every handle can do.
+pub trait Handle {
+    /// Destroys what it names and forgets it (it is none afterwards).
+    fn destroy(&mut self);
+    /// Whether it names nothing: never set, destroyed through the library,
+    /// or adopted when the game refused the creation.
+    fn is_none(&self) -> Bool;
+    /// The bare id, for a pool.
+    fn raw(&self) -> Any;
+    /// Destroys a bare id of this kind.
+    fn destroy_id(id: Any);
+}
+
+/// An effect or a beam (both are destroyed with Destroy Effect).
+pub struct Fx {
+    id: EntityId,
+}
+
+/// An icon.
+pub struct Marker {
+    id: EntityId,
+}
+
+/// A HUD text.
+pub struct Hud {
+    id: TextId,
+}
+
+/// An in-world text.
+pub struct WorldText {
+    id: TextId,
+}
+
+/// A progress bar HUD text.
+pub struct HudBar {
+    id: TextId,
+}
+
+/// A progress bar in-world text.
+pub struct WorldBar {
+    id: TextId,
+}
+
+impl Fx {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        Fx { id: null }
+    }
+    /// The effect or beam the last create action made. None when the game
+    /// refused it at the cap (Last Created Entity reads Null, pools.ow E3c).
+    /// Call it straight after the creating action, with no wait between:
+    /// it takes whatever was created last.
+    pub fn adopt() -> Self {
+        Fx { id: last_created_entity() }
+    }
+    /// The game's `Entity Exists` of the id. Not "alive": an effect reads
+    /// True a second after Destroy Effect (nulls U14). Use `is_none()`.
+    pub fn exists(&self) -> Bool {
+        entity_exists(self.id)
+    }
+}
+
+impl Handle for Fx {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_effect(id);
+    }
+    fn destroy(&mut self) {
+        destroy_effect(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl Marker {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        Marker { id: null }
+    }
+    /// The icon the last create action made; none when refused at the cap.
+    /// Call it straight after `create_icon`, with no wait between.
+    pub fn adopt() -> Self {
+        Marker { id: last_created_entity() }
+    }
+    /// The game's `Entity Exists` of the id. After Destroy Icon it is
+    /// unmeasured; an icon the game removed on a leave reads False (E5d).
+    pub fn exists(&self) -> Bool {
+        entity_exists(self.id)
+    }
+}
+
+impl Handle for Marker {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_icon(id);
+    }
+    fn destroy(&mut self) {
+        destroy_icon(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl Hud {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        Hud { id: null }
+    }
+    /// The text the last create action made. At the text cap the game keeps
+    /// the previous Last Text ID (L1, game 2.25.1), so this would name
+    /// another text: create only when `texts_fit(1, 0)`.
+    pub fn adopt() -> Self {
+        Hud { id: last_text_id() }
+    }
+}
+
+impl Handle for Hud {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_hud_text(id);
+    }
+    fn destroy(&mut self) {
+        destroy_hud_text(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl WorldText {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        WorldText { id: null }
+    }
+    /// The text the last create action made; see `Hud::adopt` about the cap.
+    pub fn adopt() -> Self {
+        WorldText { id: last_text_id() }
+    }
+}
+
+impl Handle for WorldText {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_in_world_text(id);
+    }
+    fn destroy(&mut self) {
+        destroy_in_world_text(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl HudBar {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        HudBar { id: null }
+    }
+    /// The text the last create action made; see `Hud::adopt` about the cap.
+    pub fn adopt() -> Self {
+        HudBar { id: last_text_id() }
+    }
+}
+
+impl Handle for HudBar {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_progress_bar_hud_text(id);
+    }
+    fn destroy(&mut self) {
+        destroy_progress_bar_hud_text(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl WorldBar {
+    /// A handle that names nothing.
+    pub fn none() -> Self {
+        WorldBar { id: null }
+    }
+    /// The text the last create action made; see `Hud::adopt` about the cap.
+    pub fn adopt() -> Self {
+        WorldBar { id: last_text_id() }
+    }
+}
+
+impl Handle for WorldBar {
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_progress_bar_in_world_text(id);
+    }
+    fn destroy(&mut self) {
+        destroy_progress_bar_in_world_text(self.id);
+        self.id = null;
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+/// Handles of one kind with the player each belongs to, so they can be
+/// destroyed by owner. Two variables where the mode declares it (the ids
+/// and the owners); the kind is the type parameter.
+pub struct Pool<H> {
+    ids: Array<Any>,
+    owners: Array<Player>,
+}
+
+impl<H: Handle> Pool<H> {
+    /// A pool with nothing in it.
+    pub fn empty() -> Self {
+        Pool { ids: [], owners: [] }
+    }
+    /// How many handles it keeps.
+    pub fn len(&self) -> Number {
+        self.owners.len()
+    }
+    /// Keeps `h` for `owner` if it names something and fewer than `max`
+    /// are kept; destroys it at once if the pool is full. A none handle (a
+    /// creation the game refused) is neither kept nor destroyed.
+    pub fn keep(&mut self, h: H, owner: Player, max: Number) {
+        if h.is_none() {} else if self.owners.len() >= max {
+            H::destroy_id(h.raw());
+        } else {
+            self.ids.push(h.raw());
+            self.owners.push(owner);
+        }
+    }
+    /// Destroys and forgets every handle `owner` has.
+    pub fn release(&mut self, owner: Player) {
+        let n = self.owners.len();
+        for k in 0..n {
+            let j = n - 1 - k;
+            if self.owners[j] == owner {
+                H::destroy_id(self.ids[j]);
+                self.ids.remove_at(j);
+                self.owners.remove_at(j);
+            }
+        }
+    }
+    /// Destroys and forgets the handles of players who are no longer in
+    /// the game. Run it from a global rule (glue rule E2), not a `left` rule.
+    pub fn release_gone(&mut self) {
+        let n = self.owners.len();
+        for k in 0..n {
+            let j = n - 1 - k;
+            if self.owners[j] != null && !entity_exists(self.owners[j]) {
+                H::destroy_id(self.ids[j]);
+                self.ids.remove_at(j);
+                self.owners.remove_at(j);
+            }
+        }
+    }
+    /// Destroys and forgets the oldest handle, to make room in the same tick.
+    pub fn recycle_oldest(&mut self) {
+        if self.owners.len() > 0 {
+            H::destroy_id(self.ids[0]);
+            self.ids.remove_at(0);
+            self.owners.remove_at(0);
+        }
+    }
+    /// Destroys and forgets them all, in one tick.
+    pub fn clear(&mut self) {
+        for id in self.ids {
+            H::destroy_id(id);
+        }
+        self.ids = [];
+        self.owners = [];
+    }
+}
+
+/// Destroys what `h` names, for a handle that is not a variable of this
+/// rule (another player's: `drop(victim().aura)`). Set the variable to
+/// none after it.
+pub fn drop<H: Handle>(h: H) {
+    H::destroy_id(h.raw());
+}
+
+/// Free slots in the effect, beam and icon pool, less `reserve`.
+pub fn entities_free(reserve: Number) -> Number {
+    ENTITY_CAP - reserve - entity_count()
+}
+
+/// Whether `n` more effects, beams or icons fit, keeping `reserve` free.
+pub fn entities_fit(n: Number, reserve: Number) -> Bool {
+    entity_count() + n <= ENTITY_CAP - reserve
+}
+
+/// Free slots in the text pool, less `reserve`.
+pub fn texts_free(reserve: Number) -> Number {
+    TEXT_CAP - reserve - text_count()
+}
+
+/// Whether `n` more texts fit, keeping `reserve` free. Check it before a
+/// text is created and adopted: at the cap, `adopt()` names another text.
+pub fn texts_fit(n: Number, reserve: Number) -> Bool {
+    text_count() + n <= TEXT_CAP - reserve
+}

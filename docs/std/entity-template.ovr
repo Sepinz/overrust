@@ -1,0 +1,82 @@
+//! A starting point for a mode that uses std::entity (unstable). Copy it,
+//! rename `aura`, `trails` and `reset_requested` to your own, and keep the
+//! glue rules (docs/std/entity.md, "Rules you write"): the library has no
+//! rules of its own, so without them nothing is cleaned up.
+
+use std::entity::{Fx, Pool, Handle, drop};
+
+const TRAIL_MAX: Number = 48;
+
+global trails: Pool<Fx> = Pool::empty();
+global reset_requested: Bool;
+
+player aura: Fx;
+
+rule "Aura" on each_player(team: All, player: All)
+    when event_player().is_alive() && aura.is_none() {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::GoodAura,
+        color: Color::SkyBlue,
+        position: event_player(),
+        radius: 1,
+        reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+    );
+    aura = Fx::adopt();
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+rule "Trail" on each_player(team: All, player: All) when event_player().is_alive() {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::Sphere,
+        color: Color::Red,
+        position: event_player().position(),
+        radius: 0.5,
+        reevaluation: EffectReevaluation::None,
+    );
+    trails.keep(Fx::adopt(), event_player(), TRAIL_MAX);
+}
+
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    reset_requested = true;
+}
+
+// ------------------------------------------------------------ glue rules
+
+// E1: death destroys nothing in the game, so the mode decides what goes.
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    aura.destroy();
+    trails.release(event_player());
+}
+
+// E2: the `left` rule only raises a flag, and a global rule sweeps the
+// pool, so the sweep's loop counters are global variables, not the
+// leaver's own (whether a `left` rule can use the leaver's variables is
+// not measured).
+global sweep: Bool;
+
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    // A tick later the leaver no longer exists (facts paste F5e).
+    wait(0.016);
+    trails.release_gone();
+    // Another leave during the wait raised the flag again: sweep again.
+    loop_if_condition_is_true();
+}
+
+// E3: a reset destroys what the round made: the pool, and every player's
+// handles (another player's handle is dropped by value, then reset).
+rule "entity: reset" when reset_requested {
+    reset_requested = false;
+    trails.clear();
+    for p in all_players() {
+        drop(p.aura);
+        p.aura = Fx::none();
+    }
+}

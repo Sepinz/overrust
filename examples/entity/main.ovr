@@ -1,0 +1,115 @@
+//! std::entity (unstable): typed handles, a pool and its cleanup rules.
+//!
+//! A hill with a ring and a flag, an aura on every living player, and a
+//! trail of spheres behind each player kept in a pool of 48. The rules
+//! named `entity: ...` are the glue rules of docs/std/entity.md, copied
+//! verbatim: the library has no rules of its own, so the mode writes them.
+
+use std::entity::{Fx, Marker, Pool, Handle, drop, entities_free};
+
+const HILL_RADIUS: Number = 6;
+const TRAIL_MAX: Number = 48;
+/// Entity slots kept free for the mode's own effects and icons.
+const ENTITY_RESERVE: Number = 16;
+
+global hill_pos: Vector = vector(0, 0, 0);
+global hill_ring: Fx;
+global hill_flag: Marker;
+global trails: Pool<Fx> = Pool::empty();
+global reset_requested: Bool;
+
+player aura: Fx;
+
+rule "Hill" {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::Ring,
+        color: Color::White,
+        position: hill_pos,
+        radius: HILL_RADIUS,
+        reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+    );
+    hill_ring = Fx::adopt();
+    create_icon(visible_to: all_players(), position: hill_pos + vector(0, 3, 0), icon: Icon::Flag);
+    hill_flag = Marker::adopt();
+}
+
+rule "Aura" on each_player(team: All, player: All)
+    when event_player().is_alive() && aura.is_none() {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::GoodAura,
+        color: Color::SkyBlue,
+        position: event_player(),
+        radius: 1,
+        reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+    );
+    aura = Fx::adopt();
+    // Created at the cap, it is none and the condition stays true: try
+    // again in a second (an Ongoing rule does not restart on its own).
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+// The pool is shared on purpose; W0608 is about values a rule expects to keep.
+#[allow(W0608)]
+rule "Trail" on each_player(team: All, player: All) when event_player().is_alive() {
+    if entities_free(ENTITY_RESERVE) > 0 {
+        if trails.len() >= TRAIL_MAX {
+            trails.recycle_oldest();
+        }
+        create_effect(
+            visible_to: all_players(),
+            type: Effect::Sphere,
+            color: Color::Red,
+            position: event_player().position(),
+            radius: 0.5,
+            reevaluation: EffectReevaluation::None,
+        );
+        trails.keep(Fx::adopt(), event_player(), TRAIL_MAX);
+    }
+    wait(0.5);
+    loop_if_condition_is_true();
+}
+
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    reset_requested = true;
+}
+
+// ------------------------------------------------------------ glue rules
+
+// E1: death destroys nothing in the game, so the mode decides what goes.
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    aura.destroy();
+    trails.release(event_player());
+}
+
+// E2: the `left` rule only raises a flag, and a global rule sweeps the
+// pool, so the sweep's loop counters are global variables, not the
+// leaver's own (whether a `left` rule can use the leaver's variables is
+// not measured).
+global sweep: Bool;
+
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    // A tick later the leaver no longer exists (facts paste F5e).
+    wait(0.016);
+    trails.release_gone();
+    // Another leave during the wait raised the flag again: sweep again.
+    loop_if_condition_is_true();
+}
+
+// E3: a reset destroys what the round made: the pool, and every player's
+// handles (another player's handle is dropped by value, then reset).
+rule "entity: reset" when reset_requested {
+    reset_requested = false;
+    trails.clear();
+    for p in all_players() {
+        drop(p.aura);
+        p.aura = Fx::none();
+    }
+}
