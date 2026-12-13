@@ -44,12 +44,33 @@ is in [std-costs.md](std-costs.md).
 """
 
 
+def joined_lines(src: str):
+    """The source's lines, with a signature written over several lines
+    (`pub fn effect(` ... `) -> Self {`) joined into one, its whitespace
+    collapsed as `src/stdcosts.rs` does for the cost table."""
+    pending: list[str] = []
+    for line in src.splitlines():
+        if pending:
+            pending.append(line)
+            if line.strip().startswith(")"):
+                sig = " ".join(" ".join(pending).split())
+                yield sig.replace("( ", "(").replace(", )", ")")
+                pending = []
+            continue
+        s = line.strip()
+        if (s.startswith("pub fn") or s.startswith("fn ")) and s.endswith("("):
+            pending.append(line)
+            continue
+        yield line
+    yield from pending
+
+
 def items(src: str):
     """(signature, doc) for each pub item, in order, with impl context."""
     out = []
     doc: list[str] = []
     impl = None
-    for line in src.splitlines():
+    for line in joined_lines(src):
         s = line.strip()
         if s.startswith("///"):
             doc.append(s[3:].strip())
