@@ -8,6 +8,7 @@
 use crate::cost::Run;
 use crate::json::string;
 use overrust_workshop::ir::Program;
+use overrust_workshop::sim::prices::table::Table;
 use overrust_workshop::sim::prices::{Estimate, Prices};
 use overrust_workshop::sim::work::CLASSES;
 use overrust_workshop::sim::{Class, CondWork, ConditionModel, RuleWork, Work};
@@ -250,8 +251,8 @@ pub(crate) struct Json<'a> {
     pub elements: u32,
     pub conditions: ConditionModel,
     pub prices: Option<&'a Prices>,
-    /// The fitted table's `load_estimate` too.
-    pub fitted: bool,
+    /// A fitted table's `load_estimate` too.
+    pub fitted: Option<Table>,
     /// Each rule's `file:line`, by index (empty when unknown).
     pub places: &'a dyn Fn(usize) -> String,
 }
@@ -283,8 +284,8 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         }
         None => s.push_str("null"),
     }
-    if j.fitted {
-        crate::cost_fitted::table_json(&mut s);
+    if let Some(t) = j.fitted {
+        crate::cost_fitted::table_json(&mut s, t);
     }
     s.push_str(",\"scenarios\":[");
     for (k, r) in runs.iter().enumerate() {
@@ -332,8 +333,8 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             }),
             _ => s.push_str("null"),
         }
-        if j.fitted {
-            crate::cost_fitted::scenario_json(&mut s, r);
+        if let Some(t) = j.fitted {
+            crate::cost_fitted::scenario_json(&mut s, t, r);
         }
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
@@ -352,12 +353,8 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             if k > 0 {
                 s.push(',');
             }
-            let w = r
-                .outcome
-                .rules
-                .get(i)
-                .map(|w| of_rule(w, j.conditions))
-                .unwrap_or_default();
+            let rule = r.outcome.rules.get(i).copied().unwrap_or_default();
+            let w = of_rule(&rule, j.conditions);
             s.push_str("{\"per_second\":");
             match r.rate_seconds() {
                 Some(sec) => work_object(&mut s, &w, sec),
@@ -368,9 +365,14 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
                 (Some(pr), Some(sec)) => estimate_object(&mut s, &pr.estimate(&w, sec)),
                 _ => s.push_str("null"),
             }
-            if let (true, Some(sec)) = (j.fitted, r.rate_seconds()) {
+            if let (Some(t), Some(sec)) = (j.fitted, r.rate_seconds()) {
                 s.push_str(",\"load_estimate\":");
-                crate::cost_fitted::estimate_json(&mut s, &w, sec, false);
+                crate::cost_fitted::estimate_json(
+                    &mut s,
+                    &t.estimate(&w, &rule.entities, sec),
+                    sec,
+                    false,
+                );
             }
             s.push('}');
         }

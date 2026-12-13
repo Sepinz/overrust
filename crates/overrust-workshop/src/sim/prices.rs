@@ -20,6 +20,8 @@
 //! generic class (see `work.rs`). Classes left out have no price.
 
 pub mod fitted;
+pub mod fitted_1213;
+pub mod table;
 
 use super::work::{CLASS_COUNT, Class, Work};
 use std::fmt;

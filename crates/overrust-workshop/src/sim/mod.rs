@@ -27,6 +27,7 @@ pub mod clip;
 pub mod compare;
 pub mod debug;
 pub(crate) mod entities;
+pub mod entity_work;
 pub(crate) mod eval;
 pub(crate) mod exec;
 pub(crate) use exec::MAX_CALL_DEPTH;
@@ -530,6 +531,8 @@ pub struct RuleWork {
     pub condition_values: u64,
     /// By class, as [`Cost::work`].
     pub work: Work,
+    /// Entity creates and destroys by kind.
+    pub entities: entity_work::EntityWork,
     pub on_change: Option<CondWork>,
     pub on_change_strict: Option<CondWork>,
 }
@@ -1427,6 +1430,13 @@ where
     pub(crate) fn count_action_class(&mut self, id: ActionId) {
         if let Some(&Some(c)) = self.action_classes.get(usize::from(id.0)) {
             self.count_class(c, 1);
+            if matches!(c, Class::EntityCreate | Class::EntityDestroy)
+                && self.account
+                && !self.quiet
+                && let Some(w) = self.work.get_mut(self.current)
+            {
+                w.entities.count(id);
+            }
         }
     }
 
