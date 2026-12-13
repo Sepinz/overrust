@@ -126,7 +126,10 @@ def classify(seq: P.Seq, trace) -> tuple[dict, object, list[Finding]]:
                              and any(m.get(k) != assign.get(k) for m in matching))
             findings.append(Finding("unknown", label, name, exp, act, rows, tuple(varying)))
         else:
-            findings.append(Finding("unexplained", label, name, exp, act, rows))
+            # No value of any unknown gives the simulator's reading: the
+            # field's known rows are what it contradicts.
+            cls = contract.worst_status(rows)
+            findings.append(Finding("unexplained" if cls == "unknown" else cls, label, name, exp, act, rows))
     return assign, cmp, findings
 
 
