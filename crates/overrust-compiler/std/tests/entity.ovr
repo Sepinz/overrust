@@ -61,7 +61,7 @@ rule "entity: cleanup on left" on left(team: All, player: All) {
 
 rule "entity: sweep the pool" when sweep {
     sweep = false;
-    wait(0.016);
+    wait(1);
     trails.release_gone();
     loop_if_condition_is_true();
 }
@@ -244,7 +244,10 @@ fn the_left_glue_rules_sweep_a_leavers_handles() {
     trails.keep(Fx::adopt(), a, TRAIL_MAX);
     assert_eq(trails.len(), 3);
     destroy_dummy_bot(Team::Team2, 3);
-    wait(0.25);
+    // The sweep waits a second (F5e) before it looks.
+    wait(0.5);
+    assert_eq(trails.len(), 3);
+    wait(0.75);
     assert(!sweep);
     assert_eq(trails.len(), 1);
     assert_eq(entity_count(), 1);

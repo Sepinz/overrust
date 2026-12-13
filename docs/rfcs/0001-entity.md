@@ -323,8 +323,9 @@ rule "entity: cleanup on left" on left(team: All, player: All) {
 rule "entity: sweep the pool" when sweep {
     sweep = false;
     // Whether the leaver still exists during its own `left` tick is
-    // in-game question 2; a tick later it does not (facts paste F5e).
-    wait(0.016);
+    // in-game question 2, and a tick later is not measured either: one
+    // second later it did not (facts paste F5e), so wait that second.
+    wait(1);
     trails.release_gone();
     // Another leave during the wait set the flag again: sweep again.
     loop_if_condition_is_true();
@@ -360,7 +361,8 @@ rule "entity: load" {
 
 E2 uses `release_gone`, which destroys the entries of every owner that no
 longer exists (`Entity Exists` of a player who has left is False: facts
-paste F5e, 2026-12-12). The function reads no player variable of the
+paste F5e, 2026-12-12, read one second after the bot left; sooner is not
+measured, hence E2's one-second wait). The function reads no player variable of the
 leaver, **but where it runs matters**: written directly in the `left`
 rule (the first draft of this RFC), it compiles to a loop whose counters
 are the event player's own variables (`For Player Variable(Event Player,

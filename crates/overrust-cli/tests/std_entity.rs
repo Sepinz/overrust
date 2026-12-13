@@ -119,10 +119,16 @@ fn probe_entity_example() {
     wait(1.2);
     assert(trails.len() >= 2);
     destroy_dummy_bot(Team::Team2, 3);
-    wait(0.3);
+    // The sweep waits a second (F5e) before it looks.
+    wait(0.5);
+    assert(trails.len() >= 2);
+    wait(0.7);
     assert(!sweep);
+    // a and b have respawned meanwhile and left trails again: only the
+    // bot's entries had to go.
+    trails.release(a);
+    trails.release(b);
     assert_eq(trails.len(), 0);
-    assert_eq(entity_count(), 2);
     // E3: back in play, then a reset.
     respawn(a);
     respawn(b);
@@ -156,19 +162,96 @@ fn probed_example() -> String {
     src.replace(from, "load.observe(probe_load, 180, 240, 20);")
 }
 
-#[test]
-fn the_example_cleans_up_on_death_leave_and_reset_in_the_simulator() {
-    let src = probed_example() + PROBE;
-    let p = std::env::temp_dir().join(format!("overrust-std-entity-{}.ovr", std::process::id()));
+/// Runs `overrust test` on `src`; whether its one test passed, and the output.
+fn run_probe(tag: &str, src: &str) -> (bool, String) {
+    let p = std::env::temp_dir().join(format!(
+        "overrust-std-entity-{tag}-{}.ovr",
+        std::process::id()
+    ));
     std::fs::write(&p, src).unwrap();
     let o = Command::new(EXE).arg("test").arg(&p).output().unwrap();
     let _ = std::fs::remove_file(&p);
-    let out = String::from_utf8_lossy(&o.stdout);
-    assert!(
-        o.status.success() && out.contains("test result: ok. 1 passed"),
-        "{out}\n{}",
+    let out = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
+    (
+        o.status.success() && out.contains("test result: ok. 1 passed"),
+        out,
+    )
+}
+
+#[test]
+fn the_example_cleans_up_on_death_leave_and_reset_in_the_simulator() {
+    let (ok, out) = run_probe("main", &(probed_example() + PROBE));
+    assert!(ok, "{out}");
+}
+
+/// Two bots leave half a second apart, the second during the sweep's
+/// wait for the first. The sweep must not look before a second has passed
+/// (F5e measured the leaver gone one second after, nothing sooner), and
+/// must sweep again for the second leaver.
+const TWO_LEAVES: &str = r#"
+global probe_load: Number;
+#[test(players: 0, seconds: 20)]
+fn probe_two_leaves() {
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(5, 0, 5), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, Team::Team2, 4, vector(9, 0, 5), vector(0, 0, 1));
+    wait(1.2);
+    let n = trails.len();
+    assert(n >= 4);
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(0.5);
+    destroy_dummy_bot(Team::Team2, 4);
+    // Half a second after the first leave: nothing is swept yet.
+    wait(0.4);
+    assert(trails.len() >= n);
+    // The first sweep ran at one second; the second leave raised the flag
+    // during its wait, so the rule went round again and lowered it.
+    wait(0.3);
+    assert(!sweep);
+    // The second sweep, a second after the second leave.
+    wait(1.0);
+    assert(!sweep);
+    assert_eq(trails.len(), 0);
+}
+"#;
+
+#[test]
+fn two_leaves_during_the_sweeps_wait_are_both_swept() {
+    let (ok, out) = run_probe("two", &(probed_example() + TWO_LEAVES));
+    assert!(ok, "{out}");
+}
+
+#[test]
+fn without_the_wait_or_the_loop_the_two_leaves_probe_fails() {
+    // Mutations of E2: each must be caught by the probe above.
+    for (what, from, to) in [
+        (
+            "the wait",
+            "    wait(1);\n    trails.release_gone();",
+            "    trails.release_gone();",
+        ),
+        (
+            "a shorter wait",
+            "    wait(1);\n    trails.release_gone();",
+            "    wait(0.016);\n    trails.release_gone();",
+        ),
+        (
+            "the loop",
+            "    loop_if_condition_is_true();\n}\n\n// E3",
+            "}\n\n// E3",
+        ),
+    ] {
+        let src = probed_example();
+        assert!(
+            src.contains(from),
+            "E2 has changed: update the mutation of {what}"
+        );
+        let (ok, out) = run_probe("mutant", &(src.replace(from, to) + TWO_LEAVES));
+        assert!(!ok, "the probe passed without {what}:\n{out}");
+    }
 }
 
 #[test]
@@ -185,21 +268,10 @@ fn probe_no_sweep() {
     let n = trails.len();
     assert(n >= 2);
     destroy_dummy_bot(Team::Team2, 3);
-    wait(0.3);
+    wait(1.3);
     assert_eq(trails.len(), n);
 }
 "#;
-    let p = std::env::temp_dir().join(format!(
-        "overrust-std-entity-nosweep-{}.ovr",
-        std::process::id()
-    ));
-    std::fs::write(&p, src + probe).unwrap();
-    let o = Command::new(EXE).arg("test").arg(&p).output().unwrap();
-    let _ = std::fs::remove_file(&p);
-    let out = String::from_utf8_lossy(&o.stdout);
-    assert!(
-        o.status.success() && out.contains("test result: ok. 1 passed"),
-        "{out}\n{}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+    let (ok, out) = run_probe("nosweep", &(src + probe));
+    assert!(ok, "{out}");
 }

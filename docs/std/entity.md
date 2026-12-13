@@ -206,6 +206,17 @@ rule can still use the leaver's variables is not measured (RFC 0001
 in-game question 1, the work packages' question 8). So the `left` rule only raises a flag, and a global rule
 sweeps every pool with `release_gone()`, whose counters are then global.
 
+The sweep waits one second because that is when the leaver's absence was
+measured: `Entity Exists` of a bot read False one second after it left
+(facts paste F5e). A tick after the leave it is not measured; had the sweep
+run then and found the leaver still there, it would skip the leaver's
+entries, and nothing would sweep them until the next leave. A retry loop
+instead of the wait would need to know when to stop, and the sweep cannot
+tell whether the leaver had entries at all; any bound would be a wait of
+an unmeasured length too. A human player's leave is not measured at all.
+Another leave during the wait raises the flag again, and the rule sweeps
+once more a second later, so every leaver gets its full second.
+
 ```rust
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
 // pool, so the sweep's loop counters are global variables, not the
@@ -219,10 +230,12 @@ rule "entity: cleanup on left" on left(team: All, player: All) {
 
 rule "entity: sweep the pool" when sweep {
     sweep = false;
-    // A tick later the leaver no longer exists (facts paste F5e).
-    wait(0.016);
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
     trails.release_gone();
-    // Another leave during the wait raised the flag again: sweep again.
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
     loop_if_condition_is_true();
 }
 ```
