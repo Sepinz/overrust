@@ -20,7 +20,7 @@ from diff import emit, run, sim  # noqa: E402
 from gen import mutants  # noqa: E402
 from gen.generate import generate  # noqa: E402
 from refmodel import pools as P  # noqa: E402
-from refmodel.obs import Trace, compare  # noqa: E402
+from refmodel.obs import Trace, compare, is_unknown  # noqa: E402
 from refmodel.params import Params  # noqa: E402
 
 M = Params.measured()
@@ -35,9 +35,8 @@ POOL = 60  # candidate sequences: run.sequences(POOL, 1000), as the README run
 
 # Model mutants the simulator is expected to agree with: the simulator
 # itself differs from the measured row the mutant flips (README findings).
-# None among MODEL_MUTANTS on phase3/main d5d1361; the C19 survivor of the
-# 2026-12-12 build is gone. (EXTRA_MODEL_MUTANTS' no_left_event_on_bot_leave
-# survives by T8 and is not checked here.)
+# None since 019ace8: C19 went with d5d1361 and T8 with sim-ledger, so
+# no_left_event_on_bot_leave (EXTRA_MODEL_MUTANTS) must be killed too.
 KNOWN_SURVIVORS: dict[str, str] = {}
 
 
@@ -45,7 +44,7 @@ def pick(seqs):
     """The first sequence of each MIX entry, then (greedy, in seed order)
     one sequence per model mutant on which the model itself tells the
     mutant apart, so every mutant has a chance to be killed."""
-    allm = dict(mutants.MODEL_MUTANTS)
+    allm = {**mutants.MODEL_MUTANTS, **mutants.EXTRA_MODEL_MUTANTS}
     chosen = list(seqs[: len(run.MIX)])
     for name, mp in allm.items():
         if any(not compare(P.run(P.lower(s), M), P.run(P.lower(s), mp)).agree for s in chosen):
@@ -102,21 +101,32 @@ class EndToEnd(unittest.TestCase):
             for f in res.findings:
                 self.assertNotEqual(f.cls, "unexplained", (res.seed, f))
 
-    def test_known_simulator_differences_are_classed_measured(self):
-        """The one simulator difference from a measured row on phase3/main
-        d5d1361 (README): Player Left Match is not fired in the
-        `--scenario bots` world (T8; sim/script.rs fires it only when
-        script.on). Any other measured difference is new."""
-        known = {("life:left_fired", ("T8",))}
-        for res in self.results:
-            for f in res.findings:
-                if f.cls == "measured":
-                    family = f.field if f.field.startswith("life:") else f.field.split(":")[0]
-                    self.assertIn((family, f.rows), known, (res.seed, f))
+    def test_no_measured_findings(self):
+        """The simulator agrees with every measured row (phase3/main since
+        019ace8; README). On d5d1361 this failed with T8: the bots world
+        fired no Player Left Match. Any measured finding is a regression."""
+        found = [(res.seed, f.field, f.rows) for res in self.results for f in res.findings if f.cls == "measured"]
+        self.assertEqual(found, [])
+
+    def test_player_left_match_fires_as_measured(self):
+        """T8, positively: on every checkpoint where the model has the left
+        rule fired at least once, the simulator shows the same count. It
+        needs such checkpoints to exist, so it cannot pass vacuously."""
+        checked = 0
+        for seq, trace in self.pairs:
+            for mo, so in zip(P.run(seq, M).obs, trace.obs):
+                if mo.halted or so.halted or not mo.lifecycle:
+                    continue
+                want = dict(mo.lifecycle).get("left_fired")
+                if want is None or is_unknown(want) or want < 1:
+                    continue
+                checked += 1
+                self.assertEqual(dict(so.lifecycle).get("left_fired"), want, (seq.seed, mo.label))
+        self.assertGreater(checked, 0, "no checkpoint after a leave was compared")
 
     def test_model_mutants_are_killed_by_the_simulator(self):
         kills = run.mutant_kills(self.pairs)
-        for name in mutants.MODEL_MUTANTS:
+        for name in {**mutants.MODEL_MUTANTS, **mutants.EXTRA_MODEL_MUTANTS}:
             if name in KNOWN_SURVIVORS:
                 continue
             with self.subTest(mutant=name):
