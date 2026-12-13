@@ -1,33 +1,27 @@
 //! A starting point for a mode that uses std::entity (unstable). Copy it,
-//! rename `aura`, `trails` and `reset_requested` to your own, and keep the
-//! glue rules (docs/std/entity.md, "Rules you write"): the library has no
+//! rename `aura`, `trails`, `reset_requested` and `load` to your own, and
+//! keep the glue rules (docs/std/entity.md, "Rules you write"): the library has no
 //! rules of its own, so without them nothing is cleaned up.
 
-use std::entity::{Fx, Pool, Handle, drop};
+use std::entity::{Fx, Pool, Throttle, Handle, drop};
 
 const TRAIL_MAX: Number = 48;
 
 global trails: Pool<Fx> = Pool::empty();
 global reset_requested: Bool;
+global load: Throttle = Throttle::calm();
 
 player aura: Fx;
 
 rule "Aura" on each_player(team: All, player: All)
     when event_player().is_alive() && aura.is_none() {
-    create_effect(
-        visible_to: all_players(),
-        type: Effect::GoodAura,
-        color: Color::SkyBlue,
-        position: event_player(),
-        radius: 1,
-        reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
-    );
-    aura = Fx::adopt();
+    aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
     wait(1);
     loop_if_condition_is_true();
 }
 
-rule "Trail" on each_player(team: All, player: All) when event_player().is_alive() {
+rule "Trail" on each_player(team: All, player: All)
+    when event_player().is_alive() && load.allows(0) {
     create_effect(
         visible_to: all_players(),
         type: Effect::Sphere,
@@ -78,5 +72,14 @@ rule "entity: reset" when reset_requested {
     for p in all_players() {
         drop(p.aura);
         p.aura = Fx::none();
+    }
+}
+
+// E4: one global loop moves the throttle. The thresholds (180 and 240,
+// with a gap of 20) are placeholders, not measured values: choose your own.
+rule "entity: load" {
+    loop {
+        load.update(180, 240, 20);
+        wait(0.5);
     }
 }

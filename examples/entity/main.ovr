@@ -1,11 +1,12 @@
 //! std::entity (unstable): typed handles, a pool and its cleanup rules.
 //!
-//! A hill with a ring and a flag, an aura on every living player, and a
-//! trail of spheres behind each player kept in a pool of 48. The rules
-//! named `entity: ...` are the glue rules of docs/std/entity.md, copied
-//! verbatim: the library has no rules of its own, so the mode writes them.
+//! A hill with a ring and a flag, an aura on every living player, a trail
+//! of spheres behind each player kept in a pool of 48, and slow motion
+//! when the server is overloaded. The rules named `entity: ...` are the
+//! glue rules of docs/std/entity.md, copied verbatim: the library has no
+//! rules of its own, so the mode writes them.
 
-use std::entity::{Fx, Marker, Pool, Handle, drop, entities_free};
+use std::entity::{Fx, Marker, Pool, Throttle, Handle, drop, entities_free};
 
 const HILL_RADIUS: Number = 6;
 const TRAIL_MAX: Number = 48;
@@ -17,6 +18,7 @@ global hill_ring: Fx;
 global hill_flag: Marker;
 global trails: Pool<Fx> = Pool::empty();
 global reset_requested: Bool;
+global load: Throttle = Throttle::calm();
 
 player aura: Fx;
 
@@ -30,21 +32,14 @@ rule "Hill" {
         reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
     );
     hill_ring = Fx::adopt();
-    create_icon(visible_to: all_players(), position: hill_pos + vector(0, 3, 0), icon: Icon::Flag);
-    hill_flag = Marker::adopt();
+    // A shape helper creates and adopts in one call; the position is a
+    // closure, so the icon reads `hill_pos` live.
+    hill_flag = Marker::over(Icon::Flag, || hill_pos + vector(0, 3, 0), Color::White);
 }
 
 rule "Aura" on each_player(team: All, player: All)
     when event_player().is_alive() && aura.is_none() {
-    create_effect(
-        visible_to: all_players(),
-        type: Effect::GoodAura,
-        color: Color::SkyBlue,
-        position: event_player(),
-        radius: 1,
-        reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
-    );
-    aura = Fx::adopt();
+    aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
     // Created at the cap, it is none and the condition stays true: try
     // again in a second (an Ongoing rule does not restart on its own).
     wait(1);
@@ -53,7 +48,8 @@ rule "Aura" on each_player(team: All, player: All)
 
 // The pool is shared on purpose; W0608 is about values a rule expects to keep.
 #[allow(W0608)]
-rule "Trail" on each_player(team: All, player: All) when event_player().is_alive() {
+rule "Trail" on each_player(team: All, player: All)
+    when event_player().is_alive() && load.allows(0) {
     if entities_free(ENTITY_RESERVE) > 0 {
         if trails.len() >= TRAIL_MAX {
             trails.recycle_oldest();
@@ -74,6 +70,12 @@ rule "Trail" on each_player(team: All, player: All) when event_player().is_alive
 
 rule "New round" when is_button_held(host_player(), Button::Ultimate) {
     reset_requested = true;
+}
+
+rule "Slow motion when overloaded" when load.level() == 2 {
+    set_slow_motion(70);
+    wait_until(load.level() < 2, 99999);
+    set_slow_motion(100);
 }
 
 // ------------------------------------------------------------ glue rules
@@ -111,5 +113,14 @@ rule "entity: reset" when reset_requested {
     for p in all_players() {
         drop(p.aura);
         p.aura = Fx::none();
+    }
+}
+
+// E4: one global loop moves the throttle. The thresholds (180 and 240,
+// with a gap of 20) are placeholders, not measured values: choose your own.
+rule "entity: load" {
+    loop {
+        load.update(180, 240, 20);
+        wait(0.5);
     }
 }

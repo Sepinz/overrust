@@ -1,6 +1,7 @@
 //! **Unstable.** Typed handles for what the game caps (effects, beams,
-//! icons, texts), pools that destroy by owner, and budget checks read from
-//! the game's own counts. The API is provisional (RFC 0001) and may change
+//! icons, texts), shape helpers that create and adopt in one call, pools
+//! that destroy by owner, budget checks read from the game's own counts,
+//! and a server-load throttle. The API is provisional (RFC 0001) and may change
 //! in any release; see docs/std/entity.md, which also lists the rules a
 //! mode writes for it.
 //!
@@ -84,6 +85,70 @@ impl Fx {
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
     }
+    /// Creates an effect and adopts it in one call, so no wrong kind and
+    /// no wait can come between. `to`, `position` and `radius` are
+    /// closures, so the game re-reads the mode's own variables live. `kind`
+    /// is an `Effect` and `reevaluation` an `EffectReevaluation`; both are
+    /// typed `Any` because catalog options cannot be parameter types yet
+    /// (E0301), so nothing checks them.
+    pub fn effect(
+        to: fn() -> Any,
+        kind: Any,
+        color: Color,
+        position: fn() -> Any,
+        radius: fn() -> Number,
+        reevaluation: Any,
+    ) -> Self {
+        create_effect(
+            visible_to: to(),
+            type: kind,
+            color: color,
+            position: position(),
+            radius: radius(),
+            reevaluation: reevaluation,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// An effect for everyone that follows `at` (a player or a position):
+    /// position and radius are re-read. `kind` is an `Effect` (typed `Any`).
+    /// A `radius` that is not a constant is kept in a variable of its own.
+    pub fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color,
+            position: at(),
+            radius: radius,
+            reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// An effect for everyone that stays where it is made (nothing is
+    /// re-read). `kind` is an `Effect` (typed `Any`).
+    pub fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color,
+            position: position(),
+            radius: radius,
+            reevaluation: EffectReevaluation::None,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// A beam for everyone from `from` to `to`, both re-read. `kind` is a
+    /// `BeamEffect` (typed `Any`).
+    pub fn beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self {
+        create_beam_effect(
+            visible_to: all_players(),
+            type: kind,
+            start_position: from(),
+            end_position: to(),
+            color: color,
+            reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+        );
+        Fx { id: last_created_entity() }
+    }
 }
 
 impl Handle for Fx {
@@ -116,6 +181,20 @@ impl Marker {
     /// unmeasured; an icon the game removed on a leave reads False (E5d).
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
+    }
+    /// An icon for everyone over `at` (a player or a position), shown off
+    /// screen too, its position re-read. `icon` is an `Icon` (typed `Any`:
+    /// E0301).
+    pub fn over(icon: Any, at: fn() -> Any, color: Color) -> Self {
+        create_icon(
+            visible_to: all_players(),
+            position: at(),
+            icon: icon,
+            reevaluation: IconReevaluation::VisibleToAndPosition,
+            icon_color: color,
+            show_when_offscreen: true,
+        );
+        Marker { id: last_created_entity() }
     }
 }
 
@@ -342,4 +421,53 @@ pub fn texts_free(reserve: Number) -> Number {
 /// text is created and adopted: at the cap, `adopt()` names another text.
 pub fn texts_fit(n: Number, reserve: Number) -> Bool {
     text_count() + n <= TEXT_CAP - reserve
+}
+
+/// The server-load guard: calm (0), busy (1) or overloaded (2), with `gap`
+/// of hysteresis so the level does not flicker at a threshold. One
+/// variable where the mode declares it. What a mode does at each level is
+/// its own rule.
+pub struct Throttle {
+    level: Number,
+}
+
+impl Throttle {
+    /// Calm.
+    pub fn calm() -> Self {
+        Throttle { level: 0 }
+    }
+    /// Reads `Server Load Average` once and moves the level (`observe`). Call
+    /// it from one global loop (glue rule E4). The thresholds are the
+    /// mode's: no value is measured to be right.
+    pub fn update(&mut self, busy: Number, over: Number, gap: Number) {
+        self.observe(server_load_average(), busy, over, gap);
+    }
+    /// Moves the level for a load of `reading`: overloaded from `over` up,
+    /// calm below `busy - gap`, busy from `busy` up when calm, and back to
+    /// busy below `over - gap` when overloaded.
+    pub fn observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number) {
+        let l = reading;
+        if l >= over {
+            self.level = 2;
+        } else if l < busy - gap {
+            self.level = 0;
+        } else if l >= busy && self.level == 0 {
+            self.level = 1;
+        } else if l < over - gap && self.level == 2 {
+            self.level = 1;
+        }
+    }
+    /// 0 calm, 1 busy, 2 overloaded.
+    pub fn level(&self) -> Number {
+        self.level
+    }
+    /// Whether it is calm.
+    pub fn is_calm(&self) -> Bool {
+        self.level == 0
+    }
+    /// Whether work of `priority` may run: 0 only when calm, 1 unless
+    /// overloaded, 2 always.
+    pub fn allows(&self, priority: Number) -> Bool {
+        self.level <= priority
+    }
 }

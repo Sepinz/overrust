@@ -61,6 +61,10 @@ elements are in the caller's: price those calls with this table.
 | `fn Fx::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
+| `fn Fx::effect(to: fn() -> Any, kind: Any, color: Color, position: fn() -> Any, radius: fn() -> Number, reevaluation: Any) -> Self` | 9 | 1 | 0 | 1 | fixed |
+| `fn Fx::follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
+| `fn Fx::at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
+| `fn Fx::beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self` | 10 | 1 | 0 | 1 | fixed |
 | `fn Fx::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Fx::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
 | `fn Fx::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
@@ -68,6 +72,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Marker::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
+| `fn Marker::over(icon: Any, at: fn() -> Any, color: Color) -> Self` | 9 | 1 | 0 | 1 | fixed |
 | `fn Marker::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
@@ -108,6 +113,12 @@ elements are in the caller's: price those calls with this table.
 | `fn entities_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | fixed |
 | `fn texts_free(reserve: Number) -> Number` | 7 | 0 | 0 | 0 | fixed |
 | `fn texts_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | fixed |
+| `fn Throttle::calm() -> Self` | 2 | 0 | 0 | 0 | fixed |
+| `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 68 | 5 | 0 | 0 | fixed |
+| `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 69 | 5 | 0 | 0 | fixed |
+| `fn Throttle::level(&self) -> Number` | 2 | 0 | 0 | 0 | fixed |
+| `fn Throttle::is_calm(&self) -> Bool` | 6 | 0 | 0 | 0 | fixed |
+| `fn Throttle::allows(&self, priority: Number) -> Bool` | 6 | 0 | 0 | 0 | fixed |
 
 ## `std::hud`
 

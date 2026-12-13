@@ -50,7 +50,7 @@ fn documented_glue() -> Vec<String> {
 fn the_glue_rules_are_the_same_in_the_docs_the_example_and_the_template() {
     let glue = documented_glue();
     let names: Vec<&str> = glue.iter().map(|b| &b[..b.find(':').unwrap()]).collect();
-    assert_eq!(names, ["// E1", "// E2", "// E3"], "{glue:#?}");
+    assert_eq!(names, ["// E1", "// E2", "// E3", "// E4"], "{glue:#?}");
     for file in [EXAMPLE, TEMPLATE] {
         let src = read(file);
         for block in &glue {
@@ -87,9 +87,12 @@ fn the_template_and_the_example_compile_without_a_diagnostic() {
 }
 
 /// Played in the simulator: two players and a dummy bot, a death each, a
-/// leave, a respawn and a reset.
+/// leave, a respawn, a reset, and an overload. The simulator's `Server
+/// Load Average` is a stand-in, so E4 reads a load the probe sets
+/// (`observe` is what `update` calls with the game's load).
 const PROBE: &str = r#"
-#[test(players: 2)]
+global probe_load: Number;
+#[test(players: 2, seconds: 30)]
 fn probe_entity_example() {
     wait(2);
     let a = players_in_slot(0, Team::Team1);
@@ -129,12 +132,33 @@ fn probe_entity_example() {
     wait(0.016);
     assert(!reset_requested);
     assert(trails.len() <= 2);
+    // E4: overloaded, the trails stop (`load.allows(0)`); calm, they go on.
+    wait(1);
+    probe_load = 300;
+    wait(1);
+    assert_eq(load.level(), 2);
+    let n = trails.len();
+    wait(1.5);
+    assert_eq(trails.len(), n);
+    probe_load = 0;
+    wait(1);
+    assert(load.is_calm());
+    wait(1.5);
+    assert(trails.len() > n);
 }
 "#;
 
+/// The example with E4 reading the probe's load.
+fn probed_example() -> String {
+    let src = read(EXAMPLE);
+    let from = "load.update(180, 240, 20);";
+    assert!(src.contains(from), "E4 has changed: update the probe");
+    src.replace(from, "load.observe(probe_load, 180, 240, 20);")
+}
+
 #[test]
 fn the_example_cleans_up_on_death_leave_and_reset_in_the_simulator() {
-    let src = read(EXAMPLE) + PROBE;
+    let src = probed_example() + PROBE;
     let p = std::env::temp_dir().join(format!("overrust-std-entity-{}.ovr", std::process::id()));
     std::fs::write(&p, src).unwrap();
     let o = Command::new(EXE).arg("test").arg(&p).output().unwrap();
@@ -151,8 +175,9 @@ fn the_example_cleans_up_on_death_leave_and_reset_in_the_simulator() {
 fn without_the_sweep_a_leavers_trail_stays_in_the_pool() {
     // The probe's E2 check is not met by the game's own leave: take the
     // sweep away and the bot's entries stay.
-    let src = read(EXAMPLE).replace("    trails.release_gone();\n", "");
+    let src = probed_example().replace("    trails.release_gone();\n", "");
     let probe = r#"
+global probe_load: Number;
 #[test(players: 0)]
 fn probe_no_sweep() {
     create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(5, 0, 5), vector(0, 0, 1));

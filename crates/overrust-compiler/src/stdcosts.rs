@@ -43,6 +43,35 @@ const ENTITY_ACTIONS: &[&str] = &[
     "Create Icon(",
 ];
 
+/// Arguments that a catalog creating action takes as an option, which
+/// must be a constant written in place (E0451). They are typed `Any` in
+/// std because a catalog option type cannot be a parameter type yet
+/// (E0301), so the probe cannot know which constant to pass: this lists
+/// one per (function, argument). A constant is substituted where the
+/// function names it, at no cost, so it is not made costlier.
+const OPTION_CONSTANTS: &[(&str, &str, &str)] = &[
+    ("Fx::effect", "kind", "Effect::Ring"),
+    (
+        "Fx::effect",
+        "reevaluation",
+        "EffectReevaluation::VisibleToPositionAndRadius",
+    ),
+    ("Fx::follow", "kind", "Effect::GoodAura"),
+    ("Fx::at", "kind", "Effect::Sphere"),
+    ("Fx::beam", "kind", "BeamEffect::GoodBeam"),
+    ("Marker::over", "icon", "Icon::Flag"),
+];
+
+/// The constant the probe passes for argument `param` of `f`, if it is a
+/// catalog option.
+fn option_constant(f: &Func, param: &str) -> Option<&'static str> {
+    let at = format!("{}::{}", f.owner.as_deref().unwrap_or(""), f.name);
+    OPTION_CONSTANTS
+        .iter()
+        .find(|(func, p, _)| *func == at && *p == param)
+        .map(|(_, _, c)| *c)
+}
+
 /// What one measurement of a probe found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Figures {
@@ -230,7 +259,14 @@ fn functions(module: &str, src: &str) -> Module {
             .map_or(src.len(), |e| it.span.lo as usize + e);
         let text = &src[it.span.lo as usize..sig_end];
         let at = text.find("fn ").unwrap_or(0);
-        let mut signature = text[at..].trim().to_string();
+        // One line, for the table: a signature written over several
+        // lines reads as `fn f(a: A) -> B`.
+        let mut signature = text[at..]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+            .replace(", )", ")");
         if let Some(o) = &owner {
             signature = signature.replacen("fn ", &format!("fn {o}::"), 1);
         }
@@ -249,7 +285,17 @@ fn functions(module: &str, src: &str) -> Module {
                         TypeKind::Fn { ret: Some(r), .. }
                             if matches!(&r.kind, TypeKind::Named(i) if int.resolve(i.sym) == "Bool")
                     );
-                    (named(ty_name(&int, t)), bool_ret)
+                    let ty = match &t.kind {
+                        // A closure of no arguments: its value's type.
+                        TypeKind::Fn {
+                            params,
+                            ret: Some(r),
+                        } if params.is_empty() => {
+                            format!("fn() -> {}", named(ty_name(&int, r)))
+                        }
+                        _ => named(ty_name(&int, t)),
+                    };
+                    (ty, bool_ret)
                 }
             };
             params.push((int.resolve(p.name.sym).to_string(), ty, bool_closure));
@@ -378,8 +424,19 @@ fn probes(f: &Func, m: &Module) -> Result<Probes, String> {
     let mut plain_args = Vec::new();
     let mut alt_args: Vec<(String, String)> = Vec::new();
     let _ = writeln!(globals, "global fl: Bool = true;");
-    for (i, (_, ty, bool_closure)) in f.params.iter().enumerate() {
-        if ty == "fn" {
+    for (i, (name, ty, bool_closure)) in f.params.iter().enumerate() {
+        if let Some(c) = option_constant(f, name) {
+            plain_args.push(c.to_string());
+            alt_args.push(("const".to_string(), c.to_string()));
+        } else if let Some(t) = ty.strip_prefix("fn() -> ") {
+            // `|| c` over a variable of the closure's type, made costlier
+            // as that type is.
+            let (decl, init) = declare(t, m)?;
+            let n = format!("a{i}");
+            let _ = writeln!(globals, "global {n}: {decl} = {init};");
+            plain_args.push(format!("|| {n}"));
+            alt_args.push((t.to_string(), format!("|| {}", costlier(t, &n))));
+        } else if ty == "fn" {
             let (a, b) = if *bool_closure {
                 ("|x| x > 0", "|x| x + 1 > 0")
             } else {
@@ -544,6 +601,14 @@ fn measure(f: &Func, m: &Module) -> Result<Cost, String> {
     }
     let mut args = Vec::new();
     for ((ty, program), (name, _, _)) in p.alts.iter().zip(&f.params) {
+        if ty == "const" {
+            args.push(ArgUse {
+                name: name.clone(),
+                reads: Some(1),
+                variables_change: false,
+            });
+            continue;
+        }
         let alt = minus(figures(program).map_err(|e| format!("probe: {e}"))?, base);
         // Reads are counted before the optimiser, which hoists a repeated
         // expression into a variable.

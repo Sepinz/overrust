@@ -6,9 +6,10 @@
 > independently and reviewed by outside developers.
 
 `std::entity` gives a mode typed handles for what the game caps (effects,
-beams, icons and the four kinds of text), pools that remember who owns
-each handle so they can be destroyed by owner, and budget checks read from
-the game's own counts.
+beams, icons and the four kinds of text), shape helpers that create and
+adopt in one call, pools that remember who owns each handle so they can be
+destroyed by owner, budget checks read from the game's own counts, and a
+server-load throttle.
 
 Like all of std it declares **no variables and no rules**
 ([library-architecture.md](../design/library-architecture.md), option (a)).
@@ -43,13 +44,54 @@ hill_flag = Marker::adopt();
 
 `destroy()` destroys and sets the handle to none; `is_none()` says whether
 it names nothing. Every handle type implements the `Handle` trait
-(`destroy`, `is_none`, `raw`, `destroy_id`); import `Handle` to call them.
+(`destroy`, `is_none`, `raw`, `destroy_id`), which is what lets one `Pool`
+and one `drop` serve every kind.
 
 **`adopt()` takes whatever was created last.** The kind is asserted by the
 author, not checked: `Marker::adopt()` after `create_effect` compiles, and
 so does a `wait` between the creation and the adoption, during which another
 rule may create an entity that the handle then names. Call `adopt()` on
 the line after the creating action of its own kind.
+
+## Shape helpers
+
+For the shapes modes repeat, a helper creates the entity and adopts it in
+one call, so no wrong kind and no wait can come between:
+
+| Function | What it makes |
+|---|---|
+| `Fx::effect(to, kind, color, position, radius, reevaluation)` | any effect; `to`, `position` and `radius` are closures |
+| `Fx::follow(kind, at, radius, color)` | an effect for everyone that follows `at` (a player or a position); position and radius re-read |
+| `Fx::at(kind, position, radius, color)` | an effect for everyone that stays where it is made (nothing re-read) |
+| `Fx::beam(kind, from, to, color)` | a beam for everyone; both ends re-read |
+| `Marker::over(icon, at, color)` | an icon for everyone, shown off screen; position re-read |
+
+Every argument the game re-reads is a **closure** (`|| event_player()`,
+`|| hill_pos`). An inlined function evaluates a plain argument once, at the
+call, and in a creating action the compiler then keeps that value in a
+variable of its own: the effect would follow the value of the moment it
+was made, and cost a variable for ever. A closure is substituted where the
+function uses it, so the effect reads the mode's own variable live.
+
+```rust
+aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
+hill_flag = Marker::over(Icon::Flag, || hill_pos + vector(0, 3, 0), Color::White);
+```
+
+`kind`, `icon` and `reevaluation` are typed `Any`: a catalog option type
+(`Effect`, `BeamEffect`, `Icon`, `EffectReevaluation`) cannot be a
+parameter's type yet (E0301). Pass the option constant; the compiler
+refuses anything else where the catalog wants a constant (E0451), but it
+does not check that an `Effect` was not passed where a `BeamEffect`
+belongs. `color`, and `radius` of `follow` and `at`, are plain values:
+pass constants, because a variable or an expression there costs a
+variable per call site (the cost table measures them as variables, below).
+
+A closure that returns a player held in a local from `players_in_slot`
+is refused where the catalog wants a position (its type is "Player or
+[Player]"); `|| event_player()` and `|| host_player()` are accepted.
+
+At the entity cap the helpers give none, as `adopt()` does.
 
 **`exists()` is not "alive".** `Fx::exists()` and `Marker::exists()` are the
 game's `Entity Exists`, which reads True for an effect a second after it
@@ -72,9 +114,10 @@ Pool::empty();`).
 | `pool.clear()` | destroys and forgets them all, in one tick |
 | `pool.len()` | how many it keeps |
 
-One pool holds one kind. An owner of `null` is kept as Null and is
-released only by `clear()`; whether the game appends a Null to an array is
-not measured, so pass a player.
+One pool holds one kind. In the simulator an owner of `null` is kept as
+Null, never released by `release_gone()`; but whether the game appends a
+Null to an array at all is not measured (if it did not, the ids and the
+owners would no longer line up), so pass a player.
 
 ## Budgets
 
@@ -87,6 +130,29 @@ one 128 (measured, pools.ow E2a); texts are a separate 128 (E2b), counted
 per text, not per viewer (E1a, E1c). `reserve` keeps slots free for the
 mode's own fixed entities; pass `0` for none.
 
+## The server-load throttle
+
+A `Throttle` is one variable: a level, 0 calm, 1 busy, 2 overloaded.
+`update(busy, over, gap)` reads `Server Load Average` once and moves the
+level with `gap` of hysteresis, so it does not flicker at a threshold;
+`observe(reading, busy, over, gap)` does the same for a load the mode gives
+(`update` calls it). Rules gate optional work on `load.allows(priority)`
+(0 only when calm, 1 unless overloaded, 2 always) or read `load.level()`.
+What the mode does at each level is its own rule:
+
+```rust
+rule "Slow motion when overloaded" when load.level() == 2 {
+    set_slow_motion(70);
+    wait_until(load.level() < 2, 99999);
+    set_slow_motion(100);
+}
+```
+
+**No threshold is measured.** The 180 and 240 in the examples are
+placeholders; what `Server Load Average` reads in a busy lobby is RFC 0001
+in-game question 8. The simulator's server load is a stand-in, so the
+throttle's tests drive `observe` with chosen loads.
+
 ## Rules you write
 
 These are the glue rules. Each is numbered so the docs, the tests and a
@@ -94,7 +160,7 @@ future diagnostic can name it, and each appears verbatim in
 [`examples/entity`](../../examples/entity/main.ovr) and in
 [`entity-template.ovr`](entity-template.ovr); a test
 (`crates/overrust-cli/tests/std_entity.rs`) fails if they differ. Rename
-`aura`, `trails` and `reset_requested` to your own variables, and add a
+`aura`, `trails`, `reset_requested` and `load` to your own variables, and add a
 line per handle or pool you declare.
 
 **E1, on death.** A death destroys nothing in the game (measured, E5b), so
@@ -111,8 +177,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 
 **E2, on leave.** A `left` rule is a player rule: the compiler keeps a
 loop's counters in the event player's own variables, and whether a `left`
-rule can still use the leaver's variables is not measured (in-game
-question 8). So the `left` rule only raises a flag, and a global rule
+rule can still use the leaver's variables is not measured (RFC 0001
+in-game question 1, the work packages' question 8). So the `left` rule only raises a flag, and a global rule
 sweeps every pool with `release_gone()`, whose counters are then global.
 
 ```rust
@@ -155,21 +221,43 @@ rule "entity: reset" when reset_requested {
 
 **Not offered: a leaver's own per-player handles.** RFC 0001's E2b
 destroys the leaver's `player` handles in a `left` rule. It is left out
-until in-game question 8 says a `left` rule can read the leaver's
+until RFC 0001 in-game question 1 says a `left` rule can read the leaver's
 variables. What the game itself removes on a leave is only partly
 measured (E5d: two of a leaving bot's three entities went, and only the
 icon is identified); that a leaver's own effects go too is a derived
 reading, not a measurement. An entity that must not outlive its owner
 belongs in a pool, which E2 sweeps.
 
+**E4, the throttle.** One global loop reads the load twice a second.
+
+```rust
+// E4: one global loop moves the throttle. The thresholds (180 and 240,
+// with a gap of 20) are placeholders, not measured values: choose your own.
+rule "entity: load" {
+    loop {
+        load.update(180, 240, 20);
+        wait(0.5);
+    }
+}
+```
+
 ## What it costs
 
 Every function is inlined. The cost of each call (elements, variables,
 texts, entities) is in [std-costs.md](../std-costs.md#stdentity), generated
 and checked in CI like the rest of std. The glue rules as the example
-writes them: E1 48 elements, E2 2 + 49, E3 38 (`overrust stats
+writes them: E1 48 elements, E2 2 + 49, E3 38, E4 53 (`overrust stats
 examples/entity/main.ovr`). `release` and `release_gone` loop over the
 pool and use shared temporaries: a few variables that other rules reuse.
+
+The table measures every argument as a variable. With constants, as the
+example writes them, the shape helpers cost less and no variable:
+`Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue)` 6
+elements, `Marker::over(Icon::Flag, || spot + vector(0, 3, 0),
+Color::White)` 14, `Fx::effect(..)` with constant options 7 (each as an
+assignment to a handle, measured with `overrust stats` against the same
+program without the call). `load.update(180, 240, 20)` is 50 elements and
+two temporaries.
 
 A handle costs nothing while it exists; the game's work is in
 re-evaluation, which the creating action's options choose.
@@ -182,11 +270,12 @@ re-evaluation, which the creating action's options choose.
 | The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | a bare `Hud::adopt()` would name another text and its `destroy()` would remove it: check `texts_fit(1, 0)` before creating |
 | A pool is at its `max` | | `keep` destroys the new entity at once |
 | Room is needed now | a freed slot is reusable in the same tick (E3a, E3b) | `recycle_oldest()`, then create |
-| A none handle is destroyed | the destroy of Null is issued | whether the game minds is not measured (in-game question 5) |
+| A none handle is destroyed | the destroy of Null is issued | whether the game minds is not measured (RFC 0001 in-game question 5) |
 | A player dies | nothing is destroyed (E5b) | E1 |
 | A player leaves | see "Not offered" above | E2 |
 | The round resets | nothing, unless the mode does it | E3 |
-| A stored id after a destroy | whether a new entity can get a destroyed id is not measured (in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it. `drop` does not reset the variable: reset it yourself |
+| A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it. `drop` does not reset the variable: reset it yourself |
+| Load is high | | the throttle's level; the mode's rules act on it (E4 and its own rules) |
 | Many creations or destroys in one tick | W0654 warns over 20 heavy actions in one tick of one rule | `clear()` on a large pool destroys them all in one tick; pacing is the mode's |
 
 ## Diagnostics

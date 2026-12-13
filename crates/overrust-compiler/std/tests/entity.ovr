@@ -1,7 +1,7 @@
 //! std::entity (unstable), in the simulator: handles, pools, budgets, and
 //! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
 //! global sweep), as docs/std/entity.md shows them.
-use std::entity::{Fx, Marker, Hud, Pool, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
+use std::entity::{Fx, Marker, Hud, Pool, Throttle, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
 
 const TRAIL_MAX: Number = 3;
 
@@ -13,6 +13,8 @@ global trails: Pool<Fx> = Pool::empty();
 global marks: Pool<Marker> = Pool::empty();
 global sweep: Bool;
 global died_seen: Number;
+global spot: Vector = vector(1, 2, 3);
+global load: Throttle = Throttle::calm();
 
 fn make_effect() {
     create_effect(
@@ -231,4 +233,84 @@ fn the_left_glue_rules_sweep_a_leavers_handles() {
     assert_eq(trails.len(), 1);
     assert_eq(entity_count(), 1);
     trails.clear();
+}
+
+#[test(players: 1)]
+fn the_shape_helpers_create_and_adopt_in_one_call() {
+    let a = players_in_slot(0, Team::Team1);
+    ring = Fx::effect(
+        || all_players(),
+        Effect::Ring,
+        Color::White,
+        || spot,
+        || 4,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+    assert(!ring.is_none());
+    spare = Fx::follow(Effect::GoodAura, || host_player(), 1, Color::SkyBlue);
+    assert(!spare.is_none());
+    flag = Marker::over(Icon::Flag, || spot + vector(0, 3, 0), Color::White);
+    assert(!flag.is_none());
+    trails.keep(Fx::at(Effect::Sphere, || spot, 0.5, Color::Red), a, 10);
+    trails.keep(Fx::beam(BeamEffect::GoodBeam, || host_player(), || spot, Color::Yellow), a, 10);
+    assert_eq(trails.len(), 2);
+    assert_eq(entity_count(), 5);
+    ring.destroy();
+    spare.destroy();
+    flag.destroy();
+    trails.release(a);
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn a_shape_helper_at_the_cap_gives_none() {
+    let i = 0;
+    while i < 128 {
+        make_effect();
+        i += 1;
+    }
+    ring = Fx::at(Effect::Sphere, || spot, 0.5, Color::Red);
+    assert(ring.is_none());
+    flag = Marker::over(Icon::Flag, || spot, Color::White);
+    assert(flag.is_none());
+    assert_eq(entity_count(), 128);
+    destroy_all_effects();
+}
+
+#[test]
+fn the_throttle_moves_with_hysteresis() {
+    assert(load.is_calm());
+    assert(load.allows(0));
+    load.observe(150, 180, 240, 20);
+    assert_eq(load.level(), 0);
+    load.observe(185, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    assert(!load.allows(0));
+    assert(load.allows(1));
+    // Below `busy` but within the gap: stays busy.
+    load.observe(170, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    load.observe(250, 180, 240, 20);
+    assert_eq(load.level(), 2);
+    assert(!load.allows(1));
+    assert(load.allows(2));
+    // Below `over` but within the gap: stays overloaded.
+    load.observe(230, 180, 240, 20);
+    assert_eq(load.level(), 2);
+    load.observe(210, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    load.observe(150, 180, 240, 20);
+    assert(load.is_calm());
+    // Straight from overloaded to calm.
+    load.observe(300, 180, 240, 20);
+    load.observe(100, 180, 240, 20);
+    assert_eq(load.level(), 0);
+}
+
+#[test]
+fn update_reads_the_server_load() {
+    // The simulator's `Server Load Average` is a stand-in, not a game
+    // value: only check that a level comes out.
+    load.update(180, 240, 20);
+    assert(load.level() == 0 || load.level() == 1 || load.level() == 2);
 }

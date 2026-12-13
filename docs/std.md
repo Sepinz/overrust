@@ -28,7 +28,7 @@ is in [std-costs.md](std-costs.md).
 | Module | What it is for |
 |---|---|
 | [`std::array`](#stdmod-array) | Questions about an array that take a closure: how many elements pass a test, whether any or all do, and a sum of a key. Each function is inlined and the closure is substituted where the function calls it, so nothing is stored at run time, and a closure may read the caller's variables. The array may hold numbers, players, vectors or any other single value (not structs). |
-| [`std::entity`](#stdmod-entity) | **Unstable.** Typed handles for what the game caps (effects, beams, icons, texts), pools that destroy by owner, and budget checks read from the game's own counts. The API is provisional (RFC 0001) and may change in any release; see docs/std/entity.md, which also lists the rules a mode writes for it. |
+| [`std::entity`](#stdmod-entity) | **Unstable.** Typed handles for what the game caps (effects, beams, icons, texts), shape helpers that create and adopt in one call, pools that destroy by owner, budget checks read from the game's own counts, and a server-load throttle. The API is provisional (RFC 0001) and may change in any release; see docs/std/entity.md, which also lists the rules a mode writes for it. |
 | [`std::hud`](#stdmod-hud) | HUDs that keep themselves up to date. Each is created once, and the game re-evaluates it when what it shows changes, so no rule has to update it. Create them in a rule that runs once (`rule "HUD" { ... }`). |
 | [`std::math`](#stdmod-math) | Arithmetic the Workshop has no single value for. Every function is inlined, and folds to a number when its arguments are constants. |
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
@@ -56,8 +56,9 @@ single value (not structs).
 ## `std::entity`
 
 **Unstable.** Typed handles for what the game caps (effects, beams,
-icons, texts), pools that destroy by owner, and budget checks read from
-the game's own counts. The API is provisional (RFC 0001) and may change
+icons, texts), shape helpers that create and adopt in one call, pools
+that destroy by owner, budget checks read from the game's own counts,
+and a server-load throttle. The API is provisional (RFC 0001) and may change
 in any release; see docs/std/entity.md, which also lists the rules a
 mode writes for it.
 
@@ -90,9 +91,14 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Fx::fn none() -> Self`: A handle that names nothing.
 * `Fx::fn adopt() -> Self`: The effect or beam the last create action made. None when the game refused it at the cap (Last Created Entity reads Null, pools.ow E3c). Call it straight after the creating action, with no wait between: it takes whatever was created last.
 * `Fx::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. Not "alive": an effect reads True a second after Destroy Effect (nulls U14). Use `is_none()`.
+* `Fx::fn effect(`: Creates an effect and adopts it in one call, so no wrong kind and no wait can come between. `to`, `position` and `radius` are closures, so the game re-reads the mode's own variables live. `kind` is an `Effect` and `reevaluation` an `EffectReevaluation`; both are typed `Any` because catalog options cannot be parameter types yet (E0301), so nothing checks them.
+* `Fx::fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self`: An effect for everyone that follows `at` (a player or a position): position and radius are re-read. `kind` is an `Effect` (typed `Any`). A `radius` that is not a constant is kept in a variable of its own.
+* `Fx::fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self`: An effect for everyone that stays where it is made (nothing is re-read). `kind` is an `Effect` (typed `Any`).
+* `Fx::fn beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self`: A beam for everyone from `from` to `to`, both re-read. `kind` is a `BeamEffect` (typed `Any`).
 * `Marker::fn none() -> Self`: A handle that names nothing.
 * `Marker::fn adopt() -> Self`: The icon the last create action made; none when refused at the cap. Call it straight after `create_icon`, with no wait between.
 * `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. After Destroy Icon it is unmeasured; an icon the game removed on a leave reads False (E5d).
+* `Marker::fn over(icon: Any, at: fn() -> Any, color: Color) -> Self`: An icon for everyone over `at` (a player or a position), shown off screen too, its position re-read. `icon` is an `Icon` (typed `Any`: E0301).
 * `Hud::fn none() -> Self`: A handle that names nothing.
 * `Hud::fn adopt() -> Self`: The text the last create action made. At the text cap the game keeps the previous Last Text ID (L1, game 2.25.1), so this would name another text: create only when `texts_fit(1, 0)`.
 * `WorldText::fn none() -> Self`: A handle that names nothing.
@@ -114,6 +120,13 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `fn entities_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more effects, beams or icons fit, keeping `reserve` free.
 * `fn texts_free(reserve: Number) -> Number`: Free slots in the text pool, less `reserve`.
 * `fn texts_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more texts fit, keeping `reserve` free. Check it before a text is created and adopted: at the cap, `adopt()` names another text.
+* `struct Throttle`: The server-load guard: calm (0), busy (1) or overloaded (2), with `gap` of hysteresis so the level does not flicker at a threshold. One variable where the mode declares it. What a mode does at each level is its own rule.
+* `Throttle::fn calm() -> Self`: Calm.
+* `Throttle::fn update(&mut self, busy: Number, over: Number, gap: Number)`: Reads `Server Load Average` once and moves the level (`observe`). Call it from one global loop (glue rule E4). The thresholds are the mode's: no value is measured to be right.
+* `Throttle::fn observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)`: Moves the level for a load of `reading`: overloaded from `over` up, calm below `busy - gap`, busy from `busy` up when calm, and back to busy below `over - gap` when overloaded.
+* `Throttle::fn level(&self) -> Number`: 0 calm, 1 busy, 2 overloaded.
+* `Throttle::fn is_calm(&self) -> Bool`: Whether it is calm.
+* `Throttle::fn allows(&self, priority: Number) -> Bool`: Whether work of `priority` may run: 0 only when calm, 1 unless overloaded, 2 always.
 
 <a id="stdmod-hud"></a>
 ## `std::hud`
