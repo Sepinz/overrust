@@ -34,13 +34,38 @@ a file to copy is [`entity-template.ovr`](entity-template.ovr).
 | `WorldBar` | progress bar in-world text | `Destroy Progress Bar In-World Text` |
 
 A handle is a struct of one field: one variable where the mode declares
-it. A handle never set is none (Null). Create with the catalog, then adopt
-what it made:
+it. A handle never set is none (Null). Create an effect, a beam or an icon
+with the catalog, then adopt what it made:
 
 ```rust
 create_icon(visible_to: all_players(), position: hill_pos + vector(0, 3, 0), icon: Icon::Flag);
 hill_flag = Marker::adopt();
 ```
+
+A text is created through its handle type's `create`, which takes the
+creating action as a closure:
+
+```rust
+banner = Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hill"));
+```
+
+There is no `adopt()` for texts. At the text cap the game creates nothing
+and **keeps the previous Last Text ID** (measured, L1), which names another
+feature's live text: a handle that adopted it would destroy that text
+later, or a pool would keep it. `create` runs the action only while the
+text pool has room (`Text Count` below `TEXT_CAP`), and names the new text
+only if `Text Count` rose by exactly one; otherwise the handle is none. It
+compares counts, never ids, so it does not depend on whether the game
+reuses ids (not measured). The closure must be one action that creates
+one text and nothing else: no wait, and no action that can run another
+rule at once (Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule,
+a subroutine call), because the check assumes no other rule creates or
+destroys a text between the count read and the check. That rests on rules
+not interleaving without a wait (`sched.order-mixed`, **derived**) and on
+an action's event running a tick later (T12); it is not measured as such.
+`checked_text(make)` is the same check returning the bare id, for code
+outside the handle types. It costs 23 elements and two shared temporaries
+more than a create followed by a bare `Last Text ID`.
 
 `destroy()` destroys and sets the handle to none; `is_none()` says whether
 it names nothing. Every handle type implements the `Handle` trait
@@ -267,7 +292,7 @@ re-evaluation, which the creating action's options choose.
 | Situation | What happens | What the library does |
 |---|---|---|
 | The entity pool is full | the game creates nothing and Last Created Entity reads Null (E3c) | `adopt()` gives none; `keep` neither keeps nor destroys it; `entities_fit` lets the mode check first |
-| The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | a bare `Hud::adopt()` would name another text and its `destroy()` would remove it: check `texts_fit(1, 0)` before creating |
+| The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | the text handles' `create` does not run the action and gives none; no handle adopts a bare Last Text ID |
 | A pool is at its `max` | | `keep` destroys the new entity at once |
 | Room is needed now | a freed slot is reusable in the same tick (E3a, E3b) | `recycle_oldest()`, then create |
 | A none handle is destroyed | the destroy of Null is issued | whether the game minds is not measured (RFC 0001 in-game question 5) |

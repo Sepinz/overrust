@@ -79,7 +79,7 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `const TEXT_CAP: Number = 128`: The game's cap on HUD, in-world and progress bar texts together.
 * `trait Handle`: What every handle can do.
 * `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards).
-* `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or adopted when the game refused the creation.
+* `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or made by a creation the game refused (an effect, beam or icon adopted at the cap, or a text handle's `create` that made no text). It assumes no live id equals Null, which is not measured (RFC 0001 question 3).
 * `Handle::fn raw(&self) -> Any`: The bare id, for a pool.
 * `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind.
 * `struct Fx`: An effect or a beam (both are destroyed with Destroy Effect).
@@ -100,13 +100,13 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. After Destroy Icon it is unmeasured; an icon the game removed on a leave reads False (E5d).
 * `Marker::fn over(icon: Any, at: fn() -> Any, color: Color) -> Self`: An icon for everyone over `at` (a player or a position), shown off screen too, its position re-read. `icon` is an `Icon` (typed `Any`: E0301).
 * `Hud::fn none() -> Self`: A handle that names nothing.
-* `Hud::fn adopt() -> Self`: The text the last create action made. At the text cap the game keeps the previous Last Text ID (L1, game 2.25.1), so this would name another text: create only when `texts_fit(1, 0)`.
+* `Hud::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a HUD text, if the text pool has room, and names the text it made; none when it made none. See `checked_text`, which does the work: there is no `adopt()` for texts, because at the text cap the game keeps the previous Last Text ID (L1), which names another, live text.
 * `WorldText::fn none() -> Self`: A handle that names nothing.
-* `WorldText::fn adopt() -> Self`: The text the last create action made; see `Hud::adopt` about the cap.
+* `WorldText::fn create(make: fn()) -> Self`: Runs `make`, one action that creates an in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
 * `HudBar::fn none() -> Self`: A handle that names nothing.
-* `HudBar::fn adopt() -> Self`: The text the last create action made; see `Hud::adopt` about the cap.
+* `HudBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar HUD text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
 * `WorldBar::fn none() -> Self`: A handle that names nothing.
-* `WorldBar::fn adopt() -> Self`: The text the last create action made; see `Hud::adopt` about the cap.
+* `WorldBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
 * `struct Pool<H>`: Handles of one kind with the player each belongs to, so they can be destroyed by owner. Two variables where the mode declares it (the ids and the owners); the kind is the type parameter.
 * `Pool::fn empty() -> Self`: A pool with nothing in it.
 * `Pool::fn len(&self) -> Number`: How many handles it keeps.
@@ -119,7 +119,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `fn entities_free(reserve: Number) -> Number`: Free slots in the effect, beam and icon pool, less `reserve`.
 * `fn entities_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more effects, beams or icons fit, keeping `reserve` free.
 * `fn texts_free(reserve: Number) -> Number`: Free slots in the text pool, less `reserve`.
-* `fn texts_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more texts fit, keeping `reserve` free. Check it before a text is created and adopted: at the cap, `adopt()` names another text.
+* `fn texts_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more texts fit, keeping `reserve` free.
+* `fn checked_text(make: fn()) -> TextId`: Runs `make`, which must be one action that creates one text, only when the text pool has room, and returns the id of the text it made, or null when it made none. The text handles' `create` calls it; it is public so that other code that adopts texts can use it too.  It reads `Text Count` before, and calls the creation a success only if the count is one higher after: the count is measured (pools.ow E1, L1, L2), and the test does not compare ids, so it rests nothing on whether ids are reused (not measured). Never `Last Text ID` alone: at the text cap the game keeps the previous one (L1), another feature's live text.  It assumes that no other rule creates or destroys a text between the count read and the check. That is derived, not measured: rules do not interleave without a wait (`sched.order-mixed`, derived), and the event of an action such as `Damage` runs a tick later (T12). So `make` must not wait, and must not contain an action that could run another rule at once: Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule or a subroutine call. It must not create more than one text either: two would read as a failure, and neither would be named.
 * `struct Throttle`: The server-load guard: calm (0), busy (1) or overloaded (2), with `gap` of hysteresis so the level does not flicker at a threshold. One variable where the mode declares it. What a mode does at each level is its own rule.
 * `Throttle::fn calm() -> Self`: Calm.
 * `Throttle::fn update(&mut self, busy: Number, over: Number, gap: Number)`: Reads `Server Load Average` once and moves the level (`observe`). Call it from one global loop (glue rule E4). The thresholds are the mode's: no value is measured to be right.

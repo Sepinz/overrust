@@ -14,6 +14,7 @@ global wbar: WorldBar;
 global spare: Fx;
 global trails: Pool<Fx> = Pool::empty();
 global marks: Pool<Marker> = Pool::empty();
+global notes: Pool<Hud> = Pool::empty();
 global sweep: Bool;
 global died_seen: Number;
 global spot: Vector = vector(1, 2, 3);
@@ -32,6 +33,19 @@ fn make_effect() {
 
 fn make_icon() {
     create_icon(visible_to: all_players(), position: vector(0, 0, 0), icon: Icon::Flag);
+}
+
+fn hud() -> Hud {
+    Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hi"))
+}
+
+/// `n` HUD texts that no handle names.
+fn fill_texts(n: Number) {
+    let i = 0;
+    while i < n {
+        create_hud_text(visible_to: all_players(), header: "Filler");
+        i += 1;
+    }
 }
 
 // E1
@@ -89,8 +103,7 @@ fn an_icon_handle_destroys_an_icon() {
 #[test]
 fn a_text_handle_destroys_its_text() {
     assert(texts_fit(1, 0));
-    create_hud_text(visible_to: all_players(), header: "Hi");
-    label = Hud::adopt();
+    label = hud();
     assert(!label.is_none());
     assert_eq(text_count(), 1);
     assert_eq(texts_free(8), 128 - 8 - 1);
@@ -320,16 +333,17 @@ fn update_reads_the_server_load() {
 
 #[test]
 fn every_text_handle_destroys_its_own_kind() {
-    create_in_world_text(visible_to: all_players(), header: "Here", position: vector(0, 0, 0));
-    sign = WorldText::adopt();
-    create_progress_bar_hud_text(visible_to: all_players(), value: 50);
-    hbar = HudBar::adopt();
-    create_progress_bar_in_world_text(
-        visible_to: all_players(),
-        value: 50,
-        position: vector(0, 0, 0),
-    );
-    wbar = WorldBar::adopt();
+    sign = WorldText::create(|| {
+        create_in_world_text(visible_to: all_players(), header: "Here", position: vector(0, 0, 0))
+    });
+    hbar = HudBar::create(|| create_progress_bar_hud_text(visible_to: all_players(), value: 50));
+    wbar = WorldBar::create(|| {
+        create_progress_bar_in_world_text(
+            visible_to: all_players(),
+            value: 50,
+            position: vector(0, 0, 0),
+        )
+    });
     assert_eq(text_count(), 3);
     assert(!sign.is_none() && !hbar.is_none() && !wbar.is_none());
     sign.destroy();
@@ -353,4 +367,71 @@ fn exists_reads_true_for_a_live_effect() {
     // the game (nulls U14): that is why handles answer with `is_none()`.
     ring.destroy();
     assert(ring.is_none());
+}
+
+#[test(players: 1)]
+fn at_the_text_cap_create_gives_none_and_leaves_the_other_texts_alone() {
+    // At the text cap the game keeps the previous Last Text ID (L1): a
+    // bare `Last Text ID` would name `label`, a live text of another
+    // feature, and the pool would keep it, or destroy it when full.
+    let a = players_in_slot(0, Team::Team1);
+    fill_texts(127);
+    label = hud();
+    assert(!label.is_none());
+    assert_eq(text_count(), 128);
+    assert(!texts_fit(1, 0));
+    let refused = hud();
+    assert(refused.is_none());
+    notes.keep(hud(), a, 200);
+    assert_eq(notes.len(), 0);
+    // A full pool destroys a new handle at once: a none one is not destroyed.
+    notes.keep(hud(), a, 0);
+    assert_eq(text_count(), 128);
+    // `label` still names its own live text: destroying it frees a slot.
+    label.destroy();
+    assert_eq(text_count(), 127);
+}
+
+#[test]
+fn destroy_then_create_at_the_text_cap_in_one_tick_gives_the_new_text() {
+    fill_texts(127);
+    label = hud();
+    assert_eq(text_count(), 128);
+    // No wait: the freed slot is taken in the same tick.
+    label.destroy();
+    label = hud();
+    assert(!label.is_none());
+    assert_eq(text_count(), 128);
+    label.destroy();
+    assert_eq(text_count(), 127);
+}
+
+#[test(players: 1)]
+fn release_then_keep_at_the_text_cap_in_one_tick_keeps_the_new_text() {
+    let a = players_in_slot(0, Team::Team1);
+    fill_texts(126);
+    notes.keep(hud(), a, 8);
+    notes.keep(hud(), a, 8);
+    assert_eq(text_count(), 128);
+    assert_eq(notes.len(), 2);
+    notes.release(a);
+    notes.keep(hud(), a, 8);
+    assert_eq(notes.len(), 1);
+    assert_eq(text_count(), 127);
+    notes.keep(hud(), a, 8);
+    assert_eq(notes.len(), 2);
+    assert_eq(text_count(), 128);
+    notes.clear();
+    assert_eq(text_count(), 126);
+}
+
+#[test]
+fn create_with_a_closure_that_makes_no_text_gives_none() {
+    // Below the cap too, success is the count rising by one, not whatever
+    // `Last Text ID` holds (here `label`'s).
+    label = hud();
+    let wrong = Hud::create(|| make_effect());
+    assert(wrong.is_none());
+    destroy_all_effects();
+    assert_eq(text_count(), 1);
 }

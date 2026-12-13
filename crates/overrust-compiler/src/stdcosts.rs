@@ -62,12 +62,46 @@ const OPTION_CONSTANTS: &[(&str, &str, &str)] = &[
     ("Marker::over", "icon", "Icon::Flag"),
 ];
 
+/// Closures of no arguments and no value (`fn()`) that a function runs as
+/// its creating action: the probe passes one that makes one thing of the
+/// kind the function names, per (function, argument). Like an option,
+/// it is substituted where the function runs it, so it is not made
+/// costlier; its own creation counts in the Texts or Entities column.
+const ACTION_CLOSURES: &[(&str, &str, &str)] = &[
+    (
+        "Hud::create",
+        "make",
+        "|| create_hud_text(visible_to: all_players(), header: \"a\")",
+    ),
+    (
+        "WorldText::create",
+        "make",
+        "|| create_in_world_text(visible_to: all_players(), header: \"a\", position: vector(0, 0, 0))",
+    ),
+    (
+        "HudBar::create",
+        "make",
+        "|| create_progress_bar_hud_text(visible_to: all_players(), value: 50)",
+    ),
+    (
+        "WorldBar::create",
+        "make",
+        "|| create_progress_bar_in_world_text(visible_to: all_players(), value: 50, position: vector(0, 0, 0))",
+    ),
+    (
+        "::checked_text",
+        "make",
+        "|| create_hud_text(visible_to: all_players(), header: \"a\")",
+    ),
+];
+
 /// The constant the probe passes for argument `param` of `f`, if it is a
-/// catalog option.
+/// catalog option, or the action closure, if it is one.
 fn option_constant(f: &Func, param: &str) -> Option<&'static str> {
     let at = format!("{}::{}", f.owner.as_deref().unwrap_or(""), f.name);
     OPTION_CONSTANTS
         .iter()
+        .chain(ACTION_CLOSURES)
         .find(|(func, p, _)| *func == at && *p == param)
         .map(|(_, _, c)| *c)
 }
@@ -135,6 +169,7 @@ fn spec(ty: &str) -> Option<Spec> {
         "Array" | "Array<Number>" => ("Array<Number>", "[1, 2, 3]"),
         "Array<Player>" => ("Array<Player>", "all_players(Team::AllTeams)"),
         "Any" => ("Any", "null"),
+        "TextId" => ("TextId", "null"),
         _ => return None,
     };
     Some(Spec { ty, init })
@@ -292,6 +327,10 @@ fn functions(module: &str, src: &str) -> Module {
                             ret: Some(r),
                         } if params.is_empty() => {
                             format!("fn() -> {}", named(ty_name(&int, r)))
+                        }
+                        // One that only acts (`ACTION_CLOSURES`).
+                        TypeKind::Fn { params, ret: None } if params.is_empty() => {
+                            "fn()".to_string()
                         }
                         _ => named(ty_name(&int, t)),
                     };
