@@ -36,7 +36,8 @@ happens.
 
 ## `--goal size` outlines repeated sequences (P1b)
 
-`--goal size` runs `outline` (check A10, passed in game). Action
+`--goal size` runs `outline` (checks A10 and G1 to G10, passed in game;
+the guards below are what that evidence did not cover). Action
 sequences that repeat, in the same rule or in several, are written once
 as a generated subroutine (`_outline0`, `_outline1`, ...) and replaced by
 a `Call Subroutine` where they stood, when that saves elements: a
@@ -50,49 +51,68 @@ compilation does not simulate the program for it; the search for repeats
 more than doubles compile time under `size` (corpus, 48 programs: 1.6 s
 to 3.3 s, against 2.4 s for the default goal; the candidate search is
 not incremental yet). Under `size`, a large program takes about three
-times as long as it did, and longer than under the default goal.
+times as long as it did, and longer than under the default goal (the
+corpus, summed: 1.6 times the default goal's time).
 
 On the 48 corpus programs OverRust compiles, `--goal size` is 3.00%
-(17,347 elements) smaller than the default goal, 38 programs are smaller
-and the largest gain is about 24%. It adds 0.32% simulated work (`overrust
-cost`, the model's work units; no program more than 4.64%) and about
-22,000 `Call Subroutine`s a second (sum over three scenarios). King of
-the Hill shrinks by one element (776 to 775); the generated 1,000-rule
-workload, which repeats its shapes, by 40% (24,710 to 14,817). The default
-goal's output does not change.
+(17,486 elements) smaller than the default goal, none is larger. The
+relaxation after the in-game evidence of 2026-12-12 first gave 3.72%; an
+independent review found it allowed two shapes no row had run, and with
+those guarded the gain is back to 3.00% (depth 3 alone would give 3.62%, but
+only the values G9 read are allowed there). It adds 0.43% simulated work
+(`overrust cost`, the model's work units, 46 programs whose work no
+simulator cap clipped; no program more than 4.64%) and about 26,400
+`Call Subroutine`s a second (sum over three scenarios). King of the Hill
+shrinks by one element (776 to 775); the generated 1,000-rule workload,
+which repeats its shapes, by 40%. The default goal's output does not
+change.
 
 What does not move into a subroutine, and why:
 
 * a `Wait`, `Wait Until`, `Abort*`, `Loop*`, `Skip*` or `Continue`
   (they refer to the rule's own position or conditions), and a `Break`
   outside a loop of the sequence;
-* a call to a subroutine that can wait, directly or through what it
-  calls. The sequence around it stays in the rule: while the callee
-  waits, other rules may run the same outlined subroutine, and what the
-  actions after the call see (the event player and event values after a
-  wait one level down) is not checked in game (in-game question G2 of the
-  [size study](research/phase3/size-study.md));
-* a `Create ...` action that sets a `Last ...` value (`Last Created
-  Entity`, `Last Text ID`, ...) or a read of one, unless the sequence
-  holds the creation first and every read of that kind in the rule: the
-  game may keep these per call stack (question G1), so a creation and the
-  reads of what it made are never separated by a call. A subroutine of
-  the program that reads the kind, and the rules of subroutines, keep
-  theirs in place;
-* a sequence that reads an event value other than `Event Player`
-  (`Victim`, `Event Damage`, ...) is shared only between rules of the same
-  event, so every caller has the value (G3). `Event Player` is shared
-  freely: a rule that reads it has one;
+* a call to a subroutine that waits, except one that waits itself with
+  `Wait(..., Ignore Condition)`, called from an `Ongoing - Each Player`
+  rule that reads no event value and no `Last ...` value anywhere (G2:
+  each-player rule, outlined subroutine, callee that waits; the event
+  player survives it). It stays for a `Wait` with `Abort When False` or
+  `Restart When True` (they test the calling rule's conditions), a `Wait
+  Until`, a wait two or more levels below the call, a global, damage or
+  subroutine rule, and a rule that reads an event value or a `Last ...`
+  value (what a rule reads after the outer call returned was not logged);
+* a `Create ...` action that sets a `Last ...` value, or a read of one,
+  unless the sequence holds the creation first and every read of that kind
+  in the rule. `Last Created Entity` and `Last Text ID` cross a call in
+  both directions (G1, G6; the rows created with `Create Effect` and
+  `Create HUD Text`), so they are not tracked in a program that creates
+  them with those two actions only; a program that also uses another
+  creating action (`Create In-World Text`, `Create Icon`, a projectile, a
+  dummy bot) keeps the kind guarded. The other kinds (`Last Damage
+  Modification ID`, healing modification, heal over time) were not tested.
+  A subroutine of the program that reads the kind, and the rules of
+  subroutines, keep theirs in place;
+* a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
+  between rules of damage taken, death and elimination events, where each
+  event gives the value (G3, G7); any other event value, and any other
+  event (damage dealt was run, but its `Victim` and `Attacker` mean the
+  other way round), only between rules of the same event. `Event Player` is shared
+  freely between player rules, never with a global rule: a call from a
+  global rule reads it as Null (G8a);
 * a call to a subroutine counts as everything the subroutine does,
   through what it calls too: its creations and reads of `Last ...`
   values, its event values, and a call to one that holds `Abort If
-  Condition Is ...` or `Loop If Condition Is ...` (they refer to the
-  calling rule's conditions) stays in place;
-* a chain of calls deeper than two levels, the program's own subroutines
-  counted (A10 verified two). A sequence moves only where the rule's depth,
-  the new subroutine and the calls inside the sequence add up to two or
-  less. This is what keeps `--goal size` from the 3.7% it would otherwise
-  give;
+  Condition Is ...` or `Loop If Condition Is ...` stays in place (they
+  test the calling rule's conditions, G5, but only a call straight from
+  the rule was tested: through an outlined subroutine it is not known
+  whose conditions they test);
+* a chain of calls deeper than three levels, the program's own
+  subroutines counted. Three levels is what G9 ran, and only in one rule for
+  damage taken reading `Event Player`, `Victim`, `Event Damage` and `Last
+  Text ID`: a sequence moves to the third level only if it reads nothing, or
+  reads no more than those, in such a rule; otherwise two levels is the
+  limit. This is what keeps `--goal size` at 3.0% (3.6% with depth 3 for
+  `Event Player` reads too; G11 asks for that);
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is 1,024 by the patch notes of 2020-02-25,
@@ -100,17 +120,17 @@ What does not move into a subroutine, and why:
 * the rules whose actions jump by counting (`Skip`, `Skip If`), which
   keep their layout.
 
-A subroutine called from a rule sees that rule's event values, also one
-level down (A10), so `Event Player`, `Victim`, `Event Damage` and the
+A subroutine called from a rule sees that rule's event values, also three
+levels down (A10, G9), so `Event Player`, `Victim`, `Event Damage` and the
 rest keep their meaning. The pass adds no variable, stops at the
 Workshop's 128 subroutines (the program's own count), and avoids a name a
 subroutine or rule already has. A program the chosen goal took over the
 element limit is still redone for size without outlining (warning
 W0502), as before.
 
-Tests: `tests/size_outline.rs` (waits, waiting callees, recursion, event
-values, names, the 128 limit, each run in the simulator against the
-unoptimised program), the generator and differential suites in a `--goal
+Tests: `tests/size_outline.rs` (waits, waiting callees, the `Last ...`
+kinds, recursion, event values, depth, names, the 128 limit, each run in
+the simulator against the unoptimised program), the generator and differential suites in a `--goal
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 

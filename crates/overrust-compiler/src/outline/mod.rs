@@ -15,32 +15,46 @@
 //!   (they refer to the rule's conditions, its position or its loop);
 //! * no `Break` except inside a loop that is part of the sequence.
 //!
-//! * no `Call Subroutine` of a subroutine that can wait, directly or
-//!   through what it calls: while it waits, other rules run and may call
-//!   the same outlined subroutine, and what the actions after the call
-//!   would see (event values after a wait in a nested call) is not
-//!   checked in game;
-//! * the `Last ...` values (`Last Created Entity`, `Last Text ID`, ...):
-//!   a sequence that creates one or reads one moves only if its first
-//!   touch of each kind is a creation in the sequence itself, and the
-//!   rule has no read of that kind outside the sequence (and no subroutine
-//!   of the program reads it, nor is the rule a subroutine's: the callers
-//!   read after it). Whether the game keeps them across a call is not
-//!   known (G1);
+//! * a `Call Subroutine` of a subroutine that waits moves only if the wait is
+//!   in that callee itself, a `Wait(..., Ignore Condition)` (G2: rule,
+//!   outlined subroutine, callee that waits), and the sequence is in an
+//!   `Ongoing - Each Player` rule that reads no event value and no `Last ...`
+//!   value anywhere, the callee included: G2 logged no read after the outer
+//!   call returned. `Abort When False`, `Restart When True` (they test the
+//!   calling rule's conditions, G5 one level deeper) and `Wait Until` stay;
+//! * the `Last ...` values: `Last Created Entity` and `Last Text ID` survive
+//!   a call in both directions (G1, G6, rows made with `Create Effect` and
+//!   `Create HUD Text`) and are not tracked, unless the program creates the
+//!   kind with another action. For the other kinds (`Last Damage
+//!   Modification ID`, ...) a sequence that creates one or reads one moves
+//!   only if its first touch of each kind is a creation in the sequence
+//!   itself, and the rule has no read of that kind outside the sequence (and
+//!   no subroutine of the program reads it, nor is the rule a subroutine's:
+//!   the callers read after it). Not tested in game;
 //! * a `Call Subroutine` counts as everything its subroutine does,
 //!   transitively (the `Last ...` and event values it touches); one that
-//!   refers to the rule's conditions (`Abort If Condition Is ...`) stays;
-//! * no chain of calls deeper than two levels, the program's own
-//!   subroutines counted (`kinds::MAX_DEPTH`);
-//! * a sequence that reads an event value other than `Event Player` is
-//!   shared only between rules of the same event;
+//!   refers to the rule's conditions (`Abort If Condition Is ...`) stays: G5
+//!   showed that they test the calling rule's conditions one level up, not
+//!   which rule's when the call is one level further down;
+//! * no chain of calls deeper than three levels, the program's own
+//!   subroutines counted (`kinds::MAX_DEPTH`). G9 ran three levels in one
+//!   rule for damage taken reading `Event Player`, `Victim`, `Event Damage`
+//!   and `Last Text ID`: the third level takes a sequence that reads nothing,
+//!   or no more than those, in such a rule (`Kinds::deep_ok`);
+//! * a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
+//!   between rules of the damage taken, death and elimination events (each
+//!   gives the values read; G3, G7), else only between rules of the same
+//!   event; one that reads any other event value, only between rules of the
+//!   same event;
+//! * `Event Player` is never shared with a global rule, which has none
+//!   (G8a);
 //! * nothing in the rule of a subroutine on a call cycle (recursion): a
 //!   call there would add a level of calls to every level of the
 //!   recursion, and the game's depth limit is not known.
 //!
 //! Values such as `Event Player` or `Event Damage` stay correct because a
-//! subroutine sees the calling rule's event values, also one level down
-//! (verification check A10, passed in game).
+//! subroutine sees the calling rule's event values, three levels down
+//! (A10 and G9, passed in game).
 //!
 //! The pass adds no variable, and stops at the Workshop's 128 subroutines,
 //! the program's own included. Its names, `_outlineN`, skip any a
@@ -119,6 +133,14 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
                     && kinds.class(r, found.need) == found.class
                     // No chain of calls deeper than `MAX_DEPTH`.
                     && kinds.depth_in(r) + 1 + found.depth <= MAX_DEPTH
+                    // The third level only for what G9 read there.
+                    && (kinds.depth_in(r) + 1 + found.depth < MAX_DEPTH
+                        || kinds.deep_ok(r, found.need, found.raw))
+                    // A call that waits moves only out of an each-player
+                    // rule that reads no event or `Last ...` value at all
+                    // (G2), nor after the call.
+                    && (found.waits == 0
+                        || (kinds.each_player(r) && RuleInfo::new(p, r, &kinds).any == 0))
                     // A creation and the reads of what it made stay together.
                     && (found.touched == 0
                         || RuleInfo::new(p, r, &kinds).closed(
@@ -218,11 +240,14 @@ fn best_candidate(
     }
     best.map(|(_, g)| {
         let seq = blocks[g.block].0[g.start..g.end].to_vec();
-        let (mut touched, mut counts, mut depth) = (0, [0; MAX_KINDS], 0);
+        let (mut touched, mut counts, mut depth, mut waits, mut raw) =
+            (0, [0; MAX_KINDS], 0, 0, 0u32);
         for s in &seq {
             let t = kinds.touches.touch(p, s);
             touched |= t.reads | t.creates;
             depth = depth.max(t.depth);
+            waits = waits.max(t.waits);
+            raw |= t.raw;
             kinds.touches.read_counts(p, s, &mut counts);
         }
         Best {
@@ -232,6 +257,8 @@ fn best_candidate(
             touched,
             counts,
             depth,
+            waits,
+            raw,
         }
     })
 }
@@ -248,6 +275,10 @@ struct Best {
     counts: Counts,
     /// The deepest chain of calls inside it (0: none).
     depth: u8,
+    /// How far below it a wait is (0: none).
+    waits: u8,
+    /// Every `Last ...` kind it reads or creates, the lifted ones too.
+    raw: u32,
 }
 
 /// What a rule reads of the `Last ...` values.
@@ -257,6 +288,9 @@ struct RuleInfo<'a> {
     totals: Counts,
     /// How deep calls reach the rule (0 for a rule, not a subroutine).
     depth_in: u8,
+    /// The event values and `Last ...` kinds the rule's actions touch, a
+    /// call's callee included (0: none).
+    any: u32,
 }
 
 impl<'a> RuleInfo<'a> {
@@ -265,6 +299,10 @@ impl<'a> RuleInfo<'a> {
             rule,
             totals: kinds.touches.totals(p, &rule.actions),
             depth_in: kinds.depth_in(rule),
+            any: rule.actions.iter().fold(0, |f, s| {
+                let t = kinds.touches.touch(p, s);
+                f | t.events | t.raw
+            }),
         }
     }
 
@@ -336,7 +374,7 @@ fn collect(
         let mut h = FxHasher::default();
         let mut cost = 0;
         let mut need = 0;
-        let mut depth = 0;
+        let (mut depth, mut waits, mut raw) = (0, 0, 0u32);
         let (mut created, mut touched, mut read_in) = (0u32, 0u32, [0u32; MAX_KINDS]);
         for j in i..block.len().min(i + MAX_LEN) {
             if !movable[j] {
@@ -347,9 +385,21 @@ fn collect(
             need |= touches[j].events;
             let t = &touches[j];
             depth = depth.max(t.depth);
+            waits = waits.max(t.waits);
+            raw |= t.raw;
             // Calls inside, and the call that replaces them, make a chain
             // no deeper than the limit.
             if info.depth_in + 1 + depth > MAX_DEPTH {
+                break;
+            }
+            // A call that waits: only from an each-player rule (G2), and
+            // a rule that reads no event or `Last ...` value (what a rule
+            // reads after the call was not logged).
+            if waits > 0 && (!kinds.each_player(rule) || info.any != 0) {
+                break;
+            }
+            // The third level only for what G9 read there.
+            if info.depth_in + 1 + depth >= MAX_DEPTH && !kinds.deep_ok(rule, need, raw) {
                 break;
             }
             // A read of what an earlier statement of the sequence did not

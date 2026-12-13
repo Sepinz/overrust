@@ -2,14 +2,31 @@
 //! wait, recurse, refer to the rule's conditions, read or create `Last ...`
 //! values and event values, and how deep their calls go.
 
-use super::touch::{Touch, Touches};
+use super::touch::{EV_DAMAGE, EV_PLAYER, EV_VICTIM, TESTED_VALUES, Touch, Touches};
 use super::weights::blocks_of;
 use overrust_catalog::{ActionId, catalog};
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx};
 
 /// The deepest chain of calls outlining makes or leaves room for, counting
-/// the program's own subroutines (A10 verified two levels).
-pub const MAX_DEPTH: u8 = 2;
+/// the program's own subroutines (G9 verified three levels in game,
+/// 2026-12-12; nothing deeper is known).
+pub const MAX_DEPTH: u8 = 3;
+/// `Touch::waits` of a callee that may wait in a way not known: far below.
+pub const WAIT_CAP: u8 = MAX_DEPTH + 1;
+/// The deepest wait below a call that outlining moves: the callee waits
+/// itself (G2: rule, outlined subroutine, callee that waits).
+const MAX_WAIT_BELOW: u8 = 1;
+/// The player events G3 and G7 tested for the values `Victim`, `Attacker`
+/// and `Event Damage`: the rules of these share a sequence that reads them.
+/// What G9 read at the third level: `Event Player`, `Victim`, `Event Damage`
+/// (with `Last Text ID`), in a rule for damage taken. A sequence at the
+/// third level may read nothing else.
+const DEEP_EVENT_VALUES: u32 = EV_PLAYER | EV_VICTIM | EV_DAMAGE;
+const TESTED_EVENTS: &[&str] = &[
+    "player_took_damage",
+    "player_died",
+    "player_earned_elimination",
+];
 
 /// Actions that decide where a sequence may run.
 pub struct Kinds {
@@ -20,11 +37,12 @@ pub struct Kinds {
     /// The actions that refer to the conditions of the rule that runs
     /// them (`Abort If Condition Is False`, `Loop If ...`).
     cond_acts: Vec<ActionId>,
-    /// The subroutines that may wait, directly or through what they call:
-    /// a call to one is not moved (see the module docs). Indexed by the
-    /// program's subroutines; the ones outlining adds (past the end) never
-    /// wait.
-    waiting: Vec<bool>,
+    /// Per subroutine, how far below it a wait is: 0 for none, 1 if it waits
+    /// itself, 2 if it calls one that does, and so on (capped at
+    /// `WAIT_CAP`, which is also a call to an unknown target or a cycle
+    /// that waits). A call to one with more than `MAX_WAIT_BELOW` is not
+    /// moved (see the module docs).
+    wait_depth: Vec<u8>,
     /// The subroutines that refer to the calling rule's conditions, as
     /// `waiting`: a call to one is not moved either.
     cond_ref: Vec<bool>,
@@ -73,7 +91,7 @@ impl Kinds {
             brk: c.must_action("break"),
             pinned,
             cond_acts: names(&cond),
-            waiting: Vec::new(),
+            wait_depth: Vec::new(),
             cond_ref: Vec::new(),
             cyclic: Vec::new(),
             depth_in: Vec::new(),
@@ -88,25 +106,29 @@ impl Kinds {
         let wait = [self.pinned[0], self.pinned[1]];
         let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut from_rules: Vec<usize> = Vec::new();
-        let mut waiting = vec![false; n];
+        let mut wait_depth = vec![0u8; n];
         let mut cond_ref = vec![false; n];
         let mut sum = vec![Touch::default(); n];
         for r in &p.rules {
             match r.event {
                 EventHeader::Subroutine(SubIdx(i)) if usize::from(i) < n => {
                     let i = usize::from(i);
-                    let (mut w, mut c) = (false, false);
-                    scan_calls(p, &r.actions, self, &wait, &mut edges[i], &mut w, &mut c);
-                    waiting[i] |= w;
-                    cond_ref[i] |= c;
+                    let mut f = Flags::default();
+                    scan_calls(p, &r.actions, self, &wait, &mut edges[i], &mut f);
+                    if f.unknown || f.until {
+                        wait_depth[i] = WAIT_CAP;
+                    } else if f.waits {
+                        wait_depth[i] = wait_depth[i].max(1);
+                    }
+                    cond_ref[i] |= f.conds;
                     for s in &r.actions {
                         sum[i].union(&self.touches.touch_with(p, s, false));
                     }
                 }
                 EventHeader::Subroutine(_) => {}
                 _ => {
-                    let (mut w, mut c) = (false, false);
-                    scan_calls(p, &r.actions, self, &wait, &mut from_rules, &mut w, &mut c);
+                    let mut f = Flags::default();
+                    scan_calls(p, &r.actions, self, &wait, &mut from_rules, &mut f);
                 }
             }
         }
@@ -120,9 +142,12 @@ impl Kinds {
             changed = false;
             for i in 0..n {
                 for &j in &edges[i] {
-                    if waiting[j] && !waiting[i] {
-                        waiting[i] = true;
-                        changed = true;
+                    if wait_depth[j] > 0 {
+                        let below = wait_depth[j].saturating_add(1).min(WAIT_CAP);
+                        if below > wait_depth[i] {
+                            wait_depth[i] = below;
+                            changed = true;
+                        }
                     }
                     if cond_ref[j] && !cond_ref[i] {
                         cond_ref[i] = true;
@@ -163,9 +188,10 @@ impl Kinds {
         }
         for (i, s) in sum.iter_mut().enumerate() {
             s.depth = if cyclic[i] { cap } else { h[i] };
+            s.waits = wait_depth[i];
         }
         self.touches.set_calls(sum);
-        self.waiting = waiting;
+        self.wait_depth = wait_depth;
         self.cond_ref = cond_ref;
         self.cyclic = cyclic;
         self.depth_in = d;
@@ -194,18 +220,26 @@ impl Kinds {
     /// What decides which rules may share a sequence that reads the event
     /// values `need`: nothing if it reads none; for `Event Player`, the
     /// rule's own event unless it is a player rule (a global rule has none,
-    /// the game refuses it there); the rule's own event if it reads another
-    /// (`Victim`, `Event Damage`, ...), so the callers' events agree on
-    /// them. A subroutine's rule is its own kind for those: what its callers'
-    /// events are is not known.
+    /// the game refuses it there, G8a); for `Victim`, `Attacker` and `Event
+    /// Damage` alone, all rules of the events G3 and G7 tested (damage
+    /// taken, death, elimination) whose event gives each value read; the
+    /// rule's own event if it reads any other value, or for an event not
+    /// tested. A subroutine's rule is its own kind for those: what its
+    /// callers' events are is not known.
     pub fn class(&self, r: &Rule, need: u32) -> u64 {
-        use super::touch::{EV_OTHER, EV_PLAYER};
+        use super::touch::{EV_OTHER, EV_PLAYER, EV_TESTED};
         let exact = match &r.event {
             EventHeader::Global(e) | EventHeader::Player { event: e, .. } => 0x100 + u64::from(e.0),
             EventHeader::Subroutine(SubIdx(i)) => 0x1_0000 + u64::from(*i),
         };
         if need & EV_OTHER != 0 {
             exact
+        } else if need & EV_TESTED != 0 {
+            if self.tested_event_gives(r, need) {
+                2
+            } else {
+                exact
+            }
         } else if need & EV_PLAYER != 0 {
             match r.event {
                 EventHeader::Global(_) => exact,
@@ -214,6 +248,42 @@ impl Kinds {
         } else {
             0
         }
+    }
+
+    /// Whether `r` is an `Ongoing - Each Player` rule: the only kind G2 ran
+    /// a waiting callee from.
+    pub fn each_player(&self, r: &Rule) -> bool {
+        matches!(&r.event, EventHeader::Player { event, .. }
+            if catalog().event(*event).ident == "ongoing_each_player")
+    }
+
+    /// Whether a sequence reading the event values `need` and touching the
+    /// `Last ...` kinds `raw` may sit at the third level of calls: G9 ran
+    /// one rule for damage taken reading `Event Player`, `Victim`, `Event
+    /// Damage` and `Last Text ID`. A sequence reading nothing may.
+    pub fn deep_ok(&self, r: &Rule, need: u32, raw: u32) -> bool {
+        if need == 0 && raw == 0 {
+            return true;
+        }
+        let took_damage = matches!(&r.event, EventHeader::Player { event, .. }
+            if catalog().event(*event).ident == "player_took_damage");
+        took_damage && need & !DEEP_EVENT_VALUES == 0 && raw & !self.touches.text_bit() == 0
+    }
+
+    /// Whether `r` is a rule of a tested event that gives every tested
+    /// value in `need`.
+    fn tested_event_gives(&self, r: &Rule, need: u32) -> bool {
+        let EventHeader::Player { event, .. } = &r.event else {
+            return false;
+        };
+        let ident = catalog().event(*event).ident;
+        TESTED_EVENTS.contains(&ident)
+            && TESTED_VALUES
+                .iter()
+                .filter(|(bit, _)| need & bit != 0)
+                .all(|(_, v)| {
+                    overrust_workshop::check::events_of(v).is_some_and(|e| e.contains(&ident))
+                })
     }
 
     /// The kinds of `Last ...` value that the rules of the program's
@@ -231,11 +301,12 @@ impl Kinds {
     pub fn movable(&self, p: &Program, s: &Stmt, in_loop: bool) -> bool {
         match s {
             Stmt::Action { id, args, .. } if *id == self.call => {
-                // A call moves unless it may wait, refers to the calling
-                // rule's conditions, or its target is not a plain
-                // reference (then it stays where it is).
+                // A call moves unless it waits further down than G2 tested,
+                // refers to the calling rule's conditions (G5 tested one
+                // level only), or its target is not a plain reference
+                // (then it stays where it is).
                 callee(p, args).is_some_and(|i| {
-                    !self.waiting.get(i).copied().unwrap_or(false)
+                    self.wait_depth.get(i).copied().unwrap_or(0) <= MAX_WAIT_BELOW
                         && !self.cond_ref.get(i).copied().unwrap_or(false)
                 })
             }
@@ -261,33 +332,64 @@ pub fn callee(p: &Program, args: &[ExprId]) -> Option<usize> {
     }
 }
 
-/// Collects what the statements `block` call into `edges`, whether they
-/// wait (an unnamed target counts as waiting: it could be anything) and
-/// whether one refers to the rule's conditions.
+/// Whether a `Wait`'s behaviour argument is `Ignore Condition` (G2's), the
+/// default when it is not written. Any other one tests the calling rule's
+/// conditions.
+fn plain_wait(p: &Program, args: &[ExprId]) -> bool {
+    match args.get(1).map(|e| p.expr(*e)) {
+        None => true,
+        Some(Expr::Literal(e, v)) => {
+            catalog().enum_(*e).variants[usize::from(*v)].wname == "Ignore Condition"
+        }
+        Some(_) => false,
+    }
+}
+
+/// What the statements of a block do themselves.
+#[derive(Default)]
+struct Flags {
+    /// A `Wait Until`.
+    until: bool,
+    /// A `Wait` or `Wait Until`.
+    waits: bool,
+    /// A call whose target is not a plain reference: it could be anything.
+    unknown: bool,
+    /// An `Abort If Condition ...` or `Loop If Condition ...`.
+    conds: bool,
+}
+
+/// Collects what the statements `block` call into `edges`, and what they do
+/// themselves.
 fn scan_calls(
     p: &Program,
     block: &[Stmt],
     k: &Kinds,
     wait: &[ActionId; 2],
     edges: &mut Vec<usize>,
-    waits: &mut bool,
-    conds: &mut bool,
+    f: &mut Flags,
 ) {
     for s in block {
         if let Stmt::Action { id, args, .. } = s {
             if wait.contains(id) {
-                *waits = true;
+                f.waits = true;
+                if *id == wait[1] {
+                    f.until = true;
+                } else if !plain_wait(p, args) {
+                    // `Abort When False`, `Restart When True`: they test
+                    // the calling rule's conditions, as G5 did one level up.
+                    f.conds = true;
+                }
             } else if k.cond_acts.contains(id) {
-                *conds = true;
+                f.conds = true;
             } else if *id == k.call {
                 match callee(p, args) {
                     Some(i) => edges.push(i),
-                    None => *waits = true,
+                    None => f.unknown = true,
                 }
             }
         }
         for b in blocks_of(s) {
-            scan_calls(p, b, k, wait, edges, waits, conds);
+            scan_calls(p, b, k, wait, edges, f);
         }
     }
 }

@@ -6,11 +6,19 @@
 //! simulator and must do what the unoptimised program does.
 //!
 //! The simulator cannot see the hazards of G1 (`Last ...` values across a
-//! call), G3 (event values across rules of other events), M2 (condition
-//! actions in a called subroutine) and the depth of calls: it keeps such
-//! values global and gives every caller what it needs. Those cases are
-//! guarded by what the output looks like (what an outlined rule holds and
-//! where a call stays), and the shape assertions below are what holds them.
+//! call), G2 (event values across a wait in a callee), G3 (event values
+//! across rules of other events), M2 (condition actions in a called
+//! subroutine) and the depth of calls: it keeps such values global and
+//! gives every caller what it needs. Those cases are guarded by what the
+//! output looks like (what an outlined rule holds and where a call stays),
+//! and the shape assertions below are what holds them.
+//!
+//! In-game evidence of 2026-12-12 (game 2.26.0.0; size study section 9)
+//! lifted: three call levels (G9), `Last Created Entity` and `Last Text ID`
+//! across a call (G1, G6), a call to a subroutine that waits itself, from a
+//! rule (G2), and `Victim`, `Attacker` and `Event Damage` shared between
+//! damage taken, death and elimination rules (G3, G7). What the evidence
+//! did not cover keeps its guard, and its test here.
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
@@ -140,33 +148,184 @@ fn a_call_to_a_subroutine_that_does_not_wait_moves_with_the_sequence() {
     same_behaviour(&src, Goal::Size);
 }
 
+/// Two each-player rules repeating `messages; call; n += 1; tail`.
+fn each_player_around(defs: &str, tail: &str) -> String {
+    let rule = |n: &str| {
+        format!(
+            "rule \"{n}\" on each_player(team: All, player: All) {{ {MSGS} slow(); n += 1; {tail} }}
+"
+        )
+    };
+    format!(
+        "global n: Number = 0;
+{defs}
+{}{}",
+        rule("a"),
+        rule("b")
+    )
+}
+
+fn moved_slow(out: &str) -> bool {
+    outlined_rules(out)
+        .iter()
+        .any(|r| r.contains("Call Subroutine(slow)"))
+}
+
+const SLOW: &str = "#[subroutine(global)]
+fn slow() { wait(0.5); n += 5; }";
+
 #[test]
-fn a_call_to_a_subroutine_that_waits_stays_in_its_rule() {
-    // Directly, and through a subroutine that does not wait itself.
-    let defs = [
-        "#[subroutine(global)]\nfn slow() { wait(0.5); n += 5; }",
-        "#[subroutine(global)]\nfn slow() { wait(0.5); n += 5; }\n\
-         #[subroutine(global)]\nfn via() { slow(); n += 1; }",
-    ];
-    for (defs, callee) in defs.iter().zip(["slow", "via"]) {
-        let src = around_a_call(defs, callee);
+fn a_call_to_a_subroutine_that_waits_itself_moves_out_of_an_each_player_rule() {
+    // G2: each-player rule, outlined subroutine, callee that waits with
+    // `Ignore Condition`.
+    let src = each_player_around(SLOW, "");
+    let out = output(&src, options(Goal::Size));
+    assert!(moved_slow(&out), "{out}");
+    same_behaviour(&src, Goal::Size);
+}
+
+#[test]
+fn a_waiting_call_stays_in_the_rules_g2_did_not_run() {
+    // Global rules and damage rules: G2 ran an each-player rule.
+    let global = around_a_call(SLOW, "slow");
+    assert!(!moved_slow(&output(&global, options(Goal::Size))));
+    let died = format!(
+        "global n: Number = 0;
+{SLOW}
+         rule \"a\" on died(team: All, player: All) {{ {MSGS} slow(); n += 1; }}
+         rule \"b\" on died(team: All, player: All) {{ {MSGS} slow(); n += 1; }}
+"
+    );
+    assert!(!moved_slow(&output(&died, options(Goal::Size))));
+    same_behaviour(&global, Goal::Size);
+    same_behaviour(&died, Goal::Size);
+}
+
+#[test]
+fn a_waiting_call_stays_where_the_rule_reads_after_it() {
+    // The rule reads an event value or a `Last ...` value after the call:
+    // G2 logged no read in the rule after the outer call returned.
+    for tail in [
+        "small_message(event_player(), \"after\");",
+        "create_hud_text(all_players(), \"h\"); destroy_hud_text(last_text_id());",
+    ] {
+        let src = each_player_around(SLOW, tail);
         let out = output(&src, options(Goal::Size));
-        // The messages before the call still repeat and move; the call
-        // does not move, and neither does what follows it in a sequence
-        // that it would join.
-        assert!(
-            outlined_rules(&out).iter().all(
-                |r| !r.contains("Call Subroutine(slow)") && !r.contains("Call Subroutine(via)")
-            ),
-            "{callee}: {out}"
-        );
-        assert_eq!(
-            out.matches(&format!("Call Subroutine({callee})")).count(),
-            2,
-            "{callee}"
-        );
+        assert!(!moved_slow(&out), "{tail}: {out}");
         same_behaviour(&src, Goal::Size);
     }
+}
+
+#[test]
+fn a_conditional_or_until_wait_stays_in_its_rule() {
+    // `Abort When False` tests the calling rule's conditions (the question
+    // of G5 one level deeper); `Wait Until` was not run.
+    let abort = "#[subroutine(global)]
+fn slow() { wait(0.5, abort_when_false); n += 5; }";
+    let until = "#[subroutine(global)]
+fn slow() { wait_until(n > 3, 5); n += 5; }";
+    for defs in [abort, until] {
+        let src = each_player_around(defs, "");
+        let out = output(&src, options(Goal::Size));
+        assert!(!moved_slow(&out), "{defs}: {out}");
+        same_behaviour(&src, Goal::Size);
+    }
+}
+
+#[test]
+fn the_reviewers_probes_p1_to_p4_stay_as_they_are() {
+    // p1: reads after a waiting call, in died rules.
+    let out = ow_output(include_str!("data/size_outline_p1.ow"), Goal::Size);
+    assert!(!moved_slow(&out), "{out}");
+    // p2: the third level only for what G9 read there; events not shared.
+    let out = ow_output(include_str!("data/size_outline_p2.ow"), Goal::Size);
+    for r in outlined_rules(&out) {
+        for held in [
+            "Attacker",
+            "Create Effect",
+            "Event Was Critical Hit",
+            "Event Damage",
+        ] {
+            assert!(!r.contains(held), "{held}: {r}");
+        }
+    }
+    // p3: `Restart When True` in the callee.
+    let out = ow_output(include_str!("data/size_outline_p3.ow"), Goal::Size);
+    assert!(!moved_slow(&out), "{out}");
+    // p4: `Wait Until` in the callee, in damage rules.
+    let out = ow_output(include_str!("data/size_outline_p4.ow"), Goal::Size);
+    assert!(!moved_slow(&out), "{out}");
+}
+
+#[test]
+fn a_call_to_a_subroutine_that_waits_further_down_stays_in_its_rule() {
+    // The wait is two below the call (`via` calls `slow`): G2 tested one.
+    let defs = "#[subroutine(global)]\nfn slow() { wait(0.5); n += 5; }\n\
+                #[subroutine(global)]\nfn via() { slow(); n += 1; }";
+    let src = around_a_call(defs, "via");
+    let out = output(&src, options(Goal::Size));
+    // The messages before the call still repeat and move; the call does not.
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .all(|r| !r.contains("Call Subroutine(via)")),
+        "{out}"
+    );
+    assert_eq!(out.matches("Call Subroutine(via)").count(), 2);
+    same_behaviour(&src, Goal::Size);
+}
+
+#[test]
+fn a_waiting_call_stays_where_the_sequence_reads_what_g2_did_not_test() {
+    let slow = "#[subroutine(global)]\nfn slow() { wait(0.5); n += 5; }\n";
+    // An event value other than `Event Player`, read after the call.
+    let victim = format!(
+        "global n: Number = 0;\n{slow}\
+         rule \"a\" on died(team: All, player: All) {{ slow(); small_message(all_players(), victim()); {MSGS} }}\n\
+         rule \"b\" on died(team: All, player: All) {{ slow(); small_message(all_players(), victim()); {MSGS} }}\n"
+    );
+    // A `Last ...` value, even one G1 lifted.
+    let text = format!(
+        "global n: Number = 0;\n{slow}\
+         rule \"a\" {{ create_hud_text(all_players(), \"h\"); slow(); destroy_hud_text(last_text_id()); {MSGS} }}\n\
+         rule \"b\" {{ create_hud_text(all_players(), \"h\"); slow(); destroy_hud_text(last_text_id()); {MSGS} }}\n"
+    );
+    for src in [victim, text] {
+        let out = output(&src, options(Goal::Size));
+        for r in outlined_rules(&out) {
+            assert!(!r.contains("Call Subroutine(slow)"), "{r}");
+        }
+        assert_eq!(out.matches("Call Subroutine(slow)").count(), 2, "{out}");
+        same_behaviour(&src, Goal::Size);
+    }
+}
+
+#[test]
+fn a_waiting_call_in_a_subroutine_s_rule_stays() {
+    // G2 tested a call out of a rule; `outer` is itself called, so moving
+    // the call would put the wait three levels down.
+    let seq = format!("{MSGS} slow(); n += 1;");
+    let src = format!(
+        "global n: Number = 0;\n\
+         #[subroutine(global)]\nfn slow() {{ wait(0.5); n += 5; }}\n\
+         #[subroutine(global)]\nfn outer() {{ {seq} }}\n\
+         rule \"x\" {{ outer(); }}\n\
+         rule \"y\" on each_player(team: All, player: All) {{ {seq} }}\n\
+         rule \"z\" on each_player(team: All, player: All) {{ {seq} }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    let outer = out
+        .split("rule(\"")
+        .find(|r| r.starts_with("outer\""))
+        .expect("rule outer");
+    assert!(outer.contains("Call Subroutine(slow)"), "{outer}");
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Call Subroutine(slow)")),
+        "rules y and z share it: {out}"
+    );
+    same_behaviour(&src, Goal::Size);
 }
 
 #[test]
@@ -278,89 +437,109 @@ fn it_stops_at_the_workshop_s_128_subroutines() {
 
 /// A text is created and, later, `Last Text ID` is read: the sequence is
 /// `a` (a creation), the reads, and a tail of messages.
-const TAIL: &str = "small_message(all_players(), \"b\");                     small_message(all_players(), \"c\");                     small_message(all_players(), \"d\");";
+const TAIL: &str = "small_message(all_players(), \"b\"); small_message(all_players(), \"c\"); small_message(all_players(), \"d\");";
 
 #[test]
-fn a_creation_and_the_reads_of_what_it_made_move_together_or_not_at_all() {
-    // Closed: the read is in the sequence, after the creation, and the rule
-    // reads `Last Text ID` nowhere else. It may move.
-    let closed = format!(
-        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
-         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
-"
+fn last_text_id_and_the_creation_may_be_apart() {
+    // G1 and G6: the handle crosses a call both ways, so a creation and its
+    // read no longer have to move together.
+    // The read is after what repeats: the creation moves.
+    let after = format!(
+        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} destroy_hud_text(last_text_id()); }}\n\
+         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} wait(0.5); destroy_hud_text(last_text_id()); }}\n"
     );
-    let out = output(&closed, options(Goal::Size));
+    let out = output(&after, options(Goal::Size));
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Create HUD Text")),
+        "{out}"
+    );
+    same_behaviour(&after, Goal::Size);
+
+    // The read depends on a creation before the sequence: it moves alone.
+    let before = format!(
+        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}\n\
+         rule \"b\" {{ create_hud_text(all_players(), \"other\"); destroy_hud_text(last_text_id()); {TAIL} }}\n"
+    );
+    let out = output(&before, options(Goal::Size));
     assert!(
         outlined_rules(&out)
             .iter()
             .any(|r| r.contains("Last Text ID")),
         "{out}"
     );
-    same_behaviour(&closed, Goal::Size);
-
-    // The read is after what repeats: the creation stays where it is.
-    let after = format!(
-        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} destroy_hud_text(last_text_id()); }}
-         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} wait(0.5); destroy_hud_text(last_text_id()); }}
-"
-    );
-    let out = output(&after, options(Goal::Size));
-    for r in outlined_rules(&out) {
-        assert!(!r.contains("Create HUD Text"), "{r}");
-    }
-    assert!(
-        !outlined_rules(&out).is_empty(),
-        "the messages still repeat"
-    );
-    same_behaviour(&after, Goal::Size);
-
-    // The read depends on a creation before the sequence.
-    let before = format!(
-        "rule \"a\" {{ create_hud_text(all_players(), \"hud\"); destroy_hud_text(last_text_id()); {TAIL} }}
-         rule \"b\" {{ create_hud_text(all_players(), \"other\"); destroy_hud_text(last_text_id()); {TAIL} }}
-"
-    );
-    let out = output(&before, options(Goal::Size));
-    for r in outlined_rules(&out) {
-        assert!(!r.contains("Last Text ID"), "{r}");
-    }
     same_behaviour(&before, Goal::Size);
 
     // A read by a subroutine of the program, after the call.
     let sub = format!(
-        "#[subroutine(global)]
-fn reads() {{ destroy_hud_text(last_text_id()); }}
-         rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}
-         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}
-"
+        "#[subroutine(global)]\nfn reads() {{ destroy_hud_text(last_text_id()); }}\n\
+         rule \"a\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}\n\
+         rule \"b\" {{ create_hud_text(all_players(), \"hud\"); {TAIL} reads(); }}\n"
     );
     let out = output(&sub, options(Goal::Size));
-    for r in outlined_rules(&out) {
-        assert!(!r.contains("Create HUD Text"), "{r}");
-    }
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Create HUD Text")),
+        "{out}"
+    );
     same_behaviour(&sub, Goal::Size);
 }
 
 #[test]
-fn event_values_are_shared_only_between_rules_of_the_same_event() {
+fn victim_attacker_and_event_damage_are_shared_between_the_tested_events() {
+    // G3 and G7: damage taken, death and elimination give each caller its
+    // own values.
     let seq = "small_message(all_players(), victim()); \
                small_message(all_players(), attacker()); \
                small_message(all_players(), event_damage());";
-    // Two events: nothing is shared.
-    let two = format!(
+    let three = format!(
         "rule \"a\" on died(team: All, player: All) {{ {seq} }}\n\
-         rule \"b\" on took_damage(team: All, player: All) {{ {seq} }}\n"
+         rule \"b\" on took_damage(team: All, player: All) {{ {seq} }}\n\
+         rule \"c\" on elimination(team: All, player: All) {{ {seq} }}\n"
     );
-    let out = output(&two, options(Goal::Size));
-    assert!(outlined_rules(&out).is_empty(), "{out}");
-    // The same event twice: shared.
-    let same = format!(
+    let out = output(&three, options(Goal::Size));
+    assert_eq!(outlined_rules(&out).len(), 1, "{out}");
+    assert_eq!(
+        out.matches("Call Subroutine(_outline0)").count(),
+        3,
+        "{out}"
+    );
+    same_behaviour(&three, Goal::Size);
+}
+
+#[test]
+fn event_values_stay_within_one_event_where_g3_did_not_test_it() {
+    let seq = "small_message(all_players(), victim()); \
+               small_message(all_players(), attacker()); \
+               small_message(all_players(), event_damage());";
+    // `dealt_damage` was run (G3a) but its `Victim` and `Attacker` mean the
+    // other way round: shared with its own kind only.
+    let untested = format!(
         "rule \"a\" on died(team: All, player: All) {{ {seq} }}\n\
-         rule \"b\" on died(team: All, player: All) {{ {seq} }}\n"
+         rule \"b\" on dealt_damage(team: All, player: All) {{ {seq} }}\n"
+    );
+    let out = output(&untested, options(Goal::Size));
+    assert!(outlined_rules(&out).is_empty(), "{out}");
+    let same = format!(
+        "rule \"a\" on dealt_damage(team: All, player: All) {{ {seq} }}\n\
+         rule \"b\" on dealt_damage(team: All, player: All) {{ {seq} }}\n"
     );
     let out = output(&same, options(Goal::Size));
     assert_eq!(outlined_rules(&out).len(), 1, "{out}");
     same_behaviour(&same, Goal::Size);
+    // A value G3 did not test (`Event Was Critical Hit`) is not shared
+    // between events either, though both give it.
+    let other = "small_message(all_players(), custom_string(\"{0}\", event_was_critical_hit())); \
+                 small_message(all_players(), custom_string(\"{0}x\", event_was_critical_hit())); \
+                 small_message(all_players(), custom_string(\"{0}y\", event_was_critical_hit()));";
+    let crit = format!(
+        "rule \"a\" on died(team: All, player: All) {{ {other} }}\n\
+         rule \"b\" on took_damage(team: All, player: All) {{ {other} }}\n"
+    );
+    let out = output(&crit, options(Goal::Size));
+    assert!(outlined_rules(&out).is_empty(), "{out}");
 }
 
 // ---- the reviewer's probes (Workshop text), as shapes
@@ -380,17 +559,51 @@ const TAIL3: &str = " Small Message(All Players(All Teams), Custom String(\"b\")
     Small Message(All Players(All Teams), Custom String(\"c\"));\n \
     Small Message(All Players(All Teams), Custom String(\"d\"));\n";
 
-/// A subroutine that creates a text, called by two rules that then read
-/// `Last Text ID` after the call: the call may not move without the read.
+/// A subroutine that creates something that sets `kind`, called by two
+/// rules that then read it after the call.
+fn creates_then_reads(create: &str, kind: &str) -> String {
+    format!(
+        "variables {{ global: 0: h 1: k }}
+subroutines {{ 0: mk }}
+         rule(\"mk\") {{ event {{ Subroutine; mk; }} actions {{
+ {create}
+}} }}
+         rule(\"a\") {{ event {{ Player Died; All; All; }} actions {{
+ Call Subroutine(mk);
+{TAIL3} Global.h = {kind};
+}} }}
+         rule(\"b\") {{ event {{ Player Took Damage; All; All; }} actions {{
+ Call Subroutine(mk);
+{TAIL3} Global.k = {kind};
+}} }}
+"
+    )
+}
+
+const HUD: &str = "Create HUD Text(All Players(All Teams), Custom String(\"x\"), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);";
+const MODIFY: &str =
+    "Start Damage Modification(All Players(All Teams), All Players(All Teams), 50, None);";
+
+/// G1, G6: a call that creates a text, and the read after it, may be apart.
 #[test]
-fn a_call_that_creates_a_last_value_does_not_move_away_from_its_reads() {
-    let src = format!(
-        "variables {{ global: 0: h 1: k }}\nsubroutines {{ 0: mk }}\n\
-         rule(\"mk\") {{ event {{ Subroutine; mk; }} actions {{\n \
-         Create HUD Text(All Players(All Teams), Custom String(\"x\"), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);\n}} }}\n\
-         rule(\"a\") {{ event {{ Player Died; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3} Global.h = Last Text ID;\n}} }}\n\
-         rule(\"b\") {{ event {{ Player Took Damage; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3} Global.k = Last Text ID;\n}} }}\n"
+fn a_call_that_creates_last_text_id_moves_away_from_its_reads() {
+    let out = ow_output(&creates_then_reads(HUD, "Last Text ID"), Goal::Size);
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Call Subroutine(mk)")),
+        "{out}"
     );
+    assert_eq!(out.matches("Call Subroutine(mk)").count(), 1, "{out}");
+}
+
+/// G1 and G6 ran `Create Effect` and `Create HUD Text` only: a program
+/// that makes `Last Text ID` with another action (`Create In-World Text`)
+/// keeps the kind guarded.
+#[test]
+fn another_creating_action_keeps_the_kind_guarded() {
+    const WORLD: &str = "Create In-World Text(All Players(All Teams), Custom String(\"x\"), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);";
+    let src = creates_then_reads(WORLD, "Last Text ID");
     let out = ow_output(&src, Goal::Size);
     for r in outlined_rules(&out) {
         assert!(!r.contains("Call Subroutine(mk)"), "{r}");
@@ -398,39 +611,47 @@ fn a_call_that_creates_a_last_value_does_not_move_away_from_its_reads() {
     assert_eq!(out.matches("Call Subroutine(mk)").count(), 2, "{out}");
 }
 
-/// A subroutine that reads `Victim`, called in rules of two events: a
-/// sequence with the call is not shared between them.
+/// A kind G1 did not test keeps its guard: the call stays with the rules
+/// that read what it made.
 #[test]
-fn a_call_that_reads_an_event_value_is_shared_only_within_one_event() {
-    let rule = |name: &str, event: &str| {
-        format!(
-            "rule(\"{name}\") {{ event {{ {event}; All; All; }} actions {{\n Call Subroutine(mk);\n{TAIL3}}} }}\n"
-        )
-    };
-    let head = "variables { global: 0: h }\nsubroutines { 0: mk }\n\
-         rule(\"mk\") { event { Subroutine; mk; } actions {\n Small Message(All Players(All Teams), Victim);\n} }\n";
-    let two = format!(
-        "{head}{}{}",
-        rule("a", "Player Died"),
-        rule("b", "Player Took Damage")
-    );
-    let out = ow_output(&two, Goal::Size);
+fn a_call_that_creates_another_last_value_does_not_move_away_from_its_reads() {
+    let src = creates_then_reads(MODIFY, "Last Damage Modification ID");
+    let out = ow_output(&src, Goal::Size);
     for r in outlined_rules(&out) {
         assert!(!r.contains("Call Subroutine(mk)"), "{r}");
     }
-    // The same event twice: the call and the messages move together.
-    let same = format!(
-        "{head}{}{}",
-        rule("a", "Player Died"),
-        rule("b", "Player Died")
-    );
-    let out = ow_output(&same, Goal::Size);
-    assert!(
+    assert_eq!(out.matches("Call Subroutine(mk)").count(), 2, "{out}");
+}
+
+/// A subroutine that reads `Victim`, called in rules of two events.
+#[test]
+fn a_call_that_reads_an_event_value_is_shared_by_the_tested_events_only() {
+    let rule = |name: &str, event: &str| {
+        format!(
+            "rule(\"{name}\") {{ event {{ {event}; All; All; }} actions {{
+ Call Subroutine(mk);
+{TAIL3}}} }}
+"
+        )
+    };
+    let head = "variables { global: 0: h }
+subroutines { 0: mk }
+         rule(\"mk\") { event { Subroutine; mk; } actions {
+ Small Message(All Players(All Teams), Victim);
+} }
+";
+    let moves = |a: &str, b: &str| {
+        let src = format!("{head}{}{}", rule("a", a), rule("b", b));
+        let out = ow_output(&src, Goal::Size);
         outlined_rules(&out)
             .iter()
-            .any(|r| r.contains("Call Subroutine(mk)")),
-        "{out}"
-    );
+            .any(|r| r.contains("Call Subroutine(mk)"))
+    };
+    assert!(moves("Player Died", "Player Took Damage"));
+    assert!(moves("Player Died", "Player Died"));
+    assert!(moves("Player Dealt Damage", "Player Dealt Damage"));
+    // An event G3 did not test is not shared with another.
+    assert!(!moves("Player Died", "Player Dealt Damage"));
 }
 
 /// `Abort If Condition Is False` in a subroutine refers to the calling
@@ -553,31 +774,67 @@ fn call_depth(p: &Program) -> usize {
 }
 
 #[test]
-fn outlining_never_makes_a_chain_of_calls_deeper_than_two() {
-    // A rule calls `a`, which calls `b`: two levels. Moving `a(); messages`
-    // into a subroutine would make three.
-    let rule = |n: &str| format!("rule \"{n}\" {{ a(); {MSGS} }}\n");
+fn outlining_never_makes_a_chain_of_calls_deeper_than_three() {
+    // G9 tested three levels. A rule calls `a`, which calls `b`: two levels;
+    // moving `a(); messages` into a subroutine makes three, which is allowed.
+    let rule = |n: &str| {
+        format!(
+            "rule \"{n}\" {{ a(); {MSGS} }}
+"
+        )
+    };
     let src = format!(
-        "global n: Number = 0;\n#[subroutine(global)]\nfn b() {{ n += 1; }}\n\
-         #[subroutine(global)]\nfn a() {{ b(); n += 2; }}\n{}{}",
+        "global n: Number = 0;
+#[subroutine(global)]
+fn b() {{ n += 1; }}
+         #[subroutine(global)]
+fn a() {{ b(); n += 2; }}
+{}{}",
         rule("x"),
         rule("y")
     );
     let out = output(&src, options(Goal::Size));
-    assert_eq!(call_depth(&program(&out)), 2, "{out}");
+    assert_eq!(call_depth(&program(&out)), 3, "{out}");
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Call Subroutine(a)")),
+        "{out}"
+    );
+    same_behaviour(&src, Goal::Size);
+    // `a` calls `b`, which calls `c`: three levels. A fourth stays out.
+    let src = format!(
+        "global n: Number = 0;
+#[subroutine(global)]
+fn c() {{ n += 1; }}
+         #[subroutine(global)]
+fn b() {{ c(); n += 3; }}
+         #[subroutine(global)]
+fn a() {{ b(); n += 2; }}
+{}{}",
+        rule("x"),
+        rule("y")
+    );
+    let out = output(&src, options(Goal::Size));
+    assert_eq!(call_depth(&program(&out)), 3, "{out}");
     for r in outlined_rules(&out) {
         assert!(!r.contains("Call Subroutine(a)"), "{r}");
     }
+    same_behaviour(&src, Goal::Size);
     // A user subroutine called by a rule holds a repeat: a call to its
-    // outline is a second level, and there it stays.
+    // outline is a second level.
     let inside = format!(
-        "global n: Number = 0;\n#[subroutine(global)]\nfn a() {{ {MSGS} n += 1; {MSGS} n += 2; {MSGS} }}\n\
-         rule \"x\" {{ a(); }}\nrule \"y\" {{ {MSGS} }}\n"
+        "global n: Number = 0;
+#[subroutine(global)]
+fn a() {{ {MSGS} n += 1; {MSGS} n += 2; {MSGS} }}
+         rule \"x\" {{ a(); }}
+rule \"y\" {{ {MSGS} }}
+"
     );
     let out = output(&inside, options(Goal::Size));
-    assert!(call_depth(&program(&out)) <= 2, "{out}");
+    assert!(call_depth(&program(&out)) <= 3, "{out}");
     // The reviewer's larger program.
     let big = include_str!("data/size_outline_big.ovr");
     let out = output(big, options(Goal::Size));
-    assert!(call_depth(&program(&out)) <= 2, "{out}");
+    assert!(call_depth(&program(&out)) <= 3, "{out}");
 }

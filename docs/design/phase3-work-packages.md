@@ -49,8 +49,8 @@ measure.
 | P4 compile-speed | none | already in rc.4 |
 
 Open from M1: P3's target (the rest of the simulation cost; condition
-evaluation that cannot be kept), T1 (G9 in game), P1b steps 2 to 4 (the
-in-game questions F1 to F5 and G1 to G10 in the size study), and the
+evaluation that cannot be kept), T1 (G9 answered 2026-12-12: T1 not met: 3.00% after the review narrowed the relaxation; 3.62% if Event Player may take the third level, G11), P1b steps 2 to 4 (the
+in-game questions F1 to F5 in the size study; G1 to G10 answered), and the
 re-pastes below (items 5 and 6).
 
 ## P0.1 `overrust simulate --json` (M0, small)
@@ -241,6 +241,25 @@ check of 9-14 ms and the syntax parse, not a 40 ms check. Options measured:
 
 `examples/edit_latency.rs` measures it over stdio against `overrust lsp`
 (see its header); `examples/profile.rs` gives the compiler's phases.
+
+## In-game questions G1 to G10: answered 2026-12-12
+
+Game 2.26.0.0 (build 155905.1); `outline.ow` of `phase3/bench`, 21 of 21
+rows passed and each equal to the simulator (evidence:
+`C:/OverRust-durable/evidence/sitting-2026-12-12/NOTES.md`). What each
+answer lifted is in [size study 9.1](../research/phase3/size-study.md).
+
+| question | answered | result |
+|---|---|---|
+| G1, G6 | 2026-12-12, 2.26.0.0 | `Last Created Entity` and `Last Text ID` cross a call both ways (rows used `Create Effect` and `Create HUD Text` only): lifted for programs that create them with those, kept for other creating actions and other `Last ...` kinds |
+| G2 | 2026-12-12, 2.26.0.0 | a waiting callee keeps `Event Player` for both callers: lifted for a callee that waits itself with `Ignore Condition`, from an each-player rule that reads nothing; kept for the rest |
+| G3, G7 | 2026-12-12, 2.26.0.0 | a subroutine sees its caller's `Victim`, `Attacker`, `Event Damage` in damage dealt, damage taken, death and elimination rules: shared between taken, death and elimination; dealt shared with its own kind; other values kept |
+| G11 | new, for the next sheet | the third level for other values and events, `Last ...` across other creating actions, conditional and `Wait Until` waits, other callers of a waiting callee, reads after the call; see size study 9.1 |
+| G4 | not asked | nesting beyond 1,001 untested; recursion stays untouched |
+| G5 | 2026-12-12, 2.26.0.0 | condition actions test the calling rule's conditions, return one level: the guard stays (one call level tested) |
+| G8 | 2026-12-12, 2.26.0.0 | a global rule's call reads `Event Player` as Null: not shared with global rules |
+| G9 | 2026-12-12, 2.26.0.0 | `Event Player`, `Victim`, `Event Damage` and `Last Text ID` three levels down, in one rule for damage taken: depth 3 for what was read, else 2 |
+| G10 | 2026-12-12, 2.26.0.0 | visual, consistent with a pass (moderate confidence) |
 
 ## Questions for the next in-game sitting
 
