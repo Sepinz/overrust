@@ -1,0 +1,172 @@
+settings {
+    main {
+        Description: "OverRust facts P8: the leaver's variables with a read-back control, and a heal of a hurt bot. Stand still; the report appears about 20 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+//! P8, written during the 2026-12-13 sitting for two rows that left a gap:
+//! - P4 V6 read the leaver's `tag` as 0 in its left rule, but the paste never
+//!   read `tag` back before the leave, so a lost write looked the same.
+//! - P7 E's heal row failed its control: the heal came in the tick of the
+//!   damage, perhaps at full health, and Received Healing never fired.
+
+player tag: Number = 0;
+player h = null;
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global bot = null;
+
+global a_join: Number = 0;
+global a_before: Number = -1;
+global a_h_before: Number = -1;
+global a_made: Number = 0;
+global a_on: Bool = false;
+global a_ran: Number = 0;
+global a_event: Number = -1;
+global a_stored: Number = -1;
+global a_h: Number = -1;
+global a_destroy: Number = 99;
+global a_later: Number = -1;
+global a_fx = null;
+global a_fx_destroy: Number = 99;
+global e0: Number = 0;
+
+global b_join: Number = 0;
+global b_max: Number = -1;
+global b_hurt: Number = -1;
+global b_after: Number = -1;
+global b_on: Bool = false;
+global b_heals: Number = 0;
+global b_amount: Number = -1;
+global stamp: Number = 0;
+global b_stamp: Number = -1;
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
+            location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::White,
+            reevaluation: HudReevaluation::None);
+        passed += 1;
+    } else {
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
+            location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::White,
+            reevaluation: HudReevaluation::None);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
+        location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::White,
+        reevaluation: HudReevaluation::None);
+}
+
+// The readings go to globals only, so nothing here is kept in the leaver.
+rule "P8 left" on left(team: All, player: All) when a_on {
+    a_on = false;
+    a_ran += 1;
+    a_event = event_player().tag;
+    a_stored = bot.tag;
+    a_h = if event_player().h == a_fx { 1 } else { 0 };
+    e0 = entity_count();
+    destroy_effect(event_player().h);
+    a_destroy = entity_count() - e0;
+}
+
+rule "P8 healed" on received_healing(team: All, player: All) when b_on {
+    stamp = 2;
+    b_heals += 1;
+    b_amount = event_healing();
+}
+
+rule "P8" {
+    disable_built_in_game_mode_completion();
+    wait(2);
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    create_dummy_bot(Hero::Ana, bot_team, 5, position_of(host) + vector(4, 0, 0), vector(0, 0, 1));
+    wait(2);
+    bot = players_in_slot(5, bot_team);
+    a_join = if entity_exists(bot) { 1 } else { 0 };
+    e0 = entity_count();
+    create_effect(visible_to: all_players(), type: Effect::Sphere, color: Color::Green, position: vector(0, 0, 8), radius: 1, reevaluation: EffectReevaluation::None);
+    a_fx = last_created_entity();
+    a_made = entity_count() - e0;
+    bot.h = a_fx;
+    bot.tag = 42;
+    wait(1);
+    // The control: both values are there, a second after the write.
+    a_before = bot.tag;
+    a_h_before = if bot.h == a_fx { 1 } else { 0 };
+    a_on = true;
+    destroy_dummy_bot(bot_team, 5);
+    wait(1);
+    a_on = false;
+    a_later = bot.tag;
+    // The control for the destroy: the effect goes by its global handle,
+    // unless the left rule already destroyed it.
+    e0 = entity_count();
+    destroy_effect(a_fx);
+    a_fx_destroy = entity_count() - e0;
+
+    stage = 2;
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(4, 0, 0), vector(0, 0, 1));
+    wait(2);
+    bot = players_in_slot(4, bot_team);
+    b_join = if entity_exists(bot) && is_alive(bot) { 1 } else { 0 };
+    b_max = health(bot);
+    damage(bot, null, 60);
+    wait(0.5);
+    b_hurt = health(bot);
+    b_on = true;
+    stamp = 1;
+    heal(bot, null, 30);
+    b_stamp = stamp;
+    wait(0.5);
+    b_on = false;
+    b_after = health(bot);
+    destroy_dummy_bot(bot_team, 4);
+    wait(0.5);
+
+    stage = 90;
+    create_hud_text(visible_to: all_players(), header: format!("P8  {} passed  {} failed", passed, failed),
+        subheader: format!("code {}  stage {}", fail_mask, stage),
+        location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
+    // Rows 0-2 of each column lie behind the title.
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Left, sort_order: 0, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Left, sort_order: 1, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Left, sort_order: 2, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Right, sort_order: 0, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Right, sort_order: 1, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: " ", location: HudLocation::Right, sort_order: 2, reevaluation: HudReevaluation::None);
+
+    report(3, 1, "A joined, left ran", a_join == 1 && a_ran == 1, format!("{}, {} (1, 1)", a_join, a_ran));
+    report(4, 2, "A read back before", a_before == 42 && a_h_before == 1 && a_made == 1, format!("tag {}, h {}, made {} (42, 1, 1)", a_before, a_h_before, a_made));
+    report(5, 4, "A effect goes once", a_destroy + a_fx_destroy == -1, format!("left {}, later {} (sum -1)", a_destroy, a_fx_destroy));
+    report(6, 8, "B bot hurt", b_join == 1 && b_hurt < b_max, format!("alive {}, {} to {}", b_join, b_max, b_hurt));
+    report(7, 16, "B heal rule ran", b_heals >= 1, format!("{} times, amount {}", b_heals, b_amount));
+    info(3, "A tag in left", format!("event {}, stored {} (42 read, 0 not)", a_event, a_stored));
+    info(4, "A h in left", format!("{} (1 the effect)", a_h));
+    info(5, "A destroy in left", format!("{} (-1 works, 0 not)", a_destroy));
+    info(6, "A tag 1 s later", format!("{}", a_later));
+    info(7, "B stamp after heal", format!("{} (1 none ran, 2 ran)", b_stamp));
+    info(8, "B health", format!("{} to {} (heal 30)", b_hurt, b_after));
+    stage = 99;
+}
