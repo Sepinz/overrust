@@ -59,11 +59,10 @@ elements are in the caller's: price those calls with this table.
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
 | `fn Fx::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
-| `fn Fx::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
-| `fn Fx::effect(to: fn() -> Any, kind: Any, color: Color, position: fn() -> Any, radius: fn() -> Number, reevaluation: Any) -> Self` | 9 | 1 | 0 | 1 | fixed |
-| `fn Fx::follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
+| `fn Fx::effect(visible_to: fn() -> Any, kind: Any, color: Color, position: fn() -> Any, radius: fn() -> Number, reevaluation: Any) -> Self` | 9 | 1 | 0 | 1 | fixed |
+| `fn Fx::follow(kind: Any, target: fn() -> Any, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
 | `fn Fx::at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
-| `fn Fx::beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self` | 10 | 1 | 0 | 1 | fixed |
+| `fn Fx::beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self` | 10 | 1 | 0 | 1 | fixed |
 | `fn Fx::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Fx::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
@@ -71,7 +70,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Fx::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
 | `fn Marker::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
-| `fn Marker::over(icon: Any, at: fn() -> Any, color: Color) -> Self` | 9 | 1 | 0 | 1 | fixed |
+| `fn Marker::over(icon: Any, target: fn() -> Any, color: Color) -> Self` | 9 | 1 | 0 | 1 | fixed |
 | `fn Marker::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
@@ -120,7 +119,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 69 | 5 | 0 | 0 | fixed |
 | `fn Throttle::level(&self) -> Number` | 2 | 0 | 0 | 0 | fixed |
 | `fn Throttle::is_calm(&self) -> Bool` | 6 | 0 | 0 | 0 | fixed |
-| `fn Throttle::allows(&self, priority: Number) -> Bool` | 6 | 0 | 0 | 0 | fixed |
+| `fn Throttle::allows(&self, up_to: Number) -> Bool` | 6 | 0 | 0 | 0 | fixed |
 
 ## `std::hud`
 

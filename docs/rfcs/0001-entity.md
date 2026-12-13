@@ -665,8 +665,8 @@ Design:
 | Item | Status |
 |---|---|
 | Simulator tests | written on `phase3/lib-entity` as `std::entity` (unstable): `crates/overrust-compiler/std/tests/entity.ovr` (one or more per function) and `crates/overrust-cli/tests/std_entity.rs` (E1–E4 in the example mode). Originally planned: one test per function, and one per glue rule E1–E4 using exactly the snippet the docs show (design note's added item); the simulator's leave model must first learn what E5d settles (in-game question 4) |
-| In-game sheet | not written. Rows: the in-game questions below; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
-| Per-function cost table, checked in CI | `docs/std-costs.md`, section `std::entity` (generated, checked in CI); text and entity slots are not split yet. The figures above are from the sketch by hand; the library's table is generated like `docs/std-costs.md`, with text and entity slots split |
+| In-game sheet | not written (so Principle 3 is not met yet; docs/std/entity.md says so). Rows: the in-game questions below; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
+| Per-function cost table, checked in CI | `docs/std-costs.md`, section `std::entity` (generated, checked in CI), with separate Texts and Entities columns: the slots a call creates. A destroy shows 0 there; it frees one slot at run time, which the table does not count. The figures above are from the sketch by hand |
 | Documentation with examples | `docs/std/entity.md` ("Rules you write": E1–E4; E2b is not offered until in-game question 1); this RFC's guide section; the library page gets "Rules you write" (E1–E4) |
 | A mode that uses it | E1 flagship (phase3.md); the koth port's ring and flag (F4) are the first use |
 | Every glue rule in the example mode and in a simulator test | E1–E4 in `examples/entity` and `docs/std/entity-template.ovr`, kept identical to the docs by a test, and simulated; E2b is left out |

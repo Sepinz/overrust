@@ -8,7 +8,7 @@
 //! of docs/std/entity.md, copied verbatim: the library has no rules of its
 //! own, so the mode writes them.
 
-use std::entity::{Fx, Marker, Pool, Throttle, Handle, entities_free};
+use std::entity::{Fx, Marker, Pool, Throttle, Handle, entities_free, CALM, OVERLOADED};
 
 const HILL_RADIUS: Number = 6;
 /// One aura per player.
@@ -58,7 +58,7 @@ rule "Aura" on each_player(team: All, player: All)
 
 #[allow(W0608)]
 rule "Trail" on each_player(team: All, player: All)
-    when event_player().is_alive() && load.allows(0) {
+    when event_player().is_alive() && load.allows(CALM) {
     if entities_free(ENTITY_RESERVE) > 0 {
         if trails.len() >= TRAIL_MAX {
             trails.recycle_oldest();
@@ -81,9 +81,9 @@ rule "New round" when is_button_held(host_player(), Button::Ultimate) {
     reset_requested = true;
 }
 
-rule "Slow motion when overloaded" when load.level() == 2 {
+rule "Slow motion when overloaded" when load.level() == OVERLOADED {
     set_slow_motion(70);
-    wait_until(load.level() < 2, 99999);
+    wait_until(load.level() < OVERLOADED, 99999);
     set_slow_motion(100);
 }
 

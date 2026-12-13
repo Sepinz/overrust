@@ -6,7 +6,7 @@
 //! stay in the pools for the rest of the match, without E3 a reset leaves
 //! them, and without E4 the throttle stays calm.
 
-use std::entity::{Fx, Pool, Throttle, Handle, entities_free};
+use std::entity::{Fx, Pool, Throttle, Handle, entities_free, CALM};
 
 /// One aura per player.
 const AURA_MAX: Number = 12;
@@ -37,7 +37,7 @@ rule "Aura" on each_player(team: All, player: All)
 
 #[allow(W0608)]
 rule "Trail" on each_player(team: All, player: All)
-    when event_player().is_alive() && load.allows(0) {
+    when event_player().is_alive() && load.allows(CALM) {
     if entities_free(ENTITY_RESERVE) > 0 {
         if trails.len() >= TRAIL_MAX {
             trails.recycle_oldest();

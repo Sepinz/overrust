@@ -22,11 +22,25 @@ mode's own source and in its `overrust stats`.
 The complete, tested example is [`examples/entity`](../../examples/entity/main.ovr);
 a file to copy is [`entity-template.ovr`](entity-template.ovr).
 
+**Not yet qualified in game.** RFC 0001's Principle 3 asks for an in-game
+sheet that runs the library itself; none is written yet. The pastes of
+`verify/lib` measure the game facts the library rests on, not the
+library. Everything below marked measured is a game fact; what the
+library does with it is tested in the simulator only.
+
+**Four glue rules.** The library needs four glue rules (E1 to E4), E2 of
+them a flag and a sweep rather than one call. The architecture's own
+trigger for revisiting option (a) is "more than about three glue rules
+per library", and the lint that was to catch a missing glue rule is not
+built (see "Diagnostics"): a forgotten glue rule fails silently. This is
+recorded in [library-architecture.md](../design/library-architecture.md)
+for the owner to decide.
+
 ## Handles
 
 | Type | Kind | Destroyed with |
 |---|---|---|
-| `Fx` | effect or beam | `Destroy Effect` |
+| `Fx` | effect or beam | `Destroy Effect` (for a beam assumed, not measured: verify/lib C22) |
 | `Marker` | icon | `Destroy Icon` |
 | `Hud` | HUD text | `Destroy HUD Text` |
 | `WorldText` | in-world text | `Destroy In-World Text` |
@@ -63,6 +77,10 @@ a subroutine call), because the check assumes no other rule creates or
 destroys a text between the count read and the check. That rests on rules
 not interleaving without a wait (`sched.order-mixed`, **derived**) and on
 an action's event running a tick later (T12); it is not measured as such.
+The compiler enforces the closure's shape (E0530): what it lowers to, with
+its arguments and every function they call, may be one text-creating
+action, `if`s and variable assignments, and nothing else; a pure argument
+such as `format!("{}", score + 1)` is accepted.
 `checked_text(make)` is the same check returning the bare id, for code
 outside the handle types. It costs 23 elements and two shared temporaries
 more than a create followed by a bare `Last Text ID`.
@@ -78,9 +96,11 @@ a `&mut` method: `p.aura = discard(p.aura);`.
 
 **`adopt()` takes whatever was created last.** The kind is asserted by the
 author, not checked: `Marker::adopt()` after `create_effect` compiles, and
-so does a `wait` between the creation and the adoption, during which another
-rule may create an entity that the handle then names. Call `adopt()` on
-the line after the creating action of its own kind.
+so does a `wait` between the creation and the adoption. Whether another
+rule's creation during that wait would then be adopted is **not
+measured**: it depends on whether `Last Created Entity` is kept per rule
+or for the whole game (verify/lib C16, RFC 0001 question 6). Call
+`adopt()` on the line after the creating action of its own kind.
 
 ## Shape helpers
 
@@ -89,11 +109,14 @@ one call, so no wrong kind and no wait can come between:
 
 | Function | What it makes |
 |---|---|
-| `Fx::effect(to, kind, color, position, radius, reevaluation)` | any effect; `to`, `position` and `radius` are closures |
-| `Fx::follow(kind, at, radius, color)` | an effect for everyone that follows `at` (a player or a position); position and radius re-read |
+| `Fx::effect(visible_to, kind, color, position, radius, reevaluation)` | any effect, in the catalog's argument order; `visible_to`, `position` and `radius` are closures |
+| `Fx::follow(kind, target, radius, color)` | an effect for everyone that follows `target` (a player or a position), re-read; `radius` is frozen at the call unless it is a constant |
 | `Fx::at(kind, position, radius, color)` | an effect for everyone that stays where it is made (nothing re-read) |
-| `Fx::beam(kind, from, to, color)` | a beam for everyone; both ends re-read |
-| `Marker::over(icon, at, color)` | an icon for everyone, shown off screen; position re-read |
+| `Fx::beam(kind, start, end, color)` | a beam for everyone; both ends re-read |
+| `Marker::over(icon, target, color)` | an icon for everyone, shown off screen; position re-read |
+
+The shortcuts take `kind` first and `color` last; `Fx::effect` keeps the
+catalog's order, so it reads like the `create_effect` it replaces.
 
 Every argument the game re-reads is a **closure** (`|| event_player()`,
 `|| hill_pos`). An inlined function evaluates a plain argument once, at the
@@ -103,7 +126,7 @@ was made, and cost a variable for ever. A closure is substituted where the
 function uses it, so the effect reads the mode's own variable live.
 
 ```rust
-aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
+auras.keep(Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue), event_player(), AURA_MAX);
 hill_flag = Marker::over(Icon::Flag, || hill_pos + vector(0, 3, 0), Color::White);
 ```
 
@@ -124,32 +147,38 @@ is refused where the catalog wants a position (its type is "Player or
 
 At the entity cap the helpers give none, as `adopt()` does.
 
-**`exists()` is not "alive".** `Fx::exists()` and `Marker::exists()` are the
-game's `Entity Exists`, which reads True for an effect a second after it
-was destroyed (nulls U14). For an icon or a beam after a destroy it is not
-measured. Use `is_none()`.
+**`exists()` is not "alive".** `Marker::exists()` is the game's `Entity
+Exists`, and it informs in one measured case only: an icon the game
+removed when the player whose rule made it left reads False (E5d). After
+`Destroy Icon` it is not measured. There is no `Fx::exists()`: for an
+effect `Entity Exists` reads True a second after `Destroy Effect` (nulls
+U14), and for a beam after a destroy, or an effect the game removed on a
+leave, it is not measured, so it answered nothing. Use `is_none()`.
 
 ## Pools
 
 A `Pool<H>` keeps handles of one kind with their owners, up to a limit the
 mode passes on each `keep`, so one feature cannot use up the shared 128. It
 costs two variables where the mode declares it (`global trails: Pool<Fx> =
-Pool::empty();`).
+Pool::empty();`). The limit is read at each `keep`, not stored: every call
+site of one pool should pass the same `max`.
 
 | Function | What it does |
 |---|---|
 | `pool.keep(h, owner, max)` | keeps `h` for `owner`; if `max` are already kept, destroys `h` at once; if `h` is none (the game refused the creation), does nothing |
 | `pool.release(owner)` | destroys and forgets `owner`'s handles |
-| `pool.release_gone()` | destroys and forgets the handles of players no longer in the game (`Entity Exists` of the owner is False) |
-| `pool.recycle_oldest()` | destroys and forgets the oldest, to make room in the same tick |
+| `pool.release_gone()` | destroys and forgets the handles of players no longer in the game (`Entity Exists` of the owner is False). An entry may name an entity the game already removed on the leave (E5d): destroying that id is safe only if a destroy of a dead id is harmless (RFC 0001 question 5) and the id was not given to a new entity meanwhile (question 3), neither measured |
+| `pool.recycle_oldest()` | destroys and forgets the oldest, to make room; the slot is free again in the same tick for effects (measured, E3a, E3b), assumed for beams, icons and texts |
 | `pool.clear()` | destroys and forgets them all, in one tick |
 | `pool.len()` | how many it keeps |
 | `pool.holds(owner)` | whether it keeps a handle for `owner` |
 
-One pool holds one kind. In the simulator an owner of `null` is kept as
-Null, never released by `release_gone()`; but whether the game appends a
-Null to an array at all is not measured (if it did not, the ids and the
-owners would no longer line up), so pass a player.
+One pool holds one kind. An owner of `null` is the supported form for an
+entity that belongs to no player: appending Null to an array adds an
+element (measured, v09 A27, 2026-12-12), so the ids and the owners stay in
+line, and `release_gone()` never sweeps a Null owner; `release(null)`,
+`recycle_oldest()` and `clear()` do destroy it. Do not pass
+`host_player()` for it: when the host leaves, E2 would destroy it.
 
 ## Budgets
 
@@ -158,32 +187,43 @@ and `texts_fit(n, reserve)` read the game's `Entity Count` and `Text Count`
 against `ENTITY_CAP` and `TEXT_CAP` (128 each). They read the game's
 counts, not a counter of the library's, because the 128 is shared by
 everything the mode and any library create. Effects, beams and icons share
-one 128 (measured, pools.ow E2a); texts are a separate 128 (E2b), counted
-per text, not per viewer (E1a, E1c). `reserve` keeps slots free for the
-mode's own fixed entities; pass `0` for none.
+one 128 (measured, pools.ow E2a); texts are a separate 128 (E2b). HUD
+texts are counted per text, not per viewer (measured for HUD texts, E1a,
+E1c); that progress bar texts share the texts' 128 is derived, not
+measured (an error there is on the safe side: `Text Count` counts them).
+`reserve` keeps slots free for the mode's own fixed entities; pass `0`
+for none. The arguments are positional numbers: `entities_fit(n,
+reserve)` with the two swapped compiles.
 
 ## The server-load throttle
 
-A `Throttle` is one variable: a level, 0 calm, 1 busy, 2 overloaded.
-`update(busy, over, gap)` reads `Server Load Average` once and moves the
-level with `gap` of hysteresis, so it does not flicker at a threshold;
-`observe(reading, busy, over, gap)` does the same for a load the mode gives
-(`update` calls it). Rules gate optional work on `load.allows(priority)`
-(0 only when calm, 1 unless overloaded, 2 always) or read `load.level()`.
-What the mode does at each level is its own rule:
+A `Throttle` is one variable: a level, `CALM` (0), `BUSY` (1) or
+`OVERLOADED` (2). `update(busy, over, gap)` reads `Server Load Average`
+once and moves the level with `gap` of hysteresis, so it does not flicker
+at a threshold; `observe(reading, busy, over, gap)` does the same for a
+load the mode gives (`update` calls it). Nothing checks that `busy <
+over` or `gap >= 0`. Rules gate optional work on `load.allows(up_to)`,
+true while the level is at most `up_to` (`allows(CALM)`: only when calm;
+`allows(BUSY)`: unless overloaded), or read `load.level()`. What the mode
+does at each level is its own rule:
 
 ```rust
-rule "Slow motion when overloaded" when load.level() == 2 {
+rule "Slow motion when overloaded" when load.level() == OVERLOADED {
     set_slow_motion(70);
-    wait_until(load.level() < 2, 99999);
+    wait_until(load.level() < OVERLOADED, 99999);
     set_slow_motion(100);
 }
 ```
 
 **No threshold is measured.** The 180 and 240 in the examples are
 placeholders; what `Server Load Average` reads in a busy lobby is RFC 0001
-in-game question 8. The simulator's server load is a stand-in, so the
-throttle's tests drive `observe` with chosen loads.
+in-game question 8. In a quiet lobby on 2026-12-12 the load averaged 24
+with a peak of 67, but read 255 at the start of the match: whether
+`Server Load Average` crosses a threshold like 240 then is not measured,
+so a mode whose E4 acts on the first seconds may slow a quiet match at
+its start. The simulator's server load is a stand-in, so the throttle's
+tests drive `observe` with chosen loads; `update` is never tested against
+a real reading.
 
 ## Rules you write
 
@@ -195,9 +235,10 @@ future diagnostic can name it, and each appears verbatim in
 `auras`, `trails`, `reset_requested` and `load` to your own variables, and
 add a line per pool you declare.
 
-**E1, on death.** A death destroys nothing in the game (measured, E5b), so
-the mode decides what goes. Leave out what should outlive the death (a
-death marker, say).
+**E1, on death.** A death destroys nothing in the game (measured for a
+dummy bot, E5b; a human's death is not measured), so the mode decides
+what goes. Leave out what should outlive the death (a death marker, say).
+Without E1 a player's handles outlive each death and fill the 128.
 
 ```rust
 // E1: death destroys nothing in the game, so the mode decides what goes.
@@ -248,8 +289,9 @@ rule "entity: sweep the pools" when sweep {
 }
 ```
 
-**E3, on reset.** Nothing is destroyed when a round restarts unless the
-mode does it. The example keeps everything a player owns in pools, so the
+**E3, on reset.** E3 is the mode's own reset: it destroys what the
+round made when the mode asks. What the game's own round transitions do
+to entities is not measured. The example keeps everything a player owns in pools, so the
 reset is one `clear()` per pool, and the "Aura" rule, whose condition is
 `!auras.holds(event_player())`, makes each living player's aura again.
 A mode that keeps a per-player handle resets it from E3 too:
@@ -293,8 +335,10 @@ rule "entity: load" {
 Every function is inlined. The cost of each call (elements, variables,
 texts, entities) is in [std-costs.md](../std-costs.md#stdentity), generated
 and checked in CI like the rest of std. The glue rules as the example
-writes them: E1 48 elements, E2 2 + 49, E3 38, E4 53 (`overrust stats
-examples/entity/main.ovr`). `release` and `release_gone` loop over the
+writes them, for its two pools: E1 87 elements, E2 2 + 91, E3 30, E4 53
+(`overrust stats examples/entity/main.ovr`); each further pool adds what
+its `release`, `release_gone` and `clear` rows of the table say (about
+44, 48 and 14). `release` and `release_gone` loop over the
 pool and use shared temporaries: a few variables that other rules reuse.
 
 The table measures every argument as a variable. With constants, as the
@@ -306,42 +350,62 @@ assignment to a handle, measured with `overrust stats` against the same
 program without the call). `load.update(180, 240, 20)` is 50 elements and
 two temporaries.
 
-A handle costs nothing while it exists; the game's work is in
-re-evaluation, which the creating action's options choose.
+**Run time.** The table counts elements, not work. `release`,
+`release_gone` and `clear` loop over the whole pool each call, so their
+work grows with the pool, and `release_gone` reads `Entity Exists`,
+which the ledger counts as slow, once per entry. That a handle costs
+nothing while it exists, and that the game's work is in the
+re-evaluation the creating action's options choose (`follow`, `beam` and
+`over` re-read their positions and `all_players()`), is **assumed**
+(`entity.reevaluation`): no figure is measured, and bench V5 or the
+fitted prices are where one would come from.
 
 ## Limits and failure behaviour
 
 | Situation | What happens | What the library does |
 |---|---|---|
-| The entity pool is full | the game creates nothing and Last Created Entity reads Null (E3c) | `adopt()` gives none; `keep` neither keeps nor destroys it; `entities_fit` lets the mode check first |
+| The entity pool is full | the game creates nothing and Last Created Entity reads Null (measured for effects, beams and icons: entities.ow N4 to N6, pools.ow E3c) | `adopt()` gives none; `keep` neither keeps nor destroys it; `entities_fit` lets the mode check first |
 | The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | the text handles' `create` does not run the action and gives none; no handle adopts a bare Last Text ID |
 | A pool is at its `max` | | `keep` destroys the new entity at once |
 | Room is needed now | a freed slot is reusable in the same tick (E3a, E3b) | `recycle_oldest()`, then create |
 | A none handle is destroyed | | `destroy()` and `discard` issue no destroy for it (whether the game minds a destroy of Null is not measured, RFC 0001 in-game question 5) |
-| A player dies | nothing is destroyed (E5b) | E1 |
-| A player leaves | see "Not offered" above | E2 |
-| The round resets | nothing, unless the mode does it | E3 |
+| A player dies | nothing is destroyed (E5b, a dummy bot; a human not measured) | E1 |
+| A player leaves | of a leaving bot's three entities two went (E5d); which, beyond the icon, is derived; see "Not offered" above | E2 sweeps the pools a second later. A pool may hold an id the game removed on the leave: destroying it is safe only if RFC 0001 question 5 holds and the id was not reused (question 3), neither measured |
+| The round resets | the mode's own reset destroys what E3 clears; the game's round transition is not measured | E3 |
+| A live id equal to Null | `is_none()` assumes it never happens: not measured (RFC 0001 question 3) | none |
 | A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it, and `discard` returns none to store in its place |
 | Load is high | | the throttle's level; the mode's rules act on it (E4 and its own rules) |
-| Many creations or destroys in one tick | W0654 warns over 20 heavy actions in one tick of one rule | `clear()` on a large pool destroys them all in one tick; pacing is the mode's |
+| Many creations or destroys in one tick | W0654 warns over 20 heavy actions in one tick of one rule, but cannot see `clear()`, whose loop has a run-time length | `clear()` on a large pool destroys them all in one tick; that this matters is assumed not (verify/lib C23); pacing is the mode's |
 
 ## Diagnostics
 
-None is added. RFC 0001 proposes two lints, and neither is built:
+One check is added, to the compiler as a whole: a catalog option constant
+of the wrong option type passed through a parameter typed `Any` is E0451
+(see "Shape helpers"). RFC 0001's lints are **not built yet**; what they
+would need:
 
 - **A missing glue rule** (a `Pool` with no `died` or `left` rule that
-  releases it). Not reliable: a mode may correctly keep entities through a
-  death (a death marker), release through a function or a subroutine the
-  check would have to follow, or never let a pool's owners die or leave
-  (global effects owned by nobody). A warning would fire on correct
-  programs.
+  releases it). A mode may keep entities through a death on purpose (a
+  death marker) or never let a pool's owners die or leave, so it would be
+  a warning that can be allowed with `#[allow]`, as W0608 is. The compiler
+  already resolves calls transitively, so a release through a function
+  can be followed.
 - **`adopt()` after a creating action of another kind, or after a wait.**
-  Not reliable either: the creating action can be in a called function or
-  subroutine (Last Created Entity carries across calls, outline paste G8c,
-  G9), and a wait is harmless when no other rule creates meanwhile, which
-  the compiler cannot know.
+  The compiler sees every rule and every creating action, so it can tell
+  whether another rule creates that kind at all. Whether a wait matters
+  depends on whether `Last Created Entity` is kept per rule (verify/lib
+  C16, paste P6 A1); `Last Created Entity` across calls is measured for
+  `Create Effect` (outline pastes G1, G6, G8c). Worth building once P6 A1
+  reads.
+- **A pool or a player handle used in a `left` rule** (it compiles, with
+  the loop counters in the leaver's own variables). A warning when a
+  `left` rule reads or writes a player variable of the event player would
+  catch it; it would touch programs that do not use std::entity, so it
+  waits for a decision, and for RFC 0001 question 1 (if a `left` rule can
+  use the leaver's variables, it is not needed).
 
-The cost table and the example's test are the checks instead.
+Until then the cost table, the example's tests and the docs are the
+checks.
 
 ## Not yet available
 
@@ -357,3 +421,9 @@ Listed in RFC 0001, "What needs language or compiler work":
   because default parameter values are not documented in the language
   reference yet.
 - Loops in a `left` rule use the leaver's variables: hence E2's flag.
+- `keep` returns nothing, so a caller cannot tell whether the handle was
+  kept, destroyed (pool full) or skipped (none); RFC 0001 design question 3.
+- `use std::entity` compiles with no note that the module is unstable;
+  only these docs and the module's own comment say so.
+- The glue rules are not versioned: a copy pasted into a mode cannot be
+  told from a newer one by any tool.

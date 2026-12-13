@@ -131,14 +131,28 @@ fn destroy_and_discard_issue_no_destroy_of_a_none_handle() {
     }
 }
 
+/// Runs `overrust check` on `src`: whether it passed, and the output.
+fn check_src(tag: &str, src: &str) -> (bool, String) {
+    let p = std::env::temp_dir().join(format!(
+        "overrust-std-entity-check-{tag}-{}.ovr",
+        std::process::id()
+    ));
+    std::fs::write(&p, src).unwrap();
+    let o = Command::new(EXE).arg("check").arg(&p).output().unwrap();
+    let _ = std::fs::remove_file(&p);
+    let out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    (o.status.success(), out)
+}
+
 #[test]
 fn a_wrong_option_type_in_a_shape_helper_is_refused() {
     // The helpers type their option arguments `Any` (E0301); the constant
     // must still be of the option type the creating action wants.
-    let head = "use std::entity::{Fx, Marker};
-global f: Fx;
-global m: Marker;
-";
+    let head = "use std::entity::{Fx, Marker};\nglobal f: Fx;\nglobal m: Marker;\n";
     let cases = [
         (
             "f = Fx::follow(BeamEffect::GoodBeam, || host_player(), 1, Color::Red);",
@@ -157,7 +171,8 @@ global m: Marker;
             "found `Effect`",
         ),
         (
-            "f = Fx::effect(|| all_players(), Effect::Ring, Color::Red, || vector(0, 0, 0), || 1,              IconReevaluation::VisibleToAndPosition);",
+            "f = Fx::effect(|| all_players(), Effect::Ring, Color::Red, || vector(0, 0, 0), \
+             || 1, IconReevaluation::VisibleToAndPosition);",
             "found `IconReevaluation`",
         ),
         (
@@ -166,35 +181,75 @@ global m: Marker;
         ),
     ];
     for (i, (call, want)) in cases.iter().enumerate() {
-        let src = format!(
-            "{head}rule \"x\" {{
-    {call}
-}}
-"
-        );
-        let p = std::env::temp_dir().join(format!(
-            "overrust-std-entity-option-{i}-{}.ovr",
-            std::process::id()
-        ));
-        std::fs::write(&p, src).unwrap();
-        let o = Command::new(EXE).arg("check").arg(&p).output().unwrap();
-        let _ = std::fs::remove_file(&p);
-        let out = format!(
-            "{}{}",
-            String::from_utf8_lossy(&o.stdout),
-            String::from_utf8_lossy(&o.stderr)
-        );
+        let src = format!("{head}rule \"x\" {{\n    {call}\n}}\n");
+        let (ok, out) = check_src(&format!("option-{i}"), &src);
         if want.is_empty() {
-            assert!(
-                o.status.success(),
-                "{call}
-{out}"
-            );
+            assert!(ok, "{call}\n{out}");
         } else {
             assert!(
-                !o.status.success() && out.contains("E0451") && out.contains(want),
-                "{call}
-{out}"
+                !ok && out.contains("E0451") && out.contains(want),
+                "{call}\n{out}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_text_create_closure_must_be_one_creating_action() {
+    // `checked_text` runs the closure between a `Text Count` read and the
+    // check: a wait, a second text or an action that can run another rule
+    // there is refused; a pure argument is not.
+    let head = "use std::entity::{Hud, checked_text};\n\
+                global h: Hud;\nglobal t: TextId;\nglobal n: Number;\n\
+                fn slow() -> String {\n    wait(1);\n    \"x\"\n}\n\
+                fn pure() -> Number {\n    n + 1\n}\n\
+                fn two() {\n    create_hud_text(visible_to: all_players(), header: \"a\");\n    \
+                create_hud_text(visible_to: all_players(), header: \"b\");\n}\n\
+                fn doubled(k: Number) {\n    let m = k * 2;\n    \
+                if m > 0 {\n        \
+                create_hud_text(visible_to: all_players(), header: format!(\"{}\", m));\n    \
+                }\n}\n";
+    let cases = [
+        // A local and an `if` are allowed around the one creation.
+        ("h = Hud::create(|| doubled(n));", ""),
+        (
+            "h = Hud::create(|| create_hud_text(visible_to: all_players(), header: \"a\"));",
+            "",
+        ),
+        (
+            "h = Hud::create(|| create_hud_text(visible_to: all_players(), \
+             header: format!(\"{}\", pure())));",
+            "",
+        ),
+        (
+            "t = checked_text(|| create_hud_text(visible_to: all_players(), header: \"b\"));",
+            "",
+        ),
+        (
+            "h = Hud::create(|| create_hud_text(visible_to: all_players(), header: slow()));",
+            "also runs `Wait`",
+        ),
+        ("h = Hud::create(|| two());", "creates 2 texts"),
+        (
+            "h = Hud::create(|| kill(host_player(), null));",
+            "also runs `Kill`",
+        ),
+        (
+            "h = Hud::create(|| create_effect(visible_to: all_players(), type: Effect::Ring, \
+             color: Color::Red, position: vector(0, 0, 0), radius: 1, \
+             reevaluation: EffectReevaluation::None));",
+            "also runs `Create Effect`",
+        ),
+    ];
+    for (i, (call, want)) in cases.iter().enumerate() {
+        let src = format!("{head}rule \"x\" {{\n    {call}\n}}\n");
+        let (ok, out) = check_src(&format!("window-{i}"), &src);
+        if want.is_empty() {
+            assert!(ok, "{call}\n{out}");
+        } else {
+            assert!(
+                !ok && out.contains("E0530") && out.contains(want),
+                "{call}\n{out}"
             );
         }
     }
@@ -282,7 +337,7 @@ fn probe_entity_example() {
     assert_eq(auras.len(), 2);
     assert(trails.len() <= 2);
     assert_eq(entity_count(), 2 + auras.len() + trails.len());
-    // E4: overloaded, the trails stop (`load.allows(0)`); calm, they go on.
+    // E4: overloaded, the trails stop (`load.allows(CALM)`); calm, they go on.
     wait(1);
     probe_load = 300;
     wait(1);

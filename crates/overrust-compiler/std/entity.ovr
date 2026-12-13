@@ -22,7 +22,9 @@
 /// (measured, pools.ow E2a, 2026-12-12). Texts are a separate pool of 128.
 pub const ENTITY_CAP: Number = 128;
 
-/// The game's cap on HUD, in-world and progress bar texts together.
+/// The game's cap on texts: 128 HUD and in-world texts together
+/// (measured, L1); that progress bar texts count in the same 128 is
+/// derived, not measured.
 pub const TEXT_CAP: Number = 128;
 
 /// What every handle can do.
@@ -39,13 +41,16 @@ pub trait Handle {
     /// It assumes no live id equals Null, which is not measured (RFC 0001
     /// question 3).
     fn is_none(&self) -> Bool;
-    /// The bare id, for a pool.
+    /// The bare id. For `Pool` and `discard` only: a copy of it is stale
+    /// after any destroy, and whether the game can give a destroyed id to
+    /// a new entity is not measured (RFC 0001 question 3).
     fn raw(&self) -> Any;
-    /// Destroys a bare id of this kind.
+    /// Destroys a bare id of this kind. For `Pool` and `discard` only.
     fn destroy_id(id: Any);
 }
 
-/// An effect or a beam (both are destroyed with Destroy Effect).
+/// An effect or a beam. Both are destroyed with Destroy Effect: for a
+/// beam that is assumed, not measured (verify/lib C22; paste P3 D4).
 pub struct Fx {
     id: EntityId,
 }
@@ -83,19 +88,15 @@ impl Fx {
     pub fn adopt() -> Self {
         Fx { id: last_created_entity() }
     }
-    /// The game's `Entity Exists` of the id. Not "alive": an effect reads
-    /// True a second after Destroy Effect (nulls U14). Use `is_none()`.
-    pub fn exists(&self) -> Bool {
-        entity_exists(self.id)
-    }
     /// Creates an effect and adopts it in one call, so no wrong kind and
-    /// no wait can come between. `to`, `position` and `radius` are
-    /// closures, so the game re-reads the mode's own variables live. `kind`
-    /// is an `Effect` and `reevaluation` an `EffectReevaluation`; both are
-    /// typed `Any` because catalog options cannot be parameter types yet
-    /// (E0301), so nothing checks them.
+    /// no wait can come between. Its arguments are in the catalog's order.
+    /// `visible_to`, `position` and `radius` are closures, so the game
+    /// re-reads the mode's own variables live. `kind` is an `Effect` and
+    /// `reevaluation` an `EffectReevaluation`; both are typed `Any` because
+    /// catalog options cannot be parameter types yet (E0301), and the
+    /// creating action checks the constant's option type (E0451).
     pub fn effect(
-        to: fn() -> Any,
+        visible_to: fn() -> Any,
         kind: Any,
         color: Color,
         position: fn() -> Any,
@@ -103,7 +104,7 @@ impl Fx {
         reevaluation: Any,
     ) -> Self {
         create_effect(
-            visible_to: to(),
+            visible_to: visible_to(),
             type: kind,
             color: color,
             position: position(),
@@ -112,15 +113,16 @@ impl Fx {
         );
         Fx { id: last_created_entity() }
     }
-    /// An effect for everyone that follows `at` (a player or a position):
-    /// position and radius are re-read. `kind` is an `Effect` (typed `Any`).
-    /// A `radius` that is not a constant is kept in a variable of its own.
-    pub fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self {
+    /// An effect for everyone that follows `target` (a player or a
+    /// position), re-read. `radius` is a plain value: a constant stays a
+    /// constant, anything else is frozen at the call into a variable of its
+    /// own. `kind` is an `Effect` (typed `Any`).
+    pub fn follow(kind: Any, target: fn() -> Any, radius: Number, color: Color) -> Self {
         create_effect(
             visible_to: all_players(),
             type: kind,
             color: color,
-            position: at(),
+            position: target(),
             radius: radius,
             reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
         );
@@ -139,14 +141,14 @@ impl Fx {
         );
         Fx { id: last_created_entity() }
     }
-    /// A beam for everyone from `from` to `to`, both re-read. `kind` is a
-    /// `BeamEffect` (typed `Any`).
-    pub fn beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self {
+    /// A beam for everyone from `start` to `end`, both re-read. `kind` is
+    /// a `BeamEffect` (typed `Any`).
+    pub fn beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self {
         create_beam_effect(
             visible_to: all_players(),
             type: kind,
-            start_position: from(),
-            end_position: to(),
+            start_position: start(),
+            end_position: end(),
             color: color,
             reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
         );
@@ -181,18 +183,20 @@ impl Marker {
     pub fn adopt() -> Self {
         Marker { id: last_created_entity() }
     }
-    /// The game's `Entity Exists` of the id. After Destroy Icon it is
-    /// unmeasured; an icon the game removed on a leave reads False (E5d).
+    /// The game's `Entity Exists` of the id. It informs in one measured
+    /// case only: an icon the game removed when its maker left reads False
+    /// (E5d). After Destroy Icon it is not measured. Use `is_none()` for
+    /// whether the handle names something.
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)
     }
-    /// An icon for everyone over `at` (a player or a position), shown off
-    /// screen too, its position re-read. `icon` is an `Icon` (typed `Any`:
-    /// E0301).
-    pub fn over(icon: Any, at: fn() -> Any, color: Color) -> Self {
+    /// An icon for everyone over `target` (a player or a position), shown
+    /// off screen too, its position re-read. `icon` is an `Icon` (typed
+    /// `Any`: E0301).
+    pub fn over(icon: Any, target: fn() -> Any, color: Color) -> Self {
         create_icon(
             visible_to: all_players(),
-            position: at(),
+            position: target(),
             icon: icon,
             reevaluation: IconReevaluation::VisibleToAndPosition,
             icon_color: color,
@@ -368,7 +372,11 @@ impl<H: Handle> Pool<H> {
     }
     /// Keeps `h` for `owner` if it names something and fewer than `max`
     /// are kept; destroys it at once if the pool is full. A none handle (a
-    /// creation the game refused) is neither kept nor destroyed.
+    /// creation the game refused) is neither kept nor destroyed. `max` is
+    /// read at each call, not stored: every call site of one pool should
+    /// pass the same limit. An `owner` of `null` is kept (appending Null to
+    /// an array adds an element, measured, v09 A27) and never swept by
+    /// `release_gone`.
     pub fn keep(&mut self, h: H, owner: Player, max: Number) {
         if h.is_none() {} else if self.owners.len() >= max {
             H::destroy_id(h.raw());
@@ -391,6 +399,10 @@ impl<H: Handle> Pool<H> {
     }
     /// Destroys and forgets the handles of players who are no longer in
     /// the game. Run it from a global rule (glue rule E2), not a `left` rule.
+    /// An entry may name an entity the game itself removed on the leave
+    /// (E5d): destroying that id is safe only if a destroy of a dead id is
+    /// harmless (RFC 0001 question 5) and the id was not given to a new
+    /// entity meanwhile (question 3); neither is measured.
     pub fn release_gone(&mut self) {
         let n = self.owners.len();
         for k in 0..n {
@@ -402,7 +414,9 @@ impl<H: Handle> Pool<H> {
             }
         }
     }
-    /// Destroys and forgets the oldest handle, to make room in the same tick.
+    /// Destroys and forgets the oldest handle, to make room. That the slot
+    /// is free again in the same tick is measured for effects (E3a, E3b),
+    /// assumed for beams, icons and texts.
     pub fn recycle_oldest(&mut self) {
         if self.owners.len() > 0 {
             H::destroy_id(self.ids[0]);
@@ -469,7 +483,10 @@ pub fn texts_fit(n: Number, reserve: Number) -> Bool {
 /// not wait, and must not contain an action that could run another rule
 /// at once: Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule or
 /// a subroutine call. It must not create more than one text either: two
-/// would read as a failure, and neither would be named.
+/// would read as a failure, and neither would be named. The compiler
+/// enforces this (E0530): what `make` lowers to, its arguments and the
+/// functions they call included, may be one text-creating action, `if`s
+/// and variable assignments, and nothing else.
 pub fn checked_text(make: fn()) -> TextId {
     let before = text_count();
     let id: TextId = null;
@@ -482,7 +499,14 @@ pub fn checked_text(make: fn()) -> TextId {
     id
 }
 
-/// The server-load guard: calm (0), busy (1) or overloaded (2), with `gap`
+/// A throttle level: calm.
+pub const CALM: Number = 0;
+/// A throttle level: busy.
+pub const BUSY: Number = 1;
+/// A throttle level: overloaded.
+pub const OVERLOADED: Number = 2;
+
+/// The server-load guard: `CALM`, `BUSY` or `OVERLOADED`, with `gap`
 /// of hysteresis so the level does not flicker at a threshold. One
 /// variable where the mode declares it. What a mode does at each level is
 /// its own rule.
@@ -493,40 +517,42 @@ pub struct Throttle {
 impl Throttle {
     /// Calm.
     pub fn calm() -> Self {
-        Throttle { level: 0 }
+        Throttle { level: CALM }
     }
     /// Reads `Server Load Average` once and moves the level (`observe`). Call
     /// it from one global loop (glue rule E4). The thresholds are the
-    /// mode's: no value is measured to be right.
+    /// mode's: no value is measured to be right. Nothing checks that
+    /// `busy < over` or that `gap >= 0`.
     pub fn update(&mut self, busy: Number, over: Number, gap: Number) {
         self.observe(server_load_average(), busy, over, gap);
     }
-    /// Moves the level for a load of `reading`: overloaded from `over` up,
-    /// calm below `busy - gap`, busy from `busy` up when calm, and back to
-    /// busy below `over - gap` when overloaded.
+    /// Moves the level for a load of `reading`: `OVERLOADED` from `over`
+    /// up, `CALM` below `busy - gap`, `BUSY` from `busy` up when calm, and
+    /// back to `BUSY` below `over - gap` when overloaded.
     pub fn observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number) {
         let l = reading;
         if l >= over {
-            self.level = 2;
+            self.level = OVERLOADED;
         } else if l < busy - gap {
-            self.level = 0;
-        } else if l >= busy && self.level == 0 {
-            self.level = 1;
-        } else if l < over - gap && self.level == 2 {
-            self.level = 1;
+            self.level = CALM;
+        } else if l >= busy && self.level == CALM {
+            self.level = BUSY;
+        } else if l < over - gap && self.level == OVERLOADED {
+            self.level = BUSY;
         }
     }
-    /// 0 calm, 1 busy, 2 overloaded.
+    /// `CALM` (0), `BUSY` (1) or `OVERLOADED` (2).
     pub fn level(&self) -> Number {
         self.level
     }
     /// Whether it is calm.
     pub fn is_calm(&self) -> Bool {
-        self.level == 0
+        self.level == CALM
     }
-    /// Whether work of `priority` may run: 0 only when calm, 1 unless
-    /// overloaded, 2 always.
-    pub fn allows(&self, priority: Number) -> Bool {
-        self.level <= priority
+    /// Whether the level is at most `up_to`: work that may run while the
+    /// server is `CALM` only gates on `allows(CALM)`, work that stops only
+    /// when overloaded on `allows(BUSY)`.
+    pub fn allows(&self, up_to: Number) -> Bool {
+        self.level <= up_to
     }
 }

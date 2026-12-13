@@ -1,7 +1,7 @@
 //! std::entity (unstable), in the simulator: handles, pools, budgets, and
 //! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
 //! global sweep), as docs/std/entity.md shows them.
-use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, discard, entities_free, entities_fit, texts_free, texts_fit};
+use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, discard, entities_free, entities_fit, texts_free, texts_fit, CALM, BUSY, OVERLOADED};
 
 const TRAIL_MAX: Number = 3;
 
@@ -37,6 +37,13 @@ fn make_icon() {
 
 fn hud() -> Hud {
     Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hi"))
+}
+
+/// A HUD text if `yes`, else nothing.
+fn maybe_text(yes: Bool) {
+    if yes {
+        create_hud_text(visible_to: all_players(), header: "maybe");
+    }
 }
 
 /// `n` HUD texts that no handle names.
@@ -325,12 +332,12 @@ fn a_shape_helper_at_the_cap_gives_none() {
 #[test]
 fn the_throttle_moves_with_hysteresis() {
     assert(load.is_calm());
-    assert(load.allows(0));
+    assert(load.allows(CALM));
     load.observe(150, 180, 240, 20);
     assert_eq(load.level(), 0);
     load.observe(185, 180, 240, 20);
     assert_eq(load.level(), 1);
-    assert(!load.allows(0));
+    assert(!load.allows(CALM));
     assert(load.allows(1));
     // Below `busy` but within the gap: stays busy.
     load.observe(170, 180, 240, 20);
@@ -357,7 +364,7 @@ fn update_reads_the_server_load() {
     // The simulator's `Server Load Average` is a stand-in, not a game
     // value: only check that a level comes out.
     load.update(180, 240, 20);
-    assert(load.level() == 0 || load.level() == 1 || load.level() == 2);
+    assert(load.level() == CALM || load.level() == BUSY || load.level() == OVERLOADED);
 }
 
 #[test]
@@ -385,17 +392,6 @@ fn every_text_handle_destroys_its_own_kind() {
     assert(WorldText::none().is_none());
     assert(HudBar::none().is_none());
     assert(WorldBar::none().is_none());
-}
-
-#[test]
-fn exists_reads_true_for_a_live_effect() {
-    make_effect();
-    ring = Fx::adopt();
-    assert(ring.exists());
-    // After the destroy, `Entity Exists` of an effect still reads True in
-    // the game (nulls U14): that is why handles answer with `is_none()`.
-    ring.destroy();
-    assert(ring.is_none());
 }
 
 #[test(players: 1)]
@@ -455,12 +451,12 @@ fn release_then_keep_at_the_text_cap_in_one_tick_keeps_the_new_text() {
 }
 
 #[test]
-fn create_with_a_closure_that_makes_no_text_gives_none() {
+fn create_whose_closure_made_no_text_gives_none() {
     // Below the cap too, success is the count rising by one, not whatever
-    // `Last Text ID` holds (here `label`'s).
+    // `Last Text ID` holds (here `label`'s): a closure that chose not to
+    // create gives none.
     label = hud();
-    let wrong = Hud::create(|| make_effect());
+    let wrong = Hud::create(|| maybe_text(died_seen > 100));
     assert(wrong.is_none());
-    destroy_all_effects();
     assert_eq(text_count(), 1);
 }
