@@ -249,6 +249,9 @@ moves state sizing into the library.
   that was to make a forgotten glue rule a diagnostic is not built
   (docs/std/entity.md, "Diagnostics"). Whether this moves the decision
   towards (b) is the owner's; the library stays unstable meanwhile.
+  `std::ui` adds two more (U1, U2), so a mode that uses both libraries
+  writes six numbered glue rules, and its round start raises both reset
+  flags.
 - **Towards library-owned state (a package that owns a registry or a
   budget, or (c)):** the in-game sheet (question 8) shows that the leaver's player
   variables cannot be read on `player_left` *and* a mode-declared registry

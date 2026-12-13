@@ -1,10 +1,11 @@
 # RFC 0001: `entity`, typed handles, pools, cleanup and the server-load throttle
 
-- **Status: Draft, being implemented (provisional API).** The owner chose
-  library architecture (a), explicit glue rules, on 2026-12-13
-  ([design note](../design/library-architecture.md)). The API stays
-  provisional until independently qualified and reviewed by outside developers.
-  ([library-architecture.md](../design/library-architecture.md), D0.2).
+- **Status: Implemented as the unstable module `std::entity`, provisional
+  API** ([docs](../std/entity.md); merged to `phase3/main` on 2026-12-13,
+  `641bd4f8`). Qualified independently in the simulator only: the in-game
+  questions below are open, and no outside developer has reviewed it yet.
+  The owner chose library architecture (a), explicit glue rules, on
+  2026-12-13 ([design note](../design/library-architecture.md), D0.2).
   This RFC is written under option (a), the note's recommendation, and
   says in each section what would change under option (b).
 - Opened 2026-12-12, branch `phase3/rfcs` (from `5831ed0`). Milestone M2,
