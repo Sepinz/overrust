@@ -70,6 +70,10 @@ class Pastes(unittest.TestCase):
         for var, n in (("v1", 1), ("v2", 1), ("v3", 1), ("v4", 2), ("v5", 2), ("v6", 1)):
             self.assertIn(f'if {var}_made != {n} {{ "not decided', p4)
         self.assertEqual(p4.count('if v6_ran == 0 { "rule did not run: nothing decided" }'), 2)
+        p6 = gen.PASTES["p6-leave-texts"]
+        for var in ("w1", "w2", "w3", "w4"):
+            self.assertIn(f'if {var}_made != 1 {{ "not decided', p6)
+        self.assertEqual(p6.count('if a1_ok != 1 { "not decided'), 2)
 
     def test_expected_has_hypotheses_and_a_simulator_column(self):
         rows = (PASTES / "EXPECTED.tsv").read_text(encoding="utf-8").splitlines()

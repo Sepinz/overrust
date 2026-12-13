@@ -1,8 +1,8 @@
-"""In-game pastes P1-P4 for the `entity` and `ui` facts (design section 4).
+"""In-game pastes P1-P4 and P6 for the `entity` and `ui` facts (design section 4).
 
     python -I verify/lib/pastes/gen.py --overrust PATH   (or $OVERRUST)
 
-Writes p1-textcap.ovr, p2-ids.ovr, p3-destroys.ovr and p4-leave.ovr, compiles
+Writes p1-textcap.ovr, p2-ids.ovr, p3-destroys.ovr, p4-leave.ovr and p6-leave-texts.ovr (p6.py), compiles
 each to .ow with `overrust compile`, runs each through `overrust simulate`
 (refusing to write anything if a control row fails there), and writes:
 
@@ -40,6 +40,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from diff.sim import find_binary, identify  # noqa: E402
+from pastes import p6  # noqa: E402
 
 SETTINGS = """settings {{
     main {{
@@ -932,7 +933,9 @@ rule "P4 leave" {
 }
 """
 
-PASTES = {"p1-textcap": P1, "p2-ids": P2, "p3-destroys": P3, "p4-leave": P4}
+P6 = p6.source(SETTINGS, COMMON, START, top)
+
+PASTES = {"p1-textcap": P1, "p2-ids": P2, "p3-destroys": P3, "p4-leave": P4, "p6-leave-texts": P6}
 
 # (paste, row, reading, contract row, parameter = value, expected reading)
 EXPECTED = [
@@ -984,6 +987,7 @@ EXPECTED = [
     ("p4-leave", "V6", "left rule: tag, exists, == stored", "C32/C33", "left_rule_reads_leaver = yes / no", "42 / 0"),
     ("p4-leave", "V6", "left rule: tag, exists, == stored", "C33", "leaver_exists_in_left_tick, leaver_equals_stored = yes / no", "1 / 0 each"),
     ("p4-leave", "V6", "entity change of Destroy Effect(Event Player.h)", "C32", "left_rule_reads_leaver = yes / no", "-1 / 0"),
+    *p6.EXPECTED,
 ]
 
 
@@ -1024,6 +1028,7 @@ READS = {
     ("p4-leave", "V5"): "{v5_e}",
     ("p4-leave", "V6", "entity change of Destroy Effect(Event Player.h)"): "{v6_delta} (rule ran {v6_ran})",
     ("p4-leave", "V6"): "{v6_tag}, {v6_exists}, {v6_eq} (rule ran {v6_ran})",
+    **p6.READS,
 }
 
 
@@ -1049,7 +1054,7 @@ def sha(path: Path) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P4 pastes.")
+    ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P4 and P6 pastes.")
     ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST)")
     a = ap.parse_args(argv)
     binary = find_binary(a.overrust)
