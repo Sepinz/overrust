@@ -176,3 +176,28 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
     assert!(t.status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn every_class_carries_its_basis_in_the_text_and_the_json() {
+    let out = cost("examples/hello.ovr", &["--prices", "fitted-2026-12"]);
+    for want in [
+        "basis of each class",
+        "value              measured",
+        "raycast            inferred",
+        "action             unmeasured",
+        "nearest_walkable   unmeasured",
+    ] {
+        assert!(
+            out.contains(want),
+            "missing `{want}` in
+{out}"
+        );
+    }
+    let j = cost(
+        "examples/hello.ovr",
+        &["--json", "--prices", "fitted-2026-12"],
+    );
+    assert!(j.contains("\"basis\":\"measured\""), "{j}");
+    assert!(j.contains("\"basis\":\"inferred\""), "{j}");
+    assert!(j.contains("\"basis\":\"unmeasured\""), "{j}");
+}

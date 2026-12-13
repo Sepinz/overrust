@@ -69,6 +69,7 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
         let _ = writeln!(s);
     }
     entity_notes(s, runs, model, kinds);
+    basis_notes(s);
     let _ = writeln!(
         s,
         "  not priced: counted, left out of the estimate (the estimate is low by their load), per second, conditions {}:",
@@ -111,6 +112,35 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: 
         s,
         "  (the tick budget stays in the registered units: it has no fit; see `overrust help cost`)"
     );
+}
+
+/// The basis of every class: measured, inferred or unmeasured, and why.
+fn basis_notes(s: &mut String) {
+    let _ = writeln!(
+        s,
+        "  basis of each class (measured: a direct P:* probe of it; inferred: fitted from rows that mix it with other operations, or derived; unmeasured: assumed 0 or not priced):"
+    );
+    for p in fitted::PRICED {
+        let _ = writeln!(
+            s,
+            "    {:<18} {:<10} {}",
+            p.class.name(),
+            p.basis.name(),
+            p.reason
+        );
+    }
+    for a in fitted::ASSUMED_ZERO {
+        let _ = writeln!(
+            s,
+            "    {:<18} {:<10} assumed 0: {}",
+            a.class.name(),
+            a.basis.name(),
+            a.reason
+        );
+    }
+    for (n, r) in fitted::NOT_PRICED_REASONS {
+        let _ = writeln!(s, "    {:<18} {:<10} not priced: {r}", n, "unmeasured");
+    }
 }
 
 /// Flags on the entity price, which rests on one row: a HUD text created
@@ -252,6 +282,8 @@ pub(crate) fn table_json(s: &mut String) {
             num(p.high)
         );
         string(s, p.from.experiment);
+        let _ = write!(s, ",\"basis\":\"{}\",\"reason\":", p.basis.name());
+        string(s, p.reason);
         s.push_str(",\"session\":");
         string(s, p.from.session);
         s.push('}');
@@ -268,17 +300,23 @@ pub(crate) fn table_json(s: &mut String) {
         s.push_str(",\"experiment\":");
         string(s, a.from.experiment);
         let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
+        let _ = write!(s, ",\"basis\":\"{}\",\"reason\":", a.basis.name());
+        string(s, a.reason);
         let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
         s.push_str(",\"session\":");
         string(s, a.from.session);
         s.push('}');
     }
     s.push_str("],\"not_priced\":[");
-    for (i, c) in fitted::UNPRICED.iter().enumerate() {
+    for (i, (n, r)) in fitted::NOT_PRICED_REASONS.iter().enumerate() {
         if i > 0 {
             s.push(',');
         }
-        string(s, c.name());
+        s.push_str("{\"class\":");
+        string(s, n);
+        s.push_str(",\"basis\":\"unmeasured\",\"reason\":");
+        string(s, r);
+        s.push('}');
     }
-    s.push_str(",\"player_state_issue\",\"array_length\",\"bots_present\"],\"tick_budget\":\"registered units; not fitted\"}");
+    s.push_str("],\"tick_budget\":\"registered units; not fitted\"}");
 }
