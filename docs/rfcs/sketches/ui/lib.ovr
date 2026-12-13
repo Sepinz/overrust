@@ -1,0 +1,255 @@
+//! ui: the sketch of RFC 0002 (docs/rfcs/0002-ui.md), written to check
+//! that the API compiles with the current compiler. Not a library: nothing
+//! here is tested in the simulator or in game. It declares no variables and
+//! no rules (option (a) of docs/design/library-architecture.md).
+//!
+//! Every argument the game keeps re-reading is a closure (`|| score`), so
+//! it stays a live read and costs no variable; a plain value would be
+//! frozen at creation in a variable of its own. Options the game reads once
+//! (sort order, colours) are plain values with defaults.
+
+use entity::{Hud, HudBar, WorldBar, WorldText};
+
+/// The game's cap on texts: one pool, counted per text, whoever sees it
+/// (measured for HUD and in-world texts; progress bars derived from L2).
+/// Every function below creates only when `Text Count < TEXT_CAP`: at the
+/// cap the game keeps the previous `Last Text ID` (L1), so adopting after
+/// a refused creation would return another text's handle.
+pub const TEXT_CAP: Number = 128;
+
+// ------------------------------------------------------------ lines
+
+/// A line at the top, in the header font, for everyone.
+pub fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    top_for(|| all_players(), text, sort, color)
+}
+
+/// A line at the top for `to` (re-read: players who join are included).
+pub fn top_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: text(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
+}
+
+/// A line on the left, in the subheader font, for everyone.
+pub fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    left_for(|| all_players(), text, sort, color)
+}
+
+/// A line on the left for `to`.
+pub fn left_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: null,
+            subheader: text(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            subheader_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
+}
+
+/// A line on the right, in the body font, for everyone.
+pub fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    right_for(|| all_players(), text, sort, color)
+}
+
+/// A line on the right for `to`.
+pub fn right_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: to(),
+            header: null,
+            text: text(),
+            location: HudLocation::Right,
+            sort_order: sort,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
+}
+
+// ------------------------------------------------------------ shared personal texts
+
+/// A line on the left that each player sees with their own values: `text`
+/// reads `local_player()`. One text for the whole lobby, where a text per
+/// player in an `each_player` rule takes one per player.
+pub fn mine_left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    left_for(|| all_players(), text, sort, color)
+}
+
+/// As `mine_left`, on the right.
+pub fn mine_right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    right_for(|| all_players(), text, sort, color)
+}
+
+// ------------------------------------------------------------ panels
+
+/// A panel on the left: a title and two lines in one text (one slot).
+pub fn panel_left(
+    title: fn() -> Any,
+    line1: fn() -> Any,
+    line2: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: all_players(),
+            header: title(),
+            subheader: line1(),
+            text: line2(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
+}
+
+// ------------------------------------------------------------ bars
+
+/// A progress bar at the top for everyone: `value` from 0 to 100.
+pub fn bar_top(
+    value: fn() -> Number,
+    label: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> HudBar {
+    let mut h = HudBar::none();
+    if text_count() < TEXT_CAP {
+        create_progress_bar_hud_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            progress_bar_color: color,
+            reevaluation: ProgressBarHudReevaluation::VisibleToValuesAndColor,
+        );
+        h = HudBar::adopt();
+    }
+    h
+}
+
+/// An objective bar in the world over `at`, for everyone.
+pub fn bar_at(
+    at: fn() -> Vector,
+    value: fn() -> Number,
+    label: fn() -> Any,
+    color: Color = Color::White,
+) -> WorldBar {
+    let mut h = WorldBar::none();
+    if text_count() < TEXT_CAP {
+        create_progress_bar_in_world_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            position: at(),
+            scale: 1,
+            clipping: Clipping::DoNotClip,
+            progress_bar_color: color,
+            reevaluation: ProgressBarInWorldReevaluation::VisibleToPositionValuesAndColor,
+        );
+        h = WorldBar::adopt();
+    }
+    h
+}
+
+/// A label in the world over `at`, for everyone.
+pub fn label_at(
+    at: fn() -> Vector,
+    text: fn() -> Any,
+    scale: Number = 1.5,
+    color: Color = Color::White,
+) -> WorldText {
+    let mut h = WorldText::none();
+    if text_count() < TEXT_CAP {
+        create_in_world_text(
+            visible_to: all_players(),
+            header: text(),
+            position: at(),
+            scale: scale,
+            clipping: Clipping::ClipAgainstSurfaces,
+            reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
+            text_color: color,
+        );
+        h = WorldText::adopt();
+    }
+    h
+}
+
+// ------------------------------------------------------------ scoreboards
+
+/// Row `rank` (0 first, a constant) of a scoreboard on the right: the
+/// player with that rank by `key`, highest first, and the key. One text
+/// per row; each row sorts the lobby when it is re-evaluated.
+pub fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White) -> Hud {
+    let mut h = Hud::none();
+    if text_count() < TEXT_CAP {
+        create_hud_text(
+            visible_to: all_players(),
+            header: null,
+            text: format!(
+                "{}. {} {}",
+                rank + 1,
+                all_players().sorted(|p| 0 - key(p))[rank],
+                key(all_players().sorted(|p| 0 - key(p))[rank]),
+            ),
+            location: HudLocation::Right,
+            sort_order: 10 + rank,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToSortOrderAndString,
+        );
+        h = Hud::adopt();
+    }
+    h
+}
+
+// ------------------------------------------------------------ text budget
+
+/// Free text slots now, less `reserve` kept for the mode's own texts.
+pub fn texts_free(reserve: Number = 0) -> Number {
+    TEXT_CAP - reserve - text_count()
+}
+
+/// Whether `n` more texts fit, keeping `reserve` free.
+pub fn texts_fit(n: Number, reserve: Number = 0) -> Bool {
+    text_count() + n <= TEXT_CAP - reserve
+}

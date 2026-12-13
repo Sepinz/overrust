@@ -160,7 +160,8 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
         text,
         "different in `skirmish`: effect 575 differs:\n    \
          Small Message({Player 0, Player 1, Player 2, Player 3}, The hill moves in 10 seconds) at tick 3150\n    \
-         Small Message({Player 0, Player 1, Player 2, Player 3}, The hill moves in 10 seconds) at tick 3125"
+         Small Message({Player 0, Player 1, Player 2, Player 3}, The hill moves in 10 seconds) at tick 3125\n\
+         clipping: none"
     );
 
     // 2. With the hill still: who counts during overtime.
@@ -172,7 +173,8 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
         "different in `skirmish`: effect 1140 differs:\n    \
          Small Message(Player 1, You are on the hill) at tick 6048\n    \
          Small Message({Player 0, Player 1, Player 2, Player 3}, Player 0 is on a 18 kill streak!) at tick 6049\n    \
-         argument 0: Player(1) and Array([Player(0), Player(1), Player(2), Player(3)])"
+         argument 0: Player(1) and Array([Player(0), Player(1), Player(2), Player(3)])\n\
+         clipping: none"
     );
 
     // Counting flags as the original does, nothing else differs, in every
@@ -186,7 +188,7 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
     assert!(same, "{text}");
     assert_eq!(
         text,
-        "same behaviour in skirmish, duel, full, brawl, bots (300 s each)"
+        "same behaviour in skirmish, duel, full, brawl, bots (300 s each)\nclipping: none"
     );
 }
 
