@@ -685,6 +685,8 @@ Design:
 | `adopt()` after a creating action of another kind, or after a wait or a call | compiles silently | a lint: adopt must follow a creating action of the matching kind with no wait or call between |
 | Default values for closure parameters | accepted at the declaration, E0450 at the call that leaves them out | would let `Fx::effect` take the catalog's defaults |
 | Default parameter values (`reserve: Number = 0`) | accepted and working, **not documented** in `docs/language.md` | document and test them before a library relies on them |
+| Field privacy: handles and pools are opaque only by convention | `Fx { id: x }`, `pool.ids.push(..)` and `pool.owners.push(..)` compile from user code with no diagnostic, though the fields are not `pub` (qualification finding 1) | a language item: enforce field privacy outside the declaring module (struct literals, field reads and writes); until then the docs' limits table says "by convention" |
+| W0108 "unused variable" for a handle that is only destroyed | `let h = Fx { id: x }; h.destroy();` warns W0108 for `h`, yet `Destroy Effect` is emitted (qualification finding 6) | a compiler fix: a `&mut self` method call is a use; not fixed on the library branch |
 
 ## Design partner questions
 

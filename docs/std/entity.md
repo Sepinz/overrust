@@ -81,6 +81,12 @@ The compiler enforces the closure's shape (E0530): what it lowers to, with
 its arguments and every function they call, may be one text-creating
 action, `if`s and variable assignments, and nothing else; a pure argument
 such as `format!("{}", score + 1)` is accepted.
+Because the closure makes at most one text, the count can rise by more
+than one only if another rule makes a text inside the window, so in the
+simulator, which never interleaves rules there, "rose by exactly one" and
+"rose at all" behave the same: no simulator test can tell them apart. The
+library keeps the exact check; whether the game ever interleaves there is
+in-game row P7 (e) (verify/lib), which settles it.
 `checked_text(make)` is the same check returning the bare id, for code
 outside the handle types. It costs 23 elements and two shared temporaries
 more than a create followed by a bare `Last Text ID`.
@@ -375,6 +381,8 @@ fitted prices are where one would come from.
 | A live id equal to Null | `is_none()` assumes it never happens: not measured (RFC 0001 question 3) | none |
 | A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it, and `discard` returns none to store in its place |
 | Load is high | | the throttle's level; the mode's rules act on it (E4 and its own rules) |
+| The mode runs Destroy All Effects, Destroy All Icons or Destroy All HUD Text (or In-World Text, or Progress Bar texts) itself | every entity or text of that kind goes; the handles and pools do not know | they still name the dead ids and `is_none()` is false. After a Destroy All, set the handles to none (`h = Fx::none();`) and the pools to `Pool::empty()`, which forgets without destroying again, or do not mix Destroy All with handles and pools |
+| A handle or pool is built or edited by hand (`Fx { id: x }`, `pool.ids.push(..)`) | | compiles with no diagnostic: the fields are not `pub`, but the compiler does not enforce field privacy yet (RFC 0001, "What needs language or compiler work"). That handles name what the library made, and that a pool's two arrays stay in step, holds **by convention** only |
 | Many creations or destroys in one tick | W0654 warns over 20 heavy actions in one tick of one rule, but cannot see `clear()`, whose loop has a run-time length | `clear()` on a large pool destroys them all in one tick; that this matters is assumed not (verify/lib C23); pacing is the mode's |
 
 ## Diagnostics
