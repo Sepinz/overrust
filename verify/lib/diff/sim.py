@@ -9,6 +9,7 @@ fixed seed; the run is deterministic.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -23,22 +24,36 @@ from diff import emit  # noqa: E402
 from refmodel import pools as P  # noqa: E402
 from refmodel.obs import Obs, Trace  # noqa: E402
 
-DEFAULT_BINARIES = (
-    Path("C:/Projects/OverRust-p3/target/release/overrust.exe"),
-    Path(__file__).resolve().parents[3] / "target" / "release" / "overrust.exe",
-)
+ENV = "OVERRUST"
 
 
 def find_binary(given: str | None = None) -> Path:
-    if given:
-        return Path(given)
-    env = os.environ.get("OVERRUST")
-    if env:
-        return Path(env)
-    for b in DEFAULT_BINARIES:
-        if b.exists():
-            return b
-    raise FileNotFoundError("no overrust binary: build one with `cargo build --release -p overrust-cli`")
+    """The overrust binary: `given` (a --overrust argument), else $OVERRUST.
+
+    There is deliberately no default path: a stale build silently changes
+    what the simulator says (a 2026-12-12 build predated entity.exists-icon-left
+    and produced a false C19 finding). Name the build you mean."""
+    path = given or os.environ.get(ENV)
+    if not path:
+        raise FileNotFoundError(f"no overrust binary: pass --overrust PATH or set {ENV}")
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"overrust binary not found: {p}")
+    return p
+
+
+def identify(binary) -> dict:
+    """What build `binary` is: path, sha256, and `git describe` of the
+    checkout it sits in (<repo>/target/<profile>/overrust.exe), if any."""
+    p = Path(binary).resolve()
+    digest = hashlib.sha256(p.read_bytes()).hexdigest()
+    describe = None
+    if len(p.parents) > 2:
+        r = subprocess.run(["git", "-C", str(p.parents[2]), "describe", "--always", "--tags", "--dirty"],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            describe = r.stdout.strip()
+    return {"path": str(p), "sha256": digest, "git_describe": describe}
 
 
 @dataclass

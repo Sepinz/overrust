@@ -104,6 +104,7 @@ def classify(seq: P.Seq, trace) -> tuple[dict, object, list[Finding]]:
     assign, t, cmp = runs[0]
     obs_rows = {o.label: o.rows for o in t.obs}
     notes = {(o.label, f): r for o in t.obs for f, r in o.notes}
+    extra = {(o.label, f): r for o in t.obs for f, r in o.extra}
     findings = []
     for label, name, exp, act in cmp.diffs:
         values = {repr(_value(rt, label, name)) for _, rt, _ in runs} - {repr("halted")}
@@ -113,6 +114,7 @@ def classify(seq: P.Seq, trace) -> tuple[dict, object, list[Finding]]:
             rows = set(field_rows(name))
             if not name.startswith("life:"):
                 rows |= set(obs_rows.get(label, ()))
+            rows |= set(extra.get((label, name), ()))
         rows = tuple(sorted(rows))
         if len(values) == 1:
             cls = contract.worst_status(rows)
@@ -210,12 +212,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1000)
-    ap.add_argument("--overrust")
+    ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST; there is no default)")
     ap.add_argument("--out")
     ap.add_argument("--save")
     ap.add_argument("--mutants", action="store_true")
     a = ap.parse_args(argv)
     binary = sim.find_binary(a.overrust)
+    build = sim.identify(binary)
+    print(f"binary {build['path']}  sha256 {build['sha256']}  git {build['git_describe']}", flush=True)
     results, pairs = [], []
     for seq in sequences(a.n, a.seed):
         res, r = run_one(seq, binary, Path(a.save) if a.save else None)
@@ -225,7 +229,7 @@ def main(argv=None) -> int:
         print(f"seed {res.seed:>6} {res.layer:4} {res.kind:10} ops {res.ops:>3} cps {res.checkpoints:>2} "
               f"compared {res.compared:>4} skipped {res.skipped:>3} findings {len(res.findings):>3} "
               f"{','.join(sorted({f.cls for f in res.findings}))}", flush=True)
-    report = {"binary": str(binary), "n": a.n, "seed": a.seed, "summary": summarise(results),
+    report = {"binary": build, "n": a.n, "seed": a.seed, "summary": summarise(results),
               "results": [{**{k: v for k, v in r.__dict__.items() if k != "findings"},
                            "findings": [{**f.__dict__, "model": repr(f.model), "simulator": repr(f.simulator)}
                                         for f in r.findings]} for r in results]}
