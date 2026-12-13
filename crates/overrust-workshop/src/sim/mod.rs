@@ -1148,6 +1148,7 @@ where
                 sim.tick_proposed = proposed::Proposed::default();
             }
             sim.script.next_delivery();
+            sim.finish_displaced();
             sim.world_deaths();
             sim.step_chases();
             // Players due by this tick join before its rules run; the world
@@ -1959,7 +1960,9 @@ where
             return;
         }
         let mut th = inst.thread.take();
-        let data = inst.queued.and_then(|e| self.delivered(e, inst.ev));
+        let data = inst
+            .queued
+            .and_then(|e| self.delivered(e, inst.ev, inst.rule));
         let fired = if data.is_some() {
             if th.is_none() && data.is_some_and(|d| d.kill) {
                 self.rely(fidelity::KILL_DEATH.dep());
@@ -2872,6 +2875,8 @@ where
     }
 }
 
+#[cfg(test)]
+mod join_tests;
 #[cfg(test)]
 mod tests;
 

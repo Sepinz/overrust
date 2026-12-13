@@ -127,10 +127,13 @@ every run and sees exactly what its own actions cause:
   Left Match`; there `Hero Of` and `Slot Of` of `Event Player` read 0
   and `Team Of` reads `All Teams` (`sched.join-slot-left`). All of that
   is measured, for a bot that gave way; the simulator reads any player
-  who has left the same way. In game the bot
-  leaves a tick or two after the player joins; here it leaves in the
-  same tick (`sched.join-slot-tick`, assumed). A player's
-  `Player Joined Match` rules run before its `Ongoing - Each Player`
+  who has left the same way. A bot that gave way stays for the tick the
+  player joins and leaves at the start of the next (`sched.join-slot-tick`,
+  JF); only a `Player Left Match` rule with no filter sees its leave
+  (`sched.join-slot-left`, JF). A bot a `Destroy Dummy Bot` removes fires it
+  too, in `simulate --scenario bots` as in `test` (`sched.destroy-left`:
+  an unfiltered rule measured, T8; a filtered one assumed).
+  A player's `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
 * `damage(victim, damager, amount)` lowers health and fires `Player Took

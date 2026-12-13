@@ -1782,9 +1782,8 @@ fn a_bot_in_another_players_slot_gives_way() {
     // O measured that a bot in player 1's slot (Team 1 slot 1) or in a
     // Team 2 slot gives way as the host's does (`sched.join-slot-other`),
     // and that it fires `Player Left Match` (`sched.join-slot-left`) with
-    // an `Event Player` that is already a missing entity. The game removes
-    // it a tick or two after the join; here it goes in the join's tick
-    // (`sched.join-slot-tick`).
+    // an `Event Player` that is already a missing entity. The game keeps
+    // it for the join tick; it is gone after (`sched.join-slot-tick`, JF).
     let make = r#"rule("fill") { event { Ongoing - Global; } actions {
             Create Dummy Bot(Hero(Ana), Team 1, 1, Vector(0, 0, 0), Vector(0, 0, 1));
             Global.a = Last Created Entity;
@@ -1833,7 +1832,7 @@ fn a_bot_in_another_players_slot_gives_way() {
                 handled,
                 "{join:?}: {r:?}"
             );
-            assert!(r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
+            assert!(!r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
             if handled {
                 assert_eq!(global(&o, "left"), "2", "{join:?}");
                 // Each of the two events reads a missing entity.

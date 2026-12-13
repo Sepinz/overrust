@@ -1494,7 +1494,11 @@ where
                     .filter(|&i| f64::from(self.world[i].slot) == slot)
                     .map(|i| Value::Player(i as u8))
                     .collect();
-                if t == 0 {
+                if t != 0
+                    && let Some(b) = self.displaced_in_slot(slot, t)
+                {
+                    Value::Player(b as u8)
+                } else if t == 0 {
                     Value::array(all)
                 } else {
                     all.into_iter().next().unwrap_or(Value::Null)

@@ -485,15 +485,16 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   (`sched.join-slot`, S1 to S5) and for other players' slots, a Team 2
   slot included (`sched.join-slot-other`, O). The bot fires `Player Left
   Match`, whose `Event Player` already reads as a missing entity
-  (`sched.join-slot-left`, measured, O; recorded where a rule handles
-  it). In game the bot leaves a tick or two after the join, so both are
-  present for that time; the simulator removes it in the join's tick
-  (`sched.join-slot-tick`, assumed). For a player who left, `Hero Of` and
-  `Slot Of` give 0 and `Team Of` gives `All Teams`, as measured; the
-  other values (health, alive) are not measured and keep the player's
-  last state. A `Player Left Match` rule with a team or hero filter is
-  not checked: the simulator matches it against the player as they
-  were. `simulate`, `test` and the debugger get the measured join.
+  (`sched.join-slot-left`, measured, O, JF; recorded where a rule handles
+  it); only a rule with no team, slot or hero filter sees it. The bot
+  stays for the join's own tick and leaves at the start of the next
+  (`sched.join-slot-tick`, measured, JF F4 to F6). For a player who left,
+  `Hero Of` and `Slot Of` give 0 and `Team Of` gives `All Teams`, as
+  measured; the other values (health, alive) are not measured and keep the
+  player's last state. A bot a `Destroy Dummy Bot` removes fires `Player
+  Left Match` in every world (`sched.destroy-left`); a filtered rule is
+  matched against the player as they were (assumed). `simulate`, `test`
+  and the debugger get the measured join.
   The decision aids, profile-guided compile (`profile_all`),
   `overrust cost`, `overrust compare` and `--analyze`, judge steady
   state and keep `Join::SameTick` (`Scenario::config_for_decisions`),

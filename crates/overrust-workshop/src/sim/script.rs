@@ -50,6 +50,18 @@ pub(crate) struct Fired {
     pub event: EventId,
     pub player: u8,
     pub data: EventData,
+    /// Only rules with no team, slot or hero filter run for it
+    /// (`sched.join-slot-left`).
+    pub unfiltered_only: bool,
+}
+
+/// A dummy bot that gave way to a joining player and leaves one tick
+/// after the join (`sched.join-slot-tick`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Displaced {
+    pub bot: u8,
+    /// The host's join displaced it: its slot reads the bot, not the host.
+    pub by_host: bool,
 }
 
 /// The test world's own state, beside `Sim::world`.
@@ -71,6 +83,8 @@ pub(crate) struct Script {
     pub last_bot: Option<(u32, u8)>,
     /// Per player: has left the match (a destroyed bot).
     pub gone: Vec<bool>,
+    /// Bots that gave way in this tick's join and are still present.
+    pub displaced: Vec<Displaced>,
     pub bot: Vec<bool>,
     /// Per player: buttons held (bit = variant of the Button enum).
     pub held: Vec<u64>,
@@ -243,11 +257,13 @@ where
     /// Measured for the host in Team 1 (`sched.join-slot`:
     /// `evidence/join-tick-2026-12-07`, S), for any other player's slot,
     /// Team 2 included (`sched.join-slot-other`, O), and for the `Player
-    /// Left Match` the bot fires (`sched.join-slot-left`, O). The game
-    /// removes the bot a tick or two after the join; here it goes in the
-    /// join's tick (`sched.join-slot-tick`, assumed).
+    /// Left Match` the bot fires (`sched.join-slot-left`, O, JF). The bot
+    /// stays for the join's own tick and goes at the start of the next
+    /// (`sched.join-slot-tick`, JF F4 to F6): `Entity Exists` reads it, the
+    /// counts include it, and the host's slot reads it; a joining AI's reads
+    /// the AI ([`Sim::finish_displaced`]).
     fn make_room(&mut self, k: usize) {
-        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER, JOIN_SLOT_TICK};
+        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER};
         let (team, slot) = (self.world[k].team, self.world[k].slot);
         let taken: Vec<usize> = (self.present..self.world.len())
             .filter(|&j| {
@@ -259,30 +275,63 @@ where
             return;
         }
         // The starting players are the first in the world: the host is 0.
-        let rule = if k == 0 && team == 1 {
-            JOIN_SLOT
-        } else {
-            JOIN_SLOT_OTHER
-        };
-        let left = self.script.on && self.handles("player_left_match");
+        let by_host = k == 0 && team == 1;
+        let rule = if by_host { JOIN_SLOT } else { JOIN_SLOT_OTHER };
+        let left = self.handles("player_left_match");
         for j in taken {
-            self.leave(j);
+            // The event is fired now and reaches the rules in the next tick,
+            // when the bot goes; only unfiltered rules take it.
+            self.fire_as("player_left_match", j, None, 0.0, true);
+            self.script.displaced.push(Displaced {
+                bot: j as u8,
+                by_host,
+            });
             self.rely(rule.dep());
-            self.rely(JOIN_SLOT_TICK.dep());
             if left {
                 self.rely(JOIN_SLOT_LEFT.dep());
             }
         }
     }
 
+    /// The bots that gave way in the previous tick's join leave the match:
+    /// called at the start of each tick.
+    pub(crate) fn finish_displaced(&mut self) {
+        for d in std::mem::take(&mut self.script.displaced) {
+            let j = usize::from(d.bot);
+            if !self.has_left(j) {
+                self.remove_player(j);
+            }
+        }
+    }
+
+    /// The bot a joining host displaced that holds `slot` of `team` in the
+    /// join's tick: the slot reads the bot, not the host (JF F4, code 0).
+    pub(crate) fn displaced_in_slot(&self, slot: f64, team: u8) -> Option<usize> {
+        self.script.displaced.iter().find_map(|d| {
+            let p = &self.world[usize::from(d.bot)];
+            (d.by_host && p.team == team && f64::from(p.slot) == slot).then_some(usize::from(d.bot))
+        })
+    }
+
     /// Whether a compiled rule of the program runs on player event `event`.
     fn handles(&self, event: &str) -> bool {
+        self.left_rules(event, false)
+    }
+
+    /// Whether a compiled rule of the program runs on player event `event`
+    /// with a team, slot or hero filter.
+    fn handles_filtered(&self, event: &str) -> bool {
+        self.left_rules(event, true)
+    }
+
+    fn left_rules(&self, event: &str, filtered: bool) -> bool {
         let Some(event) = self.cat.event_by_ident(event) else {
             return false;
         };
         self.prog.rules.iter().enumerate().any(|(i, r)| {
             self.rule_code[i].is_some()
-                && matches!(&r.event, crate::ir::EventHeader::Player { event: e, .. } if *e == event)
+                && matches!(&r.event, crate::ir::EventHeader::Player { event: e, team, player }
+                    if *e == event && (!filtered || !self.filter(team, player).is_all()))
         })
     }
 
@@ -320,6 +369,17 @@ where
     ///
     /// (See [`Script::next_delivery`] for several of one kind.)
     pub(crate) fn fire(&mut self, event: &str, k: usize, other: Option<usize>, amount: f64) {
+        self.fire_as(event, k, other, amount, false);
+    }
+
+    fn fire_as(
+        &mut self,
+        event: &str,
+        k: usize,
+        other: Option<usize>,
+        amount: f64,
+        unfiltered_only: bool,
+    ) {
         let (Some(event), Ok(player)) = (self.cat.event_by_ident(event), u8::try_from(k)) else {
             return;
         };
@@ -331,17 +391,33 @@ where
                 amount,
                 kill: false,
             },
+            unfiltered_only,
         });
     }
 
-    /// The event `event` of player `k` delivered this tick, if any.
-    pub(crate) fn delivered(&self, event: EventId, k: Option<u8>) -> Option<EventData> {
+    /// The event `event` of player `k` delivered this tick to rule `rule`,
+    /// if any. A leave that only unfiltered rules see is not delivered to
+    /// a rule with a team, slot or hero filter.
+    pub(crate) fn delivered(
+        &self,
+        event: EventId,
+        k: Option<u8>,
+        rule: usize,
+    ) -> Option<EventData> {
         let k = k?;
-        self.script
+        let f = self
+            .script
             .delivering
             .iter()
-            .find(|f| f.event == event && f.player == k)
-            .map(|f| f.data)
+            .find(|f| f.event == event && f.player == k)?;
+        if f.unfiltered_only
+            && let crate::ir::EventHeader::Player { team, player, .. } =
+                &self.prog.rules[rule].event
+            && !self.filter(team, player).is_all()
+        {
+            return None;
+        }
+        Some(f.data)
     }
 
     /// The events of a player's damage, healing or death (called from the
@@ -426,13 +502,13 @@ where
                     })
                     .collect();
                 for k in found {
-                    self.leave(k);
+                    self.destroyed(k, false);
                 }
             }
             Act::DestroyAllBots => {
                 for k in 0..self.world.len() {
                     if self.script.bot[k] && !self.is_gone(k) {
-                        self.leave(k);
+                        self.destroyed(k, true);
                     }
                 }
             }
@@ -594,14 +670,27 @@ where
     /// Player `k` leaves the match: `Player Left Match` fires for it, and
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
+        self.remove_player(k);
+        self.fire("player_left_match", k, None, 0.0);
+    }
+
+    /// A bot removed by `Destroy Dummy Bot` (`all`: `Destroy All Dummy
+    /// Bots`) fired `Player Left Match`. Measured for the first, a rule with
+    /// no filter (verify/events.ovr T8); a filtered rule, and the second
+    /// action, are assumed (`sched.destroy-left`).
+    fn destroyed(&mut self, k: usize, all: bool) {
+        if all || self.handles_filtered("player_left_match") {
+            self.rely(super::fidelity::DESTROY_LEFT.dep());
+        }
+        self.leave(k);
+    }
+
+    fn remove_player(&mut self, k: usize) {
         self.script.gone[k] = true;
         if self.live.leave(k as u8) > 0 {
             self.rely(super::fidelity::ENTITY_AFTER_LEAVE.dep());
         }
         self.world_changed(super::memo::Fault::Leave);
-        if self.script.on {
-            self.fire("player_left_match", k, None, 0.0);
-        }
     }
 
     /// The rule instances of a player who joined after the start, in rule
