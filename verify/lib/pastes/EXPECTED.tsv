@@ -1,4 +1,4 @@
-paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-123-gd73dded sha256:84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade
+paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-126-g64f124e-dirty sha256:9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8
 p1-textcap	T0	LCE kind after a refused effect	C10	control	1	1
 p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128	128, 128
 p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0	0
@@ -47,3 +47,13 @@ p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_on
 p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0	42, 0, 1 (rule ran 1)
 p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each	42, 0, 1 (rule ran 1)
 p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0	-1 (rule ran 1)
+p6-leave-texts	W0	bots joined	T8/C24	control	4	4
+p6-leave-texts	W1-W3	texts made	C2	control	1, 1, 1	1, 1, 1
+p6-leave-texts	W4	the bot's own icon made; a live destroy afterwards	C1/C7	control	1; -1	1; -1
+p6-leave-texts	A1	the other rule created two new ids	C12	control	1	1
+p6-leave-texts	W1	text change, a global text visible only to the leaver	C27	leave_removes_viewer_only.hud = no (L6, as a count) / yes	0 / -1	0
+p6-leave-texts	W2	text change, a global in-world text positioned on the leaver	X1	X1 holds: stays / a text placed on the leaver goes	0 / -1	0
+p6-leave-texts	W3	text change, a global text made last, unrelated to the leaver	X1	X1 holds: stays / the text made last goes	0 / -1	0
+p6-leave-texts	W4	entity change of Destroy Icon of the icon the game removed on leave	C20	destroy_dead = noop (for a removed icon)	0	0 (icon on leave -1)
+p6-leave-texts	A1	LCE kind after a wait in which another rule created	C16	lce_after_wait = global_last / own_last	2 / 0	2
+p6-leave-texts	A1	LTI kind after a wait in which another rule created	C16	lce_after_wait (texts) = global_last / own_last	2 / 0	2
