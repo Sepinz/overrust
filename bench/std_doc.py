@@ -38,8 +38,8 @@ Each module has tests that run in the simulator
 (`crates/overrust-compiler/std/tests`). This page is generated from the
 sources by `bench/std_doc.py`.
 
-What one call of each function costs (elements, variables, texts, entities)
-is in [std-costs.md](std-costs.md).
+What one call of each function costs (elements, variables, strings, and
+slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 
 """
 
@@ -49,8 +49,15 @@ def items(src: str):
     out = []
     doc: list[str] = []
     impl = None
-    for line in src.splitlines():
+    lines = iter(src.splitlines())
+    for line in lines:
         s = line.strip()
+        # A signature written over several lines reads as one.
+        if s.startswith("pub fn") and s.endswith("("):
+            while not s.endswith("{"):
+                part = next(lines).strip()
+                s += part if s.endswith("(") or part.startswith(")") else " " + part
+            s = s.replace(",)", ")")
         if s.startswith("///"):
             doc.append(s[3:].strip())
             continue

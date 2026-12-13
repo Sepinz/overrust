@@ -1,0 +1,58 @@
+//! A starting point for a mode that uses std::ui (unstable). Copy it,
+//! rename `score`, `own_line` and `personal` to your own, and keep the glue
+//! rule U1 (docs/std/ui.md, "Rules you write") if the mode has texts per
+//! player: the library has no rules of its own, so without it nothing
+//! forgets a leaver's texts.
+
+use std::entity::{Hud, Pool, Handle};
+use std::ui::{top, left_for, mine_left};
+
+/// One per-player line per player: a lobby has at most 12.
+const LINES_MAX: Number = 12;
+
+global score: Number;
+global personal: Pool<Hud> = Pool::empty();
+
+player own_line: Hud;
+
+rule "HUD" {
+    let _ = top(|| format!("Score: {}", score), color: Color::Yellow);
+    // One text for the lobby: each player sees their own value.
+    let _ = mine_left(|| format!("Your score: {}", local_player().score_of()));
+}
+
+// A text per player costs a slot per player; prefer `mine_left` when the
+// layout is the same for everyone. The pool is shared on purpose; W0608
+// is about values a rule expects to keep.
+#[allow(W0608)]
+rule "Own line" on each_player(team: All, player: All) when own_line.is_none() {
+    own_line = left_for(
+        || event_player(),
+        || format!("Hero: {}", hero_of(event_player())),
+        sort: 2,
+    );
+    personal.keep(own_line, event_player(), LINES_MAX);
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+// ------------------------------------------------------------ glue rules
+
+// U1: the `left` rule only raises a flag, and a global rule sweeps the
+// pool of per-player texts, so the sweep's loop counters are global
+// variables, not the leaver's own (whether a `left` rule can use the
+// leaver's variables is not measured).
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    // A tick later the leaver no longer exists (facts paste F5e).
+    wait(0.016);
+    personal.release_gone();
+    // Another leave during the wait raised the flag again: sweep again.
+    loop_if_condition_is_true();
+}

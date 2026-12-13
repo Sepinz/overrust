@@ -22,8 +22,8 @@ Each module has tests that run in the simulator
 (`crates/overrust-compiler/std/tests`). This page is generated from the
 sources by `bench/std_doc.py`.
 
-What one call of each function costs (elements, variables, texts, entities)
-is in [std-costs.md](std-costs.md).
+What one call of each function costs (elements, variables, strings, and
+slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 
 | Module | What it is for |
 |---|---|
@@ -34,6 +34,7 @@ is in [std-costs.md](std-costs.md).
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
+| [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, progress bars, in-world labels and the text budget, one short call each, every call checking the text count before it creates. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
 | [`std::zone`](#stdmod-zone) | Areas on the map: circles and boxes, and who is inside them. |
 
@@ -91,7 +92,7 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Fx::fn none() -> Self`: A handle that names nothing.
 * `Fx::fn adopt() -> Self`: The effect or beam the last create action made. None when the game refused it at the cap (Last Created Entity reads Null, pools.ow E3c). Call it straight after the creating action, with no wait between: it takes whatever was created last.
 * `Fx::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. Not "alive": an effect reads True a second after Destroy Effect (nulls U14). Use `is_none()`.
-* `Fx::fn effect(`: Creates an effect and adopts it in one call, so no wrong kind and no wait can come between. `to`, `position` and `radius` are closures, so the game re-reads the mode's own variables live. `kind` is an `Effect` and `reevaluation` an `EffectReevaluation`; both are typed `Any` because catalog options cannot be parameter types yet (E0301), so nothing checks them.
+* `Fx::fn effect(to: fn() -> Any, kind: Any, color: Color, position: fn() -> Any, radius: fn() -> Number, reevaluation: Any) -> Self`: Creates an effect and adopts it in one call, so no wrong kind and no wait can come between. `to`, `position` and `radius` are closures, so the game re-reads the mode's own variables live. `kind` is an `Effect` and `reevaluation` an `EffectReevaluation`; both are typed `Any` because catalog options cannot be parameter types yet (E0301), so nothing checks them.
 * `Fx::fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self`: An effect for everyone that follows `at` (a player or a position): position and radius are re-read. `kind` is an `Effect` (typed `Any`). A `radius` that is not a constant is kept in a variable of its own.
 * `Fx::fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self`: An effect for everyone that stays where it is made (nothing is re-read). `kind` is an `Effect` (typed `Any`).
 * `Fx::fn beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self`: A beam for everyone from `from` to `to`, both re-read. `kind` is a `BeamEffect` (typed `Any`).
@@ -247,6 +248,45 @@ not free. Read it after something else that rules a player out first.
 * `Stopwatch::fn started() -> Self`: A stopwatch started now.
 * `Stopwatch::fn restart(&mut self)`: Starts it again from 0.
 * `Stopwatch::fn elapsed(&self) -> Number`: Seconds since it was started.
+
+<a id="stdmod-ui"></a>
+## `std::ui`
+
+**Unstable.** HUD lines, progress bars, in-world labels and the text
+budget, one short call each, every call checking the text count before
+it creates. The API is provisional
+(RFC 0002) and may change in any release; see docs/std/ui.md, which
+also lists the rules a mode writes for it.
+
+Every argument the game keeps re-reading is a closure (`|| score`), so
+the text reads the mode's own variable live and costs no variable; a
+plain value would be frozen at creation in a variable of its own.
+Options the game reads once (sort order, colour) are plain values with
+defaults, given by name. Each function returns the text's handle (a
+`std::entity` type), none when the text pool was full. Like all of std,
+this module declares no variables and no rules.
+
+```
+use std::entity::Hud;
+global score: Number;
+rule "HUD" {
+    let _ = std::ui::top(|| format!("Score: {}", score), color: Color::Yellow);
+}
+```
+
+* `fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line at the top, in the header font, for everyone.
+* `fn top_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line at the top for `to` (re-read, so players who join are included).
+* `fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left, in the subheader font, for everyone.
+* `fn left_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left for `to`.
+* `fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the right, in the body font, for everyone.
+* `fn right_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the right for `to`.
+* `fn mine_left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left for everyone, where `text` reads `local_player()` so each player sees their own values: one text for the whole lobby, where a text per player takes one slot per player.
+* `fn mine_right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: As `mine_left`, on the right.
+* `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar`: A progress bar at the top for everyone: `value` from 0 to 100, with `label` beside it.
+* `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar`: An objective bar in the world over `at`, for everyone, not hidden by walls: `value` from 0 to 100, with `label`.
+* `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText`: A label in the world over `at`, for everyone, hidden by walls.
+* `fn texts_free(reserve: Number = 0) -> Number`: Free text slots now, less `reserve` kept for the mode's own texts. It reads the game's `Text Count`, so it counts every text, the mode's and every library's.
+* `fn texts_fit(n: Number, reserve: Number = 0) -> Bool`: Whether `n` more texts fit, keeping `reserve` free.
 
 <a id="stdmod-vec"></a>
 ## `std::vec`

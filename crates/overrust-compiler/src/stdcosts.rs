@@ -22,9 +22,10 @@
 //! an inlined function reads its arguments where its body names them, and
 //! a body that names one twice evaluates the argument twice.
 //!
-//! Variables, texts (`Custom String` values) and entities (the HUD, effect,
-//! beam and icon creating actions) are counted in the compiled text of the
-//! probe, less the baseline's. They are static counts: a rule that runs
+//! Variables, strings (`Custom String` values), texts (the HUD, in-world
+//! and progress bar text creating actions, one pool of the game's) and
+//! entities (the effect, beam and icon creating actions, another pool) are
+//! counted in the compiled text of the probe, less the baseline's. They are static counts: a rule that runs
 //! again creates again. Report only: nothing here changes the compiler.
 
 use crate::{Options, compile_str};
@@ -32,16 +33,17 @@ use overrust_syntax::ast::{Ast, FnDecl, GenericParam, Item, ItemKind, Receiver, 
 use overrust_syntax::{Diagnostics, Interner};
 use std::fmt::Write;
 
-/// The actions that create an entity the game caps.
-const ENTITY_ACTIONS: &[&str] = &[
+/// The actions that create a text: the game caps them at 128 together.
+const TEXT_ACTIONS: &[&str] = &[
     "Create HUD Text(",
     "Create In-World Text(",
     "Create Progress Bar HUD Text(",
     "Create Progress Bar In-World Text(",
-    "Create Effect(",
-    "Create Beam Effect(",
-    "Create Icon(",
 ];
+
+/// The actions that create an effect, a beam or an icon: the game caps
+/// them at 128 together, apart from the texts.
+const ENTITY_ACTIONS: &[&str] = &["Create Effect(", "Create Beam Effect(", "Create Icon("];
 
 /// Arguments that a catalog creating action takes as an option, which
 /// must be a constant written in place (E0451). They are typed `Any` in
@@ -77,6 +79,7 @@ fn option_constant(f: &Func, param: &str) -> Option<&'static str> {
 struct Figures {
     elements: i64,
     variables: i64,
+    strings: i64,
     texts: i64,
     entities: i64,
 }
@@ -103,7 +106,8 @@ fn figures_with(src: &str, opts: Options) -> Result<Figures, String> {
     Ok(Figures {
         elements: i64::from(c.counts.elements),
         variables: i64::from(c.alloc.declared_global) + i64::from(c.alloc.player_slots),
-        texts: count("Custom String("),
+        strings: count("Custom String("),
+        texts: TEXT_ACTIONS.iter().map(|a| count(a)).sum(),
         entities: ENTITY_ACTIONS.iter().map(|a| count(a)).sum(),
     })
 }
@@ -112,6 +116,7 @@ fn minus(a: Figures, b: Figures) -> Figures {
     Figures {
         elements: a.elements - b.elements,
         variables: a.variables - b.variables,
+        strings: a.strings - b.strings,
         texts: a.texts - b.texts,
         entities: a.entities - b.entities,
     }
@@ -195,6 +200,23 @@ struct Module {
     funcs: Vec<Func>,
     ctors: Vec<(String, Func)>,
     traits: Vec<String>,
+}
+
+/// What module `module` declares, with the constructors of the structs of
+/// every std module it uses (`use std::entity::...`), so that a function
+/// giving one of them can be measured.
+fn with_uses(module: &str, src: &str) -> Module {
+    let mut m = functions(module, src);
+    for (other, other_src) in crate::stdlib::MODULES {
+        if *other != module && src.contains(&format!("use std::{other}::")) {
+            for (t, c) in functions(other, other_src).ctors {
+                if !m.ctors.iter().any(|(n, _)| *n == t) {
+                    m.ctors.push((t, c));
+                }
+            }
+        }
+    }
+    m
 }
 
 /// Every public function of module `module`. A type parameter is measured
@@ -404,11 +426,12 @@ fn declare(ty: &str, m: &Module) -> Result<(String, String), String> {
     ))
 }
 
-/// `use` lines for every struct and trait of module `module`.
+/// `use` lines for every struct and trait of module `module`, and for
+/// the structs it takes from the std modules it uses.
 fn imports(module: &str, m: &Module) -> String {
     let mut head = String::new();
-    for (t, _) in &m.ctors {
-        let _ = writeln!(head, "use std::{module}::{t};");
+    for (t, c) in &m.ctors {
+        let _ = writeln!(head, "use std::{}::{t};", c.module);
     }
     for t in &m.traits {
         let _ = writeln!(head, "use std::{module}::{t};");
@@ -640,7 +663,7 @@ fn cell(n: i64) -> String {
 pub fn render() -> String {
     let mut rows: Vec<(String, Vec<Row>)> = Vec::new();
     for (module, src) in crate::stdlib::MODULES {
-        let m = functions(module, src);
+        let m = with_uses(module, src);
         let list = m
             .funcs
             .iter()
@@ -661,9 +684,9 @@ pub fn render() -> String {
         let _ = writeln!(s, "\n## `std::{module}`\n");
         let _ = writeln!(
             s,
-            "| Function | Elements | Variables | Texts | Entities | Arguments |"
+            "| Function | Elements | Variables | Strings | Texts | Entities | Arguments |"
         );
-        let _ = writeln!(s, "|---|---:|---:|---:|---:|---|");
+        let _ = writeln!(s, "|---|---:|---:|---:|---:|---:|---|");
         for r in list {
             let sig = format!("`{}`", r.f.signature.replace('|', "\\|"));
             match &r.result {
@@ -686,16 +709,17 @@ pub fn render() -> String {
                     };
                     let _ = writeln!(
                         s,
-                        "| {sig} | {} | {} | {} | {} | {args} |",
+                        "| {sig} | {} | {} | {} | {} | {} | {args} |",
                         cell(c.plain.elements),
                         cell(c.plain.variables),
+                        cell(c.plain.strings),
                         cell(c.plain.texts),
                         cell(c.plain.entities),
                     );
                 }
                 Err(e) => {
                     unmeasured.push(format!("{}: {e}", r.f.signature));
-                    let _ = writeln!(s, "| {sig} | - | - | - | - | not measured: {e} |");
+                    let _ = writeln!(s, "| {sig} | - | - | - | - | - | not measured: {e} |");
                 }
             }
         }
@@ -713,7 +737,7 @@ pub fn render() -> String {
 pub fn unmeasured() -> Vec<String> {
     let mut out = Vec::new();
     for (module, src) in crate::stdlib::MODULES {
-        let m = functions(module, src);
+        let m = with_uses(module, src);
         for f in &m.funcs {
             if let Err(e) = measure(f, &m) {
                 out.push(format!("std::{module}: {}: {e}", f.signature));
@@ -743,11 +767,14 @@ wherever it is written, and std declares no variables of its own: the
   what the expression costs, as often as the function reads it.
 * **Variables**: Workshop variables the call adds, global and player
   together, beyond the program's own and the receiver's fields.
-* **Texts**: `Custom String` values the call creates.
-* **Entities**: HUD texts, in-world texts, progress bars, effects, beams
-  and icons the call creates each time it runs. How many exist depends on
-  how often the rule runs and for whom (`docs/design/phase3.md` D0.4 asks
-  the game).
+* **Strings**: `Custom String` values the call creates.
+* **Texts**: HUD texts, in-world texts and progress bars the call creates
+  each time it runs, out of the game's one pool of 128 texts, counted per
+  text whoever sees it.
+* **Entities**: effects, beams and icons the call creates each time it
+  runs, out of the game's other pool of 128. How many of either exist
+  depends on how often the rule runs and for whom: a text created in a
+  rule that runs for each player takes a slot per player.
 * **Arguments**: `fixed` when the body reads each argument once, so the
   cost is the same wherever the call is written. Otherwise the cost
   depends on the arguments, and the column says which are read more than
