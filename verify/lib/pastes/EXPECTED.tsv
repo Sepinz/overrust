@@ -1,4 +1,4 @@
-paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-105-gd5d1361 sha256:78d2fbe5be3f0cbd25beb3c789ad6472f911bae89c5a7e9e8a8b4c0f5b1ebc5c
+paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-123-gd73dded sha256:84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade
 p1-textcap	T0	LCE kind after a refused effect	C10	control	1	1
 p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128	128, 128
 p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0	0
@@ -44,6 +44,6 @@ p4-leave	V3	entity change, own beam	C30	leave_removes_own.beam = yes / no	-1 / 0
 p4-leave	V4	text change, own in-world text and bar	C30	leave_removes_own.world, .hud_bar = yes / no	-2 / 0 (-1: one of them)	-2
 p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = no, .icon = no / yes	0 / -1	0
 p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = yes (finding 4 b)	-1 or -2	0
-p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0	-1, -1, -1 (rule ran 0)
-p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each	-1, -1, -1 (rule ran 0)
-p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0	99 (rule ran 0)
+p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0	42, 0, 1 (rule ran 1)
+p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each	42, 0, 1 (rule ran 1)
+p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0	-1 (rule ran 1)

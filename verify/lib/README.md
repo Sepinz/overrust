@@ -91,11 +91,11 @@ Three rows were measured on one kind only, so the other kinds rest on assumed ro
 
 Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. Every header is a fixed label of at most 40 characters; readings and verdicts are in the subheader. INFO rows name the hypothesis each reading matches. A reading about an entity counts only if a control row shows the entity was made; otherwise its INFO row says "not decided". V6 says "rule did not run" when the left rule never fired.
 
-`pastes/gen.py` compiles the pastes with the pinned build, phase3/main fd84d7e (sha256 `0d2e92543c8f63c37ef53832ffe90635b312a9723a5fdaa6fe6ff856627e5569`). It produced the same .ow bytes as d5d1361, so only the first line of `MANIFEST.tsv` changed, which names the build. That line shows `git describe` of the checkout the generator ran in, 147b968; that commit changed only `verify/lib` Python. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
+`pastes/gen.py` compiles the pastes with the pinned build: this branch rebased on phase3/main 979dbfe (sim-perf), `v1.0.0-rc.4-123-gd73dded`, sha256 `84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade`. Its .ow bytes are the same as those of d5d1361 and fd84d7e, so only the first line of `MANIFEST.tsv` changed, which names the build. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
 
 ## Differential run: N = 60, seed 1000
 
-`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 against phase3/main fd84d7e, which includes sim-ledger (019ace8). The binary is `v1.0.0-rc.4-117-gfd84d7e`, sha256 `0d2e92543c8f63c37ef53832ffe90635b312a9723a5fdaa6fe6ff856627e5569`. The report says `-dirty` only because `verify/lib/test_diff.py` had uncommitted edits; no Rust source was changed.
+`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 against this branch rebased on phase3/main 979dbfe, which includes sim-ledger (019ace8) and sim-perf. The binary is `v1.0.0-rc.4-123-gd73dded`, built from a clean tree, sha256 `84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade`. An earlier run on fd84d7e (sha256 `0d2e9254…`) gave the same result.
 
 **Totals**
 
@@ -105,7 +105,7 @@ Each paste shows a top line `N passed N failed`, a report code (one bit per cont
 
 **Findings**
 
-There are none: no difference of any class (measured, derived, assumed, unknown, runner or unexplained). `test_diff.py` pins this state. It fails on any measured finding. It also checks Player Left Match (T8) on every checkpoint after a leave, so it fails if T8 comes back. That check fails against d5d1361 and passes against fd84d7e.
+There are none: no difference of any class (measured, derived, assumed, unknown, runner or unexplained). `test_diff.py` pins this state. It fails on any measured finding. It also checks Player Left Match (T8) on every checkpoint after a leave, so it fails if T8 comes back. That check fails against d5d1361 and passes against fd84d7e and 979dbfe.
 
 The two earlier findings came from older builds:
 
