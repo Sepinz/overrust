@@ -183,6 +183,17 @@ global tb = null;
 global a1_ok: Number = 0;
 global a1_e: Number = -1;
 global a1_t: Number = -1;
+global want_t: Number = 0;
+global own_t: [Any] = [];
+global new_t: [Any] = [];
+global w5_made: Number = 0;
+global w5_t: Number = 0;
+global w5_reused: Number = 0;
+global w5_destroy: Number = 99;
+global w6_made: Number = 0;
+global w6_text = null;
+global w6_join: Number = 99;
+global w6_leave: Number = 99;
 
 // The bot's own rule makes an icon when asked (W4), once.
 #[allow(W0605)]
@@ -190,6 +201,18 @@ rule "P6 bot's own" on each_player(team: All, player: All) when is_dummy_bot(eve
     create_icon(visible_to: all_players(), position: vector(0, 2, 0), icon: Icon::Skull, reevaluation: IconReevaluation::None);
     own_icon = last_created_entity();
     want = 0;
+}
+
+// W5: the bot's own rule makes a HUD text, an in-world text and a progress bar text, once.
+#[allow(W0605, W0607)]
+rule "P6 bot's own texts" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && want_t == 1 {
+    create_hud_text(visible_to: all_players(), header: "W5", location: HudLocation::Right, sort_order: 60, reevaluation: HudReevaluation::None);
+    own_t.push(last_text_id());
+    create_in_world_text(visible_to: all_players(), header: "W5", position: vector(0, 2, 0));
+    own_t.push(last_text_id());
+    create_progress_bar_hud_text(visible_to: all_players(), value: 50);
+    own_t.push(last_text_id());
+    want_t = 0;
 }
 
 // A1: another rule creates an effect and a HUD text while the main rule waits.
@@ -295,6 +318,50 @@ rule "P6 leave texts" {
     w4_after = entity_count() - e0;
     clear_all();
 
+    // W5: the bot's own texts; after the leave, three new texts, then the
+    // three destroys of the bot's ids. Was an id reused, and does a destroy touch a live text?
+    stage = 6;
+    small_message(all_players(), "P6 W5: destroying texts the game removed");
+    join_bot();
+    pre_t = text_count();
+    want_t = 1;
+    wait(0.5);
+    w5_made = text_count() - pre_t;
+    leave_bot();
+    w5_t = text_count() - t0;
+    create_hud_text(visible_to: all_players(), header: "W5 new", location: HudLocation::Right, sort_order: 60, reevaluation: HudReevaluation::None);
+    new_t.push(last_text_id());
+    create_in_world_text(visible_to: all_players(), header: "W5 new", position: vector(0, 3, 0));
+    new_t.push(last_text_id());
+    create_progress_bar_hud_text(visible_to: all_players(), value: 25);
+    new_t.push(last_text_id());
+    w5_reused = new_t.filter(|t| own_t.contains(t)).len();
+    wait(0.25);
+    t0 = text_count();
+    destroy_hud_text(own_t[0]);
+    destroy_in_world_text(own_t[1]);
+    destroy_progress_bar_hud_text(own_t[2]);
+    wait(0.25);
+    w5_destroy = text_count() - t0;
+    clear_all();
+
+    // W6: a HUD text visible to a player array, re-evaluated; a bot joins, then leaves.
+    stage = 7;
+    small_message(all_players(), "P6 W6: a re-evaluated text as a bot comes and goes");
+    pre_t = text_count();
+    create_hud_text(visible_to: all_players(), header: "W6", location: HudLocation::Right, sort_order: 60,
+        reevaluation: HudReevaluation::VisibleToAndString);
+    w6_text = last_text_id();
+    wait(0.25);
+    w6_made = text_count() - pre_t;
+    pre_t = text_count();
+    join_bot();
+    w6_join = text_count() - pre_t;
+    leave_bot();
+    w6_leave = text_count() - pre_t;
+    destroy_hud_text(w6_text);
+    clear_all();
+
     // A1: create in this rule, let another rule create while this one waits, then read.
     stage = 5;
     small_message(all_players(), "P6 A1: adopt across a wait");
@@ -313,12 +380,14 @@ rule "P6 leave texts" {
         subheader: format!("report code: {}   stage {}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 
-    report(1, 1, "W0 every bot joined (4 of 4)", ok_join == 4, format!("{} of 4", ok_join));
+    report(1, 1, "W0 every bot joined (6 of 6)", ok_join == 6, format!("{} of 6", ok_join));
     report(2, 2, "W1-W3 each text was made", w1_made == 1 && w2_made == 1 && w3_made == 1,
         format!("W1 +{}, W2 +{}, W3 +{} (1 each)", w1_made, w2_made, w3_made));
     report(3, 4, "W4 the bot made its icon", w4_made == 1, format!("Entity Count +{} (1)", w4_made));
     report(4, 8, "W4 a live destroy works after", w4_after == -1, format!("{} (-1)", w4_after));
     report(5, 16, "A1 the other rule created", a1_ok == 1, format!("{} (1): ran, made two new ids", a1_ok));
+    report(12, 32, "W5 the bot's rule made 3 texts", w5_made == 3, format!("Text Count +{} (3)", w5_made));
+    report(13, 64, "W6 the re-evaluated text made", w6_made == 1, format!("Text Count +{} (1)", w6_made));
     info(6, "W1 bot-only text on leave", format!("texts {}: {}   -1 goes, 0 stays", w1_t,
         if w1_made != 1 { "not decided: the text was not made" } else if w1_t == -1 { "goes" } else if w1_t == 0 { "stays" } else { "neither" }));
     info(7, "W2 text placed on the bot", format!("texts {}: {}   -1 goes, 0 stays", w2_t,
@@ -331,5 +400,11 @@ rule "P6 leave texts" {
         if a1_ok != 1 { "not decided: the other rule did not create" } else if a1_e == 2 { "takes the other rule's" } else if a1_e == 0 { "keeps its own" } else { "neither" }));
     info(11, "A1 LTI after the wait (q7)", format!("kind {}: {}   0 own, 1 Null, 2 the other rule's, 3 else", a1_t,
         if a1_ok != 1 { "not decided: the other rule did not create" } else if a1_t == 2 { "takes the other rule's" } else if a1_t == 0 { "keeps its own" } else { "neither" }));
+    info(14, "W5 the bot's texts on leave", format!("texts {}: {}   -3 all go, 0 all stay", w5_t,
+        if w5_made != 3 { "not decided: the texts were not made" } else if w5_t == -3 { "all go" } else if w5_t == 0 { "all stay" } else { "some go" }));
+    info(15, "W5 destroys of removed texts", format!("{}, ids reused {}: {}   0 harmless, -k k live texts gone", w5_destroy, w5_reused,
+        if w5_made != 3 || w5_t != -3 { "not decided: the game did not remove all three" } else if w5_destroy == 0 { "harmless" } else { "REMOVED A LIVE TEXT" }));
+    info(16, "W6 Text Count at join, leave", format!("{}, {}: {}   0, 0 one text per text", w6_join, w6_leave,
+        if w6_made != 1 { "not decided: the text was not made" } else if w6_join == 0 && w6_leave == 0 { "unchanged" } else { "CHANGED" }));
     stage = 99;
 }

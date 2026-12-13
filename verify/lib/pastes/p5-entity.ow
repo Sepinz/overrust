@@ -1,0 +1,689 @@
+settings
+{
+    main {
+        Description: "OverRust library check P5: std::entity glue rules E1-E4 in a small mode. Stand still; the report appears about 30 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: made
+		7: fresh
+		8: nulls
+		9: last_id
+		10: held
+		11: e0
+		12: t0
+		13: reset_requested
+		14: bot
+		15: ok_join
+		16: ok
+		17: lens
+		18: gap_leave
+		19: auras_now
+		20: sla
+		21: lvl
+		22: free_sum
+		23: tfree_sum
+		24: fit_ok
+		25: sweep
+		26: trails_ids
+		27: trails_owners
+		28: marks_ids
+		29: marks_owners
+		30: load_level
+		31: _tmp0
+		32: _tmp1
+		33: _tmp2
+		34: detail
+		35: detail_2
+		36: detail_3
+		37: detail_4
+		38: detail_5
+		39: detail_6
+		40: detail_7
+		41: detail_8
+		42: detail_9
+		43: detail_10
+		44: detail_11
+		45: make_effects_n
+		46: make_texts_n
+		47: make_bars_n
+		48: make_world_n
+		49: give_who
+		50: h
+		51: _hoist51
+		52: _hoist52
+
+	player:
+		0: aura_id
+		1: _tmp0
+		2: _tmp1
+		3: _tmp2
+		4: _tmp3
+}
+
+subroutines
+{
+	0: make_effects
+	1: make_texts
+	2: make_bars
+	3: make_world
+	4: clear_all
+	5: give
+	6: note
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.last_id = Null;
+		Global.held = Null;
+		Global.trails_ids = Empty Array;
+		Global.trails_owners = Empty Array;
+		Global.marks_ids = Empty Array;
+		Global.marks_owners = Empty Array;
+		Global.bot = Null;
+		Global.ok = Empty Array;
+		Global.lens = Empty Array;
+		Global.gap_leave = -99;
+		Global.sla = -1;
+		Global.lvl = -1;
+		Global.free_sum = -1;
+		Global.tfree_sum = -1;
+	}
+}
+
+rule("Aura")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Alive(Event Player) == True;
+		Event Player.aura_id == Null;
+	}
+
+	actions
+	{
+		Create Effect(All Players(All Teams), Good Aura, Color(Sky Blue), Event Player, 1, Visible To Position and Radius);
+		Event Player.aura_id = Last Created Entity;
+		Wait(1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("Slow motion when overloaded")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.load_level == 2;
+	}
+
+	actions
+	{
+		Set Slow Motion(70);
+		Wait Until(Global.load_level < 2, 99999);
+		Set Slow Motion(100);
+	}
+}
+
+rule("entity: cleanup on died")
+{
+	event
+	{
+		Player Died;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Destroy Effect(Event Player.aura_id);
+		Event Player.aura_id = Null;
+		Event Player._tmp0 = Event Player;
+		Event Player._tmp1 = Count Of(Global.trails_owners);
+		For Player Variable(Event Player, _tmp2, 0, Event Player._tmp1, 1);
+			Event Player._tmp3 = (Event Player._tmp1 - 1) - Event Player._tmp2;
+			Global._hoist51 = Event Player._tmp3;
+			If(Global.trails_owners[Global._hoist51] == Event Player._tmp0);
+				Destroy Effect(Global.trails_ids[Global._hoist51]);
+				Modify Global Variable(trails_ids, Remove From Array By Index, Global._hoist51);
+				Modify Global Variable(trails_owners, Remove From Array By Index, Global._hoist51);
+			End;
+		End;
+		Event Player._tmp0 = Event Player;
+		Event Player._tmp1 = Count Of(Global.marks_owners);
+		For Player Variable(Event Player, _tmp2, 0, Event Player._tmp1, 1);
+			Event Player._tmp3 = (Event Player._tmp1 - 1) - Event Player._tmp2;
+			Global._hoist51 = Event Player._tmp3;
+			If(Global.marks_owners[Global._hoist51] == Event Player._tmp0);
+				Destroy Icon(Global.marks_ids[Global._hoist51]);
+				Modify Global Variable(marks_ids, Remove From Array By Index, Global._hoist51);
+				Modify Global Variable(marks_owners, Remove From Array By Index, Global._hoist51);
+			End;
+		End;
+	}
+}
+
+rule("entity: cleanup on left")
+{
+	event
+	{
+		Player Left Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Global.sweep = True;
+	}
+}
+
+rule("entity: sweep the pool")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.sweep == True;
+	}
+
+	actions
+	{
+		Global.sweep = False;
+		Wait(0.016, Ignore Condition);
+		Global._tmp0 = Count Of(Global.trails_owners);
+		For Global Variable(_tmp1, 0, Global._tmp0, 1);
+			Global._tmp2 = (Global._tmp0 - 1) - Global._tmp1;
+			If((Global.trails_owners[Global._tmp2] != Null) && (!Entity Exists(Global.trails_owners[Global._tmp2])));
+				Destroy Effect(Global.trails_ids[Global._tmp2]);
+				Modify Global Variable(trails_ids, Remove From Array By Index, Global._tmp2);
+				Modify Global Variable(trails_owners, Remove From Array By Index, Global._tmp2);
+			End;
+		End;
+		Global._tmp1 = Count Of(Global.marks_owners);
+		For Global Variable(_tmp0, 0, Global._tmp1, 1);
+			Global._tmp2 = (Global._tmp1 - 1) - Global._tmp0;
+			If((Global.marks_owners[Global._tmp2] != Null) && (!Entity Exists(Global.marks_owners[Global._tmp2])));
+				Destroy Icon(Global.marks_ids[Global._tmp2]);
+				Modify Global Variable(marks_ids, Remove From Array By Index, Global._tmp2);
+				Modify Global Variable(marks_owners, Remove From Array By Index, Global._tmp2);
+			End;
+		End;
+		Loop If Condition Is True;
+	}
+}
+
+rule("entity: reset")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.reset_requested == True;
+	}
+
+	actions
+	{
+		Global.reset_requested = False;
+		For Global Variable(_tmp0, 0, Count Of(Global.trails_ids), 1);
+			Destroy Effect(Global.trails_ids[Global._tmp0]);
+		End;
+		Global.trails_ids = Empty Array;
+		Global.trails_owners = Empty Array;
+		For Global Variable(_tmp0, 0, Count Of(Global.marks_ids), 1);
+			Destroy Icon(Global.marks_ids[Global._tmp0]);
+		End;
+		Global.marks_ids = Empty Array;
+		Global.marks_owners = Empty Array;
+		Global._tmp0 = All Players(All Teams);
+		For Global Variable(_tmp1, 0, Count Of(Global._tmp0), 1);
+			Global._hoist51 = Global._tmp0[Global._tmp1];
+			Destroy Effect(Global._hoist51.aura_id);
+			Global._hoist51.aura_id = Null;
+		End;
+	}
+}
+
+rule("entity: load")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(True);
+			Global._tmp0 = Server Load Average;
+			If(Global._tmp0 >= 240);
+				Global.load_level = 2;
+			Else If(Global._tmp0 < 160);
+				Global.load_level = 0;
+			Else If((Global._tmp0 >= 180) && (Global.load_level == 0));
+				Global.load_level = 1;
+			Else If((Global._tmp0 < 220) && (Global.load_level == 2));
+				Global.load_level = 1;
+			End;
+			Wait(0.5, Ignore Condition);
+		End;
+	}
+}
+
+rule("P5 entity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Call Subroutine(clear_all);
+		Global._tmp0 = All Players(All Teams);
+		For Global Variable(_tmp1, 0, Count Of(Global._tmp0), 1);
+			Global._tmp0[Global._tmp1].aura_id = Null;
+		End;
+		Wait(1.5, Ignore Condition);
+		Global.e0 = Entity Count - Count Of(Filtered Array(All Players(All Teams), Current Array Element.aura_id != Null));
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("P5 S1: the host's pool entries"));
+		Global.give_who = Global.host;
+		Call Subroutine(give);
+		Call Subroutine(note);
+		Global.stage = 2;
+		Small Message(All Players(All Teams), Custom String("P5 S2: a bot joins"));
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 5, Position Of(Global.host) + Vector(4, 0, 0), Forward);
+		Wait(1.5, Ignore Condition);
+		Global.bot = Players In Slot(5, Global.bot_team);
+		If(Global.bot != Null);
+			Global.ok_join = 1;
+		End;
+		Wait Until(Global.bot.aura_id != Null, 3);
+		Global.give_who = Global.bot;
+		Call Subroutine(give);
+		Call Subroutine(note);
+		Global.stage = 3;
+		Small Message(All Players(All Teams), Custom String("P5 S3: the bot dies (E1)"));
+		Wait Until(Is Alive(Global.bot), 5);
+		Kill(Global.bot, Null);
+		Wait(0.5, Ignore Condition);
+		Global.auras_now = (Global.bot.aura_id == Null) ? 1 : 0;
+		Call Subroutine(note);
+		Global.stage = 4;
+		Small Message(All Players(All Teams), Custom String("P5 S4: the bot respawns"));
+		Respawn(Global.bot);
+		Wait(1.5, Ignore Condition);
+		Wait Until(Global.bot.aura_id != Null, 3);
+		Global.give_who = Global.bot;
+		Call Subroutine(give);
+		Call Subroutine(note);
+		Global.stage = 5;
+		Small Message(All Players(All Teams), Custom String("P5 S5: the bot leaves (E2)"));
+		Destroy Dummy Bot(Global.bot_team, 5);
+		Wait(1, Ignore Condition);
+		Global.gap_leave = Entity Count - (((Global.e0 + Count Of(Filtered Array(All Players(All Teams), Current Array Element.aura_id != Null))) + Count Of(Global.trails_owners)) + Count Of(Global.marks_owners));
+		Modify Global Variable(lens, Append To Array, (Count Of(Global.trails_owners) * 10) + Count Of(Global.marks_owners));
+		Global.stage = 6;
+		Global._hoist51 = 128 - Entity Count;
+		Global.free_sum = Global._hoist51 + Entity Count;
+		Global.tfree_sum = ((112 - Text Count) + 16) + Text Count;
+		Global.fit_ok = (((Entity Count + Global._hoist51) <= 128) && (!((Entity Count + (Global._hoist51 + 1)) <= 128))) ? 1 : 0;
+		Global.stage = 7;
+		Small Message(All Players(All Teams), Custom String("P5 S7: a reset (E3)"));
+		Global.give_who = Global.host;
+		Call Subroutine(give);
+		Global.reset_requested = True;
+		Wait(0.016, Ignore Condition);
+		Modify Global Variable(lens, Append To Array, (Count Of(Global.trails_owners) * 10) + Count Of(Global.marks_owners));
+		Wait(1.5, Ignore Condition);
+		Call Subroutine(note);
+		Global.stage = 8;
+		Global.sla = Server Load Average;
+		Global.lvl = Global.load_level;
+		Global.stage = 90;
+		Call Subroutine(clear_all);
+		Create HUD Text(All Players(All Teams), Custom String("P5 entity  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.detail = Custom String("pools {0}, accounted {1} (21, 1)", First Of(Global.lens), First Of(Global.ok));
+		If((First Of(Global.lens) == 21) && (First Of(Global.ok) == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S1 host: 2 trails, 1 mark"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S1 host: 2 trails, 1 mark"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global._hoist51 = Global.lens[1];
+		Global._hoist52 = Global.ok[1];
+		Global.detail_2 = Custom String("joined {0}, pools {1}, accounted {2} (1, 42, 1)", Global.ok_join, Global._hoist51, Global._hoist52);
+		If(((Global.ok_join == 1) && (Global._hoist51 == 42)) && (Global._hoist52 == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S2 bot joined, 4 + 2 trails"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S2 bot joined, 4 + 2 trails"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global._hoist51 = Global.lens[2];
+		Global._hoist52 = Global.ok[2];
+		Global.detail_3 = Custom String("pools {0}, aura none {1}, accounted {2} (21, 1, 1)", Global._hoist51, Global.auras_now, Global._hoist52);
+		If(((Global._hoist51 == 21) && (Global.auras_now == 1)) && (Global._hoist52 == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S3 E1 on death"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S3 E1 on death"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global._hoist51 = Global.lens[3];
+		Global._hoist52 = Global.ok[3];
+		Global.detail_4 = Custom String("pools {0}, accounted {1} (42, 1)", Global._hoist51, Global._hoist52);
+		If((Global._hoist51 == 42) && (Global._hoist52 == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S4 respawn, aura and entries"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S4 respawn, aura and entries"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global._hoist51 = Global.lens[4];
+		Global.detail_5 = Custom String("pools {0} (21)", Global._hoist51);
+		If(Global._hoist51 == 21);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S5 E2 sweeps the leaver"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S5 E2 sweeps the leaver"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.detail_6 = Custom String("entities {0}, texts {1}, fit {2} (128, 128, 1)", Global.free_sum, Global.tfree_sum, Global.fit_ok);
+		If(((Global.free_sum == 128) && (Global.tfree_sum == 128)) && (Global.fit_ok == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S6 budgets add up to 128"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S6 budgets add up to 128"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global._hoist51 = Global.lens[5];
+		Global.detail_7 = Custom String("pools {0} (0)", Global._hoist51);
+		If(Global._hoist51 == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S7 E3 empties the pools"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S7 E3 empties the pools"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global._hoist51 = Global.ok[4];
+		Global._hoist52 = Global.lens[6];
+		Global.detail_8 = Custom String("accounted {0}, pools {1} (1, 0)", Global._hoist51, Global._hoist52);
+		If((Global._hoist51 == 1) && (Global._hoist52 == 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S7 auras back, all accounted"), Global.detail_8, Null, Left, 8, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S7 auras back, all accounted"), Global.detail_8, Null, Left, 8, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 128;
+		End;
+		Global.detail_9 = Custom String("level {0} (0, 1 or 2)", Global.lvl);
+		If(((Global.lvl == 0) || (Global.lvl == 1)) || (Global.lvl == 2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S8 E4 gives a level"), Global.detail_9, Null, Left, 9, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S8 E4 gives a level"), Global.detail_9, Null, Left, 9, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 256;
+		End;
+		Global.detail_10 = Custom String("unaccounted after the leave {0}: {1}   0 the game removed it, 1 it stayed", Global.gap_leave, (Global.gap_leave == 0) ? Custom String("removed") : ((Global.gap_leave == 1) ? Custom String("STAYED: a leak E2 cannot sweep") : Custom String("neither")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  S5 leaver's own aura (C28)"), Global.detail_10, Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_11 = Custom String("{0} at the end; level {1}   180/240 are placeholders (Q8)", Global.sla, Global.lvl);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  S8 Server Load Average"), Global.detail_11, Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}
+
+rule("make_effects")
+{
+	event
+	{
+		Subroutine;
+		make_effects;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < Global.make_effects_n);
+			Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Created Entity;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_texts")
+{
+	event
+	{
+		Subroutine;
+		make_texts;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_texts_n);
+			Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+			If(Last Text ID == Null);
+				Global.nulls += 1;
+			Else If(Last Text ID != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Text ID;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_bars")
+{
+	event
+	{
+		Subroutine;
+		make_bars;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_bars_n);
+			Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_world")
+{
+	event
+	{
+		Subroutine;
+		make_world;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_world_n);
+			Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("clear_all")
+{
+	event
+	{
+		Subroutine;
+		clear_all;
+	}
+
+	actions
+	{
+		Destroy All HUD Text;
+		Destroy All In-World Text;
+		Destroy All Progress Bar HUD Text;
+		Destroy All Progress Bar In-World Text;
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+	}
+}
+
+rule("give")
+{
+	event
+	{
+		Subroutine;
+		give;
+	}
+
+	actions
+	{
+		Create Effect(All Players(All Teams), Sphere, Color(Red), Position Of(Global.give_who), 0.5, None);
+		Global._tmp0 = Last Created Entity;
+		Global._tmp1 = Global.give_who;
+		If(Global._tmp0 == Null);
+		Else If(Count Of(Global.trails_owners) >= 8);
+			Destroy Effect(Global._tmp0);
+		Else;
+			Modify Global Variable(trails_ids, Append To Array, Global._tmp0);
+			Modify Global Variable(trails_owners, Append To Array, Global._tmp1);
+		End;
+		Create Effect(All Players(All Teams), Sphere, Color(Red), Position Of(Global.give_who), 0.5, None);
+		Global._tmp0 = Last Created Entity;
+		Global._tmp1 = Global.give_who;
+		If(Global._tmp0 == Null);
+		Else If(Count Of(Global.trails_owners) >= 8);
+			Destroy Effect(Global._tmp0);
+		Else;
+			Modify Global Variable(trails_ids, Append To Array, Global._tmp0);
+			Modify Global Variable(trails_owners, Append To Array, Global._tmp1);
+		End;
+		Create Icon(All Players(All Teams), Position Of(Global.host) + Vector(0, 3, 0), Flag, Visible To and Position, Color(White), True);
+		Global.h = Last Created Entity;
+		Global._tmp0 = Global.give_who;
+		If(Global.h == Null);
+		Else If(Count Of(Global.marks_owners) >= 4);
+			Destroy Icon(Global.h);
+		Else;
+			Modify Global Variable(marks_ids, Append To Array, Global.h);
+			Modify Global Variable(marks_owners, Append To Array, Global._tmp0);
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("note")
+{
+	event
+	{
+		Subroutine;
+		note;
+	}
+
+	actions
+	{
+		Modify Global Variable(ok, Append To Array, (Entity Count == (((Global.e0 + Count Of(Filtered Array(All Players(All Teams), Current Array Element.aura_id != Null))) + Count Of(Global.trails_owners)) + Count Of(Global.marks_owners))) ? 1 : 0);
+		Modify Global Variable(lens, Append To Array, (Count Of(Global.trails_owners) * 10) + Count Of(Global.marks_owners));
+	}
+}

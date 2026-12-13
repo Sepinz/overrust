@@ -99,15 +99,18 @@ def decode(seq: P.Seq, values: list) -> list[Obs]:
     return out
 
 
-def run(seq: P.Seq, binary: Path, workdir: Path | None = None, keep: bool = False) -> SimResult:
+def run(seq: P.Seq, binary: Path, workdir: Path | None = None, keep: bool = False,
+        src: str | None = None, seconds: int | None = None) -> SimResult:
+    """Run `seq` (lowered first) as emit.ovr writes it, or run `src`, a
+    program with the same observation layout (diff/libemit.py)."""
     seq = P.lower(seq) if any(not isinstance(op, P.GAME_OPS) for op in seq.ops) else seq
-    src = emit.ovr(seq)
+    src = emit.ovr(seq) if src is None else src
     tmp = Path(workdir or tempfile.mkdtemp(prefix="libv-"))
     tmp.mkdir(parents=True, exist_ok=True)
     path = tmp / f"seq-{seq.seed}-{seq.layer}-{seq.kind}.ovr"
     path.write_text(src, encoding="utf-8")
     cmd = [str(binary), "simulate", str(path), "--json", "--scenario", "bots",
-           "--seconds", str(emit.seconds(seq)), "-q"]
+           "--seconds", str(seconds or emit.seconds(seq)), "-q"]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if not keep:
         try:

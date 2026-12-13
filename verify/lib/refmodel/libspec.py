@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .obs import is_unknown
-from .pools import (Adopt, Create, Destroy, Measure, PoolDestroy, PoolPush, SetNone, Tick,
+from .pools import (Adopt, Create, Destroy, Measure, PoolDestroy, PoolPush, SetNone, Tick, text_count,
                     World, action_for, find_dead, find_live, player, pool_entries, pool_kind, pool_max, var_kind,
                     var_value)
 
@@ -106,6 +106,17 @@ class UiLine:
 
 
 @dataclass(frozen=True)
+class UiLineGuarded:
+    """std::ui's reading of a `ui` function (phase3/lib-ui 2344486): it
+    creates only below the text cap and adopts only when Text Count rose
+    by one, else the handle is none. Fixes design finding 1."""
+    kind: str
+    var: str
+    maker: str = "global"
+    visible_to: str = "all"
+
+
+@dataclass(frozen=True)
 class GlueDeath:
     player: str
 
@@ -126,7 +137,7 @@ class GlueReset:
 
 
 LIB_OPS = (Keep, Release, ReleaseGone, RecycleOldest, Clear, HandleDestroy, EntitiesFree, TextsFree,
-           EntitiesFit, TextsFit, UiLine, GlueDeath, GlueLeave, GlueLeaverHandles, GlueReset)
+           EntitiesFit, TextsFit, UiLine, UiLineGuarded, GlueDeath, GlueLeave, GlueLeaverHandles, GlueReset)
 
 
 def _is_none(value) -> bool:
@@ -173,6 +184,10 @@ def expand(op, world: World) -> tuple:
     if isinstance(op, TextsFit):
         return (Measure(op.name, "text", TEXT_CAP, op.reserve, op.n),)
     if isinstance(op, UiLine):
+        return (Create(op.kind, op.var, op.maker, op.visible_to),)
+    if isinstance(op, UiLineGuarded):
+        if text_count(w) >= TEXT_CAP:
+            return (SetNone(op.var),)
         return (Create(op.kind, op.var, op.maker, op.visible_to),)
     if isinstance(op, GlueDeath):
         return tuple(Release(p, op.player) for p in _pool_names(w))
