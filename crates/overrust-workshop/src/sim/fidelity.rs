@@ -158,7 +158,7 @@ registry! {
         "render.ow V1 to V4 (2026-12-05): `{1, 2, 3}` showed `1`, `{5}` `5`, an empty array nothing, `{{1, 2}, {3}}` `1`",
         "an array written into a Custom String showed its first element (an array's own first, and so on), or nothing when empty";
     TEXT_VECTOR = "text.vector", Measured,
-        "render.ow V6 (2026-12-05): `Up` and `First Of(Up)` showed `(0.00, 1.00, 0.00)`; V5: 3 showed `3` and 0.5 `0.50`, so only a vector's components always have two decimals. Not checked: negative zero (the simulator writes -0.0 and -0.001 as `-0.00`) and rounding at the third decimal (the simulator rounds its f64 at .xx5, where the game's f32 may differ)",
+        "render.ow V6 (2026-12-05): `Up` and `First Of(Up)` showed `(0.00, 1.00, 0.00)`; V5: 3 showed `3` and 0.5 `0.50`, so only a vector's components always have two decimals. geometry.ow G10 (2026-12-05, 2026-12-09, 2026-12-12): a direction from angles (90, 0) showed `(1.00, 0.00, -0.00)`: the game writes a tiny negative component (the single-precision cosine of 90 degrees) as `-0.00`, as the simulator writes -0.001. Not checked: an exact -0.0 (the simulator writes it as `-0.00`) and rounding at the third decimal (the simulator rounds its f64 at .xx5, where the game's f32 may differ)",
         "a vector written into a Custom String showed each component with two decimals";
     TEXT_PATTERN = "text.pattern", Derived,
         "render.ow V13 to V15 (2026-12-05): `String Split` on `First Of(Up)` split at `(0.00, 1.00, 0.00)`, on `Empty Array` left the text whole, and `String Replace` by `Empty Array` removed the pattern; a non-empty array taken as its first element's text (V1) is not checked",
@@ -196,8 +196,8 @@ registry! {
     ARRAY_CONTAINS_DEEP = "array.contains-deep", Assumed,
         "n-ledger.ow R4 (2026-12-12) measured rows of numbers, one level of arrays; rows that hold arrays themselves were not tried",
         "`Array Contains` compared elements that hold arrays within arrays (two levels or more) element by element, as it does rows of numbers";
-    ARRAY_NESTED_CAP = "array.nested-cap", Unknown,
-        "the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not",
+    ARRAY_NESTED_CAP = "array.nested-cap", Derived,
+        "the limit of 1,000 elements is measured for flat arrays (check L4); arrays.ow R2 (PASS in the sittings of 2026-12-05, 2026-12-09, the batch of 2026-12-10 and 2026-12-12): 400 rows of three numbers, 1,200 numbers in all, were kept whole (400 rows, last row of length 3, last value 1197), and R3 popped a row back whole. So the limit counts rows, not the numbers inside them, at that size. Not measured: rows of 1,000 or more, a row that holds arrays, other shapes",
         "an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit";
     ARRAY_WRITE_CAP = "array.write-cap", Assumed,
         "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked",
@@ -232,9 +232,54 @@ registry! {
     MATCH_TIME_END = "world.match-time-end", Unknown,
         "F4j read the clock only between 30 s and 0.75 s: what `Match Time` reads at 0 and after, what the mode does then (the round or the match ending, overtime) and `Pause Match Time` or `Unpause Match Time` anywhere but right after a `Set Match Time` (where it did not stop the clock) are not measured, nor is the start value, nor a `Set Match Time` in hero select, nor the mode changing the clock by itself",
         "`Match Time` held at 0 once the time set ran out (recorded when a read finds it at 0): the mode did not end the round or the match, `Pause Match Time` and `Unpause Match Time` were ignored (recorded as ignored actions), and nothing but `Set Match Time` changed the clock";
+    NUM_F32 = "num.f32", Measured,
+        "checks I2 (IG01, S05, S09, S12): `16777216 + 1` equals 16777216; A16 (IG01): `0.5 / 0.7 == 0.71428573`: a number is a 32-bit float",
+        "every arithmetic result was rounded to a 32-bit float (`value::f32_num`)";
+    NUM_POWER_NEGATIVE = "num.power-negative-base", Measured,
+        "check A17 (IG01, S05, S09): `Raise To Power` of -2 by 2, 0 and 1, and of 0 by -1, all gave 0",
+        "`Raise To Power` of a negative base to any power, and of 0 to a negative power, gave 0";
+    NUM_SQRT_NEGATIVE = "num.sqrt-negative", Measured,
+        "check I3 (IG01, S05, S09, S12): `Square Root(-4)` gave 0",
+        "`Square Root` of a negative number gave 0";
+    FOR_STEP_ZERO = "sched.for-step-zero", Measured,
+        "check F1 of hud-std 9b (IG01) and hud-std F1 (S05): a `For` with a step of 0 looped for ever (its body ran on at about twice a second with a `Wait 0.5` in it)",
+        "a `For` loop with a step of 0 never ended (the run stops at the action limit if the body has no wait)";
+    SKIP_DISABLED = "exec.skip-disabled", Measured,
+        "check P1 (IG01, S05, S09): a `Skip` counted the disabled actions it passed",
+        "`Skip(n)` passed a disabled action as one of its n";
+    FILTER_ENDS_INSTANCE = "sched.filter-ends-instance", Measured,
+        "check A22c (IG01 twice, S12): an endless loop under a hero filter ran 0 times while the player was another hero, under a condition 13 times in the same 1.5 s; A22b: a wait with Restart When True under either resumed on return",
+        "a running instance of a rule with a team, slot or hero filter ended when its player stopped matching it; one with a condition went on";
+    PRESS_BUTTON = "world.press-button", Measured,
+        "check T9 (S05, S09, S12): `Press Button` started no rule that waits on `Is Button Held` and left it False",
+        "`Press Button` did not make `Is Button Held` true";
+    DAMAGE_DELAY = "event.damage-delay", Measured,
+        "check T12 (IG01, S09, S12): the event of a `Damage` reached its rule 0.02 s later (one tick is 0.016 s, the display rounds)",
+        "the `Player Took Damage` and `Player Dealt Damage` of an action ran one tick after it";
+    HERO_SELECT = "world.hero-select", Contradicted,
+        "f5-alive.ow F5c (2026-12-12) and S05 2i run C: in hero select `Is Alive` was True, `Is Dead` False and `Has Spawned` False; `Is In Spawn Room` was False there and inside a Skirmish spawn room (IG01 5a). The simulator has no hero select, so the first two agree and `Has Spawned` differs, which nothing records",
+        "a player was alive, had spawned and was in the match from the join; `Is In Spawn Room` was False for every player (a script query)";
+    LEFT_PLAYER = "entity.left-player", Measured,
+        "nulls.ow U14 (S05, S09, B10): a player who left was not equal to Null and `Entity Exists` of them was False; facts f5-alive.ow F5e (2026-12-12): the same one second after the bot left. Their `Is Alive` and `Is Dead` are `world.alive-left`",
+        "a player who left kept their handle: `Entity Exists` of it was False and it was not equal to Null";
+    STATUS_RESTART = "world.status-restart", Measured,
+        "check A24a (IG01 and S12): a `Set Status` re-issued after 1.5 s of 2 left the player rooted at 2.5 s (True): the duration restarts. The simulator ignores `Set Status` as an action (recorded as `ignored:set_status`) but its held value of `Has Status` restarts on a re-issue and read True at 2.5 s too; nothing else of a status is measured",
+        "a re-issued `Set Status` started its duration again (only where the held value of `Has Status` follows the action; the action itself is ignored)";
+    ENTITY_POOLS = "entity.pools", Measured,
+        "pools.ow (S12): E1a, E1b, E1c: the 128 texts are counted per text, not per viewer (one text for everyone counted 1; 127 of 200 for nobody fitted beside it); E2b: 128 texts and 128 effects fit together; E3a, E3b: a slot freed at the cap was reusable in the same tick and in the next, with a new id; E3c is `entity.cap`",
+        "texts were counted per text, apart from effects, icons and beams; a freed slot was reusable at once with a new id";
+    BOT_DEATH_KEEPS = "entity.bot-death-keeps", Measured,
+        "pools.ow E5b, E5c (S12): a bot's death and its respawn removed no text or entity its rules made, and re-ran none; its leaving did (`entity.after-leave`)",
+        "a death or a respawn of a bot removed none of its entities";
+    ARRAY_APPEND_CAP = "array.append-cap", Measured,
+        "check L4 (IG01): appending 1,100 elements kept 1,000; the array is capped at 1,000 elements",
+        "an append to an array of 1,000 elements did nothing";
+    KILL_NULL = "event.kill-null", Measured,
+        "check T5 (S05, S09, S12): `Kill(player, Null)` fired `Player Died` whose `Attacker` was not Null: the victim itself",
+        "`Kill(p, Null)` made the victim its own `Attacker`";
     ORDER_MIXED = "sched.order-mixed", Derived,
         "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09, again 2026-12-10): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked",
-        "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
+        "a global rule and a player rule used one variable in one tick, one writing it: the waits that end in the tick resumed first, then the global rules ran in list order, then the player rules, each player rule player by player (`Order::ResumedFirst`); a test run with `--fidelity strict` also runs it with the player rules first";
     COND_SAMPLED = "cond.sampled", Contradicted,
         "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
         "a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened";

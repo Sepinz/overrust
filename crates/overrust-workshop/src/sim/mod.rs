@@ -2884,6 +2884,8 @@ where
 #[cfg(test)]
 mod join_tests;
 #[cfg(test)]
+mod ledger_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
