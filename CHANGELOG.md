@@ -14,6 +14,10 @@ version may change the language.
   each row with `Array Contains`, which compares whole rows. A needle that
   names the element of an enclosing closure, or is drawn in a condition,
   is refused (E0549). `verify/arrays.ow` changes (re-paste).
+* This branch's simulator change moves the hoisting decision of one corpus
+  program (default goal output depends on the simulator's version for
+  programs whose hoisting is profile-driven); `compare` says the behaviour
+  is the same in all five worlds.
 * **Fixed: constant folding at the number ceiling.** The game holds a
   number above some point between 1e8 and 1e30 at one ceiling value, so
   `3e38 / 1e30` is 1 and `3e38 > 1e30` False; the folder gave 3e8 and True.

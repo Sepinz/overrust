@@ -253,7 +253,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "skip-if",
-        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`; not `Is Alive`/`Is Dead`, which A9 did not check for a Null player, one who left, or hero select; F5a to F5e of 2026-12-12 did, so they could be added). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
+        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`; not `Is Alive`/`Is Dead`, which A9 did not check for a Null player, one who left, or hero select; F5a, F5c, F5d of 2026-12-12 did (F5e unexplained), so they could be added). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
     ),
 ];
 

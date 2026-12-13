@@ -387,7 +387,11 @@ counter, and it keeps its last value after the loop.
   first equal row, or -1. The game's own `Index Of Array Value` would look
   for the row's first element in the rows laid end to end (R4, 2026-12-12),
   so each row is asked with `Array Contains`; the needle must not be the
-  element of an enclosing closure or a draw in a condition (E0549). It binds tighter than
+  element of an enclosing closure or a draw in a condition (E0549). This
+  holds whenever the needle is an array, whatever the array's static type
+  (`[Any]` included); a number needle on an array of arrays is a type error.
+  An `Any` needle in a `[Any]` gets W0439: if both are arrays at run time
+  the game's search is flat; type them to get the row search. It binds tighter than
   `*` and looser than unary `-`.
 * Raw identifiers: `r#loop()` calls the Workshop's `Loop` action, whose
   name is a keyword (likewise `r#break()`, `r#continue()`).

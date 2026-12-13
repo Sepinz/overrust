@@ -20,9 +20,9 @@
 //! `!c` is written without a `Not` (which would cost the saving). `Is Alive`
 //! as `Is Dead` is still left out, but no longer for want of evidence: A9
 //! did not cover a Null player, a player who left or hero select, and
-//! f5-alive.ow F5a to F5e (2026-12-12, game 2.26.0.0) did: `Is Alive ==
+//! f5-alive.ow F5a, F5c, F5d (2026-12-12, game 2.26.0.0; F5e unexplained) did: `Is Alive ==
 //! !Is Dead` held for Null (Alive True, Dead False), the
-//! host at hero select and a bot about to leave. The rewrite is safe on
+//! host at hero select. The rewrite is safe on
 //! that evidence; enabling it is a choice for a later change, since it
 //! changes this pass's output.
 //!

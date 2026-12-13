@@ -126,7 +126,7 @@ registry! {
         "a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0";
     TRIG_DOMAIN = "num.trig-domain", Measured,
         "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, neither equal to 90 or 180; n-ledger.ow N3a, N3b (2026-12-12, game 2.26.0.0): `(asin(2) - 90) * 1e6` -183.11, `(acos(-2) - 180) * 1e6` -167.85, `asin(2) - asin(1)` exactly 0, `asin(2) == 90` False (the row N3b, which gives `asin(1)`, was partly under the title box). Measured: `Arcsine In Degrees(2)` and `Arccosine In Degrees(-2)` are not 90 and 180, but 183.11 and 167.85 millionths less (so the argument is clamped); the single-precision values 90 - 24 * 2^-17 and 180 - 11 * 2^-16 are inferred from those two differences",
-        "`Arcsine In Degrees(2)` gave 89.99981689453125 and `Arccosine In Degrees(-2)` 179.99983215332031, not exactly 90 and 180";
+        "`Arcsine In Degrees(2)` gave 183.11 millionths under 90 and `Arccosine In Degrees(-2)` 167.85 millionths under 180, as the simulator's inferred single-precision values 89.99981689453125 and 179.99983215332031";
     TRIG_ENDS = "num.trig-ends", Unknown,
         "n-ledger.ow N3 (2026-12-12) measured only the arcsine of 2 and the arccosine of -2, in degrees; the arcsine of 1 (it rests on a partly hidden row), of other numbers from 1 up, and of -1 and below, the arccosine of -1, of other numbers up to -1 and of 1 and above, and the radian forms are not measured",
         "an arcsine or arccosine of -1, 1 or beyond, other than the two measured arguments, was taken of the clamped argument: the end value of the measured ones for the arcsine from 1 up and the arccosine from -1 down, exact for the others";
@@ -193,6 +193,9 @@ registry! {
     ARRAY_INDEX_OF_EDGE = "array.index-of-edge", Unknown,
         "n-ledger.ow R4 (2026-12-12) measured arrays of numbers one level deep, needles of numbers and of arrays of numbers; an empty needle, a needle whose first element is an array, rows nested deeper, and rows of other values are not measured",
         "`Index Of Array Value` took an empty needle as searching for 0 (as `First Of` of an empty array is 0), spread rows at every depth (one level was measured), and compared the single values as `==` does";
+    ARRAY_CONTAINS_DEEP = "array.contains-deep", Assumed,
+        "n-ledger.ow R4 (2026-12-12) measured rows of numbers, one level of arrays; rows that hold arrays themselves were not tried",
+        "`Array Contains` compared elements that hold arrays within arrays (two levels or more) element by element, as it does rows of numbers";
     ARRAY_NESTED_CAP = "array.nested-cap", Unknown,
         "the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not",
         "an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit";
@@ -291,7 +294,7 @@ registry! {
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";
     EXISTS_DESTROYED = "entity.exists-destroyed", Derived,
         "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); beams and other entities made by actions are taken the same way, not checked; an icon `Destroy Icon` removed is `entity.exists-destroyed-other`, since an icon of a bot that left did not exist (`entity.exists-icon-left`)",
-        "`Entity Exists` of a destroyed effect, icon or other entity an action made was True";
+        "`Entity Exists` of a destroyed effect was True (effects only: `entity.exists-destroyed-other` for the rest)";
     EXISTS_DESTROYED_OTHER = "entity.exists-destroyed-other", Unknown,
         "nulls.ow U14 (2026-12-09) saw only an effect; pools.ow E5d (2026-12-12) saw the icon of a bot that left not exist while its effect did, so an icon is not like an effect there; whether an icon `Destroy Icon` removed, a beam or another entity still exists is not measured",
         "`Entity Exists` of an icon, beam or other entity a destroy action removed was True, as an effect's is";

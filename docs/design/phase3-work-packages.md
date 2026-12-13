@@ -300,7 +300,7 @@ simulator's ledger records each as measured (`docs/fidelity.md`).
   `num.order-false`. `const-forms` never writes False or True in an ordered
   comparison or a `For` bound.
 - **F5a:** `Is Alive(Null)` True, `Is Dead(Null)` False; `Is Alive ==
-  !Is Dead` held for Null, the host at hero select and a bot about to leave (a destroyed bot's reading was low confidence). `world.alive-null`. The skip-if rewrite of
+  !Is Dead` held for Null, the host at hero select (a destroyed bot's reading was low confidence). `world.alive-null`. The skip-if rewrite of
   `Is Alive` as `Is Dead` is safe on this evidence, not enabled.
 - **N3:** `asin(2)` is `asin(1)`, not 90 (-183.11 millionths); `acos(-2)`
   -167.85 below 180. `num.trig-domain`.

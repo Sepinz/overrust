@@ -882,6 +882,10 @@ where
         match (element, needle) {
             (Value::Array(_), Value::Array(_)) => {
                 self.rely(super::fidelity::ARRAY_CONTAINS_ROWS.dep());
+                let deep = |v: &Value| matches!(v, Value::Array(a) if a.iter().any(|x| matches!(x, Value::Array(_))));
+                if deep(element) || deep(needle) {
+                    self.rely(super::fidelity::ARRAY_CONTAINS_DEEP.dep());
+                }
                 let (eq, banded) = element.eq_banded(needle);
                 if banded {
                     self.rely(super::fidelity::EQ_TOLERANCE.dep());

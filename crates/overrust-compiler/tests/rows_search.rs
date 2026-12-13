@@ -141,3 +141,129 @@ fn a_drawn_needle_in_a_condition_is_refused() {
     let (_, errors) = compile(&src);
     assert_eq!(errors, ["E0549"]);
 }
+
+// ---- review of 4b1c869: repros a.ovr, b.ovr, d.ovr and what they showed.
+
+fn diags(src: &str) -> (Option<String>, Vec<String>) {
+    let (c, _) = compile_str("rows.ovr", src, Options::default());
+    let list = c
+        .diags
+        .list
+        .iter()
+        .map(|d| format!("{:?} {}", d.severity, d.code))
+        .collect();
+    (c.output, list)
+}
+
+fn simulated(out: &str) -> std::collections::HashMap<String, String> {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(out, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    simulate(
+        &p,
+        &Config {
+            ticks: 30,
+            ..Config::default()
+        },
+    )
+    .globals
+    .iter()
+    .map(|(n, v)| (n.clone(), v.to_string()))
+    .collect()
+}
+
+#[test]
+fn a_rows_held_in_any_or_nested_deeper_are_searched_by_row() {
+    // a.ovr: `[Any]` holding rows, rows of rows, a needle built at run time.
+    let src = "global rows: Array<Array<Number>> = [];\n\
+        global anyrows: Array<Any> = [];\n\
+        global nested: Array<Array<Array<Number>>> = [];\n\
+        global at: Number = 0;\nglobal at2: Number = 0;\nglobal at3: Number = 0;\n\
+        global at4: Number = 0;\nglobal s: Number = 0;\nglobal i: Number = 0;\n\
+        rule \"r\" on ongoing_global {\n\
+          rows = [[1, 2], [5, 6]];\n anyrows = [[1, 2], [5, 6]];\n\
+          nested = [[[1], [2]], [[3], [4]]];\n\
+          at = rows.index_of([5, 6]);\n at2 = anyrows.index_of([5, 6]);\n\
+          at3 = nested.index_of([[3], [4]]);\n at4 = rows.index_of([0 + i, 2]);\n\
+          s = [1000000000, 2000000000].sum();\n}\n";
+    let (out, list) = diags(src);
+    let out = out.expect("compiles");
+    assert!(!list.iter().any(|d| d.starts_with("Error")), "{list:?}");
+    let g = simulated(&out);
+    assert_eq!(g["at"], "1");
+    assert_eq!(g["at2"], "1", "an array needle on `[Any]` is a row search");
+    assert_eq!(g["at3"], "1");
+    assert_eq!(g["at4"], "-1");
+    // The sum is left to the game: above 1e8 nothing is folded.
+    assert!(!out.contains("3000000000"), "{out}");
+    assert_eq!(g["s"], "3000000000");
+}
+
+#[test]
+fn b_a_number_needle_on_rows_is_a_type_error_and_an_any_needle_warns() {
+    let head = "global rows: Array<Array<Number>> = [];\nglobal other: Array<Number> = [];\n\
+        global at: Number = 0;\nglobal n: Number = 0;\n\
+        fn bump() -> Array<Number> { n += 1; return [n, 2]; }\n\
+        fn pick(a: [Any], x: Any) -> Number { return a.index_of(x); }\n";
+    let (_, list) = diags(&format!(
+        "{head}rule \"r\" on ongoing_global {{ rows = [[1, 2], [5, 6]]; at = rows.index_of(5); }}\n"
+    ));
+    assert!(list.iter().any(|d| d.starts_with("Error")), "{list:?}");
+    let (_, list) = diags(&format!(
+        "{head}rule \"r\" on ongoing_global {{ rows = [[1, 2], [5, 6]]; at = pick(rows as [Any], [5, 6]); }}\n"
+    ));
+    assert!(list.contains(&"Warning W0439".to_string()), "{list:?}");
+    // A needle with a side effect is evaluated once; conditions and waits
+    // compile.
+    let src = format!(
+        "{head}rule \"r\" on ongoing_global {{ rows = [[1, 2], [5, 6]]; at = rows.index_of(bump()); }}\n\
+         rule \"c\" on ongoing_global when rows.index_of([5,6]) >= 0 && rows.index_of(other) < 3 {{ at = 1; }}\n\
+         rule \"w\" on ongoing_global {{ wait(rows.index_of(other)+1); }}\n"
+    );
+    let (out, list) = diags(&src);
+    assert!(!list.iter().any(|d| d.starts_with("Error")), "{list:?}");
+    let g = simulated(&out.expect("compiles"));
+    assert_eq!(g["n"], "1", "bump() ran once");
+}
+
+#[test]
+fn d_a_sum_above_the_ceiling_is_not_folded_and_never_written_non_finite() {
+    let (out, list) = diags(
+        "global x: Number = 0;\nrule \"r\" on ongoing_global {\n\
+         x = [300000000, 5].sum();\n\
+         x = [300000000000000000000000000000000000000.0, 300000000000000000000000000000000000000.0].sum();\n}\n",
+    );
+    assert!(!list.iter().any(|d| d.starts_with("Error")), "{list:?}");
+    let out = out.expect("compiles");
+    assert!(!out.to_lowercase().contains("inf"), "{out}");
+    assert!(!out.contains("300000005"), "{out}");
+    // A sum within 1e8 still folds.
+    let (out, _) =
+        diags("global x: Number = 0;\nrule \"r\" on ongoing_global { x = [3, 4].sum(); }\n");
+    assert!(out.unwrap().contains("Global.x = 7;"));
+}
+
+#[test]
+fn a_literal_that_is_not_finite_is_refused_not_written_as_inf() {
+    let (_, list) = diags("global x: Number = 0;\nrule \"r\" on ongoing_global { x = 1e999; }\n");
+    assert!(list.contains(&"Error E0106".to_string()), "{list:?}");
+}
+
+#[test]
+fn a_needle_with_closures_of_its_own_is_not_refused_but_the_enclosing_element_is() {
+    let head = "global rows: Array<Array<Number>> = [];\nglobal other: Array<Number> = [];\n\
+        global groups: Array<Array<Number>> = [];\nglobal at: Number = 0;\n";
+    for needle in ["other.filter(|x| x > 1)", "rows.map(|r| r.len())"] {
+        let (out, list) = diags(&format!(
+            "{head}rule \"r\" on ongoing_global {{ at = rows.index_of({needle}); }}\n"
+        ));
+        assert!(
+            !list.iter().any(|d| d.starts_with("Error")) && out.is_some(),
+            "{needle}: {list:?}"
+        );
+    }
+    let (_, list) = diags(&format!(
+        "{head}rule \"r\" on ongoing_global {{ let n = groups.filter(|g| rows.index_of(g) >= 0); at = n.len(); }}\n"
+    ));
+    assert!(list.contains(&"Error E0549".to_string()), "{list:?}");
+}

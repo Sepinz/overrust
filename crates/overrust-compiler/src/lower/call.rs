@@ -792,15 +792,57 @@ impl<'a> Lowerer<'a> {
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
-                if f.ident == "index_of_array_value"
-                    && out.len() == 2
-                    && tys.first().is_some_and(|t| t.depth >= 2)
-                {
-                    let at = self.index_of_row(out[0], out[1], tys[1], span)?;
-                    return Some((at, ret));
+                if f.ident == "index_of_array_value" && out.len() == 2 {
+                    let (hay, needle) = (tys[0], tys[1]);
+                    // An array of arrays: the needle must be one of its rows.
+                    if hay.depth >= 2 && !self.check_assign(hay.elem(), needle, span) {
+                        return None;
+                    }
+                    // Searching for an array means searching for a row,
+                    // whatever the haystack's static type (`[Any]` too).
+                    if hay.depth >= 2 || needle.depth >= 1 {
+                        let at = self.index_of_row(out[0], out[1], needle, span)?;
+                        return Some((at, ret));
+                    }
+                    // An `Any` needle in an `[Any]`: a row at run time would
+                    // be searched flat by the game.
+                    if hay.depth == 1 && hay.elem().is_any() && needle.is_any() && !hay.is_error() {
+                        self.warn(
+                            "W0439",
+                            "`index_of` of an `Any` in an array of `Any`: if both are arrays when the program runs, the game searches the rows laid end to end, not for an equal row",
+                            span,
+                        )
+                        .with_help("give the needle (or the array) a type that says it is an array, so each row is compared whole: `[[Number]]` and `[Number]`");
+                    }
                 }
                 Some((self.b.value(v, &out), ret))
             }
+        }
+    }
+
+    /// Whether `e` reads the element or index of the closure being lowered:
+    /// a `Current Array Element` or `Current Array Index` that is not inside
+    /// a closure of `e`'s own (those read their own element).
+    fn reads_enclosing_element(&self, e: ExprId) -> bool {
+        use overrust_workshop::Expr;
+        match self.b.get(e) {
+            Expr::Value(v, args) => {
+                if *v == self.sp.current_array_element || *v == self.sp.current_array_index {
+                    return true;
+                }
+                // The array of a closure value is read here, its closure
+                // (the second argument) in its own element.
+                let own = if is_lambda_value(self.sp, *v) {
+                    1
+                } else {
+                    args.len()
+                };
+                args.iter()
+                    .take(own)
+                    .any(|&a| self.reads_enclosing_element(a))
+            }
+            Expr::Player(p, _) => self.reads_enclosing_element(*p),
+            _ => false,
         }
     }
 
@@ -824,7 +866,7 @@ impl<'a> Lowerer<'a> {
         row_ty: Type,
         span: Span,
     ) -> Option<ExprId> {
-        if self.reads_closure_element(row) {
+        if self.reads_enclosing_element(row) {
             self.err(
                 "E0549",
                 "`index_of` on an array of arrays cannot search for the element of an enclosing closure",

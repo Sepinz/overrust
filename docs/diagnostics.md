@@ -338,6 +338,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
 | W0438 | `--per-player-language`: what the run-time choice of a table cannot do as the tables say, said once per program: a ko-KR table is never chosen (ko-KR writes the game's strings in English, so nothing measured tells its players from en-US players; they see the `en` table, else the text as written), and a table is shown to players of a language it does not name that the test cannot tell from its own (ko-KR with `en`, es-MX with `es_ES`, zh-TW with `zh_CN`) |
+| W0439 | `index_of` of an `Any` in an array of `Any`: if both are arrays when the program runs, the game searches the rows laid end to end for the first element of the needle, not for an equal row. Type them (`[[Number]]` and `[Number]`) and each row is compared whole |
 
 ## Static analysis
 

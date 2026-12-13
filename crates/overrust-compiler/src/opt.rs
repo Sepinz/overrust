@@ -130,7 +130,7 @@ struct Folder<'m> {
 /// gives 1, and `2e8 * 10` as 2e9 where the game may give M: no operand and
 /// no result above this is folded. 1e8 is the number the measured M is
 /// known to exceed, so below it nothing is in doubt.
-const CEILING: f64 = 1e8;
+pub(crate) const CEILING: f64 = 1e8;
 
 /// Applies a binary float operation in both 32- and 64-bit precision and
 /// returns the result only if one number literal gives it in both: the
@@ -427,7 +427,7 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
                 return Some(iargs[0]);
             }
             // !Is Alive(p) == Is Dead(p), and back (check A9, passed in game; also
-            // for Null, a bot about to leave and hero select: f5-alive.ow F5a to F5e,
+            // for Null and hero select: f5-alive.ow F5a, F5c, F5d (F5e unexplained),
             // 2026-12-12).
             Expr::Value(w, iargs) if w == sp.is_alive || w == sp.is_dead => {
                 let other = if w == sp.is_alive {

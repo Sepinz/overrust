@@ -254,7 +254,7 @@ by the simulator's profile. Hoisting runs on the final IR, after
 allocation, so it also improves decompiled and imported code, and its
 temporaries are shared by every rule because no hoisted range contains a
 wait (check A1). Profiling costs time, so it runs only when a decision
-depends on it.
+depends on it. Reproducibility: for a program whose hoisting is profile-driven (a stake over 1% of its elements, or a hot loop), the default goal's output depends on the simulator's version, so any simulator change can change its compiled output (behaviour-preserving, as `compare` shows).
 
 ### D22. The simulator is checked against the game, not the compiler
 Differential tests compare the compiler with itself through the

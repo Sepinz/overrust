@@ -187,12 +187,22 @@ impl Lowerer<'_> {
         if *f != self.sp.array {
             return None;
         }
+        // Nothing above the number the game may hold at its ceiling is
+        // added at compile time, operand, partial sum or total
+        // (`opt::CEILING`): it is left to the loop, which the game runs.
+        let ceiling = crate::opt::CEILING;
         let mut total = 0.0f32;
         for &a in args.iter() {
             let Expr::Num(n) = self.b.get(a) else {
                 return None;
             };
+            if !n.is_finite() || n.abs() > ceiling {
+                return None;
+            }
             total += *n as f32;
+            if f64::from(total).abs() > ceiling {
+                return None;
+            }
         }
         Some(f64::from(total))
     }
