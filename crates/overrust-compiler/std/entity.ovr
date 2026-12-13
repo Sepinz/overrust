@@ -455,12 +455,16 @@ pub fn entities_fit(n: Number, reserve: Number) -> Bool {
     entity_count() + n <= ENTITY_CAP - reserve
 }
 
-/// Free slots in the text pool, less `reserve`.
+/// Free slots in the text pool, less `reserve`: one argument, given
+/// explicitly (`texts_free(0)` for none kept back). This and `texts_fit`
+/// are std's only text-budget checks; other modules (`std::ui`) use them
+/// rather than defining their own.
 pub fn texts_free(reserve: Number) -> Number {
     TEXT_CAP - reserve - text_count()
 }
 
-/// Whether `n` more texts fit, keeping `reserve` free.
+/// Whether `n` more texts fit, keeping `reserve` free: two arguments,
+/// both explicit (`texts_fit(3, 0)`).
 pub fn texts_fit(n: Number, reserve: Number) -> Bool {
     text_count() + n <= TEXT_CAP - reserve
 }
