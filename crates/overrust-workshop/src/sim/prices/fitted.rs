@@ -51,6 +51,28 @@ pub struct Provenance {
     pub session: &'static str,
 }
 
+/// How well a class's price is grounded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Basis {
+    /// A direct `P:*` probe of that operation.
+    Measured,
+    /// Fitted from rows that mix it with other operations, or derived
+    /// (the halves of one pair measurement, a surcharge net of its values).
+    Inferred,
+    /// The assumed-0 classes and the not-priced classes: no price.
+    Unmeasured,
+}
+
+impl Basis {
+    pub fn name(self) -> &'static str {
+        match self {
+            Basis::Measured => "measured",
+            Basis::Inferred => "inferred",
+            Basis::Unmeasured => "unmeasured",
+        }
+    }
+}
+
 /// A fitted price of one class.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FittedPrice {
@@ -65,6 +87,9 @@ pub struct FittedPrice {
     /// 95% interval from the fit's covariance (no session term).
     pub low: f64,
     pub high: f64,
+    pub basis: Basis,
+    /// Why the class has that basis, in one line.
+    pub reason: &'static str,
     pub from: Provenance,
 }
 
@@ -79,6 +104,9 @@ pub struct AssumedZero {
     /// The fit's value in `values` (one action-side value = 1) and its
     /// 95% interval, as the audit prints it.
     pub fit: &'static str,
+    /// Always [`Basis::Unmeasured`].
+    pub basis: Basis,
+    pub reason: &'static str,
     pub from: Provenance,
 }
 
@@ -152,12 +180,15 @@ pub const COV: [[f64; 6]; 6] = [
     ],
 ];
 
+#[allow(clippy::too_many_arguments)]
 const fn price(
     class: Class,
     param: usize,
     share: f64,
     beta: f64,
     sd: f64,
+    basis: Basis,
+    reason: &'static str,
     experiment: &'static str,
     session: &'static str,
 ) -> FittedPrice {
@@ -168,6 +199,8 @@ const fn price(
         price: share * beta,
         low: share * (beta - 1.96 * sd),
         high: share * (beta + 1.96 * sd),
+        basis,
+        reason,
         from: Provenance {
             experiment,
             session,
@@ -184,6 +217,8 @@ pub const PRICED: [FittedPrice; 7] = [
         1.0,
         0.06393984251998087,
         0.0066005670530074854,
+        Basis::Measured,
+        "P:value is a direct probe of one action-side value, repeated in S1 and S4",
         "P:value (anchor; every fitted row)",
         "S1 2026-12-01, S4 2026-12-12 (all fitted rows: S1, S1b, S3)",
     ),
@@ -193,6 +228,8 @@ pub const PRICED: [FittedPrice; 7] = [
         1.0,
         0.1916723720421742,
         0.021822315014147983,
+        Basis::Inferred,
+        "fitted jointly with checks and Total Time Elapsed reads in rows that mix them (P:condition_value, L2, A19n, S14)",
         "P:condition_value, L2:condition_value_5/21, A19n, S14, P:condition_check",
         "S1 2026-12-01, S3 2026-12-09",
     ),
@@ -202,6 +239,8 @@ pub const PRICED: [FittedPrice; 7] = [
         1.0,
         0.3553517410311889,
         0.17299847931145543,
+        Basis::Inferred,
+        "a surcharge over the values it carries, from one shared P:custom_string row",
         "P:custom_string (one row)",
         "S1 2026-12-01",
     ),
@@ -211,6 +250,8 @@ pub const PRICED: [FittedPrice; 7] = [
         1.0,
         0.6603007874000819,
         0.24896285089446388,
+        Basis::Inferred,
+        "a surcharge over the values it carries, from one shared P:raycast row",
         "P:raycast (one row)",
         "S1 2026-12-01",
     ),
@@ -220,6 +261,8 @@ pub const PRICED: [FittedPrice; 7] = [
         1.0,
         0.031092280261868263,
         0.03186670062653033,
+        Basis::Inferred,
+        "a surcharge net of its values, fitted with the O6 and O9 pattern rows",
         "P:array_element, O6, O9",
         "S1 2026-12-01, S1b",
     ),
@@ -231,6 +274,8 @@ pub const PRICED: [FittedPrice; 7] = [
         0.5,
         38.62709281703064,
         9.743081880166185,
+        Basis::Inferred,
+        "half of one create-plus-destroy pair measurement (P:entity_pair, n=9, HUD text); the halves are not separated",
         "P:entity_pair at n=9 (one row; half a pair; HUD text only)",
         "S1 2026-12-01",
     ),
@@ -240,6 +285,8 @@ pub const PRICED: [FittedPrice; 7] = [
         0.5,
         38.62709281703064,
         9.743081880166185,
+        Basis::Inferred,
+        "half of one create-plus-destroy pair measurement (P:entity_pair, n=9, HUD text); the halves are not separated",
         "P:entity_pair at n=9 (one row; half a pair; HUD text only)",
         "S1 2026-12-01",
     ),
@@ -250,6 +297,7 @@ const fn zero(
     beta: f64,
     sd: f64,
     fit: &'static str,
+    reason: &'static str,
     experiment: &'static str,
     session: &'static str,
 ) -> AssumedZero {
@@ -258,6 +306,8 @@ const fn zero(
         low: beta - 1.96 * sd,
         high: beta + 1.96 * sd,
         fit,
+        basis: Basis::Unmeasured,
+        reason,
         from: Provenance {
             experiment,
             session,
@@ -272,6 +322,7 @@ pub const ASSUMED_ZERO: [AssumedZero; 5] = [
         -0.009761894082013884,
         0.013097359573340262,
         "-0.15 values [-0.54, +0.24]; upper bound 0.25",
+        "the fit cannot separate an action from its literals and reads; it is 0 within the bounds",
         "P:action, L2:action_value",
         "S1, S3",
     ),
@@ -280,6 +331,7 @@ pub const ASSUMED_ZERO: [AssumedZero; 5] = [
         0.06888203862437782,
         0.11754360569435245,
         "+1.1 values [-2.5, +4.7]: not identified",
+        "never measured alone; confounded with condition values",
         "P:condition_check, L2:checks_values (confounded with condition values)",
         "S1, S3",
     ),
@@ -288,6 +340,7 @@ pub const ASSUMED_ZERO: [AssumedZero; 5] = [
         0.022261894082013567,
         0.02285171891453977,
         "+0.35 values [-0.34, +1.03]; upper bound 1",
+        "the one probe is consistent with 0; one session",
         "P:call_subroutine",
         "S1",
     ),
@@ -296,6 +349,7 @@ pub const ASSUMED_ZERO: [AssumedZero; 5] = [
         -0.06917794843796725,
         0.03899360001069923,
         "-1.1 values [-2.3, +0.1]",
+        "the one probe is consistent with 0 (negative); one session",
         "P:start_rule",
         "S1",
     ),
@@ -304,8 +358,30 @@ pub const ASSUMED_ZERO: [AssumedZero; 5] = [
         -0.004113103708172129,
         0.00403027853622006,
         "-0.06 values [-0.19, +0.06]; upper bound 0.07",
+        "one session, an upper bound only",
         "P:reevaluation (one session)",
         "S3",
+    ),
+];
+
+/// Why a class or count has no price (`Nearest Walkable Position` is a
+/// class; the others are counted from `proposed.rs`).
+pub const NOT_PRICED_REASONS: [(&str, &str); 4] = [
+    (
+        "nearest_walkable",
+        "probes show only a saturated tick: no dose series, no price",
+    ),
+    (
+        "player_state_issue",
+        "the re-issue dose series flattens at 8 and has no per-action class",
+    ),
+    (
+        "array_length",
+        "L2:append_long shows no length cost and no copy model is fitted",
+    ),
+    (
+        "bots_present",
+        "base load, not work: sublinear in the bot count",
     ),
 ];
 
@@ -606,5 +682,28 @@ mod tests {
         v.set(Class::Value, 10_000);
         let f = estimate(&v, 1.0);
         assert_eq!((f.bound_low, f.bound_high), (f.low, f.high));
+    }
+
+    #[test]
+    fn every_class_has_a_basis_and_a_reason() {
+        for p in PRICED {
+            assert!(!p.reason.is_empty(), "{}", p.class.name());
+            assert_ne!(p.basis, Basis::Unmeasured, "{}", p.class.name());
+        }
+        for a in ASSUMED_ZERO {
+            assert_eq!(a.basis, Basis::Unmeasured);
+            assert!(!a.reason.is_empty());
+        }
+        let b = |c| match kind(c) {
+            Kind::Priced(p) => p.basis,
+            _ => Basis::Unmeasured,
+        };
+        assert_eq!(b(Class::Value), Basis::Measured);
+        assert_eq!(b(Class::EntityCreate), Basis::Inferred);
+        assert_eq!(b(Class::Raycast), Basis::Inferred);
+        assert_eq!(b(Class::Action), Basis::Unmeasured);
+        assert_eq!(b(Class::NearestWalkable), Basis::Unmeasured);
+        assert!(NOT_PRICED_REASONS.iter().all(|(_, r)| !r.is_empty()));
+        assert_eq!(Basis::Inferred.name(), "inferred");
     }
 }

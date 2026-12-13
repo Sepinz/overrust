@@ -7,7 +7,7 @@ version may change the language.
 
 ## [Unreleased]
 
-* `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units.
+* `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
 
 * **Fixed: `index_of` on an array of arrays.** The game's `Index Of Array
   Value` looks for the first element of the needle in the rows laid end
