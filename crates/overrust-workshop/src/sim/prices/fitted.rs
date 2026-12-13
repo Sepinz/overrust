@@ -25,12 +25,37 @@
 //! The tick budget (`sched.tick-budget`) is NOT part of this table: the
 //! audit found no measured amount of work for any closure, so it stays in
 //! the registered units.
+//!
+//! **Superseded** by `fitted-2026-12-13` (`fitted_1213.rs`): the validation
+//! sitting of 2026-12-13 falsified its entity prices ([`FALSIFIED`]). Its
+//! figures stay as they were, so that what was quoted can be reproduced.
 
 use super::super::TickWork;
 use super::super::work::{CLASSES, Class, Work};
 
 /// The table's name, as `--prices` takes it.
 pub const NAME: &str = "fitted-2026-12";
+
+/// What the pre-registered validation of 2026-12-13 falsified in this
+/// table (load added, measured against predicted).
+pub const FALSIFIED: [(&str, &str); 4] = [
+    (
+        "effect",
+        "priced as a HUD text: measured +42.65, predicted +9.83 (4 create and destroy pairs a tick)",
+    ),
+    (
+        "beam",
+        "priced as a HUD text: measured +44.25, predicted +9.88 (4 create and destroy pairs a tick)",
+    ),
+    (
+        "a destroy that finds nothing",
+        "priced as half a pair: measured +2.33, predicted +8.48 (7 a tick)",
+    ),
+    (
+        "Destroy All",
+        "in place of 8 destroys: measured -2.00, predicted -8.48",
+    ),
+];
 
 /// The name of today's units (no load estimate): the default.
 pub const REGISTERED: &str = "registered";
@@ -466,9 +491,9 @@ pub struct LoadEstimate {
     pub bound_high: f64,
     /// Counts (over the run) of work no price covers: `Nearest Walkable
     /// Position`. Left out of the estimate.
-    pub not_priced: Vec<(Class, u64)>,
+    pub not_priced: Vec<(&'static str, u64)>,
     /// Counts of work assumed to cost 0.
-    pub assumed_zero: Vec<(Class, u64)>,
+    pub assumed_zero: Vec<(&'static str, u64)>,
 }
 
 /// The estimate for work done over `seconds`.
@@ -492,9 +517,9 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
                     widen_lo += k * a.low.min(0.0);
                     widen_hi += k * a.high.max(0.0);
                 }
-                e.assumed_zero.push((c, n));
+                e.assumed_zero.push((c.name(), n));
             }
-            Kind::NotPriced => e.not_priced.push((c, n)),
+            Kind::NotPriced => e.not_priced.push((c.name(), n)),
         }
     }
     let mut var = 0.0;
@@ -503,15 +528,24 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
             var += g[i] * g[j] * COV[i][j];
         }
     }
-    let sd_fit = var.max(0.0).sqrt();
-    let sd_all = (var.max(0.0) + (SESSION_SD * e.load).powi(2)).sqrt();
-    e.fit_low = (e.load - 1.96 * sd_fit).max(0.0);
-    e.fit_high = e.load + 1.96 * sd_fit;
-    e.low = (e.load - 1.96 * sd_all).max(0.0);
-    e.high = e.load + 1.96 * sd_all;
-    e.bound_low = (e.low + widen_lo).max(0.0);
-    e.bound_high = e.high + widen_hi;
+    e.intervals(var, SESSION_SD, (widen_lo, widen_hi));
     e
+}
+
+impl LoadEstimate {
+    /// Fills the intervals around `load` from the fit's variance, the
+    /// session term and what the assumed-0 classes may add.
+    pub(super) fn intervals(&mut self, var: f64, session_sd: f64, widen: (f64, f64)) {
+        let var = var.max(0.0);
+        let sd_fit = var.sqrt();
+        let sd_all = (var + (session_sd * self.load).powi(2)).sqrt();
+        self.fit_low = (self.load - 1.96 * sd_fit).max(0.0);
+        self.fit_high = self.load + 1.96 * sd_fit;
+        self.low = (self.load - 1.96 * sd_all).max(0.0);
+        self.high = self.load + 1.96 * sd_all;
+        self.bound_low = (self.low + widen.0).max(0.0);
+        self.bound_high = self.high + widen.1;
+    }
 }
 
 #[cfg(test)]
@@ -616,9 +650,9 @@ mod tests {
         w.set(Class::NearestWalkable, 7);
         let e = estimate(&w, 1.0);
         assert_eq!(e.load, 0.0);
-        assert!(e.assumed_zero.contains(&(Class::Action, 5000)));
-        assert!(e.assumed_zero.contains(&(Class::ConditionCheck, 100)));
-        assert_eq!(e.not_priced, vec![(Class::NearestWalkable, 7)]);
+        assert!(e.assumed_zero.contains(&("action", 5000)));
+        assert!(e.assumed_zero.contains(&("condition_check", 100)));
+        assert_eq!(e.not_priced, vec![("nearest_walkable", 7)]);
     }
 
     #[test]

@@ -1702,7 +1702,7 @@ mod tests {
                 set: Default::default(),
                 conditions: Default::default(),
                 prices: None,
-                fitted: false,
+                fitted: None,
                 json: false,
                 mode: "compiled",
             },
