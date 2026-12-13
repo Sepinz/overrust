@@ -1,0 +1,80 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: es
+		11: ei
+		12: et
+		13: ea
+		14: eb
+		15: hb
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("W:eff_rm.3 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		Global.eb = Global.hb;
+		Global.et = Total Time Elapsed;
+		Destroy All Effects;
+		Global.es = Empty Array;
+		For Global Variable(ei, 0, 120, 1);
+			Create Effect(Null, Sphere, Color(White), Vector(0, -500, 0), 1, None);
+			Global.es[Global.ei] = Last Created Entity;
+			Global.ei += 1;
+			Create Effect(Null, Sphere, Color(White), Vector(0, -500, 0), 1, None);
+			Global.es[Global.ei] = Last Created Entity;
+			Wait(0.016, Ignore Condition);
+			Abort If(Global.gk != 2);
+		End;
+		Wait Until(Total Time Elapsed >= Global.et + 4, 99999);
+		Abort If(Global.gk != 2);
+		For Global Variable(ei, 0, 120, 1);
+			Destroy Effect(Global.es[Global.ei]);
+			Global.x = Global.a;
+			Wait(0.016, Ignore Condition);
+			Abort If(Global.gk != 2);
+		End;
+		Wait Until(Global.hb != Global.eb || Global.gk != 2, 99999);
+		Loop If Condition Is True;
+	}
+}
