@@ -52,6 +52,13 @@ global w6_made: Number = 0;
 global w6_text = null;
 global w6_join: Number = 99;
 global w6_leave: Number = 99;
+global w7_made: Number = 0;
+global i_made: Number = 0;
+global i_players: Number = 0;
+global i_bots: Number = 0;
+global k: Number = 0;
+global p = null;
+player w7_on: Number = 0;
 
 // The bot's own rule makes an icon when asked (W4), once.
 #[allow(W0605)]
@@ -226,6 +233,44 @@ rule "P6 leave texts" {
     a1_e = whose(last_created_entity(), a, b);
     a1_t = whose(last_text_id(), ta, tb);
 """ + top("P6 leave-texts") + """
+    // After the top line's clear, so these texts stay up with the report.
+    // W7 (RFC 0002 q12, with W6): three texts visible to a filtered array,
+    // re-evaluated. ALWAYS: the host passes the filter before the creation
+    // (control); NEVER: nobody ever does (control); LATE: the host passes
+    // it only after the creation (the question).
+    stage = 8;
+    pre_t = text_count();
+    host.w7_on = 1;
+    create_hud_text(visible_to: all_players().filter(|q| q.w7_on >= 1), header: "P6 W7 ALWAYS (you should see this)",
+        location: HudLocation::Top, sort_order: 50, reevaluation: HudReevaluation::VisibleToAndString);
+    create_hud_text(visible_to: all_players().filter(|q| q.w7_on == 2), header: "P6 W7 NEVER (you should not see this)",
+        location: HudLocation::Top, sort_order: 51, reevaluation: HudReevaluation::VisibleToAndString);
+    create_hud_text(visible_to: all_players().filter(|q| q.w7_on == 3), header: "P6 W7 LATE (shown after it was made?)",
+        location: HudLocation::Top, sort_order: 52, reevaluation: HudReevaluation::VisibleToAndString);
+    wait(0.5);
+    w7_made = text_count() - pre_t;
+    // Only now does the host pass LATE's filter (and still ALWAYS's).
+    host.w7_on = 3;
+
+    // I (RFC 0002 q13): one re-evaluated text per player from a global
+    // loop, the player frozen with evaluate_once; three bots and the host.
+    stage = 9;
+    // Slots 3-5 of the other team (slot 5 is the bot of W0-W6, gone by now).
+    k = 3;
+    while k <= 5 {
+        create_dummy_bot(Hero::Ana, bot_team, k, position_of(host) + vector(3 * k - 6, 0, 3), vector(0, 0, 1));
+        k += 1;
+    }
+    wait(1.5);
+    i_bots = all_players().filter(|q| is_dummy_bot(q)).len();
+    i_players = all_players().len();
+    pre_t = text_count();
+    for p in all_players() {
+        create_hud_text(visible_to: all_players(), header: format!("P6 I: {}", evaluate_once(p)),
+            location: HudLocation::Top, sort_order: 60, reevaluation: HudReevaluation::VisibleToAndString);
+    }
+    i_made = text_count() - pre_t;
+    wait(0.5);
     report(1, 1, "W0 every bot joined (6 of 6)", ok_join == 6, format!("{} of 6", ok_join));
     report(2, 2, "W1-W3 each text was made", w1_made == 1 && w2_made == 1 && w3_made == 1,
         format!("W1 +{}, W2 +{}, W3 +{} (1 each)", w1_made, w2_made, w3_made));
@@ -234,6 +279,11 @@ rule "P6 leave texts" {
     report(5, 16, "A1 the other rule created", a1_ok == 1, format!("{} (1): ran, made two new ids", a1_ok));
     report(12, 32, "W5 the bot's rule made 3 texts", w5_made == 3, format!("Text Count +{} (3)", w5_made));
     report(13, 64, "W6 the re-evaluated text made", w6_made == 1, format!("Text Count +{} (1)", w6_made));
+    report(17, 128, "W7 the three filtered texts made", w7_made == 3, format!("Text Count +{} (3)", w7_made));
+    report(18, 256, "I three bots; one text each", i_bots == 3 && i_made == i_players,
+        format!("bots {}, texts {} for {} players (3, one each)", i_bots, i_made, i_players));
+    info(19, "W7 read the top of the screen", format!("{}", "ALWAYS shown, NEVER hidden are the controls; is LATE shown?"));
+    info(20, "I read the top of the screen", format!("{} texts 'P6 I: name'   each player's own name, or all the same?", i_made));
     info(6, "W1 bot-only text on leave", format!("texts {}: {}   -1 goes, 0 stays", w1_t,
         if w1_made != 1 { "not decided: the text was not made" } else if w1_t == -1 { "goes" } else if w1_t == 0 { "stays" } else { "neither" }));
     info(7, "W2 text placed on the bot", format!("texts {}: {}   -1 goes, 0 stays", w2_t,
@@ -283,6 +333,14 @@ EXPECTED = [
      "0, 0 / -k, k (decided only at -3)"),
     ("p6-leave-texts", "W6", "text change at a bot's join and leave, a text visible to all_players() re-evaluated",
      "C2/C27", "counted per text = 0, 0 / per viewer", "0, 0"),
+    ("p6-leave-texts", "W7", "the three filtered, re-evaluated texts made", "C2", "control", "3"),
+    ("p6-leave-texts", "W7", "on screen: ALWAYS shown, NEVER not shown (controls)", "Q12", "control (read by eye)",
+     "ALWAYS yes, NEVER no"),
+    ("p6-leave-texts", "W7", "on screen: LATE, whose filter the host passes only after it was made", "Q12",
+     "visible_to re-evaluated = shown / not shown", "yes / no (decided only if the controls hold)"),
+    ("p6-leave-texts", "I", "three bots joined; one text per player made", "C2", "control", "3, texts = players"),
+    ("p6-leave-texts", "I", "on screen: the 'P6 I:' texts, one per player, evaluate_once(p) in a re-evaluated text", "Q13",
+     "each keeps its player / all show the last", "host and 3 bots, each once / one name 4 times"),
 ]
 
 READS = {
@@ -301,6 +359,13 @@ READS = {
         "{w5_destroy}, {w5_reused}",
     ("p6-leave-texts", "W6", "text change at a bot's join and leave, a text visible to all_players() re-evaluated"):
         "{w6_join}, {w6_leave}",
+    ("p6-leave-texts", "W7", "the three filtered, re-evaluated texts made"): "{w7_made}",
+    ("p6-leave-texts", "W7", "on screen: ALWAYS shown, NEVER not shown (controls)"): "not modelled (the simulator has no screen)",
+    ("p6-leave-texts", "W7", "on screen: LATE, whose filter the host passes only after it was made"):
+        "not modelled (the simulator has no screen)",
+    ("p6-leave-texts", "I", "three bots joined; one text per player made"): "{i_bots}, {i_made} for {i_players}",
+    ("p6-leave-texts", "I", "on screen: the 'P6 I:' texts, one per player, evaluate_once(p) in a re-evaluated text"):
+        "not modelled (the simulator has no screen)",
     ("p6-leave-texts", "A1", "LCE kind after a wait in which another rule created"): "{a1_e}",
     ("p6-leave-texts", "A1", "LTI kind after a wait in which another rule created"): "{a1_t}",
 }

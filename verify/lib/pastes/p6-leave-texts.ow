@@ -64,33 +64,47 @@ variables
 		46: w6_text
 		47: w6_join
 		48: w6_leave
-		49: detail
-		50: detail_2
-		51: detail_3
-		52: detail_4
-		53: detail_5
-		54: detail_6
-		55: detail_7
-		56: detail_8
-		57: detail_9
-		58: detail_10
-		59: detail_11
-		60: detail_12
-		61: detail_13
-		62: detail_14
-		63: detail_15
-		64: detail_16
-		65: make_effects_n
-		66: make_texts_n
-		67: make_bars_n
-		68: make_world_n
-		69: _hoist69
-		70: _hoist70
-		71: _hoist71
-		72: _hoist72
-		73: _hoist73
-		74: _hoist74
-		75: _hoist75
+		49: w7_made
+		50: i_made
+		51: i_players
+		52: i_bots
+		53: k
+		54: p
+		55: __iter
+		56: __i
+		57: detail
+		58: detail_2
+		59: detail_3
+		60: detail_4
+		61: detail_5
+		62: detail_6
+		63: detail_7
+		64: detail_8
+		65: detail_9
+		66: detail_10
+		67: detail_11
+		68: detail_12
+		69: detail_13
+		70: detail_14
+		71: detail_15
+		72: detail_16
+		73: detail_17
+		74: detail_18
+		75: detail_19
+		76: make_effects_n
+		77: make_texts_n
+		78: make_bars_n
+		79: make_world_n
+		80: _hoist80
+		81: _hoist81
+		82: _hoist82
+		83: _hoist83
+		84: _hoist84
+		85: _hoist85
+		86: _hoist86
+
+	player:
+		0: w7_on
 }
 
 subroutines
@@ -133,6 +147,7 @@ rule("OverRust: initialize globals")
 		Global.w6_text = Null;
 		Global.w6_join = 99;
 		Global.w6_leave = 99;
+		Global.p = Null;
 	}
 }
 
@@ -327,6 +342,31 @@ rule("P6 leave texts")
 		Global.stage = 90;
 		Call Subroutine(clear_all);
 		Create HUD Text(All Players(All Teams), Custom String("P6 leave-texts  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 8;
+		Global.pre_t = Text Count;
+		Global.host.w7_on = 1;
+		Create HUD Text(Filtered Array(All Players(All Teams), Current Array Element.w7_on >= 1), Custom String("P6 W7 ALWAYS (you should see this)"), Null, Null, Top, 50, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(Filtered Array(All Players(All Teams), Current Array Element.w7_on == 2), Custom String("P6 W7 NEVER (you should not see this)"), Null, Null, Top, 51, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(Filtered Array(All Players(All Teams), Current Array Element.w7_on == 3), Custom String("P6 W7 LATE (shown after it was made?)"), Null, Null, Top, 52, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(0.5, Ignore Condition);
+		Global.w7_made = Text Count - Global.pre_t;
+		Global.host.w7_on = 3;
+		Global.stage = 9;
+		Global.k = 3;
+		While(Global.k <= 5);
+			Create Dummy Bot(Hero(Ana), Global.bot_team, Global.k, Position Of(Global.host) + Vector((3 * Global.k) - 6, 0, 3), Forward);
+			Global.k += 1;
+		End;
+		Wait(1.5, Ignore Condition);
+		Global.i_bots = Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element)));
+		Global.i_players = Number Of Players(All Teams);
+		Global.pre_t = Text Count;
+		Global.__iter = All Players(All Teams);
+		For Global Variable(__i, 0, Count Of(Global.__iter), 1);
+			Create HUD Text(All Players(All Teams), Custom String("P6 I: {0}", Evaluate Once(Global.__iter[Global.__i])), Null, Null, Top, 60, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		End;
+		Global.i_made = Text Count - Global.pre_t;
+		Wait(0.5, Ignore Condition);
 		Global.detail = Custom String("{0} of 6", Global.ok_join);
 		If(Global.ok_join == 6);
 			Create HUD Text(All Players(All Teams), Custom String("PASS  W0 every bot joined (6 of 6)"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
@@ -390,34 +430,55 @@ rule("P6 leave texts")
 			Global.failed += 1;
 			Global.fail_mask += 64;
 		End;
-		Global._hoist69 = Custom String("neither");
-		Global._hoist70 = Custom String("not decided: the text was not made");
-		Global._hoist71 = Custom String("goes");
-		Global._hoist72 = Custom String("stays");
-		Global.detail_8 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w1_t, (Global.w1_made != 1) ? Global._hoist70 : ((Global.w1_t == (-1)) ? Global._hoist71 : ((Global.w1_t == 0) ? Global._hoist72 : Global._hoist69)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W1 bot-only text on leave"), Global.detail_8, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_9 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w2_t, (Global.w2_made != 1) ? Global._hoist70 : ((Global.w2_t == (-1)) ? Global._hoist71 : ((Global.w2_t == 0) ? Global._hoist72 : Global._hoist69)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W2 text placed on the bot"), Global.detail_9, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_10 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w3_t, (Global.w3_made != 1) ? Global._hoist70 : ((Global.w3_t == (-1)) ? Global._hoist71 : ((Global.w3_t == 0) ? Global._hoist72 : Global._hoist69)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W3 the text made last"), Global.detail_10, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global._hoist72 = Custom String("harmless");
-		Global.detail_11 = Custom String("own icon on leave {0}; the destroy {1}: {2}   0 harmless", Global.w4_e, Global.w4_destroy, (Global.w4_made != 1) ? Custom String("not decided: the icon was not made") : ((Global.w4_destroy == 0) ? Global._hoist72 : Custom String("REMOVED SOMETHING")));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W4 Destroy Icon, removed icon"), Global.detail_11, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global._hoist71 = Global.a1_ok != 1;
-		Global._hoist73 = Custom String("not decided: the other rule did not create");
-		Global._hoist74 = Custom String("takes the other rule's");
-		Global._hoist75 = Custom String("keeps its own");
-		Global.detail_12 = Custom String("kind {0}: {1}   0 own, 1 Null, 2 the other rule's, 3 else", Global.a1_e, Global._hoist71 ? Global._hoist73 : ((Global.a1_e == 2) ? Global._hoist74 : ((Global.a1_e == 0) ? Global._hoist75 : Global._hoist69)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  A1 LCE after the wait (q6)"), Global.detail_12, Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_13 = Custom String("kind {0}: {1}   0 own, 1 Null, 2 the other rule's, 3 else", Global.a1_t, Global._hoist71 ? Global._hoist73 : ((Global.a1_t == 2) ? Global._hoist74 : ((Global.a1_t == 0) ? Global._hoist75 : Global._hoist69)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  A1 LTI after the wait (q7)"), Global.detail_13, Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global._hoist69 = Global.w5_made != 3;
-		Global.detail_14 = Custom String("texts {0}: {1}   -3 all go, 0 all stay", Global.w5_t, Global._hoist69 ? Custom String("not decided: the texts were not made") : ((Global.w5_t == (-3)) ? Custom String("all go") : ((Global.w5_t == 0) ? Custom String("all stay") : Custom String("some go"))));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W5 the bot's texts on leave"), Global.detail_14, Null, Right, 14, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_15 = Custom String("{0}, ids reused {1}: {2}   0 harmless, -k k live texts gone", Global.w5_destroy, Global.w5_reused, (Global._hoist69 || (Global.w5_t != (-3))) ? Custom String("not decided: the game did not remove all three") : ((Global.w5_destroy == 0) ? Global._hoist72 : Custom String("REMOVED A LIVE TEXT")));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W5 destroys of removed texts"), Global.detail_15, Null, Right, 15, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_16 = Custom String("{0}, {1}: {2}   0, 0 one text per text", Global.w6_join, Global.w6_leave, (Global.w6_made != 1) ? Global._hoist70 : (((Global.w6_join == 0) && (Global.w6_leave == 0)) ? Custom String("unchanged") : Custom String("CHANGED")));
-		Create HUD Text(All Players(All Teams), Custom String("INFO  W6 Text Count at join, leave"), Global.detail_16, Null, Right, 16, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_8 = Custom String("Text Count +{0} (3)", Global.w7_made);
+		If(Global.w7_made == 3);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  W7 the three filtered texts made"), Global.detail_8, Null, Left, 17, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  W7 the three filtered texts made"), Global.detail_8, Null, Left, 17, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 128;
+		End;
+		Global.detail_9 = Custom String("bots {0}, texts {1} for {2} players (3, one each)", Global.i_bots, Global.i_made, Global.i_players);
+		If((Global.i_bots == 3) && (Global.i_made == Global.i_players));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  I three bots; one text each"), Global.detail_9, Null, Left, 18, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  I three bots; one text each"), Global.detail_9, Null, Left, 18, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 256;
+		End;
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W7 read the top of the screen"), Custom String("ALWAYS shown, NEVER hidden are the controls; is LATE shown?"), Null, Right, 19, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_10 = Custom String("{0} texts 'P6 I: name'   each player's own name, or all the same?", Global.i_made);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  I read the top of the screen"), Global.detail_10, Null, Right, 20, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist80 = Custom String("neither");
+		Global._hoist81 = Custom String("not decided: the text was not made");
+		Global._hoist82 = Custom String("goes");
+		Global._hoist83 = Custom String("stays");
+		Global.detail_11 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w1_t, (Global.w1_made != 1) ? Global._hoist81 : ((Global.w1_t == (-1)) ? Global._hoist82 : ((Global.w1_t == 0) ? Global._hoist83 : Global._hoist80)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W1 bot-only text on leave"), Global.detail_11, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_12 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w2_t, (Global.w2_made != 1) ? Global._hoist81 : ((Global.w2_t == (-1)) ? Global._hoist82 : ((Global.w2_t == 0) ? Global._hoist83 : Global._hoist80)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W2 text placed on the bot"), Global.detail_12, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_13 = Custom String("texts {0}: {1}   -1 goes, 0 stays", Global.w3_t, (Global.w3_made != 1) ? Global._hoist81 : ((Global.w3_t == (-1)) ? Global._hoist82 : ((Global.w3_t == 0) ? Global._hoist83 : Global._hoist80)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W3 the text made last"), Global.detail_13, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist83 = Custom String("harmless");
+		Global.detail_14 = Custom String("own icon on leave {0}; the destroy {1}: {2}   0 harmless", Global.w4_e, Global.w4_destroy, (Global.w4_made != 1) ? Custom String("not decided: the icon was not made") : ((Global.w4_destroy == 0) ? Global._hoist83 : Custom String("REMOVED SOMETHING")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W4 Destroy Icon, removed icon"), Global.detail_14, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist82 = Global.a1_ok != 1;
+		Global._hoist84 = Custom String("not decided: the other rule did not create");
+		Global._hoist85 = Custom String("takes the other rule's");
+		Global._hoist86 = Custom String("keeps its own");
+		Global.detail_15 = Custom String("kind {0}: {1}   0 own, 1 Null, 2 the other rule's, 3 else", Global.a1_e, Global._hoist82 ? Global._hoist84 : ((Global.a1_e == 2) ? Global._hoist85 : ((Global.a1_e == 0) ? Global._hoist86 : Global._hoist80)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  A1 LCE after the wait (q6)"), Global.detail_15, Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_16 = Custom String("kind {0}: {1}   0 own, 1 Null, 2 the other rule's, 3 else", Global.a1_t, Global._hoist82 ? Global._hoist84 : ((Global.a1_t == 2) ? Global._hoist85 : ((Global.a1_t == 0) ? Global._hoist86 : Global._hoist80)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  A1 LTI after the wait (q7)"), Global.detail_16, Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist80 = Global.w5_made != 3;
+		Global.detail_17 = Custom String("texts {0}: {1}   -3 all go, 0 all stay", Global.w5_t, Global._hoist80 ? Custom String("not decided: the texts were not made") : ((Global.w5_t == (-3)) ? Custom String("all go") : ((Global.w5_t == 0) ? Custom String("all stay") : Custom String("some go"))));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W5 the bot's texts on leave"), Global.detail_17, Null, Right, 14, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_18 = Custom String("{0}, ids reused {1}: {2}   0 harmless, -k k live texts gone", Global.w5_destroy, Global.w5_reused, (Global._hoist80 || (Global.w5_t != (-3))) ? Custom String("not decided: the game did not remove all three") : ((Global.w5_destroy == 0) ? Global._hoist83 : Custom String("REMOVED A LIVE TEXT")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W5 destroys of removed texts"), Global.detail_18, Null, Right, 15, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_19 = Custom String("{0}, {1}: {2}   0, 0 one text per text", Global.w6_join, Global.w6_leave, (Global.w6_made != 1) ? Global._hoist81 : (((Global.w6_join == 0) && (Global.w6_leave == 0)) ? Custom String("unchanged") : Custom String("CHANGED")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  W6 Text Count at join, leave"), Global.detail_19, Null, Right, 16, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}
 }

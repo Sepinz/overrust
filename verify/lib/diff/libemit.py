@@ -94,6 +94,115 @@ rule "entity: reset" when reset_requested {
 """
 GLUE = (E1, E2, E3)
 
+# The fix round, lib-entity 0fb6ad6 (`--lib entity@0fb6ad6`): docs/std/entity.md
+# "Rules you write" at 0fb6ad6, verbatim (the same blocks as entity-partial.md's
+# "Current snippets"; test_libemit.py checks them with git show). Auras are a
+# pool (`auras`, declared as the docs say), E2 waits a second, and text
+# handles are made by `create` through `checked_text`, so a ui line is the
+# guarded one (`UiLineGuarded`), as in std::ui.
+FIX_COMMIT = "0fb6ad6"
+E1_FIX = """// E1: death destroys nothing in the game, so the mode decides what goes.
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    auras.release(event_player());
+    trails.release(event_player());
+}
+"""
+E2_FIX = """// E2: the `left` rule only raises a flag, and a global rule sweeps the
+// pools, so the sweep's loop counters are global variables, not the
+// leaver's own (whether a `left` rule can use the leaver's variables is
+// not measured).
+global sweep: Bool;
+
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pools" when sweep {
+    sweep = false;
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
+    auras.release_gone();
+    trails.release_gone();
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
+    loop_if_condition_is_true();
+}
+"""
+E3_FIX = """// E3: a reset destroys what the round made, pool by pool.
+rule "entity: reset" when reset_requested {
+    reset_requested = false;
+    auras.clear();
+    trails.clear();
+}
+"""
+GLUE_FIX = (E1_FIX, E2_FIX, E3_FIX)
+FIX = "entity@" + FIX_COMMIT
+
+# lib-ui-2 728dcff (`--lib ui@728dcff`): std::ui on the fix round. Its
+# creating functions go through std::entity's `checked_text`, the budget is
+# std::entity's, and docs/std/ui.md "Rules you write" has U1 (now E2 for
+# the text pool, with the second's wait) and a reset rule U2, verbatim
+# (test_libemit.py checks both with git show). U2's body names the
+# example's own handles; the program keeps its frame, its comment and
+# `personal.clear();` (the docs' rename: a line per pool of texts), and its
+# flag is renamed `ui_reset_requested` so that E3 and U2 do not race for
+# one flag (the reset raises both).
+UI2_COMMIT = "728dcff"
+UI2 = "ui@" + UI2_COMMIT
+U1_UI2 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
+// pool of per-player texts, so the sweep's loop counters are global
+// variables, not the leaver's own (whether a `left` rule can use the
+// leaver's variables is not measured).
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
+    personal.release_gone();
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
+    loop_if_condition_is_true();
+}
+"""
+U2_UI2 = """// U2: a reset destroys the texts the round made; the rules that make them
+// make them again (the body names this mode's own handles and pools).
+rule "ui: reset" when reset_requested {
+    reset_requested = false;
+    team1_line.destroy();
+    team2_line.destroy();
+    first_row.destroy();
+    second_row.destroy();
+    third_row.destroy();
+    capture_bar.destroy();
+    hill_bar.destroy();
+    hud_made = false;
+    personal.clear();
+}
+"""
+# The example's own handle lines of U2, which this program does not have.
+U2_MODE_LINES = ("    team1_line.destroy();\n", "    team2_line.destroy();\n", "    first_row.destroy();\n",
+                 "    second_row.destroy();\n", "    third_row.destroy();\n", "    capture_bar.destroy();\n",
+                 "    hill_bar.destroy();\n", "    hud_made = false;\n")
+
+
+def u2_frame() -> str:
+    out = U2_UI2
+    for line in U2_MODE_LINES:
+        out = out.replace(line, "")
+    return out.replace("reset_requested", "ui_reset_requested")
+
+
+LIBS = ("entity", FIX, "ui", UI2)
+# Glue or usage mutants (diff/librun.py --glue-mutant): the library unchanged.
+GLUE_MUTANT = None
+
 UI_COMMIT = "2344486"
 # docs/std/ui.md "Rules you write" at lib-ui 2344486, verbatim.
 U1 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
@@ -137,6 +246,14 @@ def glue(pools, lib: str = "entity") -> list[str]:
     """The glue blocks with the docs' renames, in program order."""
     if lib == "entity":
         return [per_pool(b, pools) for b in (E1, E2, E3)]
+    if lib == FIX:
+        return [per_pool(b, pools) for b in GLUE_FIX]
+    if lib == UI2:
+        huds = [i for i, (_, k, _) in enumerate(pools) if k == "hud"]
+        rest = [i for i in range(len(pools)) if i not in huds]
+        return [per_pool(E1_FIX, pools), per_pool(E2_FIX, pools, only=rest),
+                per_pool(U1_UI2, pools, "personal", huds), per_pool(E3_FIX, pools, only=rest),
+                per_pool(u2_frame(), pools, "personal", huds)]
     huds = [i for i, (_, k, _) in enumerate(pools) if k == "hud"]
     rest = [i for i in range(len(pools)) if i not in huds]
     return [per_pool(E1, pools), per_pool(E2, pools, only=rest), per_pool(U1, pools, "personal", huds),
@@ -165,7 +282,7 @@ def adapt(seq: P.Seq, lib: str = "entity") -> P.Seq:
             if key in skip:
                 skip.discard(key)
                 continue
-        if lib == "ui" and isinstance(op, L.UiLine):
+        if lib in ("ui", FIX, UI2) and isinstance(op, L.UiLine):
             op = L.UiLineGuarded(op.kind, op.var, op.maker, op.visible_to)
         out.append(op)
         if isinstance(op, P.Die):
@@ -186,7 +303,7 @@ def _clear_run(ops, i: int, pools) -> int:
     return 0
 
 
-def _lib_lines(op, lay: emit.Layout, seq: P.Seq) -> list[str]:
+def _lib_lines(op, lay: emit.Layout, seq: P.Seq, lib: str = "entity") -> list[str]:
     hv = lambda v: f"hv[{lay.vars.index(v)}]"  # noqa: E731
     kinds = dict(seq.vars)
     pools = {n: (i, k, m) for i, (n, k, m) in enumerate(seq.pools)}
@@ -197,6 +314,8 @@ def _lib_lines(op, lay: emit.Layout, seq: P.Seq) -> list[str]:
 
     if isinstance(op, L.Keep):
         i, kind, mx = pools[op.pool]
+        if GLUE_MUTANT == "panel_not_kept" and kind == "hud":
+            return [f"// panel_not_kept: {TYPE[kind]} {{ id: {hv(op.var)} }} is not kept in pool{i}"]
         return [f"pool{i}.keep({TYPE[kind]} {{ id: {hv(op.var)} }}, {owner(op.owner)}, {mx});"]
     if isinstance(op, L.Release):
         return [f"pool{pools[op.pool][0]}.release({owner(op.owner)});"]
@@ -224,6 +343,17 @@ def _lib_lines(op, lay: emit.Layout, seq: P.Seq) -> list[str]:
         t = TYPE[op.kind]
         return [emit.CREATE[op.kind].format(v=emit._vis(lay, op.visible_to)) + ";",
                 "seen[sk] = last_text_id();", "sk += 1;", f"{hv(op.var)} = {t}::adopt().raw();"]
+    if isinstance(op, L.UiLineGuarded) and lib == FIX:
+        if op.maker != "global":
+            raise ValueError("a ui line made by a player")
+        make = emit.CREATE[op.kind].format(v=emit._vis(lay, op.visible_to))
+        return ["t_before = text_count();", f"{hv(op.var)} = {TYPE[op.kind]}::create(|| {make}).raw();",
+                "if text_count() > t_before {", "    seen[sk] = last_text_id();", "    sk += 1;", "}"]
+    if isinstance(op, L.UiLineGuarded) and lib == UI2:
+        if op.maker != "global" or op.visible_to != "all":
+            raise ValueError("std::ui makes texts for everyone, from a global rule")
+        return ["t_before = text_count();", f"{hv(op.var)} = {UI_FN[op.kind]}.raw();",
+                "if text_count() > t_before {", "    seen[sk] = last_text_id();", "    sk += 1;", "}"]
     if isinstance(op, L.UiLineGuarded):
         if op.maker != "global" or op.visible_to != "all":
             raise ValueError("std::ui makes texts for everyone, from a global rule")
@@ -243,14 +373,27 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
     types = sorted({TYPE[k] for _, k in seq.vars} | {TYPE[k] for _, k, _ in seq.pools} | {"Fx"})
     lines = [
         "//! verify/lib library-mode program (generated by verify/lib/diff/libemit.py; do not edit).",
-        (f"//! std::entity at lib-entity {LIB_COMMIT}" if lib == "entity" else
-         f"//! std::entity and std::ui at lib-ui {UI_COMMIT}") +
+        {"entity": f"//! std::entity at lib-entity {LIB_COMMIT}", FIX: f"//! std::entity at lib-entity {FIX_COMMIT}",
+         UI2: f"//! std::entity and std::ui at lib-ui-2 {UI2_COMMIT}",
+         "ui": f"//! std::entity and std::ui at lib-ui {UI_COMMIT}"}[lib] +
         f"; seed {seq.seed}, kind {seq.kind}, {len(seq.ops)} operations.",
         "",
     ] + ([
         "use std::entity::{" + ", ".join(types) + ", Pool, Handle, drop, entities_free, entities_fit, "
         "texts_free, texts_fit};",
     ] if lib == "entity" else [
+        "use std::entity::{" + ", ".join(types) + ", Pool, Handle, entities_free, entities_fit, "
+        "texts_free, texts_fit};",
+        "global auras: Pool<Fx> = Pool::empty();",
+        "global t_before: Number = 0;",
+    ] if lib == FIX else [
+        "use std::entity::{" + ", ".join(types) + ", Pool, Handle, entities_free, entities_fit, "
+        "texts_free, texts_fit};",
+        "use std::ui::{right, label_at, bar_top, bar_at};",
+        "global auras: Pool<Fx> = Pool::empty();",
+        "global t_before: Number = 0;",
+        "global ui_reset_requested: Bool;",
+    ] if lib == UI2 else [
         "use std::entity::{" + ", ".join(types) + ", Pool, Handle, drop, entities_free, entities_fit};",
         "use std::ui::{right, label_at, bar_top, bar_at, texts_free, texts_fit};",
         "global t_before: Number = 0;",
@@ -265,8 +408,7 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
         "global left_exists: Number = -1;", "global left_eq: Number = -1;", "global stage: Number = 0;",
         "global reset_requested: Bool;",
         "player tag: Number = 0;",
-        "player aura: Fx;",
-    ]
+    ] + ([] if lib in (FIX, UI2) else ["player aura: Fx;"])
     for t in types:
         lines.append(f"global {SCRATCH[t]}: {t};")
     for i, (_, kind, _) in enumerate(seq.pools):
@@ -310,7 +452,8 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
             continue
         n = _clear_run(ops, i, seq.pools) if isinstance(op, L.Clear) else 0
         if n:
-            lines += ["    // E3: the clear of every pool", "    reset_requested = true;", "    wait(0.1);"]
+            lines += ["    // E3 (and U2): the clear of every pool", "    reset_requested = true;"] + \
+                (["    ui_reset_requested = true;"] if lib == UI2 else []) + ["    wait(0.1);"]
             i += n
             continue
         if isinstance(op, P.Die):
@@ -319,10 +462,14 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
             # nothing, so E1 would never run. Kill it when it is alive.
             who = f"pr[{lay.players.index(op.player)}]"
             body = [f"wait_until(is_alive({who}), 5);"] + emit._op_lines(op, lay)
+        elif isinstance(op, P.Leave) and lib in (FIX, UI2):
+            # E2 (0fb6ad6) sweeps a second after the leave: Leave waits 1.5 s;
+            # half a second more keeps the sweep clear of the next checkpoint.
+            body = emit._op_lines(op, lay) + ["wait(0.5);"]
         elif isinstance(op, P.GAME_OPS):
             body = emit._op_lines(op, lay)
         else:
-            body = _lib_lines(op, lay, seq)
+            body = _lib_lines(op, lay, seq, lib)
         lines += ["    " + x for x in body]
         i += 1
     lines += ["    stage = 99;", "}", ""]
@@ -330,4 +477,4 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
 
 
 def seconds(seq: P.Seq) -> int:
-    return emit.seconds(P.lower(seq)) + 5
+    return emit.seconds(P.lower(seq)) + 5 + sum(1 for o in seq.ops if isinstance(o, P.Leave))

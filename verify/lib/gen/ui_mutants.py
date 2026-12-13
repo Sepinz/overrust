@@ -44,3 +44,32 @@ UI_MUTANTS = {
     "ui_texts_free_forgets_reserve": [("    TEXT_CAP - reserve - text_count()", "    TEXT_CAP - text_count()")],
     "ui_texts_fit_strict": [("    text_count() + n <= TEXT_CAP - reserve", "    text_count() + n < TEXT_CAP - reserve")],
 }
+
+
+# lib-ui-2 728dcff: every function is a thin wrapper over std::entity's
+# checked creation (`Hud::create` and kin), so the gate and the count-rise
+# check are entity's (its mutants check_text_*); these change what ui adds.
+_UI2_TOP = ("            visible_to: to(),\n            header: text(),\n            location: HudLocation::Top,")
+_UI2_LEFT_REEVAL = "            subheader_color: color,\n            reevaluation: HudReevaluation::VisibleToAndString,"
+_UI2_BAR = "    HudBar::create(\n        || create_progress_bar_hud_text("
+_UI2_USE = "use std::entity::{Hud, HudBar, WorldBar, WorldText};"
+UI2_MUTANTS = {
+    # top_for shows the line to everyone, whatever `to` says.
+    "ui2_top_for_ignores_to": [(_UI2_TOP, _UI2_TOP.replace("visible_to: to(),", "visible_to: all_players(),"))],
+    # left_for's line is not re-evaluated: its text freezes at creation.
+    "ui2_left_not_reevaluated": [(_UI2_LEFT_REEVAL, _UI2_LEFT_REEVAL.replace(
+        "HudReevaluation::VisibleToAndString", "HudReevaluation::None"))],
+    # A panel loses its third line.
+    "ui2_panel_drops_line2": [("            text: line2(),\n", "")],
+    # bar_top creates without the checked creation and names Last Text ID
+    # (the 435897f hazard, L1).
+    "ui2_bar_top_unchecked": [(_UI2_BAR, "    bar_unchecked(\n        || create_progress_bar_hud_text("),
+                              (_UI2_USE, _UI2_USE + "\n\nfn bar_unchecked(make: fn()) -> HudBar {\n    make();\n"
+                               "    HudBar { id: last_text_id() }\n}")],
+    # score_row shows the row below its rank.
+    "ui2_score_row_off_by_one": [("                all_players().sorted(|p| 0 - key(p))[rank],\n",
+                                  "                all_players().sorted(|p| 0 - key(p))[rank + 1],\n")],
+    # bar_at's value freezes at creation.
+    "ui2_bar_at_frozen": [("ProgressBarInWorldReevaluation::VisibleToPositionAndValues",
+                           "ProgressBarInWorldReevaluation::None")],
+}

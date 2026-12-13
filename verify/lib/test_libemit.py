@@ -42,6 +42,39 @@ class Adapter(unittest.TestCase):
             self.skipTest("git cannot show 435897f:docs/std/entity.md")
         self.assertEqual(list(libemit.GLUE), docs[:3])
 
+    def test_fix_round_glue_is_the_docs_blocks(self):
+        docs = docs_glue(libemit.FIX_COMMIT)
+        if not docs:
+            self.skipTest("git cannot show 0fb6ad6:docs/std/entity.md")
+        self.assertEqual(list(libemit.GLUE_FIX), docs[:3])
+
+    def test_fix_round_makes_texts_through_create_and_declares_auras(self):
+        seen = False
+        for i in range(12):
+            seq = libemit.adapt(generate(1000 + i, "sim", "lib", "regression" if i % 2 == 0 else "probe"), libemit.FIX)
+            self.assertFalse(any(isinstance(o, L.UiLine) for o in seq.ops))
+            src = libemit.ovr(seq, libemit.FIX)
+            self.assertIn("global auras: Pool<Fx> = Pool::empty();", src)
+            self.assertNotIn("player aura", src)
+            self.assertNotIn("::adopt()", src.split("glue rules")[1].replace("Fx::adopt()", "").replace("Marker::adopt()", ""))
+            for block in libemit.glue(seq.pools, libemit.FIX):
+                self.assertIn(block.rstrip("\n"), src)
+            if any(isinstance(o, L.UiLineGuarded) for o in seq.ops):
+                seen = True
+                self.assertRegex(src, r"= (Hud|WorldText|HudBar|WorldBar)::create\(\|\| create_")
+        self.assertTrue(seen)
+
+    def test_every_fix_round_mutant_applies_once(self):
+        r = subprocess.run(["git", "-C", str(HERE), "show", "0fb6ad6:crates/overrust-compiler/std/entity.ovr"],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            self.skipTest("git cannot show the library at 0fb6ad6")
+        text = r.stdout.replace("\r\n", "\n")
+        self.assertIn("checked_text_no_rise_check", lib_mutants.MUTANTS_FIX)
+        for name, edits in lib_mutants.MUTANTS_FIX.items():
+            with self.subTest(mutant=name):
+                self.assertNotEqual(lib_mutants.apply(text, edits), text)
+
     def test_per_pool_rename_repeats_only_the_trails_lines(self):
         out = libemit.per_pool(libemit.E1, (("P0", "effect", 3), ("P1", "hud", 2)))
         self.assertIn("    pool0.release(event_player());\n    pool1.release(event_player());\n", out)
@@ -116,6 +149,44 @@ class Adapter(unittest.TestCase):
             with self.subTest(mutant=name):
                 self.assertNotEqual(lib_mutants.apply(text, edits), text)
 
+    def test_ui2_glue_is_the_docs_blocks(self):
+        r = subprocess.run(["git", "-C", str(HERE), "show", f"{libemit.UI2_COMMIT}:docs/std/ui.md"],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            self.skipTest("git cannot show 728dcff:docs/std/ui.md")
+        docs = r.stdout.replace("\r\n", "\n")
+        self.assertIn(libemit.U1_UI2, docs)
+        self.assertIn(libemit.U2_UI2, docs)
+
+    def test_ui2_mode_sweeps_resets_and_checks_every_ui_line(self):
+        seen = False
+        for i in range(12):
+            seq = libemit.adapt(generate(1000 + i, "sim", "lib", "regression" if i % 2 == 0 else "probe"),
+                                libemit.UI2)
+            src = libemit.ovr(seq, libemit.UI2)
+            self.assertIn("use std::ui::{", src)
+            self.assertNotIn("player aura", src)
+            for k, (_, kind, _) in enumerate(seq.pools):
+                if kind != "hud":
+                    continue
+                seen = True
+                # U1 sweeps the HUD pool and U2 clears it, each once; E2 and E3 leave it to them.
+                self.assertEqual(src.count(f"    pool{k}.release_gone();\n"), 1)
+                self.assertEqual(src.count(f"    pool{k}.clear();\n"), 1)
+                self.assertIn('rule "ui: reset" when ui_reset_requested {', src)
+                self.assertIn("    ui_reset_requested = true;\n", src)
+        self.assertTrue(seen)
+
+    def test_every_ui2_mutant_applies_once(self):
+        r = subprocess.run(["git", "-C", str(HERE), "show", f"{libemit.UI2_COMMIT}:{lib_mutants.UI_LIB.as_posix()}"],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            self.skipTest("git cannot show std/ui.ovr at 728dcff")
+        text = r.stdout.replace("\r\n", "\n")
+        for name, edits in lib_mutants.UI2_MUTANTS.items():
+            with self.subTest(mutant=name):
+                self.assertNotEqual(lib_mutants.apply(text, edits), text)
+
     def test_every_library_mutant_applies_once(self):
         r = subprocess.run(["git", "-C", str(HERE), "show", "435897f:crates/overrust-compiler/std/entity.ovr"],
                            capture_output=True, text=True, encoding="utf-8")
@@ -124,6 +195,15 @@ class Adapter(unittest.TestCase):
         for name, edits in lib_mutants.MUTANTS.items():
             with self.subTest(mutant=name):
                 self.assertNotEqual(lib_mutants.apply(r.stdout, edits), r.stdout)
+
+
+@unittest.skipUnless(os.environ.get("OVERRUST_ENTITY_FIX"), "set OVERRUST_ENTITY_FIX to a lib-entity 0fb6ad6 build")
+class WithFixRound(unittest.TestCase):
+    def test_the_fix_round_agrees_with_the_control(self):
+        for seq in [libemit.adapt(generate(1000 + i, "sim", "lib", "regression"), libemit.FIX) for i in range(2)]:
+            out = librun.compare_one(seq, Path(os.environ["OVERRUST_ENTITY_FIX"]), libemit.FIX)
+            self.assertTrue(out["lib_finished"], out["lib_error"])
+            self.assertEqual(out["library"], [], out["library"][:3])
 
 
 @unittest.skipUnless(ENTITY, "set OVERRUST_ENTITY to a lib-entity build")

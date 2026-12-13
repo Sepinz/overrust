@@ -41,13 +41,15 @@ class Pastes(unittest.TestCase):
     def test_manifest_names_the_builds_and_hashes(self):
         lines = (PASTES / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
         self.assertRegex(lines[0], r"^# built and simulated with overrust \S+ \(sha256 [0-9a-f]{64}\)$")
-        self.assertRegex(lines[1], r"^# p5-entity, p7-entity-facts: built and simulated with overrust lib-entity "
-                                   r"[0-9a-f]{7} \(sha256 [0-9a-f]{64}\)$")
-        self.assertRegex(lines[2], r"^# p5-ui: built and simulated with overrust lib-ui [0-9a-f]{7} "
+        self.assertRegex(lines[1], r"^# p7-entity-facts: built and simulated with overrust lib-entity 435897f "
                                    r"\(sha256 [0-9a-f]{64}\)$")
-        self.assertEqual(lines[3], "file\tbytes\tsha256")
+        self.assertRegex(lines[2], r"^# p5-entity: built and simulated with overrust lib-entity 0fb6ad6 "
+                                   r"\(sha256 [0-9a-f]{64}\)$")
+        self.assertRegex(lines[3], r"^# p5-ui: built and simulated with overrust lib-ui-2 728dcff "
+                                   r"\(sha256 [0-9a-f]{64}\)$")
+        self.assertEqual(lines[4], "file\tbytes\tsha256")
         names = set()
-        for row in lines[4:]:
+        for row in lines[5:]:
             name, size, digest = row.split("\t")
             data = (PASTES / name).read_bytes()
             self.assertEqual(len(data), int(size), name)
@@ -104,16 +106,21 @@ class Pastes(unittest.TestCase):
         self.assertEqual(block.count("stamp = 1;"), 8)
 
     def test_p5_uses_the_documented_glue_rules(self):
-        """P5's E1-E4 are the docs' blocks with only the docs' rename (one more line per pool)."""
-        glue = p5.GLUE
-        for line in p5.RENAMED:
-            self.assertEqual(glue.count(line), 1, line)
-            glue = glue.replace(line, "")
-        self.assertIn(p5.GLUE, gen.LIB_PASTES["p5-entity"])
-        docs = docs_glue()
-        if not docs:
-            self.skipTest("git cannot show 435897f:docs/std/entity.md")
-        self.assertEqual(glue.rstrip("\n"), "\n".join(docs).rstrip("\n"))
+        """P5's E1-E4 are the docs' blocks with only the docs' rename (one more line per pool):
+        the sheet's P5 at the fix round 0fb6ad6, the first round's (an oracle only) at 435897f."""
+        for commit, block, renamed, src in (("0fb6ad6", p5.GLUE, p5.RENAMED, gen.LIB_PASTES["p5-entity"]),
+                                            ("435897f", p5.GLUE_435897F, p5.RENAMED_435897F,
+                                             gen.BEFORE_PASTES["p5-entity@435897f"])):
+            with self.subTest(commit=commit):
+                glue = block
+                for line in renamed:
+                    self.assertEqual(glue.count(line), 1, line)
+                    glue = glue.replace(line, "")
+                self.assertIn(block, src)
+                docs = docs_glue(commit)
+                if not docs:
+                    self.skipTest(f"git cannot show {commit}:docs/std/entity.md")
+                self.assertEqual(glue.rstrip("\n"), "\n".join(docs).rstrip("\n"))
 
     def test_expected_has_hypotheses_and_simulator_columns(self):
         rows = (PASTES / "EXPECTED.tsv").read_text(encoding="utf-8").splitlines()
@@ -126,26 +133,44 @@ class Pastes(unittest.TestCase):
         self.assertEqual(len(rows) - 1, len(gen.EXPECTED))
         manifest = (PASTES / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
         self.assertIn(head[6].split("sha256:")[1], manifest[0])
-        # P5 and P7 come from the lib-entity build of the second line: each cell names it.
+        # P7 comes from the lib-entity 435897f build, P5 from 0fb6ad6's, P5-ui from lib-ui's: each cell names its build.
         lib_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[1]).group(1)
-        ui_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[2]).group(1)
+        fix_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[2]).group(1)
+        ui_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[3]).group(1)
         for r in rows[1:]:
-            if r.split("\t")[0] in gen.LIB_PASTES:
-                self.assertIn(f"sha256:{lib_sha[:12]}]", r.split("\t")[6], r)
+            if r.split("\t")[0] in gen.FIX_PASTES:
+                self.assertIn(f"[lib-entity 0fb6ad6 sha256:{fix_sha[:12]}]", r.split("\t")[6], r)
+            elif r.split("\t")[0] in gen.LIB_PASTES:
+                self.assertIn(f"[lib-entity 435897f sha256:{lib_sha[:12]}]", r.split("\t")[6], r)
             if r.split("\t")[0] in gen.UI_PASTES:
                 self.assertIn(f"sha256:{ui_sha[:12]}]", r.split("\t")[6], r)
 
-    def test_p5_ui_uses_the_documented_glue_rule(self):
-        """P5-ui's U1 is docs/std/ui.md's block at lib-ui 2344486, verbatim."""
+    def test_p5_ui_uses_the_documented_glue_rules(self):
+        """P5-ui's U1 is docs/std/ui.md's block at lib-ui-2 728dcff verbatim, and its U2 the docs' U2 with
+        the body's handle lines naming the paste's own (the docs' rename); the first round's U1 (2344486)
+        is verbatim too."""
         from pastes import p5ui
+
+        def blocks(commit):
+            r = subprocess.run(["git", "-C", str(HERE), "show", f"{commit}:docs/std/ui.md"], capture_output=True,
+                               text=True, encoding="utf-8")
+            if r.returncode != 0:
+                self.skipTest(f"git cannot show {commit}:docs/std/ui.md")
+            section = r.stdout.replace("\r\n", "\n").split("\n## Rules you write\n")[1].split("\n## ")[0]
+            return [b for b in re.findall(r"```rust\n(.*?)```", section, re.S) if b.startswith("// U")]
+
         self.assertIn(p5ui.GLUE, gen.UI_PASTES["p5-ui"])
-        r = subprocess.run(["git", "-C", str(HERE), "show", f"{p5ui.UI_COMMIT}:docs/std/ui.md"], capture_output=True,
-                           text=True, encoding="utf-8")
-        if r.returncode != 0:
-            self.skipTest("git cannot show 2344486:docs/std/ui.md")
-        section = r.stdout.replace("\r\n", "\n").split("\n## Rules you write\n")[1].split("\n## ")[0]
-        blocks = [b for b in re.findall(r"```rust\n(.*?)```", section, re.S) if b.startswith("// U")]
-        self.assertEqual([p5ui.GLUE.rstrip("\n")], [b.rstrip("\n") for b in blocks])
+        self.assertIn(p5ui.GLUE_2344486, gen.BEFORE_PASTES["p5-ui@2344486"])
+        self.assertEqual([p5ui.GLUE_2344486.rstrip("\n")], [b.rstrip("\n") for b in blocks("2344486")])
+        u1, u2 = blocks("728dcff")
+        self.assertEqual(p5ui.U1, u1)
+        own = p5ui.U2
+        for line in p5ui.U2_OWN:
+            self.assertEqual(own.count(line), 1, line)
+            own = own.replace(line, "")
+        docs_u2 = "".join(line for line in u2.splitlines(keepends=True)
+                          if not line.strip().endswith(".destroy();") and "hud_made" not in line)
+        self.assertEqual(own, docs_u2)
 
 
 if __name__ == "__main__":

@@ -126,23 +126,61 @@ def _test(binary, src: str, name: str) -> bool:
     return r.returncode == 0 and " 0 failed" in r.stdout
 
 
+def _base(lib: str) -> str:
+    """The library's file name: `entity@0fb6ad6` is std::entity's fix round."""
+    return lib.split("@")[0]
+
+
 def oracle_std_tests(binary, checkout: Path, lib: str = "entity") -> bool:
+    lib = _base(lib)
     src = (checkout / f"crates/overrust-compiler/std/tests/{lib}.ovr").read_text(encoding="utf-8")
     return _test(binary, src, f"std-{lib}-tests.ovr")
 
 
-def oracle_example_probe(binary, checkout: Path, lib: str = "entity") -> bool:
+def oracle_example_probe(binary, checkout: Path, lib: str = "entity", edits=()) -> bool:
+    lib = _base(lib)
     rs = (checkout / f"crates/overrust-cli/tests/std_{lib}.rs").read_text(encoding="utf-8")
     probe = re.search(r'const PROBE: &str = r#"(.*?)"#;', rs, re.S).group(1)
     example = (checkout / f"examples/{lib}/main.ovr").read_text(encoding="utf-8").replace("\r\n", "\n")
+    for old, new in edits:
+        if example.count(old) != 1:
+            raise ValueError(f"example edit does not apply once: {old[:60]!r}")
+        example = example.replace(old, new)
     if lib == "entity":
         example = example.replace("load.update(180, 240, 20);", "load.observe(probe_load, 180, 240, 20);")
     return _test(binary, example + probe, f"std-{lib}-probe.ovr")
 
 
-def oracle_throttle_bounds(binary) -> bool:
+# Mutants of the ui example's own rules (lib-ui-2 728dcff), the library
+# unchanged: scored by the example probe of std_ui.rs (`--example-mutants`).
+UI_EXAMPLE_MUTANTS = {
+    # The Panels rule makes a panel and does not keep it in the pool.
+    "example_panel_not_kept": [
+        ("                personal.keep(\n                    panel_left_for(", "                let _ = (\n"
+         "                    panel_left_for("),
+        ("                    ),\n                    p,\n                    PANELS_MAX,\n                );",
+         "                    ),\n                );")],
+    # U2 does not clear the pool of per-player texts.
+    "example_u2_clears_nothing": [("    hud_made = false;\n    personal.clear();\n", "    hud_made = false;\n")],
+    # U1 sweeps nothing.
+    "example_u1_sweeps_nothing": [("    wait(1);\n    personal.release_gone();\n", "    wait(1);\n")],
+}
+
+
+def example_mutants(binary, checkout: Path) -> dict:
+    """Whether the ui example probe passes with each example mutant (False: killed)."""
+    return {name: oracle_example_probe(binary, checkout, "ui", edits) for name, edits in UI_EXAMPLE_MUTANTS.items()}
+
+
+def oracle_throttle_bounds(binary, lib: str = "entity") -> bool:
     """diff/throttle_bounds.ovr: observe, level, is_calm and allows at each edge."""
     return _test(binary, (HERE / "diff" / "throttle_bounds.ovr").read_text(encoding="utf-8"), "throttle-bounds.ovr")
+
+
+def oracle_checked_text(binary) -> bool:
+    """diff/checked_text.ovr (0fb6ad6): `checked_text` and `Hud::create` at
+    the cap and when the closure makes no text."""
+    return _test(binary, (HERE / "diff" / "checked_text.ovr").read_text(encoding="utf-8"), "checked-text.ovr")
 
 
 def oracle_update_reads_load(binary, checkout: Path) -> bool:
@@ -153,6 +191,16 @@ def oracle_update_reads_load(binary, checkout: Path) -> bool:
         r = subprocess.run([str(binary), "compile", str(checkout / "examples/entity/main.ovr"), "-o", str(out)],
                            capture_output=True, text=True, timeout=300)
         return r.returncode == 0 and "Server Load Average" in out.read_text(encoding="utf-8", errors="replace")
+
+
+def oracle_ui_text(binary) -> bool:
+    """diff/ui_text.ovr compiles to diff/ui_text.expected.ow exactly (lib-ui-2 728dcff): every
+    creating function's action, arguments and Text Count check as the docs describe them."""
+    with tempfile.TemporaryDirectory(prefix="libq-") as d:
+        out = Path(d) / "ui_text.ow"
+        r = subprocess.run([str(binary), "compile", str(HERE / "diff" / "ui_text.ovr"), "-o", str(out)],
+                           capture_output=True, text=True, timeout=300)
+        return r.returncode == 0 and out.read_bytes() == (HERE / "diff" / "ui_text.expected.ow").read_bytes()
 
 
 def oracle_paste(binary, name: str) -> bool:
@@ -167,13 +215,20 @@ def oracles(binary, checkout: Path | None, lib: str = "entity") -> dict:
     if checkout is not None:
         out["std-tests"] = oracle_std_tests(binary, checkout, lib)
         out["example-probe"] = oracle_example_probe(binary, checkout, lib)
-    if lib == "entity":
+    if _base(lib) == "entity":
         if checkout is not None:
             out["update-reads-load"] = oracle_update_reads_load(binary, checkout)
-        out["throttle-bounds"] = oracle_throttle_bounds(binary)
-        out["p5"] = oracle_paste(binary, "p5-entity")
-        out["p7"] = oracle_paste(binary, "p7-entity-facts")
+        out["throttle-bounds"] = oracle_throttle_bounds(binary, lib)
+        if lib == "entity":
+            out["p5"] = oracle_paste(binary, "p5-entity@435897f")
+            out["p7"] = oracle_paste(binary, "p7-entity-facts")
+        else:
+            out["p5"] = oracle_paste(binary, "p5-entity")
+            out["checked-text"] = oracle_checked_text(binary)
+    elif lib == "ui":
+        out["p5-ui"] = oracle_paste(binary, "p5-ui@2344486")
     else:
+        out["ui-text"] = oracle_ui_text(binary)
         out["p5-ui"] = oracle_paste(binary, "p5-ui")
     return out
 
@@ -201,13 +256,22 @@ def main(argv=None) -> int:
     ap.add_argument("--out")
     ap.add_argument("--mutant-bins")
     ap.add_argument("--lib-checkout", help="a checkout of the library's branch, for the std tests and the example probe")
-    ap.add_argument("--lib", choices=("entity", "ui"), default="entity",
-                    help="ui: std::ui lines, U1 and std::ui's budget checks (phase3/lib-ui)")
-    ap.add_argument("--glue-mutant", choices=("u1_sweeps_nothing", "e2_sweeps_nothing"),
+    ap.add_argument("--lib", choices=libemit.LIBS, default="entity",
+                    help="entity: lib-entity 435897f; entity@0fb6ad6: its fix round (E1-E3 at 0fb6ad6, text "
+                         "handles by create); ui: std::ui lines, U1 and std::ui's budget checks (phase3/lib-ui)")
+    ap.add_argument("--glue-mutant", choices=("u1_sweeps_nothing", "e2_sweeps_nothing", "u2_clears_nothing",
+                                              "panel_not_kept"),
                     help="run a mutated glue rule (the library unchanged): it should give library findings")
+    ap.add_argument("--example-mutants", action="store_true",
+                    help="with --lib ui@728dcff and --lib-checkout: score the ui example's mutants by its probe")
     a = ap.parse_args(argv)
     if a.glue_mutant == "u1_sweeps_nothing":
         libemit.U1 = libemit.U1.replace("    personal.release_gone();\n", "")
+        libemit.U1_UI2 = libemit.U1_UI2.replace("    personal.release_gone();\n", "")
+    elif a.glue_mutant == "u2_clears_nothing":
+        libemit.U2_UI2 = libemit.U2_UI2.replace("    personal.clear();\n", "")
+    elif a.glue_mutant == "panel_not_kept":
+        libemit.GLUE_MUTANT = "panel_not_kept"
     elif a.glue_mutant == "e2_sweeps_nothing":
         libemit.E2 = libemit.E2.replace("    trails.release_gone();\n", "")
     binary = sim.find_binary(a.overrust)
@@ -236,6 +300,10 @@ def main(argv=None) -> int:
     if a.mutant_bins:
         report["library_mutants"] = mutant_kills(seqs, binary, Path(a.mutant_bins),
                                                  Path(a.lib_checkout) if a.lib_checkout else None, a.lib)
+    if a.example_mutants and a.lib_checkout:
+        base = oracle_example_probe(binary, Path(a.lib_checkout), "ui")
+        report["example_mutants"] = {"_unmutated": base, **example_mutants(binary, Path(a.lib_checkout))}
+        print("example mutants (probe passes?):", report["example_mutants"], flush=True)
     if a.out:
         Path(a.out).write_text(json.dumps(report, indent=1, default=repr), encoding="utf-8")
     return 0

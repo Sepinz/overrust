@@ -62,16 +62,22 @@ p6-leave-texts	W6	the re-evaluated text made	C2	control	1	1
 p6-leave-texts	W5	text change on the leave, three texts made in the bot's own rule	C26	leave removes texts made in the leaver's rule = yes / no	-3 / 0	-3
 p6-leave-texts	W5	text change of Destroy HUD / In-World / Progress Bar Text of the removed ids; ids reused	C20/C13	destroy_dead = noop and no reuse / a reused id: a live text goes	0, 0 / -k, k (decided only at -3)	0, 0
 p6-leave-texts	W6	text change at a bot's join and leave, a text visible to all_players() re-evaluated	C2/C27	counted per text = 0, 0 / per viewer	0, 0	0, 0
-p5-entity	S1	the host's entries; Entity Count accounted	lib	control	21, 1	[lib-entity 435897f sha256:e605c7943776] 21, 1
-p5-entity	S2	the bot joined; its entries; accounted	lib	control	1, 42, 1	[lib-entity 435897f sha256:e605c7943776] 1, 42, 1
-p5-entity	S3	E1: pools, the bot's aura none, accounted	lib/C24	control	21, 1, 1	[lib-entity 435897f sha256:e605c7943776] 21, 1, 1
-p5-entity	S4	after the respawn: pools, accounted	lib/C25	control	42, 1	[lib-entity 435897f sha256:e605c7943776] 42, 1
-p5-entity	S5	E2: pools after the leave	lib/C34	control	21	[lib-entity 435897f sha256:e605c7943776] 21
-p5-entity	S6	entities_free + count, texts_free + reserve + count, fit	lib/C1/C2	control	128, 128, 1	[lib-entity 435897f sha256:e605c7943776] 128, 128, 1
-p5-entity	S7	E3: pools; then auras back and accounted	lib	control	0; 1, 0	[lib-entity 435897f sha256:e605c7943776] 0; 1, 0
-p5-entity	S8	E4 level	lib	control	0, 1 or 2	[lib-entity 435897f sha256:e605c7943776] 0
-p5-entity	S5	entities unaccounted after the leave (the leaver's own aura)	C28	leave_removes_own.effect = yes / no	0 / 1	[lib-entity 435897f sha256:e605c7943776] 0
-p5-entity	S8	Server Load Average at the end, and the level	Q8	not a fact: a reading	-	[lib-entity 435897f sha256:e605c7943776] -22.200000762939453 (simulator stand-in), level 0
+p6-leave-texts	W7	the three filtered, re-evaluated texts made	C2	control	3	3
+p6-leave-texts	W7	on screen: ALWAYS shown, NEVER not shown (controls)	Q12	control (read by eye)	ALWAYS yes, NEVER no	not modelled (the simulator has no screen)
+p6-leave-texts	W7	on screen: LATE, whose filter the host passes only after it was made	Q12	visible_to re-evaluated = shown / not shown	yes / no (decided only if the controls hold)	not modelled (the simulator has no screen)
+p6-leave-texts	I	three bots joined; one text per player made	C2	control	3, texts = players	3, 7 for 7
+p6-leave-texts	I	on screen: the 'P6 I:' texts, one per player, evaluate_once(p) in a re-evaluated text	Q13	each keeps its player / all show the last	host and 3 bots, each once / one name 4 times	not modelled (the simulator has no screen)
+p5-entity	S1	the host's entries; Entity Count accounted	lib	control	21, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 21, 1
+p5-entity	S2	the bot joined; its entries; accounted	lib	control	1, 42, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 1, 42, 1
+p5-entity	S3	E1: pools, the bot's aura released, accounted	lib/C24	control	21, 1, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 21, 1, 1
+p5-entity	S4	after the respawn: pools, accounted	lib/C25	control	42, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 42, 1
+p5-entity	S5	E2: pools after the leave	lib/C34	control	21	[lib-entity 0fb6ad6 sha256:4603ff25d703] 21
+p5-entity	S6	entities_free + count, texts_free + reserve + count, fit	lib/C1/C2	control	128, 128, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 128, 128, 1
+p5-entity	S6	Hud::create: names its text, none when the closure made none, destroy frees it	lib/L1	control	1, 1, 1	[lib-entity 0fb6ad6 sha256:4603ff25d703] 1, 1, 1
+p5-entity	S7	E3: pools; then auras back and accounted	lib	control	0; 1, 0	[lib-entity 0fb6ad6 sha256:4603ff25d703] 0; 1, 0
+p5-entity	S8	E4 level	lib	control	0, 1 or 2	[lib-entity 0fb6ad6 sha256:4603ff25d703] 0
+p5-entity	S5	entities unaccounted after E2's sweep of the leaver (its own aura)	C28/Q3/Q5	the game removed it or E2 destroyed it; a removed id's destroy harmless	0	[lib-entity 0fb6ad6 sha256:4603ff25d703] 0
+p5-entity	S8	Server Load Average at the end, and the level	Q8	not a fact: a reading	-	[lib-entity 0fb6ad6 sha256:4603ff25d703] -7.599999904632568 (simulator stand-in), level 0
 p7-entity-facts	A	the bot joined; the left rule fired	T8	control	1, 1	[lib-entity 435897f sha256:e605c7943776] 1, 1
 p7-entity-facts	A	Entity Exists(Event Player) in the left rule at +0, +1, +2 ticks	C33/C34	leaver_exists_in_left_tick; F5e says 0 a tick later	? / ? / 0	[lib-entity 435897f sha256:e605c7943776] 0 / 0 / 0
 p7-entity-facts	A	Event Player == stored reference at +0, +1, +2 ticks	C33	leaver_equals_stored = yes / no	1 or 0 each	[lib-entity 435897f sha256:e605c7943776] 1 / 1 / 1
@@ -92,11 +98,12 @@ p7-entity-facts	E	stamp after join	-	no rule runs inside a sequence with no wait
 p7-entity-facts	E	stamp after leave	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
 p7-entity-facts	C	60 samples of Server Load Average	Q8	control	60	[lib-entity 435897f sha256:e605c7943776] 60
 p7-entity-facts	C	the samples, s1-s60	Q8	not a fact: a reading	-	[lib-entity 435897f sha256:e605c7943776] 12 -69 -41 56 -98 -72 12 82 -58 -87 20 -2 14 -1 -39 -48 -76 -71 27 -41 -45 55 -18 -11 93 -63 87 -85 48 -89 -44 74 23 8 37 -59 -22 98 85 -56 -99 -60 17 -69 -81 99 67 92 -67 86 -82 4 -81 61 -90 53 -38 29 -66 45 (simulator stand-in)
-p5-ui	S1	lines kept; the host's panel; Text Count accounted	lib	control	2, 1+, 1	[lib-ui 2344486 sha256:d6019b1a5a0a] 2, 4, 1
-p5-ui	S2	the bot joined; its panel kept; accounted	lib	control	1, +1, 1	[lib-ui 2344486 sha256:d6019b1a5a0a] 1, 5, 1
-p5-ui	S3	U1: panels back to S1's; accounted	lib/C34	control	S1's, 1	[lib-ui 2344486 sha256:d6019b1a5a0a] 4, 1
-p5-ui	S4	texts_free + reserve + count; texts_fit at the edge	lib/C2	control	128, 1	[lib-ui 2344486 sha256:d6019b1a5a0a] 128, 1
-p5-ui	S5	at 127 right() makes a text; count	lib/C2	control	1, 128	[lib-ui 2344486 sha256:d6019b1a5a0a] 1, 128
-p5-ui	S5	at 128 every creating function gives none (mask)	lib/C3/C11	control	511	[lib-ui 2344486 sha256:d6019b1a5a0a] 511
-p5-ui	S5	Text Count after the refusals, and after destroying a none handle	lib/C11	control	128, 128	[lib-ui 2344486 sha256:d6019b1a5a0a] 128, 128
-p5-ui	S3	texts gone in the leave's tick (the leaver's own panel)	C27	leave_removes_viewer_only.hud = yes / no	1 / 0	[lib-ui 2344486 sha256:d6019b1a5a0a] 1
+p5-ui	S1	lines kept; the host's panel; Text Count accounted	lib	control	2, 1+, 1	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 2, 4, 1
+p5-ui	S2	the bot joined; its panel kept; accounted	lib	control	1, +1, 1	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 1, 5, 1
+p5-ui	S3	U1: panels back to S1's; accounted	lib/C34	control	S1's, 1	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 4, 1
+p5-ui	S4	texts_free + reserve + count; texts_fit at the edge	lib/C2	control	128, 1	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 128, 1
+p5-ui	S5	U2: panels, lines, texts over the baseline after the reset; then panels, accounted	lib	control	0, 0, 0; S1's, 1	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 0, 0, 0; 4, 1
+p5-ui	S6	at 127 right() makes a text; count	lib/C2	control	1, 128	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 1, 128
+p5-ui	S6	at 128 every creating function gives none (mask)	lib/C3/C11	control	255	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 255
+p5-ui	S6	Text Count after the refusals, and after destroying a none handle	lib/C11	control	128, 128	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 128, 128
+p5-ui	S3	texts gone in the leave's tick (the leaver's own panel, made by a global rule)	C27	leave_removes_viewer_only.hud = yes / no	1 / 0	[lib-ui-2 728dcff sha256:ab744b0d8f8f] 0
