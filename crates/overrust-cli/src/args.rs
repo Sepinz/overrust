@@ -920,6 +920,26 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
     Ok(Box::leak(Box::new(lang)))
 }
 
+/// What `cost --prices` names: a built-in table (`registered`, today's
+/// units, which print no load; `fitted-2026-12`) or a prices file.
+fn price_table(v: &str) -> Result<(Option<PathBuf>, bool), String> {
+    use overrust_workshop::sim::prices::fitted;
+    if v == fitted::REGISTERED {
+        return Ok((None, false));
+    }
+    if v == fitted::NAME {
+        return Ok((None, true));
+    }
+    if v.starts_with("fitted-") {
+        return Err(format!(
+            "no price table `{v}`: the tables are `{}` and `{}` (or give a prices file)",
+            fitted::REGISTERED,
+            fitted::NAME
+        ));
+    }
+    Ok((Some(PathBuf::from(v)), false))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -974,24 +994,16 @@ mod tests {
         };
         assert!(a.all_diagnostics);
     }
-}
 
-/// What `cost --prices` names: a built-in table (`registered`, today's
-/// units, which print no load; `fitted-2026-12`) or a prices file.
-fn price_table(v: &str) -> Result<(Option<PathBuf>, bool), String> {
-    use overrust_workshop::sim::prices::fitted;
-    if v == fitted::REGISTERED {
-        return Ok((None, false));
+    #[test]
+    fn price_tables_are_named_or_files() {
+        use std::path::PathBuf;
+        assert_eq!(price_table("registered"), Ok((None, false)));
+        assert_eq!(price_table("fitted-2026-12"), Ok((None, true)));
+        assert_eq!(
+            price_table("p.toml"),
+            Ok((Some(PathBuf::from("p.toml")), false))
+        );
+        assert!(price_table("fitted-2027-01").is_err());
     }
-    if v == fitted::NAME {
-        return Ok((None, true));
-    }
-    if v.starts_with("fitted-") {
-        return Err(format!(
-            "no price table `{v}`: the tables are `{}` and `{}` (or give a prices file)",
-            fitted::REGISTERED,
-            fitted::NAME
-        ));
-    }
-    Ok((Some(PathBuf::from(v)), false))
 }
