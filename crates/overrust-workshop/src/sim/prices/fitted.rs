@@ -180,6 +180,7 @@ pub const COV: [[f64; 6]; 6] = [
     ],
 ];
 
+#[allow(clippy::too_many_arguments)]
 const fn price(
     class: Class,
     param: usize,
