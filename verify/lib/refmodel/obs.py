@@ -3,7 +3,8 @@
 Observations are relational, never raw ids. A handle is observed as a
 code: -1 for Null, otherwise the index of the first creation attempt
 (in program order) whose result equals it. That encodes the design's
-NULL / SAME_AS(v) / NEW: two handles with one code are SAME_AS each other;
+NULL / SAME_AS(v) / NEW (and -2 for a value no creation gave, such as
+the bot Create Dummy Bot leaves in Last Created Entity): two handles with one code are SAME_AS each other;
 a code equal to the handle's own creation is NEW. The emitted program
 computes the same code with `==` (Index Of Array Value), so the model,
 the simulator's JSON and a HUD row share it.
@@ -43,7 +44,10 @@ FIELD_ROWS = {
     "h": ("C10", "C11", "C12", "C13", "C14"),
     "pool": ("C12", "C13"),
     "exists": ("C17", "C18", "C19"),
-    "life": ("T8", "C32", "C33"),
+    "life:left_fired": ("T8",),
+    "life:left_tag": ("C32",),
+    "life:left_exists": ("C33",),
+    "life:left_eq": ("C33",),
     "num": ("C6",),
 }
 
@@ -60,6 +64,7 @@ class Obs:
     lifecycle: tuple = ()    # (name, number)
     rows: tuple = ()         # contract rows used since the previous checkpoint
     halted: bool = False
+    notes: tuple = ()        # (field, rows) where one row decides a field (Entity Exists)
 
     def handle(self, var):
         return dict(self.handles)[var]
@@ -91,8 +96,8 @@ def field_rows(name: str) -> tuple[str, ...]:
     family = name.split(":")[0]
     if family.startswith("pool"):
         family = "pool"
-    if family == "life" and name.startswith("life:n:"):
-        family = "num"
+    if family == "life":
+        family = "num" if name.startswith("life:n:") else name
     return FIELD_ROWS.get(family, ())
 
 
@@ -121,7 +126,9 @@ def compare(expected: Trace, actual: Trace) -> Comparison:
         e, a = exp[i], act[i]
         if e.halted or a.halted:
             if e.halted != a.halted:
-                c.diffs.append((e.label, "halted", e.halted, a.halted))
+                # every field the running side observed is a difference
+                live = a if e.halted else e
+                c.diffs += [(e.label, "halted", e.halted, a.halted)] * max(1, len(live.fields()))
             else:
                 c.compared += 1
             continue

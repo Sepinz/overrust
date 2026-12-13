@@ -40,6 +40,12 @@ LONG_SETTLE = 94  # 1.5 s after a join, respawn or leave
 DIE_SETTLE = 62   # 1 s after a kill
 
 
+@dataclass(frozen=True)
+class BotRef:
+    """Last Created Entity after Create Dummy Bot: the bot, not an entity (X2)."""
+    player: str
+
+
 def action_for(kind: str) -> str:
     return "effect" if kind == "beam" else kind
 
@@ -509,11 +515,14 @@ def _measure(w: World, op: Measure) -> World:
 
 
 def code(w: World, value):
-    """-1 for Null, else the index of the first creation whose result equals it."""
+    """-1 for Null, -2 for a value no creation gave (a bot, X2), else the
+    index of the first creation whose result equals it."""
     if is_unknown(value):
         return UNKNOWN
     if value is None:
         return -1
+    if isinstance(value, BotRef):
+        return -2
     if value in w.unknown_ids:
         return UNKNOWN
     for k, r in enumerate(w.seen):
@@ -531,18 +540,21 @@ def owner_code(w: World, owner: str) -> int:
 
 
 def _exists(w: World, p: Params, value):
-    if value is None or is_unknown(value):
-        return UNKNOWN
+    """(reading, the row that decides it)."""
+    if value is None or is_unknown(value) or isinstance(value, BotRef):
+        return UNKNOWN, ("C20",)
     if find_live(w, value) is not None:
-        return 1
+        return 1, ("X3",)
     d = find_dead(w, value)
     if d is None:
-        return UNKNOWN
+        return UNKNOWN, ()
     if d.how == "leave":
         v = p.get(f"exists_after_leave.{d.kind}")
+        row = "C19"
     else:
         v = p.get(f"exists_after_destroy.{d.kind}")
-    return {"yes": 1, "no": 0}.get(v, UNKNOWN)
+        row = "C17" if d.kind == "effect" else "C18"
+    return {"yes": 1, "no": 0}.get(v, UNKNOWN), (row,)
 
 
 def observe(w: World, p: Params, label: str) -> Obs:
@@ -553,10 +565,12 @@ def observe(w: World, p: Params, label: str) -> Obs:
         return Obs(label, rows=rows)
     handles = [(v, code(w, val)) for v, val in w.vars]
     handles += [("@lce", code(w, w.lce)), ("@lti", code(w, w.lti))]
-    exists = []
+    exists, notes = [], []
     for v, val in w.vars:
         if var_kind(w, v) in ENTITY_KINDS:
-            exists.append((v, _exists(w, p, val)))
+            reading, row = _exists(w, p, val)
+            exists.append((v, reading))
+            notes.append((f"exists:{v}", row))
     pools = tuple((n, tuple((code(w, i), owner_code(w, o)) for i, o in es)) for n, es in w.pools)
     life = [(f"n:{k}", v) for k, v in w.numbers] + list(w.life)
     return Obs(
@@ -569,6 +583,7 @@ def observe(w: World, p: Params, label: str) -> Obs:
         exists=tuple(exists),
         lifecycle=tuple(sorted(life)),
         rows=rows,
+        notes=tuple(notes),
     )
 
 
@@ -596,7 +611,9 @@ def _step(w: World, op, p: Params) -> tuple[World, Obs | None]:
         return _destroy_all(w, p, op.action), None
     if isinstance(op, Join):
         pl = replace(player(w, op.player), present=True, alive=True, joined=True)
-        return replace(_set_player(w, pl), tick=w.tick + LONG_SETTLE), None
+        bot = BotRef(op.player)
+        w = _use(replace(_set_player(w, pl), tick=w.tick + LONG_SETTLE, lce=bot, glce=bot), "X2")
+        return w, None
     if isinstance(op, Die):
         pl = replace(player(w, op.player), alive=False)
         return _use(replace(_set_player(w, pl), tick=w.tick + DIE_SETTLE), "C24"), None
@@ -612,7 +629,7 @@ def _step(w: World, op, p: Params) -> tuple[World, Obs | None]:
     if isinstance(op, Checkpoint):
         w = _use(replace(w, tick=w.tick + SETTLE), "C14", "C15")
         for v, val in w.vars:
-            d = find_dead(w, val) if isinstance(val, int) else None
+            d = find_dead(w, val) if isinstance(val, int) and not isinstance(val, bool) else None
             if d is not None and var_kind(w, v) in ENTITY_KINDS:
                 fam = "exists_after_leave" if d.how == "leave" else "exists_after_destroy"
                 w = _use(w, "C19" if d.how == "leave" else "C17")

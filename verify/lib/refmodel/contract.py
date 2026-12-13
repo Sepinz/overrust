@@ -5,8 +5,11 @@ measured, derived, assumed, unknown. An inconclusive reading is unknown.
 
 `T8` is not in the design's table: it is the measured event row the
 differential runner needed (a destroyed dummy bot fires Player Left
-Match, verify/events.ovr T8, 2026-12-01). `X1` names the assumption the
-model makes for entities nobody's leave concerns.
+Match, verify/events.ovr T8, 2026-12-01). `X1`-`X3` name assumptions the
+model makes that the table does not list: entities nobody's leave
+concerns, Last Created Entity after Create Dummy Bot (the first
+differential run showed the simulator applies it), and Entity Exists of
+a live entity.
 """
 
 from __future__ import annotations
@@ -49,6 +52,8 @@ ROWS: dict[str, tuple[str, str, str]] = {
     "C35": ("measured", "a looping player rule stops when its bot leaves", "L5"),
     "T8": ("measured", "destroying a dummy bot fires Player Left Match", "verify/events.ovr T8, 2026-12-01"),
     "X1": ("assumed", "a leave removes nothing the leaver neither made nor alone sees", "none (E5d, L6 cover the other cases)"),
+    "X2": ("assumed", "Create Dummy Bot sets Last Created Entity to the new bot", "Workshop documentation; found by the differential run"),
+    "X3": ("assumed", "Entity Exists of a live entity reads True", "none in isolation (E5d's global effect read 1)"),
 }
 
 # Rows the model does not implement as a state rule, and why.
