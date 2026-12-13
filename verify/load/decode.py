@@ -533,14 +533,17 @@ def decode_wrap(text: str) -> str:
 def figures_file(results: list[Result], session: int) -> str:
     """The differences with their 95% intervals, as refit.py --figures reads
     them: one line per experiment with an estimate (corrected by X:team
-    where combo_of says), its id written as the paste's file name."""
-    out = ["# exp\tsession\tdiff\tlow\thigh\tpairs\thow"]
+    where combo_of says), its id written as the paste's file name, and the
+    dose the screen showed (`n=`, or `fixed`), which refit.py checks
+    against the paste."""
+    out = ["# exp\tsession\tdiff\tlow\thigh\tpairs\thow\tn"]
     for r in results:
         if r.est is None:
             continue
         exp = r.id.replace(":", "-")
+        dose = "fixed" if r.n is None else f"{r.n:g}"
         out.append(f"{exp}\t{session}\t{r.est.mean:.4f}\t{r.est.low:.4f}\t{r.est.high:.4f}\t{r.est.pairs}\t"
-                   f"{r.est.how}{'; ' + r.note if r.note else ''}")
+                   f"{r.est.how}{'; ' + r.note if r.note else ''}\t{dose}")
     return "\n".join(out) + "\n"
 
 
