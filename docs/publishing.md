@@ -26,8 +26,11 @@ overrust analyze
   loops that never wait, heavy ticks, effects and texts never removed.
   `overrust analyze --simulate` also runs the program in simulated games.
 
-The game also limits the size of one rule (under 98 KB). The compiler
-does not check this: a very large rule can be refused when it is pasted.
+The game also limits the size of one rule (under 98 KB as its Script
+Diagnostics measures it, which is far more than the rule's text: about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string); a paste over it is refused with "CUSTOM GAME SETTINGS TOO LARGE". The compiler
+estimates this and warns (W0503) when a rule is near or over the limit; the
+estimate is provisional, so a rule it does not warn of can still be refused
+when it is pasted.
 
 ## 2. Compile the final paste
 

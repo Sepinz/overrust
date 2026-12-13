@@ -197,6 +197,9 @@ rule "O9 sampler" when sampling == 1 {
     loop_if_condition_is_true();
 }
 
+// Read in game: this rule measured 95 KB in Script Diagnostics (sitting
+// 2026-12-12) and loaded, just under the 98 KB limit, so W0503 is allowed.
+#[allow(W0503)]
 rule "OverRust v0.9 promotion audit O9" {
     disable_built_in_game_mode_completion();
     create_hud_text(

@@ -1,0 +1,142 @@
+settings
+{
+    main {
+        Description: "OverRust rule-size probe r7: 100 conditions, each `Global.b == 1`. Import it, open Workshop > Script Diagnostics and read the size of the largest rule. Nothing runs."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: never
+	player:
+		0: x
+		1: y
+}
+
+rule("size r7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+		Global.b == 1;
+	}
+
+	actions
+	{
+		Global.a = 1;
+	}
+}

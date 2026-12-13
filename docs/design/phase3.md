@@ -284,7 +284,14 @@ Then, only what the measurements justify:
   subroutines) only; `&mut self` methods and closure parameters stay
   inlined (E0337, E0534), and calls in conditions, closures and
   expression arms stay refused as subroutine calls.
-- **F3 Rule-size check** against the in-game measurement (D0.4).
+- **F3 Rule-size check** against the in-game measurement (D0.4). Done as
+  a provisional model (`overrust_workshop::rule_size`, W0503): the game's
+  figure was 2.5x the rule's text on the outline probe. Two earlier models
+  (by elements and actions; by numbers, values and literals only) were
+  refuted by readings; the third has a cost per kind and is fitted to 22
+  readings (2026-12-12) within 2%. Narrower probes `k2-*` (question 9 in
+  [phase3-work-packages.md](phase3-work-packages.md)) would settle the
+  global-read and bare-name costs.
 - **F4 A size profile that works** (`--goal size`, which today changes
   nothing). *Study (M1)*: for every pass and candidate rewrite, the
   elements it saves on the 23 workloads and the 65 corpus programs, and

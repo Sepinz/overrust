@@ -1,0 +1,38 @@
+name	sha256	sized_kb	what it measures
+r1.ow	29dd025db31cfed78ca646c3c0c0d9b11e00a36fda5b96087154509b80519852	-	number-heavy shape probe (question 8)
+r2.ow	a9f046be0afd51cf3bcaa1a4336d882065810952cec81a04b1f4966617ca295b	-	number-heavy shape probe (question 8)
+r3.ow	780754ecdb27f4421f443f89ec2743b80c2c8076bc2df2e498eb6a6626dbdc45	-	number-heavy shape probe (question 8)
+r4.ow	de5730621258eecd7e4a92826198f0b4e94868d52c377d99a1faa9364ee968b3	-	number-heavy shape probe (question 8)
+r5.ow	add3e6e683a960f18657dc37d7a709112ec96170a55964cf7e4d177bf1d67387	-	number-heavy shape probe (question 8)
+r6.ow	1cbb5a828c5f11806d67f19f26883dd27ace7c285e148f7ca8704c98040581b9	-	number-heavy shape probe (question 8)
+r7.ow	43e36919e1100eb6c28598ec99888e23cae906ba8f1932dfdaf326514c617179	-	number-heavy shape probe (question 8)
+r8.ow	1b2e0691b3b1bbf7109ecd61d2bfd8e96c43150155dc04837e247fa957c636ae	-	number-heavy shape probe (question 8)
+r9.ow	04ecce5ccf0a891fa141b25ceb4d1b48c1a59fb0f1431ad6902d35af1a963a66	-	number-heavy shape probe (question 8)
+r10.ow	b3699319af94fedb9e95f253a089083f865b1a6fcbbf3da1688c7a587f9f1871	-	number-heavy shape probe (question 8)
+r11.ow	33bbbf4c11bea36c4f4badce3688801b7f9ea9ef2a5717a68f2e083028ff7954	-	number-heavy shape probe (question 8)
+r12.ow	e2da14865ce5723a049dac3fc81a119b7c8dc49fc362d6ba152dff3175780cca	-	number-heavy shape probe (question 8)
+r13.ow	0e31b36ce2fa5af2e1ec40610c85cada7f042ca29b660b14eca39a7f1c6ecf34	-	number-heavy shape probe (question 8)
+r14.ow	b285eb736796d17f3e2a45c92f659d7995bd41f3b1125f67614347fecd9bdc74	-	number-heavy shape probe (question 8)
+k-refg-a.ow	49096a327b5b233c88352340dbc4a18cf3dcff1b3d3d3224fc68400f18b3f65e	39.9	global variable reads, 20 per action; 154 times
+k-refg-b.ow	946fb03881f1fb2cc14606e30ef931f8c8e8ee15de64f04dadd7a24e6bc9c20d	85.0	global variable reads, 20 per action; 328 times
+k-refp-a.ow	2532028a131bd6b4dba5c206df8c8e9abf0c385afdad0fe0f2645d6829752f80	40.3	player variable reads, 20 `Event Player.x` per action; 63 times
+k-refp-b.ow	9d241d742689166dde4603e54825ab1288038ed7da5520b4f55529e42fb84a8d	85.0	player variable reads, 20 `Event Player.x` per action; 133 times
+k-acts-a.ow	56c08dbdd3214299eeccd3b6a6a102d2d82f396cf55b4f3e253efa0795100032	40.0	many small actions, `Disable Inspector Recording`; 1333 times
+k-acts-b.ow	6b37e76b845ef358229a5f70de8d7255b3f98446ff016288796ad314a6a5a9d3	85.0	many small actions, `Disable Inspector Recording`; 2833 times
+k-vals-a.ow	fe68e0497328da73c8dbc07ac526d32d2a56bc4f20bbae7378fcde0cef5cdbed	39.9	value calls, 20 `Null` per action; 91 times
+k-vals-b.ow	51ba3d9555e732f96f7313f0f64957f6d5c968298351c71893e02a250b9a8bde	85.2	value calls, 20 `Null` per action; 194 times
+k-lits-a.ow	b2fe77259a4e169a2570d29b4c03fc603f916521538ba9453655f044d413d118	39.5	enum literals, 20 `Hero(Ana)` per action; 38 times
+k-lits-b.ow	36711b3df969bf1706523cdb6eca8048d7a423f5aafa18121cac4c1a56c72c4d	85.2	enum literals, 20 `Hero(Ana)` per action; 82 times
+k-strs-a.ow	802c239a238a78042d877d337dbad6b805df4e2aa1d8db1031e2c8feaffa40a1	40.0	short strings, a 4-character Custom String per action; 308 times
+k-strs-b.ow	05dd55f3b2dd566281fbfaf5f020ec20957c9cdc1f231d1da019db2840f67951	85.0	short strings, a 4-character Custom String per action; 654 times
+k-strl-a.ow	0848767b01328551214a1d7f670ba690b48482814f3e5261f42e1d8c33d7d2f5	39.9	long strings, a 128-character Custom String per action; 157 times
+k-strl-b.ow	9093cf2da581a5e931cc03ae0ea451d5e126a50f5a70778fb4eb72c328aaef37	85.1	long strings, a 128-character Custom String per action; 335 times
+k-deep-a.ow	be7725588fdb0709310d2a5022ac941d9a0c774f3db945f1d0acf3dfb67f51f7	40.3	deep nesting, 12 nested Add per action; 62 times
+k-deep-b.ow	6286cc2a17f1f9a02f995ddd487f9e4c74a333b6596332c8a239475f08137fb2	85.2	deep nesting, 12 nested Add per action; 131 times
+k-cmt-a.ow	80a9600812bc1539318dcdfed4b30b89df2af94b3768d7a6865d6e80f6e66cb1	40.0	action comments, a 60-character comment per action (the model ignores comments); 305 times
+k-cmt-b.ow	9309c309426de8023d8d939812995c92575ea2b840e244c8b5aea6642c366b9e	85.0	action comments, a 60-character comment per action (the model ignores comments); 649 times
+k-dact-a.ow	72d1274ed407e20ecf7a8af3642a39523a2d705b544e119d6c06093b0c8bd8f4	40.0	disabled actions, `disabled Global.a = 1;`; 563 times
+k-dact-b.ow	6e8ddb6d46ad22e8edeba949056832c65000e9b8374ce0573807b6094cd57d74	85.0	disabled actions, `disabled Global.a = 1;`; 1197 times
+k-dcond-a.ow	52336622c2b4bd40757745b8c0db33e10e62733a7d87d3b0ee79397908d6353f	40.0	disabled conditions, the model ignores them; 333
+k-dcond-b.ow	dac1ace0377290622878f055854c1ab211990dcd667600ce37712c6baf8fb270	85.0	disabled conditions, the model ignores them; 708
+k-empty.ow	228ac8859c7477f52720ee3090549250568057f8fbb264c98ce54d85239470dc	0.0	an empty rule (the fixed cost of a rule; expect 0 to 1 KB)

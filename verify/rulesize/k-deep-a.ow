@@ -1,0 +1,103 @@
+settings
+{
+    main {
+        Description: "OverRust rule-size probe k-deep-a: deep nesting, 12 nested Add per action, 62 times. Import it, open Workshop > Script Diagnostics and read the size of the largest rule. Nothing runs."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: never
+	player:
+		0: x
+		1: y
+}
+
+rule("size k-deep-a")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+		Global.a = Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Global.b, 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1), 1);
+	}
+}
