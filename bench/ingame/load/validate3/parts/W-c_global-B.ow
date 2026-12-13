@@ -1,0 +1,639 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: w3
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("W:c_global 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3 + Global.w3) == -9999;
+	}
+}
+
+rule("W:c_global writer A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			Global.w3 += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("W:c_global writer B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			Global.w3 += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

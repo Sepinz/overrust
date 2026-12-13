@@ -1,0 +1,595 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: w3
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 1;
+	}
+}
+
+rule("W:c_distance 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}
+
+rule("W:c_distance 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1) + Distance Between(Global.p0, Global.p1)) == -9999;
+	}
+}

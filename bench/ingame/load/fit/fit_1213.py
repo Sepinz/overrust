@@ -1,9 +1,17 @@
 """The fit behind the price table `fitted-2026-12-13` (overrust cost --prices).
 
-    python bench/ingame/load/fit/fit_1213.py [--rust]
+    python bench/ingame/load/fit/fit_1213.py [--rust] [--rev1]
 
-`--rust` ends with one JSON line: prices, s.d. and covariance. `fit_1213.json` is that line; the Rust
-table and ../validate2/build.py are made from it.
+`--rust` ends with one JSON line: prices, s.d. and covariance. The Rust table (revision 2) and
+../validate3/build.py are made from `fit_1213_rev2.json`.
+
+Revision 2 (2026-12-13, before anything was published). An independent review
+(evidence/phase3-sim/cost-independent-1213.md) found that revision 1 took the session term, 12.4%,
+of the MEASURED load: a row that happened to read low got more weight, which pulls the prices down.
+The term is now 12.4% of the FITTED load, iterated until it settles. Intervals are +- 3.18 s.d. (t, 3
+degrees of freedom: the data are four sittings, not 43 independent rows) instead of 1.96. `--rev1`
+reproduces revision 1, whose line is kept as `fit_1213.json` (../validate2/, never run, is built
+from it).
 
 Data: the 28 rows of the cost-model audit (fitted-2026-12; costaudit/fit.py) and the 12 test
 rows of the validation sitting of 2026-12-13 plus its three P:value rows. The sitting validated
@@ -14,7 +22,7 @@ Work per tick of the new rows is `delta_per_tick` of ../validate/predictions.jso
 on-change-strict); measured B - A and its s.e. come from ../validate/decode.py's own method.
 
 Model. y = sum of price x work, by the method of fitted-2026-12 unchanged: weighted least squares,
-each row's own s.e. in quadrature with 12.4% of its figure for the scale of its session (and paste),
+each row's own s.e. in quadrature with 12.4% of its fitted load for the scale of its session (and paste),
 covariance inflated by chi2/dof. A fit with one scale shared by all rows of a session is printed
 beside it as a sensitivity check. It is not used: the condition rows, which no price
 fits, then set the session scales, and the value, effect and beam prices come out above every direct
@@ -42,6 +50,8 @@ sys.path.insert(0, str(VALIDATE))
 import decode  # noqa: E402
 
 K = 62.5 / 1000  # thousand a second per occurrence a tick
+T3 = 3.18  # t, 97.5%, 3 degrees of freedom: four sittings
+SITTINGS = ["12-01", "12-09", "12-12", "12-13"]
 PASTE_SD = 0.04  # between pastes of one sitting: the three P:value figures of 2026-12-13 (see spread())
 
 # (experiment, session, paste, B - A, lo, hi, work per tick): the audit's 28 rows, as in its fit.py.
@@ -129,20 +139,24 @@ def spread(rs: list[tuple]) -> float:
     return round(max(sd, old), 3)
 
 
-def fit(rs: list[tuple], sd: float, shared: bool = False) -> tuple:
-    x = np.array([[r[5].get(p, 0) * K for p in PARAMS] for r in rs])
+def fit(rs: list[tuple], sd: float, shared: bool = False, rev1: bool = False, params=PARAMS) -> tuple:
+    x = np.array([[r[5].get(p, 0) * K for p in params] for r in rs])
     y = np.array([r[3] for r in rs])
     se = np.array([r[4] for r in rs])
     session = np.array([[a[1] == b[1] for b in rs] for a in rs])
     paste = np.array([[a[2] == b[2] for b in rs] for a in rs])
     mu = y.copy()
-    for _ in range(80 if shared else 1):
+    for _ in range(1 if rev1 else 300):
         v = np.diag(se**2) + (np.outer(mu, mu) * ((sd**2 - PASTE_SD**2) * session + PASTE_SD**2 * paste) if shared
-                              else np.diag((sd * y) ** 2))
+                              else np.diag((sd * mu) ** 2))
         vi = np.linalg.inv(v)
         cov = np.linalg.pinv(x.T @ vi @ x)
         beta = cov @ x.T @ vi @ y
-        mu = x @ beta
+        last, mu = mu, x @ beta
+        if np.allclose(mu, last, rtol=0, atol=1e-10):
+            break
+    else:
+        assert rev1, "the session term did not settle"
     res = y - mu
     chi2, dof = float(res @ vi @ res), len(rs) - int(np.linalg.matrix_rank(x))
     return beta, cov * max(1.0, chi2 / dof), chi2, dof, res / np.sqrt(np.diag(v)), mu
@@ -166,42 +180,106 @@ def work_error(w: dict, beta, cov, sd: float) -> tuple[float, float]:
 def main() -> None:
     rs = rows()
     sd = spread(rs)
-    beta, cov, chi2, dof, z, mu = fit(rs, sd)
-    print(f"\n{len(rs)} rows, chi2 {chi2:.1f} on {dof} dof = {chi2 / dof:.2f}; session s.d. {sd}")
+    rev1 = "--rev1" in sys.argv
+    q = 1.96 if rev1 else T3
+    beta, cov, chi2, dof, z, mu = fit(rs, sd, rev1=rev1)
+    print(f"\n{len(rs)} rows, chi2 {chi2:.1f} on {dof} dof = {chi2 / dof:.2f}; session s.d. {sd}; intervals +- {q} s.d.")
     s = np.sqrt(np.diag(cov))
     for i, p in enumerate(PARAMS):
-        print(f"{p:16} {beta[i]:+9.4f} [{beta[i] - 1.96 * s[i]:+9.4f}, {beta[i] + 1.96 * s[i]:+9.4f}]"
+        print(f"{p:16} {beta[i]:+9.4f} [{beta[i] - q * s[i]:+9.4f}, {beta[i] + q * s[i]:+9.4f}]"
               f"   {beta[i] / beta[0]:+9.2f} values{'' if i < NPRICED else '   (assumed 0)'}")
     print("\nresiduals (measured, fitted, in s.d. with the scale terms):")
     for r, a, m in zip(rs, z, mu):
         print(f"  {r[0]:22} {r[2][:18]:18} {r[3]:+7.2f} {m:+7.2f} {a:+5.1f}")
     b2, c2, x2, d2, *_ = fit(rs, sd, shared=True)
     print(f"\nsensitivity, one scale per session and paste (chi2 {x2:.1f} / {d2}; not used): " +
-          ", ".join(f"{p} {b2[i]:.4g} +- {1.96 * math.sqrt(c2[i, i]):.2g}" for i, p in enumerate(PARAMS[:NPRICED])))
-    loeo(rs, sd)
+          ", ".join(f"{p} {b2[i]:.4g} +- {q * math.sqrt(c2[i, i]):.2g}" for i, p in enumerate(PARAMS[:NPRICED])))
+    shares(rs, z, chi2)
+    if not rev1:
+        loso(rs, sd)
+        jackknife(rs, sd)
+        splits(rs, sd)
     destroys(rs)
     hud_dose(rs)
     if "--rust" in sys.argv:
         print(json.dumps({"beta": beta.tolist(), "sd": s.tolist(), "cov": cov[:NPRICED, :NPRICED].tolist()}))
 
 
-def loeo(rs: list[tuple], sd: float) -> None:
-    print("\nleave one experiment out (IN-SAMPLE check of the fit, not a validation): predicted from the other rows")
-    inside = n = 0
-    for e in dict.fromkeys(r[0] for r in rs):
-        rest, mine = [r for r in rs if r[0] != e], [r for r in rs if r[0] == e]
-        if not all(estimable(r[5], rest) for r in mine):
-            print(f"  {e:22} cannot be predicted: the other rows do not determine it")
-            continue
+def shares(rs: list[tuple], z, chi2: float) -> None:
+    print("\nshare of chi2 by group of rows:")
+    groups = {"conditions": ("P:condition", "L2:condition", "L2:checks", "A19n", "S14"),
+              "actions and literals": ("P:action", "V:act_", "L2:action"),
+              "arrays and indexed reads": ("L2:index", "P:array", "O6", "O9"), "O4": ("O4",), "A18, A19s": ("A18", "A19s")}
+    for name, ids in groups.items():
+        c = sum(a * a for r, a in zip(rs, z) if r[0].startswith(ids))
+        print(f"  {name:26} {c:5.1f} of {chi2:.1f} ({c / chi2:.0%})")
+
+
+def sitting(r: tuple) -> str:
+    return r[1][:5]  # 12-01 and 12-01b are one sitting
+
+
+def loso(rs: list[tuple], sd: float) -> None:
+    print("\nleave one SITTING out (what the intervals are worth on a sitting they have not seen; rows whose "
+          "work the other sittings determine, and with any priced work):")
+    out = []
+    for s in SITTINGS:
+        rest = [r for r in rs if sitting(r) != s]
         b, c, *_ = fit(rest, sd)
-        for r in mine:
-            load, se = work_error(r[5], b, c, sd)
-            se = math.hypot(se, r[4])
-            ok = abs(r[3] - load) <= 1.96 * se
-            inside, n = inside + ok, n + 1
-            print(f"  {e:22} {r[2][:18]:18} measured {r[3]:+7.2f} predicted {load:+7.2f} error {r[3] - load:+6.2f} "
-                  f"({(r[3] - load) / se:+.1f} s.d.){'' if ok else '  OUTSIDE 95%'}")
-    print(f"  {inside} of {n} inside their 95% interval")
+        for r in rs:
+            if sitting(r) == s and r[5] and estimable(r[5], rest):
+                load, se = work_error(r[5], b, c, sd)
+                out.append((s, r[0], r[3], load, math.hypot(se, r[4])))
+    for q in (1.96, T3):
+        ok = [abs(y - m) <= q * e for _, _, y, m, e in out]
+        by = ", ".join(f"{s} {sum(k for k, o in zip(ok, out) if o[0] == s)}/{sum(o[0] == s for o in out)}" for s in SITTINGS)
+        print(f"  +- {q}: {sum(ok)} of {len(ok)} = {sum(ok) / len(ok):.0%} ({by})")
+    for s, i, y, m, e in out:
+        if abs(y - m) > T3 * e:
+            print(f"    outside +- {T3}: {s} {i} measured {y:+.2f} predicted {m:+.2f} +- {T3 * e:.2f}")
+    logs = [math.log(y / m) for _, _, y, m, _ in out if abs(y) > 3]
+    rms = math.sqrt(sum(x * x for x in logs) / len(logs))
+    print(f"  loads above 3: RMS log error {rms:.2f} ({len(logs)} rows)")
+
+
+def jackknife(rs: list[tuple], sd: float) -> None:
+    print("\nprices with one sitting left out (- = the others do not determine it):")
+    for s in SITTINGS:
+        rest = [r for r in rs if sitting(r) != s]
+        b, *_ = fit(rest, sd)
+        print(f"  without {s}: " + ", ".join(
+            f"{p} {b[i]:.4g}" if estimable({p: 1}, rest) else f"{p} -" for i, p in enumerate(PARAMS[:NPRICED])))
+
+
+# Per tick, of each row: reads of Total Time Elapsed in conditions; values that are literals (counts of
+# the independent review's misfit.py, recomputed there from the paste texts).
+CLOCK = {"P:condition_value": 880, "L2:condition_value_5": 352, "L2:condition_value_21": 1600, "P:condition_check": 544}
+LITERAL = {"P:action": 1000, "P:custom_string": 432, "P:start_rule": 320, "P:raycast": 480, "P:array_element": 1600,
+           "P:entity_pair": 126, "O4": -224, "O6": -592, "L2:index_read": 1000, "L2:index_write": 1000, "A19s": 3,
+           "A19n": 3, "V:act_lit1000": 1000, "V:act_lit3000": 3000, "V:hud4": 56, "V:hud9": 126}
+
+
+def splits(rs: list[tuple], sd: float) -> None:
+    print("\nHYPOTHESIS, not in the table: splits of the value and condition classes, chosen on these same rows "
+          "(after the fit was seen), so their chi2 is no test of them. ../validate3/ tests them.")
+    for name, keys in (("as the table", ()), ("clock reads apart", ("clock",)), ("literals apart", ("literal",)),
+                       ("both", ("clock", "literal")), ("both, and indexed reads", ("clock", "literal", "index"))):
+        new = []
+        for r in rs:
+            w = dict(r[5])
+            if "clock" in keys:
+                w["clock"] = CLOCK.get(r[0], 0)
+            if "literal" in keys:
+                w["literal"] = LITERAL.get(r[0], 0)
+                w["value"] = w.get("value", 0) - w["literal"]
+            if "index" in keys and r[0] == "L2:index_read":
+                w["index"] = 1000
+            new.append((*r[:5], w))
+        params = [*PARAMS, *keys]
+        b, c, x2, dof, *_ = fit(new, sd, params=params)
+        show = ["value", "condition_value", *keys]
+        print(f"  {name:24} chi2/dof {x2:5.1f}/{dof} = {x2 / dof:.2f}: " + ", ".join(
+            f"{p} {b[params.index(p)]:.4f} (s.d. {math.sqrt(c[params.index(p), params.index(p)]):.4f})" for p in show))
 
 
 def destroys(rs: list[tuple]) -> None:

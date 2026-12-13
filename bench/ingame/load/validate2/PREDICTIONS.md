@@ -1,5 +1,13 @@
 # Pre-registered predictions: second validation, the refit `fitted-2026-12-13`
 
+> **Superseded on 2026-12-13 by `../validate3/` and never run.** An independent review
+> (evidence/phase3-sim/cost-independent-1213.md) found that its rules could call a correct table
+> falsified (W3 has no check that the sampled 2 s hold the timed work), that "supported" meant only
+> within about a third, that W:eff_rm's A destroys an empty array element (0) and not an effect already
+> destroyed, that it scales by a fitted 11.33 the direct readings do not support (12.3), and that it tests
+> neither conditions nor literals. It also predicts from revision 1 of the table, which was corrected.
+> Kept as the record; do not run it.
+
 Status: **written before any sitting; no in-game data exists for these pastes.** Nothing below may
 change after the first paste has run, except under "Deviations", with the reason. The first set
 (`../validate/PREDICTIONS.md`) is frozen and separate. `build.py` writes the tables and `decode.py`

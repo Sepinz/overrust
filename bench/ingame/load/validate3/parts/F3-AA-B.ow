@@ -1,0 +1,212 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: f0
+		11: f1
+		12: f2
+		13: f3
+		14: f4
+		15: f5
+		16: f6
+		17: f7
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("F3-AA.3 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 16, 1);
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("F3-AA.3 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 16, 1);
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+			Global.f0 = Global.a;
+			Global.f1 = Global.b + 1;
+			Global.f2 = Global.f0 * 2;
+			Global.f3 = Global.a - Global.b;
+			Global.f4 = Global.f1;
+			Global.f5 = Global.zero + Global.a;
+			Global.f6 = Global.f2;
+			Global.f7 = Global.f3 + Global.f4;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

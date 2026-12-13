@@ -1,0 +1,40 @@
+order	file	sha256	experiments	rules	minutes	overrust_check
+1	pastes/Y1-entities.ow	06bc8dcaf007f2e508330aad7bc01105124e7ed78933dce1b75aff2cddca73a7	P:value,F3-AA,W:effect4,W:effect2,W:hud12,W:mixed,W:eff_dh,W:stand120	28	14.7	pass
+2	pastes/Y2-conditions.ow	f7d992fd070453ef80e4bf2de2f98b38a972b367ace6fa71e323289fc46210d5	P:value,F3-AA,W:c_clock,W:c_global,W:c_position,W:c_distance,W:literal,W:barhud4	182	14.7	pass
+3	pastes/Y3-create-destroy.ow	5f8b6b7b6236e44e21bdac98daa2bd65c8f7c3bb043aaff47867f5a4bf4595c4	P:value.1,F3-AA.1,W:timing.1,W:eff_cd.1,W:eff_rm.1,P:value.2,F3-AA.2,W:timing.2,W:eff_cd.2,W:eff_rm.2,P:value.3,F3-AA.3,W:timing.3,W:eff_cd.3,W:eff_rm.3	42	13.7	pass
+support	parts/F3-AA-A.ow	47461014f57e9746281deebc903742ed361ec0e48ee402d617656d5fbcb664f6	standalone part for overrust cost	-	-	pass
+support	parts/F3-AA-B.ow	0e16c4a2304b0818981aafaf1e8f972f3279c9c8f9548c35aeccf855d6860573	standalone part for overrust cost	-	-	pass
+support	parts/P-value-A.ow	094c4b20fbfae6bedef2ddc32b07fcac313085327891f9db37ba23aba472c87d	standalone part for overrust cost	-	-	pass
+support	parts/P-value-B.ow	7d7f7d42bf24718ae2e8cc6a7d04034016ffc1b3a1cb20c27e6d78e0463fb597	standalone part for overrust cost	-	-	pass
+support	parts/W-barhud4-A.ow	5d74a94e2b2c4b946b2819d6ce64159608b5afa9c179633c3f77aedf38b15750	standalone part for overrust cost	-	-	pass
+support	parts/W-barhud4-B.ow	63956da19f80ef8252a46a4ca449e1fe07e2bbf698378ec2cb239b35d0d07690	standalone part for overrust cost	-	-	pass
+support	parts/W-c_clock-A.ow	6576fc0fae0173c1a1e5653afca6719c533f717922e4bd392ddeeffd23702b85	standalone part for overrust cost	-	-	pass
+support	parts/W-c_clock-B.ow	457c779b4a15c864024775e0747859d9a4310511f1fc9712ad6ace312a0e4759	standalone part for overrust cost	-	-	pass
+support	parts/W-c_distance-A.ow	89d43155f10e4d0cf402a79ff33577764b8203b717450f4b897bdd917f552d8f	standalone part for overrust cost	-	-	pass
+support	parts/W-c_distance-B.ow	5ae22b8b707f034eb1527ae32e33a1e87f1ce97ae0950ef354df365968bb8763	standalone part for overrust cost	-	-	pass
+support	parts/W-c_global-A.ow	f93b43d4b9d19a870cbb98ad9444d29af43a76e887e4f4d2bc12bd6619f3fddd	standalone part for overrust cost	-	-	pass
+support	parts/W-c_global-B.ow	4d70f997bab0ef42b5313777081363f53f0e5b2c5ac3c6dca18e73788bec8db3	standalone part for overrust cost	-	-	pass
+support	parts/W-c_position-A.ow	665620d352ea921729cc76c71c86689d61d209bc10ac4f129de56e4ac75815a3	standalone part for overrust cost	-	-	pass
+support	parts/W-c_position-B.ow	9c4024e3f91b31275876cae151c7302357cbf2076cb137ecab26153da90de410	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_cd-A.ow	343ff353b34728a771f9cbd4baf154b1249af1270dc690bdaab6b76859d8edb2	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_cd-B.ow	0266ce25c9cbb4ee736178d878074f80d2232693d494daecf0c74c4946bfdeda	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_dh-A.ow	33587aa1f47a1265692c29af36606ea35c4ab122b95467837c7f92ad7c31c446	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_dh-B.ow	652e563eebebdd408d1a06f90ef8c194ec88a1613c645a4a21679d2cca54fabc	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_rm-A.ow	e344bb5bd68463733eb140e4ca8f1f3ca96b1320e6795388e689e28bfa60a134	standalone part for overrust cost	-	-	pass
+support	parts/W-eff_rm-B.ow	1131e6d2d8f386942a3a25c62a4890dcfccfd1bff491e546144bc2e49f87dfb3	standalone part for overrust cost	-	-	pass
+support	parts/W-effect2-A.ow	71c49d474c008759312d49a919bb785de7989c7930615dec164f48aac067f246	standalone part for overrust cost	-	-	pass
+support	parts/W-effect2-B.ow	0a772775bd9705b2f37003d42da2f63dad70b48aaa6bef7c28ee8e26dae2656d	standalone part for overrust cost	-	-	pass
+support	parts/W-effect4-A.ow	7b45af042b8930ed74925ebd45c9120befa0ab2c4624364a5021a09a7761a008	standalone part for overrust cost	-	-	pass
+support	parts/W-effect4-B.ow	440f3a819c3e0c5fd516f995e4d33e18eb4576a1af2c67fe6d3197263be5324d	standalone part for overrust cost	-	-	pass
+support	parts/W-hud12-A.ow	9d6395a1aa35bbec69b190f22fe09d4ff92e7cad67724e563934a004a6785989	standalone part for overrust cost	-	-	pass
+support	parts/W-hud12-B.ow	901c8b129bf3f0dc3906ef83e9daddde702bfaa778100febcad69c7cf9ace6ac	standalone part for overrust cost	-	-	pass
+support	parts/W-literal-A.ow	4c7c710e4d5b77363888d9962456d5ce44026acaba03abc30c9bc2d658904da2	standalone part for overrust cost	-	-	pass
+support	parts/W-literal-B.ow	1e98a891232da161ab338f753c8b16b48a03a81ebfab1249c1bc913407e03fbc	standalone part for overrust cost	-	-	pass
+support	parts/W-mixed-A.ow	36c80fbe9bb614467bb446a8347d0537832da70fdf097396e125af28a3172e13	standalone part for overrust cost	-	-	pass
+support	parts/W-mixed-B.ow	d457cb52a756678ec6268ad7a642eff3a5d8b8d843bf3a1d2e9861387b8e11cb	standalone part for overrust cost	-	-	pass
+support	parts/W-stand120-A.ow	3581fe8cd824092b58ce1446737a442dfa37e10003051b901d2df829d3d8574a	standalone part for overrust cost	-	-	pass
+support	parts/W-stand120-B.ow	245fa841a90736af41a2013d5eeb083380a06f1d948e8232a1a1619d89c21024	standalone part for overrust cost	-	-	pass
+support	parts/W-timing-A.ow	7dd639086fcf157bbc3f35d75b3b2d5f0cb2e55e9b3f33c4081cf50f0f1ecf4d	standalone part for overrust cost	-	-	pass
+support	parts/W-timing-B.ow	488b3510c03960ae5db761dd05904fdfc290a3c69673d1fcde88cb23df39162f	standalone part for overrust cost	-	-	pass
+# binary	overrust 1.0.0-rc.4	commit 98ee85ef	sha256 a31e7409c89b7e39ec5f1357ff12b418b76eb1d7385ab93a6c6f99bb8843ba61
+# sitting	43.1 min, 1.5 min a paste of them start-up

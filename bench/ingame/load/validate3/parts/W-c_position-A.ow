@@ -1,0 +1,595 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: w3
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 1;
+	}
+}
+
+rule("W:c_position 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}
+
+rule("W:c_position 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+		(Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player) + Position Of(Host Player)) == Vector(0, 0, -9999);
+	}
+}

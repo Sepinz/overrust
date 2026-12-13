@@ -1,5 +1,7 @@
 # Second validation set: the refit `fitted-2026-12-13`
 
+**Superseded by `../validate3/`; never run, and not to be run** (why: the note at the top of `PREDICTIONS.md`).
+
 Not run in game. It needs the owner's approval. `PREDICTIONS.md` fixes the questions, predictions and
 decision rules; `MANIFEST.tsv` has the sha256 of each paste.
 

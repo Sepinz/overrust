@@ -1,0 +1,751 @@
+{
+ "binary": {
+  "version": "overrust 1.0.0-rc.4",
+  "commit": "98ee85ef",
+  "sha256": "a31e7409c89b7e39ec5f1357ff12b418b76eb1d7385ab93a6c6f99bb8843ba61"
+ },
+ "table": "fitted-2026-12-13 rev 2",
+ "prices": {
+  "value": 0.05965194920327123,
+  "condition_value": 0.24192000045757042,
+  "custom_string": 0.3725033142981633,
+  "raycast": 0.6817402539835407,
+  "array_element": 0.04068662311587804,
+  "extra_destroy": 4.900779682924754,
+  "hud": 38.580689038379,
+  "iwt": 36.811913887464655,
+  "icon": 39.2423288969653,
+  "effect": 169.94232890014837,
+  "beam": 176.16337304936616
+ },
+ "pastes": [
+  {
+   "order": 1,
+   "file": "pastes/Y1-entities.ow",
+   "sha256": "06bc8dcaf007f2e508330aad7bc01105124e7ed78933dce1b75aff2cddca73a7",
+   "rules": 28,
+   "minutes": 14.7,
+   "block": 12,
+   "experiments": [
+    {
+     "id": "P:value",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247
+    },
+    {
+     "id": "F3-AA",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:effect4",
+     "what": "B: effect pairs, 4 a tick (the fitted row again, in a new sitting)   A: nothing",
+     "timed": false,
+     "delta_per_s": {
+      "action": 500.0,
+      "entity_create": 250,
+      "entity_destroy": 250,
+      "value": 2750.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       250.0,
+       250
+      ]
+     },
+     "load_A": 0.063587,
+     "load_B": 42.713212,
+     "fitted": {
+      "load": 42.64962508534609,
+      "low": 9.66814480935652,
+      "high": 75.63110536133566,
+      "bound_low": 9.662026374089411,
+      "bound_high": 75.63797362750226
+     },
+     "registered": 0.2833467587155383
+    },
+    {
+     "id": "W:effect2",
+     "what": "B: effect pairs, 2 a tick   A: nothing",
+     "timed": false,
+     "delta_per_s": {
+      "action": 250.0,
+      "entity_create": 125,
+      "entity_destroy": 125,
+      "value": 1375.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       125.0,
+       125
+      ]
+     },
+     "load_A": 0.041218,
+     "load_B": 21.36603,
+     "fitted": {
+      "load": 21.324812542673044,
+      "low": 4.83407240467826,
+      "high": 37.81555268066783,
+      "bound_low": 4.8310131870447055,
+      "bound_high": 37.81898681375113
+     },
+     "registered": 0.14167337935776916
+    },
+    {
+     "id": "W:hud12",
+     "what": "B: HUD text pairs, 12 a tick (beyond the fitted 4 and 9)   A: nothing",
+     "timed": false,
+     "delta_per_s": {
+      "action": 1500.0,
+      "custom_string": 750,
+      "entity_create": 750,
+      "entity_destroy": 750,
+      "value": 14250.0
+     },
+     "kinds_per_s": {
+      "hud": [
+       750.0,
+       750
+      ]
+     },
+     "load_A": 0.085957,
+     "load_B": 30.150891,
+     "fitted": {
+      "load": 30.064934540654484,
+      "low": 13.381396624917219,
+      "high": 46.74847245639175,
+      "bound_low": 13.363041319115892,
+      "bound_high": 46.76907725489157
+     },
+     "registered": 1.2079519713662423
+    },
+    {
+     "id": "W:mixed",
+     "what": "B: 2 HUD text, 1 in-world text, 1 icon, 1 effect and 1 beam pair, 3 destroys that find nothing and 240 one-read actions a tick   A: nothing",
+     "timed": false,
+     "delta_per_s": {
+      "action": 15937.5,
+      "custom_string": 187.5,
+      "entity_create": 375,
+      "entity_destroy": 562.5,
+      "value": 20875.0
+     },
+     "kinds_per_s": {
+      "beam": [
+       62.5,
+       0.0
+      ],
+      "effect": [
+       62.5,
+       0.0
+      ],
+      "hud": [
+       125.0,
+       562.5
+      ],
+      "icon": [
+       62.5,
+       0.0
+      ],
+      "iwt": [
+       62.5,
+       0.0
+      ]
+     },
+     "load_A": 0.030033,
+     "load_B": 33.471591,
+     "fitted": {
+      "load": 33.44155767726649,
+      "low": 16.455702677183346,
+      "high": 50.42741267734963,
+      "bound_low": 16.26067755304425,
+      "bound_high": 50.64633866141023
+     },
+     "registered": 5.0480462013268275
+    },
+    {
+     "id": "W:eff_dh",
+     "what": "B: 1 Create Effect + 49 Destroy Effect (48 of a destroyed effect)   A: 1 create + 1 destroy",
+     "timed": false,
+     "delta_per_s": {
+      "action": 3000.0,
+      "entity_destroy": 3000.0,
+      "value": 3000.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       0.0,
+       3000.0
+      ]
+     },
+     "load_A": 10.692439,
+     "load_B": 25.573734,
+     "fitted": {
+      "load": 14.881294896384077,
+      "low": 1.4770473465134941,
+      "high": 28.28554244625466,
+      "bound_low": 1.4403367349108405,
+      "bound_high": 28.326752043254302
+     },
+     "registered": 0.8947792380490684
+    },
+    {
+     "id": "W:stand120",
+     "what": "B: 120 effects stand, none made or destroyed   A: none",
+     "timed": false,
+     "delta_per_s": {
+      "value": 250.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       0.0,
+       0.0
+      ]
+     },
+     "load_A": -2.3592558158351723e-06,
+     "load_B": 0.014910657870976573,
+     "fitted": {
+      "load": 0.01491301712679241,
+      "low": 0.008311198977358925,
+      "high": 0.021514835276225896,
+      "bound_low": 0.008311192858923658,
+      "bound_high": 0.021514842144492063
+     },
+     "registered": 0.014913136430690817
+    }
+   ]
+  },
+  {
+   "order": 2,
+   "file": "pastes/Y2-conditions.ow",
+   "sha256": "f7d992fd070453ef80e4bf2de2f98b38a972b367ace6fa71e323289fc46210d5",
+   "rules": 182,
+   "minutes": 14.7,
+   "block": 12,
+   "experiments": [
+    {
+     "id": "P:value",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247
+    },
+    {
+     "id": "F3-AA",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:c_clock",
+     "what": "B: 40 rules, gate open, then a sum of 11 reads of Total Time Elapsed   A: gate closed",
+     "timed": false,
+     "delta_per_s": {
+      "condition_value": 60000
+     },
+     "kinds_per_s": {},
+     "load_A": 2.41931,
+     "load_B": 16.93451,
+     "fitted": {
+      "load": 14.515200027454226,
+      "low": 7.421456887580069,
+      "high": 21.608943167328384,
+      "bound_low": 7.421456887580069,
+      "bound_high": 21.608943167328384
+     },
+     "registered": 3.579116952196274
+    },
+    {
+     "id": "W:c_global",
+     "what": "B: 40 rules, gate open, then a sum of 11 reads of a global written every tick (in A too)   A: gate closed",
+     "timed": false,
+     "delta_per_s": {
+      "condition_value": 60000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.45669,
+     "load_B": 16.97189,
+     "fitted": {
+      "load": 14.515200027454224,
+      "low": 7.421456887580067,
+      "high": 21.60894316732838,
+      "bound_low": 7.421456887580067,
+      "bound_high": 21.60894316732838
+     },
+     "registered": 3.5791169521962733
+    },
+    {
+     "id": "W:c_position",
+     "what": "B: 40 rules, gate open, then a sum of 7 Position Of(Host Player), who stands still   A: gate closed",
+     "timed": false,
+     "delta_per_s": {
+      "condition_value": 65000
+     },
+     "kinds_per_s": {},
+     "load_A": 2.41931,
+     "load_B": 18.14411,
+     "fitted": {
+      "load": 15.724800029742077,
+      "low": 8.03991162821174,
+      "high": 23.409688431272414,
+      "bound_low": 8.03991162821174,
+      "bound_high": 23.409688431272414
+     },
+     "registered": 3.87737669821263
+    },
+    {
+     "id": "W:c_distance",
+     "what": "B: 40 rules, gate open, then a sum of 5 Distance Between of two globals that never change   A: gate closed",
+     "timed": false,
+     "delta_per_s": {
+      "condition_value": 44
+     },
+     "kinds_per_s": {},
+     "load_A": 0.002046,
+     "load_B": 0.01269,
+     "fitted": {
+      "load": 0.010644480020133098,
+      "low": 0.005442401717558717,
+      "high": 0.01584655832270748,
+      "bound_low": 0.005442401717558717,
+      "bound_high": 0.01584655832270748
+     },
+     "registered": 0.002624685764943934
+    },
+    {
+     "id": "W:literal",
+     "what": "B: x = 1, 4000 a tick   A: x = a, 4000 a tick (one literal for one read)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 20.524206,
+     "load_B": 20.524206,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:barhud4",
+     "what": "B: progress bar HUD text pairs, 4 a tick   A: nothing",
+     "timed": false,
+     "delta_per_s": {
+      "action": 500.0,
+      "entity_create": 250,
+      "entity_destroy": 250,
+      "value": 3000.0
+     },
+     "kinds_per_s": {
+      "bar": [
+       250.0,
+       250
+      ]
+     },
+     "load_A": 0.063587,
+     "load_B": 0.242543,
+     "fitted": {
+      "load": 0.1789558476098137,
+      "low": 0.09973418825993056,
+      "high": 0.2581775069596968,
+      "bound_low": 0.09361575299282161,
+      "bound_high": 0.26504577312630395
+     },
+     "registered": 0.29825974601635613
+    }
+   ]
+  },
+  {
+   "order": 3,
+   "file": "pastes/Y3-create-destroy.ow",
+   "sha256": "5f8b6b7b6236e44e21bdac98daa2bd65c8f7c3bb043aaff47867f5a4bf4595c4",
+   "rules": 42,
+   "minutes": 13.7,
+   "block": 6,
+   "experiments": [
+    {
+     "id": "P:value.1",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247
+    },
+    {
+     "id": "F3-AA.1",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:timing.1",
+     "what": "P:value's work in the kept 2 s only, in A and in B",
+     "timed": true,
+     "delta_per_s": {
+      "value": 192000.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       0.0,
+       0.0
+      ]
+     },
+     "load_A": 2.0134966119188484,
+     "load_B": 13.466670858946923,
+     "fitted": {
+      "load": 11.453174247028077,
+      "low": 6.382988048635556,
+      "high": 16.523360445420597,
+      "bound_low": 6.382988048635556,
+      "bound_high": 16.523360445420597
+     },
+     "registered": 11.453174247028077
+    },
+    {
+     "id": "W:eff_cd.1",
+     "what": "B: 120 creates in the kept 2 s   A: 120 destroys in them, each removing one",
+     "timed": true,
+     "delta_per_s": {
+      "entity_create": 60.0,
+      "entity_destroy": -60.0,
+      "value": 480.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       60.0,
+       -60.0
+      ]
+     },
+     "load_A": 0.34260818613857974,
+     "load_B": 9.97968729381408,
+     "fitted": {
+      "load": 9.6370791076755,
+      "low": 1.824397228067597,
+      "high": 17.449760987283405,
+      "bound_low": 1.824397203593856,
+      "bound_high": 17.44976101475647
+     },
+     "registered": 0.028633412833163806
+    },
+    {
+     "id": "W:eff_rm.1",
+     "what": "B: 120 destroys in the kept 2 s, each removing an effect   A: 120 destroys of one effect already destroyed, 60 others standing",
+     "timed": true,
+     "delta_per_s": {},
+     "kinds_per_s": {
+      "effect": [
+       -0.0,
+       0.0
+      ]
+     },
+     "load_A": 0.3427634261284307,
+     "load_B": 0.34260818613857974,
+     "fitted": {
+      "load": -0.00015523998985094264,
+      "low": -0.0002847450935521474,
+      "high": -2.5734886149737866e-05,
+      "bound_low": -0.0002847450935521474,
+      "bound_high": -2.5734886149737866e-05
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "P:value.2",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247
+    },
+    {
+     "id": "F3-AA.2",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:timing.2",
+     "what": "P:value's work in the kept 2 s only, in A and in B",
+     "timed": true,
+     "delta_per_s": {
+      "value": 192000.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       0.0,
+       0.0
+      ]
+     },
+     "load_A": 2.0134966119188484,
+     "load_B": 13.466670858946923,
+     "fitted": {
+      "load": 11.453174247028077,
+      "low": 6.382988048635556,
+      "high": 16.523360445420597,
+      "bound_low": 6.382988048635556,
+      "bound_high": 16.523360445420597
+     },
+     "registered": 11.453174247028077
+    },
+    {
+     "id": "W:eff_cd.2",
+     "what": "B: 120 creates in the kept 2 s   A: 120 destroys in them, each removing one",
+     "timed": true,
+     "delta_per_s": {
+      "entity_create": 60.0,
+      "entity_destroy": -60.0,
+      "value": 480.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       60.0,
+       -60.0
+      ]
+     },
+     "load_A": 0.34260818613857974,
+     "load_B": 9.97968729381408,
+     "fitted": {
+      "load": 9.6370791076755,
+      "low": 1.824397228067597,
+      "high": 17.449760987283405,
+      "bound_low": 1.824397203593856,
+      "bound_high": 17.44976101475647
+     },
+     "registered": 0.028633412833163806
+    },
+    {
+     "id": "W:eff_rm.2",
+     "what": "B: 120 destroys in the kept 2 s, each removing an effect   A: 120 destroys of one effect already destroyed, 60 others standing",
+     "timed": true,
+     "delta_per_s": {},
+     "kinds_per_s": {
+      "effect": [
+       -0.0,
+       0.0
+      ]
+     },
+     "load_A": 0.3427634261284307,
+     "load_B": 0.34260818613857974,
+     "fitted": {
+      "load": -0.00015523998985094264,
+      "low": -0.0002847450935521474,
+      "high": -2.5734886149737866e-05,
+      "bound_low": -0.0002847450935521474,
+      "bound_high": -2.5734886149737866e-05
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "P:value.3",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247
+    },
+    {
+     "id": "F3-AA.3",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0
+    },
+    {
+     "id": "W:timing.3",
+     "what": "P:value's work in the kept 2 s only, in A and in B",
+     "timed": true,
+     "delta_per_s": {
+      "value": 192000.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       0.0,
+       0.0
+      ]
+     },
+     "load_A": 2.0134966119188484,
+     "load_B": 13.466670858946923,
+     "fitted": {
+      "load": 11.453174247028077,
+      "low": 6.382988048635556,
+      "high": 16.523360445420597,
+      "bound_low": 6.382988048635556,
+      "bound_high": 16.523360445420597
+     },
+     "registered": 11.453174247028077
+    },
+    {
+     "id": "W:eff_cd.3",
+     "what": "B: 120 creates in the kept 2 s   A: 120 destroys in them, each removing one",
+     "timed": true,
+     "delta_per_s": {
+      "entity_create": 60.0,
+      "entity_destroy": -60.0,
+      "value": 480.0
+     },
+     "kinds_per_s": {
+      "effect": [
+       60.0,
+       -60.0
+      ]
+     },
+     "load_A": 0.34260818613857974,
+     "load_B": 9.97968729381408,
+     "fitted": {
+      "load": 9.6370791076755,
+      "low": 1.824397228067597,
+      "high": 17.449760987283405,
+      "bound_low": 1.824397203593856,
+      "bound_high": 17.44976101475647
+     },
+     "registered": 0.028633412833163806
+    },
+    {
+     "id": "W:eff_rm.3",
+     "what": "B: 120 destroys in the kept 2 s, each removing an effect   A: 120 destroys of one effect already destroyed, 60 others standing",
+     "timed": true,
+     "delta_per_s": {},
+     "kinds_per_s": {
+      "effect": [
+       -0.0,
+       0.0
+      ]
+     },
+     "load_A": 0.3427634261284307,
+     "load_B": 0.34260818613857974,
+     "fitted": {
+      "load": -0.00015523998985094264,
+      "low": -0.0002847450935521474,
+      "high": -2.5734886149737866e-05,
+      "bound_low": -0.0002847450935521474,
+      "bound_high": -2.5734886149737866e-05
+     },
+     "registered": 0.0
+    }
+   ]
+  }
+ ],
+ "split": {
+  "all in the create": 9.608446172057931,
+  "all in the removal": -10.196539734008901,
+  "rate": 0.06
+ },
+ "minutes": 43.1
+}
