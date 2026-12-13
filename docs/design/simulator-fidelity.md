@@ -485,15 +485,16 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   (`sched.join-slot`, S1 to S5) and for other players' slots, a Team 2
   slot included (`sched.join-slot-other`, O). The bot fires `Player Left
   Match`, whose `Event Player` already reads as a missing entity
-  (`sched.join-slot-left`, measured, O; recorded where a rule handles
-  it). In game the bot leaves a tick or two after the join, so both are
-  present for that time; the simulator removes it in the join's tick
-  (`sched.join-slot-tick`, assumed). For a player who left, `Hero Of` and
-  `Slot Of` give 0 and `Team Of` gives `All Teams`, as measured; the
-  other values (health, alive) are not measured and keep the player's
-  last state. A `Player Left Match` rule with a team or hero filter is
-  not checked: the simulator matches it against the player as they
-  were. `simulate`, `test` and the debugger get the measured join.
+  (`sched.join-slot-left`, measured, O, JF; recorded where a rule handles
+  it); only a rule with no team, slot or hero filter sees it. The bot
+  stays for the join's own tick and leaves at the start of the next
+  (`sched.join-slot-tick`, measured, JF F4 to F6). For a player who left,
+  `Hero Of` and `Slot Of` give 0 and `Team Of` gives `All Teams`, as
+  measured; the other values (health, alive) are not measured and keep the
+  player's last state. A bot a `Destroy Dummy Bot` removes fires `Player
+  Left Match` in every world (`sched.destroy-left`); a filtered rule is
+  matched against the player as they were (assumed). `simulate`, `test`
+  and the debugger get the measured join.
   The decision aids, profile-guided compile (`profile_all`),
   `overrust cost`, `overrust compare` and `--analyze`, judge steady
   state and keep `Join::SameTick` (`Scenario::config_for_decisions`),
@@ -1204,21 +1205,23 @@ The debugger:
   its call saved it, and packed locals are never saved (above), so it is
   always not live there.
 
-Match state (found porting koth, 2026-12-12):
+Match state (found porting koth, 2026-12-12; fixed 2026-12-13):
 
-* **A mode that ends on `Match Time` ends at once.** `Match Time` is an
-  `oracle:match_time` stand-in drawn per tick, and `Set Match Time` is
-  neither run nor followed (`docs/fidelity.md`, unmodelled values), so
-  the stand-in soon reads 0 or less. A time-up rule on
-  `match_time() <= 0` fires in the first ticks of every world, and
-  `simulate`, `cost` and `compare` then measure a finished game: koth
-  declares a draw in tick 1, its capture, overtime and hill rules never
-  run, and `compare` of two koth versions says "same behaviour" while
-  checking almost nothing. Until the simulator follows `Set Match Time`,
-  give such a mode a clock of its own when simulating it
-  (`crates/overrust-cli/tests/koth_port.rs` does). Minimal repro; `overrust
-  simulate` prints `time up at 0` (0 to 0.05 s in skirmish, duel, full,
-  brawl and bots) where the game would wait 600 s:
+* **`Set Match Time` is followed.** `Match Time` counts down from the time a
+  `Set Match Time` set (`world.match-time`, measured by F4j; the simulator's
+  ticks make it 0.006 s off after 0.25 s, `world.match-time-tick`; a
+  negative set is 0, `world.match-time-negative`; what happens at 0 is
+  `world.match-time-end`, unknown). A mode that sets its clock first, as
+  koth does, no longer ends at once: its time-up rule waits.
+* **Before any `Set Match Time`, `Match Time` is still the stand-in.** It is
+  an `oracle:match_time` value drawn per tick (`docs/fidelity.md`,
+  unmodelled values), so a mode that reads it without setting it sees a
+  time that soon reads 0 or less, and a time-up rule on `match_time() <= 0`
+  fires in the first ticks of every world. `Pause Match Time` and `Unpause
+  Match Time` are recorded as ignored. Give such a mode a clock of its own
+  when simulating it (`crates/overrust-cli/tests/koth_port.rs` does, for
+  the clock it probes). Before the fix this was also the repro below, which
+  printed `time up at 0` where the game would wait 600 s; it now waits:
 
   ```rust
   global ended: Bool;

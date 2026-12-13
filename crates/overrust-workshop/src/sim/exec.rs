@@ -688,6 +688,13 @@ where
             let n = super::proposed::targets(vals.first());
             self.count_proposed(|u| u.state_issue += n);
         }
+        if id == self.acts.set_match_time {
+            let set = vals.first().map_or(0.0, Value::to_num);
+            if set < 0.0 {
+                self.rely(super::fidelity::MATCH_TIME_NEGATIVE.dep());
+            }
+            self.match_clock = Some((self.tick, set.max(0.0)));
+        }
         let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
         // Held oracle values the action sets or draws again (`held.rs`);
         // a change the simulator does not follow is recorded as ignored.
