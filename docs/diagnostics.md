@@ -198,6 +198,7 @@ see [language.md](language.md#closure-parameters)).
 | E0500 | out of … variables: locals need … slots but only … of … are free |
 | E0501 | the program uses … elements, over the Workshop limit of …; or it inlines over 100000 function calls |
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
+| W0503 | a rule is near or over the game's size limit of 98 KB per rule (the game refuses it with "CUSTOM GAME SETTINGS TOO LARGE"): its estimated size as Script Diagnostics measures it, fitted to in-game readings and provisional |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
@@ -212,7 +213,7 @@ see [language.md](language.md#closure-parameters)).
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
 | E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, a `settings` block holds a setting, value or list name the language's settings table lacks, or a decimal where that language's copies drop the decimal point, or the language gives the element the same name as another one that takes the same arguments (tr-TR `Hız` is both Speed Of and Velocity Of), so the text could not be read back as written; a Balanced Overwatch mode named like its base mode (de-DE `Eskorte`) reads back as the base mode, which the game holds it as, so it is refused and the base mode is written instead. The output would mix languages, or say something else, and the game would refuse it or misread it. A `settings` block is translated into the words the game's own copies write, except that a percentage is written `n%` in every language (the only form the game imports) and a mode or hero switch written `On` or `Off` takes the language's `On`/`Off` word, but only where a paste with that word has imported (fr-FR, it-IT, ko-KR, pl-PL, ru-RU); in the other languages such a switch is E0520 (the switch word is not proven to import). A switch written `Enabled` or `Disabled` is translated as copied, and the game refuses it on import wherever that word differs from its `Off`/`On` (English included). |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
-| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
+| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`) or W0503: `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | E0548 | a part that reads `Local Player` where the compiler would have to move it into a temporary global, to fix a nest (E0535) or a type the game refuses (E0536). The game accepts a local value only inside a visual or HUD action ("Local values may only be used in visual or HUD actions", seen 2026-12-10), never in a variable, so the compiler leaves it where it is written and refuses the statement. Compute the part that reads `local_player()` outside the nested or mistyped place, or write it directly in the HUD or visual action |
@@ -353,8 +354,8 @@ between waits. In JSON each one has a `"confidence"`.
 | possible | happens on some runs, depending on the game | everywhere, as a warning |
 | heuristic | a pattern that is often a problem in practice, not a fact about this program | `analyze --all`; the editor as a faint hint |
 
-`#[allow(W0605)]` on a rule or function silences codes inside it (E0117
-if a code is not one of these). `analyze --deny possible` exits 1 when a
+`#[allow(W0605)]` on a rule or function silences codes inside it; on a
+rule it takes W0503 too (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
 
 A finding in a function is shown once, at the function's line. A label
@@ -504,6 +505,30 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **E0501**: the element count uses the cost model in
   `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
+* **W0503**: the game refuses a rule of 98 KB or more by its own measure
+  (Script Diagnostics, "size of largest rule"; on import the game says
+  "CUSTOM GAME SETTINGS TOO LARGE", and Script Diagnostics repeats it with
+  no figure). That measure is not the rule's text: the outline probe's
+  largest rule is 29 KB of text and measured 72 KB.
+  `crates/overrust-workshop/src/rule_size.rs` estimates it per kind:
+  about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. The estimate is fitted to 22 in-game readings (2026-12-12)
+  and is within 2% of each. It warns when 1.05 times the estimate reaches
+  98 KB, from an estimate of about 93 KB, so `promo-o9`'s rule, which loaded
+  at 95 KB, is flagged as near the limit. It is provisional: no reading
+  isolates a bare variable name, global reads rest on large rules and on
+  probes the game refused. Leaving one reading out of the fit predicts it
+  within 0.979 to 1.023, but a rule made mostly of a kind with few readings
+  can be up to 15% over the estimate (leaving out disabled actions, 0.845;
+  the large pastes C and D, 0.91): global variable reads, player variable
+  reads, comments and bare names rest on one reading or on mixed pastes, so
+  W0503 can miss a rule of about 2,500 global reads or 2,150 `Call
+  Subroutine` until the `k2` readings arrive. A rule that is not flagged may
+  still be refused. If the game's own figure for a rule is known,
+  `#[allow(W0503)]` on the rule silences the warning for it (as in
+  `verify/promo-o9.ovr`, 95 KB). Split the rule into several, or into
+  subroutines. The readings and the
+  probes that would settle the model are in `verify/rulesize/` and
+  `docs/design/phase3-work-packages.md` (question 9).
 * **W0601**: a Workshop loop that iterates many times without waiting
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not

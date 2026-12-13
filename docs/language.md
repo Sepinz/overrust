@@ -988,8 +988,14 @@ The compiler checks these limits the game enforces:
   calibration paste;
 * 1,000 elements in an array literal (E0414).
 
-Not checked: the game's limit on one rule's size as it measures it
-(under 98 KB); a very large rule can be refused when it is pasted.
+The game's limit on one rule's size, as its Script Diagnostics measures it
+(under 98 KB; a paste over it is refused with "CUSTOM GAME SETTINGS TOO
+LARGE"), is estimated, not checked: a rule's size is not its text but
+about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string (fitted to 22 in-game readings within 2%). W0503 warns when
+the estimate, 5% over, reaches the limit. A rule made mostly of a kind
+with few readings (global or player variable reads, comments, subroutine
+calls) can be up to 15% over the estimate, so a rule the compiler does not warn
+of may still be refused.
 
 `overrust stats` shows how close a program is, and `overrust cost` where
 its elements and its server time go.

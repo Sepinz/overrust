@@ -346,6 +346,44 @@ fn fill_element_count(prog: &mut overrust_workshop::Program, n: u32) {
     }
 }
 
+/// W0503: a rule whose size, as the game measures it, may reach its limit
+/// (see `overrust_workshop::rule_size`; the model is provisional, so the
+/// warning fires on an upper bound, well before the game refuses).
+fn check_rule_sizes(
+    prog: &overrust_workshop::Program,
+    allows: &[analysis::Allow],
+    diags: &mut Diagnostics,
+) {
+    use overrust_workshop::rule_size::{
+        RULE_LIMIT_KB, Shape, WARNING_CODE, estimate_kb, may_exceed_limit,
+    };
+    for r in &prog.rules {
+        let c = Shape::of(prog, r);
+        if !may_exceed_limit(&c) {
+            continue;
+        }
+        // `#[allow(W0503)]` on the rule: its size was read in game.
+        let allowed = allows.iter().any(|&(sp, code)| {
+            code == WARNING_CODE && r.origin.is_some_and(|o| sp.lo <= o.lo && o.lo < sp.hi)
+        });
+        if allowed {
+            continue;
+        }
+        diags.push(
+            Diagnostic::warning(
+                WARNING_CODE,
+                format!(
+                    "rule \"{}\" is near or over the game's size limit of {RULE_LIMIT_KB} KB per rule (estimate {:.0} KB, fitted to in-game readings and provisional)",
+                    r.name,
+                    estimate_kb(&c),
+                ),
+                r.origin.unwrap_or(Span::DUMMY),
+            )
+            .with_help("the game refuses a rule of 98 KB or more on import (\"CUSTOM GAME SETTINGS TOO LARGE\"); split it into several rules or subroutines. A rule read in game can carry `#[allow(W0503)]`. The estimate can be up to 15% low for a rule made mostly of global or player variable reads, comments or subroutine calls"),
+        );
+    }
+}
+
 fn heaviest_rules(prog: &overrust_workshop::Program) -> Vec<(String, u32)> {
     let counter = Counter::new(prog);
     let mut v: Vec<(String, u32)> = prog
@@ -535,6 +573,7 @@ pub fn compile(
             .with_help("run `overrust stats` to see which rules are heaviest"),
         );
     }
+    check_rule_sizes(&prog, &lowered.allows, &mut diags);
     let debug = opts
         .debug_info
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
@@ -831,6 +870,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             Span::DUMMY,
         ));
     }
+    check_rule_sizes(&prog, &[], &mut diags);
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);

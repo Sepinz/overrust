@@ -277,3 +277,27 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    whether `entity` cleanup on leave can read the mode's own handles or
    needs a global registry of owners
    ([library-architecture.md](library-architecture.md)).
+9. **Rule size (RS1, read 2026-12-12; RS3 open).** What does Script
+   Diagnostics' "size of largest rule" measure? The compiler never
+   estimated it, and the figure it was compared against (the rule's text)
+   was 2.5x too low. The probes by kind (`verify/rulesize/k-*.ow`, manifest
+   hash 6991d378) were read 2026-12-12: references were 40% to 3x
+   under-costed (a player-read probe read 63 KB against the model's 40, the
+   global-read probes were refused), actions were over-costed 3x (13 and 27
+   KB against 40 and 85), strings, deep nesting and comments were close.
+   `rule_size` is refitted per kind to 22 readings, within 2%, and warns
+   (W0503) at 1.05 times the estimate. Still open (RS3), the pastes
+   `verify/rulesize/k2-*.ow` (`MANIFEST-k2.tsv`), nothing in them runs:
+   - `k2-refg-a/b/c`: 12, 31 and 62 actions of 20 global reads (model 9.7,
+     25.1 and 50.2 KB). The global-read probes of the first set were
+     refused, so the cost of a global read rests on large rules: the slope
+     and its intercept are measured here.
+   - `k2-refp-a/b`: 20 and 40 actions of 20 player reads (model 20.0 and
+     40.0 KB; the first set read 63 KB for 64 actions).
+   - `k2-refs-a/b`: 455 and 1,136 `Call Subroutine(sub)` (model 20.0 and
+     50.0 KB): the cost of a bare subroutine name, which no reading
+     isolates.
+   Import `verify/rulesize/k-empty.ow` between pastes: after a "CUSTOM GAME
+   SETTINGS TOO LARGE" the next import fails the same way, however small
+   (`verify/rulesize/README.md`). Record each reading, and a refusal, in
+   `verify/rulesize/READINGS.tsv`; refit only when they are in.

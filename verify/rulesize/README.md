@@ -12,7 +12,7 @@ element count".
 |---|---|---|
 | `r1.ow` to `r14.ow` | number-heavy shapes, sized by the first model | not read; superseded by `k-*` |
 | `k-*.ow` (23, `MANIFEST.tsv` sha256 6991d378) | one kind each, two sizes | read 2026-12-12 (`evidence/sitting-2026-12-12/pastes/rulesize/READINGS.tsv`) |
-| `k2-*.ow` (7, `MANIFEST-k2.tsv`) | narrower: global reads, player reads, bare subroutine names | open (work-packages question 8, RS3) |
+| `k2-*.ow` (7, `MANIFEST-k2.tsv`) | narrower: global reads, player reads, bare subroutine names | open (work-packages question 9, RS3) |
 | `points/` | the large pastes the model was fitted to | read earlier |
 
 `gen.py` writes the pastes and the manifests (`--check` fails if one is out

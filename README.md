@@ -307,8 +307,13 @@ Things to know before you rely on it:
 * **Generics** use static dispatch: no `dyn`, associated types, `where`,
   generic enums or const generics.
 * **`--per-player-language`** stays opt-in.
-* **Rule size:** the game refuses a rule over about 98 KB as it measures
-  it; the compiler does not check this.
+* **Rule size:** the game refuses a rule of 98 KB or more as it measures
+  it ("CUSTOM GAME SETTINGS TOO LARGE" on import). Its figure is not the
+  rule's text but about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. The compiler estimates this, fitted to 22
+  in-game readings within 2%, and warns (W0503) when a rule is near or over
+  the limit; the model is provisional, and a rule made mostly of a kind with
+  few readings (global or player variable reads, comments, subroutine
+  calls) can be up to 15% over the estimate, so the warning can miss it.
 * **Compile time** is 4-22% and memory 3-8% above 1.0.0-rc.1, an accepted
   trade-off for the Phase II features.
 

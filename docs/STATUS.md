@@ -90,7 +90,7 @@ counter live across a recursive call in the loop is now E0464
     stretches of work between waits. `compile`, `check` and the editor
     show the proven and possible findings; the editor shows heuristic
     ones as hints. `#[allow(W06xx)]` silences a code in a rule or
-    function.
+    function, and `#[allow(W0503)]` the rule-size warning of a rule.
   * `text_count()`, `entity_count()` and the modification counts follow
     what create and destroy actions do, in `simulate` and `test`.
   * The limits the analysis uses (128 texts, 1,000 array elements) are
@@ -681,8 +681,14 @@ on either.
   * `Texture` names, OverPy's game strings and string entities are
     deferred: `Texture.NAME` stays E0949 (D1).
   * Lowercase letters in `createCasedProgressBarIwt` are refused (E0977).
-  * The game refuses a rule over about 98 KB as it measures it; the
-    compiler does not check this.
+  * The game refuses a rule of 98 KB or more as it measures it ("CUSTOM
+    GAME SETTINGS TOO LARGE" on import). The compiler estimates the figure
+    (about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string, fitted to 22 in-game readings within 2%) and warns with
+    W0503 when the estimate, 5% over, reaches 98 KB. The model is
+    provisional: no reading isolates a bare variable name, global
+    reads rest on large rules and refused probes, and a rule made mostly
+    of such a kind can be up to 15% over the estimate (`rule_size`,
+    `verify/rulesize/`).
   * Compile time is 4-22% and memory 3-8% above 1.0.0-rc.1, accepted as
     the new baseline ([bench/results/2026-12-11-phase2.md](../bench/results/2026-12-11-phase2.md)).
   * Not yet read in game, so resting on the simulator and tests: `sum` on

@@ -862,7 +862,7 @@ thing in the rule, fitted to 22 readings (the large pastes below and the
 times the estimate reaches 98 KB. Two earlier models were refuted by the
 readings. How to read the probes, the refusal and the reset trap (import
 `k-empty.ow` after a refusal) are in [`rulesize/README.md`](rulesize/README.md);
-the questions still open are question 8 in
+the questions still open are question 9 in
 [docs/design/phase3-work-packages.md](../docs/design/phase3-work-packages.md).
 
 The large pastes (`rulesize/points/`; counts by `overrust stats`, the

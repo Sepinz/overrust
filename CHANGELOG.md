@@ -49,6 +49,27 @@ version may change the language.
   that does not say, and mark a clipped row and leave its figure out. See
   [docs/fidelity.md](docs/fidelity.md#clipped-runs).
 
+* **Added:** W0503, a warning for a rule that is near or over the game's
+  size limit (98 KB per rule, as Script Diagnostics measures it; the game
+  refuses a paste over it with "CUSTOM GAME SETTINGS TOO LARGE"). The
+  compiler had no such check, and the figure the project compared against,
+  a rule's text, was 2.5 times too low: the outline probe's largest rule is
+  29 KB of text and measured 72 KB in game (2026-12-12). The game's figure
+  follows what the rule is made of, by kind: about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. Fitted to 22
+  in-game readings (the large pastes and the probes `verify/rulesize/k-*.ow`
+  read 2026-12-12), within 2% of each. The warning fires when 1.05 times
+  that estimate reaches 98 KB, from about 93 KB; `promo-o9`'s rule, which
+  loaded at 95 KB, is flagged as near the limit. The model is provisional:
+  no reading isolates a bare variable name, global reads rest on large rules
+  and on probes the game refused, and a kind of rule no reading has measured
+  may be larger than estimated. Two earlier models, by element and action
+  counts and by numbers, values and literals alone, were refuted by those
+  readings (references 40% under, actions 3x over). The readings are in
+  `overrust_workshop::rule_size` and the fidelity ledger
+  (`limit.rule-size`); `verify/rulesize/` holds the probes, with narrower
+  ones (`k2-*`) for the costs left open. No compiler output changes: a
+  program that compiled still compiles to the same text, with at most a new
+  warning (`verify/promo-o9.ovr` gains one).
 * **Changed:** `overrust stats` and `overrust cost` of Workshop text
   (`.ow`, `.txt`, `.workshop`, or text that is Workshop text without an
   extension) measure the text as it is written. They used to compile it
