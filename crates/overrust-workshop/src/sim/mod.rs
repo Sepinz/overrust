@@ -1919,7 +1919,7 @@ where
     /// The world's own deaths and respawns, whatever rules the program
     /// has: a player dies at the ticks its `Player Died` event fires (if
     /// player events fire at all) and respawns `RESPAWN_TICKS` later, as
-    /// does a player an action killed.
+    /// does a player an action killed. A dummy bot dies only by an action.
     fn world_deaths(&mut self) {
         let died = self.cat.event_by_ident("player_died");
         let period = self.death_period;
@@ -1952,6 +1952,10 @@ where
                 } else {
                     self.respawn_at[k].get_or_insert(self.tick + how.delay);
                 }
+                continue;
+            }
+            if self.script.bot.get(k).copied().unwrap_or(false) {
+                // Only an action kills a bot (`world.bot-behaviour`).
                 continue;
             }
             let Some(died) = died else { continue };

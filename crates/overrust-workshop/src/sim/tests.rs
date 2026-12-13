@@ -1388,6 +1388,53 @@ fn in_the_bot_world_a_dummy_bot_joins_runs_its_rules_and_leaves() {
     );
 }
 
+/// Every death counts twice: once by its `Player Died` rule (`d`) and
+/// once by a rule on `Is Dead` (`e`). The bot (slot 4 of team 2, free at
+/// the start) is killed twice, long after its respawn.
+const BOT_DEATHS: &str = r#"variables { global: 0: bot player: 0: d 1: e }
+    rule("make") { event { Ongoing - Global; } actions {
+        Create Dummy Bot(Hero(Ana), Team 2, 4, Vector(0, 0, 0), Vector(0, 0, 1));
+        Wait(10, Ignore Condition);
+        Global.bot = Players In Slot(4, Team 2);
+        Kill(Global.bot, Null);
+        Wait(10, Ignore Condition);
+        Kill(Global.bot, Null);
+    } }
+    rule("died") { event { Player Died; All; All; } actions {
+        Modify Player Variable(Event Player, d, Add, 1);
+    } }
+    rule("dead") { event { Ongoing - Each Player; All; All; }
+        conditions { Is Dead(Event Player) == True; }
+        actions { Modify Player Variable(Event Player, e, Add, 1); } }"#;
+
+fn pvar(o: &Outcome, k: usize, name: &str) -> f64 {
+    let (_, v) = o.players[k].iter().find(|(n, _)| n == name).unwrap();
+    v.to_string().parse().unwrap()
+}
+
+/// F2 (entity qualification, 2026-12-13): the stand-in world's random
+/// deaths killed a dummy bot the program had made, and no `Player Died`
+/// rule fired for it. Only actions kill a bot (`world.bot-behaviour`),
+/// and every death in the bot world fires `Player Died`.
+#[test]
+fn in_the_bot_world_only_actions_kill_a_bot_and_every_death_fires_player_died() {
+    let cfg = Config {
+        ticks: 2000,
+        death_period: 200,
+        ..bot_world()
+    };
+    let o = run_cfg(BOT_DEATHS, &cfg);
+    assert_eq!(o.players.len(), 5);
+    for k in 0..o.players.len() {
+        let (d, e) = (pvar(&o, k, "d"), pvar(&o, k, "e"));
+        assert_eq!(d, e, "player {k}: died {d}, deaths seen {e}");
+        if k < 4 {
+            assert!(d > 0.0, "the world never killed player {k}");
+        }
+    }
+    assert_eq!(pvar(&o, 4, "d"), 2.0, "the bot dies by its two kills only");
+}
+
 /// Row 2j D4 and D9 (2026-12-07): a player's `Player Joined Match` rules
 /// run before its `Ongoing - Each Player` rules, wherever they are in the
 /// list. In game an init on `Ongoing - Each Player` listed first wiped

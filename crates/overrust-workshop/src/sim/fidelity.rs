@@ -311,8 +311,8 @@ registry! {
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
     BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
-        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled",
-        "a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules";
+        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) and what players do to it are not modelled. With the host alone in game, a bot's `Player Died` count was that of the actions which killed it (events.ow T6, T4, T5: 1 by `Damage`, then 2 and 3 by `Kill`), so no bot is known to die by itself, though one read dead a second after it spawned, not explained (f5-alive.ow F5e); so the stand-in world's random events and deaths, which stand for players fighting, leave bots out",
+        "a dummy bot joined as a player that stands still, runs its player rules, and is hurt, healed or killed only by actions";
     BOT_ENTITY = "world.bot-entity", Measured,
         "events.ow T18 (2026-12-09): `Last Created Entity` after `Create Dummy Bot` was the bot (entity 406, bot entity 406)",
         "`Last Created Entity` after `Create Dummy Bot` was the new bot";
