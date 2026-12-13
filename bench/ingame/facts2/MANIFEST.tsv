@@ -1,13 +1,13 @@
-file	sha256	source	compiler	sim_build
-arrays.ow	c82ac2963928a51c3f5dc3c9e97798c64e66193df5d67f41376ec80ce45bdf46	arrays.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
-life.ow	5ba1844d767589afc166d48452073ae6ce0898de46589adf4b740af670719aa3	life.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
-num-a.ow	73dacf52a9332cbaac5d49a3e04371697d434520ca3f01485a59b262619295eb	num-a.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
-num-b.ow	ff285a662198a368f74e485eff94e35b932bcf57d66b11b14d181923ece2d710	num-b.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
-r9-f1f.ow	8899fc407d93a205a767f56355ed210a574fd338f95448126e3b00632e03cec9	r9-f1f.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
-r9-f4g.ow	6bc39b87c49ba534eaeb6703a7d635a83c1ab4fbf3c6de98188290aae9d05eb2	r9-f4g.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
-world-tdm.ow	0e3bf5b0b1d327c22a0f6cf388d1745f96ff88edb43a5dc02fb8281f6ab4cd5a	world-tdm.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
-f4g-bisect/b0-bare.ow	ba72a5bccb47c9f1051c5a067b76c55d5f25b14e127d46215e2d927007619bce	hand-written (from 12-12 f4g-bare)	-	-
-f4g-bisect/b1-nobot.ow	da8de484eff368a80abc8042c104064318db608b3b01bc9c55cfdaba75d5b6e4	hand-written (from 12-12 f4g-bare)	-	-
-f4g-bisect/b2-team2.ow	fe3b51a59e4ca98c76cf6abc7fade74e34359f8e7fdbcb485837801dcc0db9e8	hand-written (from 12-12 f4g-bare)	-	-
-f4g-bisect/b3-slot2.ow	b4df2cb9c8c0391c35524e0b963da90f9dec7d7cdfb1edfd7c429c6a61c1f128	hand-written (from 12-12 f4g-bare)	-	-
-f4g-bisect/b4-vecneg.ow	a20b5323ca10aac31fbaa6cf0f9c3874425eade36fcf712b58054f6574370762	hand-written (from 12-12 f4g-bare)	-	-
+file	sha256	source	compiler	predictions_from
+arrays.ow	b1e335986a3f58cceb660afdedaf6e8c895e16001a85169e519fb540f0041aaf	arrays.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+life.ow	1148eace72ec2533c46f584cdb509d1df66bd278497f268b7fbc6fd4822befc8	life.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+num-a.ow	1eaa4a3dfef9da1d5c6fd405cb184587f0d5effbb8d66b1c4619656398dc79ed	num-a.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+num-b.ow	fe03b561a29c4224c35107c12ba6b53d9ea671373d902d4664f35cbbcdec5e0a	num-b.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+r9-f1f.ow	87a92f6a15cd2aab81f7352121ad95a3f6e0904da582750a9610a4b52d6974b9	r9-f1f.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+r9-slots.ow	f2310183a50db851b21607ac319faedab3a6a26a07d0517cd4ed2e2e6c779bdf	r9-slots.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+world-tdm.ow	48fccfb7735593ca16f41e9fedc86f1277b85d0a99dd15b89ff4bb17fdf5e05d	world-tdm.ovr	overrust 0fb6ad6 4603ff25	phase3/main 70ecf17 08e02d3d (PREDICTIONS-main.md)
+slots-bisect/b0-bare.ow	1fb0ff019ab07d31f5e098e79561188d6402ff95c382f2cd5dacefe96397a401	hand-written (from 12-12 f4g-bare, title changed 2026-12-13)	-	-
+slots-bisect/b1-nobot.ow	e14c72434c9b58680b43504d1a466292a0e46754e71f24f9fd811ca0df2843c4	hand-written (from 12-12 f4g-bare, title changed 2026-12-13)	-	-
+slots-bisect/b2-team2.ow	73e23cf461cff6dbd16bc88250bdb103cda1023efc40c181fa3e3d5df60b4554	hand-written (from 12-12 f4g-bare, title changed 2026-12-13)	-	-
+slots-bisect/b3-slot2.ow	6a3033f59a191d866e9eb0126eefefe32649d9a614259922a1de5251e2987dc8	hand-written (from 12-12 f4g-bare, title changed 2026-12-13)	-	-
+slots-bisect/b4-vecneg.ow	d3171c33a477855681c464a725a811f84a8156ce47256088b56bc0905ddc9eab	hand-written (from 12-12 f4g-bare, title changed 2026-12-13)	-	-

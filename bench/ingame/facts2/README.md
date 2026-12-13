@@ -1,21 +1,55 @@
 # Next-sheet facts: rows 2, 6, 7, 8 and 9 (`facts2/`)
 
 Self-checking in-game pastes for rows 2, 6, 7, 8 and 9 of `bench/ingame/SHEET-next.md`.
-They have not been run in game yet.
+They were run in game on 2026-12-13, and then corrected; see the next section.
+
+- **Report:** `bench/results/2026-12-13-sitting.md`.
+- **Readings beside the predictions:** `READINGS-2026-12-13.md`.
+- **What was predicted before the sitting:** `PREDICTIONS-main.md`. It is the record and is not
+  edited. It uses the old names (below), and so do `sim/` and `sim-main/`.
 
 - **Spec:** section 3 of `C:/OverRust-durable/evidence/phase3-sim/ledger-audit.md` (Q1 to Q15).
 - **Row 9:** the "Skipped and deferred" part of `bench/results/2026-12-12-sitting.md`, and
   NOTES 2g, 2j, 2n, 2q and 2r of `C:/OverRust-durable/evidence/sitting-2026-12-12/`.
 - **Conventions:** copied from `bench/ingame/facts/` and `limits/pools.ovr`.
 
+## Changes after the 2026-12-13 sitting
+
+- **Wait for the host's spawn.** The rows were created 1 s after the server started, when nobody
+  had spawned, so nobody could see them (run 10). Every paste now waits for `Has Spawned(Host
+  Player)` before its first `Wait(1)`. The new `num-a.ow`, `num-b.ow`, `arrays.ow` and
+  `world-tdm.ow` are byte for byte the `*-spawn.ow` variants that were run and read in the sitting.
+- **Renamed.** The profanity filter reads "F4g" as a bad word. It refuses a paste with the word in
+  a rule title, and shows `***` for it in other text.
+
+  | Old | New |
+  |---|---|
+  | `r9-f4g.ovr`, `r9-f4g.ow` | `r9-slots.ovr`, `r9-slots.ow` |
+  | `f4g-bisect/` | `slots-bisect/` |
+  | row "F4g control" | "Slots control" |
+  | row "F4g F4h" (F4g: slot `True`; F4h: slot `False`) | "Slots" |
+  | rule titles "row 9: F4g F4h", "F4g variant: ..." | "row 9: slots", "slot variant: ..." |
+
+  `facts/f4g.ow`, the 12-12 paste, still has the old title, so the game refuses it.
+- **The bisect is moot.** It looked for the line that made the game refuse the file. The title was
+  the cause: `b0` was refused, and the same file with only the title changed imported, Create Dummy
+  Bot included (run 19). `b1` to `b4` were not run and need not be. The files now have the new
+  title, so `b0` is expected to import.
+- **life, Q7c.** The control expected Entity Exists True for a live in-world text. The game says
+  False (run 13, and P9 in run 25), so the control now expects `1110`.
+- **life, Q5 and Q6.** The bot is now on the host's team. An enemy bot made in the host's spawn room
+  died at once in runs 13 and 14, and a bot of the host's team lived.
+- **world-tdm and r9-f1f** keep an enemy bot: it lived in runs 16 and 17, where the
+  controls that need it held.
+- **The "(sim ...)" texts** are still the predictions made before the sitting. A FAIL on a row that
+  differed on 2026-12-13 is therefore expected again.
+
 Each paste is OverRust source (`.ovr`), compiled as follows (see "Which simulator the
 predictions come from"):
 
-- **life, world-tdm, r9-f1f and r9-f4g:** the same pinned binary as the 12-12 facts,
-  `C:/OverRust-durable/bench-tools/overrust-rc4.exe`, sha256
-  `27112256c8a936544d6853d512d57e57089dd66b13c47708a87bfaa95cf34c5f`.
-- **num-a, num-b and arrays:** recompiled with phase3/main 70ecf17.
-- **The f4g bisect:** hand-written (see below).
+- **All seven `.ow`:** `C:/OverRust-durable/bin/overrust-0fb6ad6.exe`, sha256
+  `4603ff25d70362019d7a5f7eb732464bef4f3c24773e6dd9c87ef7e41022a83f`.
+- **The slots bisect:** hand-written (see below).
 
 `MANIFEST.tsv` names each file's compiler.
 
@@ -23,16 +57,16 @@ predictions come from"):
 
 | Paste | Sheet row | Mode | Questions | Elements | Est. at the sitting |
 |---|---|---|---|---:|---|
-| `num-a.ow` | 2 | Skirmish | Q1 (and the F1j/F1k repeat), Q2, Q3 | 1243 | 2 min |
-| `num-b.ow` | 2 | Skirmish | Q9, Q14, Q15 | 771 | 2 min |
-| `life.ow` | 6 | Skirmish | Q5, Q6, Q7 | 672 | 2.5 min |
-| `arrays.ow` | 7 | Skirmish | Q8, Q12, Q13 (and the F4c repeat) | 1248 | 2 min |
-| `world-tdm.ow` | 8 | **Team Deathmatch** | Q10, Q11 (and the F4i repeat) | 624 | 3.5 min |
-| `r9-f1f.ow` | 9 | Skirmish | F1f repeat | 406 | 2.5 min |
-| `r9-f4g.ow` | 9 | Skirmish | F4g, F4h through OverRust's own output | 226 | 1.5 min |
-| `f4g-bisect/b0` to `b4` | 9 | Skirmish | why the hand-written f4g is refused | hand-written | 3 min |
+| `num-a.ow` | 2 | Skirmish | Q1 (and the F1j/F1k repeat), Q2, Q3 | 1246 | 2 min |
+| `num-b.ow` | 2 | Skirmish | Q9, Q14, Q15 | 774 | 2 min |
+| `life.ow` | 6 | Skirmish | Q5, Q6, Q7 | 679 | 2.5 min |
+| `arrays.ow` | 7 | Skirmish | Q8, Q12, Q13 (and the F4c repeat) | 1251 | 2 min |
+| `world-tdm.ow` | 8 | **Team Deathmatch** | Q10, Q11 (and the F4i repeat) | 627 | 3.5 min |
+| `r9-f1f.ow` | 9 | Skirmish | F1f repeat | 409 | 2.5 min |
+| `r9-slots.ow` | 9 | Skirmish | Players In Slot(True) and (False) through OverRust's own output | 229 | 1.5 min |
+| `slots-bisect/b0` to `b4` | 9 | Skirmish | why the hand-written f4g was refused (answered; moot) | hand-written | 0 |
 
-The total is about 19 minutes, against the sheet's 35 for these rows. Row 2 is two pastes
+The total was estimated at about 19 minutes, against the sheet's 35 for these rows. Row 2 is two pastes
 rather than one: 23 rows do not fit on one screen with the layout below.
 
 Three row-9 repeats are folded into other pastes, to save imports:
@@ -54,15 +88,14 @@ Each `.ovr` has comments that explain its rows. The sha256 of every `.ow` is in 
 - **Binary:** `overrust.exe`, sha256
   `08e02d3d17c70bcabfe3ef0e16b3a709d1cfa74dc1c1c049c539c6b368f76667`.
 - **Runs:** in `sim-main/*.txt`.
-- **Manifest:** `MANIFEST.tsv` names this build as `sim_build`, and as `compiler` for the
-  recompiled pastes.
+- **Manifest:** `MANIFEST.tsv` names this build under `predictions_from`.
 - **First pass:** made with 67964c6 (sha256 `595cbc8b...`). 67964c6 has the same code; 70ecf17
   differs only in docs.
 
 **Pastes updated.** Seven rows had a merged prediction that differs from rc.4's: Q2b, Q2d and Q3a
 (num-a), Q14a and Q14b (num-b), and Q12a and Q12b (arrays). Their "(sim ...)" text and pass checks
-now carry the merged values. No other row and no control changed. num-a, num-b and arrays were
-recompiled with 70ecf17.
+now carry the merged values. No other row and no control changed at that point. num-a, num-b and arrays
+were recompiled with 70ecf17 then, and all seven with 0fb6ad6 after the sitting.
 
 **Superseded.** The rc.4 hashes of these three pastes are superseded:
 
@@ -70,12 +103,11 @@ recompiled with 70ecf17.
 - `num-b.ow`: `657364c3...`
 - `arrays.ow`: `1fbea5c0...`
 
-The full old and new hashes are in `PREDICTIONS-main.md`, and the current ones in `MANIFEST.tsv`.
-The other pastes keep their rc.4 compiles and hashes; their predictions are the same under both
-simulators.
+The full old and new hashes are in `PREDICTIONS-main.md`; the current ones, which are newer still, are
+in `MANIFEST.tsv`. The other pastes' predictions are the same under both simulators.
 
 **In the simulator, every row with a prediction PASSes.** Every control is ok except Q10c, Q11c,
-the F4i control, the F1f control and the F4g control. Those need dummy bots, damage or healing
+the F4i control, the F1f control and the Slots control. Those need dummy bots, damage or healing
 events, or scores, which the simulator does not model.
 
 **For the record.** `sim/*.txt` (rc.4's runs) is kept, and so is the rc.4 "Sim" column in the
@@ -114,10 +146,13 @@ for each change.
 - **Under rc.4:** Q3c (N3a), Q14c (F1q), Q15c and Q6c (F5a), and Q12c (R4a) failed. Each is a
   game value that rc.4 gets wrong.
 - **Under the merged simulator:** all five pass.
-- **In both:** the controls that need a bot or a score (Q10c, Q11c, F4i, F1f, F4g) fail, because
+- **In both:** the controls that need a bot or a score (Q10c, Q11c, F4i, F1f, Slots) fail, because
   the simulator ignores bots and scores.
+- **Since the correction:** Q7c fails in the simulators above, which read a live in-world text as
+  existing.
 
-In game, every control is expected to pass.
+In game, every control is expected to pass except the F4i control: Set Player Score(host, 3) read back 0
+in Team Deathmatch on 2026-12-13, so that row needs another mode.
 
 ## How to run
 
@@ -131,31 +166,19 @@ Use the 12-12 procedure:
 
 Notes for particular pastes:
 
-- **num-a, num-b, arrays:** done about 1 to 3 s after you spawn. num-b and arrays wait for your
-  spawn only in their last part.
-- **life:** about 9 s after you spawn. A bot appears 3 m to your left (Team 2, slot 2, as in
-  f5-alive).
+- **num-a, num-b, arrays:** done about 1 to 4 s after you spawn.
+- **life:** about 10 s after you spawn. A bot of your team (slot 2) appears 3 m from you.
 - **world-tdm:** Team Deathmatch. Stay out of the fight. The rule waits for the match to be in
   progress (after Assemble Heroes and the countdown), then 2 s more. An Ana bot joins the other
   team next to you, and the report comes about 15 s later.
-- **r9-f1f:**
+- **r9-f1f:** (Workshop Expanse is open and flat; run 17 used it. The report clears the top line, so
+  there is no stage 99: wait for the two rows on the left.)
   1. Walk out of the spawn room onto open, flat ground, and press **Interact**.
   2. An Ana bot is made 3 m to your right. It walks forward 4 times for 2 s, each time from the
      same start.
   3. Keep the area in front of it clear.
-- **r9-f4g:** puts an Ana bot in **your own team**, slot 1.
-- **f4g-bisect:** import only. Note *refused* (with the toast's text) or *imported*. Do not
-  start the game. After each refused import, check that the importer still works by importing
-  `facts/f4d.ow`, as on 12-12. Order:
-  1. **b0** is the 12-12 `f4g-bare` unchanged. It must be refused; this is the bisect's control.
-     If it imports, the refusal does not repeat on this build: write that down and stop.
-  2. **b1** removes the Create Dummy Bot line (and the `Global.bot =` line after it).
-  3. Only if b1 imports: **b2** uses `Team 2` instead of `Team 1`, **b3** uses slot 2 instead
-     of slot 1, and **b4** uses `Vector(-3, 0, 0)`. Each is one change from b0.
-
-  `facts/f4a.ow` (also 7 variables, rule on line 27) imported on 12-12. The one text that
-  appears only in f4g and its variants is `Create Dummy Bot(Hero(Ana), Team 1, 1, ...)`, which
-  is why the bisect starts there.
+- **r9-slots:** puts an Ana bot in **your own team**, slot 1.
+- **slots-bisect:** do not run; the question is answered.
 
 ## Rows, predictions and what each outcome means
 
@@ -216,12 +239,12 @@ Values are listed in the order they appear on the HUD.
 | Row | Computes | Sim | Game outcome → meaning |
 |---|---|---|---|
 | Q5c CONTROL | host sampled 20× at 0.25 s: 2·Has Spawned + Is Alive | 20 × 3 | ok → the sampling works |
-| Q5a INFO | the new bot, the same 20 samples | 2…2 (stand-in) | All 0: the bot never spawned, so the sim's instant-alive bot is wrong for this placement. 3…3 then 2: it spawned alive, then something killed it (map or placement). 3 throughout: F5e does not repeat |
+| Q5a INFO | the new bot (now on the host's team), the same 20 samples | 2…2 (stand-in) | 3 throughout is expected (run 14). All 0: the bot never spawned, so the sim's instant-alive bot is wrong for this placement. 3…3 then 2: it spawned alive, then something killed it (map or placement). |
 | Q5b INFO | bot health at 1 s, 3 s, 5 s; distance moved | 0 0 0, 173.14 m (stand-in) | Health falling to 0 means it was killed. A large distance means it was moved, for example to a spawn |
 | Q5d INFO | F5e's own steps: time waited by the Wait Until (10 = timed out), then Is Alive, Is Dead 1 s later | 10 s, False True (stand-in) | Waited 10 → the bot never met the condition. Waited < 10 and then False True → it died after spawning |
 | Q6c CONTROL | Is Alive, Is Dead of Null | False True (sim wrong, known) | True False → ok |
 | Q6a INFO | the stored bot 1 s after Destroy Dummy Bot: Is Alive, Is Dead, Has Spawned, Entity Exists | stand-in values | A clean reading decides `world.alive-left`. Entity Exists False repeats U14/F5e |
-| Q7c CONTROL | Entity Exists of an effect, icon, beam and in-world text while alive (`1111`), and of the effect after Destroy Effect | 1111, True | ok → U14 repeats, and the reading works |
+| Q7c CONTROL | Entity Exists of an effect, icon, beam and in-world text while alive (`1110`; `1111` before the sitting), and of the effect after Destroy Effect | 1111, True | ok → U14 repeats, and the reading works |
 | Q7a | Entity Exists after Destroy Icon, Destroy Effect (on the beam), Destroy In-World Text | True True False | An icon reading False matches E5d and needs its own entry (`entity.exists-destroyed` split). Each value decides its kind |
 
 ### arrays (row 7)
@@ -251,62 +274,47 @@ Values are elements 0 to 3 and `n` = Count Of.
 | Q10b INFO | the same after Set Healing Received(bot, 100), then Set Healing Dealt(host, 100); the missing health | 0 ev 0 | 20 after either: that setting's default is not 100 in this mode |
 | Q11c CONTROL | Modify Team Score +3 | (random stand-in) | +3 → ok (T14) |
 | Q11a INFO | Score Of(bot) before, after Set 5, after Modify +2; whether the game is in progress | (random stand-in) | 0 5 7: the actions work after FIGHT, so the 12-12 failures were timing. 0 0 2: Set is ignored and Modify works. 0 0 0: player score actions do nothing in this mode |
-| F4i CONTROL | Score Of(host) before, after Set 3 | (random stand-in) | 3 → ok, and F4i counts |
+| F4i CONTROL | Score Of(host) before, after Set 3 | (random stand-in) | 3 → ok, and F4i counts. Read 0 on 2026-12-13 in this mode |
 | F4i INFO | after Set False, after Set True | (random stand-in) | 0 and 1 → False and True act as 0 and 1 in Set Player Score |
 
-### r9-f1f, r9-f4g (row 9)
+### r9-f1f, r9-slots (row 9)
 
 | Row | Computes | Sim | Game outcome → meaning |
 |---|---|---|---|
 | F1f CONTROL | the bot is alive; distance moved at speed 100, before and after | (bots ignored) | Alive, and both over 1 m → ok |
 | F1f INFO | distance moved in 2 s at speed False, then True | 0 0 | About 0.1 m at True: 1%. 0 at True: True is not taken as 1 here. Over 1 m: speed True is ignored |
-| F4g CONTROL | Players In Slot(1, my team) is the bot; (0, …) is the host; Slot Of(host) | (stand-ins) | True True 0 → ok |
-| F4g F4h INFO | Players In Slot(True, …) is the bot; (False, …) is the host | (stand-ins) | True True → True and False act as 1 and 0. If this paste imports, the 12-12 refusal was specific to the hand-written file |
+| Slots CONTROL | Players In Slot(1, my team) is the bot; (0, …) is the host; Slot Of(host) | (stand-ins) | True True 0 → ok |
+| Slots INFO | Players In Slot(True, …) is the bot; (False, …) is the host | (stand-ins) | True True → True and False act as 1 and 0 |
 
 ## Questions the spec leaves open
 
 1. **Predictions from rc.4 (resolved).** The predictions were re-run with the merged
    phase3/main, and the 7 rows that differ were updated in the pastes; see "Which simulator
    the predictions come from".
-2. **Spacer rows.** Two `-` rows per column are a guess at the height of the title box and the
-   clock. Check the first screenshot, and add a third spacer if a row is still covered.
+2. **Spacer rows.** Two `-` rows per column clear the title box and the clock. Long rows of the
+   left column still run under the right column's headers in `life` and `world-tdm`.
 3. **Q10.** Should the heal also be measured on a hero other than Ana (a hero factor)? The spec
    names only the healer and the settings.
-4. **Q5.** f5-alive's bot was placed at −3 m. Here it is at the same place, and F1f's at +3 m.
-   If Q5 shows the placement kills the bot, F1f is still valid only if its own control passes.
+4. **Q5 (answered).** An enemy bot made in the host's spawn room dies there. The cause of the death is
+   inferred, not read: see the report.
 5. **Q7.** The beam is destroyed with Destroy Effect, as the Workshop has no separate Destroy
    Beam action. Is that the intended "Destroy Beam Effect"?
-6. **f4g-bisect.** The variants are hand-written `.ow`, not OverRust output, because the question
-   is about that hand-written file. They pass `overrust check`.
+6. **slots-bisect (answered).** See "Changes after the 2026-12-13 sitting".
 7. **Repeats not included.** The audit's other open repeats (G2 and N2 in clean rows) are not in
    sheet row 9 and are not included.
 
 ## Reproduce
 
 ```
-O=C:/OverRust-durable/bench-tools/overrust-rc4.exe
+O=C:/OverRust-durable/bin/overrust-0fb6ad6.exe       # sha256 4603ff25...
 $O check    num-a.ovr
 $O compile  num-a.ovr -o num-a.ow
 $O check    num-a.ow
-$O simulate num-a.ovr --seconds 8      # 40 for life, world-tdm, r9-f1f
-$O stats    num-a.ovr
+$O simulate num-a.ow --seconds 8      # 40 for life, world-tdm, r9-f1f, r9-slots
 ```
 
-This reproduces the rc.4 pastes: life, world-tdm, r9-f1f and r9-f4g. The block originally
-reproduced all seven pastes, and `sim/`.
+`check` passes on every `.ow`, the bisect files included. On the `.ovr` it warns only W0439 in
+`arrays.ovr`: the Q12 helper, which searches an array of arrays on purpose.
 
-num-a, num-b and arrays are compiled with the merged build, and every `sim-main/` run is made on
-the committed `.ow`:
-
-```
-M=<phase3/main 70ecf17>/target/release/overrust.exe   # sha256 08e02d3d...
-$M check    num-a.ovr
-$M compile  num-a.ovr -o num-a.ow                    # num-a, num-b, arrays only
-$M check    num-a.ow
-$M simulate num-a.ow --seconds 8      # 40 for life, world-tdm, r9-f1f
-```
-
-The merged `check` passes on every `.ow` (bisect files included) with no diagnostics. On the
-`.ovr`, it warns only W0439 at `arrays.ovr:108`. That is the Q12 helper, which on purpose searches
-an array of arrays. Simulating the `.ovr` instead of the `.ow` gives the same output apart from the
-work counts.
+`sim/` (rc.4) and `sim-main/` (70ecf17) are runs of the pastes as they were before the sitting. To
+reproduce them, take the sources at commit e3252802.

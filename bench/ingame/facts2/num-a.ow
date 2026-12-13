@@ -94,6 +94,7 @@ rule("row 2a: Q1 Q2 Q3")
 	{
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("row 2a   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);

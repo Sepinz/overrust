@@ -1,8 +1,10 @@
 //! Next-sheet row 6: ledger audit section 3, Q5, Q6 and Q7 (lifecycle).
 //!
 //! * Q5 (`world.bot-behaviour`, F5e): a new dummy bot read dead 1 s after
-//!   its spawn wait on 2026-12-12. The bot is made as f5-alive.ow made it
-//!   (Ana, Team 2, slot 2, 3 m from the host), and sampled every 0.25 s
+//!   its spawn wait on 2026-12-12. On 2026-12-13 (runs 13 and 14) an enemy
+//!   bot made in the host's spawn room died at once and a bot of the host's
+//!   team lived, so the bot here is on the host's team (Ana, slot 2, 3 m
+//!   from the host). It is sampled every 0.25 s
 //!   for 5 s: one digit a sample, 2 for Has Spawned plus 1 for Is Alive
 //!   (3 = spawned and alive). Then F5e's own wait and reading.
 //!   Control: the host, sampled the same way, reads 3 twenty times.
@@ -11,7 +13,8 @@
 //!   True, Is Dead False (12-12 F5a).
 //! * Q7 (`entity.exists-destroyed`): Entity Exists 1 s after Destroy Icon,
 //!   Destroy Beam Effect and Destroy In-World Text. Control: a destroyed
-//!   effect reads True (U14, three sittings), and all four read True alive.
+//!   effect reads True (U14, three sittings), and alive the effect, icon
+//!   and beam read True and the in-world text False (2026-12-13, P9).
 //!
 //! The simulator does not create dummy bots, so Q5 and Q6 have only its
 //! stand-in readings, shown as "sim" but marked INFO. Layout and row kinds
@@ -39,6 +42,7 @@ global ctrl_bad: Number = 0;
 global one: Number = 0;
 global host = null;
 global bot = null;
+global bot_team = null;
 global nobody = null;
 global made_at: Vector = vector(0, 0, 0);
 global bot_digits: String = "";
@@ -128,6 +132,9 @@ rule "row 6: Q5 Q6 Q7" {
         header_color: Color::White,
         subheader_color: Color::Yellow,
     );
+    // Texts are made for the players present: before the host has spawned,
+    // nobody is, and the rows are never seen (2026-12-13, run 10).
+    wait_until(has_spawned(host_player()), 9999);
     wait(1);
     one = 1;
     spacers();
@@ -137,7 +144,8 @@ rule "row 6: Q5 Q6 Q7" {
     // ---------------------------------------------------------------- Q5
     stage = 1;
     made_at = position_of(host) + vector(-3, 0, 0);
-    create_dummy_bot(Hero::Ana, Team::Team2, 2, made_at, vector(0, 0, 1));
+    bot_team = team_of(host);
+    create_dummy_bot(Hero::Ana, bot_team, 2, made_at, vector(0, 0, 1));
     bot = last_created_entity();
     for i in 0..20 {
         wait(0.25);
@@ -170,7 +178,7 @@ rule "row 6: Q5 Q6 Q7" {
 
     // ---------------------------------------------------------------- Q6
     stage = 2;
-    destroy_dummy_bot(Team::Team2, 2);
+    destroy_dummy_bot(bot_team, 2);
     wait(1);
     let na = is_alive(nobody);
     let nd = is_dead(nobody);
@@ -197,8 +205,8 @@ rule "row 6: Q5 Q6 Q7" {
     destroy_in_world_text(wtext);
     wait(1);
     let fx_after = entity_exists(fx);
-    ctrl(true, 4, "Q7c  Entity Exists of effect", before == "1111" && fx_after,
-        format!("alive fx icon beam text {}   destroyed fx {}  (1111 True)", before, fx_after));
+    ctrl(true, 4, "Q7c  Entity Exists of effect", before == "1110" && fx_after,
+        format!("alive fx icon beam text {}   destroyed fx {}  (1110 True)", before, fx_after));
     let ia = entity_exists(icon);
     let ba = entity_exists(beam);
     let ta = entity_exists(wtext);

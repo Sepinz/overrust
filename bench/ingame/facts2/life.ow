@@ -24,42 +24,43 @@ variables
 		6: one
 		7: host
 		8: bot
-		9: nobody
-		10: made_at
-		11: bot_digits
-		12: host_digits
-		13: host_threes
-		14: hp1
-		15: hp3
-		16: hp5
-		17: moved
-		18: waited
-		19: e_alive
-		20: e_dead
-		21: fx
-		22: icon
-		23: beam
-		24: wtext
-		25: before
-		26: _tmp0
-		27: _tmp1
-		28: _tmp2
-		29: _tmp3
-		30: values
-		31: values_2
-		32: values_3
-		33: values_4
-		34: values_5
-		35: values_6
-		36: values_7
-		37: values_8
-		38: at
-		39: values_9
-		40: values_10
-		41: values_11
-		42: values_12
-		43: i_t0
-		44: _hoist44
+		9: bot_team
+		10: nobody
+		11: made_at
+		12: bot_digits
+		13: host_digits
+		14: host_threes
+		15: hp1
+		16: hp3
+		17: hp5
+		18: moved
+		19: waited
+		20: e_alive
+		21: e_dead
+		22: fx
+		23: icon
+		24: beam
+		25: wtext
+		26: before
+		27: _tmp0
+		28: _tmp1
+		29: _tmp2
+		30: _tmp3
+		31: values
+		32: values_2
+		33: values_3
+		34: values_4
+		35: values_5
+		36: values_6
+		37: values_7
+		38: values_8
+		39: at
+		40: values_9
+		41: values_10
+		42: values_11
+		43: values_12
+		44: i_t0
+		45: _hoist45
 }
 
 rule("OverRust: initialize globals")
@@ -73,18 +74,19 @@ rule("OverRust: initialize globals")
 	{
 		Global.host = Null;
 		Global.bot = Null;
+		Global.bot_team = Null;
 		Global.nobody = Null;
 		Global.made_at = Vector(0, 0, 0);
-		Global._hoist44 = Custom String("");
-		Global.bot_digits = Global._hoist44;
-		Global.host_digits = Global._hoist44;
+		Global._hoist45 = Custom String("");
+		Global.bot_digits = Global._hoist45;
+		Global.host_digits = Global._hoist45;
 		Global.e_alive = False;
 		Global.e_dead = False;
 		Global.fx = Null;
 		Global.icon = Null;
 		Global.beam = Null;
 		Global.wtext = Null;
-		Global.before = Global._hoist44;
+		Global.before = Global._hoist45;
 	}
 }
 
@@ -99,6 +101,7 @@ rule("row 6: Q5 Q6 Q7")
 	{
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("row 6   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
@@ -109,7 +112,8 @@ rule("row 6: Q5 Q6 Q7")
 		Global.host = Host Player;
 		Global.stage = 1;
 		Global.made_at = Position Of(Global.host) + Vector(-3, 0, 0);
-		Create Dummy Bot(Hero(Ana), Team 2, 2, Global.made_at, Forward);
+		Global.bot_team = Team Of(Global.host);
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 2, Global.made_at, Forward);
 		Global.bot = Last Created Entity;
 		For Global Variable(i_t0, 0, 20, 1);
 			Wait(0.25, Ignore Condition);
@@ -167,7 +171,7 @@ rule("row 6: Q5 Q6 Q7")
 		Global.values_5 = Custom String("{0} s   {1} {2}  (sim 10 s  False True, stand-in)", Global.waited, Global.e_alive, Global.e_dead);
 		Create HUD Text(All Players(All Teams), Custom String("INFO  Q5d  F5e steps: waited s; alive dead"), Global.values_5, Null, Left, 5, Color(Yellow), Color(White), Color(White), None, Default Visibility);
 		Global.stage = 2;
-		Destroy Dummy Bot(Team 2, 2);
+		Destroy Dummy Bot(Global.bot_team, 2);
 		Wait(1, Ignore Condition);
 		Global._tmp0 = Is Alive(Global.nobody);
 		Global._tmp1 = Is Dead(Global.nobody);
@@ -201,8 +205,8 @@ rule("row 6: Q5 Q6 Q7")
 		Destroy In-World Text(Global.wtext);
 		Wait(1, Ignore Condition);
 		Global._tmp0 = Entity Exists(Global.fx);
-		Global._tmp1 = Custom String("alive fx icon beam text {0}   destroyed fx {1}  (1111 True)", Global.before, Global._tmp0);
-		If((Global.before == Custom String("1111")) && Global._tmp0);
+		Global._tmp1 = Custom String("alive fx icon beam text {0}   destroyed fx {1}  (1110 True)", Global.before, Global._tmp0);
+		If((Global.before == Custom String("1110")) && Global._tmp0);
 			Global.values_9 = Global._tmp1;
 			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q7c  Entity Exists of effect"), Global.values_9, Null, Right, 4, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
 			Global.ctrl_ok += 1;

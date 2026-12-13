@@ -11,7 +11,11 @@
 //!   control failed when the rule ran at Assemble Heroes). Control: Modify
 //!   Team Score +3 moves the team score (T14).
 //! * F4i repeat: Set Player Score(host, 3), then the literals False and
-//!   True. Its control is the "after 3" reading.
+//!   True. Its control is the "after 3" reading. On 2026-12-13 it read 0,
+//!   so in Team Deathmatch this row is expected to stay inconclusive; it
+//!   needs another mode.
+//!
+//! The bot stays on the enemy team: it lived through run 16 of 2026-12-13.
 //!
 //! The simulator ignores dummy bots and Set Player Score, so most rows are
 //! INFO with its stand-in readings. Layout and row kinds as in num-a.ovr.
@@ -124,6 +128,9 @@ rule "row 8: Q10 Q11 F4i" {
         header_color: Color::White,
         subheader_color: Color::Yellow,
     );
+    // Texts are made for the players present: before the host has spawned,
+    // nobody is, and the rows are never seen (2026-12-13, run 10).
+    wait_until(has_spawned(host_player()), 9999);
     wait(1);
     one = 1;
     spacers();

@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (top line stage 99)."
+        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (two rows on the left; the top line is gone by then)."
     }
     modes {
         Skirmish {
@@ -67,6 +67,7 @@ rule("row 9: F1f repeat")
 	{
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("row 9 F1f   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);

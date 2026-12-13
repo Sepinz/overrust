@@ -98,6 +98,9 @@ rule "row 2b: Q9 Q14 Q15" {
         header_color: Color::White,
         subheader_color: Color::Yellow,
     );
+    // Texts are made for the players present: before the host has spawned,
+    // nobody is, and the rows are never seen (2026-12-13, run 10).
+    wait_until(has_spawned(host_player()), 9999);
     wait(1);
     one = 1;
     t = true;

@@ -1,17 +1,15 @@
-//! Next-sheet row 9: F4g and F4h, Players In Slot(True, ...) and
-//! (False, ...), compiled by OverRust. The hand-written facts/f4g.ow and
-//! six variants were refused at import on 2026-12-12 ("Invalid comment
-//! after 'rule('"); the bisect pastes in f4g-bisect/ look for the cause.
-//! This paste asks the question itself in OverRust's own output. It makes
-//! the bot in the host's own team (no `Team 1` literal), slot 1; the host
-//! is expected in slot 0. Control: Players In Slot(1, team) is the bot and
-//! (0, team) is the host.
+//! Next-sheet row 9: Players In Slot(True, ...) and (False, ...), compiled
+//! by OverRust. The names of the two 12-12 rows, and why they changed, are
+//! in README.md ("Renamed"): the game's profanity filter refused the old one
+//! in a rule title. This paste makes the bot in the host's own team, slot 1;
+//! the host is expected in slot 0. Control: Players In Slot(1, team) is the
+//! bot and (0, team) is the host.
 //!
 //! The simulator ignores dummy bots. Layout and row kinds as in num-a.ovr.
 
 settings {
     main {
-        Description: "OverRust next-sheet row 9: F4g and F4h, Players In Slot with True and False. Pick a hero; the report comes about 3 s after you spawn (top line stage 99)."
+        Description: "OverRust next-sheet row 9: Players In Slot with True and False. Pick a hero; the report comes about 3 s after you spawn (top line stage 99)."
     }
     modes {
         Skirmish {
@@ -77,17 +75,20 @@ fn spacers() {
 }
 
 
-rule "row 9: F4g F4h" {
+rule "row 9: slots" {
     disable_built_in_game_mode_completion();
     create_hud_text(
         visible_to: all_players(),
-        header: format!("row 9 F4g   stage {}  (99 = done)", stage),
+        header: format!("row 9 slots   stage {}  (99 = done)", stage),
         subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
         location: HudLocation::Top,
         sort_order: 0,
         header_color: Color::White,
         subheader_color: Color::Yellow,
     );
+    // Texts are made for the players present: before the host has spawned,
+    // nobody is, and the rows are never seen (2026-12-13, run 10).
+    wait_until(has_spawned(host_player()), 9999);
     wait(1);
     one = 1;
     spacers();
@@ -100,11 +101,11 @@ rule "row 9: F4g F4h" {
     wait(1);
     let c1 = players_in_slot(1, team) == bot;
     let c0 = players_in_slot(0, team) == host;
-    ctrl(false, 2, "F4g control  slot 1, slot 0", c1 && c0,
+    ctrl(false, 2, "Slots control  slot 1, slot 0", c1 && c0,
         format!("{} {}   host slot {}  (True True 0)", c1, c0, slot_of(host)));
     let g1 = players_in_slot(true as Number, team) == bot;
     let g0 = players_in_slot(false as Number, team) == host;
-    info(false, 3, "F4g F4h  slot True, slot False", format!("{} {}  (sim False True, stand-ins)", g1, g0));
+    info(false, 3, "Slots  slot True, slot False", format!("{} {}  (sim False True, stand-ins)", g1, g0));
     destroy_dummy_bot(team, 1);
     stage = 99;
 }

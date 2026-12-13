@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust facts P8: the leaver's variables with a read-back control, and a heal of a hurt bot. Stand still; the report appears about 20 seconds after you spawn."
+        Description: "OverRust facts P8b: the leaver's variables with a read-back control, and a heal of a hurt bot. Stand still; the report appears about 20 seconds after you spawn."
     }
     modes {
         Skirmish {
@@ -212,7 +212,7 @@ rule("P8")
 		Global.b_hurt = Health(Global.bot);
 		Global.b_on = True;
 		Global.stamp = 1;
-		Heal(Global.bot, Null, 37);
+		Heal(Global.bot, Global.host, 37);
 		Global.b_stamp = Global.stamp;
 		Wait(0.5, Ignore Condition);
 		Global.b_on = False;
@@ -220,7 +220,7 @@ rule("P8")
 		Destroy Dummy Bot(Global.bot_team, 4);
 		Wait(0.5, Ignore Condition);
 		Global.stage = 90;
-		Create HUD Text(All Players(All Teams), Custom String("P8  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("code {0}  stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("P8b  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("code {0}  stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String(" "), Null, Null, Left, 0, Color(White), Color(White), Color(White), None, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String(" "), Null, Null, Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String(" "), Null, Null, Left, 2, Color(White), Color(White), Color(White), None, Default Visibility);
@@ -263,7 +263,7 @@ rule("P8")
 			Global.failed += 1;
 			Global.fail_mask += 8;
 		End;
-		Global.detail_5 = Custom String("{0} of 37 in {1} events", Global.b_own, Global.b_heals);
+		Global.detail_5 = Custom String("{0} of 37 in {1} events (1 of 37)", Global.b_own, Global.b_heals);
 		If(Global.b_own == 1);
 			Create HUD Text(All Players(All Teams), Custom String("PASS  B own heal fired"), Global.detail_5, Null, Left, 7, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;

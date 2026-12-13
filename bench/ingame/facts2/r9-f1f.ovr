@@ -14,7 +14,7 @@
 
 settings {
     main {
-        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (top line stage 99)."
+        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (two rows on the left; the top line is gone by then)."
     }
     modes {
         Skirmish {
@@ -104,6 +104,9 @@ rule "row 9: F1f repeat" {
         header_color: Color::White,
         subheader_color: Color::Yellow,
     );
+    // Texts are made for the players present: before the host has spawned,
+    // nobody is, and the rows are never seen (2026-12-13, run 10).
+    wait_until(has_spawned(host_player()), 9999);
     wait(1);
     one = 1;
     spacers();

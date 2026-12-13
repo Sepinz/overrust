@@ -1,6 +1,6 @@
 settings {
     main {
-        Description: "OverRust facts P8: the leaver's variables with a read-back control, and a heal of a hurt bot. Stand still; the report appears about 20 seconds after you spawn."
+        Description: "OverRust facts P8b: the leaver's variables with a read-back control, and a heal of a hurt bot. Stand still; the report appears about 20 seconds after you spawn."
     }
     modes {
         Skirmish {
@@ -18,6 +18,10 @@ settings {
 //!   damage, perhaps at full health, and Received Healing never fired.
 //!   The spawn room may heal the bot too, so only a heal of exactly 37
 //!   counts as the paste's own; the first four amounts are shown.
+//! Run 21 healed with healer Null: the health rose by 37 but Received Healing
+//! never ran. P9 (run 25) showed why: a heal by Null raises no Received
+//! Healing event, one by the host does. So the host is the healer here (P8b);
+//! the version that was run is in README.md.
 
 player tag: Number = 0;
 player h = null;
@@ -147,7 +151,7 @@ rule "P8" {
     b_hurt = health(bot);
     b_on = true;
     stamp = 1;
-    heal(bot, null, 37);
+    heal(bot, host, 37);
     b_stamp = stamp;
     wait(0.5);
     b_on = false;
@@ -156,7 +160,7 @@ rule "P8" {
     wait(0.5);
 
     stage = 90;
-    create_hud_text(visible_to: all_players(), header: format!("P8  {} passed  {} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("P8b  {} passed  {} failed", passed, failed),
         subheader: format!("code {}  stage {}", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
     // Rows 0-2 of each column lie behind the title.
@@ -171,7 +175,7 @@ rule "P8" {
     report(4, 2, "A read back before", a_before == 42 && a_h_before == 1 && a_made == 1, format!("tag {}, h {}, made {} (42, 1, 1)", a_before, a_h_before, a_made));
     report(5, 4, "A effect goes once", a_destroy + a_fx_destroy == -1, format!("left {}, later {} (sum -1)", a_destroy, a_fx_destroy));
     report(6, 8, "B bot hurt", b_join == 1 && b_hurt < b_max, format!("alive {}, {} to {}", b_join, b_max, b_hurt));
-    report(7, 16, "B own heal fired", b_own == 1, format!("{} of 37 in {} events", b_own, b_heals));
+    report(7, 16, "B own heal fired", b_own == 1, format!("{} of 37 in {} events (1 of 37)", b_own, b_heals));
     info(3, "A tag in left", format!("event {}, stored {} (42 read, 0 not)", a_event, a_stored));
     info(4, "A h in left", format!("{} (1 the effect)", a_h));
     info(5, "A destroy in left", format!("{} (-1 works, 0 not)", a_destroy));

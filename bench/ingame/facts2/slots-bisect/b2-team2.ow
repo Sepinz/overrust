@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust facts F4g and F4h: Players In Slot with True and False. Pick a hero; the report is complete about 3 seconds later."
+        Description: "OverRust facts, slots: Players In Slot with True and False. Pick a hero; the report is complete about 3 seconds later."
     }
     modes {
         Skirmish {
@@ -24,7 +24,7 @@ variables
 		6: detail_h
 }
 
-rule("F4g variant: no detail, no info")
+rule("slot variant: no detail, no info")
 {
 	event
 	{
@@ -34,7 +34,7 @@ rule("F4g variant: no detail, no info")
 	actions
 	{
 		Disable Built-In Game Mode Completion;
-		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4g   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts, slots   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Global.t = True;
