@@ -51,19 +51,17 @@ variables
 		33: i4_reuse
 		34: x
 		35: detail
-		36: label
-		37: detail_2
-		38: label_2
-		39: detail_3
-		40: label_3
-		41: label_4
-		42: detail_4
-		43: make_effects_n
-		44: make_texts_n
-		45: make_bars_n
-		46: make_world_n
-		47: _hoist47
-		48: _hoist48
+		36: detail_2
+		37: detail_3
+		38: detail_4
+		39: detail_5
+		40: detail_6
+		41: make_effects_n
+		42: make_texts_n
+		43: make_bars_n
+		44: make_world_n
+		45: _hoist45
+		46: _hoist46
 }
 
 subroutines
@@ -238,37 +236,35 @@ rule("P2 ids")
 		Global.dead = Empty Array;
 		Global.stage = 90;
 		Call Subroutine(clear_all);
-		Create HUD Text(All Players(All Teams), Custom String("OverRust library facts P2 ids   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("P2 ids  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.detail = Custom String("a == b {0}, a == a {1} (0, 1)", Global.i0_ab, Global.i0_aa);
 		If((Global.i0_ab == 0) && (Global.i0_aa == 1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   I0  two live effects differ; an id equals itself"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  I0 effect ids compare as expected"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   I0  two live effects differ; an id equals itself"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  I0 effect ids compare as expected"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global._hoist47 = Custom String("REUSED");
-		Global.label = Custom String("I1  effects: c == a {0}, d == c {1}, d == a {2}", Global.i1_ca, Global.i1_dc, Custom String("{0}   C13: {1}", Global.i1_da, (((Global.i1_ca + Global.i1_dc) + Global.i1_da) == 0) ? Custom String("no reuse here") : Global._hoist47));
-		Global.detail_2 = Custom String("ids a b c d: {0}", Global.i1_text);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail_2, Null, Right, 2, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global._hoist48 = Custom String("no reuse seen (bounded)");
-		Global.label_2 = Custom String("I2  300 effect cycles: new ids equal to a dead one: {0}   C13: {1}", Global.i2_reuse, (Global.i2_reuse == 0) ? Global._hoist48 : Global._hoist47);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("0 if ids are never reused; any other number: reuse"), Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_3 = Custom String("Entity Count {0} (128)", Global.i3_count);
+		Global._hoist45 = Custom String("REUSED");
+		Global.detail_2 = Custom String("c == a {0}, d == c {1}, d == a {2}", Global.i1_ca, Global.i1_dc, Custom String("{0}: {1}   ids {2}", Global.i1_da, (((Global.i1_ca + Global.i1_dc) + Global.i1_da) == 0) ? Custom String("no reuse here") : Global._hoist45, Global.i1_text));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  I1 ids after a destroy (C13)"), Global.detail_2, Null, Right, 2, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist46 = Custom String("no reuse seen (bounded)");
+		Global.detail_3 = Custom String("new ids equal to a dead one: {0}: {1}   0 if ids are never reused", Global.i2_reuse, (Global.i2_reuse == 0) ? Global._hoist46 : Global._hoist45);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  I2 300 effect cycles (C13)"), Global.detail_3, Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_4 = Custom String("Entity Count {0} (128) through 40 cycles", Global.i3_count);
 		If(Global.i3_count == 128);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   I3  the entity pool stays at 128 through 40 cycles"), Global.detail_3, Null, Left, 4, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  I3 the pool stays at 128"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   I3  the entity pool stays at 128 through 40 cycles"), Global.detail_3, Null, Left, 4, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  I3 the pool stays at 128"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global.label_3 = Custom String("I3  at the cap, 40 cycles: new ids equal to a dead one: {0}   C13: {1}", Global.i3_reuse, (Global.i3_reuse == 0) ? Global._hoist48 : Global._hoist47);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Custom String("0 if ids are never reused"), Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.label_4 = Custom String("I4  HUD texts: c == a {0}, d == c {1}, d == a {2}", Global.i4_ca, Global.i4_dc, Custom String("{0}; 300 cycles reused {1}", Global.i4_da, Global.i4_reuse));
-		Global.detail_4 = Custom String("C13 for texts: {0}", ((((Global.i4_ca + Global.i4_dc) + Global.i4_da) + Global.i4_reuse) == 0) ? Global._hoist48 : Global._hoist47);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_4), Global.detail_4, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_5 = Custom String("new ids equal to a dead one: {0}: {1}", Global.i3_reuse, (Global.i3_reuse == 0) ? Global._hoist46 : Global._hoist45);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  I3 40 cycles at the cap (C13)"), Global.detail_5, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_6 = Custom String("c == a {0}, d == c {1}, d == a {2}", Global.i4_ca, Global.i4_dc, Custom String("{0}; 300 cycles reused {1}: {2}", Global.i4_da, Global.i4_reuse, ((((Global.i4_ca + Global.i4_dc) + Global.i4_da) + Global.i4_reuse) == 0) ? Global._hoist46 : Global._hoist45));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  I4 HUD text ids (C13)"), Global.detail_6, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}
 }

@@ -31,12 +31,12 @@ global t0: Number = 0;
 /// One control row. `bit` is the row's bit in the report code.
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
-        create_hud_text(visible_to: all_players(), header: format!("PASS   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         passed += 1;
     } else {
-        create_hud_text(visible_to: all_players(), header: format!("FAIL   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         failed += 1;
@@ -46,7 +46,7 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 
 /// A parameter row: the reading and the hypothesis it matches.
 fn info(row: Number, label: String, detail: String) {
-    create_hud_text(visible_to: all_players(), header: format!("INFO   {}", label), subheader: detail,
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
         location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
         reevaluation: HudReevaluation::None);
 }
@@ -178,6 +178,8 @@ global d4_beam: Number = 0;
 global d4_beam_exists: Number = 0;
 global d4_icon: Number = 0;
 global d4_icon_exists: Number = 0;
+global d4_made: Number = 0;
+global e1: Number = 0;
 
 #[subroutine(global)]
 fn make_six() {
@@ -305,11 +307,13 @@ rule "P3 destroys" {
     // D4: a beam destroyed with Destroy Effect; an icon with Destroy Icon.
     stage = 5;
     small_message(all_players(), "P3 D4: beams and icons");
+    e1 = entity_count();
     create_beam_effect(visible_to: null, start_position: vector(0, 0, 0), end_position: vector(1, 0, 0), color: Color::Red, reevaluation: EffectReevaluation::None);
     bm = last_created_entity();
     create_icon(visible_to: null, position: vector(0, 0, 0), icon: Icon::Flag, reevaluation: IconReevaluation::None);
     ic = last_created_entity();
     wait(0.25);
+    d4_made = entity_count() - e1;
     e0 = entity_count();
     destroy_effect(bm);
     wait(0.25);
@@ -322,25 +326,29 @@ rule "P3 destroys" {
     d4_icon_exists = if entity_exists(ic) { 1 } else { 0 };
     stage = 90;
     clear_all();
-    create_hud_text(visible_to: all_players(), header: format!("OverRust library facts P3 destroys   {} passed   {} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("P3 destroys  {} passed  {} failed", passed, failed),
         subheader: format!("report code: {}   stage {}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 
-    report(1, 1, "D0  destroying a live effect lowers Entity Count by 1", d0_delta == -1, format!("{} (-1)", d0_delta));
-    info(2, format!("D0  Entity Exists of the destroyed effect: {}   C17: {}", d0_exists,
-        if d0_exists == 1 { "True, as U14" } else { "False: U14 not repeated" }), "U14 (2026-12-09) read True");
-    report(3, 2, "D1  every destroy of Null ran (stage reached 6)", d1_reached == 6, format!("reached {} of 6", d1_reached));
-    info(4, format!("D1  destroy of Null: Entity Count {}, Text Count {}   C20 Null: {}", d1_e, d1_t,
-        if d1_e == 0 && d1_t == 0 { "noop" } else { "REMOVED SOMETHING" }), "0, 0 if a destroy of Null is harmless");
-    report(5, 4, "D1  a live destroy still works afterwards", d1_final == -1, format!("{} (-1)", d1_final));
-    info(6, format!("D2  destroying dead ids: Entity Count {}, Text Count {}   C20 dead: {}", d2_e, d2_t,
-        if d2_e == 0 && d2_t == 0 { "noop" } else { "REMOVED SOMETHING (id reuse? see P2)" }), "0, 0 if a destroy of a dead id is harmless");
-    info(7, format!("D3  Destroy Effect(icon) {}, Destroy Icon(effect) {}, Destroy HUD Text(in-world) {}", d3_fx_icon, d3_icon_fx, d3_hud_world),
-        format!("C21: {}   (0 each: noop; -1: the wrong action destroys)",
-            if d3_fx_icon == 0 && d3_icon_fx == 0 && d3_hud_world == 0 { "noop" } else if d3_fx_icon == -1 && d3_icon_fx == -1 && d3_hud_world == -1 { "destroys" } else { "mixed" }));
-    info(8, format!("D4  Destroy Effect of a beam: {}   Entity Exists {}", d4_beam, d4_beam_exists),
-        format!("C22: {}   C18 beam: {}", if d4_beam == -1 { "removes beams" } else { "DOES NOT remove beams" }, if d4_beam_exists == 1 { "True" } else { "False" }));
-    info(9, format!("D4  Destroy Icon of an icon: {}   Entity Exists {}", d4_icon, d4_icon_exists),
-        format!("C18 icon: {}", if d4_icon_exists == 1 { "True" } else { "False" }));
+    report(1, 1, "D0 destroy an effect: count -1", d0_delta == -1, format!("{} (-1)", d0_delta));
+    info(2, "D0 Exists, destroyed effect", format!("{}: C17 {}   U14 (2026-12-09) read True", d0_exists,
+        if d0_exists == 1 { "True, as U14" } else { "False: U14 not repeated" }));
+    report(3, 2, "D1 all six Null destroys ran", d1_reached == 6, format!("reached {} of 6", d1_reached));
+    info(4, "D1 destroy of Null (C20)", format!("Entity Count {}, Text Count {}: {}   0, 0 if harmless", d1_e, d1_t,
+        if d1_e == 0 && d1_t == 0 { "noop" } else { "REMOVED SOMETHING" }));
+    report(5, 4, "D1 a live destroy works after", d1_final == -1, format!("{} (-1)", d1_final));
+    info(6, "D2 destroy of dead ids (C20)", format!("Entity Count {}, Text Count {}: {}   0, 0 if harmless", d2_e, d2_t,
+        if d2_e == 0 && d2_t == 0 { "noop" } else { "REMOVED SOMETHING (id reuse? see P2)" }));
+    info(7, "D3 wrong destroy action (C21)", format!("Effect(icon) {}, Icon(effect) {}, HUD(in-world) {}: {}",
+        d3_fx_icon, d3_icon_fx, d3_hud_world,
+        if d3_fx_icon == 0 && d3_icon_fx == 0 && d3_hud_world == 0 { "noop" } else if d3_fx_icon == -1 && d3_icon_fx == -1 && d3_hud_world == -1 { "destroys" } else { "mixed" }));
+    report(8, 8, "D4 the beam and icon were made", d4_made == 2, format!("Entity Count +{} (2)", d4_made));
+    info(9, "D4 Destroy Effect, a beam", format!("{}, Exists {}: {}", d4_beam, d4_beam_exists,
+        if d4_made != 2 { "not decided: the beam and icon were not both made" }
+        else if d4_beam == -1 { if d4_beam_exists == 1 { "C22 removes beams; C18 beam True" } else { "C22 removes beams; C18 beam False" } }
+        else { "C22: DOES NOT remove beams" }));
+    info(10, "D4 Destroy Icon, an icon (C18)", format!("{}, Exists {}: {}", d4_icon, d4_icon_exists,
+        if d4_made != 2 { "not decided: the beam and icon were not both made" }
+        else if d4_icon_exists == 1 { "C18 icon True" } else { "C18 icon False" }));
     stage = 99;
 }

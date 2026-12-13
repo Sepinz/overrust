@@ -31,12 +31,12 @@ global t0: Number = 0;
 /// One control row. `bit` is the row's bit in the report code.
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
-        create_hud_text(visible_to: all_players(), header: format!("PASS   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         passed += 1;
     } else {
-        create_hud_text(visible_to: all_players(), header: format!("FAIL   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         failed += 1;
@@ -46,7 +46,7 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 
 /// A parameter row: the reading and the hypothesis it matches.
 fn info(row: Number, label: String, detail: String) {
-    create_hud_text(visible_to: all_players(), header: format!("INFO   {}", label), subheader: detail,
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
         location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
         reevaluation: HudReevaluation::None);
 }
@@ -265,27 +265,25 @@ rule "P1 text cap" {
     t5_count = text_count() - t0;
     stage = 90;
     clear_all();
-    create_hud_text(visible_to: all_players(), header: format!("OverRust library facts P1 text cap   {} passed   {} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("P1 textcap  {} passed  {} failed", passed, failed),
         subheader: format!("report code: {}   stage {}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 
-    report(1, 1, "T0  a refused effect leaves Last Created Entity Null (repeats E3c)", t0_kind == 1,
-        format!("kind {} (1)   0 same id, 1 Null, 2 new id", t0_kind));
-    report(2, 2, "T1  128 HUD texts fill the text pool", t1_fill == 128 && t1_count == 128,
+    report(1, 1, "T0 refused effect: LCE Null", t0_kind == 1,
+        format!("kind {} (1)   0 same id, 1 Null, 2 new id; repeats E3c", t0_kind));
+    report(2, 2, "T1 128 HUD texts fill the pool", t1_fill == 128 && t1_count == 128,
         format!("Text Count {} after 128, {} after one more (128, 128)", t1_fill, t1_count));
-    info(3, format!("T1  HUD text at the cap: Last Text ID kind {}   C11: {}", t1_kind, if t1_kind == 0 { "keep" } else if t1_kind == 1 { "null" } else { "neither: no refusal" }),
-        "0 kept the previous id (L1, 2.25.1), 1 Null, 2 a new id (the cap was not reached)");
-    info(4, format!("T2  at the cap: in-world {}, bar {}, in-world bar {}", t2_world, t2_bar, t2_wbar),
-        "each 0 keep, 1 Null, 2 new (a 2 for a bar: bars do not share the 128, C3 no)");
-    info(5, format!("T3  destroy Last Text ID right after a refusal: Text Count {}   {}", t3_count,
-        if t3_count == 127 { "the hazard is live (it removed another text)" } else if t3_count == 128 { "nothing removed" } else { "neither" }),
-        "127 under C11 keep (the previous text goes), 128 under null (destroy of Null harmless)");
-    report(6, 4, "T4  one text visible to everyone counts 1 (repeats E1b)", t4_one == 1, format!("Text Count +{} (1)", t4_one));
-    info(7, format!("T4  new ids: HUD {}, bars {}, in-world {}   Text Count {}", t4_hud, t4_bar, t4_world, t4_count),
-        format!("C3: {}   (100, 28, 0 and 128 if bars share the 128; 100, 100, 28 and 228 if bars have their own)",
-            if t4_bar == 28 && t4_count == 128 { "bars share" } else if t4_bar == 100 { "bars do not share" } else { "neither" }));
-    info(8, format!("T5  destroy one and create one at the cap, same tick: kind {}   Text Count {}", t5_kind, t5_count),
-        format!("C9: {}   (2 and 128 if the slot is usable at once; 0 or 1 and 127 if not)",
-            if t5_kind == 2 && t5_count == 128 { "yes" } else if t5_count == 127 { "no" } else { "neither" }));
+    info(3, "T1 HUD text at the cap (C11)", format!("Last Text ID kind {}: {}   0 kept the previous id (L1), 1 Null, 2 new id",
+        t1_kind, if t1_kind == 0 { "keep" } else if t1_kind == 1 { "null" } else { "neither: no refusal" }));
+    info(4, "T2 other texts at the cap (C11)", format!("in-world {}, bar {}, in-world bar {}   each 0 keep, 1 Null, 2 new (bars 2: C3 no)",
+        t2_world, t2_bar, t2_wbar));
+    info(5, "T3 destroy LTI after a refusal", format!("Text Count {}: {}   127 under C11 keep, 128 under null", t3_count,
+        if t3_count == 127 { "the hazard is live (another text went)" } else if t3_count == 128 { "nothing removed" } else { "neither" }));
+    report(6, 4, "T4 one text for all counts 1", t4_one == 1, format!("Text Count +{} (1); repeats E1b", t4_one));
+    info(7, "T4 bars against the 128 (C3)", format!("new ids HUD {}, bars {}, in-world {}; Text Count {}: {}",
+        t4_hud, t4_bar, t4_world, t4_count,
+        if t4_bar == 28 && t4_count == 128 { "bars share (100 28 0, 128)" } else if t4_bar == 100 { "bars do not share (100 100 28, 228)" } else { "neither" }));
+    info(8, "T5 freed text slot, same tick", format!("kind {}, Text Count {}: C9 {}   yes: 2 and 128; no: 0 or 1 and 127", t5_kind, t5_count,
+        if t5_kind == 2 && t5_count == 128 { "yes" } else if t5_count == 127 { "no" } else { "neither" }));
     stage = 99;
 }

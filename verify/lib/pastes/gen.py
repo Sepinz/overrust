@@ -1,13 +1,21 @@
 """In-game pastes P1-P4 for the `entity` and `ui` facts (design section 4).
 
-    python -I verify/lib/pastes/gen.py [--overrust PATH]
+    python -I verify/lib/pastes/gen.py --overrust PATH   (or $OVERRUST)
 
 Writes p1-textcap.ovr, p2-ids.ovr, p3-destroys.ovr and p4-leave.ovr, compiles
-each to .ow with `overrust compile`, and writes:
+each to .ow with `overrust compile`, runs each through `overrust simulate`
+(refusing to write anything if a control row fails there), and writes:
 
-* MANIFEST.tsv: file, bytes, sha256 (sources and pastes);
+* MANIFEST.tsv: a first line naming the build (git describe, sha256), then
+  file, bytes, sha256 (sources and pastes);
 * EXPECTED.tsv: for every reading, what it shows under each value of the
-  parameter it decides (so the sitting's reading decides the parameter).
+  parameter it decides (so the sitting's reading decides the parameter),
+  and a last column with what that build's simulator shows (not evidence).
+
+Every header is a fixed label of at most HEADER_MAX characters; readings
+and verdicts go in the subheader. A reading about an entity is decided
+only if a control row shows the entity was made; otherwise its INFO row
+says "not decided".
 
 Style as bench/ingame/limits/pools.ovr: a settings block (Skirmish, start
 immediately), at most 8 creations or destroys a tick, `small_message`
@@ -22,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -30,7 +39,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from diff.sim import find_binary  # noqa: E402
+from diff.sim import find_binary, identify  # noqa: E402
 
 SETTINGS = """settings {{
     main {{
@@ -64,12 +73,12 @@ global t0: Number = 0;
 /// One control row. `bit` is the row's bit in the report code.
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
-        create_hud_text(visible_to: all_players(), header: format!("PASS   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         passed += 1;
     } else {
-        create_hud_text(visible_to: all_players(), header: format!("FAIL   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         failed += 1;
@@ -79,7 +88,7 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 
 /// A parameter row: the reading and the hypothesis it matches.
 fn info(row: Number, label: String, detail: String) {
-    create_hud_text(visible_to: all_players(), header: format!("INFO   {}", label), subheader: detail,
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
         location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
         reevaluation: HudReevaluation::None);
 }
@@ -200,10 +209,13 @@ START = """    disable_built_in_game_mode_completion();
 """
 
 
+HEADER_MAX = 40  # characters in any HUD header the pastes show
+
+
 def top(title: str) -> str:
     return f"""    stage = 90;
     clear_all();
-    create_hud_text(visible_to: all_players(), header: format!("{title}   {{}} passed   {{}} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("{title}  {{}} passed  {{}} failed", passed, failed),
         subheader: format!("report code: {{}}   stage {{}}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 """
@@ -319,25 +331,23 @@ rule "P1 text cap" {
     t5_kind = lti_kind(a);
     wait(0.25);
     t5_count = text_count() - t0;
-""" + top("OverRust library facts P1 text cap") + """
-    report(1, 1, "T0  a refused effect leaves Last Created Entity Null (repeats E3c)", t0_kind == 1,
-        format!("kind {} (1)   0 same id, 1 Null, 2 new id", t0_kind));
-    report(2, 2, "T1  128 HUD texts fill the text pool", t1_fill == 128 && t1_count == 128,
+""" + top("P1 textcap") + """
+    report(1, 1, "T0 refused effect: LCE Null", t0_kind == 1,
+        format!("kind {} (1)   0 same id, 1 Null, 2 new id; repeats E3c", t0_kind));
+    report(2, 2, "T1 128 HUD texts fill the pool", t1_fill == 128 && t1_count == 128,
         format!("Text Count {} after 128, {} after one more (128, 128)", t1_fill, t1_count));
-    info(3, format!("T1  HUD text at the cap: Last Text ID kind {}   C11: {}", t1_kind, """ + kind_word("t1_kind") + """),
-        "0 kept the previous id (L1, 2.25.1), 1 Null, 2 a new id (the cap was not reached)");
-    info(4, format!("T2  at the cap: in-world {}, bar {}, in-world bar {}", t2_world, t2_bar, t2_wbar),
-        "each 0 keep, 1 Null, 2 new (a 2 for a bar: bars do not share the 128, C3 no)");
-    info(5, format!("T3  destroy Last Text ID right after a refusal: Text Count {}   {}", t3_count,
-        if t3_count == 127 { "the hazard is live (it removed another text)" } else if t3_count == 128 { "nothing removed" } else { "neither" }),
-        "127 under C11 keep (the previous text goes), 128 under null (destroy of Null harmless)");
-    report(6, 4, "T4  one text visible to everyone counts 1 (repeats E1b)", t4_one == 1, format!("Text Count +{} (1)", t4_one));
-    info(7, format!("T4  new ids: HUD {}, bars {}, in-world {}   Text Count {}", t4_hud, t4_bar, t4_world, t4_count),
-        format!("C3: {}   (100, 28, 0 and 128 if bars share the 128; 100, 100, 28 and 228 if bars have their own)",
-            if t4_bar == 28 && t4_count == 128 { "bars share" } else if t4_bar == 100 { "bars do not share" } else { "neither" }));
-    info(8, format!("T5  destroy one and create one at the cap, same tick: kind {}   Text Count {}", t5_kind, t5_count),
-        format!("C9: {}   (2 and 128 if the slot is usable at once; 0 or 1 and 127 if not)",
-            if t5_kind == 2 && t5_count == 128 { "yes" } else if t5_count == 127 { "no" } else { "neither" }));
+    info(3, "T1 HUD text at the cap (C11)", format!("Last Text ID kind {}: {}   0 kept the previous id (L1), 1 Null, 2 new id",
+        t1_kind, """ + kind_word("t1_kind") + """));
+    info(4, "T2 other texts at the cap (C11)", format!("in-world {}, bar {}, in-world bar {}   each 0 keep, 1 Null, 2 new (bars 2: C3 no)",
+        t2_world, t2_bar, t2_wbar));
+    info(5, "T3 destroy LTI after a refusal", format!("Text Count {}: {}   127 under C11 keep, 128 under null", t3_count,
+        if t3_count == 127 { "the hazard is live (another text went)" } else if t3_count == 128 { "nothing removed" } else { "neither" }));
+    report(6, 4, "T4 one text for all counts 1", t4_one == 1, format!("Text Count +{} (1); repeats E1b", t4_one));
+    info(7, "T4 bars against the 128 (C3)", format!("new ids HUD {}, bars {}, in-world {}; Text Count {}: {}",
+        t4_hud, t4_bar, t4_world, t4_count,
+        if t4_bar == 28 && t4_count == 128 { "bars share (100 28 0, 128)" } else if t4_bar == 100 { "bars do not share (100 100 28, 228)" } else { "neither" }));
+    info(8, "T5 freed text slot, same tick", format!("kind {}, Text Count {}: C9 {}   yes: 2 and 128; no: 0 or 1 and 127", t5_kind, t5_count,
+        if t5_kind == 2 && t5_count == 128 { "yes" } else if t5_count == 127 { "no" } else { "neither" }));
     stage = 99;
 }
 """
@@ -503,18 +513,18 @@ rule "P2 ids" {
     i4_reuse = reuse;
     live = [];
     dead = [];
-""" + top("OverRust library facts P2 ids") + """
-    report(1, 1, "I0  two live effects differ; an id equals itself", i0_ab == 0 && i0_aa == 1,
+""" + top("P2 ids") + """
+    report(1, 1, "I0 effect ids compare as expected", i0_ab == 0 && i0_aa == 1,
         format!("a == b {}, a == a {} (0, 1)", i0_ab, i0_aa));
-    info(2, format!("I1  effects: c == a {}, d == c {}, d == a {}   C13: {}", i1_ca, i1_dc, i1_da,
-        if i1_ca + i1_dc + i1_da == 0 { "no reuse here" } else { "REUSED" }), format!("ids a b c d: {}", i1_text));
-    info(3, format!("I2  300 effect cycles: new ids equal to a dead one: {}   C13: {}", i2_reuse,
-        if i2_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }), "0 if ids are never reused; any other number: reuse");
-    report(4, 2, "I3  the entity pool stays at 128 through 40 cycles", i3_count == 128, format!("Entity Count {} (128)", i3_count));
-    info(5, format!("I3  at the cap, 40 cycles: new ids equal to a dead one: {}   C13: {}", i3_reuse,
-        if i3_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }), "0 if ids are never reused");
-    info(6, format!("I4  HUD texts: c == a {}, d == c {}, d == a {}; 300 cycles reused {}", i4_ca, i4_dc, i4_da, i4_reuse),
-        format!("C13 for texts: {}", if i4_ca + i4_dc + i4_da + i4_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    info(2, "I1 ids after a destroy (C13)", format!("c == a {}, d == c {}, d == a {}: {}   ids {}", i1_ca, i1_dc, i1_da,
+        if i1_ca + i1_dc + i1_da == 0 { "no reuse here" } else { "REUSED" }, i1_text));
+    info(3, "I2 300 effect cycles (C13)", format!("new ids equal to a dead one: {}: {}   0 if ids are never reused", i2_reuse,
+        if i2_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    report(4, 2, "I3 the pool stays at 128", i3_count == 128, format!("Entity Count {} (128) through 40 cycles", i3_count));
+    info(5, "I3 40 cycles at the cap (C13)", format!("new ids equal to a dead one: {}: {}", i3_reuse,
+        if i3_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    info(6, "I4 HUD text ids (C13)", format!("c == a {}, d == c {}, d == a {}; 300 cycles reused {}: {}", i4_ca, i4_dc, i4_da, i4_reuse,
+        if i4_ca + i4_dc + i4_da + i4_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
     stage = 99;
 }
 """
@@ -567,6 +577,8 @@ global d4_beam: Number = 0;
 global d4_beam_exists: Number = 0;
 global d4_icon: Number = 0;
 global d4_icon_exists: Number = 0;
+global d4_made: Number = 0;
+global e1: Number = 0;
 
 #[subroutine(global)]
 fn make_six() {
@@ -663,11 +675,13 @@ rule "P3 destroys" {
     // D4: a beam destroyed with Destroy Effect; an icon with Destroy Icon.
     stage = 5;
     small_message(all_players(), "P3 D4: beams and icons");
+    e1 = entity_count();
     create_beam_effect(visible_to: null, start_position: vector(0, 0, 0), end_position: vector(1, 0, 0), color: Color::Red, reevaluation: EffectReevaluation::None);
     bm = last_created_entity();
     create_icon(visible_to: null, position: vector(0, 0, 0), icon: Icon::Flag, reevaluation: IconReevaluation::None);
     ic = last_created_entity();
     wait(0.25);
+    d4_made = entity_count() - e1;
     e0 = entity_count();
     destroy_effect(bm);
     wait(0.25);
@@ -678,23 +692,27 @@ rule "P3 destroys" {
     wait(0.25);
     d4_icon = entity_count() - e0;
     d4_icon_exists = if entity_exists(ic) { 1 } else { 0 };
-""" + top("OverRust library facts P3 destroys") + """
-    report(1, 1, "D0  destroying a live effect lowers Entity Count by 1", d0_delta == -1, format!("{} (-1)", d0_delta));
-    info(2, format!("D0  Entity Exists of the destroyed effect: {}   C17: {}", d0_exists,
-        if d0_exists == 1 { "True, as U14" } else { "False: U14 not repeated" }), "U14 (2026-12-09) read True");
-    report(3, 2, "D1  every destroy of Null ran (stage reached 6)", d1_reached == 6, format!("reached {} of 6", d1_reached));
-    info(4, format!("D1  destroy of Null: Entity Count {}, Text Count {}   C20 Null: {}", d1_e, d1_t,
-        if d1_e == 0 && d1_t == 0 { "noop" } else { "REMOVED SOMETHING" }), "0, 0 if a destroy of Null is harmless");
-    report(5, 4, "D1  a live destroy still works afterwards", d1_final == -1, format!("{} (-1)", d1_final));
-    info(6, format!("D2  destroying dead ids: Entity Count {}, Text Count {}   C20 dead: {}", d2_e, d2_t,
-        if d2_e == 0 && d2_t == 0 { "noop" } else { "REMOVED SOMETHING (id reuse? see P2)" }), "0, 0 if a destroy of a dead id is harmless");
-    info(7, format!("D3  Destroy Effect(icon) {}, Destroy Icon(effect) {}, Destroy HUD Text(in-world) {}", d3_fx_icon, d3_icon_fx, d3_hud_world),
-        format!("C21: {}   (0 each: noop; -1: the wrong action destroys)",
-            if d3_fx_icon == 0 && d3_icon_fx == 0 && d3_hud_world == 0 { "noop" } else if d3_fx_icon == -1 && d3_icon_fx == -1 && d3_hud_world == -1 { "destroys" } else { "mixed" }));
-    info(8, format!("D4  Destroy Effect of a beam: {}   Entity Exists {}", d4_beam, d4_beam_exists),
-        format!("C22: {}   C18 beam: {}", if d4_beam == -1 { "removes beams" } else { "DOES NOT remove beams" }, if d4_beam_exists == 1 { "True" } else { "False" }));
-    info(9, format!("D4  Destroy Icon of an icon: {}   Entity Exists {}", d4_icon, d4_icon_exists),
-        format!("C18 icon: {}", if d4_icon_exists == 1 { "True" } else { "False" }));
+""" + top("P3 destroys") + """
+    report(1, 1, "D0 destroy an effect: count -1", d0_delta == -1, format!("{} (-1)", d0_delta));
+    info(2, "D0 Exists, destroyed effect", format!("{}: C17 {}   U14 (2026-12-09) read True", d0_exists,
+        if d0_exists == 1 { "True, as U14" } else { "False: U14 not repeated" }));
+    report(3, 2, "D1 all six Null destroys ran", d1_reached == 6, format!("reached {} of 6", d1_reached));
+    info(4, "D1 destroy of Null (C20)", format!("Entity Count {}, Text Count {}: {}   0, 0 if harmless", d1_e, d1_t,
+        if d1_e == 0 && d1_t == 0 { "noop" } else { "REMOVED SOMETHING" }));
+    report(5, 4, "D1 a live destroy works after", d1_final == -1, format!("{} (-1)", d1_final));
+    info(6, "D2 destroy of dead ids (C20)", format!("Entity Count {}, Text Count {}: {}   0, 0 if harmless", d2_e, d2_t,
+        if d2_e == 0 && d2_t == 0 { "noop" } else { "REMOVED SOMETHING (id reuse? see P2)" }));
+    info(7, "D3 wrong destroy action (C21)", format!("Effect(icon) {}, Icon(effect) {}, HUD(in-world) {}: {}",
+        d3_fx_icon, d3_icon_fx, d3_hud_world,
+        if d3_fx_icon == 0 && d3_icon_fx == 0 && d3_hud_world == 0 { "noop" } else if d3_fx_icon == -1 && d3_icon_fx == -1 && d3_hud_world == -1 { "destroys" } else { "mixed" }));
+    report(8, 8, "D4 the beam and icon were made", d4_made == 2, format!("Entity Count +{} (2)", d4_made));
+    info(9, "D4 Destroy Effect, a beam", format!("{}, Exists {}: {}", d4_beam, d4_beam_exists,
+        if d4_made != 2 { "not decided: the beam and icon were not both made" }
+        else if d4_beam == -1 { if d4_beam_exists == 1 { "C22 removes beams; C18 beam True" } else { "C22 removes beams; C18 beam False" } }
+        else { "C22: DOES NOT remove beams" }));
+    info(10, "D4 Destroy Icon, an icon (C18)", format!("{}, Exists {}: {}", d4_icon, d4_icon_exists,
+        if d4_made != 2 { "not decided: the beam and icon were not both made" }
+        else if d4_icon_exists == 1 { "C18 icon True" } else { "C18 icon False" }));
     stage = 99;
 }
 """
@@ -730,6 +748,16 @@ global v6_exists: Number = -1;
 global v6_eq: Number = -1;
 global v6_delta: Number = 99;
 global ok_join: Number = 0;
+global got_e: Number = 0;
+global got_t: Number = 0;
+global pre_e: Number = 0;
+global pre_t: Number = 0;
+global v1_made: Number = 0;
+global v2_made: Number = 0;
+global v3_made: Number = 0;
+global v4_made: Number = 0;
+global v5_made: Number = 0;
+global v6_made: Number = 0;
 
 // The bot's own rule makes what `want` asks for, once.
 #[allow(W0605)]
@@ -772,8 +800,12 @@ fn join_bot() {
 
 #[subroutine(global)]
 fn own_and_settle(what: Number) {
+    pre_e = entity_count();
+    pre_t = text_count();
     want = what;
     wait(0.5);
+    got_e = entity_count() - pre_e;
+    got_t = text_count() - pre_t;
 }
 
 #[subroutine(global)]
@@ -808,6 +840,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V1: the bot's own effect");
     join_bot();
     own_and_settle(1);
+    v1_made = got_e;
     leave_bot();
     v1_e = entity_count() - e0;
     clear_all();
@@ -817,6 +850,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V2: the bot's own icon");
     join_bot();
     own_and_settle(2);
+    v2_made = got_e;
     leave_bot();
     v2_e = entity_count() - e0;
     v2_exists = if entity_exists(own_icon) { 1 } else { 0 };
@@ -827,6 +861,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V3: the bot's own beam");
     join_bot();
     own_and_settle(3);
+    v3_made = got_e;
     leave_bot();
     v3_e = entity_count() - e0;
     clear_all();
@@ -836,6 +871,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V4: the bot's own in-world text and bar");
     join_bot();
     own_and_settle(4);
+    v4_made = got_t;
     leave_bot();
     v4_t = text_count() - t0;
     clear_all();
@@ -844,8 +880,11 @@ rule "P4 leave" {
     stage = 6;
     small_message(all_players(), "P4 V5: global entities only the bot sees");
     join_bot();
+    pre_e = entity_count();
     create_effect(visible_to: bot, type: Effect::Sphere, color: Color::Blue, position: vector(0, 0, 6), radius: 1, reevaluation: EffectReevaluation::None);
     create_icon(visible_to: bot, position: vector(0, 2, 6), icon: Icon::Flag, reevaluation: IconReevaluation::None);
+    wait(0.25);
+    v5_made = entity_count() - pre_e;
     leave_bot();
     v5_e = entity_count() - e0;
     clear_all();
@@ -854,31 +893,41 @@ rule "P4 leave" {
     stage = 7;
     small_message(all_players(), "P4 V6: a left rule reads the leaver");
     join_bot();
+    pre_e = entity_count();
     create_effect(visible_to: all_players(), type: Effect::Sphere, color: Color::Green, position: vector(0, 0, 8), radius: 1, reevaluation: EffectReevaluation::None);
     g2 = last_created_entity();
     bot.h = g2;
     bot.tag = 42;
+    wait(0.25);
+    v6_made = entity_count() - pre_e;
     v6_on = true;
     leave_bot();
-""" + top("OverRust library facts P4 leave") + """
-    report(1, 1, "V0  every bot joined (7 of 7)", ok_join == 7, format!("{} of 7", ok_join));
-    report(2, 2, "V0  a bot that made nothing leaves the counts alone", v0_e == 0 && v0_t == 0, format!("entities {}, texts {} (0, 0)", v0_e, v0_t));
-    report(3, 4, "V0  a global effect destroyed through a global: -1", v0_ctl == -1, format!("{} (-1)", v0_ctl));
-    info(4, format!("V1  the bot's own effect on leave: entities {}   finding 4: {}", v1_e,
-        if v1_e == -1 { "(a) own effect goes" } else if v1_e == 0 { "(b) own effect stays" } else { "neither" }), "C28 effect: -1 goes, 0 stays");
-    info(5, format!("V2  the bot's own icon on leave: entities {}   Entity Exists {}", v2_e, v2_exists),
-        "C28 icon: -1 goes;   Entity Exists 0 repeats E5d (C19)");
-    info(6, format!("V3  the bot's own beam on leave: entities {}   C30 beam: {}", v3_e,
-        if v3_e == -1 { "goes" } else if v3_e == 0 { "stays" } else { "neither" }), "-1 goes, 0 stays");
-    info(7, format!("V4  the bot's own in-world text and bar on leave: texts {}   C30: {}", v4_t,
-        if v4_t == -2 { "both go" } else if v4_t == 0 { "both stay" } else { "one goes" }), "-2 both go, 0 both stay");
-    info(8, format!("V5  a global effect and icon only the bot saw: entities {}   C29: {}", v5_e,
-        if v5_e == 0 { "both stay" } else if v5_e == -2 { "both go" } else { "one goes" }), "finding 4 (a): the effect stays (0 or -1 with the icon)");
-    info(9, format!("V6  left rule ran {}: tag {}   exists {}   == stored {}", v6_ran, v6_tag, v6_exists, v6_eq),
-        format!("C32: {}   C33: exists {}, equal {}", if v6_tag == 42 { "reads the leaver" } else { "cannot read" },
-            if v6_exists == 1 { "True" } else { "False" }, if v6_eq == 1 { "yes" } else { "no" }));
-    info(10, format!("V6  Destroy Effect(Event Player.h) in the left rule: entities {}", v6_delta),
-        format!("C32: {}   (-1 if the leaver's handle can be destroyed)", if v6_delta == -1 { "yes" } else if v6_delta == 0 { "no" } else { "not run" }));
+""" + top("P4 leave") + """
+    report(1, 1, "V0 every bot joined (7 of 7)", ok_join == 7, format!("{} of 7", ok_join));
+    report(2, 2, "V0 an empty bot leaves counts", v0_e == 0 && v0_t == 0, format!("entities {}, texts {} (0, 0)", v0_e, v0_t));
+    report(3, 4, "V0 global effect destroy: -1", v0_ctl == -1, format!("{} (-1)", v0_ctl));
+    report(4, 8, "V1-V3 the bot made its entity", v1_made == 1 && v2_made == 1 && v3_made == 1,
+        format!("effect +{}, icon +{}, beam +{} (1 each)", v1_made, v2_made, v3_made));
+    report(5, 16, "V4 the bot made its two texts", v4_made == 2, format!("Text Count +{} (2)", v4_made));
+    report(6, 32, "V5, V6 global entities made", v5_made == 2 && v6_made == 1, format!("V5 +{} (2), V6 +{} (1)", v5_made, v6_made));
+    info(7, "V1 own effect on leave (C28)", format!("entities {}: {}   -1 goes, 0 stays", v1_e,
+        if v1_made != 1 { "not decided: the effect was not made" }
+        else if v1_e == -1 { "finding 4 (a): own effect goes" } else if v1_e == 0 { "finding 4 (b): own effect stays" } else { "neither" }));
+    info(8, "V2 own icon on leave (C28)", format!("entities {}, Exists {}: {}   Exists 0 repeats E5d (C19)", v2_e, v2_exists,
+        if v2_made != 1 { "not decided: the icon was not made" } else if v2_e == -1 { "goes" } else if v2_e == 0 { "stays" } else { "neither" }));
+    info(9, "V3 own beam on leave (C30)", format!("entities {}: {}   -1 goes, 0 stays", v3_e,
+        if v3_made != 1 { "not decided: the beam was not made" } else if v3_e == -1 { "goes" } else if v3_e == 0 { "stays" } else { "neither" }));
+    info(10, "V4 own texts on leave (C30)", format!("texts {}: {}   -2 both go, 0 both stay", v4_t,
+        if v4_made != 2 { "not decided: the texts were not made" } else if v4_t == -2 { "both go" } else if v4_t == 0 { "both stay" } else { "one goes" }));
+    info(11, "V5 bot-only global ents (C29)", format!("entities {}: {}   finding 4 (a): the effect stays", v5_e,
+        if v5_made != 2 { "not decided: they were not made" } else if v5_e == 0 { "both stay" } else if v5_e == -2 { "both go" } else { "one goes" }));
+    info(12, "V6 left rule reads (C32, C33)", if v6_ran == 0 { "rule did not run: nothing decided" } else {
+        format!("tag {}, exists {}, == stored {}: C32 {}; C33 exists {}", v6_tag, v6_exists, v6_eq,
+            if v6_tag == 42 { "reads the leaver" } else { "cannot read" }, if v6_exists == 1 { "True" } else { "False" }) });
+    info(13, "V6 destroy leaver's handle", if v6_ran == 0 { "rule did not run: nothing decided" }
+        else if v6_made != 1 { "not decided: the effect was not made" }
+        else { format!("entities {}: C32 {}   -1 if the leaver's handle can be destroyed", v6_delta,
+            if v6_delta == -1 { "yes" } else { "no" }) });
     stage = 99;
 }
 """
@@ -917,10 +966,14 @@ EXPECTED = [
     ("p3-destroys", "D2", "count changes after destroying dead ids", "C20", "destroy_dead = noop (with id_reuse = never)", "0, 0"),
     ("p3-destroys", "D3", "Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)", "C21", "destroy_wrong_kind = noop", "0, 0, 0"),
     ("p3-destroys", "D3", "Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)", "C21", "destroy_wrong_kind = destroys", "-1, -1, -1"),
+    ("p3-destroys", "D4", "entities made before the destroys", "C1", "control", "2"),
     ("p3-destroys", "D4", "Destroy Effect of a beam", "C22", "destroy_effect_removes_beam = yes", "-1"),
     ("p3-destroys", "D4", "Entity Exists of the destroyed beam", "C18", "exists_after_destroy.beam = yes / no", "1 / 0"),
     ("p3-destroys", "D4", "Entity Exists of the destroyed icon", "C18", "exists_after_destroy.icon = yes / no", "1 / 0"),
     ("p4-leave", "V0", "bots joined; counts; control destroy", "T8/C24", "control", "7; 0, 0; -1"),
+    ("p4-leave", "V1-V3", "entities the bot's own rule made", "C16", "control", "1, 1, 1"),
+    ("p4-leave", "V4", "texts the bot's own rule made", "C16", "control", "2"),
+    ("p4-leave", "V5, V6", "global entities made", "C1", "control", "2; 1"),
     ("p4-leave", "V1", "entity change when the bot with its own effect leaves", "C28", "leave_removes_own.effect = yes (finding 4 a)", "-1"),
     ("p4-leave", "V1", "entity change when the bot with its own effect leaves", "C28", "leave_removes_own.effect = no (finding 4 b)", "0"),
     ("p4-leave", "V2", "entity change; Entity Exists of the icon", "C28/C19", "leave_removes_own.icon = yes; exists_after_leave.icon = no", "-1; 0"),
@@ -934,34 +987,100 @@ EXPECTED = [
 ]
 
 
+# The globals each EXPECTED row reads, by (paste, row, reading).
+READS = {
+    ("p1-textcap", "T0"): "{t0_kind}",
+    ("p1-textcap", "T1", "Text Count after 128 and after one more"): "{t1_fill}, {t1_count}",
+    ("p1-textcap", "T1"): "{t1_kind}",
+    ("p1-textcap", "T2"): "{t2_world}, {t2_bar}, {t2_wbar}",
+    ("p1-textcap", "T3"): "{t3_count}",
+    ("p1-textcap", "T4", "one text visible to all"): "+{t4_one}",
+    ("p1-textcap", "T4"): "{t4_hud}, {t4_bar}, {t4_world}; {t4_count}",
+    ("p1-textcap", "T5"): "{t5_kind}; {t5_count}",
+    ("p2-ids", "I0"): "{i0_ab}, {i0_aa}",
+    ("p2-ids", "I1"): "{i1_ca}, {i1_dc}, {i1_da}",
+    ("p2-ids", "I2"): "{i2_reuse}",
+    ("p2-ids", "I3", "Entity Count through 40 cycles at the cap"): "{i3_count}",
+    ("p2-ids", "I3"): "{i3_reuse}",
+    ("p2-ids", "I4"): "{i4_ca}, {i4_dc}, {i4_da}; {i4_reuse}",
+    ("p3-destroys", "D0", "Entity Count change"): "{d0_delta}",
+    ("p3-destroys", "D0"): "{d0_exists}",
+    ("p3-destroys", "D1", "stage reached; a live destroy afterwards"): "{d1_reached}; {d1_final}",
+    ("p3-destroys", "D1"): "{d1_e}, {d1_t}",
+    ("p3-destroys", "D2"): "{d2_e}, {d2_t}",
+    ("p3-destroys", "D3"): "{d3_fx_icon}, {d3_icon_fx}, {d3_hud_world}",
+    ("p3-destroys", "D4", "entities made before the destroys"): "{d4_made}",
+    ("p3-destroys", "D4", "Destroy Effect of a beam"): "{d4_beam}",
+    ("p3-destroys", "D4", "Entity Exists of the destroyed beam"): "{d4_beam_exists}",
+    ("p3-destroys", "D4", "Entity Exists of the destroyed icon"): "{d4_icon_exists}",
+    ("p4-leave", "V0"): "{ok_join}; {v0_e}, {v0_t}; {v0_ctl}",
+    ("p4-leave", "V1-V3"): "{v1_made}, {v2_made}, {v3_made}",
+    ("p4-leave", "V4", "texts the bot's own rule made"): "{v4_made}",
+    ("p4-leave", "V5, V6"): "{v5_made}; {v6_made}",
+    ("p4-leave", "V1"): "{v1_e}",
+    ("p4-leave", "V2"): "{v2_e}; {v2_exists}",
+    ("p4-leave", "V3"): "{v3_e}",
+    ("p4-leave", "V4"): "{v4_t}",
+    ("p4-leave", "V5"): "{v5_e}",
+    ("p4-leave", "V6", "entity change of Destroy Effect(Event Player.h)"): "{v6_delta} (rule ran {v6_ran})",
+    ("p4-leave", "V6"): "{v6_tag}, {v6_exists}, {v6_eq} (rule ran {v6_ran})",
+}
+
+
+def reads_for(paste: str, row: str, reading: str) -> str:
+    return READS.get((paste, row, reading)) or READS[(paste, row)]
+
+
+def _num(v):
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def simulate(binary, path: Path) -> dict:
+    """The paste's globals after `overrust simulate` (a smoke run, not evidence)."""
+    r = subprocess.run([str(binary), "simulate", str(path), "--json", "-q", "--seconds", "90", "--scenario", "bots"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"simulate {path.name}: {r.stderr.strip()}")
+    return {g["name"]: _num(g["value"]) for g in json.loads(r.stdout)["globals"]}
+
+
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Write and compile the P1-P4 pastes.")
-    ap.add_argument("--overrust")
-    ap.add_argument("--no-compile", action="store_true")
+    ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P4 pastes.")
+    ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST)")
     a = ap.parse_args(argv)
-    files = []
+    binary = find_binary(a.overrust)
+    build = identify(binary)
+    files, sims = [], {}
     for name, src in PASTES.items():
         p = HERE / f"{name}.ovr"
         p.write_bytes(src.encode("utf-8"))
         files.append(p)
-        if not a.no_compile:
-            out = HERE / f"{name}.ow"
-            r = subprocess.run([str(find_binary(a.overrust)), "compile", str(p), "-o", str(out)],
-                               capture_output=True, text=True)
-            if r.returncode != 0:
-                sys.stderr.write(r.stderr)
-                return 1
-            files.append(out)
-    lines = ["file\tbytes\tsha256"]
+        out = HERE / f"{name}.ow"
+        r = subprocess.run([str(binary), "compile", str(p), "-o", str(out)], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.stderr.write(r.stderr)
+            return 1
+        files.append(out)
+        sims[name] = simulate(binary, p)
+        if sims[name].get("stage") != 99 or sims[name].get("failed") != 0:
+            sys.stderr.write(f"{name}: simulator run stage {sims[name].get('stage')}, "
+                             f"{sims[name].get('failed')} control rows failed\n")
+            return 1
+    stamp = (f"# built and simulated with overrust {build['git_describe']} "
+             f"(sha256 {build['sha256']})")
+    lines = [stamp, "file\tbytes\tsha256"]
     for f in files:
         lines.append(f"{f.name}\t{f.stat().st_size}\t{sha(f)}")
     (HERE / "MANIFEST.tsv").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-    exp = ["paste\trow\treading\tcontract\tparameter\texpected"]
-    exp += ["\t".join(r) for r in EXPECTED]
+    col = f"simulator {build['git_describe']} sha256:{build['sha256']}"
+    exp = [f"paste\trow\treading\tcontract\tparameter\texpected\t{col}"]
+    for row in EXPECTED:
+        got = reads_for(row[0], row[1], row[2]).format(**sims[row[0]])
+        exp.append("\t".join(row + (got,)))
     (HERE / "EXPECTED.tsv").write_bytes(("\n".join(exp) + "\n").encode("utf-8"))
     print("\n".join(lines))
     return 0

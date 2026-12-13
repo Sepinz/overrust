@@ -46,16 +46,14 @@ variables
 		28: a
 		29: detail
 		30: detail_2
-		31: label
-		32: label_2
-		33: label_3
-		34: detail_3
-		35: label_4
-		36: detail_4
-		37: label_5
-		38: detail_5
-		39: make_texts_n
-		40: _hoist40
+		31: detail_3
+		32: detail_4
+		33: detail_5
+		34: detail_6
+		35: detail_7
+		36: detail_8
+		37: make_texts_n
+		38: _hoist38
 }
 
 subroutines
@@ -174,47 +172,45 @@ rule("P1 text cap")
 		Global.t5_count = Text Count - Global.t0;
 		Global.stage = 90;
 		Call Subroutine(clear_all);
-		Create HUD Text(All Players(All Teams), Custom String("OverRust library facts P1 text cap   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
-		Global.detail = Custom String("kind {0} (1)   0 same id, 1 Null, 2 new id", Global.t0_kind);
+		Create HUD Text(All Players(All Teams), Custom String("P1 textcap  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.detail = Custom String("kind {0} (1)   0 same id, 1 Null, 2 new id; repeats E3c", Global.t0_kind);
 		If(Global.t0_kind == 1);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T0  a refused effect leaves Last Created Entity Null (repeats E3c)"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T0 refused effect: LCE Null"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T0  a refused effect leaves Last Created Entity Null (repeats E3c)"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T0 refused effect: LCE Null"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
 		Global.detail_2 = Custom String("Text Count {0} after 128, {1} after one more (128, 128)", Global.t1_fill, Global.t1_count);
 		If((Global.t1_fill == 128) && (Global.t1_count == 128));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T1  128 HUD texts fill the text pool"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T1 128 HUD texts fill the pool"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T1  128 HUD texts fill the text pool"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T1 128 HUD texts fill the pool"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global.label = Custom String("T1  HUD text at the cap: Last Text ID kind {0}   C11: {1}", Global.t1_kind, (Global.t1_kind == 0) ? Custom String("keep") : ((Global.t1_kind == 1) ? Custom String("null") : Custom String("neither: no refusal")));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Custom String("0 kept the previous id (L1, 2.25.1), 1 Null, 2 a new id (the cap was not reached)"), Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.label_2 = Custom String("T2  at the cap: in-world {0}, bar {1}, in-world bar {2}", Global.t2_world, Global.t2_bar, Global.t2_wbar);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("each 0 keep, 1 Null, 2 new (a 2 for a bar: bars do not share the 128, C3 no)"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global._hoist40 = Custom String("neither");
-		Global.label_3 = Custom String("T3  destroy Last Text ID right after a refusal: Text Count {0}   {1}", Global.t3_count, (Global.t3_count == 127) ? Custom String("the hazard is live (it removed another text)") : ((Global.t3_count == 128) ? Custom String("nothing removed") : Global._hoist40));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_3), Custom String("127 under C11 keep (the previous text goes), 128 under null (destroy of Null harmless)"), Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_3 = Custom String("Text Count +{0} (1)", Global.t4_one);
+		Global.detail_3 = Custom String("Last Text ID kind {0}: {1}   0 kept the previous id (L1), 1 Null, 2 new id", Global.t1_kind, (Global.t1_kind == 0) ? Custom String("keep") : ((Global.t1_kind == 1) ? Custom String("null") : Custom String("neither: no refusal")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T1 HUD text at the cap (C11)"), Global.detail_3, Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_4 = Custom String("in-world {0}, bar {1}, in-world bar {2}   each 0 keep, 1 Null, 2 new (bars 2: C3 no)", Global.t2_world, Global.t2_bar, Global.t2_wbar);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T2 other texts at the cap (C11)"), Global.detail_4, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist38 = Custom String("neither");
+		Global.detail_5 = Custom String("Text Count {0}: {1}   127 under C11 keep, 128 under null", Global.t3_count, (Global.t3_count == 127) ? Custom String("the hazard is live (another text went)") : ((Global.t3_count == 128) ? Custom String("nothing removed") : Global._hoist38));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T3 destroy LTI after a refusal"), Global.detail_5, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_6 = Custom String("Text Count +{0} (1); repeats E1b", Global.t4_one);
 		If(Global.t4_one == 1);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T4  one text visible to everyone counts 1 (repeats E1b)"), Global.detail_3, Null, Left, 6, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T4 one text for all counts 1"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T4  one text visible to everyone counts 1 (repeats E1b)"), Global.detail_3, Null, Left, 6, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T4 one text for all counts 1"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 4;
 		End;
-		Global.label_4 = Custom String("T4  new ids: HUD {0}, bars {1}, in-world {2}", Global.t4_hud, Global.t4_bar, Custom String("{0}   Text Count {1}", Global.t4_world, Global.t4_count));
-		Global.detail_4 = Custom String("C3: {0}   (100, 28, 0 and 128 if bars share the 128; 100, 100, 28 and 228 if bars have their own)", ((Global.t4_bar == 28) && (Global.t4_count == 128)) ? Custom String("bars share") : ((Global.t4_bar == 100) ? Custom String("bars do not share") : Global._hoist40));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_4), Global.detail_4, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.label_5 = Custom String("T5  destroy one and create one at the cap, same tick: kind {0}   Text Count {1}", Global.t5_kind, Global.t5_count);
-		Global.detail_5 = Custom String("C9: {0}   (2 and 128 if the slot is usable at once; 0 or 1 and 127 if not)", ((Global.t5_kind == 2) && (Global.t5_count == 128)) ? Custom String("yes") : ((Global.t5_count == 127) ? Custom String("no") : Global._hoist40));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_5), Global.detail_5, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_7 = Custom String("new ids HUD {0}, bars {1}, in-world {2}", Global.t4_hud, Global.t4_bar, Custom String("{0}; Text Count {1}: {2}", Global.t4_world, Global.t4_count, ((Global.t4_bar == 28) && (Global.t4_count == 128)) ? Custom String("bars share (100 28 0, 128)") : ((Global.t4_bar == 100) ? Custom String("bars do not share (100 100 28, 228)") : Global._hoist38)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T4 bars against the 128 (C3)"), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_8 = Custom String("kind {0}, Text Count {1}: C9 {2}   yes: 2 and 128; no: 0 or 1 and 127", Global.t5_kind, Global.t5_count, ((Global.t5_kind == 2) && (Global.t5_count == 128)) ? Custom String("yes") : ((Global.t5_count == 127) ? Custom String("no") : Global._hoist38));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T5 freed text slot, same tick"), Global.detail_8, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}
 }

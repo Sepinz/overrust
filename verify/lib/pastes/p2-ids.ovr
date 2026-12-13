@@ -31,12 +31,12 @@ global t0: Number = 0;
 /// One control row. `bit` is the row's bit in the report code.
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
-        create_hud_text(visible_to: all_players(), header: format!("PASS   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         passed += 1;
     } else {
-        create_hud_text(visible_to: all_players(), header: format!("FAIL   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         failed += 1;
@@ -46,7 +46,7 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 
 /// A parameter row: the reading and the hypothesis it matches.
 fn info(row: Number, label: String, detail: String) {
-    create_hud_text(visible_to: all_players(), header: format!("INFO   {}", label), subheader: detail,
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
         location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
         reevaluation: HudReevaluation::None);
 }
@@ -320,20 +320,20 @@ rule "P2 ids" {
     dead = [];
     stage = 90;
     clear_all();
-    create_hud_text(visible_to: all_players(), header: format!("OverRust library facts P2 ids   {} passed   {} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("P2 ids  {} passed  {} failed", passed, failed),
         subheader: format!("report code: {}   stage {}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 
-    report(1, 1, "I0  two live effects differ; an id equals itself", i0_ab == 0 && i0_aa == 1,
+    report(1, 1, "I0 effect ids compare as expected", i0_ab == 0 && i0_aa == 1,
         format!("a == b {}, a == a {} (0, 1)", i0_ab, i0_aa));
-    info(2, format!("I1  effects: c == a {}, d == c {}, d == a {}   C13: {}", i1_ca, i1_dc, i1_da,
-        if i1_ca + i1_dc + i1_da == 0 { "no reuse here" } else { "REUSED" }), format!("ids a b c d: {}", i1_text));
-    info(3, format!("I2  300 effect cycles: new ids equal to a dead one: {}   C13: {}", i2_reuse,
-        if i2_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }), "0 if ids are never reused; any other number: reuse");
-    report(4, 2, "I3  the entity pool stays at 128 through 40 cycles", i3_count == 128, format!("Entity Count {} (128)", i3_count));
-    info(5, format!("I3  at the cap, 40 cycles: new ids equal to a dead one: {}   C13: {}", i3_reuse,
-        if i3_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }), "0 if ids are never reused");
-    info(6, format!("I4  HUD texts: c == a {}, d == c {}, d == a {}; 300 cycles reused {}", i4_ca, i4_dc, i4_da, i4_reuse),
-        format!("C13 for texts: {}", if i4_ca + i4_dc + i4_da + i4_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    info(2, "I1 ids after a destroy (C13)", format!("c == a {}, d == c {}, d == a {}: {}   ids {}", i1_ca, i1_dc, i1_da,
+        if i1_ca + i1_dc + i1_da == 0 { "no reuse here" } else { "REUSED" }, i1_text));
+    info(3, "I2 300 effect cycles (C13)", format!("new ids equal to a dead one: {}: {}   0 if ids are never reused", i2_reuse,
+        if i2_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    report(4, 2, "I3 the pool stays at 128", i3_count == 128, format!("Entity Count {} (128) through 40 cycles", i3_count));
+    info(5, "I3 40 cycles at the cap (C13)", format!("new ids equal to a dead one: {}: {}", i3_reuse,
+        if i3_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
+    info(6, "I4 HUD text ids (C13)", format!("c == a {}, d == c {}, d == a {}; 300 cycles reused {}: {}", i4_ca, i4_dc, i4_da, i4_reuse,
+        if i4_ca + i4_dc + i4_da + i4_reuse == 0 { "no reuse seen (bounded)" } else { "REUSED" }));
     stage = 99;
 }

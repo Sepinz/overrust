@@ -33,12 +33,12 @@ global t0: Number = 0;
 /// One control row. `bit` is the row's bit in the report code.
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
-        create_hud_text(visible_to: all_players(), header: format!("PASS   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         passed += 1;
     } else {
-        create_hud_text(visible_to: all_players(), header: format!("FAIL   {}", label), subheader: detail,
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
             location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
             reevaluation: HudReevaluation::None);
         failed += 1;
@@ -48,7 +48,7 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 
 /// A parameter row: the reading and the hypothesis it matches.
 fn info(row: Number, label: String, detail: String) {
-    create_hud_text(visible_to: all_players(), header: format!("INFO   {}", label), subheader: detail,
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
         location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
         reevaluation: HudReevaluation::None);
 }
@@ -181,6 +181,16 @@ global v6_exists: Number = -1;
 global v6_eq: Number = -1;
 global v6_delta: Number = 99;
 global ok_join: Number = 0;
+global got_e: Number = 0;
+global got_t: Number = 0;
+global pre_e: Number = 0;
+global pre_t: Number = 0;
+global v1_made: Number = 0;
+global v2_made: Number = 0;
+global v3_made: Number = 0;
+global v4_made: Number = 0;
+global v5_made: Number = 0;
+global v6_made: Number = 0;
 
 // The bot's own rule makes what `want` asks for, once.
 #[allow(W0605)]
@@ -223,8 +233,12 @@ fn join_bot() {
 
 #[subroutine(global)]
 fn own_and_settle(what: Number) {
+    pre_e = entity_count();
+    pre_t = text_count();
     want = what;
     wait(0.5);
+    got_e = entity_count() - pre_e;
+    got_t = text_count() - pre_t;
 }
 
 #[subroutine(global)]
@@ -266,6 +280,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V1: the bot's own effect");
     join_bot();
     own_and_settle(1);
+    v1_made = got_e;
     leave_bot();
     v1_e = entity_count() - e0;
     clear_all();
@@ -275,6 +290,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V2: the bot's own icon");
     join_bot();
     own_and_settle(2);
+    v2_made = got_e;
     leave_bot();
     v2_e = entity_count() - e0;
     v2_exists = if entity_exists(own_icon) { 1 } else { 0 };
@@ -285,6 +301,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V3: the bot's own beam");
     join_bot();
     own_and_settle(3);
+    v3_made = got_e;
     leave_bot();
     v3_e = entity_count() - e0;
     clear_all();
@@ -294,6 +311,7 @@ rule "P4 leave" {
     small_message(all_players(), "P4 V4: the bot's own in-world text and bar");
     join_bot();
     own_and_settle(4);
+    v4_made = got_t;
     leave_bot();
     v4_t = text_count() - t0;
     clear_all();
@@ -302,8 +320,11 @@ rule "P4 leave" {
     stage = 6;
     small_message(all_players(), "P4 V5: global entities only the bot sees");
     join_bot();
+    pre_e = entity_count();
     create_effect(visible_to: bot, type: Effect::Sphere, color: Color::Blue, position: vector(0, 0, 6), radius: 1, reevaluation: EffectReevaluation::None);
     create_icon(visible_to: bot, position: vector(0, 2, 6), icon: Icon::Flag, reevaluation: IconReevaluation::None);
+    wait(0.25);
+    v5_made = entity_count() - pre_e;
     leave_bot();
     v5_e = entity_count() - e0;
     clear_all();
@@ -312,35 +333,45 @@ rule "P4 leave" {
     stage = 7;
     small_message(all_players(), "P4 V6: a left rule reads the leaver");
     join_bot();
+    pre_e = entity_count();
     create_effect(visible_to: all_players(), type: Effect::Sphere, color: Color::Green, position: vector(0, 0, 8), radius: 1, reevaluation: EffectReevaluation::None);
     g2 = last_created_entity();
     bot.h = g2;
     bot.tag = 42;
+    wait(0.25);
+    v6_made = entity_count() - pre_e;
     v6_on = true;
     leave_bot();
     stage = 90;
     clear_all();
-    create_hud_text(visible_to: all_players(), header: format!("OverRust library facts P4 leave   {} passed   {} failed", passed, failed),
+    create_hud_text(visible_to: all_players(), header: format!("P4 leave  {} passed  {} failed", passed, failed),
         subheader: format!("report code: {}   stage {}   INFO rows name the hypothesis each reading matches", fail_mask, stage),
         location: HudLocation::Top, sort_order: 0, header_color: Color::White, subheader_color: Color::Yellow);
 
-    report(1, 1, "V0  every bot joined (7 of 7)", ok_join == 7, format!("{} of 7", ok_join));
-    report(2, 2, "V0  a bot that made nothing leaves the counts alone", v0_e == 0 && v0_t == 0, format!("entities {}, texts {} (0, 0)", v0_e, v0_t));
-    report(3, 4, "V0  a global effect destroyed through a global: -1", v0_ctl == -1, format!("{} (-1)", v0_ctl));
-    info(4, format!("V1  the bot's own effect on leave: entities {}   finding 4: {}", v1_e,
-        if v1_e == -1 { "(a) own effect goes" } else if v1_e == 0 { "(b) own effect stays" } else { "neither" }), "C28 effect: -1 goes, 0 stays");
-    info(5, format!("V2  the bot's own icon on leave: entities {}   Entity Exists {}", v2_e, v2_exists),
-        "C28 icon: -1 goes;   Entity Exists 0 repeats E5d (C19)");
-    info(6, format!("V3  the bot's own beam on leave: entities {}   C30 beam: {}", v3_e,
-        if v3_e == -1 { "goes" } else if v3_e == 0 { "stays" } else { "neither" }), "-1 goes, 0 stays");
-    info(7, format!("V4  the bot's own in-world text and bar on leave: texts {}   C30: {}", v4_t,
-        if v4_t == -2 { "both go" } else if v4_t == 0 { "both stay" } else { "one goes" }), "-2 both go, 0 both stay");
-    info(8, format!("V5  a global effect and icon only the bot saw: entities {}   C29: {}", v5_e,
-        if v5_e == 0 { "both stay" } else if v5_e == -2 { "both go" } else { "one goes" }), "finding 4 (a): the effect stays (0 or -1 with the icon)");
-    info(9, format!("V6  left rule ran {}: tag {}   exists {}   == stored {}", v6_ran, v6_tag, v6_exists, v6_eq),
-        format!("C32: {}   C33: exists {}, equal {}", if v6_tag == 42 { "reads the leaver" } else { "cannot read" },
-            if v6_exists == 1 { "True" } else { "False" }, if v6_eq == 1 { "yes" } else { "no" }));
-    info(10, format!("V6  Destroy Effect(Event Player.h) in the left rule: entities {}", v6_delta),
-        format!("C32: {}   (-1 if the leaver's handle can be destroyed)", if v6_delta == -1 { "yes" } else if v6_delta == 0 { "no" } else { "not run" }));
+    report(1, 1, "V0 every bot joined (7 of 7)", ok_join == 7, format!("{} of 7", ok_join));
+    report(2, 2, "V0 an empty bot leaves counts", v0_e == 0 && v0_t == 0, format!("entities {}, texts {} (0, 0)", v0_e, v0_t));
+    report(3, 4, "V0 global effect destroy: -1", v0_ctl == -1, format!("{} (-1)", v0_ctl));
+    report(4, 8, "V1-V3 the bot made its entity", v1_made == 1 && v2_made == 1 && v3_made == 1,
+        format!("effect +{}, icon +{}, beam +{} (1 each)", v1_made, v2_made, v3_made));
+    report(5, 16, "V4 the bot made its two texts", v4_made == 2, format!("Text Count +{} (2)", v4_made));
+    report(6, 32, "V5, V6 global entities made", v5_made == 2 && v6_made == 1, format!("V5 +{} (2), V6 +{} (1)", v5_made, v6_made));
+    info(7, "V1 own effect on leave (C28)", format!("entities {}: {}   -1 goes, 0 stays", v1_e,
+        if v1_made != 1 { "not decided: the effect was not made" }
+        else if v1_e == -1 { "finding 4 (a): own effect goes" } else if v1_e == 0 { "finding 4 (b): own effect stays" } else { "neither" }));
+    info(8, "V2 own icon on leave (C28)", format!("entities {}, Exists {}: {}   Exists 0 repeats E5d (C19)", v2_e, v2_exists,
+        if v2_made != 1 { "not decided: the icon was not made" } else if v2_e == -1 { "goes" } else if v2_e == 0 { "stays" } else { "neither" }));
+    info(9, "V3 own beam on leave (C30)", format!("entities {}: {}   -1 goes, 0 stays", v3_e,
+        if v3_made != 1 { "not decided: the beam was not made" } else if v3_e == -1 { "goes" } else if v3_e == 0 { "stays" } else { "neither" }));
+    info(10, "V4 own texts on leave (C30)", format!("texts {}: {}   -2 both go, 0 both stay", v4_t,
+        if v4_made != 2 { "not decided: the texts were not made" } else if v4_t == -2 { "both go" } else if v4_t == 0 { "both stay" } else { "one goes" }));
+    info(11, "V5 bot-only global ents (C29)", format!("entities {}: {}   finding 4 (a): the effect stays", v5_e,
+        if v5_made != 2 { "not decided: they were not made" } else if v5_e == 0 { "both stay" } else if v5_e == -2 { "both go" } else { "one goes" }));
+    info(12, "V6 left rule reads (C32, C33)", if v6_ran == 0 { "rule did not run: nothing decided" } else {
+        format!("tag {}, exists {}, == stored {}: C32 {}; C33 exists {}", v6_tag, v6_exists, v6_eq,
+            if v6_tag == 42 { "reads the leaver" } else { "cannot read" }, if v6_exists == 1 { "True" } else { "False" }) });
+    info(13, "V6 destroy leaver's handle", if v6_ran == 0 { "rule did not run: nothing decided" }
+        else if v6_made != 1 { "not decided: the effect was not made" }
+        else { format!("entities {}: C32 {}   -1 if the leaver's handle can be destroyed", v6_delta,
+            if v6_delta == -1 { "yes" } else { "no" }) });
     stage = 99;
 }
