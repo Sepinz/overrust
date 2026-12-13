@@ -1,7 +1,7 @@
 //! std::entity (unstable), in the simulator: handles, pools, budgets, and
 //! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
 //! global sweep), as docs/std/entity.md shows them.
-use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
+use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, discard, entities_free, entities_fit, texts_free, texts_fit};
 
 const TRAIL_MAX: Number = 3;
 
@@ -113,15 +113,41 @@ fn a_text_handle_destroys_its_text() {
 }
 
 #[test]
-fn drop_destroys_a_handle_given_by_value() {
+fn discard_destroys_a_handle_given_by_value_and_gives_none() {
     make_effect();
     ring = Fx::adopt();
-    drop(ring);
+    ring = discard(ring);
     assert_eq(entity_count(), 0);
-    // `drop` does not reset the variable: the mode does.
-    assert(!ring.is_none());
-    ring = Fx::none();
     assert(ring.is_none());
+    // A none handle: nothing to destroy, and none again.
+    ring = discard(ring);
+    assert(ring.is_none());
+}
+
+#[test]
+fn destroying_a_none_handle_issues_no_destroy() {
+    // What the game does with a destroy of Null is not measured (RFC 0001
+    // question 5), and the simulator does not flag one: that none is
+    // issued is checked on the compiled text (crates/overrust-cli/tests/
+    // std_entity.rs).
+    ring.destroy();
+    flag.destroy();
+    label.destroy();
+    ring = discard(ring);
+    assert(ring.is_none() && flag.is_none() && label.is_none());
+}
+
+#[test(players: 2)]
+fn holds_says_whether_a_pool_keeps_a_handle_for_an_owner() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    assert(!trails.holds(a));
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert(trails.holds(a));
+    assert(!trails.holds(b));
+    trails.release(a);
+    assert(!trails.holds(a));
 }
 
 #[test(players: 2)]

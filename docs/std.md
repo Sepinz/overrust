@@ -68,7 +68,7 @@ short glue rules (cleanup on death, on leave, on reset) that call these
 functions. Nothing here runs unless a rule of the mode calls it.
 
 ```
-use std::entity::{Fx, Pool, Handle, entities_free};
+use std::entity::{Fx, Pool, Handle};
 global trails: Pool<Fx> = Pool::empty();
 rule "entity: cleanup on died" on died(team: All, player: All) {
     trails.release(event_player());
@@ -78,7 +78,8 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `const ENTITY_CAP: Number = 128`: The game's cap on effects, beams and icons together: one pool of 128 (measured, pools.ow E2a, 2026-12-12). Texts are a separate pool of 128.
 * `const TEXT_CAP: Number = 128`: The game's cap on HUD, in-world and progress bar texts together.
 * `trait Handle`: What every handle can do.
-* `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards).
+* `Handle::fn none() -> Self`: A handle that names nothing.
+* `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards). A none handle issues no destroy: whether the game minds a destroy of Null is not measured (RFC 0001 question 5).
 * `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or made by a creation the game refused (an effect, beam or icon adopted at the cap, or a text handle's `create` that made no text). It assumes no live id equals Null, which is not measured (RFC 0001 question 3).
 * `Handle::fn raw(&self) -> Any`: The bare id, for a pool.
 * `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind.
@@ -88,34 +89,29 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `struct WorldText`: An in-world text.
 * `struct HudBar`: A progress bar HUD text.
 * `struct WorldBar`: A progress bar in-world text.
-* `Fx::fn none() -> Self`: A handle that names nothing.
 * `Fx::fn adopt() -> Self`: The effect or beam the last create action made. None when the game refused it at the cap (Last Created Entity reads Null, pools.ow E3c). Call it straight after the creating action, with no wait between: it takes whatever was created last.
 * `Fx::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. Not "alive": an effect reads True a second after Destroy Effect (nulls U14). Use `is_none()`.
 * `Fx::fn effect(`: Creates an effect and adopts it in one call, so no wrong kind and no wait can come between. `to`, `position` and `radius` are closures, so the game re-reads the mode's own variables live. `kind` is an `Effect` and `reevaluation` an `EffectReevaluation`; both are typed `Any` because catalog options cannot be parameter types yet (E0301), so nothing checks them.
 * `Fx::fn follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self`: An effect for everyone that follows `at` (a player or a position): position and radius are re-read. `kind` is an `Effect` (typed `Any`). A `radius` that is not a constant is kept in a variable of its own.
 * `Fx::fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self`: An effect for everyone that stays where it is made (nothing is re-read). `kind` is an `Effect` (typed `Any`).
 * `Fx::fn beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self`: A beam for everyone from `from` to `to`, both re-read. `kind` is a `BeamEffect` (typed `Any`).
-* `Marker::fn none() -> Self`: A handle that names nothing.
 * `Marker::fn adopt() -> Self`: The icon the last create action made; none when refused at the cap. Call it straight after `create_icon`, with no wait between.
 * `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. After Destroy Icon it is unmeasured; an icon the game removed on a leave reads False (E5d).
 * `Marker::fn over(icon: Any, at: fn() -> Any, color: Color) -> Self`: An icon for everyone over `at` (a player or a position), shown off screen too, its position re-read. `icon` is an `Icon` (typed `Any`: E0301).
-* `Hud::fn none() -> Self`: A handle that names nothing.
 * `Hud::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a HUD text, if the text pool has room, and names the text it made; none when it made none. See `checked_text`, which does the work: there is no `adopt()` for texts, because at the text cap the game keeps the previous Last Text ID (L1), which names another, live text.
-* `WorldText::fn none() -> Self`: A handle that names nothing.
 * `WorldText::fn create(make: fn()) -> Self`: Runs `make`, one action that creates an in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
-* `HudBar::fn none() -> Self`: A handle that names nothing.
 * `HudBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar HUD text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
-* `WorldBar::fn none() -> Self`: A handle that names nothing.
 * `WorldBar::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a progress bar in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).
 * `struct Pool<H>`: Handles of one kind with the player each belongs to, so they can be destroyed by owner. Two variables where the mode declares it (the ids and the owners); the kind is the type parameter.
 * `Pool::fn empty() -> Self`: A pool with nothing in it.
 * `Pool::fn len(&self) -> Number`: How many handles it keeps.
+* `Pool::fn holds(&self, owner: Player) -> Bool`: Whether it keeps a handle for `owner`.
 * `Pool::fn keep(&mut self, h: H, owner: Player, max: Number)`: Keeps `h` for `owner` if it names something and fewer than `max` are kept; destroys it at once if the pool is full. A none handle (a creation the game refused) is neither kept nor destroyed.
 * `Pool::fn release(&mut self, owner: Player)`: Destroys and forgets every handle `owner` has.
 * `Pool::fn release_gone(&mut self)`: Destroys and forgets the handles of players who are no longer in the game. Run it from a global rule (glue rule E2), not a `left` rule.
 * `Pool::fn recycle_oldest(&mut self)`: Destroys and forgets the oldest handle, to make room in the same tick.
 * `Pool::fn clear(&mut self)`: Destroys and forgets them all, in one tick.
-* `fn drop<H: Handle>(h: H)`: Destroys what `h` names, for a handle that is not a variable of this rule (another player's: `drop(victim().aura)`). Set the variable to none after it.
+* `fn discard<H: Handle>(h: H) -> H`: Destroys what `h` names and returns a none handle, for a handle that is not a variable of this rule (another player's, which cannot take a `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no destroy.
 * `fn entities_free(reserve: Number) -> Number`: Free slots in the effect, beam and icon pool, less `reserve`.
 * `fn entities_fit(n: Number, reserve: Number) -> Bool`: Whether `n` more effects, beams or icons fit, keeping `reserve` free.
 * `fn texts_free(reserve: Number) -> Number`: Free slots in the text pool, less `reserve`.

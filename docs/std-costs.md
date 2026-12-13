@@ -58,57 +58,58 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---|
-| `fn Fx::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
 | `fn Fx::effect(to: fn() -> Any, kind: Any, color: Color, position: fn() -> Any, radius: fn() -> Number, reevaluation: Any) -> Self` | 9 | 1 | 0 | 1 | fixed |
 | `fn Fx::follow(kind: Any, at: fn() -> Any, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
 | `fn Fx::at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self` | 13 | 2 | 0 | 1 | fixed |
 | `fn Fx::beam(kind: Any, from: fn() -> Any, to: fn() -> Any, color: Color) -> Self` | 10 | 1 | 0 | 1 | fixed |
+| `fn Fx::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Fx::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Fx::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn Fx::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn Fx::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn Fx::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn Marker::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::adopt() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::exists(&self) -> Bool` | 3 | 0 | 0 | 0 | fixed |
 | `fn Marker::over(icon: Any, at: fn() -> Any, color: Color) -> Self` | 9 | 1 | 0 | 1 | fixed |
+| `fn Marker::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Marker::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Marker::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn Marker::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn Marker::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn Marker::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn Hud::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Hud::create(make: fn()) -> Self` | 35 | 2 | 1 | 1 | fixed |
+| `fn Hud::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn Hud::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn Hud::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn Hud::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn Hud::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn Hud::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn WorldText::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn WorldText::create(make: fn()) -> Self` | 39 | 2 | 1 | 1 | fixed |
+| `fn WorldText::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn WorldText::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn WorldText::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn WorldText::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn WorldText::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn WorldText::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn HudBar::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn HudBar::create(make: fn()) -> Self` | 35 | 2 | 1 | 1 | fixed |
+| `fn HudBar::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn HudBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn HudBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn HudBar::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn HudBar::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn HudBar::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
-| `fn WorldBar::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::create(make: fn()) -> Self` | 41 | 2 | 1 | 1 | fixed |
+| `fn WorldBar::none() -> Self` | 1 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | fixed |
-| `fn WorldBar::destroy(&mut self)` | 3 | 0 | 0 | 0 | fixed |
+| `fn WorldBar::destroy(&mut self)` | 8 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | fixed |
 | `fn Pool::empty() -> Self` | 2 | 0 | 0 | 0 | fixed |
 | `fn Pool::len(&self) -> Number` | 3 | 0 | 0 | 0 | fixed |
+| `fn Pool::holds(&self, owner: Player) -> Bool` | 5 | 0 | 0 | 0 | fixed |
 | `fn Pool::keep(&mut self, h: H, owner: Player, max: Number)` | 30 | 3 | 0 | 0 | fixed |
 | `fn Pool::release(&mut self, owner: Player)` | 44 | 5 | 0 | 0 | fixed |
 | `fn Pool::release_gone(&mut self)` | 48 | 4 | 0 | 0 | fixed |
 | `fn Pool::recycle_oldest(&mut self)` | 14 | 0 | 0 | 0 | fixed |
 | `fn Pool::clear(&mut self)` | 14 | 1 | 0 | 0 | fixed |
-| `fn drop<H: Handle>(h: H)` | 2 | 0 | 0 | 0 | fixed |
+| `fn discard<H: Handle>(h: H) -> H` | 13 | 1 | 0 | 0 | fixed |
 | `fn entities_free(reserve: Number) -> Number` | 7 | 0 | 0 | 0 | fixed |
 | `fn entities_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | fixed |
 | `fn texts_free(reserve: Number) -> Number` | 7 | 0 | 0 | 0 | fixed |

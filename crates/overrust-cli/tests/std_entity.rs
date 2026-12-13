@@ -69,6 +69,68 @@ fn the_glue_rules_are_the_same_in_the_docs_the_example_and_the_template() {
     }
 }
 
+/// Rule `name` of `src`, with the comment and attribute lines just above it.
+fn rule_block(src: &str, name: &str) -> String {
+    let at = src
+        .find(&format!("rule \"{name}\""))
+        .unwrap_or_else(|| panic!("no rule \"{name}\""));
+    let mut start = at;
+    for line in src[..at].lines().rev() {
+        if line.starts_with("#[") || line.starts_with("//") {
+            start -= line.len() + 1;
+        } else {
+            break;
+        }
+    }
+    let end = at + src[at..].find("\n}\n").expect("a closed rule") + 3;
+    src[start..end].to_string()
+}
+
+#[test]
+fn the_template_has_the_examples_aura_and_trail_rules() {
+    // Authors copy the template: its rules that make what the glue rules
+    // clean up must be the tested ones, not a looser copy.
+    let (example, template) = (read(EXAMPLE), read(TEMPLATE));
+    for name in ["Aura", "Trail"] {
+        assert_eq!(
+            rule_block(&template, name),
+            rule_block(&example, name),
+            "rule \"{name}\""
+        );
+    }
+}
+
+#[test]
+fn destroy_and_discard_issue_no_destroy_of_a_none_handle() {
+    // A destroy of Null is not measured (RFC 0001 question 5): every
+    // destroy the library issues for a handle is behind `!= Null`.
+    let src = "use std::entity::{Fx, Marker, Hud, Handle, discard};\n\
+               global r: Fx;\nglobal m: Marker;\nglobal h: Hud;\n\
+               rule \"x\" {\n    r.destroy();\n    m.destroy();\n    h.destroy();\n    \
+               r = discard(r);\n}\n";
+    let p = std::env::temp_dir().join(format!(
+        "overrust-std-entity-guard-{}.ovr",
+        std::process::id()
+    ));
+    std::fs::write(&p, src).unwrap();
+    let o = Command::new(EXE).arg("compile").arg(&p).output().unwrap();
+    let _ = std::fs::remove_file(&p);
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "{out}");
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    let destroys: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("Destroy "))
+        .collect();
+    assert_eq!(destroys.len(), 4, "{out}");
+    for i in destroys {
+        assert!(
+            lines[i - 1].starts_with("If(") && lines[i - 1].ends_with("!= Null);"),
+            "unguarded: {}\n{out}",
+            lines[i]
+        );
+    }
+}
+
 #[test]
 fn the_template_and_the_example_compile_without_a_diagnostic() {
     for file in [TEMPLATE, EXAMPLE] {
@@ -99,33 +161,39 @@ fn probe_entity_example() {
     let b = players_in_slot(0, Team::Team2);
     assert(!hill_ring.is_none());
     assert(!hill_flag.is_none());
-    assert(!a.aura.is_none());
-    assert(!b.aura.is_none());
+    assert(auras.holds(a));
+    assert(auras.holds(b));
+    assert_eq(auras.len(), 2);
     assert(trails.len() >= 4);
     // E1: a dies; its aura and its trail go, b's stay.
     kill(a, b);
     wait(0.1);
-    assert(a.aura.is_none());
-    assert(!b.aura.is_none());
+    assert(!auras.holds(a));
+    assert(auras.holds(b));
     trails.release(b);
     assert_eq(trails.len(), 0);
     // The ring, the flag and b's aura.
     assert_eq(entity_count(), 3);
-    // E2: b dies too; a bot joins, leaves a trail, and leaves.
+    // E2: b dies too; a bot joins, leaves an aura and a trail, and leaves.
     kill(b, a);
     wait(0.1);
+    assert_eq(auras.len(), 0);
     assert_eq(trails.len(), 0);
     create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(5, 0, 5), vector(0, 0, 1));
     wait(1.2);
     assert(trails.len() >= 2);
+    assert_eq(auras.len(), 1);
     destroy_dummy_bot(Team::Team2, 3);
     // The sweep waits a second (F5e) before it looks.
     wait(0.5);
     assert(trails.len() >= 2);
     wait(0.7);
     assert(!sweep);
-    // a and b have respawned meanwhile and left trails again: only the
-    // bot's entries had to go.
+    // a and b have respawned meanwhile and have auras and trails again:
+    // only the bot's entries had to go.
+    auras.release(a);
+    auras.release(b);
+    assert_eq(auras.len(), 0);
     trails.release(a);
     trails.release(b);
     assert_eq(trails.len(), 0);
@@ -134,10 +202,17 @@ fn probe_entity_example() {
     respawn(b);
     wait(2);
     assert(trails.len() >= 4);
+    assert_eq(auras.len(), 2);
     reset_requested = true;
     wait(0.016);
     assert(!reset_requested);
+    wait(0.1);
+    // The reset destroyed both pools, and the Aura rule made each living
+    // player's aura again: what exists is the ring, the flag, the new
+    // auras and the trails made since, and nothing else.
+    assert_eq(auras.len(), 2);
     assert(trails.len() <= 2);
+    assert_eq(entity_count(), 2 + auras.len() + trails.len());
     // E4: overloaded, the trails stop (`load.allows(0)`); calm, they go on.
     wait(1);
     probe_load = 300;
@@ -230,13 +305,13 @@ fn without_the_wait_or_the_loop_the_two_leaves_probe_fails() {
     for (what, from, to) in [
         (
             "the wait",
-            "    wait(1);\n    trails.release_gone();",
-            "    trails.release_gone();",
+            "    wait(1);\n    auras.release_gone();",
+            "    auras.release_gone();",
         ),
         (
             "a shorter wait",
-            "    wait(1);\n    trails.release_gone();",
-            "    wait(0.016);\n    trails.release_gone();",
+            "    wait(1);\n    auras.release_gone();",
+            "    wait(0.016);\n    auras.release_gone();",
         ),
         (
             "the loop",
@@ -258,7 +333,9 @@ fn without_the_wait_or_the_loop_the_two_leaves_probe_fails() {
 fn without_the_sweep_a_leavers_trail_stays_in_the_pool() {
     // The probe's E2 check is not met by the game's own leave: take the
     // sweep away and the bot's entries stay.
-    let src = probed_example().replace("    trails.release_gone();\n", "");
+    let src = probed_example()
+        .replace("    auras.release_gone();\n", "")
+        .replace("    trails.release_gone();\n", "");
     let probe = r#"
 global probe_load: Number;
 #[test(players: 0)]

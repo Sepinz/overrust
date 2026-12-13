@@ -349,13 +349,22 @@ fn functions(module: &str, src: &str) -> Module {
             params,
             ret: f.ret.as_ref().map(|t| named(ty_name(&int, t))),
         };
+        // The constructor a probe builds a value of the type with: the
+        // first function that returns one, unless a later one takes no
+        // arguments (a text handle's `none()`, in its trait impl, over its
+        // `create(make)`).
         if ctor_ok
             && func.receiver.is_none()
             && func.ret.as_deref() == Some("Self")
             && let Some(o) = &owner
-            && !ctors.iter().any(|(n, _)| n == o)
         {
-            ctors.push((o.clone(), func.clone()));
+            match ctors.iter_mut().find(|(n, _)| n == o) {
+                None => ctors.push((o.clone(), func.clone())),
+                Some(c) if !c.1.params.is_empty() && func.params.is_empty() => {
+                    c.1 = func.clone();
+                }
+                Some(_) => {}
+            }
         }
         funcs.push(func);
     };
@@ -388,7 +397,7 @@ fn functions(module: &str, src: &str) -> Module {
                             &subst,
                             inner,
                             f,
-                            trait_.is_none(),
+                            true,
                         );
                     }
                 }

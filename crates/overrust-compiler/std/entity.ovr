@@ -11,7 +11,7 @@
 //! functions. Nothing here runs unless a rule of the mode calls it.
 //!
 //! ```
-//! use std::entity::{Fx, Pool, Handle, entities_free};
+//! use std::entity::{Fx, Pool, Handle};
 //! global trails: Pool<Fx> = Pool::empty();
 //! rule "entity: cleanup on died" on died(team: All, player: All) {
 //!     trails.release(event_player());
@@ -27,7 +27,11 @@ pub const TEXT_CAP: Number = 128;
 
 /// What every handle can do.
 pub trait Handle {
-    /// Destroys what it names and forgets it (it is none afterwards).
+    /// A handle that names nothing.
+    fn none() -> Self;
+    /// Destroys what it names and forgets it (it is none afterwards). A
+    /// none handle issues no destroy: whether the game minds a destroy of
+    /// Null is not measured (RFC 0001 question 5).
     fn destroy(&mut self);
     /// Whether it names nothing: never set, destroyed through the library,
     /// or made by a creation the game refused (an effect, beam or icon
@@ -72,10 +76,6 @@ pub struct WorldBar {
 }
 
 impl Fx {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        Fx { id: null }
-    }
     /// The effect or beam the last create action made. None when the game
     /// refused it at the cap (Last Created Entity reads Null, pools.ow E3c).
     /// Call it straight after the creating action, with no wait between:
@@ -155,6 +155,9 @@ impl Fx {
 }
 
 impl Handle for Fx {
+    fn none() -> Self {
+        Fx { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -162,8 +165,10 @@ impl Handle for Fx {
         destroy_effect(id);
     }
     fn destroy(&mut self) {
-        destroy_effect(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_effect(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -171,10 +176,6 @@ impl Handle for Fx {
 }
 
 impl Marker {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        Marker { id: null }
-    }
     /// The icon the last create action made; none when refused at the cap.
     /// Call it straight after `create_icon`, with no wait between.
     pub fn adopt() -> Self {
@@ -202,6 +203,9 @@ impl Marker {
 }
 
 impl Handle for Marker {
+    fn none() -> Self {
+        Marker { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -209,8 +213,10 @@ impl Handle for Marker {
         destroy_icon(id);
     }
     fn destroy(&mut self) {
-        destroy_icon(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_icon(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -218,10 +224,6 @@ impl Handle for Marker {
 }
 
 impl Hud {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        Hud { id: null }
-    }
     /// Runs `make`, one action that creates a HUD text, if the text pool
     /// has room, and names the text it made; none when it made none. See
     /// `checked_text`, which does the work: there is no `adopt()` for texts,
@@ -233,6 +235,9 @@ impl Hud {
 }
 
 impl Handle for Hud {
+    fn none() -> Self {
+        Hud { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -240,8 +245,10 @@ impl Handle for Hud {
         destroy_hud_text(id);
     }
     fn destroy(&mut self) {
-        destroy_hud_text(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_hud_text(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -249,10 +256,6 @@ impl Handle for Hud {
 }
 
 impl WorldText {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        WorldText { id: null }
-    }
     /// Runs `make`, one action that creates an in-world text, if the text pool
     /// has room, and names the text it made; none when it made none (see
     /// `checked_text`).
@@ -262,6 +265,9 @@ impl WorldText {
 }
 
 impl Handle for WorldText {
+    fn none() -> Self {
+        WorldText { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -269,8 +275,10 @@ impl Handle for WorldText {
         destroy_in_world_text(id);
     }
     fn destroy(&mut self) {
-        destroy_in_world_text(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_in_world_text(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -278,10 +286,6 @@ impl Handle for WorldText {
 }
 
 impl HudBar {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        HudBar { id: null }
-    }
     /// Runs `make`, one action that creates a progress bar HUD text, if the text pool
     /// has room, and names the text it made; none when it made none (see
     /// `checked_text`).
@@ -291,6 +295,9 @@ impl HudBar {
 }
 
 impl Handle for HudBar {
+    fn none() -> Self {
+        HudBar { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -298,8 +305,10 @@ impl Handle for HudBar {
         destroy_progress_bar_hud_text(id);
     }
     fn destroy(&mut self) {
-        destroy_progress_bar_hud_text(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_progress_bar_hud_text(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -307,10 +316,6 @@ impl Handle for HudBar {
 }
 
 impl WorldBar {
-    /// A handle that names nothing.
-    pub fn none() -> Self {
-        WorldBar { id: null }
-    }
     /// Runs `make`, one action that creates a progress bar in-world text, if the text pool
     /// has room, and names the text it made; none when it made none (see
     /// `checked_text`).
@@ -320,6 +325,9 @@ impl WorldBar {
 }
 
 impl Handle for WorldBar {
+    fn none() -> Self {
+        WorldBar { id: null }
+    }
     fn raw(&self) -> Any {
         self.id
     }
@@ -327,8 +335,10 @@ impl Handle for WorldBar {
         destroy_progress_bar_in_world_text(id);
     }
     fn destroy(&mut self) {
-        destroy_progress_bar_in_world_text(self.id);
-        self.id = null;
+        if self.id != null {
+            destroy_progress_bar_in_world_text(self.id);
+            self.id = null;
+        }
     }
     fn is_none(&self) -> Bool {
         self.id == null
@@ -351,6 +361,10 @@ impl<H: Handle> Pool<H> {
     /// How many handles it keeps.
     pub fn len(&self) -> Number {
         self.owners.len()
+    }
+    /// Whether it keeps a handle for `owner`.
+    pub fn holds(&self, owner: Player) -> Bool {
+        self.owners.contains(owner)
     }
     /// Keeps `h` for `owner` if it names something and fewer than `max`
     /// are kept; destroys it at once if the pool is full. A none handle (a
@@ -406,11 +420,15 @@ impl<H: Handle> Pool<H> {
     }
 }
 
-/// Destroys what `h` names, for a handle that is not a variable of this
-/// rule (another player's: `drop(victim().aura)`). Set the variable to
-/// none after it.
-pub fn drop<H: Handle>(h: H) {
-    H::destroy_id(h.raw());
+/// Destroys what `h` names and returns a none handle, for a handle that
+/// is not a variable of this rule (another player's, which cannot take a
+/// `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no
+/// destroy.
+pub fn discard<H: Handle>(h: H) -> H {
+    if !h.is_none() {
+        H::destroy_id(h.raw());
+    }
+    H::none()
 }
 
 /// Free slots in the effect, beam and icon pool, less `reserve`.

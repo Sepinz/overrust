@@ -67,10 +67,14 @@ an action's event running a tick later (T12); it is not measured as such.
 outside the handle types. It costs 23 elements and two shared temporaries
 more than a create followed by a bare `Last Text ID`.
 
-`destroy()` destroys and sets the handle to none; `is_none()` says whether
-it names nothing. Every handle type implements the `Handle` trait
-(`destroy`, `is_none`, `raw`, `destroy_id`), which is what lets one `Pool`
-and one `drop` serve every kind.
+`destroy()` destroys and sets the handle to none, and issues no destroy
+for a handle that is already none (whether the game minds a destroy of
+Null is not measured, RFC 0001 question 5); `is_none()` says whether it
+names nothing. Every handle type implements the `Handle` trait (`none`,
+`destroy`, `is_none`, `raw`, `destroy_id`), which is what lets one `Pool`
+and one `discard` serve every kind. `discard(h)` destroys a handle given
+by value and returns none, for another player's handle, which cannot take
+a `&mut` method: `p.aura = discard(p.aura);`.
 
 **`adopt()` takes whatever was created last.** The kind is asserted by the
 author, not checked: `Marker::adopt()` after `create_effect` compiles, and
@@ -138,6 +142,7 @@ Pool::empty();`).
 | `pool.recycle_oldest()` | destroys and forgets the oldest, to make room in the same tick |
 | `pool.clear()` | destroys and forgets them all, in one tick |
 | `pool.len()` | how many it keeps |
+| `pool.holds(owner)` | whether it keeps a handle for `owner` |
 
 One pool holds one kind. In the simulator an owner of `null` is kept as
 Null, never released by `release_gone()`; but whether the game appends a
@@ -185,8 +190,8 @@ future diagnostic can name it, and each appears verbatim in
 [`examples/entity`](../../examples/entity/main.ovr) and in
 [`entity-template.ovr`](entity-template.ovr); a test
 (`crates/overrust-cli/tests/std_entity.rs`) fails if they differ. Rename
-`aura`, `trails`, `reset_requested` and `load` to your own variables, and add a
-line per handle or pool you declare.
+`auras`, `trails`, `reset_requested` and `load` to your own variables, and
+add a line per pool you declare.
 
 **E1, on death.** A death destroys nothing in the game (measured, E5b), so
 the mode decides what goes. Leave out what should outlive the death (a
@@ -195,7 +200,7 @@ death marker, say).
 ```rust
 // E1: death destroys nothing in the game, so the mode decides what goes.
 rule "entity: cleanup on died" on died(team: All, player: All) {
-    aura.destroy();
+    auras.release(event_player());
     trails.release(event_player());
 }
 ```
@@ -219,7 +224,7 @@ once more a second later, so every leaver gets its full second.
 
 ```rust
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pool, so the sweep's loop counters are global variables, not the
+// pools, so the sweep's loop counters are global variables, not the
 // leaver's own (whether a `left` rule can use the leaver's variables is
 // not measured).
 global sweep: Bool;
@@ -228,11 +233,12 @@ rule "entity: cleanup on left" on left(team: All, player: All) {
     sweep = true;
 }
 
-rule "entity: sweep the pool" when sweep {
+rule "entity: sweep the pools" when sweep {
     sweep = false;
     // A bot no longer existed one second after it left (facts paste F5e);
     // sooner is not measured, so the sweep waits that second.
     wait(1);
+    auras.release_gone();
     trails.release_gone();
     // Another leave during the wait raised the flag again: sweep again,
     // a second later.
@@ -241,19 +247,19 @@ rule "entity: sweep the pool" when sweep {
 ```
 
 **E3, on reset.** Nothing is destroyed when a round restarts unless the
-mode does it. Another player's handle cannot take a `&mut` method (E0337),
-so it is dropped by value and reset.
+mode does it. The example keeps everything a player owns in pools, so the
+reset is one `clear()` per pool, and the "Aura" rule, whose condition is
+`!auras.holds(event_player())`, makes each living player's aura again.
+A mode that keeps a per-player handle resets it from E3 too:
+`p.aura = discard(p.aura)` for each player `p` (another player's handle
+cannot take a `&mut` method, E0337).
 
 ```rust
-// E3: a reset destroys what the round made: the pool, and every player's
-// handles (another player's handle is dropped by value, then reset).
+// E3: a reset destroys what the round made, pool by pool.
 rule "entity: reset" when reset_requested {
     reset_requested = false;
+    auras.clear();
     trails.clear();
-    for p in all_players() {
-        drop(p.aura);
-        p.aura = Fx::none();
-    }
 }
 ```
 
@@ -264,7 +270,8 @@ variables. What the game itself removes on a leave is only partly
 measured (E5d: two of a leaving bot's three entities went, and only the
 icon is identified); that a leaver's own effects go too is a derived
 reading, not a measurement. An entity that must not outlive its owner
-belongs in a pool, which E2 sweeps.
+belongs in a pool, which E2 sweeps: that is why the example keeps each
+player's aura in the `auras` pool, not in a `player` variable.
 
 **E4, the throttle.** One global loop reads the load twice a second.
 
@@ -308,11 +315,11 @@ re-evaluation, which the creating action's options choose.
 | The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | the text handles' `create` does not run the action and gives none; no handle adopts a bare Last Text ID |
 | A pool is at its `max` | | `keep` destroys the new entity at once |
 | Room is needed now | a freed slot is reusable in the same tick (E3a, E3b) | `recycle_oldest()`, then create |
-| A none handle is destroyed | the destroy of Null is issued | whether the game minds is not measured (RFC 0001 in-game question 5) |
+| A none handle is destroyed | | `destroy()` and `discard` issue no destroy for it (whether the game minds a destroy of Null is not measured, RFC 0001 in-game question 5) |
 | A player dies | nothing is destroyed (E5b) | E1 |
 | A player leaves | see "Not offered" above | E2 |
 | The round resets | nothing, unless the mode does it | E3 |
-| A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it. `drop` does not reset the variable: reset it yourself |
+| A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it, and `discard` returns none to store in its place |
 | Load is high | | the throttle's level; the mode's rules act on it (E4 and its own rules) |
 | Many creations or destroys in one tick | W0654 warns over 20 heavy actions in one tick of one rule | `clear()` on a large pool destroys them all in one tick; pacing is the mode's |
 
