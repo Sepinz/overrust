@@ -1,0 +1,164 @@
+REJECTED by the independent review: Table::widen rebuilds the whole table each time a row grows past 13 slots.
+Bot-wave program (100 Each Player rules, 204 players): simulate 1.02 s vs 0.31 s on base, cost 1.19 s vs 0.48 s.
+In-process, 400 rules at 30 players: 2.05 s vs 8 ms. Do not apply.
+
+diff --git a/crates/overrust-workshop/src/sim/memo.rs b/crates/overrust-workshop/src/sim/memo.rs
+index f2cc287..aec71ab 100644
+--- a/crates/overrust-workshop/src/sim/memo.rs
++++ b/crates/overrust-workshop/src/sim/memo.rs
+@@ -92,6 +92,76 @@ struct Reads {
+     anyone: Box<[u16]>,
+ }
+ 
++/// Slots a player rule's conditions start with: a global one and a dozen
++/// players (a row grows when more join).
++const PLAYER_WIDTH: usize = 13;
++
++/// The kept results, one array: row `k` has `width[k]` slots from
++/// `start[k]`, so a lookup is one index and a row of players is contiguous.
++struct Table {
++    cells: Vec<Option<Entry>>,
++    start: Vec<usize>,
++    width: Vec<usize>,
++}
++
++impl Table {
++    fn new(widths: &[usize]) -> Table {
++        let mut start = Vec::with_capacity(widths.len());
++        let mut total = 0;
++        for &w in widths {
++            start.push(total);
++            total += w;
++        }
++        Table {
++            cells: std::iter::repeat_with(|| None).take(total).collect(),
++            start,
++            width: widths.to_vec(),
++        }
++    }
++
++    #[inline]
++    fn get_mut(&mut self, k: usize, slot: usize) -> Option<&mut Option<Entry>> {
++        if slot >= *self.width.get(k)? {
++            return None;
++        }
++        self.cells.get_mut(self.start[k] + slot)
++    }
++
++    /// The cell of `slot` in row `k`, the row made wider if it must be.
++    fn cell(&mut self, k: usize, slot: usize) -> Option<&mut Option<Entry>> {
++        let w = *self.width.get(k)?;
++        if slot >= w {
++            self.widen(k, (slot + 1).max(2 * w));
++        }
++        self.cells.get_mut(self.start[k] + slot)
++    }
++
++    /// Row `k` gets `to` slots; every entry stays where it was in its row.
++    fn widen(&mut self, k: usize, to: usize) {
++        let old_start = std::mem::take(&mut self.start);
++        let mut old = std::mem::take(&mut self.cells);
++        let old_width = self.width.clone();
++        self.width[k] = to;
++        let mut total = 0;
++        self.start = self
++            .width
++            .iter()
++            .map(|&w| {
++                total += w;
++                total - w
++            })
++            .collect();
++        let mut cells: Vec<Option<Entry>> = Vec::new();
++        cells.resize_with(total, || None);
++        for (r, &w) in old_width.iter().enumerate() {
++            for j in 0..w {
++                cells[self.start[r] + j] = old[old_start[r] + j].take();
++            }
++        }
++        self.cells = cells;
++    }
++}
++
+ /// A kept result.
+ pub(crate) struct Entry {
+     /// The write clock when evaluated.
+@@ -114,7 +184,7 @@ pub(crate) struct Memo {
+     /// By condition: what it reads; `None` when it is always evaluated.
+     reads: Vec<Option<Reads>>,
+     /// By condition, then instance (0: global, 1 + k: player k).
+-    entries: Vec<Vec<Option<Entry>>>,
++    entries: Table,
+     /// Increases at every variable write.
+     clock: u64,
+     globals: Vec<u64>,
+@@ -137,16 +207,24 @@ impl Memo {
+     pub(crate) fn new(prog: &Program, ops: &[Op]) -> Option<Memo> {
+         let mut base = Vec::with_capacity(prog.rules.len());
+         let mut reads = Vec::new();
++        let mut widths = Vec::new();
+         for r in &prog.rules {
+             base.push(reads.len());
+             reads.extend(r.conditions.iter().map(|&c| Reads::of(prog, ops, c)));
++            // A player rule has an instance for each player.
++            let width = if matches!(r.event, crate::ir::EventHeader::Player { .. }) {
++                PLAYER_WIDTH
++            } else {
++                1
++            };
++            widths.extend(r.conditions.iter().map(|_| width));
+         }
+         if reads.iter().all(Option::is_none) {
+             return None;
+         }
+         Some(Memo {
+             base,
+-            entries: reads.iter().map(|_| Vec::new()).collect(),
++            entries: Table::new(&widths),
+             reads,
+             clock: 0,
+             globals: Vec::new(),
+@@ -246,7 +324,7 @@ impl Memo {
+     /// reads changed (`Sim::sync_world` has run).
+     pub(crate) fn valid(&mut self, k: usize, ev: Option<u8>) -> Option<&mut Entry> {
+         let slot = ev.map_or(0, |p| usize::from(p) + 1);
+-        let e = self.entries.get_mut(k)?.get_mut(slot)?.as_mut()?;
++        let e = self.entries.get_mut(k, slot)?.as_mut()?;
+         if e.stamp == self.clock {
+             // Nothing written or changed since.
+             return Some(e);
+@@ -276,8 +354,7 @@ impl Memo {
+         let slot = ev.map_or(0, |p| usize::from(p) + 1);
+         let mut v = self
+             .entries
+-            .get_mut(k)
+-            .and_then(|e| e.get_mut(slot))
++            .get_mut(k, slot)
+             .and_then(Option::take)
+             .map(|e| e.echoes)
+             .unwrap_or_default();
+@@ -298,13 +375,10 @@ impl Memo {
+     ) {
+         let slot = ev.map_or(0, |p| usize::from(p) + 1);
+         let stamp = self.clock;
+-        let Some(row) = self.entries.get_mut(k) else {
++        let Some(cell) = self.entries.cell(k, slot) else {
+             return;
+         };
+-        if row.len() <= slot {
+-            row.resize_with(slot + 1, || None);
+-        }
+-        row[slot] = Some(Entry {
++        *cell = Some(Entry {
+             stamp,
+             truthy,
+             wr,
+@@ -330,7 +404,7 @@ impl Memo {
+     #[cfg(debug_assertions)]
+     pub(crate) fn note(&mut self, k: usize, ev: Option<u8>, seen: Seen) {
+         let slot = ev.map_or(0, |p| usize::from(p) + 1);
+-        if let Some(Some(e)) = self.entries.get_mut(k).and_then(|r| r.get_mut(slot)) {
++        if let Some(Some(e)) = self.entries.get_mut(k, slot) {
+             e.seen = Some(seen);
+         }
+     }

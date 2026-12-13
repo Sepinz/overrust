@@ -1,0 +1,1435 @@
+diff --git a/crates/overrust-workshop/examples/sleep_diff.rs b/crates/overrust-workshop/examples/sleep_diff.rs
+new file mode 100644
+index 0000000..50c1ef5
+--- /dev/null
++++ b/crates/overrust-workshop/examples/sleep_diff.rs
+@@ -0,0 +1,160 @@
++//! Differential check of the sleeping instances (`sim/sleep.rs`):
++//! `cargo run --release -p overrust-workshop --example sleep_diff -- [--seconds S] [--shard I/N] FILE.ow...`
++//! (or `@LIST`, a file of paths). Each Workshop file runs in every
++//! scenario, in the test and bot worlds, under the other schedules and under
++//! small tick budgets, once with instances sleeping and once with all awake;
++//! the state is compared at the end of every tick. Prints each difference and
++//! a summary. Exit status 1 if any differ.
++
++use overrust_syntax::Diagnostics;
++use overrust_workshop::sim::scenario::SCENARIOS;
++use overrust_workshop::sim::{
++    Config, Join, Order, Schedule, check_sleep, simulate, simulate_awake,
++};
++
++fn configs(ticks: u32) -> Vec<(String, Config)> {
++    let mut out: Vec<(String, Config)> = SCENARIOS
++        .iter()
++        .map(|s| (s.name.to_string(), s.config(ticks)))
++        .collect();
++    let brawl = SCENARIOS[3].config(ticks);
++    let full = SCENARIOS[2].config(ticks);
++    out.push((
++        "full+bots".into(),
++        Config {
++            bots: true,
++            ..full.clone()
++        },
++    ));
++    out.push((
++        "skirmish+scripted".into(),
++        Config {
++            scripted: true,
++            ..SCENARIOS[0].config(ticks)
++        },
++    ));
++    out.push((
++        "brawl+scripted".into(),
++        Config {
++            scripted: true,
++            ..brawl.clone()
++        },
++    ));
++    for (name, order) in [
++        ("listed", Order::Listed),
++        ("players-first", Order::PlayersFirst),
++    ] {
++        out.push((
++            format!("brawl+{name}"),
++            Config {
++                schedule: Schedule {
++                    order,
++                    ..Schedule::default()
++                },
++                ..brawl.clone()
++            },
++        ));
++    }
++    for (name, join) in [("same-tick", Join::SameTick), ("next-tick", Join::NextTick)] {
++        out.push((
++            format!("full+{name}"),
++            Config {
++                schedule: Schedule {
++                    join,
++                    ..Schedule::default()
++                },
++                ..full.clone()
++            },
++        ));
++    }
++    for budget in [3000.0, 400.0] {
++        out.push((
++            format!("brawl+budget{budget}"),
++            Config {
++                tick_budget: Some(budget),
++                ..brawl.clone()
++            },
++        ));
++    }
++    out.push((
++        "full+action-cap".into(),
++        Config {
++            max_actions_per_tick: 60,
++            ..full
++        },
++    ));
++    out
++}
++
++fn main() {
++    let mut seconds = 20.0f64;
++    let mut shard = (0usize, 1usize);
++    let mut files: Vec<String> = Vec::new();
++    let mut timing = false;
++    let mut args = std::env::args().skip(1);
++    while let Some(a) = args.next() {
++        match a.as_str() {
++            "--time" => timing = true,
++            "--seconds" => seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(seconds),
++            "--shard" => {
++                let s = args.next().unwrap_or_default();
++                if let Some((i, n)) = s.split_once('/') {
++                    shard = (i.parse().unwrap_or(0), n.parse().unwrap_or(1));
++                }
++            }
++            l if l.starts_with('@') => {
++                let text = std::fs::read_to_string(&l[1..]).expect("readable list");
++                files.extend(
++                    text.lines()
++                        .map(str::trim)
++                        .filter(|l| !l.is_empty())
++                        .map(String::from),
++                );
++            }
++            f => files.push(f.to_string()),
++        }
++    }
++    let ticks = (seconds / overrust_workshop::sim::TICK).round() as u32;
++    let (mut runs, mut bad, mut skipped, mut unread) = (0u64, 0u64, 0u64, 0u64);
++    for (n, f) in files.iter().enumerate() {
++        if n % shard.1 != shard.0 {
++            continue;
++        }
++        let Ok(text) = std::fs::read_to_string(f) else {
++            unread += 1;
++            continue;
++        };
++        let mut d = Diagnostics::new();
++        let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
++        if d.has_errors() {
++            unread += 1;
++            continue;
++        }
++        if timing {
++            let cfg = SCENARIOS[3].config(ticks);
++            let t = std::time::Instant::now();
++            let _ = simulate(&p, &cfg);
++            let a = t.elapsed();
++            let t = std::time::Instant::now();
++            let _ = simulate_awake(&p, &cfg);
++            println!("{f}: sleeping {a:?}, awake {:?}", t.elapsed());
++            continue;
++        }
++        for (label, cfg) in configs(ticks) {
++            runs += 1;
++            match check_sleep(&p, &cfg) {
++                Ok(k) => skipped += k,
++                Err(e) => {
++                    bad += 1;
++                    println!("DIFF {f} [{label}]: {e}");
++                }
++            }
++        }
++    }
++    println!(
++        "{runs} runs, {bad} differ, {skipped} instance-ticks skipped, {unread} files not read"
++    );
++    if bad > 0 {
++        std::process::exit(1);
++    }
++}
+diff --git a/crates/overrust-workshop/src/sim/memo.rs b/crates/overrust-workshop/src/sim/memo.rs
+index f2cc287..7406ee7 100644
+--- a/crates/overrust-workshop/src/sim/memo.rs
++++ b/crates/overrust-workshop/src/sim/memo.rs
+@@ -108,6 +108,13 @@ pub(crate) struct Entry {
+     pub(crate) seen: Option<Seen>,
+ }
+ 
++impl Entry {
++    /// The players its evaluation read the state of, by group (`wr`).
++    pub(crate) fn world_reads(&self) -> [u64; 3] {
++        self.wr
++    }
++}
++
+ pub(crate) struct Memo {
+     /// By rule: the index of its first condition in `reads`.
+     base: Vec<usize>,
+@@ -270,6 +277,19 @@ impl Memo {
+         Some(e)
+     }
+ 
++    /// The write clock: it increases at every write and world change.
++    pub(crate) fn clock(&self) -> u64 {
++        self.clock
++    }
++
++    /// Whether player `p`'s identity (slot, team, hero, life, who has
++    /// left or is a bot) changed after `stamp`, a value of [`Memo::clock`].
++    pub(crate) fn id_changed_after(&self, p: u8, stamp: u64) -> bool {
++        self.changed
++            .get(usize::from(p))
++            .is_some_and(|c| c[ID] > stamp)
++    }
++
+     /// A list for recording echoes, reusing the one of the entry it will
+     /// replace.
+     pub(crate) fn recycle(&mut self, k: usize, ev: Option<u8>) -> Vec<Echo> {
+@@ -316,8 +336,7 @@ impl Memo {
+     }
+ 
+     /// The variables condition `k` reads: globals, the event player's,
+-    /// any player's.
+-    #[cfg(debug_assertions)]
++    /// any player's; each sorted, with no repeats.
+     pub(crate) fn reads(&self, k: usize) -> (&[u16], &[u16], &[u16]) {
+         match self.reads.get(k) {
+             Some(Some(r)) => (&r.globals, &r.mine, &r.anyone),
+diff --git a/crates/overrust-workshop/src/sim/mod.rs b/crates/overrust-workshop/src/sim/mod.rs
+index fdab52f..9101d03 100644
+--- a/crates/overrust-workshop/src/sim/mod.rs
++++ b/crates/overrust-workshop/src/sim/mod.rs
+@@ -46,6 +46,7 @@ mod recurring;
+ pub mod reeval;
+ pub mod scenario;
+ mod script;
++mod sleep;
+ mod strings;
+ pub mod value;
+ pub mod work;
+@@ -798,6 +799,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
+     pub(crate) oracle_classes: &'static [Option<Class>],
+     /// The on-change condition model's state (`onchange.rs`).
+     watch: Option<Box<onchange::Watch>>,
++    /// Instances whose next check is a replay of kept results, left out of
++    /// the tick loop (`sleep.rs`): a speedup only.
++    sleep: sleep::Sleepers,
++    /// `check_sleep`: a digest of the state at the end of every tick.
++    digests: Option<Vec<[u64; 8]>>,
++    /// With `digests`: each instance's state at the end of the last tick.
++    dump: Vec<InstanceState>,
+     /// Increases at every change of the world: a player's state (`SimPlayer`),
+     /// who has left, who is a bot. What was found from the world stands
+     /// while it has not changed (`memo.rs`, `Sim::players_where`).
+@@ -899,6 +907,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
+     players_named: Vec<u8>,
+ }
+ 
++/// An instance's rule, player, latch, last result and whether it has a thread.
++type InstanceState = (usize, Option<u8>, bool, Option<bool>, bool);
++
+ /// A list of players found in a generation of the world.
+ type PlayersSeen = (u64, std::rc::Rc<Vec<Value>>);
+ 
+@@ -936,6 +947,121 @@ pub fn check_memo(prog: &Program, cfg: &Config) -> (Outcome, Outcome) {
+     (plain, profiled)
+ }
+ 
++/// [`simulate`] with every instance awake (`sleep.rs`): the reference for
++/// timing and for the differential tool.
++#[doc(hidden)]
++pub fn simulate_awake(prog: &Program, cfg: &Config) -> Outcome {
++    let mut sim = Sim::<false>::new(prog, cfg);
++    sim.sleep.off = true;
++    sim.run_ticks(cfg, None);
++    sim.outcome()
++}
++
++/// Runs `prog` with instances sleeping (`sleep.rs`) and with them all
++/// awake, and compares a digest of the state at the end of every tick (costs,
++/// per-rule work, work classes, reliance, variables, effects, the stop and
++/// the world), then the whole outcome. `Ok` holds how many instance-ticks
++/// the sleeping run skipped; `Err` names the first tick and the part that
++/// differ. For tests and the differential tool.
++#[doc(hidden)]
++pub fn check_sleep(prog: &Program, cfg: &Config) -> Result<u64, String> {
++    let run = |off: bool| {
++        let mut sim = Sim::<false>::new(prog, cfg);
++        sim.sleep.off = off;
++        sim.digests = Some(Vec::new());
++        sim.run_ticks(cfg, None);
++        let skipped = sim.sleep.skipped;
++        let digests = sim.digests.take().unwrap_or_default();
++        (digests, skipped, format!("{:?}", sim.outcome()))
++    };
++    let (a, skipped, oa) = run(false);
++    let (b, _, ob) = run(true);
++    for (t, (x, y)) in a.iter().zip(&b).enumerate() {
++        if let Some(i) = (0..x.len()).find(|&i| x[i] != y[i]) {
++            // Run both again up to that tick, to show what differs.
++            let upto = Config {
++                ticks: t as u32 + 1,
++                ..cfg.clone()
++            };
++            let end = |off: bool| {
++                let mut sim = Sim::<false>::new(prog, &upto);
++                sim.sleep.off = off;
++                sim.digests = Some(Vec::new());
++                sim.run_ticks(&upto, None);
++                let dump = std::mem::take(&mut sim.dump);
++                let o = sim.outcome();
++                let fx: Vec<String> = o
++                    .effects
++                    .iter()
++                    .map(|e| format!("{}:{}", e.tick, e.describe()))
++                    .collect();
++                (
++                    format!("{:?}", o.cost),
++                    format!("{:?}", o.reliance),
++                    fx,
++                    dump,
++                )
++            };
++            let (ca, ra, fa, da) = end(false);
++            let (cb, rb, fb, db) = end(true);
++            let inst = da
++                .iter()
++                .zip(&db)
++                .position(|(p, q)| p != q)
++                .map(|i| format!(" instance {:?} vs {:?};", da[i], db[i]))
++                .unwrap_or_default();
++            let fx = fa
++                .iter()
++                .zip(&fb)
++                .position(|(p, q)| p != q)
++                .map(|i| format!(" first effect that differs: {} vs {};", fa[i], fb[i]))
++                .or_else(|| {
++                    (fa.len() != fb.len())
++                        .then(|| format!(" {} vs {} effects;", fa.len(), fb.len()))
++                })
++                .unwrap_or_default();
++            let fields = |a: &str, b: &str| {
++                a.split(", ")
++                    .zip(b.split(", "))
++                    .find(|(p, q)| p != q)
++                    .map(|(p, q)| format!("{p} vs {q}"))
++                    .unwrap_or_default()
++            };
++            return Err(format!(
++                "tick {t}: {} differs between sleeping and awake ({}{};{fx}{inst}; parts {:?})",
++                sleep::DIGEST_PARTS[i],
++                fields(&ca, &cb),
++                fields(&ra, &rb),
++                (0..x.len())
++                    .filter(|&i| x[i] != y[i])
++                    .map(|i| sleep::DIGEST_PARTS[i])
++                    .collect::<Vec<_>>()
++            ));
++        }
++    }
++    if a.len() != b.len() {
++        return Err(format!("ran {} ticks sleeping, {} awake", a.len(), b.len()));
++    }
++    if oa != ob {
++        let at = oa
++            .bytes()
++            .zip(ob.bytes())
++            .position(|(x, y)| x != y)
++            .unwrap_or(0);
++        let cut = |s: &str| {
++            s.get(at.saturating_sub(80)..(at + 80).min(s.len()))
++                .unwrap_or("")
++                .to_string()
++        };
++        return Err(format!(
++            "the outcomes differ near byte {at}: {} vs {}",
++            cut(&oa),
++            cut(&ob)
++        ));
++    }
++    Ok(skipped)
++}
++
+ /// [`simulate`] without the work classes and the on-change condition
+ /// model: the reference that proves counting them changes nothing the
+ /// program does (`tests/accounting_neutral.rs`). Its `Cost::work` and
+@@ -1139,6 +1265,12 @@ where
+     /// Runs the ticks; with `until`, stops after the tick in which that
+     /// rule's instance ended, and returns that tick.
+     fn run_ticks(&mut self, cfg: &Config, until: Option<usize>) -> Option<u32> {
++        let ended = self.run_ticks_loop(cfg, until);
++        self.sleep_finish();
++        ended
++    }
++
++    fn run_ticks_loop(&mut self, cfg: &Config, until: Option<usize>) -> Option<u32> {
+         let sim = self;
+         let mut instances = sim.instances();
+         let mut started: Vec<(usize, Thread)> = Vec::new();
+@@ -1150,8 +1282,13 @@ where
+         // rules' first pass has run (`Join`).
+         sim.present = sim.world.len();
+         sim.seated = 0;
++        sim.sleep_start();
++        let sleeping = sim.sleep.on;
+         for tick in 0..cfg.ticks {
+             sim.tick = tick;
++            if sleeping {
++                sim.sleep_tick(instances.len());
++            }
+             if sim.observed_run() {
+                 sim.observed_tick(tick);
+             }
+@@ -1188,7 +1325,13 @@ where
+                 Order::PlayersFirst => &[Some(true), Some(false)],
+                 Order::Listed => &[None],
+             };
+-            'rules: for &pass in passes {
++            if sleeping {
++                sim.sleep_passes(passes);
++                // What the tick's start did to the world, before any
++                // sleeper's place comes up.
++                sim.settle_world();
++            }
++            'rules: for (pi, &pass) in passes.iter().enumerate() {
+                 // A stop in the resumed waits still ends the tick below,
+                 // which counts its work.
+                 if sim.stop.is_some() {
+@@ -1197,7 +1340,11 @@ where
+                 if pass == Some(true) && first && sim.sched.join == Join::SameTick {
+                     sim.seat(sim.present);
+                 }
+-                for inst in &mut instances {
++                for ix in 0..instances.len() {
++                    if sleeping && sim.sleep.asleep[ix] {
++                        continue;
++                    }
++                    let inst = &mut instances[ix];
+                     if pass.is_some_and(|player| inst.ev.is_some() != player) {
+                         continue;
+                     }
+@@ -1208,13 +1355,25 @@ where
+                     if sim.is_idle(inst) {
+                         continue;
+                     }
++                    if sleeping {
++                        sim.sleep.cursor = sleep::Cursor::At(pi as u8, ix as u32);
++                    }
+                     sim.schedule(inst);
+                     sim.start_threads(&mut started);
+                     if sim.stop.is_some() {
+                         break 'rules;
+                     }
++                    if sleeping {
++                        sim.settle_world();
++                        sim.try_sleep(ix, &instances[ix]);
++                    }
+                 }
+             }
++            // A stop in the rule checks leaves the cursor where they stopped:
++            // the sleepers after it were never reached.
++            if sleeping && sim.stop.is_none() {
++                sim.sleep.cursor = sleep::Cursor::After;
++            }
+             let mut i = 0;
+             while i < started.len() && sim.stop.is_none() {
+                 let (_, t) = &mut started[i];
+@@ -1225,12 +1384,30 @@ where
+                 }
+                 sim.start_threads(&mut started);
+             }
++            if sleeping {
++                if sim.stop.is_some() {
++                    sim.sleep_stop();
++                } else {
++                    sim.sleep_end_tick();
++                }
++            }
+             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
+             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
+             if sim.stop.is_none() {
+                 sim.reevaluate_entities();
+             }
+             sim.tick_peaks();
++            if sim.digests.is_some() {
++                sim.sleep_checkpoint();
++                let d = sim.digest();
++                if let Some(v) = sim.digests.as_mut() {
++                    v.push(d);
++                }
++                sim.dump = instances
++                    .iter()
++                    .map(|i| (i.rule, i.ev, i.latched, i.last_cond, i.thread.is_some()))
++                    .collect();
++            }
+             if sim.stop.is_some() {
+                 break;
+             }
+@@ -1509,6 +1686,9 @@ where
+             action_classes: work::action_classes(),
+             oracle_classes: work::oracle_classes(),
+             watch: None,
++            sleep: sleep::Sleepers::default(),
++            digests: None,
++            dump: Vec::new(),
+             world_gen: 0,
+             players_seen: Default::default(),
+             memo: None,
+@@ -2352,7 +2532,7 @@ where
+             self.clip_at(clip::Cap::ActionCap);
+             return false;
+         }
+-        if self.tick_work() > self.tick_budget {
++        if self.over_budget() {
+             self.rely(fidelity::TICK_BUDGET.dep());
+             self.clip_at(clip::Cap::TickBudget);
+             return false;
+@@ -2371,7 +2551,7 @@ where
+ 
+     /// The work of this tick so far, in [`TICK_UNITS`].
+     pub(crate) fn tick_work(&self) -> f64 {
+-        TICK_UNITS.0 * self.tick_actions as f64 + TICK_UNITS.1 * self.tick_values as f64
++        Self::work_units(self.tick_actions, self.tick_values)
+     }
+ 
+     /// One value evaluated (the body of [`Sim::count_values`], written once
+@@ -2719,6 +2899,7 @@ where
+         if self.too_long(&v) {
+             return;
+         }
++        self.wake_global(i);
+         self.used(order::Var::Global(i), true);
+         let v = kept(v);
+         let i = usize::from(i);
+@@ -2766,6 +2947,7 @@ where
+         if self.too_long(&v) {
+             return;
+         }
++        self.wake_player(*p, i);
+         self.used(order::Var::Player(*p, i), true);
+         let v = kept(v);
+         let observed = self.observed_run();
+@@ -2925,6 +3107,8 @@ mod work_tests;
+ mod memo_tests;
+ #[cfg(test)]
+ mod recurring_tests;
++#[cfg(test)]
++mod sleep_tests;
+ 
+ #[cfg(test)]
+ mod clip_tests;
+diff --git a/crates/overrust-workshop/src/sim/sleep.rs b/crates/overrust-workshop/src/sim/sleep.rs
+new file mode 100644
+index 0000000..e412a64
+--- /dev/null
++++ b/crates/overrust-workshop/src/sim/sleep.rs
+@@ -0,0 +1,728 @@
++//! Instances that sleep: kept conditions skipped in bulk (a speedup only).
++//!
++//! Most instances of a large program re-check, every tick, a condition whose
++//! kept result (`memo.rs`) still stands, and the check does the same thing
++//! as in the tick before: it counts one check and the values of its kept
++//! conditions, counts the work classes they replayed, and records the same
++//! reliance. Such an instance *sleeps*: it is left out of the tick loop, its
++//! counts are added for all sleepers at once at the end of each tick
++//! (`count x delta`), and it wakes when anything it depends on changes.
++//!
++//! The design note, with the argument for every observable, is in
++//! `evidence/phase3-sim/skip-report.md` (Part 1). In short:
++//!
++//! * An instance sleeps only when its next check is provably the replay of
++//!   entries that are valid now (`Sim::try_sleep`: S1 to S4).
++//! * It wakes on a write to a variable it reads (`wake_global`,
++//!   `wake_player`, called by `set_global` / `set_player_var` before the
++//!   write's own order touch), on a change of the world that touches what
++//!   it reads or its player's identity (`settle_world`, at tick start and
++//!   after each awake instance's turn), and when the run stops (`sleep_stop`).
++//! * A woken sleeper that the tick has already passed (its place in the
++//!   order is before the cursor) gets this tick's delta now, with its order
++//!   touches, which is when and in the order they happened. One not yet
++//!   reached is simply checked in full at its place.
++//!
++//! What is deferred: the per-rule counters and the ledger (read only by
++//! `outcome`), applied as `ticks x delta` when the sleeper wakes or the run
++//! ends. What is applied each tick end: the global counters, before the
++//! tick's peaks are taken.
++//!
++//! Nothing here is state of the simulated game.
++
++use super::fidelity::Dep;
++use super::memo::Echo;
++use super::order::Var;
++use super::work::{CLASS_COUNT, Work};
++use super::{Instance, Sim, debug};
++
++/// Where the tick has got to, in the order rules are checked.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(super) enum Cursor {
++    /// Before the first rule check (tick start, resumed waits).
++    #[default]
++    Before,
++    /// At the awake instance with this index, in this pass.
++    At(u8, u32),
++    /// After the last rule check (threads started by rules).
++    After,
++}
++
++/// What one skipped tick of a sleeper adds.
++#[derive(Default)]
++struct Slot {
++    rule: usize,
++    ev: Option<u8>,
++    /// A player rule (for the order tracker and the pass).
++    player: bool,
++    /// Registrations carry it: an older one is stale.
++    epoch: u32,
++    /// The first tick it skips; a sleeper with `since > tick` fell asleep
++    /// in this tick and is not in `agg` yet.
++    since: u32,
++    /// `Memo::clock` when it fell asleep.
++    clock: u64,
++    /// Values its kept conditions count.
++    values: u64,
++    /// The memo's index of each condition of the plan.
++    ks: Vec<usize>,
++    /// Work classes its replay counts, by `Class as usize`.
++    classes: Vec<(usize, u64)>,
++    /// Reliance its replay records, with how many times per check.
++    relies: Vec<(Dep, u64)>,
++    /// Variables its replay reads for the order tracker, in order.
++    touches: Vec<Var>,
++}
++
++/// The sum of the deltas of the sleepers counted at each tick end.
++#[derive(Clone, Copy, Default)]
++struct Agg {
++    checks: u64,
++    values: u64,
++    work: Work,
++}
++
++#[derive(Default)]
++pub(super) struct Sleepers {
++    /// Switched off by the caller (tests that compare with the full path).
++    pub(super) off: bool,
++    /// This run may sleep instances (S1).
++    pub(super) on: bool,
++    pub(super) count: usize,
++    pub(super) asleep: Vec<bool>,
++    slots: Vec<Slot>,
++    agg: Agg,
++    /// Ticks whose end has applied `agg`: ticks `0..done`.
++    done: u32,
++    pub(super) cursor: Cursor,
++    passes: [Option<bool>; 2],
++    n_passes: usize,
++    /// Fell asleep in this tick: (instance, generation).
++    fresh: Vec<(u32, u32)>,
++    /// Who to wake on a write: by variable, (instance, generation).
++    g_sub: Vec<Vec<(u32, u32)>>,
++    pm_sub: Vec<Vec<(u32, u32)>>,
++    pa_sub: Vec<Vec<(u32, u32)>>,
++    /// Sleepers that depend on the world.
++    world: Vec<(u32, u32)>,
++    scratch: Vec<u32>,
++    keys: Vec<(u8, u16)>,
++    /// Sleeping starts after this tick (the join window is over).
++    min_tick: u32,
++    /// The world generation the sleepers were last checked against.
++    scanned: u64,
++    /// Instance-ticks skipped, for the differential tool.
++    pub(super) skipped: u64,
++    /// By instance: no sleep before this tick, and the delay after the
++    /// last short sleep. A cycle of waking and sleeping costs about as much
++    /// as twenty replays, so an instance whose sleeps are shorter backs off.
++    cool: Vec<(u32, u32)>,
++}
++
++impl Sleepers {
++    fn pass_of(&self, player: bool) -> u8 {
++        (0..self.n_passes)
++            .find(|&p| self.passes[p].is_none_or(|pl| pl == player))
++            .unwrap_or(0) as u8
++    }
++
++    /// Whether the tick's rule checks have passed instance `idx`.
++    fn reached(&self, idx: usize, player: bool) -> bool {
++        match self.cursor {
++            Cursor::Before => false,
++            Cursor::After => true,
++            Cursor::At(pi, c) => {
++                let pj = self.pass_of(player);
++                pj < pi || (pj == pi && (idx as u32) < c)
++            }
++        }
++    }
++
++    fn live(&self, (idx, epoch): (u32, u32)) -> bool {
++        let i = idx as usize;
++        self.asleep.get(i).copied().unwrap_or(false) && self.slots[i].epoch == epoch
++    }
++}
++
++impl<'p, const OBS: bool> Sim<'p, OBS>
++where
++    Self: debug::Hooks,
++{
++    /// Decides, once per run, whether instances may sleep (S1).
++    pub(super) fn sleep_start(&mut self) {
++        let on = !self.sleep.off
++            && !OBS
++            && self.memo.is_some()
++            && self.watch.is_none()
++            && self.series.is_none()
++            && self.cond_stats.is_none()
++            && !self.memo_check
++            && self.observer.is_none()
++            && self.sched.sample_every <= 1
++            && !self.reevaluating;
++        #[cfg(test)]
++        let on = on && self.fault.is_none();
++        let s = &mut self.sleep;
++        s.on = on;
++        s.min_tick = self.sched.join.first_tick().max(1);
++    }
++
++    /// Start of a tick.
++    #[inline]
++    pub(super) fn sleep_tick(&mut self, n: usize) {
++        let s = &mut self.sleep;
++        s.cursor = Cursor::Before;
++        if s.asleep.len() < n {
++            s.asleep.resize(n, false);
++            s.cool.resize(n, (0, 0));
++            s.slots.resize_with(n, Slot::default);
++        }
++    }
++
++    pub(super) fn sleep_passes(&mut self, passes: &[Option<bool>]) {
++        let s = &mut self.sleep;
++        s.n_passes = passes.len().min(2);
++        for (d, p) in s.passes.iter_mut().zip(passes) {
++            *d = *p;
++        }
++    }
++
++    /// The tick's work, as the budget measures it.
++    #[inline]
++    pub(super) fn work_units(actions: u64, values: u64) -> f64 {
++        super::TICK_UNITS.0 * actions as f64 + super::TICK_UNITS.1 * values as f64
++    }
++
++    /// Whether the tick has done more than its budget, counting every
++    /// sleeper the tick has passed (exactly the full path's `tick_work`).
++    #[inline]
++    pub(super) fn over_budget(&self) -> bool {
++        if self.tick_work() > self.tick_budget {
++            return true;
++        }
++        if self.sleep.agg.values == 0 {
++            return false;
++        }
++        self.over_budget_with_sleepers()
++    }
++
++    #[cold]
++    fn over_budget_with_sleepers(&self) -> bool {
++        let s = &self.sleep;
++        // Every sleeper counted: the most the full path could have.
++        let most = Self::work_units(self.tick_actions, self.tick_values + s.agg.values);
++        if most <= self.tick_budget {
++            return false;
++        }
++        let reached: u64 = (0..s.slots.len())
++            .filter(|&i| {
++                s.asleep[i] && s.slots[i].since <= self.tick && s.reached(i, s.slots[i].player)
++            })
++            .map(|i| s.slots[i].values)
++            .sum();
++        Self::work_units(self.tick_actions, self.tick_values + reached) > self.tick_budget
++    }
++
++    /// Adds the delta of one skipped tick of `s` to the global counters,
++    /// with its order touches (the sleeper was passed in this tick).
++    fn sleep_apply_now(&mut self, s: &Slot) {
++        self.cost.condition_checks += 1;
++        self.cost.values += s.values;
++        self.cost.condition_values += s.values;
++        self.tick_values += s.values;
++        if self.account {
++            for &(c, n) in &s.classes {
++                self.cost.work.0[c] += n;
++            }
++        }
++        if !s.touches.is_empty() {
++            let running = self.running(Some(s.player));
++            for &t in &s.touches {
++                self.used(t, false);
++            }
++            self.running(running);
++        }
++    }
++
++    /// Adds `n` ticks of the per-rule counters and the ledger.
++    fn sleep_flush(&mut self, s: &Slot, n: u64) {
++        if n == 0 {
++            return;
++        }
++        if let Some(w) = self.work.get_mut(s.rule) {
++            w.condition_checks += n;
++            w.condition_values += n * s.values;
++        }
++        if self.account
++            && let Some(w) = self.rule_classes.get_mut(s.rule)
++        {
++            for &(c, k) in &s.classes {
++                w.0[c] += n * k;
++            }
++        }
++        if !s.relies.is_empty() {
++            let at = self.here();
++            for &(d, k) in &s.relies {
++                for _ in 0..n * k {
++                    self.ledger.record(d, self.tick, at);
++                }
++            }
++        }
++        #[cfg(test)]
++        if let Some(m) = self.memo.as_deref_mut() {
++            m.hits += n * s.ks.len() as u64;
++        }
++    }
++
++    /// Wakes instance `idx`.
++    pub(super) fn wake(&mut self, idx: usize) {
++        if !self.sleep.asleep.get(idx).copied().unwrap_or(false) {
++            return;
++        }
++        let s = std::mem::take(&mut self.sleep.slots[idx]);
++        self.sleep.asleep[idx] = false;
++        self.sleep.count -= 1;
++        let mut n = u64::from(self.sleep.done.saturating_sub(s.since));
++        if s.since <= self.tick {
++            // In `agg`: out of it, and this tick's delta now if the tick
++            // has passed its place.
++            let a = &mut self.sleep.agg;
++            a.checks -= 1;
++            a.values -= s.values;
++            if self.account {
++                for &(c, k) in &s.classes {
++                    a.work.0[c] -= k;
++                }
++            }
++            if self.sleep.reached(idx, s.player) {
++                self.sleep_apply_now(&s);
++                n += 1;
++            }
++        }
++        self.sleep_flush(&s, n);
++        self.sleep.slots[idx] = s;
++        let c = &mut self.sleep.cool[idx];
++        if n < 24 {
++            c.1 = (c.1 * 2).clamp(8, 512);
++            c.0 = self.tick + c.1;
++        } else {
++            *c = (0, 0);
++        }
++    }
++
++    /// A write to global `i` is about to happen.
++    #[inline]
++    pub(super) fn wake_global(&mut self, i: u16) {
++        if self.sleep.count == 0 {
++            return;
++        }
++        let Some(list) = self.sleep.g_sub.get_mut(usize::from(i)) else {
++            return;
++        };
++        if list.is_empty() {
++            return;
++        }
++        let mut l = std::mem::take(list);
++        for &e in &l {
++            if self.sleep.live(e) {
++                self.wake(e.0 as usize);
++            }
++        }
++        l.clear();
++        self.sleep.g_sub[usize::from(i)] = l;
++    }
++
++    /// A write to variable `i` of player `p` is about to happen.
++    #[inline]
++    pub(super) fn wake_player(&mut self, p: u8, i: u16) {
++        if self.sleep.count == 0 {
++            return;
++        }
++        let i = usize::from(i);
++        for any in [true, false] {
++            let lists = if any {
++                &mut self.sleep.pa_sub
++            } else {
++                &mut self.sleep.pm_sub
++            };
++            let Some(list) = lists.get_mut(i) else {
++                continue;
++            };
++            if list.is_empty() {
++                continue;
++            }
++            let mut l = std::mem::take(list);
++            let mut out = std::mem::take(&mut self.sleep.scratch);
++            out.clear();
++            l.retain(|&e| {
++                let s = &self.sleep;
++                if !s.live(e) {
++                    return false;
++                }
++                if any || s.slots[e.0 as usize].ev == Some(p) {
++                    out.push(e.0);
++                    return false;
++                }
++                true
++            });
++            let lists = if any {
++                &mut self.sleep.pa_sub
++            } else {
++                &mut self.sleep.pm_sub
++            };
++            lists[i] = l;
++            for &idx in &out {
++                self.wake(idx as usize);
++            }
++            self.sleep.scratch = out;
++        }
++    }
++
++    /// The world changed since the last look: wakes the sleepers whose
++    /// kept results or player it touched (a sync of the memo's world, which
++    /// the next check would do first).
++    pub(super) fn settle_world(&mut self) {
++        // Not `wsynced`: a check of another instance may have synced the
++        // memo's view of the world since the change, and the sleepers have
++        // not looked at it yet.
++        if self.sleep.count == 0 || self.world_gen == self.sleep.scanned {
++            return;
++        }
++        self.sleep.scanned = self.world_gen;
++        if self.world_gen != self.wsynced {
++            self.sync_world();
++        }
++        let Some(m) = self.memo.as_deref_mut() else {
++            return;
++        };
++        let s = &mut self.sleep;
++        let mut out = std::mem::take(&mut s.scratch);
++        out.clear();
++        let mut list = std::mem::take(&mut s.world);
++        list.retain(|&e| {
++            if !s.live(e) {
++                return false;
++            }
++            let slot = &s.slots[e.0 as usize];
++            let ok = slot.ev.is_none_or(|p| !m.id_changed_after(p, slot.clock))
++                && slot.ks.iter().all(|&k| m.valid(k, slot.ev).is_some());
++            if !ok {
++                out.push(e.0);
++            }
++            ok
++        });
++        s.world = list;
++        for &idx in &out {
++            self.wake(idx as usize);
++        }
++        self.sleep.scratch = out;
++    }
++
++    /// After an awake instance's turn: puts it to sleep if its next check
++    /// is provably the replay of valid kept entries (S1 to S4).
++    pub(super) fn try_sleep(&mut self, idx: usize, inst: &Instance) {
++        let s = &self.sleep;
++        if self.stop.is_some()
++            || self.tick <= s.min_tick
++            || self.tick < s.cool[idx].0
++            || self.seated < self.present
++            || inst.thread.is_some()
++            || inst.fires.is_some()
++            || inst.queued.is_some()
++        {
++            return;
++        }
++        let Some(cond) = inst.last_cond else {
++            return;
++        };
++        if inst.latched != cond {
++            return;
++        }
++        if let Some(k) = inst.ev {
++            let k = usize::from(k);
++            let passes = inst
++                .filter
++                .as_ref()
++                .is_none_or(|f| self.world.get(k).is_some_and(|p| f.passes(p)));
++            if self.is_gone(k) || !passes {
++                return;
++            }
++        }
++        // The memo's view of the world must be current for `valid` below
++        // (the same sync the next check would do first).
++        if self.world_gen != self.wsynced {
++            self.sync_world();
++        }
++        if !self.sleep_plan(idx, inst) {
++            // Not a plan that holds: look again later, not at every tick.
++            let c = &mut self.sleep.cool[idx];
++            c.0 = self.tick + 16;
++        }
++    }
++
++    /// Builds the plan of `inst` and puts it to sleep; false if no plan
++    /// holds (S3, S4).
++    fn sleep_plan(&mut self, idx: usize, inst: &Instance) -> bool {
++        let (rule, ev) = (inst.rule, inst.ev);
++        let account = self.account;
++        let tick = self.tick;
++        let n_conds = self.prog.rules[rule].conditions.len();
++        let Some(m) = self.memo.as_deref_mut() else {
++            return false;
++        };
++        let s = &mut self.sleep;
++        let slot = &mut s.slots[idx];
++        slot.ks.clear();
++        slot.classes.clear();
++        slot.relies.clear();
++        slot.touches.clear();
++        slot.values = 0;
++        let mut result = true;
++        let mut world = ev.is_some();
++        for i in 0..n_conds {
++            let Some(k) = m.index(rule, i) else {
++                return false;
++            };
++            let Some(e) = m.valid(k, ev) else {
++                return false;
++            };
++            slot.values += e.values;
++            world |= e.world_reads() != [0; 3];
++            for x in &e.echoes {
++                match *x {
++                    Echo::Used(_, true) => return false,
++                    Echo::Used(v, false) => {
++                        if slot.touches.last() != Some(&v) {
++                            slot.touches.push(v);
++                        }
++                    }
++                    Echo::Rely(d) => match slot.relies.iter_mut().find(|r| r.0 == d) {
++                        Some(r) => r.1 += 1,
++                        None => slot.relies.push((d, 1)),
++                    },
++                    Echo::Class(c, n) => {
++                        if account {
++                            match slot.classes.iter_mut().find(|r| r.0 == c as usize) {
++                                Some(r) => r.1 += n,
++                                None => slot.classes.push((c as usize, n)),
++                            }
++                        }
++                    }
++                }
++            }
++            let truthy = e.truthy;
++            slot.ks.push(k);
++            if !truthy {
++                result = false;
++                break;
++            }
++        }
++        if inst.last_cond != Some(result) {
++            return false;
++        }
++        // Every variable the replay reads is one a write would wake it for.
++        let listed = |v: Var| {
++            slot.ks.iter().any(|&k| {
++                let (g, mine, any) = m.reads(k);
++                match v {
++                    Var::Global(i) => g.binary_search(&i).is_ok(),
++                    Var::Player(p, i) => {
++                        (ev == Some(p) && mine.binary_search(&i).is_ok())
++                            || any.binary_search(&i).is_ok()
++                    }
++                }
++            })
++        };
++        if !slot.touches.iter().all(|&v| listed(v)) {
++            return false;
++        }
++        let epoch = slot.epoch.wrapping_add(1);
++        slot.epoch = epoch;
++        slot.rule = rule;
++        slot.ev = ev;
++        slot.player = ev.is_some();
++        slot.since = tick + 1;
++        slot.clock = m.clock();
++        // Registrations: one per variable, whatever the conditions.
++        s.keys.clear();
++        for &k in &slot.ks {
++            let (g, mine, any) = m.reads(k);
++            s.keys.extend(g.iter().map(|&i| (0, i)));
++            if ev.is_some() {
++                s.keys.extend(mine.iter().map(|&i| (1, i)));
++            }
++            s.keys.extend(any.iter().map(|&i| (2, i)));
++        }
++        s.keys.sort_unstable();
++        s.keys.dedup();
++        let e = (idx as u32, epoch);
++        for &(kind, i) in &s.keys {
++            let lists = match kind {
++                0 => &mut s.g_sub,
++                1 => &mut s.pm_sub,
++                _ => &mut s.pa_sub,
++            };
++            let i = usize::from(i);
++            if lists.len() <= i {
++                lists.resize_with(i + 1, Vec::new);
++            }
++            let list = &mut lists[i];
++            // Stale entries (a sleeper woken by another variable) are
++            // dropped as the list doubles, so it stays near its live size.
++            if list.len() >= 64 && list.len().is_power_of_two() {
++                list.retain(|&(x, ep)| {
++                    s.asleep.get(x as usize).copied().unwrap_or(false)
++                        && s.slots[x as usize].epoch == ep
++                });
++            }
++            list.push(e);
++        }
++        if world {
++            s.world.push(e);
++        }
++        s.fresh.push(e);
++        s.asleep[idx] = true;
++        s.count += 1;
++        true
++    }
++
++    /// End of a tick that did not stop: counts every sleeper's skipped
++    /// check, before the tick's peaks are taken.
++    pub(super) fn sleep_end_tick(&mut self) {
++        let a = self.sleep.agg;
++        self.sleep.skipped += a.checks;
++        self.cost.condition_checks += a.checks;
++        self.cost.values += a.values;
++        self.cost.condition_values += a.values;
++        self.tick_values += a.values;
++        for (w, x) in self.cost.work.0.iter_mut().zip(a.work.0) {
++            *w += x;
++        }
++        let s = &mut self.sleep;
++        s.done = self.tick + 1;
++        let mut fresh = std::mem::take(&mut s.fresh);
++        for &e in &fresh {
++            if s.live(e) {
++                let slot = &s.slots[e.0 as usize];
++                s.agg.checks += 1;
++                s.agg.values += slot.values;
++                for &(c, k) in &slot.classes {
++                    s.agg.work.0[c] += k;
++                }
++            }
++        }
++        fresh.clear();
++        s.fresh = fresh;
++        // Sleepers that wake drop their registrations lazily; when a list
++        // outgrows its live entries, `wake_*` clears it, and a variable
++        // that is never written keeps at most one entry per sleep.
++        debug_assert!(s.agg.work.0.len() == CLASS_COUNT);
++    }
++
++    /// The tick stopped: every sleeper the tick has passed counts this
++    /// tick's check, the others do not (the loop never got to them).
++    pub(super) fn sleep_stop(&mut self) {
++        if self.sleep.count == 0 {
++            return;
++        }
++        for idx in 0..self.sleep.asleep.len() {
++            self.wake(idx);
++        }
++    }
++
++    /// End of the run: the per-rule counters and the ledger take what the
++    /// sleepers have not been given.
++    pub(super) fn sleep_finish(&mut self) {
++        if self.sleep.count == 0 {
++            return;
++        }
++        for idx in 0..self.sleep.asleep.len() {
++            if !self.sleep.asleep[idx] {
++                continue;
++            }
++            let s = std::mem::take(&mut self.sleep.slots[idx]);
++            self.sleep.asleep[idx] = false;
++            let n = u64::from(self.sleep.done.saturating_sub(s.since));
++            self.sleep_flush(&s, n);
++            self.sleep.slots[idx] = s;
++        }
++        self.sleep.count = 0;
++        self.sleep.agg = Agg::default();
++    }
++
++    /// Brings the lazily kept counters up to the end of the tick without
++    /// waking anyone (for the digest of `check_sleep`).
++    pub(super) fn sleep_checkpoint(&mut self) {
++        if self.sleep.count == 0 {
++            return;
++        }
++        for idx in 0..self.sleep.asleep.len() {
++            if !self.sleep.asleep[idx] {
++                continue;
++            }
++            let s = std::mem::take(&mut self.sleep.slots[idx]);
++            let n = u64::from(self.sleep.done.saturating_sub(s.since));
++            self.sleep_flush(&s, n);
++            self.sleep.slots[idx] = s;
++            let done = self.sleep.done;
++            let slot = &mut self.sleep.slots[idx];
++            slot.since = slot.since.max(done);
++        }
++    }
++
++    /// Everything a tick can have changed that the outcome shows, in parts, for
++    /// [`check_sleep`](super::check_sleep).
++    pub(super) fn digest(&self) -> [u64; 8] {
++        let sim = self;
++        use std::hash::{Hash, Hasher};
++        let part = |f: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| {
++            let mut h = std::collections::hash_map::DefaultHasher::new();
++            f(&mut h);
++            h.finish()
++        };
++        let c = &sim.cost;
++        [
++            part(&|h| {
++                [
++                    c.actions,
++                    c.values,
++                    c.peak_actions,
++                    c.peak_values,
++                    c.condition_checks,
++                    c.condition_values,
++                ]
++                .hash(h);
++                c.work.0.hash(h);
++                c.peak.0.hash(h);
++            }),
++            part(&|h| {
++                for w in &sim.work {
++                    (w.actions, w.values, w.condition_checks, w.condition_values).hash(h);
++                }
++            }),
++            part(&|h| {
++                for w in &sim.rule_classes {
++                    w.0.hash(h);
++                }
++            }),
++            part(&|h| format!("{:?}", sim.ledger.reliance()).hash(h)),
++            part(&|h| format!("{:?}", (&sim.globals, &sim.pvars)).hash(h)),
++            part(&|h| {
++                (
++                    sim.effects.len(),
++                    sim.rng,
++                    sim.tick_actions,
++                    sim.tick_values,
++                )
++                    .hash(h)
++            }),
++            part(&|h| format!("{:?}", (&sim.stop, &sim.clip, sim.world_gen)).hash(h)),
++            part(&|h| format!("{:?}", sim.world).hash(h)),
++        ]
++    }
++}
++
++/// What the per-tick digests are of, for the report of a difference.
++pub(super) const DIGEST_PARTS: [&str; 8] = [
++    "cost", "rules", "classes", "ledger", "vars", "effects", "stop", "world",
++];
+diff --git a/crates/overrust-workshop/src/sim/sleep_tests.rs b/crates/overrust-workshop/src/sim/sleep_tests.rs
+new file mode 100644
+index 0000000..b9213a6
+--- /dev/null
++++ b/crates/overrust-workshop/src/sim/sleep_tests.rs
+@@ -0,0 +1,158 @@
++//! Sleeping instances (`sleep.rs`): each program runs with them and
++//! without and the state is compared at the end of every tick
++//! ([`check_sleep`]). The programs aim at the edges of the design note:
++//! a write while sleepers are passed or not, the world, the order tracker,
++//! the tick budget and a stop inside a tick.
++
++use super::*;
++use crate::parse_workshop;
++use overrust_syntax::Diagnostics;
++
++fn parse(src: &str) -> Program {
++    let mut d = Diagnostics::new();
++    let p = parse_workshop(src, 0, &mut d);
++    assert!(!d.has_errors(), "{:?}", d.list);
++    p
++}
++
++fn cfg(ticks: u32) -> Config {
++    Config {
++        ticks,
++        ..Config::from_start()
++    }
++}
++
++fn skipped(src: &str, cfg: &Config) -> u64 {
++    match check_sleep(&parse(src), cfg) {
++        Ok(k) => k,
++        Err(e) => panic!("{e}"),
++    }
++}
++
++/// A rule filtered to one team whose condition does not read the player:
++/// only a change of the player's team wakes its instance.
++#[test]
++fn a_player_changing_team_wakes_its_filtered_instance() {
++    let src = r#"variables { global: 0: a player: 0: p }
++rule("tick") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a += 1; Loop If(Global.a < 30); } }
++rule("move") { event { Ongoing - Global; } conditions { Global.a == 30; } actions {
++    Wait(2, Ignore Condition);
++    Move Player To Team(Value In Array(All Players(Team 1), 0), Team 2, -1); } }
++rule("each") { event { Ongoing - Each Player; Team 1; All; } conditions { Global.a < 5; } actions {
++    Event Player.p += 1; Wait(0.05, Ignore Condition); Loop If Condition Is True; } }
++"#;
++    let c = Config {
++        scripted: true,
++        ..cfg(900)
++    };
++    assert!(skipped(src, &c) > 100);
++}
++
++/// Idle rules before and after a busy one, over a sweep of tick budgets:
++/// the budget test sees the sleepers the tick has passed, no others.
++#[test]
++fn the_tick_budget_counts_only_the_sleepers_the_tick_has_passed() {
++    let idle = |from: usize, to: usize| {
++        (from..to)
++            .map(|i| {
++                format!(
++                    "rule(\"idle {i}\") {{ event {{ Ongoing - Global; }} conditions {{ Global.c > {}; Global.b == 1; }} actions {{ Global.n += 1; }} }}\n",
++                    1_000_000 + i
++                )
++            })
++            .collect::<String>()
++    };
++    // A burst of actions in the one tick the counter reads 5, between the
++    // idle rules.
++    let busy = format!(
++        "rule(\"tick\") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.1, Ignore Condition); Global.a += 1; Loop; }} }}
++         rule(\"burst\") {{ event {{ Ongoing - Global; }} conditions {{ Global.a == 5; }} actions {{ {} }} }}
++",
++        "Global.n = 0;".repeat(40)
++    );
++    let src = format!(
++        "variables {{ global: 0: a 1: b 2: n 3: c }}\n{}{}{}",
++        idle(0, 40),
++        busy,
++        idle(40, 80)
++    );
++    let p = parse(&src);
++    let mut sleepy = 0;
++    for budget in 70..150 {
++        let c = Config {
++            tick_budget: Some(f64::from(budget)),
++            ..cfg(160)
++        };
++        match check_sleep(&p, &c) {
++            Ok(k) => sleepy += k,
++            Err(e) => panic!("budget {budget}: {e}"),
++        }
++    }
++    assert!(sleepy > 1000);
++    // The sweep reaches budgets only the sleepers' values push a tick over.
++    let clipped = (70..150)
++        .filter(|&b| {
++            let c = Config {
++                tick_budget: Some(f64::from(b)),
++                ..cfg(160)
++            };
++            simulate(&p, &c).clip.is_some_and(|k| k.tick > 5)
++        })
++        .count();
++    assert!(clipped > 5, "{clipped}");
++}
++
++/// A global rule reads a variable a player rule writes in the tick it
++/// has passed, and the other way round: the order reports are the same.
++#[test]
++fn order_reports_do_not_depend_on_sleeping() {
++    let src = r#"variables { global: 0: a 1: b 2: c player: 0: p 1: q }
++rule("g reads") { event { Ongoing - Global; } conditions { Event Player.p == 0; Global.a < 100000; } actions { Global.c += 1; } }
++rule("tick") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a += 1; Loop; } }
++rule("p writes a") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 25; } actions { Global.b += 1; Wait(0.5, Ignore Condition); } }
++rule("p reads b") { event { Ongoing - Each Player; All; All; } conditions { Global.b == 0; Global.a > 3; } actions { Event Player.q += 1; } }
++rule("g reads q") { event { Ongoing - Global; } conditions { Value In Array(All Players(All Teams), 1).q > 2; } actions { Global.c += 1; } }
++rule("p writes q") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 40; } actions { Event Player.q += 1; Wait(0.5, Ignore Condition); } }
++"#;
++    for join in [Join::SameTick, Join::NextTick, Join::After(5)] {
++        for order in [Order::ResumedFirst, Order::Listed, Order::PlayersFirst] {
++            let c = Config {
++                schedule: Schedule {
++                    join,
++                    order,
++                    ..Schedule::default()
++                },
++                ..cfg(700)
++            };
++            skipped(src, &c);
++        }
++    }
++}
++
++/// A global rule reads a variable in the tick after the first pass and a
++/// player rule writes it at the start: the join window reports it, and a
++/// sleeper that skipped that tick would not.
++#[test]
++fn the_join_window_is_never_slept_through() {
++    let src = r#"variables { global: 0: a 1: b }
++rule("g reads") { event { Ongoing - Global; } conditions { Global.b == 7; } actions { Global.a += 1; } }
++rule("p writes") { event { Ongoing - Each Player; All; All; } actions { Global.b = 1; } }
++rule("p writes late") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 99; } actions { Global.b = 1; } }
++"#;
++    for join in [
++        Join::SameTick,
++        Join::NextTick,
++        Join::After(1),
++        Join::After(2),
++        Join::After(3),
++    ] {
++        let c = Config {
++            schedule: Schedule {
++                join,
++                ..Schedule::default()
++            },
++            ..cfg(60)
++        };
++        skipped(src, &c);
++    }
++}

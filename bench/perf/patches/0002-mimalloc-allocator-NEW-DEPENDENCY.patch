@@ -1,0 +1,86 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 32c408b..629cede 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2,6 +2,40 @@
+ # It is not intended for manual editing.
+ version = 4
+ 
++[[package]]
++name = "cc"
++version = "1.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
++dependencies = [
++ "find-msvc-tools",
++ "shlex",
++]
++
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
++[[package]]
++name = "libmimalloc-sys"
++version = "0.1.49"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
++dependencies = [
++ "cc",
++]
++
++[[package]]
++name = "mimalloc"
++version = "0.1.52"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
++dependencies = [
++ "libmimalloc-sys",
++]
++
+ [[package]]
+ name = "overrust-catalog"
+ version = "1.0.0-rc.4"
+@@ -13,6 +47,7 @@ dependencies = [
+ name = "overrust-cli"
+ version = "1.0.0-rc.4"
+ dependencies = [
++ "mimalloc",
+  "overrust-catalog",
+  "overrust-compiler",
+  "overrust-debug",
+@@ -66,3 +101,9 @@ dependencies = [
+  "overrust-catalog",
+  "overrust-syntax",
+ ]
++
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+diff --git a/crates/overrust-cli/Cargo.toml b/crates/overrust-cli/Cargo.toml
+index 7674752..8d467c7 100644
+--- a/crates/overrust-cli/Cargo.toml
++++ b/crates/overrust-cli/Cargo.toml
+@@ -17,6 +17,7 @@ overrust-catalog.workspace = true
+ overrust-lsp.workspace = true
+ overrust-debug.workspace = true
+ overrust-pkg.workspace = true
++mimalloc = "0.1.52"
+ 
+ [lints]
+ workspace = true
+diff --git a/crates/overrust-cli/src/main.rs b/crates/overrust-cli/src/main.rs
+index 3c40825..eddf94a 100644
+--- a/crates/overrust-cli/src/main.rs
++++ b/crates/overrust-cli/src/main.rs
+@@ -1,4 +1,6 @@
+ //! `overrust`: the OverRust command-line compiler.
++#[global_allocator]
++static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+ 
+ mod accounting;
+ mod args;
