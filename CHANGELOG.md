@@ -7,6 +7,31 @@ version may change the language.
 
 ## [Unreleased]
 
+* **Fixed: `index_of` on an array of arrays.** The game's `Index Of Array
+  Value` looks for the first element of the needle in the rows laid end
+  to end (`[5, 6]` in `[[1, 2, 3], [5, 6]]` is 3), so `rows.index_of(row)`
+  gave the wrong position or found a row that was not there. It now asks
+  each row with `Array Contains`, which compares whole rows. A needle that
+  names the element of an enclosing closure, or is drawn in a condition,
+  is refused (E0549). `verify/arrays.ow` changes (re-paste).
+* **Fixed: constant folding at the number ceiling.** The game holds a
+  number above some point between 1e8 and 1e30 at one ceiling value, so
+  `3e38 / 1e30` is 1 and `3e38 > 1e30` False; the folder gave 3e8 and True.
+  It no longer folds an operand or a result above 1e8.
+* `--experimental const-forms` never writes `False` or `True` in an ordered
+  comparison or a `For` bound, nor for `players_within_radius`,
+  `is_in_view_angle` and `wait_until`: a False does not order as 0 in the
+  game.
+* The simulator follows the 2026-12-12 sitting (game 2.26.0.0), each a
+  ledger entry: a False orders below every number (`num.order-false`);
+  `Is Alive(Null)` is True and `Is Dead(Null)` False; `asin(2)` and
+  `acos(-2)` are not exactly 90 and 180; a number beyond the ceiling is held
+  there, shown 100000000, not 0; `Index Of Array Value` flattens rows and
+  `Array Contains` compares them whole; a leaving bot's icon stops
+  existing. What the rows leave open is recorded as unknown
+  (`num.ceiling-value`, `num.trig-ends`, `num.order-bool`,
+  `array.index-of-edge`, `world.alive-left`). Open still: vector plus a
+  number (F1j, F1k).
 * `overrust stats --by-function` reports where the elements go: each source
   function (std functions too) and rule with its own elements, its total
   with what it calls, and its calls, and a glue row for code with no

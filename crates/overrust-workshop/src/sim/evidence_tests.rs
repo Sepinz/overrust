@@ -120,6 +120,14 @@ fn f5a_a_null_player_is_alive_and_not_dead_and_the_two_agree() {
 }
 
 #[test]
+fn is_alive_of_a_non_player_is_reported_as_unmeasured() {
+    let o = run(&mode("Global.a = Array(Is Alive(0), Is Dead(0));"));
+    assert_eq!(global(&o, "a"), "{False, True}");
+    assert!(relies_on(&o, "world.alive-left"));
+    assert_eq!(evidence_of("world.alive-left"), fidelity::Evidence::Unknown);
+}
+
+#[test]
 fn is_alive_is_not_is_dead_for_every_kind_of_value() {
     // The rewrites of `opt` (check A9) and of `skip-if` rest on it: the
     // simulator keeps it for Null, numbers and players.
@@ -148,8 +156,10 @@ fn n3_the_arcsine_at_the_end_is_not_exactly_90_and_the_arccosine_not_180() {
     assert_eq!(global(&o, "a"), "-183.11 -167.85");
     // N3b: asin(2) - asin(1) is 0 exactly; asin(2) == 90 is False.
     assert_eq!(global(&o, "b"), "-183.11 0 False");
+    // asin(2) and acos(-2) are the measured arguments; asin(1) rests on a
+    // row partly under the title box, so it is reported as unmeasured.
     assert!(relies_on(&o, "num.trig-domain"));
-    assert!(!relies_on(&o, "num.trig-ends"));
+    assert!(relies_on(&o, "num.trig-ends"));
 }
 
 #[test]
@@ -196,11 +206,13 @@ fn numbers_below_the_ceiling_are_not_changed() {
          Global.a = Array(100000000 * 10 * Global.one, 1000000 * 1000000 * Global.one, 16777216 + Global.one);",
     ));
     assert_eq!(global(&o, "a"), "{1000000000, 999999995904, 16777216}");
-    assert!(relied(&o).is_empty(), "{:?}", relied(&o));
+    // Above 1e8 the game may hold a number at the ceiling: the run says
+    // so, though the simulator holds only a number beyond 1e30.
+    assert_eq!(relied(&o), ["num.ceiling-value"]);
 }
 
 #[test]
-fn the_ceiling_has_a_sign() {
+fn the_simulators_ceiling_has_a_sign_which_the_game_was_not_asked() {
     let o = run(&mode(
         "Global.one = 1; Global.big = ((((3 * 10000000000) * 10000000000) * 10000000000) * 100000000) * Global.one;
          Global.a = Array((0 - Global.big) * 10, Global.big * 10);",

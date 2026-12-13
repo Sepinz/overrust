@@ -792,9 +792,69 @@ impl<'a> Lowerer<'a> {
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
+                if f.ident == "index_of_array_value"
+                    && out.len() == 2
+                    && tys.first().is_some_and(|t| t.depth >= 2)
+                {
+                    let at = self.index_of_row(out[0], out[1], tys[1], span)?;
+                    return Some((at, ret));
+                }
                 Some((self.b.value(v, &out), ret))
             }
         }
+    }
+
+    /// `Index Of Array Value(rows, row)` on an array of arrays: the position
+    /// of the first row equal to `row`, or -1.
+    ///
+    /// The game's own value does not search rows. It looks for the first
+    /// element of `row` in the rows laid end to end and gives the position
+    /// in that flat list: `[5, 6]` in `[[1, 2, 3], [5, 6]]` is 3, and in
+    /// `[[1, 2], [6, 5]]` 3 as well, though there is no such row (n-ledger.ow
+    /// R4a to R4h, 2026-12-12, game 2.26.0.0). `Array Contains` does compare
+    /// whole rows, so each row is asked in turn: `Index Of Array Value(
+    /// Mapped Array(rows, Array Contains(Array(Current Array Element),
+    /// row)), True)`. The row is read for every element, so it is copied
+    /// first when it is an expression that gives another value each time or
+    /// reads another closure's element (E0549).
+    fn index_of_row(
+        &mut self,
+        rows: ExprId,
+        row: ExprId,
+        row_ty: Type,
+        span: Span,
+    ) -> Option<ExprId> {
+        if self.reads_closure_element(row) {
+            self.err(
+                "E0549",
+                "`index_of` on an array of arrays cannot search for the element of an enclosing closure",
+                span,
+            )
+            .with_note(
+                "the game's `Index Of Array Value` looks for a row's first element in the rows laid end to end, so a row is found by asking each row in a closure of its own, which would name its own element",
+            )
+            .with_help("search with a `for` loop over the rows, or give the row a name outside the closure");
+            return None;
+        }
+        let row = self.snapshot(row, row_ty);
+        if crate::opt::nondeterministic(&self.b, row) {
+            self.err(
+                "E0549",
+                "`index_of` on an array of arrays cannot search for a value drawn here",
+                span,
+            )
+            .with_note("each row is compared in turn, and a draw would be made again for each")
+            .with_help("store the draw in a `let` first (`let r = ..; rows.index_of(r)`)");
+            return None;
+        }
+        let contains = self.cat.value_by_ident("array_contains")?;
+        let index_of = self.cat.value_by_ident("index_of_array_value")?;
+        let element = self.b.value0(self.sp.current_array_element);
+        let one_row = self.b.value(self.sp.array, &[element]);
+        let same = self.b.value(contains, &[one_row, row]);
+        let asked = self.b.value(self.sp.mapped_array, &[rows, same]);
+        let yes = self.b.bool(true);
+        Some(self.b.value(index_of, &[asked, yes]))
     }
 
     /// `custom_string("{0} of {1}", a, b)`: the game's own placeholders,

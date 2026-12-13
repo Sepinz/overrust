@@ -16,9 +16,9 @@
 //! Effects, beam effects and icons stop at 128 as well (entities.ow N4
 //! to N6, 2026-12-09: 128 of 200 of each kind alone). There a refused
 //! creation does change `Last Created Entity`, once: 129 changes in 200
-//! creations, read here as null ([`Live::refused`]). That they share the
-//! 128, as texts do, is taken, not measured: a refusal records
-//! `fidelity::ENTITY_CAP`.
+//! creations, read as null ([`Live::refused`]; pools.ow E3c, 2026-12-12).
+//! The three kinds share the 128 (pools.ow E2a, 2026-12-12): a refusal
+//! records `fidelity::ENTITY_CAP`.
 //!
 //! Kinds that end by themselves (damage and heal over time, after their
 //! duration) are not tracked: nothing counts them and none re-evaluates.
@@ -75,8 +75,8 @@ pub const TEXT_LIMIT: u32 = 128;
 
 /// The game's limit on effects, beam effects and icons at once
 /// (entities.ow N4 to N6, 2026-12-09: 128 of 200 created, each kind
-/// alone); shared by the three kinds as texts share theirs (taken, not
-/// measured: `fidelity::ENTITY_CAP`).
+/// alone); shared by the three kinds (pools.ow E2a, 2026-12-12:
+/// `fidelity::ENTITY_CAP`).
 pub const ENTITY_LIMIT: u32 = 128;
 
 pub(crate) const KINDS: &[Kind] = &[
@@ -127,7 +127,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_effect", "create_beam_effect"],
         destroys: &["destroy_effect", "destroy_all_effects"],
         limit: Some(ENTITY_LIMIT),
-        limit_check: Some("N4 and N6, 2026-12-09"),
+        limit_check: Some("N4 and N6, 2026-12-09; shared 128: E2a, 2026-12-12"),
         duration: None,
         counts: Counts::Entity,
     },
@@ -136,7 +136,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_icon"],
         destroys: &["destroy_icon", "destroy_all_icons"],
         limit: Some(ENTITY_LIMIT),
-        limit_check: Some("N5, 2026-12-09"),
+        limit_check: Some("N5, 2026-12-09; shared 128: E2a, 2026-12-12"),
         duration: None,
         counts: Counts::Entity,
     },
@@ -273,6 +273,10 @@ pub struct Live {
     /// (nulls.ow U14). One entry per one destroyed, for the run, like
     /// `tracked`'s byte per object made.
     destroyed: HashSet<u64, BuildHasherDefault<Handles>>,
+    /// Of those, the icons (not effects, which nulls.ow U14 saw): what
+    /// `Entity Exists` says of them is not measured
+    /// (`fidelity::EXISTS_DESTROYED_OTHER`).
+    destroyed_icons: HashSet<u64, BuildHasherDefault<Handles>>,
     /// What the last [`Self::apply`] refused over a limit counts towards.
     last_refused: Option<Counts>,
     /// Per kind of `CREATIONS`, whether each object made was of a tracked
@@ -304,6 +308,7 @@ impl Default for Live {
             maker: None,
             made_by: HashMap::new(),
             destroyed: HashSet::default(),
+            destroyed_icons: HashSet::default(),
             last_refused: None,
             tracked: vec![Vec::new(); CREATIONS.len()],
             seen: HashSet::default(),
@@ -366,12 +371,19 @@ impl Live {
             Does::Destroy { kind, all } => {
                 if KINDS[usize::from(kind)].counts == Counts::Entity {
                     let set = &self.sets[usize::from(kind)];
+                    let icons = KINDS[usize::from(kind)].creates == ["create_icon"];
                     if all {
                         self.destroyed.extend(set.keys().copied());
+                        if icons {
+                            self.destroyed_icons.extend(set.keys().copied());
+                        }
                     } else if let Some(Value::Opaque(h)) = args.first()
                         && set.contains_key(h)
                     {
                         self.destroyed.insert(*h);
+                        if icons {
+                            self.destroyed_icons.insert(*h);
+                        }
                     }
                 }
                 let set = &mut self.sets[usize::from(kind)];
@@ -489,6 +501,11 @@ impl Live {
                 (false, false)
             }
         })
+    }
+
+    /// Whether `handle` is an icon a destroy action removed.
+    pub(crate) fn destroyed_icon(&self, handle: u64) -> bool {
+        self.destroyed_icons.contains(&handle)
     }
 
     /// What the last [`Self::apply`] refused over a limit counts towards,

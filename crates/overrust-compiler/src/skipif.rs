@@ -18,8 +18,13 @@
 //! temporary inside a rule with a counted jump (it reports an error).
 //!
 //! `!c` is written without a `Not` (which would cost the saving). `Is Alive`
-//! as `Is Dead` is left out: A9 did not cover a Null player, a player who
-//! left or hero select.
+//! as `Is Dead` is still left out, but no longer for want of evidence: A9
+//! did not cover a Null player, a player who left or hero select, and
+//! f5-alive.ow F5a to F5e (2026-12-12, game 2.26.0.0) did: `Is Alive ==
+//! !Is Dead` held for Null (Alive True, Dead False), the
+//! host at hero select and a bot about to leave. The rewrite is safe on
+//! that evidence; enabling it is a choice for a later change, since it
+//! changes this pass's output.
 //!
 //! * `!x` is `x`: `If(!x)` runs when `x` is falsy, `Skip If(x)` skips when
 //!   it is truthy, for any type;

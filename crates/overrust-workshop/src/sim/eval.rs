@@ -79,8 +79,9 @@ pub(crate) enum Op {
     /// N9, 2026-12-09: `abs(vector(-3, 4, 0))` is 5).
     Abs,
     /// Arcsine or arccosine: an argument outside [-1, 1] is clamped. The
-    /// second function says which ends the game was measured at
-    /// (`num.trig-domain`): the others are exact (`num.trig-ends`).
+    /// second function says which arguments the game was measured at
+    /// (`num.trig-domain`: the arcsine of 2, the arccosine of -2); at
+    /// other ends the result is the same value or exact (`num.trig-ends`).
     Arc(F1, fn(f64) -> bool),
     Binary(Arith),
     Round,
@@ -240,7 +241,7 @@ pub(crate) fn ops() -> &'static [Op] {
                             x.clamp(-1.0, 1.0).asin().to_degrees()
                         }
                     },
-                    |x| x >= 1.0,
+                    |x| x == 2.0,
                 ),
             ),
             (
@@ -257,7 +258,7 @@ pub(crate) fn ops() -> &'static [Op] {
                             x.clamp(-1.0, 1.0).acos().to_degrees()
                         }
                     },
-                    |x| x <= -1.0,
+                    |x| x == -2.0,
                 ),
             ),
             (
@@ -565,9 +566,14 @@ where
             _ => {}
         }
         let r = arith(op, a, b);
-        if !r.is_finite() || r.abs() > super::value::NUMBER_CEILING {
-            self.rely(f::OVERFLOW.dep());
+        // The ceiling begins somewhere in (1e8, 1e30]: a result above 1e8
+        // may be M in the game (`num.ceiling-value`), though only one
+        // beyond 1e30 is held here.
+        if !r.is_finite() || r.abs() > 1e8 {
             self.rely(f::CEILING_VALUE.dep());
+            if r.abs() > super::value::NUMBER_CEILING || !r.is_finite() {
+                self.rely(f::OVERFLOW.dep());
+            }
         }
         // Held at the ceiling by `f32_num` (`num.overflow`), or flushed
         // to 0 below; seen for one result only (N5).
@@ -1422,11 +1428,11 @@ where
             }
             // `Is Dead` is `Not(Is Alive)` for every value, Null included:
             // the rewrite of `opt` and the experimental `skip-if` rest on it
-            // (check A9; f5-alive.ow F5a to F5e, 2026-12-12). Of Null the
+            // (check A9; f5-alive.ow F5a, F5c to F5e, 2026-12-12). Of Null the
             // game gives Is Alive True and Is Dead False (`world.alive-null`);
             // of a number or another value that is no player, the simulator
-            // gives the reverse, unmeasured (`world.alive-left` for a player
-            // who left, whose last state is kept).
+            // gives the reverse, and of a player who left their last state:
+            // both unmeasured (`world.alive-left`).
             Op::IsAlive | Op::IsDead => {
                 let alive = match self.arg(args, 0, ev) {
                     Value::Null => {
@@ -1435,9 +1441,15 @@ where
                     }
                     Value::Player(p) => {
                         self.read_world(usize::from(p), super::memo::ID);
+                        if self.has_left(usize::from(p)) {
+                            self.rely(fidelity::ALIVE_LEFT.dep());
+                        }
                         self.world.get(usize::from(p)).is_some_and(|w| w.alive)
                     }
-                    _ => false,
+                    _ => {
+                        self.rely(fidelity::ALIVE_LEFT.dep());
+                        false
+                    }
                 };
                 Value::Bool(alive == matches!(op, Op::IsAlive))
             }
@@ -1624,6 +1636,9 @@ where
                 && self.live.exists(*h).is_some_and(|(_, destroyed)| destroyed)
             {
                 self.rely(super::fidelity::EXISTS_DESTROYED.dep());
+                if self.live.destroyed_icon(*h) {
+                    self.rely(super::fidelity::EXISTS_DESTROYED_OTHER.dep());
+                }
             }
         }
         // What modelled state or an action settles (`held.rs`): not a draw.

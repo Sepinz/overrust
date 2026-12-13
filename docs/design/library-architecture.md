@@ -67,11 +67,12 @@ the countdown was both clear and cheaper than any rule that polls it.
 The measured limits bear on who should size state:
 
 - effects, beams and icons stop at **128 each when created alone**
-  (`verify/entities-observed.txt` N4–N6); whether they share one 128 is
-  untested;
-- texts stop at **128** (L1), but L1's texts were visible to nobody and
-  came from one global rule: whether the budget is one pool or **per
-  viewer** is unmeasured;
+  (`verify/entities-observed.txt` N4–N6) and **share one 128** (pools.ow
+  E2a, measured 2026-12-12, game 2.26.0.0), apart from the texts' 128
+  (E2b);
+- texts stop at **128** (L1), in **one server-wide pool counted per
+  text, not per viewer** (pools.ow E1a, E1c, 2026-12-12, game 2.26.0.0);
+  an icon made for a bot that left no longer exists (E5d);
 - **128 global and 128 player variables**, and every struct field is a
   variable (the port: `Round` costs 3, `Circle` 2, `Countdown` 1).
 
@@ -223,8 +224,8 @@ moves state sizing into the library.
 - **Towards library-owned state (a package that owns a registry or a
   budget, or (c)):** the in-game sheet (question 8) shows that the leaver's player
   variables cannot be read on `player_left` *and* a mode-declared registry
-  costs too many variables; or the entity and text caps turn out to be one
-  server-wide pool that every library must share, so one owner of the
-  count is safer than many.
+  costs too many variables; or the caps, now measured as one server-wide
+  pool for texts and one for effects, beams and icons (E1, E2, 2026-12-12),
+  are judged to need one owner of the count, safer than many.
 - **Towards std placement for `entity`/`ui`:** the owner wants them in the
   playground before packages are.
