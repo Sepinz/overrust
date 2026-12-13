@@ -1,4 +1,4 @@
-paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-126-g64f124e-dirty sha256:9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8
+paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-127-ge6d89dc sha256:9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8
 p1-textcap	T0	LCE kind after a refused effect	C10	control	1	1
 p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128	128, 128
 p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0	0
