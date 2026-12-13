@@ -1,13 +1,16 @@
 //! std::entity (unstable), in the simulator: handles, pools, budgets, and
 //! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
 //! global sweep), as docs/std/entity.md shows them.
-use std::entity::{Fx, Marker, Hud, Pool, Throttle, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
+use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, drop, entities_free, entities_fit, texts_free, texts_fit};
 
 const TRAIL_MAX: Number = 3;
 
 global ring: Fx;
 global flag: Marker;
 global label: Hud;
+global sign: WorldText;
+global hbar: HudBar;
+global wbar: WorldBar;
 global spare: Fx;
 global trails: Pool<Fx> = Pool::empty();
 global marks: Pool<Marker> = Pool::empty();
@@ -313,4 +316,41 @@ fn update_reads_the_server_load() {
     // value: only check that a level comes out.
     load.update(180, 240, 20);
     assert(load.level() == 0 || load.level() == 1 || load.level() == 2);
+}
+
+#[test]
+fn every_text_handle_destroys_its_own_kind() {
+    create_in_world_text(visible_to: all_players(), header: "Here", position: vector(0, 0, 0));
+    sign = WorldText::adopt();
+    create_progress_bar_hud_text(visible_to: all_players(), value: 50);
+    hbar = HudBar::adopt();
+    create_progress_bar_in_world_text(
+        visible_to: all_players(),
+        value: 50,
+        position: vector(0, 0, 0),
+    );
+    wbar = WorldBar::adopt();
+    assert_eq(text_count(), 3);
+    assert(!sign.is_none() && !hbar.is_none() && !wbar.is_none());
+    sign.destroy();
+    assert_eq(text_count(), 2);
+    hbar.destroy();
+    assert_eq(text_count(), 1);
+    wbar.destroy();
+    assert_eq(text_count(), 0);
+    assert(sign.is_none() && hbar.is_none() && wbar.is_none());
+    assert(WorldText::none().is_none());
+    assert(HudBar::none().is_none());
+    assert(WorldBar::none().is_none());
+}
+
+#[test]
+fn exists_reads_true_for_a_live_effect() {
+    make_effect();
+    ring = Fx::adopt();
+    assert(ring.exists());
+    // After the destroy, `Entity Exists` of an effect still reads True in
+    // the game (nulls U14): that is why handles answer with `is_none()`.
+    ring.destroy();
+    assert(ring.is_none());
 }
