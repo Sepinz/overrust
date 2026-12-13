@@ -16,7 +16,7 @@ use std::fmt::Write;
 
 fn num(x: f64) -> String {
     if x.is_finite() {
-        format!("{}", (x * 1000.0).round() / 1000.0)
+        format!("{}", (x * 1e6).round() / 1e6)
     } else {
         "null".into()
     }
