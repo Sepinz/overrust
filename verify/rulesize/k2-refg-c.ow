@@ -1,0 +1,103 @@
+settings
+{
+    main {
+        Description: "OverRust rule-size probe k2-refg-c: global variable reads, 20 per action, 62 times. Import it, open Workshop > Script Diagnostics and read the size of the largest rule. Nothing runs."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: never
+	player:
+		0: x
+		1: y
+}
+
+rule("size k2-refg-c")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+		Global.a = Array(Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b, Global.b);
+	}
+}

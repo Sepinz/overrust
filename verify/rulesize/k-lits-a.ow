@@ -1,0 +1,79 @@
+settings
+{
+    main {
+        Description: "OverRust rule-size probe k-lits-a: enum literals, 20 `Hero(Ana)` per action, 38 times. Import it, open Workshop > Script Diagnostics and read the size of the largest rule. Nothing runs."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: never
+	player:
+		0: x
+		1: y
+}
+
+rule("size k-lits-a")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+	}
+}

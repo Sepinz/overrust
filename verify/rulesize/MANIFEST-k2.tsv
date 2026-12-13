@@ -1,0 +1,8 @@
+name	sha256	sized_kb	what it measures
+k2-refg-a.ow	59c6a43717cc4bd29a63f3b01811a62c749247abf22688795d92c9e49d5c1fff	9.7	global variable reads, 20 per action; 12 times
+k2-refg-b.ow	27846f01fa9e93ac5dac04aa2e76037f331a322e986455b912ae0bd06500d5e9	25.1	global variable reads, 20 per action; 31 times
+k2-refg-c.ow	373f5f53b98bd136be5ef2e7a35228d7044200cc110f3641b645af85ed42e01e	50.2	global variable reads, 20 per action; 62 times
+k2-refp-a.ow	deedf1810ceac2eae3ba941e1383db666319c2c7a69bf4303fb51ada213ea0bf	20.0	player variable reads, 20 `Event Player.x` per action; 20 times
+k2-refp-b.ow	1c071e5e2c80d399c69de88cc2e6b8970e791a2d596f73455809b336bbb78749	40.0	player variable reads, 20 `Event Player.x` per action; 40 times
+k2-refs-a.ow	7860fcf2e740f3649196238fde2e294861943e63d060e72eb7fdad4a09612964	20.0	bare subroutine names, `Call Subroutine(sub)`; 455 times
+k2-refs-b.ow	cd7bf5cea4bebaa128b85282ab346523810bdd039e28464e970af8c0cc16cbcc	50.0	bare subroutine names, `Call Subroutine(sub)`; 1136 times

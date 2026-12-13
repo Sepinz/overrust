@@ -21,6 +21,7 @@ know anything about the Workshop.
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions. Read on 2026-12-11: `widths/observed/widths.tsv`. See [Font width readings](#font-width-readings-widthsow). |
 | `compressed.ow` | Compressed-array checks K1 to K16, from `compressed.opy` (Phase II D4): OverRust's own encoding of `compressed([...])` decoded in game and compared, value by value, with the same array written plainly. Each row shows PASS or FAIL. See [Compressed-array checks](#compressed-array-checks-compressedow). Read 2026-12-11 (rerun, rows in three rules): K1 to K16 all PASS (`compressed-observed.txt`). |
+| `rulesize/` | Rule-size probes (Phase III), written by `rulesize/gen.py`: `r1` to `r14` (number-heavy shapes), `k-*` (one kind each, two sizes; read 2026-12-12), `k2-*` (narrower: global reads, player reads, bare subroutine names; not read) and `points/`, the large pastes the model was fitted to. Each holds one big rule that does nothing. See [Rule-size readings](#rule-size-readings-rulesize) and `rulesize/README.md`. |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); L3 passed on one English client (2026-12-11); two clients at once are still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
@@ -847,6 +848,39 @@ spike or stops a rule.
 
 `tests/compressed_paste.rs` checks that the paste is the compiled source
 and that the simulator shows sixteen `PASS`.
+
+## Rule-size readings (`rulesize/`)
+
+The game refuses a rule of 98 KB or more by its own measure (Script
+Diagnostics: "size of largest rule"), with "CUSTOM GAME SETTINGS TOO
+LARGE" on import. That figure is not the rule's text: `outline.ow`'s
+largest rule is 29 KB of text and measured 72 KB in game (2026-12-12), and
+the 30 KB "Rows" rule of `compressed.ow` measured 101 KB (2026-12-11).
+`crates/overrust-workshop/src/rule_size.rs` estimates it per kind of
+thing in the rule, fitted to 22 readings (the large pastes below and the
+`k-*` probes read 2026-12-12), and the compiler warns (W0503) when 1.05
+times the estimate reaches 98 KB. Two earlier models were refuted by the
+readings. How to read the probes, the refusal and the reset trap (import
+`k-empty.ow` after a refusal) are in [`rulesize/README.md`](rulesize/README.md);
+the questions still open are question 8 in
+[docs/design/phase3-work-packages.md](../docs/design/phase3-work-packages.md).
+
+The large pastes (`rulesize/points/`; counts by `overrust stats`, the
+game's own element count for the whole paste equal in every case):
+
+| Point | Paste | Largest rule | Elements | Game |
+|---|---|---|---|---|
+| A | `a-verify-fdafb58.ow` (2713 elements) | OverRust verification | 2,611 | 78 KB |
+| B | `b-outline-4506f20.ow` (3339) | OverRust outline verification | 2,654 | 72 KB |
+| C | `c-compressed-a368301.ow` (6423) | Rows | 5,546 | 101 KB, refused |
+| D | `d-compressed-split-739dd15.ow` (6443) | Rows 3 (Rows 1 to 3 are not told apart) | 2,631 | 43 KB |
+| F | `f-debug-a368301.ow` (5029) | Lists | 4,843 | loaded, not read |
+| G | `g-promo-o9-5bd6247-en-US.ow` (3,923; the sitting's paste read 3,924) | OverRust v0.9 promotion audit O9 | 3,553 | 95 KB, loaded |
+
+`widths.ow` (point E) also loaded, without a reading. Run `python
+verify/rulesize/gen.py --check` to see that the pastes are current; a test
+(`crates/overrust-compiler/tests/rule_size.rs`) checks the points' counts
+and the estimate against every reading.
 
 ## Null readings (`nulls.ow`)
 
