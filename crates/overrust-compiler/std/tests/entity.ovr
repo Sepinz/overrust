@@ -19,6 +19,7 @@ global sweep: Bool;
 global died_seen: Number;
 global spot: Vector = vector(1, 2, 3);
 global load: Throttle = Throttle::calm();
+global twin: Throttle = Throttle::calm();
 
 fn make_effect() {
     create_effect(
@@ -359,12 +360,89 @@ fn the_throttle_moves_with_hysteresis() {
     assert_eq(load.level(), 0);
 }
 
+// The throttle's edges, with busy 180, over 240 and gap 20: 160
+// (`busy - gap`), 180 (`busy`), 220 (`over - gap`) and 240 (`over`).
+// `observe` takes the reading, so these rest on nothing the simulator
+// stands in for.
+
+/// The level, `is_calm` and `allows` agree with `want` at every level.
+fn assert_level(want: Number) {
+    assert_eq(load.level(), want);
+    assert(load.is_calm() == (want == CALM));
+    assert(load.allows(CALM) == (want == CALM));
+    assert(load.allows(BUSY) == (want != OVERLOADED));
+    assert(load.allows(OVERLOADED));
+}
+
 #[test]
-fn update_reads_the_server_load() {
-    // The simulator's `Server Load Average` is a stand-in, not a game
-    // value: only check that a level comes out.
-    load.update(180, 240, 20);
-    assert(load.level() == CALM || load.level() == BUSY || load.level() == OVERLOADED);
+fn the_throttle_turns_busy_at_busy_and_not_below() {
+    load = Throttle::calm();
+    load.observe(179, 180, 240, 20);
+    assert_level(CALM);
+    load.observe(180, 180, 240, 20);
+    assert_level(BUSY);
+}
+
+#[test]
+fn the_throttle_stays_busy_down_to_busy_less_gap() {
+    load = Throttle::calm();
+    load.observe(180, 180, 240, 20);
+    load.observe(160, 180, 240, 20);
+    assert_level(BUSY);
+    load.observe(159, 180, 240, 20);
+    assert_level(CALM);
+}
+
+#[test]
+fn the_throttle_overloads_at_over_and_not_below() {
+    load = Throttle::calm();
+    load.observe(239, 180, 240, 20);
+    assert_level(BUSY);
+    load.observe(240, 180, 240, 20);
+    assert_level(OVERLOADED);
+}
+
+#[test]
+fn the_throttle_stays_overloaded_down_to_over_less_gap() {
+    load = Throttle::calm();
+    load.observe(240, 180, 240, 20);
+    load.observe(220, 180, 240, 20);
+    assert_level(OVERLOADED);
+    load.observe(219, 180, 240, 20);
+    assert_level(BUSY);
+    // Busy again, the gap below `busy` still applies.
+    load.observe(160, 180, 240, 20);
+    assert_level(BUSY);
+}
+
+#[test]
+fn the_throttle_goes_from_calm_to_overloaded_and_back_in_one_reading() {
+    load = Throttle::calm();
+    load.observe(240, 180, 240, 20);
+    assert_level(OVERLOADED);
+    load.observe(159, 180, 240, 20);
+    assert_level(CALM);
+}
+
+#[test]
+fn update_observes_the_server_load() {
+    // STAND-IN: this test rests on the simulator's `Server Load Average`,
+    // which is not a game value (it fails under `--fidelity strict`, as it
+    // should). What it checks is the library's, not the load's: `update`
+    // moves the level as `observe` does for the reading of the same tick.
+    // The thresholds sit at the reading, so a reading other than the
+    // load (an `update` that observed 0, say) lands on another level
+    // unless the stand-in reads between -0.5 and 0.
+    let r = server_load_average();
+    load = Throttle::calm();
+    twin = Throttle::calm();
+    load.update(r, r + 1000, 0);
+    twin.observe(r, r, r + 1000, 0);
+    assert_eq(load.level(), BUSY);
+    assert_eq(load.level(), twin.level());
+    load = Throttle::calm();
+    load.update(r + 0.5, r + 1000, 0);
+    assert_eq(load.level(), CALM);
 }
 
 #[test]

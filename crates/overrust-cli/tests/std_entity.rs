@@ -52,7 +52,9 @@ fn the_glue_rules_are_the_same_in_the_docs_the_example_and_the_template() {
     let names: Vec<&str> = glue.iter().map(|b| &b[..b.find(':').unwrap()]).collect();
     assert_eq!(names, ["// E1", "// E2", "// E3", "// E4"], "{glue:#?}");
     for file in [EXAMPLE, TEMPLATE] {
-        let src = read(file);
+        // A copy inside `/* */` is text, not a rule: compare against the
+        // code only.
+        let src = without_block_comments(&read(file));
         for block in &glue {
             assert!(
                 src.contains(block.as_str()),
@@ -67,6 +69,80 @@ fn the_glue_rules_are_the_same_in_the_docs_the_example_and_the_template() {
             .sum();
         assert_eq!(in_file, in_docs, "{file}");
     }
+}
+
+/// `src` without its `/* */` comments (nested ones too). Line comments
+/// stay: the glue rules' own comments are part of the text compared.
+fn without_block_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut depth = 0usize;
+    let mut rest = src;
+    while !rest.is_empty() {
+        if rest.starts_with("/*") {
+            depth += 1;
+            rest = &rest[2..];
+        } else if depth > 0 && rest.starts_with("*/") {
+            depth -= 1;
+            rest = &rest[2..];
+        } else {
+            let c = rest.chars().next().unwrap();
+            if depth == 0 {
+                out.push(c);
+            }
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out
+}
+
+/// The names of the rules a file compiles to (`rule("...")` in the
+/// Workshop text).
+fn compiled_rule_names(file: &str) -> Vec<String> {
+    let o = Command::new(EXE)
+        .arg("compile")
+        .arg(root().join(file))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{file} does not compile");
+    String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| l.strip_prefix("rule(\"")?.strip_suffix("\")"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn every_documented_glue_rule_is_compiled_in_the_example_and_the_template() {
+    let names: Vec<String> = documented_glue()
+        .iter()
+        .flat_map(|b| {
+            b.lines()
+                .filter_map(|l| l.strip_prefix("rule \"")?.split('"').next())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(names.len(), 5, "{names:?}");
+    for file in [EXAMPLE, TEMPLATE] {
+        let compiled = compiled_rule_names(file);
+        for n in &names {
+            assert!(
+                compiled.contains(n),
+                "{file} compiles to no rule \"{n}\": {compiled:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_glue_rule_inside_a_block_comment_is_not_counted() {
+    let glue = documented_glue();
+    let e1 = &glue[0];
+    let hidden = format!("/* {e1} */\n");
+    assert!(!without_block_comments(&hidden).contains(e1.as_str()));
+    let nested = format!("/* /* x */ {e1} */\n");
+    assert!(!without_block_comments(&nested).contains(e1.as_str()));
+    assert!(without_block_comments(e1).contains(e1.as_str()));
 }
 
 /// Rule `name` of `src`, with the comment and attribute lines just above it.
