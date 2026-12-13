@@ -116,6 +116,13 @@ class Builder:
     def tick(self):
         self.add(P.Tick(1))
 
+    def kinds_for(self, family: str) -> tuple:
+        """Every kind for probes; for regression sequences, the kinds whose
+        `family` parameter is known (else the bot could never leave)."""
+        if self.kind == "probe":
+            return P.KINDS
+        return tuple(k for k in P.KINDS if self.params.get(f"{family}.{k}") != "unknown")
+
     def present_bots(self) -> list[str]:
         return [p.name for p in self.world.players[1:] if p.present]
 
@@ -300,8 +307,10 @@ class Builder:
                 return
             b = fresh[0]
             self.add(P.Join(b))
+            own_kinds = self.kinds_for("leave_removes_own")
+            seen_kinds = self.kinds_for("leave_removes_viewer_only")
             for _ in range(self.rng.randint(1, 3)):
-                kind = self.rng.choice(P.KINDS)
+                kind = self.rng.choice(own_kinds)
                 var = self.new_var(kind)
                 self.add(P.Create(kind, var, b, self.rng.choice(["all", "none", b])))
                 if self.layer == "lib" and self.rng.random() < 0.5:
@@ -309,7 +318,7 @@ class Builder:
                     if pools:
                         self.add(L.Keep(pools[0], var, b))
             for _ in range(self.rng.randint(0, 2)):
-                kind = self.rng.choice(P.KINDS)
+                kind = self.rng.choice(seen_kinds)
                 self.add(P.Create(kind, self.new_var(kind), "global", b))
             if self.layer == "lib":
                 for pool in sorted(self.pools):

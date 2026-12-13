@@ -60,6 +60,7 @@ ROWS: dict[str, tuple[str, str, str]] = {
 OUT_OF_MODEL: dict[str, str] = {
     "C23": "a pacing constraint, enforced by the generator (heavy actions per tick)",
     "C31": "the generator only makes dummy bots leave",
+    "C34": "the model reads presence directly; libspec.ReleaseGone relies on it (an owner that left reads not existing)",
     "C35": "generated programs have no looping player rules",
 }
 
