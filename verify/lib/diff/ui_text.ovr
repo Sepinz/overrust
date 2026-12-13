@@ -1,4 +1,4 @@
-// std::ui (lib-ui-2 728dcff): one call of every creating function, compiled. diff/librun.py's
+// std::ui (lib-ui-3 067ce5c): one call of every creating function, compiled. diff/librun.py's
 // `ui-text` oracle compares the compiled rule with diff/ui_text.expected.ow, which is the pristine build's
 // output, its Create lines checked against docs/std/ui.md (locations, fonts, re-evaluation, visible to).
 use std::entity::{Hud, HudBar, WorldBar, WorldText, Handle};

@@ -948,7 +948,7 @@ PASTES = {"p1-textcap": P1, "p2-ids": P2, "p3-destroys": P3, "p4-leave": P4, "p6
 P5 = p5.source(SETTINGS, COMMON, START, top)
 P7 = p7.source(SETTINGS, COMMON, START, top)
 # Pastes that use std::entity. P5 is compiled with the fix round's build
-# (lib-entity 0fb6ad6); P7 with the first round's (435897f): its row D reads
+# (its library and glue as of lib-ui-3 067ce5c); P7 with the first round's (435897f): its row D reads
 # `Hud::adopt`, which the fix round removed.
 LIB_PASTES = {"p5-entity": P5, "p7-entity-facts": P7}
 LIB_SECONDS = {"p5-entity": 90, "p7-entity-facts": 150, "p5-entity@435897f": 90}
@@ -1106,8 +1106,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P7 pastes.")
     ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST)")
     ap.add_argument("--entity-overrust", help="a lib-entity 435897f build, for P7 (else $OVERRUST_ENTITY)")
-    ap.add_argument("--entity-fix-overrust", help="a lib-entity 0fb6ad6 build, for P5 (else $OVERRUST_ENTITY_FIX)")
-    ap.add_argument("--ui-overrust", help="a lib-ui-2 728dcff build, for P5-ui (else $OVERRUST_UI)")
+    ap.add_argument("--entity-fix-overrust", help="a lib-ui-3 067ce5c build, for P5 (else $OVERRUST_ENTITY_FIX)")
+    ap.add_argument("--ui-overrust", help="a lib-ui-3 067ce5c build, for P5-ui (else $OVERRUST_UI)")
     a = ap.parse_args(argv)
     binary = find_binary(a.overrust)
     build = identify(binary)
@@ -1140,9 +1140,9 @@ def main(argv=None) -> int:
              f"(sha256 {build['sha256']})")
     lib_stamp = (f"# p7-entity-facts: built and simulated with overrust lib-entity {LIB_COMMIT} "
                  f"(sha256 {lib_build['sha256']})")
-    fix_stamp = (f"# p5-entity: built and simulated with overrust lib-entity {FIX_COMMIT} "
+    fix_stamp = (f"# p5-entity: built and simulated with overrust lib-ui-3 {FIX_COMMIT} "
                  f"(sha256 {fix_build['sha256']})")
-    ui_stamp = f"# p5-ui: built and simulated with overrust lib-ui-2 {UI_COMMIT} (sha256 {ui_build['sha256']})"
+    ui_stamp = f"# p5-ui: built and simulated with overrust lib-ui-3 {UI_COMMIT} (sha256 {ui_build['sha256']})"
     lines = [stamp, lib_stamp, fix_stamp, ui_stamp, "file\tbytes\tsha256"]
     for f in files:
         lines.append(f"{f.name}\t{f.stat().st_size}\t{sha(f)}")
@@ -1152,11 +1152,11 @@ def main(argv=None) -> int:
     for row in EXPECTED:
         got = reads_for(row[0], row[1], row[2]).format(**sims[row[0]])
         if row[0] in FIX_PASTES:
-            got = f"[lib-entity {FIX_COMMIT} sha256:{fix_build['sha256'][:12]}] {got}"
+            got = f"[lib-ui-3 {FIX_COMMIT} sha256:{fix_build['sha256'][:12]}] {got}"
         elif row[0] in LIB_PASTES:
             got = f"[lib-entity {LIB_COMMIT} sha256:{lib_build['sha256'][:12]}] {got}"
         if row[0] in UI_PASTES:
-            got = f"[lib-ui-2 {UI_COMMIT} sha256:{ui_build['sha256'][:12]}] {got}"
+            got = f"[lib-ui-3 {UI_COMMIT} sha256:{ui_build['sha256'][:12]}] {got}"
         exp.append("\t".join(row + (got,)))
     (HERE / "EXPECTED.tsv").write_bytes(("\n".join(exp) + "\n").encode("utf-8"))
     print("\n".join(lines))

@@ -151,7 +151,7 @@ def oracle_example_probe(binary, checkout: Path, lib: str = "entity", edits=()) 
     return _test(binary, example + probe, f"std-{lib}-probe.ovr")
 
 
-# Mutants of the ui example's own rules (lib-ui-2 728dcff), the library
+# Mutants of the ui example's own rules (lib-ui-3 067ce5c), the library
 # unchanged: scored by the example probe of std_ui.rs (`--example-mutants`).
 UI_EXAMPLE_MUTANTS = {
     # The Panels rule makes a panel and does not keep it in the pool.
@@ -194,7 +194,7 @@ def oracle_update_reads_load(binary, checkout: Path) -> bool:
 
 
 def oracle_ui_text(binary) -> bool:
-    """diff/ui_text.ovr compiles to diff/ui_text.expected.ow exactly (lib-ui-2 728dcff): every
+    """diff/ui_text.ovr compiles to diff/ui_text.expected.ow exactly (lib-ui-3 067ce5c): every
     creating function's action, arguments and Text Count check as the docs describe them."""
     with tempfile.TemporaryDirectory(prefix="libq-") as d:
         out = Path(d) / "ui_text.ow"
@@ -258,12 +258,13 @@ def main(argv=None) -> int:
     ap.add_argument("--lib-checkout", help="a checkout of the library's branch, for the std tests and the example probe")
     ap.add_argument("--lib", choices=libemit.LIBS, default="entity",
                     help="entity: lib-entity 435897f; entity@0fb6ad6: its fix round (E1-E3 at 0fb6ad6, text "
-                         "handles by create); ui: std::ui lines, U1 and std::ui's budget checks (phase3/lib-ui)")
+                         "handles by create); ui: std::ui lines, U1 and std::ui's budget checks (phase3/lib-ui); "
+                         "ui@067ce5c: std::ui on the fix round, E3 and U2 each with its own flag")
     ap.add_argument("--glue-mutant", choices=("u1_sweeps_nothing", "e2_sweeps_nothing", "u2_clears_nothing",
                                               "panel_not_kept"),
                     help="run a mutated glue rule (the library unchanged): it should give library findings")
     ap.add_argument("--example-mutants", action="store_true",
-                    help="with --lib ui@728dcff and --lib-checkout: score the ui example's mutants by its probe")
+                    help="with --lib ui@067ce5c and --lib-checkout: score the ui example's mutants by its probe")
     a = ap.parse_args(argv)
     if a.glue_mutant == "u1_sweeps_nothing":
         libemit.U1 = libemit.U1.replace("    personal.release_gone();\n", "")

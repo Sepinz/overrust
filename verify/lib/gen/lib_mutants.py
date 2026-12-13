@@ -131,7 +131,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ui_mutants import UI2_MUTANTS, UI_LIB, UI_MUTANTS  # noqa: E402
 
 LIBS = {"entity": (LIB, MUTANTS), "entity@0fb6ad6": (LIB, MUTANTS_FIX), "ui": (UI_LIB, UI_MUTANTS),
-        "ui@728dcff": (UI_LIB, UI2_MUTANTS)}
+        "ui@067ce5c": (UI_LIB, UI2_MUTANTS)}
 
 
 def apply(text: str, edits) -> str:
