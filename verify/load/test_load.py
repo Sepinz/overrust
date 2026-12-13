@@ -849,8 +849,8 @@ def golden_series(d: Path) -> None:
     moved = {
         "calibration-P-value": {"value": 3200},
         "calibration-P-action": {"action": 1000, "value": 1000},
-        "calibration-P-condition_value": {"condition_value": 2000, "strict_value": 2000},
-        "calibration-P-raycast": {"value": 800, "raycast": 800},
+        "calibration-P-condition_value": {"condition_value": 1760, "strict_value": 1760},
+        "calibration-P-raycast": {"value": 800, "raycast": 160},
         "calibration-A18": {"action": 3, "value": 3, "condition_value": 600},
         "calibration-S12": {"condition_value": 1200},
         "calibration-S13": {"bots_present": 4},
@@ -955,7 +955,8 @@ class LoadSitting2(unittest.TestCase):
         self.assertEqual(set(by_exp), {"L2-action_value", "X-team", "L2-checks_values"})
         self.assertTrue(all(r[1] == 3 for r in rows))
         self.assertAlmostEqual(by_exp["L2-checks_values"][2], 5.0, delta=0.2)
-        for _, _, y, lo, hi in rows:
+        self.assertTrue(all(r[5] is None for r in rows))  # L2 lines without n= are fixed workloads
+        for _, _, y, lo, hi, _ in rows:
             self.assertLessEqual(lo, y)
             self.assertLessEqual(y, hi)
 
@@ -982,6 +983,99 @@ class LoadSitting2(unittest.TestCase):
         self.assertAlmostEqual(refit.residual_share(v, [u, [2.0, 0.0, 0.0], w]), 1.0)
         mixed = [1.0, 1.0, 0.0]
         self.assertAlmostEqual(refit.residual_share(mixed, [u, u]), 0.5)
+
+
+class Doses(unittest.TestCase):
+    """Every figure's simulated work is at the dose the game ran: its
+    committed paste shows that `n=`, and a P: series moves its priced class
+    by it (docs/qualification/errata-entity-pair-dose.md)."""
+
+    @staticmethod
+    def _dw(**moved: float) -> dict[str, float]:
+        d = {c: 0.0 for c in refit.CLASSES + refit.PAIR_PARTS + refit.PROPOSED}
+        d.update(moved)
+        return d
+
+    def test_every_published_dose_is_its_pastes(self):
+        self.assertEqual(refit.check_doses(refit.PUBLISHED, {}), [])
+
+    def test_every_published_row_has_a_paste_and_its_dose(self):
+        for exp, session, *_, dose in refit.PUBLISHED:
+            with self.subTest(exp=exp, session=session):
+                found = refit.pastes_of(exp)
+                self.assertTrue(found)
+                self.assertEqual({n for _, n in found}, {dose})
+
+    def test_entity_pair_is_at_its_measured_dose(self):
+        row = [f for f in refit.PUBLISHED if f[0] == "P-entity_pair"]
+        self.assertEqual([f[5] for f in row], [9])
+        self.assertEqual(refit.pastes_of("P-entity_pair"), [("calibration/P-entity_pair.ow", 9.0)])
+        exp = next(e for e in session("calibration") if e.id == "P:entity_pair")
+        self.assertEqual(plan([exp], Options(session="calibration"))[0].reps, 9)
+
+    def test_a_row_at_another_dose_than_its_paste_is_refused(self):
+        wrong = [("P-entity_pair", 1, 22.6, 21.9, 23.4, 96), ("O7", 1, -91.8, -93.2, -90.3, 136),
+                 ("A18", 1, -0.2, -1.0, 0.6, 100), ("P-value", 1, 12.6, 11.9, 13.4, None)]
+        got = refit.check_doses(wrong, {})
+        self.assertEqual(len(got), 4)
+        self.assertIn("P-entity_pair, session 1: measured at n=96, but calibration/P-entity_pair.ow is n=9", got[0])
+        self.assertIn("a fixed workload", got[2])
+        self.assertIn("a fixed workload", got[3])
+
+    def test_a_series_of_another_dose_is_refused(self):
+        row = [("P-entity_pair", 1, 22.6, 21.9, 23.4, 9)]
+        stale = {"P-entity_pair": self._dw(entity_pair=96.0, entity_create=96.0, entity_destroy=96.0)}
+        got = refit.check_doses(row, stale)
+        self.assertEqual(len(got), 1)
+        self.assertIn("moves by 96 a tick", got[0])
+        fresh = {"P-entity_pair": self._dw(entity_pair=9.0, entity_create=9.0, entity_destroy=9.0)}
+        self.assertEqual(refit.check_doses(row, fresh), [])
+
+    def test_refit_stops_on_a_stale_series(self):
+        with tempfile.TemporaryDirectory() as d:
+            golden_series(Path(d))
+            src = (Path(d) / "calibration-P-value.tsv").read_text()
+            # P:value's series at twice its dose: value moves by 6400.
+            lines = src.splitlines()
+            head = lines[0].split("\t")
+            col = head.index("value")
+            out = [lines[0]]
+            for line in lines[1:]:
+                f = line.split("\t")
+                if f[1] == "2":
+                    f[col] = str(int(f[col]) + 3200)
+                out.append("\t".join(f))
+            (Path(d) / "calibration-P-value.tsv").write_text("\n".join(out) + "\n")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(refit.main([d, "--draws", "2"]), 1)
+        self.assertIn("P-value, session 1: measured at n=3200, but the series' value moves by 6400", err.getvalue())
+
+    def test_figures_carry_their_dose(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "f.tsv"
+            path.write_text("# exp\tsession\tdiff\tlow\thigh\tpairs\thow\tn\n"
+                            "L2-index_read\t3\t14.1\t9.7\t18.5\t4\town s\t1000\n"
+                            "L2-S12_sum\t3\t-0.55\t-1.8\t0.7\t4\tpooled\tfixed\n"
+                            "L2-bots_2\t3\t3.4\t2.2\t4.6\t4\tpooled\n", encoding="utf-8")
+            rows = refit.read_figures(path)
+        self.assertEqual(rows[0][5], 1000.0)
+        self.assertIsNone(rows[1][5])
+        self.assertTrue(math.isnan(rows[2][5]))  # an old file: not recorded
+        self.assertEqual(refit.check_doses(rows, {}), [])
+        self.assertIn("not recorded with 1 figures, their pastes' assumed: L2-bots_2", refit.dose_summary(rows))
+        bad = [("L2-index_read", 3, 14.1, 9.7, 18.5, 500.0)]
+        self.assertEqual(len(refit.check_doses(bad, {})), 1)
+
+    def test_decode_writes_the_screens_dose(self):
+        rng = random.Random(12)
+        text = "\n".join([screen_line("L2:index_read", synthetic_values(rng, 4.0, 0.05), 1000),
+                          screen_line("L2:S12_sum", synthetic_values(rng, 0.0, 0.05), None)])
+        results, _ = decode.decode(decode.parse(text))
+        lines = decode.figures_file(results, 3).splitlines()
+        self.assertTrue(lines[0].endswith("\tn"))
+        by = {ln.split("\t")[0]: ln.split("\t")[-1] for ln in lines[1:]}
+        self.assertEqual(by, {"L2-index_read": "1000", "L2-S12_sum": "fixed"})
 
 
 if __name__ == "__main__":

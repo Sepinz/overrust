@@ -164,7 +164,7 @@ rule("OverRust load harness v2: calibration")
 		Modify Global Variable(kn, Append To Array, Custom String("A"));
 		Modify Global Variable(kn, Append To Array, Custom String("B"));
 		Modify Global Variable(kn, Append To Array, Custom String("run"));
-		Modify Global Variable(names, Append To Array, Custom String("P:entity_pair n=96"));
+		Modify Global Variable(names, Append To Array, Custom String("P:entity_pair n=9"));
 		Modify Global Variable(isr, Append To Array, 0);
 		For Global Variable(dk, 0, 1, 1);
 			Global.hid[Global.dk] = -1;
@@ -552,7 +552,7 @@ rule("P:entity_pair A")
 
 	actions
 	{
-		For Global Variable(i, 0, 12, 1);
+		For Global Variable(i, 0, 9, 1);
 		End;
 		Wait(0.016, Ignore Condition);
 		Loop If Condition Is True;
@@ -573,21 +573,7 @@ rule("P:entity_pair B")
 
 	actions
 	{
-		For Global Variable(i, 0, 12, 1);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
-			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
-			Destroy HUD Text(Last Text ID);
+		For Global Variable(i, 0, 9, 1);
 			Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), Color(White), None, Default Visibility);
 			Destroy HUD Text(Last Text ID);
 		End;

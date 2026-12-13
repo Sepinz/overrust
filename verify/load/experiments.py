@@ -198,6 +198,10 @@ def _condition_value(c: Codes, reps: int) -> Part:
     return Part(rules=rules)
 
 
+# Pairs a tick of P:entity_pair, as measured in game (see PRICES).
+ENTITY_PAIR_DOSE = 9
+
+
 def _entity_pair() -> list[str]:
     return ['Create HUD Text(Null, Custom String("e"), Null, Null, Right, 99, Color(White), Color(White), '
             "Color(White), None, Default Visibility);", "Destroy HUD Text(Last Text ID);"]
@@ -251,8 +255,12 @@ PRICES = [
     # No P:nearest_walkable: one Nearest Walkable Position takes about a
     # whole tick (1 a second: average load 143; 4 a second: 255), and the
     # game closed the server at 4 a tick (probe.py walkable, 2026-12-01).
+    # A fixed dose: n=9 a tick, the dose of the published +22.6 (2026-12-01,
+    # docs/qualification/v0.9.0.md). The first guess sized it at n=96, which
+    # averaged 222 in game and was stopped by the load guard; see
+    # docs/qualification/errata-entity-pair-dose.md.
     Exp("P:entity_pair", "calibration", "B: Create HUD Text (seen by nobody) and Destroy HUD Text   A: nothing",
-        ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=8, hi=100,
+        ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=ENTITY_PAIR_DOSE, hi=ENTITY_PAIR_DOSE,
         extra=(("action", 2), ("value", 19), ("custom_string", 1))),
     # S6: what a living entity keeps evaluating, priced per re-evaluated
     # value (`reevaluation`, not a surcharge: no generic value besides). A
