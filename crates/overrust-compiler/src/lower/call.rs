@@ -1200,8 +1200,17 @@ impl<'a> Lowerer<'a> {
         }
         if (v == sp.add || v == sp.subtract || v == sp.multiply || v == sp.divide) && tys.len() == 2
         {
-            if tys[0] == Type::VECTOR || tys[1] == Type::VECTOR {
-                return Type::VECTOR;
+            let other = match (tys[0] == Type::VECTOR, tys[1] == Type::VECTOR) {
+                (true, _) => Some(tys[1]),
+                (_, true) => Some(tys[0]),
+                _ => None,
+            };
+            if let Some(other) = other {
+                return if v == sp.add || v == sp.subtract {
+                    vector_sum_type(other)
+                } else {
+                    Type::VECTOR
+                };
             }
             if tys[0] == Type::NUMBER && tys[1] == Type::NUMBER {
                 return Type::NUMBER;
@@ -2197,6 +2206,19 @@ impl Lowerer<'_> {
             v.0 = self.settle(m, v.0, v.1);
         }
         self.settle_all(m, extra);
+    }
+}
+
+/// The type of a vector plus or minus a value of type `other`. With a
+/// number (or a Bool) the game gives a number, the vector counted as 0
+/// (num-a.ow Q1, 2026-12-13); with an `Any` it may be either.
+pub(super) fn vector_sum_type(other: Type) -> Type {
+    if other.is_any() {
+        Type::ANY
+    } else if other.is_numeric() || other == Type::BOOL {
+        Type::NUMBER
+    } else {
+        Type::VECTOR
     }
 }
 

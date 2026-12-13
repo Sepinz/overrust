@@ -659,7 +659,8 @@ impl<'a> Lowerer<'a> {
                         Type::NUMBER
                     })
                 } else if vec(a) && vec(b) {
-                    Some(Type::VECTOR)
+                    let other = if a.is_any() { a } else { b };
+                    Some(super::call::vector_sum_type(other))
                 } else {
                     None
                 }
