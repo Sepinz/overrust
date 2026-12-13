@@ -52,19 +52,20 @@ The defaults are those of the design. `unknown` means a sequence that consults t
 | `entity_refused_lce` | C10 | measured | null | null, keep | P1 T0 |
 | `text_refused_lti` | C11 | measured | keep | keep, null | P1 T1–T3 |
 | `id_reuse` | C13 | unknown | | never, possible | P2 |
-| `lce_after_wait` | C16 | unknown | | global_last, own_last | |
+| `lce_after_wait` | C16 | unknown | | global_last, own_last | P6 A1 |
 | `exists_after_destroy.effect` | C17 | measured | yes | | P3 D0 |
 | `exists_after_destroy.{icon,beam}` | C18 | unknown | | yes, no | P3 D4 |
 | `exists_after_leave.icon` | C19 | measured | no | | P4 V2 |
 | `exists_after_leave.{effect,beam}` | C19 | unknown | | yes, no | |
-| `destroy_null`, `destroy_dead` | C20 | unknown | | noop, fault | P3 D1, D2 |
+| `destroy_null`, `destroy_dead` | C20 | unknown | | noop, fault | P3 D1, D2; P6 W4 |
 | `destroy_wrong_kind` | C21 | unknown | | noop, destroys | P3 D3 |
 | `destroy_effect_removes_beam` | C22 | assumed | yes | yes, no | P3 D4 |
 | `burst_limit` | C23 | assumed | none (generator stays at ≤20 a tick, ≤8 in game) | | |
 | `leave_removes_own.hud` | C26 | measured | yes | | |
 | `leave_removes_own.{effect,icon}` | C28 | derived | yes | yes, no | P4 V1, V2 |
 | `leave_removes_own.{beam,world,hud_bar,world_bar}` | C30 | unknown | | yes, no | P4 V3, V4 |
-| `leave_removes_viewer_only.{effect,hud}` | C29 | derived | no | yes, no | P4 V5 |
+| `leave_removes_viewer_only.effect` | C29 | derived | no | yes, no | P4 V5 |
+| `leave_removes_viewer_only.hud` | C27 | measured | no | | P6 W1 (a count repeat of L6) |
 | `leave_removes_viewer_only.{icon,beam,world,bars}` | C29 | unknown | | yes, no | P4 V5 |
 | `left_event_on_bot_leave` | T8 | measured | yes | | P4 V6 |
 | `left_rule_reads_leaver` | C32 | unknown | | yes, no | P4 V6 |
@@ -88,10 +89,37 @@ Three rows were measured on one kind only, so the other kinds rest on assumed ro
 | `p2-ids` | C13 | I0, I3 | |
 | `p3-destroys` | C17, C18, C20–C22 | D0, D1 ×2, D4 made | |
 | `p4-leave` | C28–C30, C32, C33 | V0 ×3, V1–V6 made ×3 | |
+| `p6-leave-texts` | C27, X1, C20, C16 | W0, W1–W3 made, W4 made, W4 a live destroy, A1 the other rule created | |
 
 Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. Every header is a fixed label of at most 40 characters; readings and verdicts are in the subheader. INFO rows name the hypothesis each reading matches. A reading about an entity counts only if a control row shows the entity was made; otherwise its INFO row says "not decided". V6 says "rule did not run" when the left rule never fired.
 
-`pastes/gen.py` compiles the pastes with the pinned build: this branch rebased on phase3/main 979dbfe (sim-perf), `v1.0.0-rc.4-123-gd73dded`, sha256 `84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade`. Its .ow bytes are the same as those of d5d1361 and fd84d7e, so only the first line of `MANIFEST.tsv` changed, which names the build. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
+`pastes/gen.py` compiles the pastes with the pinned build: origin/phase3/main 67964c6 built in this worktree, sha256 `9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8`. `MANIFEST.tsv` names it `v1.0.0-rc.4-127-ge6d89dc`, the worktree's describe; the commits after 67964c6 touch `verify/lib` only. The P1-P4 .ow bytes are the same as on 979dbfe, d5d1361 and fd84d7e; P6 is new. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. On P6 the simulator shows all three texts staying (W1-W3 0), the removed icon's destroy harmless (W4 0), and Last Created Entity and Last Text ID taking the other rule's ids after the wait (A1 2). That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
+
+## Coverage of the RFCs' in-game questions
+
+Every in-game question of `docs/rfcs/0001-entity.md` (E) and `docs/rfcs/0002-ui.md` (U), and the row that answers it. "Not on this sheet" gives the reason.
+
+| Question | Row |
+|---|---|
+| E1, U1: a `left` rule reads the leaver's player variables (question 8) | P4 V6 (C32) |
+| E2: the leaver in its own `left` tick (exists, equals a stored reference) | P4 V6 (C33) |
+| E3, U9: id reuse for effects, icons and texts, below and at the cap | P2 I1–I4 (C13) |
+| E4: E5d, which two entities a leaving bot takes, by counts | P4 V1, V2, V5 (C28, C29) |
+| E4, U3: the same with a human player | not on this sheet: one player cannot make a human leave and read the count afterwards; it needs a second human (C31) |
+| E5: destroy of Null, of a destroyed id, of the wrong kind | P3 D1, D2, D3 (C20, C21) |
+| E5: Destroy Icon of an icon the game removed on leave | P6 W4 (C20) |
+| E6, U7: adopt across a wait (Last Created Entity, Last Text ID) | P6 A1 (C16) |
+| E7: vector ± number | not on this sheet: it is a numerics fact, on the bench sheet (`bench/ingame/SHEET-next.md` row 2, `facts2/num-a.ow`, and the F1j repeat in row 9) |
+| E8: throttle thresholds | not on this sheet: no paste (below) |
+| E9: Entity Exists after Destroy Icon and after a beam destroy | P3 D4 (C18) |
+| E10, U2: L1 on 2.26, Last Text ID at the text cap | P1 T1–T3 (C11) |
+| U3: which of the leaving bot's texts go: visible only to it, positioned on it, made last | P6 W1, W2, W3 (C27, X1) |
+| U4: a `local_player()` text against N per-player texts, server load | bench load block V5 (`bench/ingame/load/validate/`, phase3/bench fc130e2), pre-registered in its `PREDICTIONS.md` section 4 (c) |
+| U5: progress bars refused at 128 with the other texts | P1 T2, T4 (C3) |
+| U6: Destroy HUD Text, In-World Text and Progress Bar (both) of Null and of a destroyed id | P3 D1, D2: both rows run all six destroy actions, the three text kinds included |
+| U8: the header font's widths | not on this sheet: it is a per-glyph width table read from screenshots, not a count or a value a paste can print |
+
+**E8, throttle thresholds.** The load sittings already read `Server Load Average`: harness v2 (`verify/load/harness.py`) samples it every 2 s, with `Server Load Peak`, and its guard stops an experiment above 180. Those sittings run an empty Workshop Expanse with the host and at most 3 bots, so they give prices, not a busy lobby's level. A threshold needs, from a full lobby (12 humans, a real mode, a whole match), `Server Load Average` once a second: its median, its 95th percentile and its maximum, with the lobby (players, mode, map) and the times at which the game stuttered or showed its server-load warning, if it did. The lower threshold is the 95th percentile of a healthy busy lobby; the upper one is the lowest level at which a stutter was seen. Until then, 180 and 240 in the examples are placeholders.
 
 ## Differential run: N = 60, seed 1000
 
