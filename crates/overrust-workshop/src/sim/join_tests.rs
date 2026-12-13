@@ -2,7 +2,8 @@
 //! the game showed in the tick a player joined, and which `Player Left
 //! Match` rules a bot that gave way fired
 //! (`sched.join-slot-tick`, `sched.join-slot-left`), and `Destroy Dummy
-//! Bot`'s own leave (`sched.destroy-left`).
+//! Bot`'s own leave (`sched.destroy-left`); and `Match Time` after a `Set Match
+//! Time` (`world.match-time`).
 
 use super::*;
 use crate::parse_workshop;
@@ -155,4 +156,69 @@ fn a_destroyed_bot_fires_player_left_match_in_both_worlds() {
         let o = run_cfg(&src(&[make]), &jf_config(1, scripted));
         assert!(!relied(&o).iter().any(|x| x == "sched.destroy-left"));
     }
+}
+
+fn match_time_run(rules: &str) -> Outcome {
+    let cfg = Config {
+        ticks: 120,
+        event_period: 0,
+        ..Config::from_start()
+    };
+    run_cfg(
+        &format!("variables {{ global: 0: m1 1: m2 2: m3 3: m0 }}\n{rules}"),
+        &cfg,
+    )
+}
+
+const MATCH_TIME_PROBE: &str = r#"rule("probe") { event { Ongoing - Global; } actions {
+    Set Match Time(30);
+    Global.m0 = Match Time;
+    Pause Match Time;
+    Wait(0.25, Ignore Condition);
+    Global.m1 = Match Time;
+    Set Match Time(True);
+    Wait(0.25, Ignore Condition);
+    Global.m2 = Match Time;
+} }"#;
+
+#[test]
+fn match_time_follows_set_match_time_and_counts_down() {
+    // F4j: 30 read 29.75 after `Wait(0.25)`, True set 1 second (0.75 after
+    // the same wait). The simulator's ticks are 0.016 s, so 16 of them
+    // read 29.744 and 0.744: 0.006 s under the game, as the entry says.
+    let o = match_time_run(MATCH_TIME_PROBE);
+    let num = |n: &str| global(&o, n).parse::<f64>().unwrap();
+    assert_eq!(num("m0"), 30.0);
+    assert_eq!(global(&o, "m1"), "29.74");
+    assert_eq!(global(&o, "m2"), "0.74");
+    let r = relied(&o);
+    assert!(
+        !r.iter()
+            .any(|x| x.contains("match_time") && x.starts_with("oracle")),
+        "{r:?}"
+    );
+    // The pause is not followed, and says so.
+    assert!(r.iter().any(|x| x == "ignored:pause_match_time"), "{r:?}");
+}
+
+#[test]
+fn match_time_before_any_set_is_still_the_oracle() {
+    let o = match_time_run(
+        r#"rule("r") { event { Ongoing - Global; } actions { Global.m1 = Match Time; } }"#,
+    );
+    let r = relied(&o);
+    assert!(r.iter().any(|x| x == "oracle:match_time"), "{r:?}");
+}
+
+#[test]
+fn match_time_holds_at_zero_and_says_it_is_unknown() {
+    let o = match_time_run(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Match Time(0.5);
+            Wait(1, Ignore Condition);
+            Global.m1 = Match Time;
+        } }"#,
+    );
+    assert_eq!(global(&o, "m1"), "0");
+    assert!(relied(&o).iter().any(|x| x == "world.match-time-end"));
 }

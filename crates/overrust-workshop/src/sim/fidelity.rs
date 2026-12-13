@@ -226,6 +226,12 @@ registry! {
     DESTROY_LEFT = "sched.destroy-left", Assumed,
         "verify/events.ovr T8 (PASS in the sittings of 2026-12-05 to 2026-12-12): `Destroy Dummy Bot` fired `Player Left Match` once for a rule with no filter and `Number Of Players` dropped by one. Not measured: a rule with a team, slot or hero filter (JF measured it only for a bot that gave way to a joining player), and `Destroy All Dummy Bots`",
         "a bot destroyed by `Destroy Dummy Bot` or `Destroy All Dummy Bots` fired `Player Left Match` for every rule of the program, a filtered one too, matched against the bot's team, slot and hero as it left (the game's reading of a filter for a destroyed bot is not measured); recorded when a filtered rule exists or `Destroy All Dummy Bots` ran";
+    MATCH_TIME = "world.match-time", Measured,
+        "facts f4j-tdm.ow F4j (2026-12-12, game 2.26.0.0, Team Deathmatch, after the host spawned): `Set Match Time(30)` then `Pause Match Time` in the same tick; `Match Time` read 29.75 after `Wait(0.25)`; `Set Match Time(True)` then read 0.75 after another `Wait(0.25)`: a True sets 1 second, and the clock kept counting down in both (the pause did not stop it there). The round did not end (it stayed at FIGHT, 0 was not reached). The simulator counts in its own ticks (0.016 s: `Wait(0.25)` is 16 of them, 0.256 s), so it reads 29.744 and 0.744, which show as 29.74 and 0.74: 0.006 s under the game's readings. The hud-std countdown of check 9b (IG01) is `Total Time Elapsed`, not `Match Time`, and is no evidence for it",
+        "after a `Set Match Time` the value `Match Time` read the time set less the time since it ran, in ticks of 0.016 s (a Bool as 1 or 0); before any `Set Match Time` it is `oracle:match_time`";
+    MATCH_TIME_END = "world.match-time-end", Unknown,
+        "F4j read the clock only between 30 s and 0.75 s: what `Match Time` reads at 0 and after, what the mode does then (the round or the match ending, overtime) and `Pause Match Time` or `Unpause Match Time` anywhere but right after a `Set Match Time` (where it did not stop the clock) are not measured, nor is the start value, nor a `Set Match Time` in hero select, nor the mode changing the clock by itself",
+        "`Match Time` held at 0 once the time set ran out (recorded when a read finds it at 0): the mode did not end the round or the match, `Pause Match Time` and `Unpause Match Time` were ignored (recorded as ignored actions), and nothing but `Set Match Time` changed the clock";
     ORDER_MIXED = "sched.order-mixed", Derived,
         "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09, again 2026-12-10): three rules listed global, each player, global, whose condition a global rule's write after a wait made true, ran 1, 2, then the player rule; the simulator resumes the waits that end in a tick first, then checks the global rules' conditions, then the player rules' (Q1 to Q3 agree); with one player in game, and Abort When False against a resume in the same tick, not checked",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
@@ -596,6 +602,8 @@ const IGNORED: &[&str] = &[
     "start_throttle_in_direction",
     "start_forcing_throttle",
     "remove_player",
+    "pause_match_time",
+    "unpause_match_time",
 ];
 
 /// Actions the scripted world applies (`script.rs`), and the default

@@ -1622,6 +1622,18 @@ where
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
         use super::held::{MATCH, Scope, WHOLE, variant_key};
+        if let Some((at, set)) = self.match_clock
+            && v == match_time_id()
+        {
+            // `Match Time` after a `Set Match Time` counts down in real
+            // time (F4j: 30 read 29.75 after 0.25 s); it holds at 0
+            // (`world.match-time-end`).
+            let left = set - f64::from(self.tick - at) * super::TICK;
+            if left <= 0.0 {
+                self.rely(super::fidelity::MATCH_TIME_END.dep());
+            }
+            return Value::num(left.max(0.0));
+        }
         // How long the stand-in holds (`oracle.rs`).
         let hold = match oracle::hold(v) {
             Hold::PerTick => Hold::PerTick,
@@ -1850,6 +1862,16 @@ fn los_off() -> Option<(overrust_catalog::EnumId, u16)> {
         let c = catalog();
         let e = c.enum_by_name("LosCheck")?;
         Some((e, c.enum_(e).variant("Off")?))
+    })
+}
+
+/// The catalog value `Match Time`.
+fn match_time_id() -> ValueId {
+    static ID: std::sync::OnceLock<ValueId> = std::sync::OnceLock::new();
+    *ID.get_or_init(|| {
+        catalog()
+            .value_by_ident("match_time")
+            .unwrap_or(ValueId(u16::MAX))
     })
 }
 

@@ -609,6 +609,7 @@ pub(crate) struct Acts {
     /// Chase at rate, over time, stop: global, then player.
     chase_g: [ActionId; 3],
     chase_p: [ActionId; 3],
+    set_match_time: ActionId,
 }
 
 impl Acts {
@@ -636,6 +637,7 @@ impl Acts {
             set_pv_at: sp.set_player_var_at_index,
             mod_pv: sp.modify_player_var,
             mod_pv_at: sp.modify_player_var_at_index,
+            set_match_time: c.must_action("set_match_time"),
             chase_g: [
                 c.must_action("chase_global_var_at_rate"),
                 c.must_action("chase_global_var_over_time"),
@@ -840,6 +842,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// made. Outside a run (`eval_with`) everyone is seated.
     seated: usize,
     present: usize,
+    /// `Set Match Time`: the tick it ran in and the time it set; `Match Time`
+    /// counts down from it (`world.match-time`).
+    match_clock: Option<(u32, f64)>,
     /// Uses of variables by global and player rules (`order.rs`), when
     /// the program has both.
     order: Option<Box<order::Order>>,
@@ -1467,6 +1472,7 @@ where
             death_period: cfg.death_period,
             sched: cfg.schedule,
             seated: 0,
+            match_clock: None,
             present: 0,
             cost: Cost::default(),
             tick_actions: 0,

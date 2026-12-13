@@ -1207,6 +1207,10 @@ The debugger:
 
 Match state (found porting koth, 2026-12-12):
 
+* **Update (2026-12-13):** `Set Match Time` is followed and `Match Time` counts
+  down from it (`world.match-time`, F4j). A mode that sets its clock first
+  no longer ends at once. Before any `Set Match Time` the value is still
+  the oracle, and the text below holds for that case.
 * **A mode that ends on `Match Time` ends at once.** `Match Time` is an
   `oracle:match_time` stand-in drawn per tick, and `Set Match Time` is
   neither run nor followed (`docs/fidelity.md`, unmodelled values), so
