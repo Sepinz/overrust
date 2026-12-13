@@ -177,6 +177,24 @@ harness (`verify/load/`); the report then gives the load each scenario
 adds, with its 95% interval, and names the classes without a price.
 `--json` writes the whole report as JSON.
 
+`--prices fitted-2026-12` is the opt-in alternative to today's work units
+(named `registered`, the default, which prints no load): a fitted, versioned
+price table in the harness's load units (`Server Load Average`), fitted to
+the load figures recorded to 2026-12-13 (cost-model audit). In it an
+action's own cost is about 0 (assumed 0), a value in a rule condition costs
+about 3 action-side values, and a Create plus Destroy of a HUD text about
+600. Each scenario gets an estimate with an interval from the fit's
+covariance and a 12.4% between-session term; `--json` gains `load_estimate`
+(only with the flag), with each price's experiment and session. Work with no
+price is counted and reported as **not priced**, never as 0: Nearest
+Walkable Position, player state re-issues, array copies and bots present
+(so the estimate is low by their load). Actions, condition checks, calls,
+`Start Rule` and reevaluation are reported as **assumed 0**: the fit cannot
+tell them from 0. The table is a draft (chi2/dof 3.7; the bar is 2), and the
+tick budget (`sched.tick-budget`, 100,000 units of an action 1 and a value
+0.25) stays in the registered units: it has no fit yet, because no closure
+has been tied to a measured amount of work.
+
 A scenario stops at the first tick that passes one of the simulator's caps
 (50,000 actions, the provisional budget of 100,000 work units, nested calls,
 memory bounds), and its figures then cover only the ticks that ran: the

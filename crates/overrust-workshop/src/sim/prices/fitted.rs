@@ -1,0 +1,538 @@
+//! The fitted price table `fitted-2026-12`: an opt-in alternative to the
+//! registered work units, in the harness's load units (`Server Load
+//! Average`).
+//!
+//! The table is a weighted least-squares fit of the in-game load figures
+//! recorded up to 2026-12-13 (cost-model audit, `fit.py`): 28 rows from
+//! sessions S1 (2026-12-01), S1b, S3 (2026-12-09) and S4 (2026-12-12),
+//! unconstrained, with a 12.4% between-session scale term and the
+//! covariance inflated by chi2/dof (63.5 / 17 = 3.73). The bar for
+//! promoting a prices file is chi2/dof <= 2, so this table is a *draft*:
+//! the condition terms do not fit yet, and the table is versioned so that a
+//! later fit does not replace it silently.
+//!
+//! A price is `Server Load Average` per 1000 occurrences a second, as in a
+//! prices file (`super`). Three kinds of class are kept apart:
+//!
+//! * **priced**: a fitted price with its 95% interval and its provenance;
+//! * **assumed 0**: the fit cannot tell the class from nothing (an
+//!   action's own cost, a call, `Start Rule`, a condition check,
+//!   reevaluation); the estimate counts them as 0 and says so;
+//! * **not priced**: no class and dose series exist (`Nearest Walkable
+//!   Position`, player state re-issues, array copies, bots present): they
+//!   are counted, reported, and left out of the estimate, never priced 0.
+//!
+//! The tick budget (`sched.tick-budget`) is NOT part of this table: the
+//! audit found no measured amount of work for any closure, so it stays in
+//! the registered units.
+
+use super::super::TickWork;
+use super::super::work::{CLASSES, Class, Work};
+
+/// The table's name, as `--prices` takes it.
+pub const NAME: &str = "fitted-2026-12";
+
+/// The name of today's units (no load estimate): the default.
+pub const REGISTERED: &str = "registered";
+
+/// The table's version string.
+pub const VERSION: &str = "fitted-2026-12 rev 1 (audit 2026-12-13, chi2/dof 3.73)";
+
+/// Between-session s.d. of the log load scale (6 repeated figures,
+/// without O7).
+pub const SESSION_SD: f64 = 0.124;
+
+/// Where a price came from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Provenance {
+    /// The P:/L2:/A: experiments the price rests on.
+    pub experiment: &'static str,
+    /// The sessions of those figures.
+    pub session: &'static str,
+}
+
+/// A fitted price of one class.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FittedPrice {
+    pub class: Class,
+    /// Index into the fit's parameters ([`PARAMS`]).
+    pub param: usize,
+    /// The class's share of the parameter (an entity pair is half a create
+    /// and half a destroy).
+    pub share: f64,
+    /// Load per 1000 occurrences a second.
+    pub price: f64,
+    /// 95% interval from the fit's covariance (no session term).
+    pub low: f64,
+    pub high: f64,
+    pub from: Provenance,
+}
+
+/// A class counted as 0, with why.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AssumedZero {
+    pub class: Class,
+    /// The fit's value in `values` (one action-side value = 1) and its
+    /// 95% interval, as the audit prints it.
+    pub fit: &'static str,
+    pub from: Provenance,
+}
+
+/// The fit's parameters that carry a price, in [`COV`] order.
+pub const PARAMS: [&str; 6] = [
+    "value",
+    "condition_value",
+    "custom_string",
+    "raycast",
+    "array_element",
+    "entity_pair",
+];
+
+const V: usize = 0;
+const U: usize = 1;
+const CS: usize = 2;
+const RC: usize = 3;
+const AE: usize = 4;
+const EP: usize = 5;
+
+/// Covariance of [`PARAMS`], inflated by chi2/dof, in (load per 1000 a
+/// second)^2: the fit's `cov * chi2/dof`.
+pub const COV: [[f64; 6]; 6] = [
+    [
+        4.356748542124792e-05,
+        -6.02357525567934e-09,
+        -0.00017426994168499168,
+        -0.00021783742710623986,
+        -8.450919733883614e-05,
+        -0.0005793488693628428,
+    ],
+    [
+        -6.02357525567934e-09,
+        0.0004762134325767085,
+        2.4094301017936903e-08,
+        3.0117876256608604e-08,
+        6.290524474239935e-10,
+        1.6037078437805668e-07,
+    ],
+    [
+        -0.00017426994168499128,
+        2.4094301022148258e-08,
+        0.029928473844076074,
+        0.0008713497084249664,
+        0.00033803678935533966,
+        -0.026913998599884484,
+    ],
+    [
+        -0.00021783742710623986,
+        3.0117876279929095e-08,
+        0.0008713497084249904,
+        0.06198250112549906,
+        0.00042254598669418103,
+        0.0028967443467983497,
+    ],
+    [
+        -8.450919733883612e-05,
+        6.290524475732794e-10,
+        0.00033803678935533493,
+        0.00042254598669418103,
+        0.0010154866088209085,
+        0.0010466679618696551,
+    ],
+    [
+        -0.0005793488693629015,
+        1.6037078667539365e-07,
+        -0.026913998599883793,
+        0.0028967443468141878,
+        0.001046667961869777,
+        94.92764452362265,
+    ],
+];
+
+const fn price(
+    class: Class,
+    param: usize,
+    share: f64,
+    beta: f64,
+    sd: f64,
+    experiment: &'static str,
+    session: &'static str,
+) -> FittedPrice {
+    FittedPrice {
+        class,
+        param,
+        share,
+        price: share * beta,
+        low: share * (beta - 1.96 * sd),
+        high: share * (beta + 1.96 * sd),
+        from: Provenance {
+            experiment,
+            session,
+        },
+    }
+}
+
+/// The priced classes. Values are `beta` and its s.d. from the fit
+/// (`fit.py`, session s.d. 0.124).
+pub const PRICED: [FittedPrice; 7] = [
+    price(
+        Class::Value,
+        V,
+        1.0,
+        0.06393984251998087,
+        0.0066005670530074854,
+        "P:value (anchor; every fitted row)",
+        "S1 2026-12-01, S4 2026-12-12 (all fitted rows: S1, S1b, S3)",
+    ),
+    price(
+        Class::ConditionValue,
+        U,
+        1.0,
+        0.1916723720421742,
+        0.021822315014147983,
+        "P:condition_value, L2:condition_value_5/21, A19n, S14, P:condition_check",
+        "S1 2026-12-01, S3 2026-12-09",
+    ),
+    price(
+        Class::CustomString,
+        CS,
+        1.0,
+        0.3553517410311889,
+        0.17299847931145543,
+        "P:custom_string (one row)",
+        "S1 2026-12-01",
+    ),
+    price(
+        Class::Raycast,
+        RC,
+        1.0,
+        0.6603007874000819,
+        0.24896285089446388,
+        "P:raycast (one row)",
+        "S1 2026-12-01",
+    ),
+    price(
+        Class::ArrayElement,
+        AE,
+        1.0,
+        0.031092280261868263,
+        0.03186670062653033,
+        "P:array_element, O6, O9",
+        "S1 2026-12-01, S1b",
+    ),
+    // An entity pair (create plus destroy of a HUD text) at n=9 a tick;
+    // the fit does not tell the two halves apart, so each class gets half.
+    price(
+        Class::EntityCreate,
+        EP,
+        0.5,
+        38.62709281703064,
+        9.743081880166185,
+        "P:entity_pair at n=9 (one row; half a pair; HUD text only)",
+        "S1 2026-12-01",
+    ),
+    price(
+        Class::EntityDestroy,
+        EP,
+        0.5,
+        38.62709281703064,
+        9.743081880166185,
+        "P:entity_pair at n=9 (one row; half a pair; HUD text only)",
+        "S1 2026-12-01",
+    ),
+];
+
+const fn zero(
+    class: Class,
+    fit: &'static str,
+    experiment: &'static str,
+    session: &'static str,
+) -> AssumedZero {
+    AssumedZero {
+        class,
+        fit,
+        from: Provenance {
+            experiment,
+            session,
+        },
+    }
+}
+
+/// Classes the estimate counts as 0: the fit cannot tell them from 0.
+pub const ASSUMED_ZERO: [AssumedZero; 5] = [
+    zero(
+        Class::Action,
+        "-0.15 values [-0.54, +0.24]; upper bound 0.25",
+        "P:action, L2:action_value",
+        "S1, S3",
+    ),
+    zero(
+        Class::ConditionCheck,
+        "+1.1 values [-2.5, +4.7]: not identified",
+        "P:condition_check, L2:checks_values (confounded with condition values)",
+        "S1, S3",
+    ),
+    zero(
+        Class::CallSubroutine,
+        "+0.35 values [-0.34, +1.03]; upper bound 1",
+        "P:call_subroutine",
+        "S1",
+    ),
+    zero(
+        Class::StartRule,
+        "-1.1 values [-2.3, +0.1]",
+        "P:start_rule",
+        "S1",
+    ),
+    zero(
+        Class::Reevaluation,
+        "-0.06 values [-0.19, +0.06]; upper bound 0.07",
+        "P:reevaluation (one session)",
+        "S3",
+    ),
+];
+
+/// Classes of [`Work`] the table leaves unpriced: counted, reported, left
+/// out of the estimate.
+pub const UNPRICED: [Class; 1] = [Class::NearestWalkable];
+
+/// What the table says about a class.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Priced(FittedPrice),
+    AssumedZero,
+    NotPriced,
+}
+
+pub fn kind(c: Class) -> Kind {
+    if let Some(p) = PRICED.iter().find(|p| p.class == c) {
+        return Kind::Priced(*p);
+    }
+    if ASSUMED_ZERO.iter().any(|a| a.class == c) {
+        return Kind::AssumedZero;
+    }
+    Kind::NotPriced
+}
+
+/// Counted but unpriced work of the proposed classes (`proposed.rs`), over
+/// a whole run: the audit's player state re-issues, array copies and bots
+/// present.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Extras {
+    /// Players a state action was issued to.
+    pub state_issue: u64,
+    /// Elements of the arrays appended to or removed from by index.
+    pub array_length: u64,
+    /// Bots present, summed over the ticks.
+    pub bot_ticks: u64,
+    pub ticks: u64,
+}
+
+impl Extras {
+    /// The sums of a run's per-tick series (`Config::series`).
+    pub fn of_series(series: &[TickWork]) -> Extras {
+        let mut e = Extras {
+            ticks: series.len() as u64,
+            ..Extras::default()
+        };
+        for t in series {
+            e.state_issue += t.proposed.state_issue;
+            e.array_length += t.proposed.array_length;
+            e.bot_ticks += t.proposed.bots_present;
+        }
+        e
+    }
+
+    /// Bots present on average.
+    pub fn bots(&self) -> f64 {
+        if self.ticks == 0 {
+            0.0
+        } else {
+            self.bot_ticks as f64 / self.ticks as f64
+        }
+    }
+}
+
+/// A load estimate from the fitted table.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoadEstimate {
+    /// Load added, `Server Load Average`.
+    pub load: f64,
+    /// 95% interval from the fit's covariance alone.
+    pub fit_low: f64,
+    pub fit_high: f64,
+    /// 95% interval with the between-session term (quadrature): what a
+    /// reading in another session should fall in.
+    pub low: f64,
+    pub high: f64,
+    /// Counts (over the run) of work no price covers: `Nearest Walkable
+    /// Position`. Left out of the estimate.
+    pub not_priced: Vec<(Class, u64)>,
+    /// Counts of work assumed to cost 0.
+    pub assumed_zero: Vec<(Class, u64)>,
+}
+
+/// The estimate for work done over `seconds`.
+pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
+    let secs = seconds.max(1e-9);
+    let mut e = LoadEstimate::default();
+    let mut g = [0.0f64; 6];
+    for c in CLASSES {
+        let n = work.get(c);
+        match kind(c) {
+            Kind::Priced(p) => {
+                let k = n as f64 / secs / 1000.0;
+                e.load += k * p.price;
+                g[p.param] += k * p.share;
+            }
+            Kind::AssumedZero => e.assumed_zero.push((c, n)),
+            Kind::NotPriced => e.not_priced.push((c, n)),
+        }
+    }
+    let mut var = 0.0;
+    for i in 0..6 {
+        for j in 0..6 {
+            var += g[i] * g[j] * COV[i][j];
+        }
+    }
+    let sd_fit = var.max(0.0).sqrt();
+    let sd_all = (var.max(0.0) + (SESSION_SD * e.load).powi(2)).sqrt();
+    e.fit_low = (e.load - 1.96 * sd_fit).max(0.0);
+    e.fit_high = e.load + 1.96 * sd_fit;
+    e.low = (e.load - 1.96 * sd_all).max(0.0);
+    e.high = e.load + 1.96 * sd_all;
+    e
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_class_is_priced_assumed_zero_or_not_priced_once() {
+        let mut n = 0;
+        for c in CLASSES {
+            match kind(c) {
+                Kind::Priced(_) => n += 1,
+                Kind::AssumedZero => n += 1,
+                Kind::NotPriced => {
+                    assert!(UNPRICED.contains(&c), "{}", c.name());
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, CLASSES.len());
+        assert_eq!(
+            PRICED.len() + ASSUMED_ZERO.len() + UNPRICED.len(),
+            CLASSES.len()
+        );
+        assert_eq!(kind(Class::NearestWalkable), Kind::NotPriced);
+    }
+
+    #[test]
+    fn the_table_reproduces_the_audit() {
+        let p = |c| match kind(c) {
+            Kind::Priced(p) => p,
+            _ => panic!("{} is not priced", c.name()),
+        };
+        // Load per 1000 a second, and the ratio to one value.
+        let v = p(Class::Value);
+        assert!((v.price - 0.0639).abs() < 5e-5);
+        assert!((v.low - 0.0510).abs() < 5e-4 && (v.high - 0.0769).abs() < 5e-4);
+        let r = |c| p(c).price / v.price;
+        assert!((r(Class::ConditionValue) - 3.00).abs() < 0.01);
+        assert!((r(Class::CustomString) - 5.56).abs() < 0.01);
+        assert!((r(Class::Raycast) - 10.33).abs() < 0.01);
+        assert!((r(Class::ArrayElement) - 0.49).abs() < 0.01);
+        let pair = p(Class::EntityCreate).price + p(Class::EntityDestroy).price;
+        assert!((pair / v.price - 604.12).abs() < 0.1);
+    }
+
+    #[test]
+    fn intervals_are_the_covariance_diagonal() {
+        for (class, i) in [
+            (Class::Value, V),
+            (Class::ConditionValue, U),
+            (Class::CustomString, CS),
+            (Class::Raycast, RC),
+            (Class::ArrayElement, AE),
+            (Class::EntityCreate, EP),
+        ] {
+            let Kind::Priced(p) = kind(class) else {
+                panic!()
+            };
+            let half = (p.high - p.low) / 2.0;
+            let want = 1.96 * COV[i][i].sqrt() * p.share;
+            assert!(
+                (half - want).abs() < 1e-9 * want.max(1.0),
+                "{}",
+                class.name()
+            );
+            assert!(!p.from.experiment.is_empty() && !p.from.session.is_empty());
+        }
+        for a in ASSUMED_ZERO {
+            assert!(!a.from.experiment.is_empty() && !a.from.session.is_empty());
+        }
+        for i in 0..6 {
+            for j in 0..6 {
+                assert!(
+                    (COV[i][j] - COV[j][i]).abs() < 1e-12 * COV[i][i].max(1.0),
+                    "{i} {j}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_thousand_values_a_second_is_the_value_price() {
+        let mut w = Work::default();
+        w.set(Class::Value, 20_000); // 1000/s over 20 s
+        let e = estimate(&w, 20.0);
+        assert!((e.load - 0.06393984251998087).abs() < 1e-12, "{e:?}");
+        // Covariance alone: 1.96 sd of the value price.
+        assert!((e.fit_high - e.load - 1.96 * COV[V][V].sqrt()).abs() < 1e-9);
+        // The session term widens it: sd^2 = cov + (0.124 load)^2.
+        let sd = (COV[V][V] + (0.124 * e.load).powi(2)).sqrt();
+        assert!((e.high - (e.load + 1.96 * sd)).abs() < 1e-9);
+        assert!(e.low <= e.fit_low && e.high >= e.fit_high);
+        assert!(e.not_priced.iter().all(|&(_, n)| n == 0));
+    }
+
+    #[test]
+    fn actions_are_assumed_zero_and_nearest_walkable_is_not_priced() {
+        let mut w = Work::default();
+        w.set(Class::Action, 5000);
+        w.set(Class::ConditionCheck, 100);
+        w.set(Class::NearestWalkable, 7);
+        let e = estimate(&w, 1.0);
+        assert_eq!(e.load, 0.0);
+        assert!(e.assumed_zero.contains(&(Class::Action, 5000)));
+        assert!(e.assumed_zero.contains(&(Class::ConditionCheck, 100)));
+        assert_eq!(e.not_priced, vec![(Class::NearestWalkable, 7)]);
+    }
+
+    #[test]
+    fn an_entity_pair_costs_both_halves_and_the_halves_share_a_variance() {
+        let mut w = Work::default();
+        w.set(Class::EntityCreate, 9000);
+        w.set(Class::EntityDestroy, 9000); // 9 pairs a second
+        let e = estimate(&w, 1.0);
+        assert!((e.load - 9.0 * 38.62709281703064).abs() < 1e-6, "{e:?}");
+        // Perfectly correlated halves: sd is that of 9 pairs, not of two
+        // independent half-pairs.
+        let want = 9.0 * COV[EP][EP].sqrt();
+        assert!((e.fit_high - e.load - 1.96 * want).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_estimate_is_linear_in_the_rate_and_stays_non_negative() {
+        let mut w = Work::default();
+        w.set(Class::Value, 1000);
+        w.set(Class::ConditionValue, 300);
+        let a = estimate(&w, 1.0);
+        let b = estimate(&w, 2.0);
+        assert!((a.load - 2.0 * b.load).abs() < 1e-12);
+        let mut z = Work::default();
+        z.set(Class::ArrayElement, 10); // price interval spans 0
+        assert!(estimate(&z, 1.0).fit_low >= 0.0);
+    }
+}

@@ -69,6 +69,9 @@ pub(crate) struct Args {
     pub(crate) conditions: overrust_workshop::sim::ConditionModel,
     /// `cost --prices FILE`: prices measured in game.
     pub(crate) prices: Option<PathBuf>,
+    /// `cost --prices fitted-2026-12`: the fitted price table, in load
+    /// units, in place of a prices file.
+    pub(crate) fitted: bool,
     /// `cost --json`, `simulate --json`: the report as JSON.
     pub(crate) cost_json: bool,
     /// `stats --by-function`: where the elements go, by source function.
@@ -364,6 +367,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut json = false;
     let mut conditions = overrust_workshop::sim::ConditionModel::default();
     let mut prices = None;
+    let mut fitted = false;
     let mut cost_json = false;
     let (mut by_function, mut variables, mut top) = (false, false, STATS_TOP);
     let mut top_set = false;
@@ -514,9 +518,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 only.push(("--conditions", &[Command::Cost]));
             }
             "--prices" => {
-                prices = Some(PathBuf::from(
-                    it.next().ok_or("`--prices` needs a prices file")?,
-                ));
+                let v = it.next().ok_or("`--prices` needs a prices file")?;
+                (prices, fitted) = price_table(&v)?;
                 only.push(("--prices", &[Command::Cost]));
             }
             "--json" => {
@@ -762,6 +765,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         json,
         conditions,
         prices,
+        fitted,
         cost_json,
         by_function,
         variables,
@@ -970,4 +974,24 @@ mod tests {
         };
         assert!(a.all_diagnostics);
     }
+}
+
+/// What `cost --prices` names: a built-in table (`registered`, today's
+/// units, which print no load; `fitted-2026-12`) or a prices file.
+fn price_table(v: &str) -> Result<(Option<PathBuf>, bool), String> {
+    use overrust_workshop::sim::prices::fitted;
+    if v == fitted::REGISTERED {
+        return Ok((None, false));
+    }
+    if v == fitted::NAME {
+        return Ok((None, true));
+    }
+    if v.starts_with("fitted-") {
+        return Err(format!(
+            "no price table `{v}`: the tables are `{}` and `{}` (or give a prices file)",
+            fitted::REGISTERED,
+            fitted::NAME
+        ));
+    }
+    Ok((Some(PathBuf::from(v)), false))
 }
