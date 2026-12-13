@@ -1,0 +1,257 @@
+"""Tests of the harness itself: every expectation here must be able to fail.
+
+Run with `python -I verify/qual/run.py --self-test`. No compiler is needed."""
+
+import re
+import sys
+import unittest
+from types import SimpleNamespace
+
+import c_budgets
+import c_isolation
+import c_left
+import c_sweep
+import core
+import corpus
+import gen
+import lang
+import owtext
+import run
+import shapes
+from reduce import reduce
+from tool import Work, final_globals
+from tool import run as process
+
+OW = """variables
+{
+	global:
+		0: total
+		1: _tmp0
+	player:
+		0: kills
+		1: s_n
+}
+
+subroutines
+{
+	0: s
+}
+
+rule("l")
+{
+	event
+	{
+		Player Left Match;
+		All;
+		All;
+	}
+	actions
+	{
+		Call Subroutine(s);
+		Global.total = 1;
+	}
+}
+
+rule("s")
+{
+	event
+	{
+		Subroutine;
+		s;
+	}
+	actions
+	{
+		Event Player.s_n = 2;
+	}
+}
+"""
+
+
+class Text(unittest.TestCase):
+    def test_leaver_storage_is_found_through_a_call(self):
+        text = owtext.parse(OW)
+        self.assertEqual([r.title for r in text.rules], ["l", "s"])
+        self.assertTrue(owtext.leaver_storage(text, {"total", "kills"}))
+
+    def test_a_declared_variable_is_not_storage_of_the_compiler(self):
+        self.assertFalse(owtext.leaver_storage(owtext.parse(OW), {"total", "kills", "s_n"}))
+
+    def test_another_event_is_not_a_leaver(self):
+        self.assertFalse(owtext.leaver_storage(owtext.parse(OW.replace("Left", "Joined")), {"total", "kills"}))
+
+    def test_undeclared(self):
+        self.assertFalse(owtext.undeclared(owtext.parse(OW)))
+        self.assertTrue(owtext.undeclared(owtext.parse(OW.replace("Global.total = 1", "Global.gone = 1"))))
+
+    def test_limits(self):
+        def text(n):
+            return SimpleNamespace(globals={f"g{i}": i for i in range(n)}, players={}, subs={})
+        self.assertFalse(owtext.over_limits(text(128)))
+        self.assertTrue(owtext.over_limits(text(129)))
+        self.assertTrue(owtext.over_limits(SimpleNamespace(globals={"a": 128}, players={}, subs={})))
+        self.assertTrue(owtext.over_limits(SimpleNamespace(globals={"a": 1, "b": 1}, players={}, subs={})))
+
+    def test_the_game_reference_names_live_actions(self):
+        self.assertIn("Create HUD Text", owtext.LIVE)
+        self.assertNotIn("Small Message", owtext.LIVE)
+
+
+class LeftText(unittest.TestCase):
+    """`changed_rules` ignores names and slots, and nothing else."""
+
+    def changed(self, a, b):
+        return c_left.changed_rules({"total", "kills"}, owtext.parse(a), owtext.parse(b))
+
+    def test_names_are_free(self):
+        self.assertFalse(self.changed(OW, OW.replace("s_n", "_tmp4")))
+
+    def test_scope_is_not(self):
+        self.assertTrue(self.changed(OW, OW.replace("Event Player.s_n", "Global._tmp0")))
+
+    def test_numbers_are_not(self):
+        self.assertTrue(self.changed(OW, OW.replace("s_n = 2", "s_n = 3")))
+
+    def test_declared_names_are_not(self):
+        self.assertTrue(self.changed(OW, OW.replace("Global.total = 1", "Global._tmp0 = 1")))
+
+    def test_a_renamed_copy_is_free_and_a_changed_one_is_not(self):
+        other = re.sub(r"\bs\b", "s_left", OW)
+        self.assertFalse(self.changed(other, OW))
+        self.assertTrue(self.changed(other.replace("= 2", "= 3"), OW))
+
+
+    def test_a_dead_store_is_told_from_a_changed_one(self):
+        self.assertTrue(c_left.only_stores("A\n  Global.? = 1;\nB", "A\nB"))
+        self.assertFalse(c_left.only_stores("A\n  Global.? = 1;\nB", "A\n  Global.? = 2;\nB"))
+        self.assertFalse(c_left.only_stores("A\n  Global.total = 1;\nB", "A\nB"))
+
+
+class Reference(unittest.TestCase):
+    def test_every_mode_generates_the_same_program_twice(self):
+        for mode in gen.MODES:
+            a, b = gen.generate(3, mode), gen.generate(3, mode)
+            self.assertEqual(a.text(), b.text())
+            self.assertNotEqual(a.text(), gen.generate(4, mode).text())
+
+    def test_the_inlined_form_drops_the_attribute_only(self):
+        files = gen.generate(5, "nowait").text()
+        inlined = gen.inline(files)
+        self.assertIn("#[subroutine]", "".join(files.values()))
+        self.assertLess("".join(inlined.values()).count("#[subroutine]"), "".join(files.values()).count("#[subroutine]"))
+        self.assertEqual([x for t in files.values() for x in t.splitlines() if "#[subroutine]" not in x],
+                         [x for t in inlined.values() for x in t.splitlines() if "#[subroutine]" not in x])
+
+    def test_the_evaluator_gives_up_rather_than_guess(self):
+        self.assertTrue(issubclass(lang.TooBig, Exception))
+
+
+class Reducer(unittest.TestCase):
+    def test_keeps_what_shows_and_drops_the_rest(self):
+        files = {"main.ovr": "".join(f"line {i}\n" for i in range(40))}
+        small = reduce(files, lambda f: "line 7\n" in f["main.ovr"], 5)
+        self.assertEqual(small["main.ovr"], "line 7\n")
+
+    def test_gives_nothing_when_the_fault_is_not_there(self):
+        files = {"main.ovr": "a\nb\n"}
+        self.assertFalse(reduce(files, lambda f: False, 2))
+
+
+class Isolation(unittest.TestCase):
+    TESTS = [["#[test]", "fn a() {", "    s(1);", "    assert(total == 0);", "}"],
+             ["#[test]", "fn b() {", "    s(2);", "}"],
+             ["#[test]", "fn c() {", "    wait(1);", "    s(3);", "}"]]
+
+    def test_every_variant_has_a_test_and_they_differ(self):
+        seen = {name: "\n".join(x) for name, x in c_isolation.variants(self.TESTS, 1)}
+        self.assertEqual(len(set(seen.values())), len(seen))
+        for name, text in seen.items():
+            self.assertIn("#[test", text, name)
+
+    def test_beside_tests_leaves_the_functions(self):
+        lines = ["fn h() {", "    x();", "}", "#[test]", "fn t() {", "    if a {", "    }", "}", "const A: Number = 1;"]
+        self.assertEqual(c_isolation.beside_tests(lines), [*lines[:3], lines[-1]])
+
+    def test_difference_names_the_line(self):
+        self.assertIn("line 2", c_isolation.difference("a\nb", "a\nc"))
+        self.assertIn("2 lines without, 3", c_isolation.difference("a\nb", "a\nb\nc"))
+
+
+class Shapes(unittest.TestCase):
+    def test_every_subroutine_is_run_by_a_rule(self):
+        for seed in range(50):
+            text = shapes.shape(seed).files["main.ovr"]
+            for name in re.findall(r"#\[subroutine\]\nfn (\w+)", text):
+                self.assertGreater(len(re.findall(rf"\b{name}\(", text)), 1, f"{seed}: {name}")
+
+
+class Budgets(unittest.TestCase):
+    def test_held_locals_are_all_read_after_the_wait(self):
+        before, after = c_budgets.held(12, "total").split("wait(1);")
+        self.assertEqual(before.count("let "), 12)
+        for i in range(12):
+            self.assertIn(f"a{i} * a{i}", after)
+
+    def test_the_count_of_subroutines_is_the_one_asked(self):
+        for n in (127, 128, 129):
+            self.assertEqual(c_budgets.shared(0, ["died"], subs=n, body="").count("#[subroutine]"), n)
+
+    def test_the_count_of_globals_is_the_one_asked(self):
+        for who in (["died"], ["died", "init"]):
+            self.assertEqual(len(re.findall("^global ", c_budgets.shared(12, who, 116), re.M)), 116)
+
+
+class Sweep(unittest.TestCase):
+    def test_a_change_of_meaning_has_no_reason(self):
+        self.assertIsNone(c_sweep.why_changed(OW.replace("Left", "Joined"),
+                                              OW.replace("Left", "Joined").replace("= 2", "= 3")))
+
+    def test_a_change_of_names_has(self):
+        self.assertIn("names", c_sweep.why_changed(OW, OW.replace("s_n", "s_m")))
+
+    def test_a_left_rule_does_not_excuse_the_others(self):
+        other = OW + OW[OW.index('rule("s")'):].replace('rule("s")', 'rule("x")').replace("Subroutine;\n\t\ts;", "Ongoing - Global;")
+        self.assertIsNotNone(c_sweep.why_changed(other, other.replace("Global.total = 1", "Global.total = 4")))
+        head, tail = other.split('rule("x")')
+        self.assertIsNone(c_sweep.why_changed(other, head + 'rule("x")' + tail.replace("= 2", "= 3")))
+
+
+class Corpus(unittest.TestCase):
+    def test_ids_are_unique(self):
+        ids = [k.id for k in corpus.ALL]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_a_wrong_value_is_wrong(self):
+        p = SimpleNamespace(finals=lambda *_: {"gi": 6})
+        with self.assertRaises(corpus.Wrong):
+            corpus.gives(1, gi=21)(p)
+        corpus.gives(1, gi=6)(p)
+
+    def test_a_missing_value_is_wrong(self):
+        with self.assertRaises(corpus.Wrong):
+            corpus.gives(1, gi=21)(SimpleNamespace(finals=lambda *_: {}))
+
+
+class Running(unittest.TestCase):
+    def test_a_process_is_stopped_at_its_limit(self):
+        with Work({"a.ovr": ""}) as w:
+            r = process([sys.executable, "-c", "while True: pass"], w.path, 0.5)
+        self.assertTrue(r.timed_out)
+        self.assertEqual(core.broken(r), "hang")
+
+    def test_an_exit_code_of_its_own_is_a_crash(self):
+        with Work() as w:
+            self.assertEqual(core.broken(process([sys.executable, "-c", "import os; os._exit(101)"], w.path, 20)), "crash")
+            self.assertIsNone(core.broken(process([sys.executable, "-c", "raise SystemExit(1)"], w.path, 20)))
+
+    def test_a_report_without_values_is_none(self):
+        self.assertIsNone(final_globals("nothing"))
+        self.assertEqual(final_globals("global variables at the end:\n    a = 2\n"), {"a": 2})
+
+    def test_an_exception_in_a_case_is_reported(self):
+        found, error = run.guarded(core.Case("x", "y", lambda c: 1 / 0), None)
+        self.assertEqual(found, [])
+        self.assertIn("ZeroDivisionError", error)
+
+
+if __name__ == "__main__":
+    unittest.main()

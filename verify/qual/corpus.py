@@ -1,0 +1,294 @@
+"""Every finding of the three review rounds, and of this harness, as a program with one right answer.
+
+The programs are those of the rounds' reports, completed where a report shows a fragment. `judge(p)`
+raises `Wrong` when the build under test still has the finding. A probe whose severity is `note` is
+recorded and does not fail a build: wrong warnings, and refusals the release notes accept."""
+
+import re
+from dataclasses import dataclass
+from typing import Callable
+
+
+class Wrong(Exception):
+    """The build gets this one wrong; the message says how."""
+
+
+@dataclass
+class Known:
+    id: str
+    title: str
+    files: dict
+    judge: Callable
+    note: bool = False
+
+
+ALL = []
+
+
+def known(id_, title, source, judge, note=False, **files):
+    main = source.strip("\n") + "\n"
+    ALL.append(Known(id_, title, {"main.ovr": main, **{f"{n}.ovr": t for n, t in files.items()}}, judge, note))
+
+
+# --- What a probe can ask. `p` is c_known.Probe. ---
+
+def compiles(p):
+    p.text()
+
+
+def gives(seconds, scenario=None, **want):
+    def judge(p):
+        got = p.finals(seconds, scenario)
+        wrong = {n: got.get(n) for n, v in want.items() if got.get(n) != v}
+        if wrong:
+            raise Wrong(f"{wrong}, not { {n: want[n] for n in wrong} }")
+    return judge
+
+
+def has(wanted=None, without=None):
+    def judge(p):
+        text = p.text()
+        if wanted and not re.search(wanted, text):
+            raise Wrong(f"the text lacks `{wanted}`")
+        if without and (m := re.search(without, text)):
+            raise Wrong(f"the text has `{' '.join(m.group().split())[-80:]}`")
+    return judge
+
+
+def warns(code, says=None):
+    def judge(p):
+        if not any(m["code"] == code and (not says or says in str(m)) for m in p.messages()):
+            raise Wrong(f"no {code}" + (f" that says `{says}`" if says else ""))
+    return judge
+
+
+def quiet(code):
+    def judge(p):
+        said = [m["message"] for m in p.messages() if m["code"] == code]
+        if said:
+            raise Wrong(f"{code}: {said[0]}")
+    return judge
+
+
+def refuses(code):
+    def judge(p):
+        got = p.refusal()
+        if got != code:
+            raise Wrong(f"{'compiles' if got is None else 'refused ' + got}, not refused with {code}")
+    return judge
+
+
+def passes(p):
+    p.text()
+    p.tests()
+
+
+def unchanged(tests):
+    """The mode's text is the same with `tests` added."""
+    def judge(p):
+        before = p.text()
+        after = p.text(extra=tests)
+        if before != after:
+            raise Wrong("a test changes the compiled text")
+    return judge
+
+
+def every(*judges):
+    def judge(p):
+        for j in judges:
+            j(p)
+    return judge
+
+
+ME = "let me = event_player().slot_of() + 1;"
+COUNT = ("global ok: Number; global wrong: Number; global total: Number;\n"
+         "#[subroutine] fn score(n: Number) -> Number { let k = n * 2; wait(1); return k + n; }\n"
+         'rule "d" on each_player(team: All, player: All) { wait(2); ' + ME +
+         " let g = score(me); if g == me * 3 { ok += 1; } else { wrong += 1; } }\n")
+ALL4 = gives(6, ok=4, wrong=0)
+LEFT = 'rule "l" on left(team: All, player: All)'
+DIED = 'rule "d" on died(team: All, player: All)'
+
+# --- The two bugs of the released version ---
+
+known("REL-a", "a left rule keeps its loop counter and temporaries on the leaver",
+      f"global total: Number;\n{LEFT} {{ for i in 0..3 {{ total += i; wait(0.1); }} }}",
+      has(without=r"For Player Variable|Event Player\.\w+"))
+known("REL-b", "a noticed call's number replaces an unnoticed call's argument", """
+global total: Number;
+#[subroutine] fn z(n: Number) -> Number { let a = n * 2; total += a; return a + n; }
+global gi: Number = z(7);
+rule "g" { wait(1); total = z(2); }""", gives(3, gi=21))
+
+# --- Round 1 ---
+
+SHOW = """
+global total: Number;
+#[subroutine] fn show(n: Number) {
+  create_hud_text(visible_to: event_player(), header: n, location: HudLocation::Left,
+                  reevaluation: HudReevaluation::VisibleToAndString);
+}
+rule "j" on joined(team: All, player: All) { show(event_player().slot_of() * 2); }
+"""
+OWN = has(r"Create HUD Text\(Event Player, Event Player\.")
+known("R1-1", "a live HUD argument becomes one global for all players", SHOW + f"{LEFT} {{ show(99); }}", OWN)
+known("R1-2a", "a left rule's local named like a subroutine moves it to globals",
+      COUNT + f"{LEFT} {{ let score = random_integer(1, 9); ok += score * score; }}", ALL4)
+known("R1-2b", "a left rule's method named like a subroutine moves it to globals", COUNT +
+      f"struct A {{ v: Number }} impl A {{ fn score(self) -> Number {{ return self.v; }} }}\n"
+      f"{LEFT} {{ ok += A {{ v: 0 }}.score(); }}", ALL4)
+known("R1-2c", "an unrelated type's method of the same name moves it to globals", COUNT +
+      "struct A { v: Number } impl A { fn get(self) -> Number { return self.v; } }\n"
+      "struct B { v: Number } impl B { fn get(self) -> Number { return score(self.v); } }\n"
+      f"{LEFT} {{ ok += A {{ v: 0 }}.get(); }}", ALL4)
+WORK = "global total: Number;\n#[subroutine] fn work() -> Number { let a = total + 1; total = a * a; return a; }\n"
+KEPT = has(without=r'rule\("l"\)[^}]*\{[^}]*\{[^}]*\}[^}]*Event Player\.\w+')
+known("R1-3", "a subroutine a left rule reaches through a default keeps its result on the leaver", WORK +
+      f"fn f(x: Number = work()) -> Number {{ return x; }}\n{LEFT} {{ total = f(); }}\n{DIED} {{ total = work(); }}", KEPT)
+for i, (what, body) in enumerate({
+        "an alias": "let p = event_player(); total = p.k;", "a helper": "total = helper(event_player());",
+        "a loop over it": "for event_player().k in 0..5 { total += 1; }", "set_player_var":
+        "set_player_var(event_player(), k, 3);", "a chase": "chase_player_var_over_time(event_player(), k, 5, 1);",
+        "a subroutine": "reads();"}.items()):
+    known(f"R1-4{'abcdef'[i]}", f"no W0113 for the leaver's variable through {what}",
+          "global total: Number; player k: Number;\nfn helper(p: Player) -> Number { return p.k; }\n"
+          "#[subroutine] fn reads() { total = event_player().k; }\n" + f"{LEFT} {{ {body} }}", warns("W0113"))
+known("R1-5", "a subroutine a global and a left rule share loses E0407", """
+global total: Number; player k: Number; struct S { v: Number }
+impl S { #[subroutine] fn m(self) -> Number { let a = self.v * total; wait(1); return a * a + k; } }
+rule "g" { total = S { v: 2 }.m(); }
+rule "l" on left(team: All, player: All) { total = S { v: 3 }.m(); }""", refuses("E0407"))
+FULL = "".join(f"global g{i}: Number;\n" for i in range(118))
+LOCALS = " ".join(f"let a{i} = total + {i};" for i in range(12))
+known("R1-6a", "118 globals and a shared subroutine with 12 locals no longer fit", "global total: Number;\n" + FULL +
+      f"#[subroutine] fn s() {{ {LOCALS} wait(1); total = {' + '.join(f'a{i} * a{i}' for i in range(12))}; }}\n"
+      f"{DIED} {{ s(); }}\n{LEFT} {{ s(); }}", compiles, note=True)
+known("R1-6b", "a local chased as a player variable in a shared subroutine is refused", "global total: Number;\n"
+      "#[subroutine] fn s() { let mut x = total; chase_player_var_at_rate(event_player(), x, 10, 1); wait(1); "
+      f"total = x; }}\n{DIED} {{ s(); }}\n{LEFT} {{ s(); }}", compiles, note=True)
+known("R1-7a", "W0112 for a parameter not read after the wait", "global total: Number;\n"
+      f"#[subroutine] fn s(n: Number) {{ total += n * n; wait(1); total += 1; }}\n{LEFT} {{ s(total); }}",
+      quiet("W0112"), note=True)
+known("R1-7b", "W0112 for a parameter only the wait reads", "global total: Number;\n"
+      f"#[subroutine] fn r(n: Number) -> Number {{ wait(n); return total; }}\n{LEFT} {{ total = r(total); }}",
+      quiet("W0112"), note=True)
+known("R1-8", "W0112 for a local of the other branch", "global total: Number;\n"
+      f"{LEFT} {{ let b = total * 2; if total > 3 {{ wait(1); }} else {{ total = b * b; }} }}", quiet("W0112"), note=True)
+known("R1-9", "W0112 does not say which rule makes the subroutine a left one", "global total: Number;\n"
+      "#[subroutine] fn s(n: Number) { let b = n * 2; wait(1); total = b * b; }\n"
+      'rule "the culprit" on left(team: All, player: All) { s(total); }', warns("W0112", "the culprit"), note=True)
+known("R1-10", "a null destroy leaves an empty `If`", "global total: Number;\n"
+      'rule "g" { wait(1); if total == 5 { destroy_hud_text(null); } total = 2; }', has(without=r"If\(.*\);\s*End;"),
+      note=True)
+known("R1-11", "a subroutine method only player rules run keeps its locals in globals", """
+global ok: Number; global wrong: Number; struct Track { id: Number }
+impl Track { #[subroutine] fn calc(self) -> Number { let k = self.id * 2; wait(1); return k + self.id; } }
+rule "d" on each_player(team: All, player: All) { wait(2); let me = event_player().slot_of() + 1;
+  let got = Track { id: me }.calc(); if got == me * 3 { ok += 1; } else { wrong += 1; } }""", ALL4)
+known("R1-12", "a left rule that shares a waiting subroutine breaks its other callers",
+      COUNT + f"{LEFT} {{ total += score(0); }}", gives(6, None, ok=4, wrong=0))
+known("R1-13", "W0112 for a counter after a wait that always leaves the loop", "global total: Number;\n"
+      f"{LEFT} {{ for i in 0..3 {{ total += i; if total > 3 {{ wait(1); break; }} }} }}", quiet("W0112"), note=True)
+
+# --- Round 2 ---
+
+S = "global total: Number; struct S { v: Number }\n"
+known("R2-1a", "a subroutine method a test also calls does not compile", """
+struct Clock { t: Number } global total: Number; global g: Number;
+impl Clock { #[subroutine] fn bump(self) -> Number { let a = self.t * 2; total += a; return a * a; } }
+rule "p" on each_player(team: All, player: All) { g = Clock { t: 1 }.bump() + g; }
+#[test] fn t1() { assert_eq(Clock { t: 3 }.bump(), 36); }""", passes)
+known("R2-1b", "a subroutine method a global rule runs through a method does not compile", S + """
+impl S { #[subroutine] fn sq(n: Number) -> Number { let a = n * 2; total += a; return a * a; }
+         fn go(self) -> Number { return S::sq(self.v); } }
+rule "g" { wait(1); total = S { v: 2 }.go(); }
+rule "d" on died(team: All, player: All) { total = S::sq(3); }""", compiles)
+known("R2-1c", "a subroutine method a global initialiser runs does not compile", S + """
+impl S { #[subroutine] fn sq(self) -> Number { let a = self.v * 2; total += a; return a * a; } }
+global first: Number = S { v: 2 }.sq();
+rule "d" on died(team: All, player: All) { total = S { v: 3 }.sq(); }""", gives(1, first=16))
+known("R2-2", "a player initialiser is not counted as a caller", """
+global total: Number; global ok: Number; global wrong: Number;
+#[subroutine] fn z(n: Number) -> Number { let a = n * 2; wait(1); return a + n; }
+player pi: Number = z(event_player().slot_of() + 1);
+rule "c" on each_player(team: All, player: All) { wait(4);
+  if event_player().pi == (event_player().slot_of() + 1) * 3 { ok += 1; } else { wrong += 1; } }
+rule "l" on left(team: All, player: All) { total = z(total); }""", ALL4)
+MANY = "".join(f"#[subroutine] fn s{i}() {{ total += {i}; }}\n" for i in range(128))
+known("R2-3", "a copy of a subroutine that keeps nothing: E0309 at 128", "global total: Number;\n" + MANY + DIED + " { " +
+      " ".join(f"s{i}();" for i in range(128)) + f" }}\n{LEFT} {{ s5(); }}", compiles)
+known("R2-5", "no W0113 for an alias of the leaver that is kept", "global total: Number; player k: Number;\n"
+      f"{LEFT} {{ let p = event_player(); if total > 2 {{ total = p.k; }} wait(1); total += p.k; }}", warns("W0113"))
+known("R2-6", "a false W0106 from a method of the same name", """
+global total: Number; struct S { v: Number } struct B { v: Number }
+impl S { #[subroutine] fn m(self) -> Number { let a = self.v * 2; wait(1); return a * a; } }
+impl B { fn m(self) -> Number { return self.v; } }
+rule "d" on died(team: All, player: All) { total = S { v: 3 }.m(); }
+rule "g" { wait(1); total = B { v: 2 }.m(); }""", quiet("W0106"))
+known("R2-7", "W0112 for a radius the effect does not read again", "global total: Number;\n"
+      f"{LEFT} {{ let n = total * 2; create_effect(visible_to: all_players(), type: Effect::Sphere, "
+      "color: Color::White, position: vector(0, 0, 0), radius: n, reevaluation: EffectReevaluation::VisibleTo); }",
+      quiet("W0112"), note=True)
+G4 = "global total: Number;\n#[subroutine] fn g4(n: Number) { let a = n * total; total += a; total += n; }\n" \
+     'rule "g" { wait(1); g4(2); }\n'
+known("R2-8", "another argument of the left rule's changes the other rules' text", G4 + f"{LEFT} {{ g4(total); }}",
+      has(without=r"Global\.g4_n\b(?!\w)[^;]*= 2;"), note=True)
+known("R2-9", "an initialiser's argument is lost, with a left rule calling with a number", """
+global total: Number; global ok: Number; global wrong: Number;
+#[subroutine] fn z(n: Number) -> Number { let a = n * 2; return a + n; }
+player pi: Number = z(event_player().slot_of() + 1);
+rule "c" on each_player(team: All, player: All) { wait(4);
+  if event_player().pi == (event_player().slot_of() + 1) * 3 { ok += 1; } else { wrong += 1; } }
+rule "l" on left(team: All, player: All) { total = z(2); }""", ALL4)
+
+# --- Round 3 ---
+
+TALLY = """
+global total: Number; player scores: [Number];
+#[subroutine] fn tally() { let n = scores.len(); wait(1); total = n * n; }
+rule "d" on died(team: All, player: All) { tally(); }
+"""
+known("R3-1a", "endless: a test runs a subroutine that reads a bare player variable",
+      TALLY + "#[test] fn tallies() { tally(); assert_eq(total, 0); }", compiles)
+known("R3-1b", "endless: an initialiser reaches it through a function", TALLY +
+      "fn f() -> Number { tally(); return 1; }\nglobal first: Number = f();", lambda p: p.ends())
+known("R3-2a", "a test changes the shipped HUD", SHOW, every(OWN, unchanged("#[test] fn t1() { show(3); assert_eq(total, 0); }")))
+known("R3-2b", "a test makes a waiting subroutine miscount", COUNT, unchanged("#[test] fn t1() { assert_eq(score(3), 9); }"))
+known("R3-3", "a tested subroutine that reads a bare player variable is refused", """
+global total: Number; player kills: Number;
+#[subroutine] fn score() { let a = kills + total; wait(1); total = a * a; }
+rule "d" on died(team: All, player: All) { score(); }
+#[test] fn t1() { score(); assert_eq(total, 0); }""", passes)
+known("R3-5", "`add(v, 1)` of a vector is refused", "global v: Vector;\n"
+      'rule "g" { wait(1); v = add(v, 1); }', compiles, note=True)
+known("R3-6", "W0112 for a counter before a wait that breaks", "global total: Number;\n"
+      f"{LEFT} {{ let b = total * 2; total = b * b; while total > 3 {{ total -= b; wait(1); break; }} }}",
+      quiet("W0112"), note=True)
+
+# --- Found by this harness ---
+
+known("N1", "a provided trait method cannot assign its own local", """
+trait V { fn f0(self) -> Number { let mut t = 0; t += 1; return t; } }
+impl V for Number { }
+global r: Number;
+rule "g" { r = r.f0(); }""", gives(1, r=1))
+known("N2", "a struct named like a type parameter hides it", """
+struct S { v: Number } struct T { v: Number }
+trait Sc { fn mk(n: Number) -> Number { n + 1 } }
+impl Sc for S { }
+fn gen<T: Sc>(_x: T, n: Number) -> Number { T::mk(n) }
+global t: Number;
+rule "g" { t = gen(S { v: 2 }, 3); }""", gives(1, t=4))
+known("N3", "a function nobody calls changes the mode: its local's name is enough", """
+global t: Number;
+fn f(n: Number) -> Number { let mut r = n * 2; wait(1); return r + t * r; }
+rule "g" { t = f(2); }""", lambda p: _same(p, "fn only(n: Number) -> Number { let mut r = n; r += n; return r; }"))
+known("N4", "`stats --by-function` lists tests and counts their calls", """
+global t: Number;
+#[subroutine] fn f(n: Number) -> Number { let r = n * t; wait(1); return r + r * r; }
+rule "g" { t = f(t); }""", lambda p: p.same_report("#[test] fn x() { assert_eq(f(3), 0); }", "stats", "--by-function"))
+
+
+def _same(p, extra):
+    if p.text() != p.text(extra=extra):
+        raise Wrong("the compiled text differs with the unused function")
