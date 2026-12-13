@@ -80,7 +80,7 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `const TEXT_CAP: Number = 128`: The game's cap on texts: 128 HUD and in-world texts together (measured, L1); that progress bar texts count in the same 128 is derived, not measured.
 * `trait Handle`: What every handle can do.
 * `Handle::fn none() -> Self`: A handle that names nothing.
-* `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards). A none handle issues no destroy: whether the game minds a destroy of Null is not measured (RFC 0001 question 5).
+* `Handle::fn destroy(&mut self)`: Destroys what it names and forgets it (it is none afterwards). A none handle issues no destroy (the game would ignore one).
 * `Handle::fn is_none(&self) -> Bool`: Whether it names nothing: never set, destroyed through the library, or made by a creation the game refused (an effect, beam or icon adopted at the cap, or a text handle's `create` that made no text). It assumes no live id equals Null, which is not measured (RFC 0001 question 3).
 * `Handle::fn raw(&self) -> Any`: The bare id. For `Pool` and `discard` only: a copy of it is stale after any destroy, and whether the game can give a destroyed id to a new entity is not measured (RFC 0001 question 3).
 * `Handle::fn destroy_id(id: Any)`: Destroys a bare id of this kind. For `Pool` and `discard` only.
@@ -96,7 +96,7 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 * `Fx::fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self`: An effect for everyone that stays where it is made (nothing is re-read). `kind` is an `Effect` (typed `Any`).
 * `Fx::fn beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self`: A beam for everyone from `start` to `end`, both re-read. `kind` is a `BeamEffect` (typed `Any`).
 * `Marker::fn adopt() -> Self`: The icon the last create action made; none when refused at the cap. Call it straight after `create_icon`, with no wait between.
-* `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. It informs in one measured case only: an icon the game removed when its maker left reads False (E5d). After Destroy Icon it is not measured. Use `is_none()` for whether the handle names something.
+* `Marker::fn exists(&self) -> Bool`: The game's `Entity Exists` of the id. It informs in one measured case only: an icon the game removed when its maker left reads False (E5d), as does one destroyed (facts paste P3). Use `is_none()` for whether the handle names something.
 * `Marker::fn over(icon: Any, target: fn() -> Any, color: Color) -> Self`: An icon for everyone over `target` (a player or a position), shown off screen too, its position re-read. `icon` is an `Icon` (typed `Any`: E0301).
 * `Hud::fn create(make: fn()) -> Self`: Runs `make`, one action that creates a HUD text, if the text pool has room, and names the text it made; none when it made none. See `checked_text`, which does the work: there is no `adopt()` for texts, because at the text cap the game keeps the previous Last Text ID (L1), which names another, live text.
 * `WorldText::fn create(make: fn()) -> Self`: Runs `make`, one action that creates an in-world text, if the text pool has room, and names the text it made; none when it made none (see `checked_text`).

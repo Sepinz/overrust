@@ -312,34 +312,31 @@ rule "Panels" {
 
 - **Why a global rule.** The game removes a HUD text a player's own rule
   made when that player leaves (measured for a dummy bot's HUD text,
-  entities.ow N3, C26). A text made there would be gone before U1, and
-  U1 would destroy an id the game had already removed, which is unknown
-  (C20 has no row for a text removed on leave).
+  entities.ow N3, facts paste P4). A text made there would be gone before
+  U1, which would then destroy an id the game had already removed.
 - **`evaluate_once(p)`** keeps each text's player. Without it every text
   would read the loop's one variable `p` and follow the last player. That
-  `Evaluate Once` keeps its value in a re-evaluated text is the Workshop's
-  documented meaning, **not measured** in game; the simulator's tests count
-  the texts and cannot show who sees them.
+  `Evaluate Once` keeps each text's own player is measured (facts paste
+  P6, 2026-12-13: four texts made in one loop kept their players; the
+  three bots share a name, so only bot against host is told apart).
 - **`personal.len() < PANELS_MAX`** before the creation: a full pool's
   `keep` destroys the new text at once, so the rule waits for room (a
   leaver's entry is still in the pool until U1 sweeps it). At the text
   cap the creation gives none, `keep` keeps nothing, and the next pass
   tries again.
 
-A `left` rule is a player rule: the compiler keeps a loop's counters in
-the event player's own variables, and whether a `left` rule can still use
-the leaver's variables is not measured (RFC 0001 in-game question 1, the
-work packages' question 8). So the `left` rule only raises a flag, and a
-global rule sweeps the pool with `release_gone()`, as `std::entity`'s E2
+In a `left` rule the leaver's player variables read 0 and every write to
+them is lost (facts pastes P8 and P9, 2026-12-13, a dummy bot). So the
+`left` rule only raises a flag, and a global rule sweeps the pool with `release_gone()`, as `std::entity`'s E2
 does, waiting the same second (facts paste F5e). A mode that has E2 can
 add `personal.release_gone();` to E2's sweep instead (the identity test
 then cannot see the folded copy).
 
 ```rust
 // U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts a second later. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (facts pastes P8 and P9).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {
@@ -361,12 +358,10 @@ rule "ui: sweep the per-player texts" when ui_sweep {
 What U1's destroy rests on, for a text a global rule made visible only to
 the leaver:
 
-- that the game does **not** remove such a text on leave. That is
-  **unmeasured** (P6 W1). The closest row is measured: a HUD text another
-  rule made visible only to a leaving bot stayed (check L6, C27). If the
-  game does remove it, U1 then destroys an id the game already removed:
-  that this is harmless (C20) and that no new text has taken the id
-  (C13) are both **unknown**;
+- that the game does **not** remove such a text on leave: measured (facts
+  paste P6 W1, twice, and check L6). A destroy of an id that is already
+  dead does nothing (facts paste P3); that no new text has taken the id
+  (C13) is **unknown**;
 - all of it for dummy bots: a human player's leave is unknown (C31), and
   in-world texts and bars on leave are unknown (C30);
 - either way U1 makes the pool forget the id, so `len()`, `holds()` and a
@@ -427,8 +422,8 @@ one round start resets both (`crates/overrust-cli/tests/std_ui.rs`).
 
 **Not offered: destroying a leaver's own handle in the `left` rule**
 (RFC 0002's first draft of U1, `personal.destroy()` on the leaver's
-`player` variable). It reads the leaver's variables in a `left` rule,
-which is not measured to work; a text that must not outlive its owner
+`player` variable). In a `left` rule that variable reads 0 (facts pastes
+P8 and P9), so nothing would be destroyed; a text that must not outlive its owner
 belongs in a pool, which U1 sweeps.
 
 ## What it costs

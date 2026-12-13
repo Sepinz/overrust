@@ -229,6 +229,7 @@ impl<'a> Lowerer<'a> {
                     return (self.b.null(), Type::ERROR);
                 }
                 let ep = self.b.value0(self.sp.event_player);
+                self.warn_left_var(ep, ident);
                 return (self.b.add(Expr::Player(ep, idx)), ty);
             }
             Some(ItemRef::Const(c)) => return self.const_value(c, ident.span),
@@ -735,6 +736,7 @@ impl<'a> Lowerer<'a> {
             self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);
+            self.warn_left_var(b, field);
             return (self.b.add(Expr::Player(b, idx)), ty);
         }
         let (b, bt) = self.expr(base, None);

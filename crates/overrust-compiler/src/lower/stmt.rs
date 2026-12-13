@@ -617,6 +617,7 @@ impl<'a> Lowerer<'a> {
                         }
                         let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                         let ep = self.b.value0(self.sp.event_player);
+                        self.warn_left_var(ep, *id);
                         Some(Place {
                             base: PlaceBase::Player(ep, idx),
                             index: None,
@@ -674,6 +675,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
+                self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
                     base: PlaceBase::Player(pl, idx),
@@ -1275,7 +1277,7 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
-                self.touch_local(l);
+                self.touch_loop_local(l);
                 self.emit(Stmt::For {
                     player,
                     var: v,
@@ -1339,10 +1341,10 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
-                self.touch_local(i);
+                self.touch_loop_local(i);
                 let iter_sym = self.int.intern("__iter");
                 if let Some(Binding::Local(t)) = self.lookup(iter_sym) {
-                    self.touch_local(t);
+                    self.touch_loop_local(t);
                 }
                 self.pop_scope();
                 let (player, v) = self.for_var(i);

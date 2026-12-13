@@ -95,7 +95,7 @@ pools paste, rows E1–E5; durable evidence
 | Creating at the **text** cap **keeps the previous Last Text ID** | limits check L1, 2026-12-01, game 2.25.1: 128 id changes in 200 creations; one run, the simulator models it | a text handle adopted at the cap names **another text**, and its `destroy()` removes that text. Text creation must check the count first: the `ui` functions do (RFC 0002) |
 | After `Destroy Effect`, `Entity Exists` of the effect still reads **True** a second later | nulls U14, 2026-12-09 | `exists()` does not mean "alive"; `is_none()` (set by `destroy()`) is the handle's own answer. For icons and beams after a destroy it is unmeasured |
 | A dummy bot's **death** and **respawn** destroy nothing | E5b, E5c | cleanup on death is the mode's choice, not the game's |
-| When a dummy bot **leaves**, two of its three entities went, and only the icon is identified. The count was +3 while it was in and +1 after the leave: **two** slots freed (measured). `Entity Exists` read 1, 0, 1 (its own effect, its icon, a global effect made for it); the icon's 0 is measured, but the effect's 1 carries no information, since a destroyed effect also reads True (U14). Two readings fit: (a) its own effect and its icon went, the global one stayed; (b) its icon and the global one went, its own stayed | E5d | **derived**: (a) is the simpler reading and is what `phase3/sim-evidence` encodes; (b) is not excluded (in-game question 4). Under (a) the mode need not destroy a leaver's own effects; the draft's E2b still does, which is safe either way only if destroying a removed id is harmless (question 5) |
+| When a dummy bot **leaves**, two of its three entities went, and only the icon is identified. The count was +3 while it was in and +1 after the leave: **two** slots freed (measured). `Entity Exists` read 1, 0, 1 (its own effect, its icon, a global effect made for it); the icon's 0 is measured, but the effect's 1 carries no information, since a destroyed effect also reads True (U14). Two readings fit: (a) its own effect and its icon went, the global one stayed; (b) its icon and the global one went, its own stayed | E5d | **derived**: (a) is the simpler reading and is what `phase3/sim-evidence` encodes; (b) was not excluded then. **Measured 2026-12-13** (facts paste P4, a dummy bot): (a). The leaver's own effect, icon, beam and texts go, those of global rules stay |
 | Last Created Entity and Last Text ID carry across subroutine calls (three levels) | outline paste, G8c and G9 | a creating `#[subroutine]` can return its handle through `last_created_entity()` in the caller |
 
 The simulator's `entity.cap` row (one shared 128) is now confirmed; its
@@ -305,16 +305,16 @@ so the library's docs, tests and a future lint can name them.
 ```rust
 // E1: death destroys nothing in the game, so the mode decides what goes.
 // After "Kill removes the victim's tether" (below) the tether is already
-// none, so this destroys Null: harmless only if in-game question 5 says so.
+// none, so this destroys Null: harmless (in-game question 5).
 rule "entity: cleanup on died" on died(team: All, player: All) {
     aura.destroy();
     tether.destroy();
     trails.release(event_player());
 }
 
-// E2: a `left` rule is a player rule, so the compiler keeps a loop's
-// counters in the leaver's own player variables. This rule only raises a
-// flag, and a global rule sweeps the pool with global temporaries.
+// E2: in a `left` rule the leaver's player variables read 0 and writes to
+// them are lost. This rule only raises a flag, and a global rule sweeps
+// the pool once the leaver is known to be gone.
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
@@ -332,8 +332,8 @@ rule "entity: sweep the pool" when sweep {
     loop_if_condition_is_true();
 }
 
-// E2b: the leaver's own handles. Reading them at all depends on in-game
-// question 1 (the work packages' question 8); if no, keep these in pools.
+// E2b: WITHDRAWN 2026-12-13. The leaver's handles read 0 here (in-game
+// question 1), so this destroys nothing: keep such handles in pools.
 rule "entity: leaver's handles" on left(team: All, player: All) {
     aura.destroy();
     tether.destroy();
@@ -370,11 +370,12 @@ are the event player's own variables (`For Player Variable(Event Player,
 _tmp1, ..)`, `Event Player._tmp0`), so it depends on question 8 as much
 as reading `aura` does. Run from a global rule, as above, its counters
 are globals (checked in the compiled demo). Making player-event rules
-such as `left` use global temporaries is a compiler work item (below).
+such as `left` use global temporaries was a compiler work item (below),
+built on 2026-12-13 after question 8 came back no.
 
 A per-player handle (`player aura: Fx`, E2b) can be destroyed on leave
-only if question 8 comes back yes; until then, an entity that must not
-outlive its owner belongs in a pool.
+only if question 8 came back yes. It came back no (2026-12-13): an
+entity that must not outlive its owner belongs in a pool.
 
 Another player's handle (a victim's) cannot take a `&mut` method (E0337:
 `&mut self` needs a variable of this rule), so it is dropped by value and
@@ -571,10 +572,10 @@ yet merged here) will warn about it.
 | The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1) | a bare `Hud::adopt()` would name another text. The `ui` functions check `Text Count < 128` first and return none; a hand-written catalog call must do the same (`if ui::texts_fit(1) { ..; h = Hud::adopt(); }`, 22 elements against 13 unguarded) |
 | A pool is at its own `max` | | `keep` destroys the new entity at once (it used a slot for less than a tick) |
 | Room is needed now | a slot freed is reusable in the same tick (E3a) | `recycle_oldest()` then create |
-| A Null handle | | `destroy()` on none issues the destroy of Null (in-game question 5) and stays none. The demo does this: a final blow drops the victim's tether, then E1 destroys it again. `keep` does **not** (it skips a none handle, at no extra cost: 22 elements against 23) |
+| A Null handle | | `destroy()` on none issued the destroy of Null in this draft (harmless, in-game question 5; the built library issues none) and stays none. The demo does this: a final blow drops the victim's tether, then E1 destroys it again. `keep` does **not** (it skips a none handle, at no extra cost: 22 elements against 23) |
 | A player dies | nothing is destroyed (E5b) | E1, if the mode wants it |
 | A player respawns | nothing is destroyed or re-run (E5c) | the `is_none()` conditions in the examples re-create only what E1 destroyed |
-| A player leaves | two of a leaving bot's three entities go (measured by count); that they are its icon and its own effect is **derived**, not measured (E5d reading (a); (b) not excluded) | E2 sweep with `release_gone()`; E2b for the leaver's own handles (question 8); a `Marker` handle may be dead already, and its destroy must be harmless (question 5) |
+| A player leaves | what its own rules made goes, what global rules made stays (facts paste P4, a dummy bot) | E2 sweep with `release_gone()`; not E2b (question 8: no); a handle may be dead already, and its destroy is harmless (question 5) |
 | The round resets | nothing, unless the mode does it | E3: `clear()` per pool, and `drop` + reset for every player's handles |
 | A stored id after destroy | **unknown** whether a new entity can take a destroyed one's id (in-game question 3) | `destroy()` and the pool's `release`/`clear`/`recycle_oldest` drop the id as they destroy, so the library itself keeps no stale id. What is exposed: a copy the mode keeps elsewhere, a `drop(victim().h)` without the reset, and an id the **game** removed (a leaver's icon), which stays in its handle or pool: if ids are reused, that handle's later `destroy()` could remove a new entity. Until question 3 is answered the docs say: reset a handle when you drop it, and treat E2b's destroys as relying on no reuse |
 | Many creations in one tick | W0654 at more than 20 | pacing is the mode's (question for partners) |
@@ -682,7 +683,7 @@ Design:
 | An argument the chosen reevaluation never re-reads (`None`) still gets its own variable | measured on `Fx::at` | a compiler improvement: such an argument may be a temporary |
 | Missing glue rule | silent | the design note's lint |
 | W0608 on shared pools | "possible" warning; `#[allow(W0608)]` on the rule silences it | nothing needed; perhaps a way to mark a pool shared where it is declared |
-| Rules on player events (`left` above all) keep loop counters and temporaries in the event player's variables | `release_gone` in a `left` rule uses `Event Player._tmp0..2` | **compiler work item** (not built): `left` rules, at least, should use global temporaries, so a sweep does not depend on the leaver's variables; until then, the flag-and-global-rule E2 |
+| Rules on player events (`left` above all) keep loop counters and temporaries in the event player's variables | `release_gone` in a `left` rule uses `Event Player._tmp0..2` | **built** (2026-12-13): the leaver's variables read 0 in a `left` rule and writes to them are lost (facts pastes P8, P9), so a `left` rule and the subroutines it runs keep theirs in global variables; W0112 and W0113 warn of what remains. Other player rules are unchanged |
 | `adopt()` after a creating action of another kind, or after a wait or a call | compiles silently | a lint: adopt must follow a creating action of the matching kind with no wait or call between |
 | Default values for closure parameters | accepted at the declaration, E0450 at the call that leaves them out | would let `Fx::effect` take the catalog's defaults |
 | Default parameter values (`reserve: Number = 0`) | accepted and working, **not documented** in `docs/language.md` | document and test them before a library relies on them |
@@ -720,7 +721,10 @@ Design:
 
 ## In-game questions (for the next sitting's sheet)
 
-1. **Question 8** of the work packages: in a `left` rule, can the
+1. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): **no**. They read 0, by `Event Player`
+   or a stored reference, and writes are lost (facts pastes P4 V6, P8 and
+   P9, each with a read-back control). E2b is withdrawn.
+   **Question 8** of the work packages: in a `left` rule, can the
    leaver's player variables be read, and destroyed through? Decides E2b
    and whether any per-player handle can be cleaned on leave.
 2. During the `left` rule itself, is `Entity Exists(Event Player)`
@@ -730,25 +734,36 @@ Design:
    next creation get the destroyed id? Compare the new id with the stored
    one (ids read as numbers, nulls U3), at the cap and below it. Decides
    whether a stale handle can ever name a new entity.
-4. **E5d, the leaving bot**: which two entities went? Separate readings
+4. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): reading (a). What the leaver's own rules
+   made goes, what a global rule made stays (facts paste P4). Not yet with
+   a human player.
+   **E5d, the leaving bot**: which two entities went? Separate readings
    (a) and (b) by counts alone, without `Entity Exists` (which reads True
    for a destroyed effect): leave with only the bot's own effect, then
    with only a global one made for it. Repeat with a human player.
    `entities_free` relies on `Entity Count`.
-5. Is `Destroy Effect`/`Destroy Icon` of **Null**, of an **already
+5. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): **harmless**, each a no-op (facts paste
+   P3), but a literal `Null` in any of the four text destroys fails the
+   import, so the compiler drops such an action. The question: is
+   `Destroy Effect`/`Destroy Icon` of **Null**, of an **already
    destroyed** id, and of an icon the game removed on leave harmless? What
    does `Destroy Effect` do to an icon id?
-6. (If worth a row) **adopt across a wait**: create in one rule, wait,
+6. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): **yes**, after a wait Last Created Entity
+   names the other rule's creation (facts paste P6 A1).
+   (If worth a row) **adopt across a wait**: create in one rule, wait,
    create in another, then adopt in the first: does it take the second
    rule's entity, as the Workshop's documentation implies? Worth probing
    only if partners keep `adopt()`.
-7. **Vector ± number**: the facts paste read `v + True` and `v - True`
+7. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): a **number**, the vector counting as 0
+   (facts paste num-a). The question, **vector ± number**: the facts paste read `v + True` and `v - True`
    as a number (F1j/F1k, low confidence on the control). The sketch never
    adds a number to a vector (`hill_pos + vector(0, 3, 0)`), and the
    library's docs must say why until a clean repeat settles it.
 8. **Throttle thresholds**: what `Server Load Average` reads in a busy
    lobby. 180/240 in the examples are placeholders, not measurements.
-9. **`Entity Exists` after `Destroy Icon`** and after destroying a beam
+9. **Answered 2026-12-13** (game 2.26.0.0, dummy bots): False after `Destroy Icon`, True after
+   destroying a beam, as for an effect (facts paste P3).
+   **`Entity Exists` after `Destroy Icon`** and after destroying a beam
    (U14 measured effects only), if `exists()` stays in the API.
 10. Repeat **L1 on 2.26** with a direct row: at the text cap, does Last
     Text ID keep the previous id (measured once, on 2.25.1)?

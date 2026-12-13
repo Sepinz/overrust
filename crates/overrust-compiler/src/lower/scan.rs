@@ -385,6 +385,47 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether each function may run in a `left` rule, however it is
+    /// reached: called by name, path or method, through other functions,
+    /// or passed by name. A missed one would keep its locals on a player
+    /// who has none, so a name that could mean several methods means all.
+    pub(crate) fn run_on_left(&self) -> Vec<bool> {
+        let mut left = vec![false; self.fns.len()];
+        let mut todo = Vec::new();
+        for item in &self.ast.items {
+            if let ItemKind::Rule(r) = &item.kind
+                && self.is_left(r)
+            {
+                block_exprs(self.ast, &r.body, &mut todo);
+                if let Some(c) = r.cond {
+                    expr_tree(self.ast, c, &mut todo);
+                }
+            }
+        }
+        while let Some(e) = todo.pop() {
+            let mut reached = self.callees_of(e);
+            match &self.ast.expr(e).kind {
+                ExprKind::Name(id) => {
+                    if let Some(ItemRef::Fn(fi)) = self.item(id) {
+                        reached.push(*fi as usize);
+                    }
+                }
+                ExprKind::Path(segs) => {
+                    if let Some(m) = segs.last() {
+                        reached.extend(self.all_methods_named(m.sym));
+                    }
+                }
+                _ => {}
+            }
+            for fi in reached {
+                if !std::mem::replace(&mut left[fi], true) {
+                    block_exprs(self.ast, &self.fn_decl(fi).body, &mut todo);
+                }
+            }
+        }
+        left
+    }
+
     /// `Struct::method` (or `Self::method` inside an `impl`).
     pub(crate) fn path_fn(&self, segs: &[Ident]) -> Option<usize> {
         let [ty, m] = segs else { return None };

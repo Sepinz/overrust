@@ -32,8 +32,7 @@ pub trait Handle {
     /// A handle that names nothing.
     fn none() -> Self;
     /// Destroys what it names and forgets it (it is none afterwards). A
-    /// none handle issues no destroy: whether the game minds a destroy of
-    /// Null is not measured (RFC 0001 question 5).
+    /// none handle issues no destroy (the game would ignore one).
     fn destroy(&mut self);
     /// Whether it names nothing: never set, destroyed through the library,
     /// or made by a creation the game refused (an effect, beam or icon
@@ -185,7 +184,7 @@ impl Marker {
     }
     /// The game's `Entity Exists` of the id. It informs in one measured
     /// case only: an icon the game removed when its maker left reads False
-    /// (E5d). After Destroy Icon it is not measured. Use `is_none()` for
+    /// (E5d), as does one destroyed (facts paste P3). Use `is_none()` for
     /// whether the handle names something.
     pub fn exists(&self) -> Bool {
         entity_exists(self.id)

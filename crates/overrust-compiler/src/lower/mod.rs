@@ -91,6 +91,9 @@ pub struct UserEnum {
     pub variants: Vec<(Sym, f64)>,
 }
 
+/// The catalog's name of the `left` event.
+const LEFT_EVENT: &str = "player_left_match";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Context {
     Global,
@@ -116,6 +119,11 @@ pub struct FnInfo {
     /// Called from a player rule, but its locals are inferred global
     /// (it is also called from a global rule).
     pub mixed: bool,
+    /// Runs in a `left` rule, directly or through other subroutines: its
+    /// locals are global variables ([`Lowerer::sub_scope`]).
+    pub on_left: bool,
+    /// Declared `#[subroutine(player)]`.
+    pub own_player: bool,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -324,6 +332,15 @@ pub struct Lowerer<'a> {
     /// Output blocks; statements are appended to the last one.
     blocks: Vec<Vec<Stmt>>,
     pub ctx: Context,
+    /// Where the body being lowered keeps its locals: its context's
+    /// variables, but global ones in a `left` rule ([`Lowerer::is_left`]).
+    pub(crate) local_scope: VarScope,
+    /// The owners of the `left` rules, with their events' spans.
+    pub(crate) left_owners: Vec<(u32, Span)>,
+    /// Locals a loop reads again on its next turn (W0106, W0112).
+    pub(crate) loop_kept: std::collections::HashSet<u32>,
+    /// The player variables W0113 named, by rule.
+    pub(crate) left_vars: std::collections::HashSet<(u32, Sym)>,
     owner: u32,
     /// Statement position counter within the current body.
     pos: u32,
@@ -718,6 +735,10 @@ fn lower_impl(
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
+        local_scope: VarScope::Global,
+        left_owners: Vec::new(),
+        left_vars: Default::default(),
+        loop_kept: Default::default(),
         owner: 0,
         pos: 0,
         cur_src: Src::NONE,
@@ -1512,6 +1533,14 @@ impl<'a> Lowerer<'a> {
         l.end = l.end.max(pos);
     }
 
+    /// [`Self::touch_local`] for what a `for` itself reads between turns
+    /// (its counter, the array it runs over), once its body is lowered: a
+    /// wait that ends the body is crossed too.
+    pub(crate) fn touch_loop_local(&mut self, id: u32) {
+        self.touch_local(id);
+        self.loop_kept.insert(id);
+    }
+
     /// Marks the start of a loop (before its condition is lowered).
     pub fn begin_loop(&mut self) {
         self.loop_starts.push(self.pos);
@@ -1527,9 +1556,10 @@ impl<'a> Lowerer<'a> {
         };
         // Called after the loop statement is emitted: `pos` is one past it.
         let end = self.pos;
-        for l in &mut self.locals[self.owner_first_local..] {
+        for (i, l) in (self.locals.iter_mut().enumerate()).skip(self.owner_first_local) {
             if l.start < ls && l.end > ls {
                 l.end = l.end.max(end);
+                self.loop_kept.insert(i as u32);
             }
         }
         // A subroutine's parameters are created before its body.
@@ -1541,6 +1571,7 @@ impl<'a> Lowerer<'a> {
             let l = &mut self.locals[id as usize];
             if l.start < ls && l.end > ls {
                 l.end = l.end.max(end);
+                self.loop_kept.insert(id);
             }
         }
     }
@@ -1698,10 +1729,7 @@ impl<'a> Lowerer<'a> {
     /// Creates a new local in the current body's storage context.
     pub fn new_local(&mut self, name: Sym, ty: Type) -> u32 {
         let id = self.locals.len() as u32;
-        let scope = match self.ctx {
-            Context::Global => VarScope::Global,
-            Context::Player => VarScope::Player,
-        };
+        let scope = self.local_scope;
         self.locals.push(Local {
             name,
             ty,
@@ -1762,6 +1790,10 @@ impl<'a> Lowerer<'a> {
         self.owner_counter += 1;
         self.owner = self.owner_counter;
         self.ctx = ctx;
+        self.local_scope = match ctx {
+            Context::Global => VarScope::Global,
+            Context::Player => VarScope::Player,
+        };
         self.pos = 0;
         self.yields.clear();
         self.call_pos.clear();
@@ -2165,6 +2197,8 @@ impl<'a> Lowerer<'a> {
                         sub,
                         ctx: Context::Global,
                         mixed: false,
+                        on_left: false,
+                        own_player: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
@@ -2275,7 +2309,8 @@ impl<'a> Lowerer<'a> {
     /// A subroutine called only from player contexts uses player variables.
     fn infer_subroutine_contexts(&mut self) {
         let n = self.fns.len();
-        // calls[f] = set of contexts that call fn f (bit 0 = global, bit 1 = player).
+        // calls[f] = set of contexts that call fn f (bit 0 = global, bit 1 =
+        // player, bit 2 = a player rule on `left`).
         let mut calls = vec![0u8; n];
         let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n]; // caller fn -> callees
         let ast = self.ast;
@@ -2288,7 +2323,11 @@ impl<'a> Lowerer<'a> {
                     self.scan_calls_expr(c, &mut found, &mut Vec::new());
                 }
                 for f in found {
-                    calls[f] |= if ctx == Context::Player { 2 } else { 1 };
+                    calls[f] |= match ctx {
+                        Context::Player if self.is_left(r) => 4,
+                        Context::Player => 2,
+                        Context::Global => 1,
+                    };
                 }
             }
         }
@@ -2299,6 +2338,9 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_block(&f.body, &mut found, &mut Vec::new());
                 *e = found;
             }
+        }
+        for (c, left) in calls.iter_mut().zip(self.run_on_left()) {
+            *c |= if left { 4 } else { 0 };
         }
         // Fixpoint propagation through subroutine-to-subroutine calls.
         let mut changed = true;
@@ -2324,12 +2366,14 @@ impl<'a> Lowerer<'a> {
                     ExprKind::Name(id) if id.sym == self.sym.global => Some(Context::Global),
                     _ => None,
                 });
-            self.fns[fi].ctx = explicit.unwrap_or(if *c == 2 {
+            self.fns[fi].ctx = explicit.unwrap_or(if *c != 0 && c & 1 == 0 {
                 Context::Player
             } else {
                 Context::Global
             });
-            self.fns[fi].mixed = explicit.is_none() && *c == 3;
+            self.fns[fi].mixed = explicit.is_none() && c & 1 != 0 && c & 6 != 0;
+            self.fns[fi].on_left = c & 4 != 0;
+            self.fns[fi].own_player = explicit == Some(Context::Player);
         }
     }
 
@@ -2505,6 +2549,44 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether `r` runs on `left`. The game drops every write to the
+    /// leaver's player variables there, and each reads 0 (in game,
+    /// 2026-12-13, facts pastes P8 and P9): such a rule's locals are
+    /// global variables.
+    fn is_left(&self, r: &RuleDecl) -> bool {
+        self.event_id(r)
+            .is_some_and(|e| self.cat.event(e).ident == LEFT_EVENT)
+    }
+
+    /// W0113: the leaver's own player variable `id`, used in a `left` rule
+    /// on the player `pl`. Said once for each variable in a rule.
+    pub(crate) fn warn_left_var(&mut self, pl: ExprId, id: Ident) {
+        let left = self.left_owners.last().is_some_and(|l| l.0 == self.owner);
+        let leaver = matches!(self.b.get(pl), Expr::Value(f, a)
+            if *f == self.sp.event_player && a.is_empty());
+        if !left || !leaver || !self.left_vars.insert((self.owner, id.sym)) {
+            return;
+        }
+        let n = self.name(id.sym).to_string();
+        self.warn(
+            "W0113",
+            format!("`{n}` of the player who left is gone in a `left` rule: it reads 0, and a write to it is lost"),
+            id.span,
+        )
+        .with_note("the game clears a leaver's player variables before the rule runs (measured in game, 2026-12-13)")
+        .with_help("keep what the rule needs in a global variable, such as an array of players and one of their values");
+    }
+
+    /// Where subroutine `fi` keeps its locals, parameters and results.
+    pub(crate) fn sub_scope(&self, fi: usize) -> VarScope {
+        let f = &self.fns[fi];
+        if f.ctx == Context::Global || (f.on_left && !f.own_player) {
+            VarScope::Global
+        } else {
+            VarScope::Player
+        }
+    }
+
     /// Event filter argument: matches an identifier or path's last segment
     /// against the variants of `enum_name` (case-insensitive, `_` ignored).
     fn event_filter(&mut self, arg: &Arg, enums: &[&str]) -> Option<String> {
@@ -2665,6 +2747,11 @@ impl<'a> Lowerer<'a> {
                 p => format!("{}: {name}", self.ast.packages.names[usize::from(p)]),
             };
             self.begin_body(ctx);
+            if self.is_left(r) {
+                self.local_scope = VarScope::Global;
+                let at = r.event.as_ref().map_or(item.span, |e| e.name.span);
+                self.left_owners.push((self.owner, at));
+            }
             self.owners
                 .insert(self.owner, (format!("rule \"{name}\""), item.span));
             self.in_subroutine = false;

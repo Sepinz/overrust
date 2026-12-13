@@ -92,8 +92,8 @@ outside the handle types. It costs 23 elements and two shared temporaries
 more than a create followed by a bare `Last Text ID`.
 
 `destroy()` destroys and sets the handle to none, and issues no destroy
-for a handle that is already none (whether the game minds a destroy of
-Null is not measured, RFC 0001 question 5); `is_none()` says whether it
+for a handle that is already none (the game ignores a destroy of a Null
+held in a variable, facts paste P3); `is_none()` says whether it
 names nothing. Every handle type implements the `Handle` trait (`none`,
 `destroy`, `is_none`, `raw`, `destroy_id`), which is what lets one `Pool`
 and one `discard` serve every kind. `discard(h)` destroys a handle given
@@ -156,7 +156,7 @@ At the entity cap the helpers give none, as `adopt()` does.
 **`exists()` is not "alive".** `Marker::exists()` is the game's `Entity
 Exists`, and it informs in one measured case only: an icon the game
 removed when the player whose rule made it left reads False (E5d). After
-`Destroy Icon` it is not measured. There is no `Fx::exists()`: for an
+`Destroy Icon` it reads False too (facts paste P3). There is no `Fx::exists()`: for an
 effect `Entity Exists` reads True a second after `Destroy Effect` (nulls
 U14), and for a beam after a destroy, or an effect the game removed on a
 leave, it is not measured, so it answered nothing. Use `is_none()`.
@@ -256,11 +256,13 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 ```
 
-**E2, on leave.** A `left` rule is a player rule: the compiler keeps a
-loop's counters in the event player's own variables, and whether a `left`
-rule can still use the leaver's variables is not measured (RFC 0001
-in-game question 1, the work packages' question 8). So the `left` rule only raises a flag, and a global rule
-sweeps every pool with `release_gone()`, whose counters are then global.
+**E2, on leave.** In a `left` rule the leaver's player variables read 0
+and every write to them is lost (measured with a dummy bot, facts pastes
+P8 and P9, 2026-12-13), so a handle kept in a `player` variable cannot be
+reached there. The compiler keeps a `left` rule's own loop counters and
+locals in global variables for that reason, and warns (W0113) where the
+rule uses the leaver's. E2 raises a flag, and a global rule sweeps every
+pool with `release_gone()` once the leaver is known to be gone.
 
 The sweep waits one second because that is when the leaver's absence was
 measured: `Entity Exists` of a bot read False one second after it left
@@ -275,9 +277,9 @@ once more a second later, so every leaver gets its full second.
 
 ```rust
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pools, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pools a second later. It cannot use the leaver's own variables: in a
+// `left` rule they read 0 and writes to them are lost (facts pastes P8
+// and P9).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
@@ -341,12 +343,12 @@ both libraries' documented glue rules, copied verbatim, and checks that
 one round start resets both (`crates/overrust-cli/tests/std_ui.rs`).
 
 **Not offered: a leaver's own per-player handles.** RFC 0001's E2b
-destroys the leaver's `player` handles in a `left` rule. It is left out
-until RFC 0001 in-game question 1 says a `left` rule can read the leaver's
-variables. What the game itself removes on a leave is only partly
-measured (E5d: two of a leaving bot's three entities went, and only the
-icon is identified); that a leaver's own effects go too is a derived
-reading, not a measurement. An entity that must not outlive its owner
+destroys the leaver's `player` handles in a `left` rule. That cannot
+work: the handles read 0 there (facts pastes P8 and P9). The game itself
+removes the effects, icons, beams and texts that the leaver's own rules
+made, and keeps those a global rule made for the leaver (measured with a
+dummy bot, facts paste P4; a human's leave is not measured). An entity a
+global rule makes that must not outlive its owner
 belongs in a pool, which E2 sweeps: that is why the example keeps each
 player's aura in the `auras` pool, not in a `player` variable.
 
@@ -401,9 +403,9 @@ fitted prices are where one would come from.
 | The text pool is full | the game creates nothing and **keeps the previous Last Text ID** (L1, game 2.25.1) | the text handles' `create` does not run the action and gives none; no handle adopts a bare Last Text ID |
 | A pool is at its `max` | | `keep` destroys the new entity at once |
 | Room is needed now | a freed slot is reusable in the same tick (E3a, E3b) | `recycle_oldest()`, then create |
-| A none handle is destroyed | | `destroy()` and `discard` issue no destroy for it (whether the game minds a destroy of Null is not measured, RFC 0001 in-game question 5) |
+| A none handle is destroyed | | `destroy()` and `discard` issue no destroy for it (one would do nothing, facts paste P3; a literal `Null` in a text destroy fails the import, so the compiler drops it) |
 | A player dies | nothing is destroyed (E5b, a dummy bot; a human not measured) | E1 |
-| A player leaves | of a leaving bot's three entities two went (E5d); which, beyond the icon, is derived; see "Not offered" above | E2 sweeps the pools a second later. A pool may hold an id the game removed on the leave: destroying it is safe only if RFC 0001 question 5 holds and the id was not reused (question 3), neither measured |
+| A player leaves | what the leaver's own rules made goes, what global rules made stays (a dummy bot, facts paste P4) | E2 sweeps the pools a second later. A pool may hold an id the game removed on the leave: destroying a dead id does nothing (facts paste P3), provided the id was not reused (RFC 0001 question 3, not measured) |
 | The round resets | the mode's own reset destroys what E3 clears; the game's round transition is not measured | E3 |
 | A live id equal to Null | `is_none()` assumes it never happens: not measured (RFC 0001 question 3) | none |
 | A stored id after a destroy | whether a new entity can get a destroyed id is not measured (RFC 0001 in-game question 3) | `destroy`, `release`, `release_gone`, `recycle_oldest` and `clear` forget the id as they destroy it, and `discard` returns none to store in its place |
@@ -432,14 +434,12 @@ would need:
   C16, paste P6 A1); `Last Created Entity` across calls is measured for
   `Create Effect` (outline pastes G1, G6, G8c). Worth building once P6 A1
   reads.
-- **A pool or a player handle used in a `left` rule** (it compiles, with
-  the loop counters in the leaver's own variables). A warning when a
-  `left` rule reads or writes a player variable of the event player would
-  catch it; it would touch programs that do not use std::entity, so it
-  waits for a decision, and for RFC 0001 question 1 (if a `left` rule can
-  use the leaver's variables, it is not needed).
 
-Until then the cost table, the example's tests and the docs are the
+Built: **W0113** warns where a `left` rule uses a player variable of the
+leaver, such as a handle kept in one, and **W0112** where a local of a
+`left` rule lives across a wait.
+
+Until the others are, the cost table, the example's tests and the docs are the
 checks.
 
 ## Not yet available
@@ -455,7 +455,6 @@ Listed in RFC 0001, "What needs language or compiler work":
 - Default argument values: the budget functions take `reserve` explicitly,
   because default parameter values are not documented in the language
   reference yet.
-- Loops in a `left` rule use the leaver's variables: hence E2's flag.
 - `keep` returns nothing, so a caller cannot tell whether the handle was
   kept, destroyed (pool full) or skipped (none); RFC 0001 design question 3.
 - `use std::entity` compiles with no note that the module is unstable;

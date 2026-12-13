@@ -868,6 +868,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let n = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &n, span);
+                    self.warn_left_var(p, *field);
                     return Some(self.struct_var_leaves(k, Some(p)));
                 }
                 let (bt, leaves) = self.agg(*base, None)?;
@@ -1038,6 +1039,7 @@ impl<'a> Lowerer<'a> {
                 return None;
             }
             let ep = self.b.value0(self.sp.event_player);
+            self.warn_left_var(ep, id);
             return Some(self.struct_var_leaves(k, Some(ep)));
         }
         let (_, t) = self.expr(e, expected);
@@ -1435,7 +1437,9 @@ impl<'a> Lowerer<'a> {
                             .with_help(format!("write `some_player.{n} = ...`"));
                             return None;
                         } else {
-                            Some(self.b.value0(self.sp.event_player))
+                            let ep = self.b.value0(self.sp.event_player);
+                            self.warn_left_var(ep, *id);
+                            Some(ep)
                         };
                         let (ty, leaves) = self.struct_var_leaves(k, p);
                         all(Some((ty, places_of(leaves))))
@@ -1455,6 +1459,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let fname = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &fname, self.span_of(*base));
+                    self.warn_left_var(p, *field);
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
                 }
@@ -2055,9 +2060,9 @@ impl<'a> Lowerer<'a> {
         self.bind_at(var, Binding::Agg(ab), false);
         self.read_decls.insert(var.span);
         let body = self.loop_body(body);
-        self.touch_local(i);
+        self.touch_loop_local(i);
         for t in temps {
-            self.touch_local(t);
+            self.touch_loop_local(t);
         }
         self.pop_scope();
         let (player, v) = self.for_var(i);
