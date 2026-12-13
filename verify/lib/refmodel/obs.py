@@ -39,10 +39,10 @@ def is_unknown(v) -> bool:
 
 # Rows each field family rests on, whatever happened before it.
 FIELD_ROWS = {
-    "entity_count": ("C1", "C6", "C7"),
-    "text_count": ("C2", "C3", "C6", "C7"),
-    "h": ("C10", "C11", "C12", "C13", "C14"),
-    "pool": ("C12", "C13"),
+    "entity_count": ("C1", "C6"),  # C7 or C7b come with the destroy (obs rows)
+    "text_count": ("C2", "C3", "C6"),
+    "h": ("C10", "C11", "C12", "C14"),  # C13 comes with a creation after a death (obs rows)
+    "pool": ("C12",),
     "exists": ("C17", "C18", "C19"),
     "life:left_fired": ("T8",),
     "life:left_tag": ("C32",),
@@ -65,6 +65,7 @@ class Obs:
     rows: tuple = ()         # contract rows used since the previous checkpoint
     halted: bool = False
     notes: tuple = ()        # (field, rows) where one row decides a field (Entity Exists)
+    extra: tuple = ()        # (field, rows) rows a field rests on beyond its family's (C14b)
 
     def handle(self, var):
         return dict(self.handles)[var]
@@ -142,6 +143,10 @@ def compare(expected: Trace, actual: Trace) -> Comparison:
             if is_unknown(ev):
                 c.skipped += 1
                 c.skipped_rows.update(field_rows(n))
+                c.skipped_rows.update(dict(e.notes).get(n, ()))
+                c.skipped_rows.update(dict(e.extra).get(n, ()))
+                if not n.startswith("life:"):
+                    c.skipped_rows.update(e.rows)
                 continue
             c.compared += 1
             if ev != av:

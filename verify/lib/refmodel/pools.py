@@ -410,7 +410,6 @@ def _create(w: World, p: Params, kind: str, var: str | None, maker: str, visible
 
 def _destroy_value(w: World, p: Params, action: str, value) -> World:
     """A destroy action given `value` (an id, None for Null, or UNKNOWN)."""
-    w = _use(w, "C7")
     if w.halted:
         return w
     if is_unknown(value):
@@ -437,9 +436,7 @@ def _destroy_value(w: World, p: Params, action: str, value) -> World:
             w = _use(w, "C22")
             if p.destroy_effect_removes_beam != "yes":
                 return w if p.destroy_effect_removes_beam == "no" else _taint(w, "C22")
-        if item.kind in ENTITY_KINDS:
-            w = _use(w, "C8")
-        return _remove(w, item, "destroy")
+        return _remove(_use_destroy_rows(w, item.kind), item, "destroy")
     # a dead id
     w = _use(w, "C20")
     w, reuse = _consult(w, p, "id_reuse")
@@ -453,8 +450,17 @@ def _destroy_value(w: World, p: Params, action: str, value) -> World:
     return w
 
 
+def _use_destroy_rows(w: World, kind: str) -> World:
+    """C7 and C8 are measured for effects only (pools E3a); for the other
+    kinds the same behaviour is assumed (C7b, C8b)."""
+    if kind == "effect":
+        return _use(w, "C7", "C8")
+    if kind in ENTITY_KINDS:
+        return _use(w, "C7b", "C8b")
+    return _use(w, "C7b")
+
+
 def _destroy_all(w: World, p: Params, action: str) -> World:
-    w = _use(w, "C7")
     for item in list(w.live):
         if item.kind not in ACTION_TARGETS[action]:
             continue
@@ -465,7 +471,7 @@ def _destroy_all(w: World, p: Params, action: str) -> World:
             if p.destroy_effect_removes_beam == "unknown":
                 w = _taint(w, "C22")
                 continue
-        w = _remove(w, item, "all")
+        w = _remove(_use_destroy_rows(w, item.kind), item, "all")
     return w
 
 
@@ -557,6 +563,14 @@ def _exists(w: World, p: Params, value):
     return {"yes": 1, "no": 0}.get(v, UNKNOWN), (row,)
 
 
+def _kind_of(w: World, value):
+    """The kind of the entity or text `value` names, live or dead, else None."""
+    if value is None or is_unknown(value) or isinstance(value, BotRef):
+        return None
+    item = find_live(w, value) or find_dead(w, value)
+    return item.kind if item is not None else None
+
+
 def observe(w: World, p: Params, label: str) -> Obs:
     rows = tuple(sorted(w.rows))
     if w.halted:
@@ -571,6 +585,8 @@ def observe(w: World, p: Params, label: str) -> Obs:
             reading, row = _exists(w, p, val)
             exists.append((v, reading))
             notes.append((f"exists:{v}", row))
+    extra = [(f"h:{v}", ("C14b",)) for v, val in list(w.vars) + [("@lce", w.lce)]
+             if _kind_of(w, val) in ("icon", "beam")]
     pools = tuple((n, tuple((code(w, i), owner_code(w, o)) for i, o in es)) for n, es in w.pools)
     life = [(f"n:{k}", v) for k, v in w.numbers] + list(w.life)
     return Obs(
@@ -584,6 +600,7 @@ def observe(w: World, p: Params, label: str) -> Obs:
         lifecycle=tuple(sorted(life)),
         rows=rows,
         notes=tuple(notes),
+        extra=tuple(extra),
     )
 
 
@@ -632,7 +649,8 @@ def _step(w: World, op, p: Params) -> tuple[World, Obs | None]:
             d = find_dead(w, val) if isinstance(val, int) and not isinstance(val, bool) else None
             if d is not None and var_kind(w, v) in ENTITY_KINDS:
                 fam = "exists_after_leave" if d.how == "leave" else "exists_after_destroy"
-                w = _use(w, "C19" if d.how == "leave" else "C17")
+                # the row deciding the reading goes to notes (observe), not to
+                # the rows every field at this checkpoint rests on
                 w, _ = _consult(w, p, f"{fam}.{d.kind}")
         o = observe(w, p, op.label)
         return replace(w, rows=frozenset()), o

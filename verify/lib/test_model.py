@@ -33,7 +33,7 @@ def last(s, p=M):
 class ContractCoverage(unittest.TestCase):
     def test_every_known_row_is_implemented_or_out_of_scope(self):
         src = (HERE / "refmodel" / "pools.py").read_text() + (HERE / "refmodel" / "libspec.py").read_text()
-        marked = set(re.findall(r'"((?:C|T|X)\d+)"', src))
+        marked = set(re.findall(r'"((?:C|T|X)\d+[a-z]?)"', src))
         for row, (status, _, _) in contract.ROWS.items():
             if status == "unknown":
                 continue
@@ -94,6 +94,24 @@ class Pools(unittest.TestCase):
         o = last(s, M.with_value("id_reuse", "never"))
         self.assertEqual(o.entity_count, 128)
         self.assertEqual(o.handle("b"), 128)
+
+    def test_c7_c8_c14_measured_for_effects_only(self):
+        """C7, C8 and C14 were measured on effects (and C14 on texts); the
+        other kinds rest on the assumed rows C7b, C8b and C14b."""
+        def rows_after(kind):
+            s = seq(P.Create(kind, "a"), P.Destroy("effect" if kind in ("effect", "beam") else kind, "a"),
+                    P.Checkpoint("k"), vars=[("a", kind)])
+            return set(last(s).rows)
+        self.assertTrue({"C7", "C8"} <= rows_after("effect"))
+        self.assertFalse({"C7b", "C8b"} & rows_after("effect"))
+        self.assertTrue({"C7b", "C8b"} <= rows_after("icon"))
+        self.assertNotIn("C7", rows_after("icon"))
+        self.assertIn("C7b", rows_after("hud"))
+        for kind, extra in (("icon", {("h:a", ("C14b",)), ("h:@lce", ("C14b",))}), ("effect", set())):
+            o = last(seq(P.Create(kind, "a"), P.Checkpoint("k"), vars=[("a", kind)]))
+            self.assertEqual(set(o.extra), extra, kind)
+        for row in ("C7b", "C8b", "C14b"):
+            self.assertEqual(contract.status(row), "assumed")
 
     def test_c9_text_slot_same_tick_param(self):
         s = seq(P.CreateN("hud", 127, 20), P.Create("hud", "a"), P.Destroy("hud", "a"), P.Create("hud", "b"),

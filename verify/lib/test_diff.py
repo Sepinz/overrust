@@ -1,8 +1,8 @@
 """End-to-end differential run against the simulator (needs `overrust`).
 
-The binary is found as diff/sim.py says (`OVERRUST`, then
-C:/Projects/OverRust-p3/target/release/overrust.exe, then this checkout's
-target/release); without one the tests are skipped.
+The binary is $OVERRUST (diff/sim.py has no default path: name the
+build); without it the end-to-end tests are skipped. The classifier
+tests need no binary.
 
     python -I verify/lib/test_diff.py
 """
@@ -20,10 +20,11 @@ from diff import emit, run, sim  # noqa: E402
 from gen import mutants  # noqa: E402
 from gen.generate import generate  # noqa: E402
 from refmodel import pools as P  # noqa: E402
-from refmodel.obs import compare  # noqa: E402
+from refmodel.obs import Trace, compare  # noqa: E402
 from refmodel.params import Params  # noqa: E402
 
 M = Params.measured()
+HYP = M.with_value("exists_after_destroy.icon", "yes")  # a concrete simulator reading
 
 try:
     BINARY = sim.find_binary()
@@ -52,6 +53,30 @@ def pick(seqs):
         if hit is not None:
             chosen.append(hit)
     return chosen
+
+
+class Classifier(unittest.TestCase):
+    """The classifier alone, on made-up simulator traces (no binary)."""
+
+    def _cls(self, kind, field, value):
+        s = P.Seq(ops=(P.Create(kind, "a"), P.Destroy("effect" if kind == "effect" else kind, "a"),
+                       P.Checkpoint("k")), players=("host",), vars=(("a", kind),))
+        good = P.run(s, HYP).obs[0]
+        bad = good.__class__(**{**good.__dict__, field: value})
+        _, _, fs = run.classify(s, Trace(obs=(bad,)))
+        return {f.cls for f in fs}
+
+    def test_unmeasured_kinds_are_assumed_not_discrepancies(self):
+        self.assertEqual(self._cls("icon", "entity_count", 1), {"assumed"})   # C7b
+        self.assertEqual(self._cls("hud", "text_count", 1), {"assumed"})      # C7b
+        self.assertEqual(self._cls("effect", "entity_count", 1), {"measured"})  # C7
+
+    def test_icon_handles_rest_on_c14b(self):
+        s = P.Seq(ops=(P.Create("icon", "a"), P.Checkpoint("k")), players=("host",), vars=(("a", "icon"),))
+        good = P.run(s, M).obs[0]
+        bad = good.__class__(**{**good.__dict__, "handles": tuple((v, -1 if v == "a" else c) for v, c in good.handles)})
+        _, _, fs = run.classify(s, Trace(obs=(bad,)))
+        self.assertEqual([(f.cls, f.field) for f in fs], [("assumed", "h:a")])
 
 
 @unittest.skipIf(BINARY is None, "no overrust binary")
