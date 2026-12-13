@@ -1,0 +1,268 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: ut
+	player:
+		0: cp0
+		1: cp1
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 1;
+	}
+}
+
+rule("V:ui_local A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			All Players(All Teams).cp0 = Global.x;
+			Global.x += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("V:ui_local B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			All Players(All Teams).cp0 = Global.x;
+			Global.x += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("V:ui_local A texts")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		Event Player.cp1 = Empty Array;
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Create HUD Text(Event Player, Custom String("{0} {1} {2}", Event Player.cp0, Event Player.cp0 + 1, Event Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);
+		Wait Until(Global.gk != 1, 99999);
+		Destroy HUD Text(Event Player.cp1[0]);
+		Destroy HUD Text(Event Player.cp1[1]);
+		Destroy HUD Text(Event Player.cp1[2]);
+		Destroy HUD Text(Event Player.cp1[3]);
+		Destroy HUD Text(Event Player.cp1[4]);
+		Destroy HUD Text(Event Player.cp1[5]);
+		Destroy HUD Text(Event Player.cp1[6]);
+		Destroy HUD Text(Event Player.cp1[7]);
+		Destroy HUD Text(Event Player.cp1[8]);
+		Destroy HUD Text(Event Player.cp1[9]);
+		Destroy HUD Text(Event Player.cp1[10]);
+		Destroy HUD Text(Event Player.cp1[11]);
+		Destroy HUD Text(Event Player.cp1[12]);
+		Destroy HUD Text(Event Player.cp1[13]);
+		Destroy HUD Text(Event Player.cp1[14]);
+		Destroy HUD Text(Event Player.cp1[15]);
+		Destroy HUD Text(Event Player.cp1[16]);
+		Destroy HUD Text(Event Player.cp1[17]);
+		Destroy HUD Text(Event Player.cp1[18]);
+		Destroy HUD Text(Event Player.cp1[19]);
+		Destroy HUD Text(Event Player.cp1[20]);
+		Destroy HUD Text(Event Player.cp1[21]);
+		Destroy HUD Text(Event Player.cp1[22]);
+		Destroy HUD Text(Event Player.cp1[23]);
+	}
+}
+
+rule("V:ui_local B texts")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		Global.ut = Empty Array;
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Create HUD Text(All Players(All Teams), Custom String("{0} {1} {2}", Local Player.cp0, Local Player.cp0 + 1, Local Player.cp0 * 2), Null, Null, Right, 99, Color(White), Color(White), Color(White), Visible To And String, Default Visibility);
+		Modify Global Variable(ut, Append To Array, Last Text ID);
+		Wait Until(Global.gk != 2, 99999);
+		Destroy HUD Text(Global.ut[0]);
+		Destroy HUD Text(Global.ut[1]);
+		Destroy HUD Text(Global.ut[2]);
+		Destroy HUD Text(Global.ut[3]);
+		Destroy HUD Text(Global.ut[4]);
+		Destroy HUD Text(Global.ut[5]);
+		Destroy HUD Text(Global.ut[6]);
+		Destroy HUD Text(Global.ut[7]);
+		Destroy HUD Text(Global.ut[8]);
+		Destroy HUD Text(Global.ut[9]);
+		Destroy HUD Text(Global.ut[10]);
+		Destroy HUD Text(Global.ut[11]);
+		Destroy HUD Text(Global.ut[12]);
+		Destroy HUD Text(Global.ut[13]);
+		Destroy HUD Text(Global.ut[14]);
+		Destroy HUD Text(Global.ut[15]);
+		Destroy HUD Text(Global.ut[16]);
+		Destroy HUD Text(Global.ut[17]);
+		Destroy HUD Text(Global.ut[18]);
+		Destroy HUD Text(Global.ut[19]);
+		Destroy HUD Text(Global.ut[20]);
+		Destroy HUD Text(Global.ut[21]);
+		Destroy HUD Text(Global.ut[22]);
+		Destroy HUD Text(Global.ut[23]);
+	}
+}

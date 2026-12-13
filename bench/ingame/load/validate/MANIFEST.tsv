@@ -3,6 +3,7 @@ order	file	sha256	experiments	rules	minutes	overrust_check
 2	pastes/V2-entities-hud.ow	22c708cb34d8c92f03bceeb38f25d75864801c370fb5065e775f28818cc063b5	P:value,F3-AA,V:hud4,V:hud9,V:hud_dh,V:iwt4	24	14.8	pass
 3	pastes/V3-entities-kinds.ow	def35a29c4c8946b480d0f8a4b7a23d983a78ec587de6ad458188e87e5a662c1	P:value,F3-AA,V:iwt_dall,V:icon4,V:effect4,V:beam4	24	14.8	pass
 4	pastes/V4-composites.ow	e7870d07ac35986cc777477d05288f5aff7b276b68810719d7a480ee575ae859	P:value,F3-AA,V:cx_tables,V:cx_logic,V:cx_players	22	12.8	pass
+5	pastes/V5-ui-local.ow	8783f28ea80e9741913843e8d306ec89037643304427ed07eaefdb6ccb873edf	P:value,F3-AA,V:ui_local	20	8.5	pass
 -	controls/P-value.ow	9a036ef91005a2cf8702ff9abe96c21f535ec684a83e910336f41517fda09fa1	committed copy (standalone fallback)	14	4.8	pass
 -	controls/F3-AA.ow	e4d05de8b36c56285a6cd90bb4cd4f4b85b12dc8e8044c3c138e58c42e0f6590	committed copy (standalone fallback)	14	4.8	pass
 support	parts/F3-AA-A.ow	f32ace09241c0a4f0dd9d817ada3ae6c0d7939740f10102b967a4915f0502c97	standalone part for overrust cost	3	-	pass
@@ -39,8 +40,10 @@ support	parts/V-iwt4-A.ow	35c09a690503935f8c9caf1edda7903a24c8711d152c2879758140
 support	parts/V-iwt4-B.ow	870a3cb8cba56cab1afc9d306d811299288eb97a3140c65f0ad47e90d0b1dcf3	standalone part for overrust cost	3	-	pass
 support	parts/V-iwt_dall-A.ow	d3318348b28723e2a7550e8d3ab74462054ede14901dd6750c030647a7856d20	standalone part for overrust cost	3	-	pass
 support	parts/V-iwt_dall-B.ow	6ff512e96f11079c7d70997b6332eb84923e09bc28a836393c01fd87b51a7a43	standalone part for overrust cost	3	-	pass
+support	parts/V-ui_local-A.ow	3741437ce6f8d624d26a9fc46079a5137215fd01507eb660277a10235ff3c5d1	standalone part for overrust cost	5	-	pass
+support	parts/V-ui_local-B.ow	b0468cc0694cc206f234f860bbec7da0fe0313e9603a55902a6ddadeb22f48a1	standalone part for overrust cost	5	-	pass
 support	composites/cx_logic.compiled.ow	26db4ebc0b711633e8964f2f57308703dcb500d3eb60059ecfd6321cdd28382e	OverRust output of the composite source	1	-	pass
 support	composites/cx_players.compiled.ow	104b4e91c12c32700d1fc7dc0d74ba682d1959e910bec11ee3e14a303036433b	OverRust output of the composite source	1	-	pass
 support	composites/cx_tables.compiled.ow	4981e5be51d3142998c63e887efff39ed85c25dcd3ec97957f0779dabe90afac	OverRust output of the composite source	1	-	pass
-# binary	overrust 1.0.0-rc.4	commit c0d9477	sha256 d374adf5658e67d9eadcbf57ec7ebdd560fd82206524e1d1d63eee099e08001f
-# sitting	core (V1-V3) 44.4 min	with V4 composites 57.3 min	blocks of 16 s; 1.5 min a paste for pasting and start-up
+# binary	overrust 1.0.0-rc.4	commit c0d9477	sha256 3562856bd8df78a4f6d89b994f740b3d71943deaf6fe7b8fceec0dec5237ee11
+# sitting	core (V1-V3) 44.4 min	with the optional V4 and V5 65.8 min	blocks of 16 s; 1.5 min a paste for pasting and start-up

@@ -19,6 +19,12 @@ in the fit:
   cost the same as HUD text (never measured). Pastes V2 and V3.
 * **Overall accuracy** on three mixed workloads derived from our hand-written probes. Paste V4
   (optional: after the 45-minute core).
+* **(c) A `Local Player` text against one text per player** (RFC 0002 in-game question 4; added
+  2026-12-13 before any sitting, with the same binary). Paste V5 (optional, after V4): 24 HUD texts
+  visible to all players that read `Local Player.cp0` (B) against 24 per player, each visible to its
+  player and reading `Event Player.cp0` (A), with the host and 3 bots in both arms and every player's
+  `cp0` changing every tick. The simulator re-evaluates a `Local Player` text once, not once per viewer
+  (its `entity.reevaluation` assumption, never measured); this is the first in-game reading of it.
 
 Both models are put in load units with the same value price, so they differ only in their relative
 prices: registered load = 0.0639 x (4 x actions + values + condition values) per 1000 a second.
@@ -55,7 +61,7 @@ own `load_estimate` of each standalone part (`parts/`); `build.py` checks that i
 `fitted.rs` reproduces them.
 
 <!-- BEGIN GENERATED -->
-Binary: `overrust 1.0.0-rc.4`, phase3/cost-model c0d9477, sha256 `d374adf5658e67d9eadcbf57ec7ebdd560fd82206524e1d1d63eee099e08001f`. Simulation: `overrust cost --prices fitted-2026-12 --json --seconds 20 --scenario skirmish`, conditions on-change-strict. Blocks of 16 s; resolution R = 1.73 (loops), 2.47 (bots).
+Binary: `overrust 1.0.0-rc.4`, phase3/cost-model c0d9477, sha256 `3562856bd8df78a4f6d89b994f740b3d71943deaf6fe7b8fceec0dec5237ee11`. Simulation: `overrust cost --prices fitted-2026-12 --json --seconds 20 --scenario skirmish`, conditions on-change-strict. Blocks of 16 s; resolution R = 1.73 (loops), 2.47 (bots).
 
 ### pastes/V1-actions.ow (14.8 min, 24 rules, sha256 `90c4eda0cf033de1...`)
 
@@ -100,7 +106,15 @@ Binary: `overrust 1.0.0-rc.4`, phase3/cost-model c0d9477, sha256 `d374adf5658e67
 | 4 | V:cx_logic | action +1080, value +4824 | 1251 / 144126 / +142875 | +36.54 [+24.99, +48.10] | 0.13 / 19.41 | **+19.28** | [+13.18, +25.37] | [+10.79, +26.45] |
 | 5 | V:cx_players | action +480, array_element +319.744, raycast +32, value +3006.98 | 704 / 77688 / +76984 | +19.69 [+13.46, +25.92] | 0.07 / 14.03 | **+13.96** | [+9.84, +18.08] | [+8.77, +18.56] |
 
-Sitting: core V1-V3 44.4 min; with V4 57.3 min.
+### pastes/V5-ui-local.ow (8.5 min, 20 rules, sha256 `8783f28ea80e9741...`)
+
+| # | id | B - A work a tick (simulator) | registered units/s A / B / B-A | registered load B-A [95%] | fitted load A / B (binary) | fitted B-A | priced-only 95% | with assumed-0 bounds |
+|---|---|---|---|---|---|---|---|---|
+| 1 | P:value | value +3200 | 36985 / 86985 / +50000 | +12.79 [+8.74, +16.83] | 2.22 / 15.01 | **+12.79** | [+8.74, +16.83] | [+8.74, +16.83] |
+| 2 | F3-AA | none | 102017 / 102017 / +0 | +0.00 [+0.00, +0.00] | 9.42 / 9.42 | **+0.00** | [+0.00, +0.00] | [+0.00, +0.00] |
+| 3 | V:ui_local | action -0.12, custom_string -72, entity_create -0.058, reevaluation -1031.17, value -13.602 | 889 / 669 / -220 | -0.06 [-0.07, -0.04] | 2.35 / 0.63 | **-1.72** | [-3.30, -0.14] | [-3.55, +0.63] |
+
+Sitting: core V1-V3 44.4 min; with the optional V4 and V5 65.8 min.
 <!-- END GENERATED -->
 
 ## 4. Decision rules (fixed before data)
@@ -187,6 +201,27 @@ Registered window W_R = [min(reg_low, Reg - R), max(reg_high, Reg + R)].
   it is closer in both V:cx_logic (fitted +19.28 against +36.54) and V:cx_players (+13.96 against
   +19.69).
 
+### (c) A `Local Player` text against one per player (V5, optional)
+
+V:ui_local: fitted **-1.72** [-3.30, -0.14] (B cheaper: 24 texts re-evaluated each tick instead of 96)
+against registered -0.06. Both are inside one resolution (R = 2.47, bots) of 0, so by design this
+experiment cannot tell the two models apart; it is a bound on the RFC's open question, decided by D
+alone (after the validity rules, and scaled by kappa when the scale rule says so):
+
+* **`Local Player` text dearer**: the CI lies wholly above +R: one text every player sees costs more
+  than N per-player texts by more than the resolution (the game does per-viewer work the per-player
+  texts do not). Reported as falsifying the simulator's `entity.reevaluation` assumption for
+  `Local Player` texts.
+* **`Local Player` text cheaper beyond the fit**: the CI lies wholly below -R - |F|, i.e. below -4.19:
+  per-player texts cost more than the fitted re-evaluation price says.
+* **No difference larger than R**: the CI lies within [-4.19, +2.47]. The answer is the bound: on a
+  4-player lobby, 24 `Local Player` texts cost no more than 24 x 4 per-player texts plus 2.47 load.
+  This is the expected outcome under both models.
+* Anything else (a CI that straddles a bound): inconclusive, reported with D.
+
+The 4 players include 3 bots, which have no client; a lobby of real players could add per-client work
+this experiment cannot see (section 5).
+
 ### What counts as inconclusive, in short
 
 A failed control (F3-AA CI excluding 0, P:value not positive or stopped), a guard stop, a closed paste,
@@ -203,9 +238,16 @@ result is reported as such and is never counted for or against either model.
 * The literal of V:act_lit* and the reads of V:act_vm/V:act_rm are priced as values in both models; a
   literal cheaper than a read (S1's +2.4 against +4.0 suggests it) moves V:act_lit* below F but inside
   W_F.
+* V5's viewers are the host and 3 bots. Bots have no client, so if the game evaluates a `Local Player`
+  text per connected client, V5 sees one client; the per-client cost in a full lobby of humans is
+  not tested. The dose is fixed by the text cap: 24 x 4 per-player texts plus the harness's 15 is 111
+  of 128.
 * Blocks are 16 s (`build.py --block 20` gives the 20 s harness of earlier sittings, about 54 minutes
   for V1-V3).
 
 ## Deviations
 
-None yet.
+* 2026-12-13, before any sitting: paste V5 and section (c) added. The c0d9477 binary was rebuilt from
+  the same commit (the first build was gone); its sha256 differs (`3562856b...` against `d374adf5...`),
+  but `build.py` with it reproduces V1-V4, every part and every number above byte for byte (only the
+  binary line changes), so the V1-V4 predictions are unchanged.

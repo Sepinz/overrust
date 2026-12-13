@@ -15,6 +15,7 @@ Nothing here has been run in game.
 | `pastes/V2-entities-hud.ow` | assumption (b), HUD text: pairs at 4 and 9 a tick, 1 create + 8 destroys, in-world text pairs at 4 |
 | `pastes/V3-entities-kinds.ow` | assumption (b), unmeasured kinds: `Destroy All In-World Text` against 8 destroys, icons, effects, beams at 4 pairs a tick |
 | `pastes/V4-composites.ow` | optional: three mixed workloads derived from `bench/p3/gen/src` (sources in `composites/src/`, OverRust output beside them) |
+| `pastes/V5-ui-local.ow` | optional, RFC 0002 in-game question 4: 24 HUD texts reading `Local Player` against 24 per player (host and 3 bots); a bound, decided by section 4 (c) of `PREDICTIONS.md` |
 | `controls/P-value.ow`, `controls/F3-AA.ow` | the committed controls, copied by sha256 (`9a036ef9...`, `e4d05de8...`) |
 | `parts/` | each experiment's A and B as standalone programs: what `overrust cost` sized |
 | `predictions.json`, `PREDICTIONS.md` | the predictions (generated tables) and the decision rules |
@@ -30,12 +31,13 @@ controls finish.
 
 ## Running the sitting
 
-Order (core about 44 minutes, V4 adds about 13):
+Order (core about 44 minutes, V4 adds about 13, V5 about 9):
 
 1. `pastes/V1-actions.ow` (14.8 min)
 2. `pastes/V2-entities-hud.ow` (14.8 min)
 3. `pastes/V3-entities-kinds.ow` (14.8 min)
 4. optional: `pastes/V4-composites.ow` (12.8 min; it adds 3 dummy bots for V:cx_players only)
+5. optional: `pastes/V5-ui-local.ow` (8.5 min; 3 dummy bots in both arms of V:ui_local)
 
 Check each paste's sha256 against `MANIFEST.tsv` before pasting. In game, do what
 `verify/README.md` ("Server-load sitting") says for load harness v2: Workshop Expanse, paste, start,
@@ -75,7 +77,8 @@ cd <scratch>\cm && cargo build --release -j 6
 python bench/ingame/load/validate/build.py --overrust <target>\release\overrust.exe [--block 20]
 ```
 
-With the binary of `MANIFEST.tsv` (sha256 `d374adf5...`) the outputs are reproduced byte for byte. A
+With the binary of `MANIFEST.tsv` (sha256 `3562856b...`, rebuilt from c0d9477 on 2026-12-13; the
+first build, `d374adf5...`, gives the same V1-V4 bytes, see Deviations in `PREDICTIONS.md`) the outputs are reproduced byte for byte. A
 different binary may change the simulated work and so the predictions: then the pre-registration no
 longer holds and has to be redone before the sitting. It runs no game and no timed benchmark.
 
@@ -97,3 +100,7 @@ longer holds and has to be redone before the sitting. It runs no game and no tim
    moves within a sitting, which the table's 12.4% session term assumes it does only between sittings.
 8. **V:cx_players** reads all players: in game the host and 3 invincible bots, in the simulator the
    skirmish's 4 players, who die and respawn now and then.
+7. **`Local Player` texts with real clients (V5).** V5's viewers are the host and 3 bots; bots have
+   no client. If the game evaluates a `Local Player` text per connected client, V5 cannot see it: a
+   lobby of humans has to repeat it. The text cap fixes the dose (111 of 128 texts), so its expected
+   difference (fitted -1.72) is inside the resolution: V5 is a bound, not a price.

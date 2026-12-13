@@ -1,8 +1,8 @@
 {
  "binary": {
-  "path": "C:\\Users\\jackn\\AppData\\Local\\Temp\\claude\\s\\347817627309\\scratchpad\\validate\\target\\release\\overrust.exe",
+  "path": "C:\\Users\\jackn\\AppData\\Local\\Temp\\claude\\s\\347817627309\\scratchpad\\cm\\target\\release\\overrust.exe",
   "version": "overrust 1.0.0-rc.4",
-  "sha256": "d374adf5658e67d9eadcbf57ec7ebdd560fd82206524e1d1d63eee099e08001f",
+  "sha256": "3562856bd8df78a4f6d89b994f740b3d71943deaf6fe7b8fceec0dec5237ee11",
   "commit": "c0d9477"
  },
  "simulation": {
@@ -2496,10 +2496,337 @@
      "slot": 5
     }
    ]
+  },
+  {
+   "order": 5,
+   "file": "pastes/V5-ui-local.ow",
+   "sha256": "8783f28ea80e9741913843e8d306ec89037643304427ed07eaefdb6ccb873edf",
+   "rules": 20,
+   "minutes": 8.5,
+   "core": false,
+   "experiments": [
+    {
+     "id": "P:value",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "reps": 400,
+     "work_A": {
+      "action": 28312.85,
+      "value": 34689.35,
+      "condition_check": 0.15,
+      "condition_value": 0.4,
+      "custom_string": 0,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 0,
+      "entity_destroy": 0,
+      "reevaluation": 0
+     },
+     "work_B": {
+      "action": 28312.85,
+      "value": 234689.35,
+      "condition_check": 0.15,
+      "condition_value": 0.4,
+      "custom_string": 0,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 0,
+      "entity_destroy": 0,
+      "reevaluation": 0
+     },
+     "delta_per_tick": {
+      "value": 3200.0
+     },
+     "fitted_A": {
+      "load": 2.218108,
+      "low": 1.516667,
+      "high": 2.91955,
+      "bound_low": 0.513441,
+      "bound_high": 3.370022,
+      "fit_low": 1.769328,
+      "fit_high": 2.666888,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 28312.85,
+       "condition_check": 0.15,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 0
+      }
+     },
+     "fitted_B": {
+      "load": 15.006077,
+      "low": 10.260585,
+      "high": 19.751569,
+      "bound_low": 9.257359,
+      "bound_high": 20.202041,
+      "fit_low": 11.969874,
+      "fit_high": 18.042279,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 28312.85,
+       "condition_check": 0.15,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 0
+      }
+     },
+     "registered_A": {
+      "units": 36985.2875,
+      "load": 9.459333833224868,
+      "low": 6.467926589383398,
+      "high": 12.450741077066336
+     },
+     "registered_B": {
+      "units": 86985.2875,
+      "load": 22.247302337221047,
+      "low": 15.211844815493444,
+      "high": 29.28275985894865
+     },
+     "fitted": {
+      "load": 12.787968503996176,
+      "fit_low": 10.200546219217241,
+      "fit_high": 15.37539078877511,
+      "low": 8.743918226110043,
+      "high": 16.832018781882308,
+      "bound_low": 8.743918226110043,
+      "bound_high": 16.832018781882308
+     },
+     "registered": {
+      "units": 50000.0,
+      "load": 12.787968503996176,
+      "low": 8.743918226110043,
+      "high": 16.832018781882308
+     },
+     "bots": false,
+     "slot": 1
+    },
+    {
+     "id": "F3-AA",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "reps": 128,
+     "work_A": {
+      "action": 65187.85,
+      "value": 147314.35,
+      "condition_check": 0.15,
+      "condition_value": 0.4,
+      "custom_string": 0,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 0,
+      "entity_destroy": 0,
+      "reevaluation": 0
+     },
+     "work_B": {
+      "action": 65187.85,
+      "value": 147314.35,
+      "condition_check": 0.15,
+      "condition_value": 0.4,
+      "custom_string": 0,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 0,
+      "entity_destroy": 0,
+      "reevaluation": 0
+     },
+     "delta_per_tick": {},
+     "fitted_A": {
+      "load": 9.419333,
+      "low": 6.440585,
+      "high": 12.398081,
+      "bound_low": 4.130779,
+      "bound_high": 13.435194,
+      "fit_low": 7.513511,
+      "fit_high": 11.325155,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 65187.85,
+       "condition_check": 0.15,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 0
+      }
+     },
+     "fitted_B": {
+      "load": 9.419333,
+      "low": 6.440585,
+      "high": 12.398081,
+      "bound_low": 4.130779,
+      "bound_high": 13.435194,
+      "fit_low": 7.513511,
+      "fit_high": 11.325155,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 65187.85,
+       "condition_check": 0.15,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 0
+      }
+     },
+     "registered_A": {
+      "units": 102016.5375,
+      "load": 26.091685368734897,
+      "low": 17.840485232217777,
+      "high": 34.34288550525201
+     },
+     "registered_B": {
+      "units": 102016.5375,
+      "load": 26.091685368734897,
+      "low": 17.840485232217777,
+      "high": 34.34288550525201
+     },
+     "fitted": {
+      "load": 0.0,
+      "fit_low": 0.0,
+      "fit_high": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": {
+      "units": 0.0,
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0
+     },
+     "bots": false,
+     "slot": 2
+    },
+    {
+     "id": "V:ui_local",
+     "what": "B: 24 HUD texts visible to all players reading three values of Local Player.cp0   A: 24 HUD texts per player, each visible to its player and reading the same of Event Player.cp0; every player's cp0 changes every tick in A and B   (host and 3 bots in A and B)",
+     "reps": 24,
+     "work_A": {
+      "action": 385.35,
+      "value": 2011.85,
+      "condition_check": 0.4,
+      "condition_value": 1.4,
+      "custom_string": 6000,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 4.8,
+      "entity_destroy": 0,
+      "reevaluation": 89928
+     },
+     "work_B": {
+      "action": 377.85,
+      "value": 1161.75,
+      "condition_check": 0.4,
+      "condition_value": 1.4,
+      "custom_string": 1500,
+      "call_subroutine": 0,
+      "start_rule": 0,
+      "raycast": 0,
+      "array_element": 0,
+      "nearest_walkable": 0,
+      "entity_create": 1.2,
+      "entity_destroy": 0,
+      "reevaluation": 25479.6
+     },
+     "delta_per_tick": {
+      "action": -0.12,
+      "custom_string": -72.0,
+      "entity_create": -0.058,
+      "reevaluation": -1031.174,
+      "value": -13.602
+     },
+     "fitted_A": {
+      "load": 2.353721,
+      "low": 0.244245,
+      "high": 4.463198,
+      "bound_low": 0,
+      "bound_high": 4.809937,
+      "fit_low": 0.32329,
+      "fit_high": 4.384153,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 385.35,
+       "condition_check": 0.4,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 89928
+      }
+     },
+     "fitted_B": {
+      "load": 0.630754,
+      "low": 0.101581,
+      "high": 1.159928,
+      "bound_low": 0,
+      "bound_high": 1.262531,
+      "fit_low": 0.124272,
+      "fit_high": 1.137237,
+      "not_priced_per_second": {
+       "nearest_walkable": 0
+      },
+      "assumed_zero_per_second": {
+       "action": 377.85,
+       "condition_check": 0.4,
+       "call_subroutine": 0,
+       "start_rule": 0,
+       "reevaluation": 25479.6
+      }
+     },
+     "registered_A": {
+      "units": 888.6625,
+      "load": 0.22728376121365002,
+      "low": 0.1554078446122103,
+      "high": 0.29915967781508973
+     },
+     "registered_B": {
+      "units": 668.6375,
+      "load": 0.17101030581181484,
+      "low": 0.11693023245821307,
+      "high": 0.2250903791654166
+     },
+     "fitted": {
+      "load": -1.7229668618372411,
+      "fit_low": -3.247009656758549,
+      "fit_high": -0.1989240669159329,
+      "low": -3.3034914238454034,
+      "high": -0.14244229982907863,
+      "bound_low": -3.5476279940986566,
+      "bound_high": 0.6320066048869261
+     },
+     "registered": {
+      "units": -220.02499999999998,
+      "load": -0.05627345540183516,
+      "low": -0.07406929864967308,
+      "high": -0.03847761215399724
+     },
+     "bots": true,
+     "slot": 3
+    }
+   ]
   }
  ],
  "minutes": {
   "core": 44.4,
-  "with_composites": 57.3
+  "with_composites": 65.8
  }
 }

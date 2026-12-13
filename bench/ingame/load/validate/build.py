@@ -51,7 +51,7 @@ import xc  # noqa: E402
 from experiments import NO_BOTS, PRICES, Codes, Exp, Part, bots, loop_rule  # noqa: E402
 from gen import RULE_BUDGET, rule_count  # noqa: E402
 from harness import Options, plan, program, seconds  # noqa: E402
-from wtext import GLOBAL, rule, variables  # noqa: E402
+from wtext import GLOBAL, each_player, rule, variables  # noqa: E402
 
 COMMITTED = {
     "P-value.ow": (VERIFY / "calibration" / "P-value.ow",
@@ -197,6 +197,43 @@ def entity_tests_kinds() -> list[Exp]:
         ab("V:effect4", "B: Create Effect + Destroy Effect, 4 a tick   A: nothing", [], [EFF_C, EFF_D], 4),
         ab("V:beam4", "B: Create Beam Effect + Destroy Effect, 4 a tick   A: nothing", [], [BEAM_C, EFF_D], 4),
     ]
+
+
+# V5, RFC 0002 in-game question 4: one text every player sees, built once from Local Player, against
+# one text per player. UI_K copies of each, so the difference is above the resolution; both arms run the
+# same tick (every player's cp0 changes, so every text is re-evaluated each tick) with the host and 3
+# bots present in A and B.
+UI_K = 24
+UI_TEXT = ('Create HUD Text({to}, Custom String("{{0}} {{1}} {{2}}", {who}.cp0, {who}.cp0 + 1, {who}.cp0 * 2), Null, Null, '
+           'Right, 99, Color(White), '
+           'Color(White), Color(White), Visible To And String, Default Visibility);')
+
+
+def ui_tests() -> list[Exp]:
+    def build(c: Codes, reps: int) -> Part:
+        tick = ["All Players(All Teams).cp0 = Global.x;", "Global.x += 1;"]
+        mine = [UI_TEXT.format(to="Event Player", who="Event Player"),
+                "Modify Player Variable(Event Player, cp1, Append To Array, Last Text ID);"]
+        shared = [UI_TEXT.format(to="All Players(All Teams)", who="Local Player"),
+                  "Modify Global Variable(ut, Append To Array, Last Text ID);"]
+        a_texts = rule("V:ui_local A texts", each_player(), [f"Global.gk == {c.a};"],
+                       ["Event Player.cp1 = Empty Array;", *(mine * reps), f"Wait Until(Global.gk != {c.a}, 99999);",
+                        *[f"Destroy HUD Text(Event Player.cp1[{k}]);" for k in range(reps)]])
+        b_texts = rule("V:ui_local B texts", GLOBAL, [f"Global.gk == {c.b};"],
+                       ["Global.ut = Empty Array;", *(shared * reps), f"Wait Until(Global.gk != {c.b}, 99999);",
+                        *[f"Destroy HUD Text(Global.ut[{k}]);" for k in range(reps)]])
+        hook = bots("Team 2", n=3)
+        return Part(rules=[loop_rule("V:ui_local A", c.a, tick, 1), loop_rule("V:ui_local B", c.b, tick, 1),
+                           a_texts, b_texts], on_a=hook, on_b=hook, end=NO_BOTS, vars=["ut"])
+    what = (f"B: {UI_K} HUD texts visible to all players reading three values of Local Player.cp0   A: {UI_K} HUD texts per player, "
+            "each visible to its player and reading the same of Event Player.cp0; every player's cp0 changes every tick in A and B   "
+            "(host and 3 bots in A and B)")
+    return [Exp("V:ui_local", "validate", what, build, lo=UI_K, hi=UI_K)]
+
+
+UI_PLAYER_VARS = 2  # cp0 (the value the texts read), cp1 (A's text ids)
+UI_IDS = ("V:ui_local",)
+BOT_IDS = ("V:cx_players", "V:ui_local")
 
 
 # Composites: (id, source, reps a tick, bots). Reps size the fitted B - A to about 15 load.
@@ -370,7 +407,7 @@ def main(argv: list[str]) -> int:
     check_committed(ctl)
 
     cx, ng, npl = composite_tests(binary, cdir)
-    blocks = BLOCKS + [("V4-composites", "validate-composites", lambda: cx)]
+    blocks = BLOCKS + [("V4-composites", "validate-composites", lambda: cx), ("V5-ui-local", "validate-ui-local", ui_tests)]
     res = 1.5 * math.sqrt((20 - 4) / (args.block - 4))
     out = {"binary": {"path": str(binary), "version": version, "sha256": bin_sha, "commit": args.commit},
            "simulation": {"scenario": SCENARIO, "seconds": SIM_SECONDS, "conditions": MODEL},
@@ -382,7 +419,8 @@ def main(argv: list[str]) -> int:
         exps = controls() + tests()
         opts = Options(session=session, block=args.block, target=20.0, cap=180.0, inspector=False, prices={})
         planned = plan(exps, opts)
-        text = with_players(program(planned, opts), npl if fname.startswith("V4") else 0)
+        text = with_players(program(planned, opts), npl if fname.startswith("V4") else
+                            UI_PLAYER_VARS if fname.startswith("V5") else 0)
         xc.limits(text)
         n = rule_count(text)
         if n > RULE_BUDGET:
@@ -395,12 +433,13 @@ def main(argv: list[str]) -> int:
             raise SystemExit(f"{path.name}: overrust check failed: {(chk.stderr or chk.stdout)[:400]}")
         minutes = seconds(planned, opts) / 60 + OVERHEAD_MIN
         total += minutes
-        preds = [predict(binary, p.exp, p.reps, npl if p.exp.id == "V:cx_players" else 0, parts) for p in planned]
+        preds = [predict(binary, p.exp, p.reps, npl if p.exp.id == "V:cx_players" else
+                         UI_PLAYER_VARS if p.exp.id in UI_IDS else 0, parts) for p in planned]
         for pr, p in zip(preds, planned):
-            pr["bots"] = p.exp.id == "V:cx_players"
+            pr["bots"] = p.exp.id in BOT_IDS
             pr["slot"] = planned.index(p) + 1
         out["pastes"].append({"order": order, "file": f"pastes/{path.name}", "sha256": sha(path), "rules": n,
-                              "minutes": round(minutes, 1), "core": not fname.startswith("V4"),
+                              "minutes": round(minutes, 1), "core": fname[:2] not in ("V4", "V5"),
                               "experiments": preds})
         manifest.append([str(order), f"pastes/{path.name}", sha(path), ",".join(p.exp.id for p in planned), str(n),
                          f"{minutes:.1f}", "pass"])
@@ -421,11 +460,11 @@ def main(argv: list[str]) -> int:
                                            newline="\n")
     lines = ["\t".join(r) for r in manifest]
     lines.append(f"# binary\t{version}\tcommit {args.commit}\tsha256 {bin_sha}")
-    lines.append(f"# sitting\tcore (V1-V3) {core:.1f} min\twith V4 composites {total:.1f} min\t"
+    lines.append(f"# sitting\tcore (V1-V3) {core:.1f} min\twith the optional V4 and V5 {total:.1f} min\t"
                  f"blocks of {args.block} s; {OVERHEAD_MIN} min a paste for pasting and start-up")
     (HERE / "MANIFEST.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     write_tables(out)
-    print(f"core {core:.1f} min; with composites {total:.1f} min")
+    print(f"core {core:.1f} min; with the optional V4 and V5 {total:.1f} min")
     return 0
 
 
@@ -455,7 +494,8 @@ def write_tables(out: dict) -> None:
                 f"{e['fitted_A']['load']:.2f} / {e['fitted_B']['load']:.2f} | **{f2(f['load'])}** | "
                 f"[{f2(f['low'])}, {f2(f['high'])}] | [{f2(f['bound_low'])}, {f2(f['bound_high'])}] |")
         rows.append("")
-    rows.append(f"Sitting: core V1-V3 {out['minutes']['core']} min; with V4 {out['minutes']['with_composites']} min.")
+    rows.append(f"Sitting: core V1-V3 {out['minutes']['core']} min; with the optional V4 and V5 "
+                f"{out['minutes']['with_composites']} min.")
     md = HERE / "PREDICTIONS.md"
     text = md.read_text(encoding="utf-8") if md.exists() else "<!-- BEGIN GENERATED -->\n<!-- END GENERATED -->\n"
     begin, end = "<!-- BEGIN GENERATED -->", "<!-- END GENERATED -->"
