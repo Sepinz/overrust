@@ -91,29 +91,28 @@ Three rows were measured on one kind only, so the other kinds rest on assumed ro
 
 Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. Every header is a fixed label of at most 40 characters; readings and verdicts are in the subheader. INFO rows name the hypothesis each reading matches. A reading about an entity counts only if a control row shows the entity was made; otherwise its INFO row says "not decided". V6 says "rule did not run" when the left rule never fired.
 
-`pastes/gen.py` compiles the pastes with the pinned build, phase3/main d5d1361 (`v1.0.0-rc.4-105-gd5d1361`, sha256 `78d2fbe5be3f0cbd25beb3c789ad6472f911bae89c5a7e9e8a8b4c0f5b1ebc5c`). `MANIFEST.tsv` names that build in its first line. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
+`pastes/gen.py` compiles the pastes with the pinned build: this branch rebased on phase3/main 979dbfe (sim-perf), `v1.0.0-rc.4-123-gd73dded`, sha256 `84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade`. Its .ow bytes are the same as those of d5d1361 and fd84d7e, so only the first line of `MANIFEST.tsv` changed, which names the build. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
 
 ## Differential run: N = 60, seed 1000
 
-`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 at commit 6669910, with the pinned build: phase3/main d5d1361, `v1.0.0-rc.4-105-gd5d1361`, sha256 `78d2fbe5be3f0cbd25beb3c789ad6472f911bae89c5a7e9e8a8b4c0f5b1ebc5c`.
+`python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --overrust <build>`. The run was made on 2026-12-13 against this branch rebased on phase3/main 979dbfe, which includes sim-ledger (019ace8) and sim-perf. The binary is `v1.0.0-rc.4-123-gd73dded`, built from a clean tree, sha256 `84a09eb8054798334e4eb6e3444309dc3d982eada606e4c444a583fa8dd5cade`. An earlier run on fd84d7e (sha256 `0d2e9254…`) gave the same result.
 
 **Totals**
 
 * There were 60 sequences: 15 each of game/lib × regression/probe, target `sim`.
 * 34,470 fields were compared and 3,501 skipped as unknown.
-* 22 sequences agree exactly with the model under their best hypothesis.
+* **All 60 sequences agree exactly** with the model under their best hypothesis.
 
 **Findings**
 
-There were 361 findings, all from one simulator difference from a *measured* row:
+There are none: no difference of any class (measured, derived, assumed, unknown, runner or unexplained). `test_diff.py` pins this state. It fails on any measured finding. It also checks Player Left Match (T8) on every checkpoint after a leave, so it fails if T8 comes back. That check fails against d5d1361 and passes against fd84d7e and 979dbfe.
 
-| Row | What the simulator does | Count | Seeds |
+The two earlier findings came from older builds:
+
+| Row | Build | What the simulator did | Fixed by |
 |---|---|---|---|
-| T8 (measured: `verify/events.ovr` T8) | In `simulate --scenario bots`, `destroy_dummy_bot` fires no Player Left Match: `life:left_fired` reads 0 where the model has 1 or more. `overrust test` does fire it. The simulator disagrees with itself here: sim/script.rs fires the event only when `script.on`. Another branch owns that fix. | 361 | 38 sequences, every one with a leave |
-
-None of the differences fall in the classes *derived*, *assumed*, *unknown*, *runner* or *unexplained*.
-
-An earlier run (commit 9b536c8, 2026-12-13) against a 2026-12-12 build of `C:/Projects/OverRust-p3` also reported 143 C19 differences: a left owner's icon read Entity Exists True. That build predated d5d1361, which added `entity.exists-icon-left`. On the pinned build the icon reads 0, so that finding was an artefact of the stale binary. That is why `diff/sim.py` has no default binary any more.
+| C19 | a 2026-12-12 build of `C:/Projects/OverRust-p3` | A left owner's icon read Entity Exists True (143 findings) | d5d1361 (`entity.exists-icon-left`). That is also why `diff/sim.py` has no default binary. |
+| T8 | d5d1361 (sha256 `78d2fbe5…`) | In `simulate --scenario bots`, `destroy_dummy_bot` fired no Player Left Match: sim/script.rs fired it only when `script.on` (361 findings in 38 sequences) | sim-ledger, merged at 019ace8 |
 
 **What the simulator's hypotheses settle**
 
@@ -142,9 +141,9 @@ A model mutant is killed on a seed when it has more differences from the simulat
 | `exists_after_leave_icon_yes` | 11 |
 | `leave_keeps_own_hud` | 17 |
 | `leave_removes_viewer_only_hud` | 7 |
-| `no_left_event_on_bot_leave` | survives |
+| `no_left_event_on_bot_leave` | 38 |
 
-The one survivor is expected: it flips T8, the row the simulator itself breaks.
+Every model mutant is killed. On d5d1361, `no_left_event_on_bot_leave` survived because of T8.
 
 **Library mutants**
 
