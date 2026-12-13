@@ -466,11 +466,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 let v = it
                     .next()
                     .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
+                // Every build takes it: profile-guided decisions use the list.
                 opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
-                only.push((
-                    "--scenario",
-                    &[Command::Simulate, Command::Cost, Command::Analyze],
-                ));
             }
             "--limit" => {
                 let v = it.next().ok_or("`--limit` needs a number")?;
@@ -610,6 +607,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                         Command::Cost,
                         Command::Explain,
                         Command::Test,
+                        Command::Watch,
                     ],
                 ));
             }
@@ -661,7 +659,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .next()
                     .ok_or("`--workshop-language` needs a language code or a table file")?;
                 opts.emit.lang = Some(workshop_language(&v)?);
-                only.push(("--workshop-language", &[Command::Compile]));
+                only.push(("--workshop-language", &[Command::Compile, Command::Watch]));
             }
             "--translation" => {
                 let v = it

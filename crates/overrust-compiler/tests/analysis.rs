@@ -2,6 +2,7 @@
 //! and the programs each must stay quiet on.
 
 use overrust_compiler::analysis::Level;
+use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_program, compile_str};
 
 /// (code, confidence) of the analysis findings, all levels.
@@ -694,4 +695,37 @@ fn a_huge_skip_and_an_unmet_loop_if_false_are_no_loops() {
     // Loop If Condition Is True with conditions nothing changes: forever.
     let lit = "variables { global: 0: x }\nrule(\"c\") { event { Ongoing - Global; } actions { Global.x += 1; Loop If Condition Is True; } }\n";
     assert!(workshop_findings(lit).contains(&("W0601", Some("proven"))));
+}
+
+/// `--goal size` merges what two rules repeat into one subroutine, with
+/// one place in the source: the finding in each rule is still reported,
+/// and `#[allow]` on one does not silence the other's.
+#[test]
+fn outlining_hides_no_finding() {
+    let rule = |name: &str, wait: u32| {
+        format!(
+            "rule \"{name}\" {{ while true {{ wait({wait}); n += 1;
+            small_message(all_players(Team::AllTeams), format!(\"tick {{}}\", n));
+            create_hud_text(visible_to: all_players(Team::AllTeams), header: format!(\"Round {{}} of {{}}\", n, n + 5), location: HudLocation::Left); }} }}\n"
+        )
+    };
+    let leaks = |src: &str, goal: Goal| {
+        let opts = Options {
+            goal,
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", src, opts);
+        let out = c.output.expect("compiles");
+        let n = (c.diags.list.iter()).filter(|d| d.code == "W0605").count();
+        (n, out.contains("_outline"))
+    };
+    let (a, b) = (rule("a", 1), rule("b", 2));
+    for (src, want) in [
+        (format!("global n: Number;\n{a}{b}"), 2),
+        (format!("global n: Number;\n#[allow(W0605)]\n{a}{b}"), 1),
+        (format!("global n: Number;\n{a}#[allow(W0605)]\n{b}"), 1),
+    ] {
+        assert_eq!(leaks(&src, Goal::default()), (want, false), "{src}");
+        assert_eq!(leaks(&src, Goal::Size), (want, true), "{src}");
+    }
 }

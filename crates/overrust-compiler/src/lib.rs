@@ -523,10 +523,10 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let nested = if opts.optimize {
+    let (nested, whole) = if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags, true)
     } else {
-        None
+        (None, None)
     };
     // Last, whatever put an array function inside another's closure there.
     nest_out(&mut prog, nested, &mut diags, true);
@@ -546,8 +546,9 @@ pub fn compile(
         }
         v
     };
+    let whole = whole.map(|p| finish_whole(p, &opts, true));
     let summary = analysis::run(
-        &prog,
+        whole.as_ref().unwrap_or(&prog),
         analysis::Input {
             level: opts.analysis,
             tick_budget: opts.tick_budget,
@@ -838,10 +839,10 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let nested = if opts.optimize {
+    let (nested, whole) = if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags, false)
     } else {
-        None
+        (None, None)
     };
     nest_out(&mut prog, nested, &mut diags, false);
     unnest::verify(&prog, &mut diags);
@@ -850,8 +851,9 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     if opts.optimize && opts.experimental.skip_if {
         skipif::run(&mut prog);
     }
+    let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
-        &prog,
+        whole.as_ref().unwrap_or(&prog),
         analysis::Input {
             level: opts.analysis,
             tick_budget: opts.tick_budget,
@@ -929,6 +931,26 @@ fn nest_out(
     }
 }
 
+/// The program as it was before outlining, finished as the output is, for
+/// the static analysis. An outlined subroutine stands for code of several
+/// rules but has one place in the source, so in the output a finding in one
+/// rule would hide the same finding in another, and `#[allow]` on one would
+/// silence both.
+fn finish_whole(
+    mut prog: overrust_workshop::Program,
+    opts: &Options,
+    types: bool,
+) -> overrust_workshop::Program {
+    // What the pass reports is about this copy; the output's was reported.
+    unnest::unnest(&mut prog, &mut Diagnostics::new(), types);
+    nulldestroy::run(&mut prog);
+    prog.omit_trailing_end = !opts.portable;
+    if opts.experimental.skip_if {
+        skipif::run(&mut prog);
+    }
+    prog
+}
+
 /// [`sized_checked`]'s count: what the tests of the limit compare.
 #[cfg(test)]
 fn sized(prog: &overrust_workshop::Program, types: bool) -> u32 {
@@ -968,18 +990,21 @@ fn keep_tables(
 /// warning). The copy this needs is kept only for programs large enough
 /// to be at risk.
 ///
-/// For such a program that stays within the limit, the result is the
-/// nesting pass's report: the pass has been run (see [`nest_out`]).
+/// For such a program that stays within the limit, the first result is the
+/// nesting pass's report: the pass has been run (see [`nest_out`]). The
+/// second is the program before outlining, if it was outlined.
 fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
     types: bool,
-) -> Option<Diagnostics> {
+) -> (Option<Diagnostics>, Option<overrust_workshop::Program>) {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    optimize_ir(prog, opts, types, true);
-    let before = before?;
+    let whole = optimize_ir(prog, opts, types, true);
+    let Some(before) = before else {
+        return (None, whole);
+    };
     // The limit is judged on the program as nested out, which is also the
     // program the caller makes next: it is made here, in place, and kept
     // when it fits, with what the pass said (the caller skips the pass).
@@ -987,10 +1012,10 @@ fn optimize_within_limit(
     unnest::unnest(prog, &mut d, types);
     let n = count(prog).elements;
     if n <= ELEMENT_LIMIT {
-        return Some(d);
+        return (Some(d), whole);
     }
     *prog = before;
-    optimize_ir(
+    let whole = optimize_ir(
         prog,
         &Options {
             goal: goal::Goal::Size,
@@ -1008,7 +1033,7 @@ fn optimize_within_limit(
         ),
         Span::DUMMY,
     ));
-    None
+    (None, whole)
 }
 
 /// Profiles `p` in each scenario. The scenarios are independent: with
@@ -1080,12 +1105,14 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
+/// The passes on the final IR. The result is the program before outlining,
+/// if it was outlined.
 fn optimize_ir(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     types: bool,
     size_outlines: bool,
-) {
+) -> Option<overrust_workshop::Program> {
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -1100,15 +1127,16 @@ fn optimize_ir(
     if opts.experimental.const_tables {
         let mut with = prog.clone();
         if tables::share(&mut with) > 0 {
-            optimize_passes(&mut with, opts, size_outlines);
-            optimize_passes(prog, opts, size_outlines);
+            let whole_with = optimize_passes(&mut with, opts, size_outlines);
+            let whole = optimize_passes(prog, opts, size_outlines);
             if keep_tables(&with, prog, types) {
                 *prog = with;
+                return whole_with;
             }
-            return;
+            return whole;
         }
     }
-    optimize_passes(prog, opts, size_outlines);
+    optimize_passes(prog, opts, size_outlines)
 }
 
 /// Elements of `rules` as the game's editor counts them.
@@ -1127,8 +1155,13 @@ const STAKE_PERCENT: u64 = 1;
 
 /// The passes of [`optimize_ir`] that follow the rewrites and the tables.
 ///
-/// `size_outlines`: `--goal size` runs outlining (see [`outline`]).
-fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options, size_outlines: bool) {
+/// `size_outlines`: `--goal size` runs outlining (see [`outline`]). The
+/// result is the program before it, if it ran and the analysis will.
+fn optimize_passes(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    size_outlines: bool,
+) -> Option<overrust_workshop::Program> {
     let worlds = opts.scenarios.list();
     let rate = opts.goal.rate();
     // Hoisting reads only the counts of runs; outlining reads more, but
@@ -1195,7 +1228,9 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options, size_o
             profiles = None;
         }
     }
-    if opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size) {
+    let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
+    let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
+    if outlines {
         if rate > 0.0 {
             let ps = profiles.unwrap_or_else(|| run(prog));
             outline::outline(prog, envelope_of(&ps).as_ref(), rate);
@@ -1211,6 +1246,7 @@ fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options, size_o
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
     }
+    whole
 }
 
 /// Emits the program; in another text language, what the language table

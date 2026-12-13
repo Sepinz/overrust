@@ -1518,7 +1518,6 @@ mod tests {
         assert!(simulate_world(&plain).unwrap().is_none());
         assert!(args("compile a.ovr --json").is_err());
         // Options only some commands take are refused by the others.
-        assert!(args("compile a.ovr --scenario duel").is_err());
         assert!(args("check a.ovr --limit 3").is_err());
         let Ok(Parsed::Run(l)) = args("simulate a.ovr --json --limit 3") else {
             panic!()

@@ -72,7 +72,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           tr-TR, zh-CN, zh-TW, or a language table (.tsv)
     --translation <FILE>  Write `tr!` texts (and OverPy's translated
                           strings) with a gettext table (.po)
-    --per-player-language Show each player the `--translation` table of
+    --per-player-language
+                          Show each player the `--translation` table of
                           their text language, chosen at run time (give
                           one or more tables); the text as written for
                           other languages. Pending an in-game check
@@ -642,24 +643,147 @@ pub fn command(cmd: &str) -> Option<String> {
         _ => return None,
     };
     let mut s = String::from(text);
-    if build && text == ANALYZE {
-        // `analyze` is the analysis: it has no `--no-analysis`.
-        s.extend(
-            BUILD_OPTIONS
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("--no-analysis"))
-                .map(|l| format!("{l}\n")),
-        );
-    } else if build {
-        s.push_str(BUILD_OPTIONS);
+    if build {
+        // What the command does not take, or says itself.
+        let mut not: Vec<&str> = Vec::new();
+        if text == ANALYZE {
+            // `analyze` is the analysis.
+            not.push("--no-analysis");
+        }
+        if text == SIMULATE {
+            not.push("--scenario");
+        }
+        if text != COMPILE && text != WATCH {
+            not.push("--workshop-language");
+        }
+        s.push_str(&without(BUILD_OPTIONS, &not));
     }
     s.push_str("    -h, --help            Show this help\n");
     Some(s)
 }
 
+/// `options` without the entries of the flags in `not`.
+fn without(options: &str, not: &[&str]) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for line in options.lines() {
+        // A flag starts an entry; deeper lines go on with it.
+        if line.starts_with("    -") {
+            let flag = line.split_whitespace().next().unwrap_or_default();
+            skip = not.contains(&flag);
+        }
+        if !skip {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The flags `help` lists for a command, each with the value written
+    /// after it (`<N>`, or a literal one).
+    fn listed(help: &str) -> Vec<(String, Option<String>)> {
+        let mut out = Vec::new();
+        for line in help.lines().filter(|l| l.starts_with("    -")) {
+            // The entry itself ends at two spaces.
+            let entry = line.trim_start().split("  ").next().unwrap();
+            // `-o, --output <FILE>`: the value is written once.
+            let last = entry.rsplit(", ").next().unwrap();
+            let value = last.split_once(' ').map(|e| e.1);
+            for part in entry.split(", ") {
+                let flag = part.split(' ').next().unwrap().replace("<LIST>", "fold");
+                if flag.len() > 1 {
+                    out.push((flag, value.map(str::to_string)));
+                }
+            }
+        }
+        out
+    }
+
+    /// What `help <command>` lists, the command takes. (`--scenario` was
+    /// refused by `compile` while its help listed it.)
+    #[test]
+    fn every_listed_flag_is_accepted() {
+        let po = std::env::temp_dir().join(format!("overrust-help-{}.po", std::process::id()));
+        let po_text = "msgid \"\"\nmsgstr \"Language: de\\n\"\n\nmsgid \"a\"\nmsgstr \"b\"\n";
+        std::fs::write(&po, po_text).unwrap();
+        let value = |cmd: &str, flag: &str| -> String {
+            match flag {
+                "--goal" => "size",
+                "--scenario" => "duel",
+                "--workshop-language" => "de-DE",
+                "--translation" => return po.display().to_string(),
+                "--experimental" => "all",
+                "--color" => "never",
+                "--message-format" => "json",
+                "--seconds" | "--seed" | "--limit" | "--top" | "--tick-budget" | "--from" => "5",
+                "--poll" => "100",
+                "--deny" => "proven",
+                "--conditions" => "on-change",
+                "--prices" => "fitted-2026-12-13",
+                "--line" => "a.ovr:3",
+                "--version" if cmd == "add" => "1.2",
+                "--rev" => "0123456789abcdef",
+                _ => "name",
+            }
+            .to_string()
+        };
+        let mut n = 0;
+        for (cmd, files) in [
+            ("compile", 1),
+            ("check", 1),
+            ("stats", 1),
+            ("simulate", 1),
+            ("cost", 1),
+            ("explain", 1),
+            ("test", 1),
+            ("analyze", 1),
+            ("watch", 1),
+            ("fmt", 1),
+            ("decompile", 1),
+            ("migrate", 1),
+            ("compare", 2),
+            ("debug", 1),
+            ("trace", 1),
+        ] {
+            let flags = listed(&command(cmd).unwrap());
+            assert!(!flags.is_empty(), "{cmd}");
+            let mut names: Vec<&String> = flags.iter().map(|f| &f.0).collect();
+            names.sort();
+            let all = names.len();
+            names.dedup();
+            assert!(
+                cmd == "cost" || names.len() == all,
+                "{cmd} lists a flag twice"
+            );
+            for (flag, takes) in flags {
+                let mut argv = vec![cmd.to_string()];
+                argv.extend((0..files).map(|_| "a.ovr".to_string()));
+                argv.push(flag.clone());
+                if let Some(v) = takes {
+                    let literal = !v.contains('<');
+                    argv.push(if literal { v } else { value(cmd, &flag) });
+                }
+                // Flags that only go with another one.
+                match flag.as_str() {
+                    "--exact" => argv.extend(["--filter".into(), "x".into()]),
+                    "--per-player-language" => {
+                        argv.extend(["--translation".into(), po.display().to_string()]);
+                    }
+                    _ => {}
+                }
+                let r = crate::args::parse_args(argv.clone());
+                assert!(r.is_ok(), "{argv:?}: {:?}", r.err());
+                n += 1;
+            }
+        }
+        assert!(n > 150, "{n}");
+        let _ = std::fs::remove_file(&po);
+    }
 
     #[test]
     fn every_command_in_the_usage_has_help() {
