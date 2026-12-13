@@ -1,0 +1,70 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [num-b.ow:81]
+   0.000s  Create HUD Text({}, row 2b   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [num-b.ow:82]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [num-b.ow:87]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [num-b.ow:88]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [num-b.ow:89]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [num-b.ow:90]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q9c  1+d==1, d=1e-5 1e-4, True False  (True False), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [num-b.ow:97]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9a  1+d==1, d=12 15 20 e-6, True True False  (sim True True False), null, Left, 3, Green, White, White, None, Default Visibility)   [num-b.ow:110]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9b  1+d==1, d=30 50 70 e-6, False False False  (sim False False False), null, Left, 4, Green, White, White, None, Default Visibility)   [num-b.ow:124]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9d  1000+d==1000, d=0.002 0.005, False False  (sim False False), null, Left, 5, Green, White, White, None, Default Visibility)   [num-b.ow:138]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q14c  False<0, True  (True, 12-12 F1q), null, Right, 2, Sky Blue, White, White, None, Default Visibility)   [num-b.ow:151]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q14a  True<2  True>0  False>-1, True True False  (sim True True True), null, Right, 3, Red, White, White, None, Default Visibility)   [num-b.ow:168]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q14b  False>=False  True<=1  0>False, True True True  (sim True True False), null, Right, 4, Red, White, White, None, Default Visibility)   [num-b.ow:182]
+   1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q15c  alive dead of Null; host, True False True  (True False True, 12-12 F5a), null, Right, 5, Sky Blue, White, White, None, Default Visibility)   [num-b.ow:197]
+   1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q15a  alive(5) dead(5) alive(0,0,0), False True False  (sim False True False), null, Right, 6, Green, White, White, None, Default Visibility)   [num-b.ow:210]
+
+global variables at the end:
+    stage = 99
+    passed = 4
+    failed = 2
+    fail_mask = 24
+    ctrl_ok = 3
+    ctrl_bad = 0
+    one = 1
+    t = True
+    f = False
+    five = 5
+    vec0 = (0, 0, 0)
+    nobody = null
+    values = True False  (True False)
+    values_2 = 0
+    values_3 = True True False  (sim True True False)
+    values_4 = 0
+    values_5 = False False False  (sim False False False)
+    values_6 = 0
+    values_7 = False False  (sim False False)
+    values_8 = 0
+    values_9 = True  (True, 12-12 F1q)
+    values_10 = 0
+    values_11 = 0
+    values_12 = True True False  (sim True True True)
+    values_13 = 0
+    values_14 = True True True  (sim True True False)
+    values_15 = True False True  (True False True, 12-12 F5a)
+    values_16 = 0
+    values_17 = False True False  (sim False True False)
+    values_18 = 0
+
+work: 103 actions and 581 values evaluated (0.2 and 1.2 per tick)
+busiest tick: 74 actions, 455 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [num-b.ow:81]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      num.eq-tolerance: 10 times, first at 1.008s [num-b.ow:92]
+                 `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)
+    unknown      num.order-bool: 6 times, first at 1.008s [num-b.ow:158]
+                 an ordered comparison with a Bool operand other than the three measured rows took a False below every number (a False against a False, equal), and a True as 1: assumed
+    unknown      oracle:host_player: 2 times, first at 1.008s [num-b.ow:187]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    unknown      world.alive-left: 3 times, first at 1.520s [num-b.ow:204]
+                 `Is Alive` and `Is Dead` of a player who left gave the player's state when they left
+    assumed      entity.reevaluation: 499 times, first at 0.016s [num-b.ow:82]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    measured     num.order-false: 1 time, first at 1.008s [num-b.ow:147]
+                 an ordered comparison (`<`, `<=`) of a False with 0, or of -1 with a False, took the False as below the number; a Null as 0; equality still took False as 0
+    measured     world.alive-null: 2 times, first at 1.520s [num-b.ow:191]
+                 `Is Alive` of Null was True and `Is Dead` of Null False, so `Is Alive` is `!Is Dead` for every value

@@ -38,7 +38,31 @@ Three row-9 repeats are folded into other pastes, to save imports:
   2 s more.
 
 Each `.ovr` has comments that explain its rows. The sha256 of every `.ow` is in `MANIFEST.tsv`.
-`sim/*.txt` holds the full simulator run that the predictions come from.
+
+## Which simulator the predictions come from
+
+**The current predictions come from the merged simulator, not rc.4.**
+
+- **Build:** origin/phase3/main at commit `67964c6ee3c237cdd8bb8f9d0f30a1797640ccf2`. It has the
+  simulator-evidence fixes, the ledger fixes and the speed-up.
+- **Binary:** `overrust.exe`, sha256
+  `595cbc8bcd7787383dc52e46937633c430449f98be60457c14a098f7fa8b7a75`.
+- **Where:** the runs are in `sim-main/*.txt`. Row by row, rc.4 against merged, with the ledger
+  reason for each change, is in `PREDICTIONS-main.md`. `MANIFEST.tsv` names this build in its
+  `sim_build` column.
+
+**The pastes were not recompiled.** They are still rc.4's output, with the hashes in
+`MANIFEST.tsv`. The "(sim ...)" text and the PASS/FAIL colour on the HUD therefore still compare
+against **rc.4's** prediction. `sim/*.txt` (rc.4) is kept for the record, and so is the rc.4 "Sim"
+column in the tables below.
+
+Under the merged simulator:
+
+- **All five rc.4-failing controls pass:** Q3c, Q14c, Q15c, Q6c and Q12c.
+- **Seven predictions differ from what the HUD prints:** Q2b, Q2d, Q3a, Q14a, Q14b, Q12a and
+  Q12b.
+- **At the sitting,** a game value equal to the merged prediction in `PREDICTIONS-main.md` means
+  the merged simulator is right, even where the HUD shows FAIL.
 
 ## Layout and row kinds (lessons of 2026-12-12)
 
@@ -66,11 +90,15 @@ Each `.ovr` has comments that explain its rows. The sha256 of every `.ow` is in 
   `False` in Number slots where a row says so, as the 12-12 pastes did. Each of those forms
   imported on 12-12.
 
-**Controls that fail in the simulator.** Several controls fail in the simulator, and they
-should: each is a game value that the pinned rc.4 simulator still gets wrong. They are Q3c
-(N3a), Q14c (F1q), Q15c and Q6c (F5a), and Q12c (R4a). Controls that need a bot or a score
-(Q10c, Q11c, F4i, F1f, F4g) also fail, because the simulator ignores them. In game, every
-control is expected to pass.
+**Controls that fail in the simulator.**
+
+- **Under rc.4:** Q3c (N3a), Q14c (F1q), Q15c and Q6c (F5a), and Q12c (R4a) failed. Each is a
+  game value that rc.4 gets wrong.
+- **Under the merged simulator:** all five pass.
+- **In both:** the controls that need a bot or a score (Q10c, Q11c, F4i, F1f, F4g) fail, because
+  the simulator ignores bots and scores.
+
+In game, every control is expected to pass.
 
 ## How to run
 
@@ -112,8 +140,11 @@ Notes for particular pastes:
 
 ## Rows, predictions and what each outcome means
 
-Values are listed in the order they appear on the HUD. "sim" is rc.4's `overrust simulate` (8 s
-runs; 40 s for life, world-tdm and r9-f1f).
+Values are listed in the order they appear on the HUD.
+
+- **"Sim" column:** rc.4's `overrust simulate` (8 s runs; 40 s for life, world-tdm and r9-f1f).
+  It is kept for the record, because it is what the pastes print.
+- **Merged predictions:** in `PREDICTIONS-main.md`.
 
 ### num-a (row 2a)
 
@@ -202,10 +233,9 @@ Values are elements 0 to 3 and `n` = Count Of.
 
 ## Questions the spec leaves open
 
-1. **Predictions come from rc.4.** It still has the old overflow-to-0, N3, R4 and Null models.
-   A later simulator (`phase3/sim-evidence`) may predict Q2, Q3, Q12 and Q15 differently. Should
-   the predictions be re-run with that build before the sitting? This README keeps rc.4 as the
-   brief asks.
+1. **Predictions from rc.4 (resolved).** The predictions were re-run with the merged
+   phase3/main (67964c6); see "Which simulator the predictions come from". The pastes keep rc.4's
+   baked predictions.
 2. **Spacer rows.** Two `-` rows per column are a guess at the height of the title box and the
    clock. Check the first screenshot, and add a third spacer if a row is still covered.
 3. **Q10.** Should the heal also be measured on a hero other than Ana (a hero factor)? The spec
@@ -230,5 +260,18 @@ $O simulate num-a.ovr --seconds 8      # 40 for life, world-tdm, r9-f1f
 $O stats    num-a.ovr
 ```
 
-Every `.ovr` and every `.ow` here, the bisect files included, passes `check` with no
+Every `.ovr` and every `.ow` here, the bisect files included, passes rc.4's `check` with no
 diagnostics.
+
+The merged predictions in `sim-main/` were made from the committed `.ow`, with no recompiling:
+
+```
+M=<phase3/main 67964c6>/target/release/overrust.exe   # sha256 595cbc8b...
+$M check    num-a.ow
+$M simulate num-a.ow --seconds 8      # 40 for life, world-tdm, r9-f1f
+```
+
+The merged `check` passes on every `.ow` (bisect files included) with no diagnostics. On the
+`.ovr`, it warns only W0439 at `arrays.ovr:105`. That is the Q12 helper, which on purpose searches
+an array of arrays. Simulating the `.ovr` instead of the `.ow` gives the same output apart from the
+work counts.

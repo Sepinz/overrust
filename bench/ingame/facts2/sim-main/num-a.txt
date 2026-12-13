@@ -1,0 +1,82 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [num-a.ow:95]
+   0.000s  Create HUD Text({}, row 2a   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [num-a.ow:96]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [num-a.ow:99]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [num-a.ow:100]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [num-a.ow:101]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [num-a.ow:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q1c  v+(1,1,1)  v*2, (2.00, 3.00, 4.00)  (2.00, 4.00, 6.00)  (2,3,4) (2,4,6), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [num-a.ow:111]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q1a  v+1  v-1, (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2), null, Left, 3, Green, White, White, None, Default Visibility)   [num-a.ow:124]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q1b  1+v  v+0, (2.00, 3.00, 4.00) (sim 2,3,4)   (1.00, 2.00, 3.00) (sim 1,2,3), null, Left, 4, Green, White, White, None, Default Visibility)   [num-a.ow:137]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q1d  v+True  v-True  (F1j), (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2), null, Left, 5, Green, White, White, None, Default Visibility)   [num-a.ow:150]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q1e  v*True  w=v; w+=1, (1.00, 2.00, 3.00) (sim 1,2,3)   (2.00, 3.00, 4.00) (sim 2,3,4), null, Left, 6, Green, White, White, None, Default Visibility)   [num-a.ow:165]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q1f  w+=True  w-=True  (F1k), (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2), null, Left, 7, Green, White, White, None, Default Visibility)   [num-a.ow:182]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q2c  10^8 / 10^7, 10  (10), null, Right, 2, Sky Blue, White, White, None, Default Visibility)   [num-a.ow:206]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q2a  ratio, k=9 10 12 15 20 25 30, 10 10 10 10 10 10.00 10  (sim all 10), null, Right, 3, Green, White, White, None, Default Visibility)   [num-a.ow:222]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q2b  first k with ratio < 9.9, k 31 (sim 39)   ratio 1 (sim 0), null, Right, 4, Red, White, White, None, Default Visibility)   [num-a.ow:237]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q2c  10^9 and 10^12 as text, <1000000000>  <999999995904>  (sim <1000000000> <999999995904>), null, Right, 5, Yellow, White, White, None, Default Visibility)   [num-a.ow:242]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q2d  (0-10^40)/10^40  0-10^40 < -1e8, -1 (sim 0)   True (sim False), null, Right, 6, Red, White, White, None, Default Visibility)   [num-a.ow:253]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q3c  (asin(2)-90)*1e6, -183.11  (-183.11, 12-12 N3a), null, Right, 7, Sky Blue, White, White, None, Default Visibility)   [num-a.ow:262]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q3a  *1e6: asin(1)-90  acos(-1)-180, -183.11 (sim 0)   -167.85 (sim 0), null, Right, 8, Red, White, White, None, Default Visibility)   [num-a.ow:278]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q3b  *1e6: asin(-2)+90  acos(2)  rad, 0 (sim 0)   0 (sim 0)   0 (sim 0), null, Right, 9, Green, White, White, None, Default Visibility)   [num-a.ow:288]
+
+global variables at the end:
+    stage = 99
+    passed = 7
+    failed = 3
+    fail_mask = 448
+    ctrl_ok = 3
+    ctrl_bad = 0
+    one = 1
+    v = (1, 2, 3)
+    w = (0, 1, 2)
+    xs = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000, 99999997952, 999999995904, 9999999827968, 100000000376832, 999999986991104, 10000000272564224.00, 99999998430674944.00, 999999984306749440.00, 9999999980506447872.00, 100000002004087734272.00, 1000000020040877342720.00, 9999999778196308361216.00, 99999997781963083612160.00, 1000000013848427855085568.00, 10000000714945030854279168.00, 100000002537764290115403776.00, 1000000062271131048573140992.00, 10000000622711310485731409920.00, 100000001504746621987668885504.00, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000, 100000000}
+    first_k = 31
+    first_ratio = 1
+    values = (2.00, 3.00, 4.00)  (2.00, 4.00, 6.00)  (2,3,4) (2,4,6)
+    values_2 = 0
+    values_3 = (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2)
+    values_4 = 0
+    values_5 = (2.00, 3.00, 4.00) (sim 2,3,4)   (1.00, 2.00, 3.00) (sim 1,2,3)
+    values_6 = 0
+    values_7 = (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2)
+    values_8 = 0
+    values_9 = (1.00, 2.00, 3.00) (sim 1,2,3)   (2.00, 3.00, 4.00) (sim 2,3,4)
+    values_10 = 0
+    values_11 = (2.00, 3.00, 4.00) (sim 2,3,4)   (0.00, 1.00, 2.00) (sim 0,1,2)
+    values_12 = 0
+    values_13 = 10  (10)
+    values_14 = 0
+    values_15 = 10 10 10 10 10 10.00 10  (sim all 10)
+    values_16 = 0
+    values_17 = 0
+    values_18 = k 31 (sim 39)   ratio 1 (sim 0)
+    values_19 = <1000000000>  <999999995904>  (sim <1000000000> <999999995904>)
+    values_20 = 0
+    values_21 = -1 (sim 0)   True (sim False)
+    values_22 = -183.11  (-183.11, 12-12 N3a)
+    values_23 = 0
+    values_24 = 0
+    values_25 = -183.11 (sim 0)   -167.85 (sim 0)
+    values_26 = 0 (sim 0)   0 (sim 0)   0 (sim 0)
+    values_27 = 0
+
+work: 345 actions and 2121 values evaluated (0.7 and 4.2 per tick)
+busiest tick: 339 actions, 2085 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [num-a.ow:95]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      num.ceiling-value: 33 times, first at 1.008s [num-a.ow:193]
+                 a result above 1e8 may have been held at M by the game: the simulator holds only a number beyond 1e30 there (`value::NUMBER_CEILING`, shown as 100000000, and -100000000 negative) and leaves the others as they are
+    unknown      num.eq-tolerance: 1 time, first at 1.008s [num-a.ow:220]
+                 `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)
+    unknown      num.trig-ends: 5 times, first at 1.008s [num-a.ow:269]
+                 an arcsine or arccosine of -1, 1 or beyond, other than the two measured arguments, was taken of the clamped argument: the end value of the measured ones for the arcsine from 1 up and the arccosine from -1 down, exact for the others
+    assumed      entity.reevaluation: 499 times, first at 0.016s [num-a.ow:96]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    measured     num.overflow: 10 times, first at 1.008s [num-a.ow:193]
+                 a number beyond `value::NUMBER_CEILING` (1e30, the simulator's M) was held at the ceiling and written as 100000000 in a text; a run that made a number above 1e8 records that the ceiling may have begun lower (`num.ceiling-value`)
+    measured     num.trig-domain: 1 time, first at 1.008s [num-a.ow:258]
+                 `Arcsine In Degrees(2)` gave 183.11 millionths under 90 and `Arccosine In Degrees(-2)` 167.85 millionths under 180, as the simulator's inferred single-precision values 89.99981689453125 and 179.99983215332031

@@ -1,0 +1,42 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [r9-f4g.ow:60]
+   0.000s  Create HUD Text({}, row 9 F4g   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [r9-f4g.ow:61]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [r9-f4g.ow:64]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [r9-f4g.ow:65]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [r9-f4g.ow:66]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [r9-f4g.ow:67]
+   1.008s  Create Dummy Bot(Ana, Team 2, 1, (23, 0, -7), (0, 0, 1))   [r9-f4g.ow:72]
+   2.016s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  F4g control  slot 1, slot 0, False True   host slot 0  (True True 0), null, Left, 2, Orange, White, White, None, Default Visibility)   [r9-f4g.ow:84]
+   2.016s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  F4g F4h  slot True, slot False, False True  (sim False True, stand-ins), null, Left, 3, Yellow, White, White, None, Default Visibility)   [r9-f4g.ow:88]
+   2.016s  Destroy Dummy Bot(Team 2, 1)   [r9-f4g.ow:89]
+
+global variables at the end:
+    stage = 99
+    passed = 0
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 0
+    ctrl_bad = 1
+    one = 1
+    host = Player 2
+    bot = #e172a6
+    team = Team 2
+    values = 0
+    values_2 = False True   host slot 0  (True True 0)
+    values_3 = False True  (sim False True, stand-ins)
+
+work: 30 actions and 236 values evaluated (0.1 and 0.5 per tick)
+busiest tick: 12 actions, 121 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:create_dummy_bot: 1 time, first at 1.008s [r9-f4g.ow:72]
+                 `Create Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:destroy_dummy_bot: 1 time, first at 2.016s [r9-f4g.ow:89]
+                 `Destroy Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [r9-f4g.ow:60]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 2 times, first at 1.008s [r9-f4g.ow:68]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 499 times, first at 0.016s [r9-f4g.ow:61]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
