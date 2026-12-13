@@ -140,7 +140,7 @@ where
     pub(crate) fn held_settled(&self, v: ValueId, s: &Spec, args: &[Value]) -> Option<Value> {
         if s.scope == Scope::Entity {
             return match args.first()? {
-                Value::Opaque(h) => self.live.exists(*h).map(|(e, _)| Value::Bool(e)),
+                Value::Opaque(h) => self.live.exists(*h).map(|e| Value::Bool(e.is_true())),
                 Value::Player(p) => {
                     let k = usize::from(*p);
                     Some(Value::Bool(k < self.world.len() && !self.is_gone(k)))

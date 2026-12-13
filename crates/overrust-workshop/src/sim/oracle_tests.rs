@@ -694,7 +694,8 @@ fn act(sim: &mut Sim<'_, false>, id: ActionId, args: &[Value]) -> bool {
 #[test]
 fn a_destroyed_entity_still_exists_as_the_game_shows() {
     // nulls.ow U14 (2026-12-09): `Entity Exists` of a destroyed effect
-    // read True; of a player, a bot that left or Null it follows presence.
+    // read True, of a destroyed icon False (p3-destroys-vars.ow D4,
+    // 2026-12-13, run 6); of a player, a bot that left or Null it follows presence.
     let g = run(
         "Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, Visible To);
          Global.f = Last Created Entity;
@@ -704,7 +705,7 @@ fn a_destroyed_entity_still_exists_as_the_game_shows() {
          Create Icon(All Players(All Teams), Vector(0, 0, 0), Arrow: Down, Visible To, Color(White), True);
          Global.e = Last Created Entity;
          Destroy All Icons;
-         Global.c = Entity Exists(Global.e);
+         Global.c = !Entity Exists(Global.e);
          Global.d = Entity Exists(Value In Array(All Players(All Teams), 0)) && !Entity Exists(Null);",
         10,
     );

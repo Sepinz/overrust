@@ -519,8 +519,8 @@ fn equality_holds_check_a16() {
     ));
     assert_eq!(global(&o, "a"), "{True, True, True}");
     assert_eq!(global(&o, "b"), "{False, False}");
-    // The band is an assumption until X9 measures it: each comparison in
-    // it is reported.
+    // Where the band ends is known only to a hair, and only at 1 (num-b.ow
+    // Q9): each comparison in it is reported.
     assert_eq!(relied(&o), ["num.eq-tolerance"]);
     assert_eq!(o.reliance.items[0].count, 3);
 }
@@ -701,8 +701,8 @@ fn unmeasured_array_operations_are_reported() {
 #[test]
 fn a_slice_keeps_the_part_inside_the_array() {
     // arrays.ow R5, 2026-12-09: of 4 elements, slice(-1, 2) has 1, slice(2,
-    // 10) has 2, slice(1.5, 1) begins at index 2. A fractional length is
-    // not measured.
+    // 10) has 2, slice(1.5, 1) begins at index 2. arrays.ow Q8d,
+    // 2026-12-13: a length of 1.5 is 2.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.a = Array(10, 20, 30, 40);
@@ -711,7 +711,7 @@ fn a_slice_keeps_the_part_inside_the_array() {
         } }"#,
     ));
     assert_eq!(global(&o, "b"), "{1, 2, 30, 0}");
-    assert_eq!(global(&o, "c"), "{20}");
+    assert_eq!(global(&o, "c"), "{20, 30}");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(ids, ["array.slice-bounds", "array.slice-count"]);
@@ -749,7 +749,7 @@ fn unchecked_array_indices_are_reported() {
         [
             "array.fractional-index",
             "array.negative-index",
-            "array.negative-write",
+            "array.negative-write-other",
             "array.set-past-end"
         ]
     );
