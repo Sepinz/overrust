@@ -1,6 +1,13 @@
-"""In-game pastes P1-P4 and P6 for the `entity` and `ui` facts (design section 4).
+"""In-game pastes P1-P7 and P5-ui for the `entity` and `ui` facts (design section 4), std::entity and std::ui.
 
-    python -I verify/lib/pastes/gen.py --overrust PATH   (or $OVERRUST)
+    python -I verify/lib/pastes/gen.py --overrust PATH --entity-overrust LIB_ENTITY_435897F_BUILD
+        --entity-fix-overrust LIB_ENTITY_0FB6AD6_BUILD --ui-overrust LIB_UI_BUILD
+        (or $OVERRUST and $OVERRUST_ENTITY)
+
+P5 (p5.py: std::entity's glue rules E1-E4 in a small mode) and P7 (p7.py: the
+API review's game rows) use std::entity, which is not on phase3/main: they
+are compiled and simulated with a lib-entity build, named on the second
+line of MANIFEST.tsv; P1-P4 and P6 with the build of the first line.
 
 Writes p1-textcap.ovr, p2-ids.ovr, p3-destroys.ovr, p4-leave.ovr and p6-leave-texts.ovr (p6.py), compiles
 each to .ow with `overrust compile`, runs each through `overrust simulate`
@@ -34,13 +41,14 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from diff.sim import find_binary, identify  # noqa: E402
-from pastes import p6  # noqa: E402
+from pastes import p5, p5ui, p6, p7  # noqa: E402
 
 SETTINGS = """settings {{
     main {{
@@ -937,6 +945,27 @@ P6 = p6.source(SETTINGS, COMMON, START, top)
 
 PASTES = {"p1-textcap": P1, "p2-ids": P2, "p3-destroys": P3, "p4-leave": P4, "p6-leave-texts": P6}
 
+P5 = p5.source(SETTINGS, COMMON, START, top)
+P7 = p7.source(SETTINGS, COMMON, START, top)
+# Pastes that use std::entity. P5 is compiled with the fix round's build
+# (lib-entity 0fb6ad6); P7 with the first round's (435897f): its row D reads
+# `Hud::adopt`, which the fix round removed.
+LIB_PASTES = {"p5-entity": P5, "p7-entity-facts": P7}
+LIB_SECONDS = {"p5-entity": 90, "p7-entity-facts": 150, "p5-entity@435897f": 90}
+LIB_COMMIT = "435897f"
+FIX_COMMIT = p5.FIX_COMMIT
+FIX_PASTES = ("p5-entity",)
+# P5 as it was for the first round: not on the sheet, an oracle of that
+# round's mutants (diff/librun.py).
+BEFORE_PASTES = {"p5-entity@435897f": p5.source_435897f(SETTINGS, COMMON, START, top),
+                 "p5-ui@2344486": p5ui.source_2344486(SETTINGS, COMMON, START, top)}
+# P5-ui uses std::ui (phase3/lib-ui): compiled with a lib-ui build.
+UI_PASTES = {"p5-ui": p5ui.source(SETTINGS, COMMON, START, top)}
+LIB_SECONDS["p5-ui"] = 90
+LIB_SECONDS["p5-ui@2344486"] = 90
+UI_COMMIT = p5ui.UI_COMMIT
+ALL_PASTES = {**PASTES, **LIB_PASTES, **UI_PASTES}
+
 # (paste, row, reading, contract row, parameter = value, expected reading)
 EXPECTED = [
     ("p1-textcap", "T0", "LCE kind after a refused effect", "C10", "control", "1"),
@@ -988,6 +1017,9 @@ EXPECTED = [
     ("p4-leave", "V6", "left rule: tag, exists, == stored", "C33", "leaver_exists_in_left_tick, leaver_equals_stored = yes / no", "1 / 0 each"),
     ("p4-leave", "V6", "entity change of Destroy Effect(Event Player.h)", "C32", "left_rule_reads_leaver = yes / no", "-1 / 0"),
     *p6.EXPECTED,
+    *p5.EXPECTED,
+    *p7.EXPECTED,
+    *p5ui.EXPECTED,
 ]
 
 
@@ -1029,6 +1061,9 @@ READS = {
     ("p4-leave", "V6", "entity change of Destroy Effect(Event Player.h)"): "{v6_delta} (rule ran {v6_ran})",
     ("p4-leave", "V6"): "{v6_tag}, {v6_exists}, {v6_eq} (rule ran {v6_ran})",
     **p6.READS,
+    **p5.READS,
+    **p7.READS,
+    **p5ui.READS,
 }
 
 
@@ -1040,13 +1075,27 @@ def _num(v):
     return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
-def simulate(binary, path: Path) -> dict:
+def simulate(binary, path: Path, seconds: int = 90) -> dict:
     """The paste's globals after `overrust simulate` (a smoke run, not evidence)."""
-    r = subprocess.run([str(binary), "simulate", str(path), "--json", "-q", "--seconds", "90", "--scenario", "bots"],
+    r = subprocess.run([str(binary), "simulate", str(path), "--json", "-q", "--seconds", str(seconds), "--scenario", "bots"],
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"simulate {path.name}: {r.stderr.strip()}")
     return {g["name"]: _num(g["value"]) for g in json.loads(r.stdout)["globals"]}
+
+
+def simulate_controls(name: str, binary) -> bool:
+    """Whether paste `name`'s control rows all pass in the simulator on `binary`
+    (an oracle for diff/librun.py's library mutants)."""
+    src = {**ALL_PASTES, **BEFORE_PASTES}[name]
+    with tempfile.TemporaryDirectory(prefix="paste-") as d:
+        p = Path(d) / f"{name.replace('@', '-')}.ovr"
+        p.write_bytes(src.encode("utf-8"))
+        try:
+            g = simulate(binary, p, LIB_SECONDS.get(name, 90))
+        except RuntimeError:
+            return False
+    return g.get("stage") == 99 and g.get("failed") == 0
 
 
 def sha(path: Path) -> str:
@@ -1054,13 +1103,25 @@ def sha(path: Path) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P4 and P6 pastes.")
+    ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P7 pastes.")
     ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST)")
+    ap.add_argument("--entity-overrust", help="a lib-entity 435897f build, for P7 (else $OVERRUST_ENTITY)")
+    ap.add_argument("--entity-fix-overrust", help="a lib-entity 0fb6ad6 build, for P5 (else $OVERRUST_ENTITY_FIX)")
+    ap.add_argument("--ui-overrust", help="a lib-ui-2 728dcff build, for P5-ui (else $OVERRUST_UI)")
     a = ap.parse_args(argv)
     binary = find_binary(a.overrust)
     build = identify(binary)
+    lib_binary = find_binary(a.entity_overrust or os.environ.get("OVERRUST_ENTITY"))
+    lib_build = identify(lib_binary)
+    fix_binary = find_binary(a.entity_fix_overrust or os.environ.get("OVERRUST_ENTITY_FIX"))
+    fix_build = identify(fix_binary)
+    ui_binary = find_binary(a.ui_overrust or os.environ.get("OVERRUST_UI"))
+    ui_build = identify(ui_binary)
     files, sims = [], {}
-    for name, src in PASTES.items():
+    jobs = ([(n, s, binary, 90) for n, s in PASTES.items()]
+            + [(n, s, fix_binary if n in FIX_PASTES else lib_binary, LIB_SECONDS[n]) for n, s in LIB_PASTES.items()]
+            + [(n, s, ui_binary, LIB_SECONDS[n]) for n, s in UI_PASTES.items()])
+    for name, src, binary, seconds in jobs:
         p = HERE / f"{name}.ovr"
         p.write_bytes(src.encode("utf-8"))
         files.append(p)
@@ -1070,14 +1131,19 @@ def main(argv=None) -> int:
             sys.stderr.write(r.stderr)
             return 1
         files.append(out)
-        sims[name] = simulate(binary, p)
+        sims[name] = p5ui.flat(p7.flat(p5.flat(simulate(binary, p, seconds))))
         if sims[name].get("stage") != 99 or sims[name].get("failed") != 0:
             sys.stderr.write(f"{name}: simulator run stage {sims[name].get('stage')}, "
                              f"{sims[name].get('failed')} control rows failed\n")
             return 1
     stamp = (f"# built and simulated with overrust {build['git_describe']} "
              f"(sha256 {build['sha256']})")
-    lines = [stamp, "file\tbytes\tsha256"]
+    lib_stamp = (f"# p7-entity-facts: built and simulated with overrust lib-entity {LIB_COMMIT} "
+                 f"(sha256 {lib_build['sha256']})")
+    fix_stamp = (f"# p5-entity: built and simulated with overrust lib-entity {FIX_COMMIT} "
+                 f"(sha256 {fix_build['sha256']})")
+    ui_stamp = f"# p5-ui: built and simulated with overrust lib-ui-2 {UI_COMMIT} (sha256 {ui_build['sha256']})"
+    lines = [stamp, lib_stamp, fix_stamp, ui_stamp, "file\tbytes\tsha256"]
     for f in files:
         lines.append(f"{f.name}\t{f.stat().st_size}\t{sha(f)}")
     (HERE / "MANIFEST.tsv").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
@@ -1085,6 +1151,12 @@ def main(argv=None) -> int:
     exp = [f"paste\trow\treading\tcontract\tparameter\texpected\t{col}"]
     for row in EXPECTED:
         got = reads_for(row[0], row[1], row[2]).format(**sims[row[0]])
+        if row[0] in FIX_PASTES:
+            got = f"[lib-entity {FIX_COMMIT} sha256:{fix_build['sha256'][:12]}] {got}"
+        elif row[0] in LIB_PASTES:
+            got = f"[lib-entity {LIB_COMMIT} sha256:{lib_build['sha256'][:12]}] {got}"
+        if row[0] in UI_PASTES:
+            got = f"[lib-ui-2 {UI_COMMIT} sha256:{ui_build['sha256'][:12]}] {got}"
         exp.append("\t".join(row + (got,)))
     (HERE / "EXPECTED.tsv").write_bytes(("\n".join(exp) + "\n").encode("utf-8"))
     print("\n".join(lines))

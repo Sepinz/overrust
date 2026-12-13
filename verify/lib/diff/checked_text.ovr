@@ -1,0 +1,94 @@
+// checked_text and the text handles' create (std::entity, lib-entity 0fb6ad6),
+// written from the docs, not from the library's own tests: a handle names
+// its text only when Text Count rose by exactly one, and nothing is created
+// at the cap. Run by diff/librun.py as the `checked-text` oracle of the fix
+// round.
+
+use std::entity::{Hud, WorldText, HudBar, WorldBar, Handle, checked_text};
+
+global a: Hud;
+global b: Hud;
+global w: WorldText;
+global hb: HudBar;
+global wb: WorldBar;
+global want: Number = 0;
+global id = null;
+global before: Number = 0;
+
+fn fill(n: Number) {
+    let i = 0;
+    while i < n {
+        create_hud_text(visible_to: all_players(), header: "Filler");
+        i += 1;
+    }
+}
+
+fn maybe() {
+    if want > 0 {
+        create_hud_text(visible_to: all_players(), header: "maybe");
+    }
+}
+
+#[test]
+fn a_create_names_its_own_text() {
+    a = Hud::create(|| create_hud_text(visible_to: all_players(), header: "a"));
+    b = Hud::create(|| create_hud_text(visible_to: all_players(), header: "b"));
+    assert(!a.is_none() && !b.is_none());
+    assert(a.raw() != b.raw());
+    assert_eq(text_count(), 2);
+    a.destroy();
+    assert_eq(text_count(), 1);
+    assert(a.is_none());
+    // b still names its own live text.
+    b.destroy();
+    assert_eq(text_count(), 0);
+}
+
+#[test]
+fn a_closure_that_made_no_text_gives_none_below_the_cap() {
+    a = Hud::create(|| create_hud_text(visible_to: all_players(), header: "a"));
+    want = 0;
+    b = Hud::create(|| maybe());
+    assert(b.is_none());
+    id = checked_text(|| maybe());
+    assert(id == null);
+    want = 1;
+    b = Hud::create(|| maybe());
+    assert(!b.is_none());
+    assert(b.raw() != a.raw());
+    assert_eq(text_count(), 2);
+}
+
+#[test]
+fn at_the_cap_nothing_is_created_and_no_live_text_is_named() {
+    fill(127);
+    a = Hud::create(|| create_hud_text(visible_to: all_players(), header: "last"));
+    assert(!a.is_none());
+    assert_eq(text_count(), 128);
+    b = Hud::create(|| create_hud_text(visible_to: all_players(), header: "refused"));
+    assert(b.is_none());
+    w = WorldText::create(|| create_in_world_text(visible_to: all_players(), header: "w", position: vector(0, 0, 0)));
+    assert(w.is_none());
+    hb = HudBar::create(|| create_progress_bar_hud_text(visible_to: all_players(), value: 50));
+    assert(hb.is_none());
+    id = checked_text(|| create_hud_text(visible_to: all_players(), header: "refused"));
+    assert(id == null);
+    assert_eq(text_count(), 128);
+    // a still names its text: its destroy frees exactly one slot.
+    a.destroy();
+    assert_eq(text_count(), 127);
+}
+
+#[test]
+fn every_kind_counts_and_destroys_its_own() {
+    before = text_count();
+    w = WorldText::create(|| create_in_world_text(visible_to: all_players(), header: "w", position: vector(0, 0, 0)));
+    hb = HudBar::create(|| create_progress_bar_hud_text(visible_to: all_players(), value: 50));
+    wb = WorldBar::create(|| create_progress_bar_in_world_text(visible_to: all_players(), value: 50, position: vector(0, 0, 0)));
+    assert(!w.is_none() && !hb.is_none() && !wb.is_none());
+    assert_eq(text_count(), before + 3);
+    hb.destroy();
+    wb.destroy();
+    w.destroy();
+    assert_eq(text_count(), before);
+}

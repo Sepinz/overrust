@@ -8,9 +8,9 @@ It was written from the contract (design section 2), not from their code.
 | Path | What it is |
 |---|---|
 | `refmodel/` | The reference model. `contract.py` holds rows C1–C35, T8 and X1–X3 with their status. `params.py` makes every non-measured fact a parameter. `pools.py` holds the game-layer state machine. `libspec.py` expands the RFC library operations. `obs.py` holds observations, the UNKNOWN sentinel and the comparison. |
-| `gen/` | `generate.py` is the seeded generator: phases warmup, fill, churn, lifecycle, probe, audit, final. `oracles.py` holds the 14 oracle checks O1–O14. `mutants.py` holds the library mutants and model mutants (3.6). `shrink.py` is the shrinker. `ops.py` is the canonical JSON form (schema 1, sha256). |
-| `diff/` | `emit.py` lowers a sequence to an OverRust program that records observations. `sim.py` runs `overrust simulate --json` and decodes it. `run.py` is the differential runner and classifier. |
-| `pastes/` | The in-game pastes P1–P4. `gen.py` writes them; `EXPECTED.tsv` gives the expected reading for each parameter value, and `MANIFEST.tsv` the sha256 of each paste. |
+| `gen/` | `lib_mutants.py` builds mutated copies of std/entity.ovr in a scratch checkout. `generate.py` is the seeded generator: phases warmup, fill, churn, lifecycle, probe, audit, final. `oracles.py` holds the 14 oracle checks O1–O14. `mutants.py` holds the library mutants and model mutants (3.6). `shrink.py` is the shrinker. `ops.py` is the canonical JSON form (schema 1, sha256). |
+| `diff/` | `emit.py` lowers a sequence to an OverRust program that records observations. `sim.py` runs `overrust simulate --json` and decodes it. `run.py` is the differential runner and classifier. `libemit.py` and `librun.py` are library mode: the same sequences calling the real std::entity (lib-entity 435897f and its fix round 0fb6ad6) or std::ui (lib-ui 2344486 and lib-ui-2 728dcff). |
+| `pastes/` | The in-game pastes P1–P7. `gen.py` writes them (P5 `p5.py`, P6 `p6.py`, P7 `p7.py`); `EXPECTED.tsv` gives the expected reading for each parameter value, and `MANIFEST.tsv` the sha256 of each paste. |
 | `test_*.py` | The tests. |
 
 A reading that is inconclusive leaves its parameter unknown; it never becomes a fact. An unknown field is skipped and counted, never compared. A state-changing unknown taints every later observation.
@@ -27,8 +27,12 @@ for t in verify/lib/test_*.py; do python -I "$t"; done
 # the differential run; the report records the binary's path, sha256 and git describe
 python -I verify/lib/diff/run.py --n 60 --seed 1000 --mutants --out r.json --save findings/
 
-# the pastes: write, compile, simulate, hash
-python -I verify/lib/pastes/gen.py
+# the pastes: write, compile, simulate, hash (P7 needs a lib-entity 435897f build, P5 a 0fb6ad6 one, P5-ui a lib-ui-2 728dcff one)
+python -I verify/lib/pastes/gen.py --overrust <main build> --entity-overrust <435897f build> --entity-fix-overrust <0fb6ad6 build> --ui-overrust <lib-ui-2 728dcff build>
+
+# library mode: the real std::entity against the model and the hand-lowered control
+python -I verify/lib/gen/lib_mutants.py [--lib entity|entity@0fb6ad6|ui|ui@728dcff] --checkout <scratch checkout> --out mutbin --pristine <its build>
+python -I verify/lib/diff/librun.py [--lib ...] --n 60 --seed 1000 --overrust <its build> --mutant-bins mutbin --lib-checkout <checkout>
 ```
 
 `run.py` runs N sequences from seed S. It cycles through game/lib × regression/probe and lowers each sequence through `libspec`. It runs the sequence through `overrust simulate --json --scenario bots` and compares the result with the model under every hypothesis for the unknowns the sequence touched (at most 256), keeping the best one. Each remaining difference falls in one class:
@@ -89,11 +93,14 @@ Three rows were measured on one kind only, so the other kinds rest on assumed ro
 | `p2-ids` | C13 | I0, I3 | |
 | `p3-destroys` | C17, C18, C20–C22 | D0, D1 ×2, D4 made | |
 | `p4-leave` | C28–C30, C32, C33 | V0 ×3, V1–V6 made ×3 | |
-| `p6-leave-texts` | C27, X1, C20, C16 | W0, W1–W3 made, W4 made, W4 a live destroy, A1 the other rule created | |
+| `p6-leave-texts` | C27, X1, C20, C16, C26, RFC 0002 q12, q13 | W0, W1–W3 made, W4 made, W4 a live destroy, A1 the other rule created, W5 three texts made, W6 made, W7 three texts made (and ALWAYS/NEVER read by eye), I three bots and a text per player | |
+| `p5-entity` | std::entity E1–E4 (fix round 0fb6ad6) in a small mode: auras in a pool, `Hud::create`; C28/Q3/Q5 (E2's sweep of the leaver's own aura), Q8 | S1–S7 accounted, S6 budgets and `Hud::create`, S7 reset | lib-entity 0fb6ad6 build |
+| `p7-entity-facts` | (a) C33/C34 leaver at +0/+1/+2 ticks, (b) C8b/C13 same-tick reuse at 128, (c) Q8 load over 60 s, (d) C11 text cap through `Pool<Hud>`, (e) interleaving | A, B, D, E all rules fired, C 60 samples | lib-entity 435897f build (D reads `Hud::adopt`, gone in 0fb6ad6) |
+| `p5-ui` | std::ui U1 verbatim and U2 (its body naming the paste's handles); every function at the text cap; C27 | S1–S6 | lib-ui-2 728dcff build (the first round, 2344486, is `p5ui.source_2344486`, an oracle only) |
 
 Each paste shows a top line `N passed N failed`, a report code (one bit per control row) and `stage 99` when it has finished. Every header is a fixed label of at most 40 characters; readings and verdicts are in the subheader. INFO rows name the hypothesis each reading matches. A reading about an entity counts only if a control row shows the entity was made; otherwise its INFO row says "not decided". V6 says "rule did not run" when the left rule never fired.
 
-`pastes/gen.py` compiles the pastes with the pinned build: origin/phase3/main 67964c6 built in this worktree, sha256 `9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8`. `MANIFEST.tsv` names it `v1.0.0-rc.4-127-ge6d89dc`, the worktree's describe; the commits after 67964c6 touch `verify/lib` only. The P1-P4 .ow bytes are the same as on 979dbfe, d5d1361 and fd84d7e; P6 is new. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. On P6 the simulator shows all three texts staying (W1-W3 0), the removed icon's destroy harmless (W4 0), and Last Created Entity and Last Text ID taking the other rule's ids after the wait (A1 2). That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
+`pastes/gen.py` compiles the pastes with the pinned build: origin/phase3/main 67964c6 built in this worktree, sha256 `9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8`. `MANIFEST.tsv` names it by that worktree's describe at generation time (now `v1.0.0-rc.4-128-g4d553cd8`; the sha256 is what identifies it); the commits after 67964c6 touch `verify/lib` only. P7 is compiled with lib-entity 435897f, P5 with its fix round 0fb6ad6 and P5-ui with lib-ui-2 728dcff, named on MANIFEST's second to fourth lines; each of their EXPECTED cells names its build. The P1-P4 .ow bytes are the same as on 979dbfe, d5d1361 and fd84d7e; P6 has rows W5-W7 and I since lib-qual; W7 and I end with texts read by eye at the top of the screen, which the simulator cannot show. The script also runs each paste through that build's simulator and refuses to write anything if a control row fails there. `EXPECTED.tsv` keeps the reading for each hypothesis and adds a last column with what that simulator shows. On this build, P4 V6 shows the left rule running: tag 42, Exists 0, equals the stored reference, and Destroy Effect of the leaver's handle gives -1. On P6 the simulator shows all three texts staying (W1-W3 0), the removed icon's destroy harmless (W4 0), and Last Created Entity and Last Text ID taking the other rule's ids after the wait (A1 2). That column is a smoke test, not evidence. The pastes have not been run in Overwatch.
 
 ## Coverage of the RFCs' in-game questions
 
@@ -118,6 +125,13 @@ Every in-game question of `docs/rfcs/0001-entity.md` (E) and `docs/rfcs/0002-ui.
 | U5: progress bars refused at 128 with the other texts | P1 T2, T4 (C3) |
 | U6: Destroy HUD Text, In-World Text and Progress Bar (both) of Null and of a destroyed id | P3 D1, D2: both rows run all six destroy actions, the three text kinds included |
 | U8: the header font's widths | not on this sheet: it is a per-glyph width table read from screenshots, not a count or a value a paste can print |
+| ui review (f): Destroy HUD / In-World / Progress Bar Text of texts the game removed when their owner bot left, made in the bot's own rule; id reuse, a live text touched | P6 W5 (C26, C20, C13) |
+| ui review (g): Text Count of a re-evaluated text visible to a player array as a bot joins and leaves | P6 W6 (C2, C27) |
+| RFC 0002 q12 (h): a re-evaluated text visible to a filtered array the host enters after the text was made: does it appear? | P6 W7, with (g): LATE, against ALWAYS and NEVER (read by eye) |
+| RFC 0002 q13 (i): one re-evaluated text per player from a global loop with `evaluate_once(p)`: does each keep its player? | P6 I: host and three bots (read by eye) |
+| RFC 0002 q11 | P6 W1 |
+| entity review (a)-(e): the leaver at +0/+1/+2 ticks, same-tick reuse at 128, load over 60 s, the text cap through `Pool<Hud>`, rules inside a sequence with no wait | P7 A, B, C, D, E |
+| RFC 0002 q10, per-viewer Local Player values (what each viewer's `local_player()` text shows) | not on this sheet: it needs two human clients, each reading its own screen |
 
 **E8, throttle thresholds.** The load sittings already read `Server Load Average`: harness v2 (`verify/load/harness.py`) samples it every 2 s, with `Server Load Peak`, and its guard stops an experiment above 180. Those sittings run an empty Workshop Expanse with the host and at most 3 bots, so they give prices, not a busy lobby's level. A threshold needs, from a full lobby (12 humans, a real mode, a whole match), `Server Load Average` once a second: its median, its 95th percentile and its maximum, with the lobby (players, mode, map) and the times at which the game stuttered or showed its server-load warning, if it did. The lower threshold is the 95th percentile of a healthy busy lobby; the upper one is the lowest level at which a stutter was seen. Until then, 180 and 240 in the examples are placeholders.
 
@@ -188,12 +202,20 @@ All six library mutants are killed in the model alone (`test_mutants.py`):
 
 The correct RFC library itself violates O14 and O9 at the text cap under C11 = keep. This is design finding 1: a refused `ui` line hands back another text's id.
 
+## Library mode: the real std::entity and std::ui
+
+`diff/librun.py` runs each `lib` sequence twice on the same build: once as a program that calls the library (`diff/libemit.py`), once as the control, the RFC's reading emitted as game operations (`diff/emit.py`). Both are classified against the model. A difference only the library program shows is the library's. The glue rules are the docs' blocks verbatim (E1-E3 from docs/std/entity.md; with `--lib ui`, U1 from docs/std/ui.md for the pools of HUD texts), and E1/E2 fire on the game's own events (`adapt`). With `--lib ui`, every ui line is std::ui's: create only below the cap, adopt only when Text Count rose by one (`libspec.UiLineGuarded`). `--lib ui@728dcff` is lib-ui-2: std::ui on the fix round's `checked_text`, with E1-E3 for the other pools, U1 (E2 for the HUD pools) and the reset rule U2 (its frame and `personal.clear()`; its flag renamed `ui_reset_requested` so E3 and U2 do not share one). `--lib entity@0fb6ad6` is std::entity's fix round: its E1-E3 verbatim (auras in a pool, E2 waits a second, so each leave waits half a second more), and every text made with `<Type>::create(|| ...)`, the same guarded reading.
+
+`gen/lib_mutants.py` builds mutated copies of std/entity.ovr (or, with `--lib ui`, std/ui.ovr: `gen/ui_mutants.py`) in a scratch checkout, one release binary each, and refuses a binary equal to the pristine build or an earlier mutant. `librun.py --mutant-bins` scores them with the differential and the oracles: the library's own tests, the example probe of its CLI test, `diff/throttle_bounds.ovr` and the compiled example's `Server Load Average` (entity), `diff/checked_text.ovr` (the fix round), and the control rows of P5/P7 (entity; the first round's P5 is kept in `p5.source_435897f`) or P5-ui (ui). `--glue-mutant` runs a mutated glue rule instead (U1 sweeping nothing, U2 clearing nothing, a HUD text not kept). With `--lib ui@728dcff`, `diff/ui_text.ovr` checks every creating function's compiled action against `diff/ui_text.expected.ow`, and `--example-mutants` scores mutants of the ui example's own rules (a panel not kept, U1 or U2 doing nothing) by its probe.
+
+The results (N = 60, seed 1000; lib-entity 435897f and 0fb6ad6, lib-ui 2344486 and lib-ui-2 728dcff) are in `C:\OverRust-durable\evidence\phase3-lib\entity-qual.md` and `ui-qual.md`.
+
 ## Departures from the design
 
 * The tests are `verify/lib/test_*.py`, not under `tests/`, and the pastes are in `verify/lib/pastes/`, not in OverRust-bench. Both follow the task's file layout.
 * **Rows added.** T8 (measured: a destroyed bot fires Player Left Match), X1, X2 and X3. The model needed X2: the simulator sets Last Created Entity on Create Dummy Bot, and code -2 means "a value no creation gave".
 * **Parameters added.** `destroy_effect_removes_beam` (C22), `left_event_on_bot_leave` (T8) and `leaver_equals_stored` (C33).
-* **No library exists yet**, so library sequences are lowered through `libspec.expand`, and the library mutants are alternative expansions. Paste P5 is deferred.
+* **Library sequences are lowered through `libspec.expand`** (the RFC's reading), and the model's library mutants are alternative expansions. The real libraries are checked in library mode (below); P5 is `p5-entity` and P5-ui is `p5-ui`.
 * **The library mutants run under `destroy_null = noop`.** `keep` of a none handle destroys Null (design finding 6), so without that hypothesis no regression sequence reaches the none path.
 * **A regression sequence means "no state unknown is consulted".** Reading unknowns (C13 id codes, Entity Exists, C16 LCE across rules, left-rule reads) are allowed and skipped per field. In regression sequences a bot's own creations use only kinds whose leave rule is known.
 * **O10 and O12 are extended.** O10 also requires pool entries to be non-Null. O12 compares handles and pools with the reference.

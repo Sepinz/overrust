@@ -1,0 +1,59 @@
+// Throttle at its documented boundaries (std::entity, lib-entity 435897f):
+// "overloaded from `over` up, calm below `busy - gap`, busy from `busy` up
+// when calm, and back to busy below `over - gap` when overloaded".
+// busy 180, over 240, gap 20: the edges are 160, 180, 220 and 240.
+// Run by diff/librun.py as the `throttle-bounds` oracle (observe only: no
+// Server Load Average, so it rests on nothing the simulator stands in for).
+
+use std::entity::Throttle;
+
+global t: Throttle = Throttle::calm();
+
+#[test]
+fn calm_stays_calm_just_below_busy() {
+    t = Throttle::calm();
+    t.observe(179, 180, 240, 20);
+    assert_eq(t.level(), 0);
+    assert(t.is_calm());
+}
+
+#[test]
+fn calm_turns_busy_at_busy() {
+    t = Throttle::calm();
+    t.observe(180, 180, 240, 20);
+    assert_eq(t.level(), 1);
+    assert(!t.is_calm());
+    assert(!t.allows(0));
+    assert(t.allows(1));
+}
+
+#[test]
+fn busy_stays_busy_at_busy_less_gap() {
+    t = Throttle::calm();
+    t.observe(180, 180, 240, 20);
+    t.observe(160, 180, 240, 20);
+    assert_eq(t.level(), 1);
+    t.observe(159, 180, 240, 20);
+    assert_eq(t.level(), 0);
+}
+
+#[test]
+fn overloaded_at_over_not_below() {
+    t = Throttle::calm();
+    t.observe(239, 180, 240, 20);
+    assert_eq(t.level(), 1);
+    t.observe(240, 180, 240, 20);
+    assert_eq(t.level(), 2);
+    assert(!t.allows(1));
+    assert(t.allows(2));
+}
+
+#[test]
+fn overloaded_stays_at_over_less_gap() {
+    t = Throttle::calm();
+    t.observe(240, 180, 240, 20);
+    t.observe(220, 180, 240, 20);
+    assert_eq(t.level(), 2);
+    t.observe(219, 180, 240, 20);
+    assert_eq(t.level(), 1);
+}
