@@ -42,20 +42,22 @@ variables
 		24: b_after
 		25: b_on
 		26: b_heals
-		27: b_amount
-		28: stamp
-		29: b_stamp
-		30: detail
-		31: detail_2
-		32: detail_3
-		33: detail_4
-		34: detail_5
-		35: detail_6
-		36: detail_7
-		37: detail_8
-		38: detail_9
-		39: detail_10
-		40: detail_11
+		27: b_own
+		28: b_amounts
+		29: stamp
+		30: b_stamp
+		31: detail
+		32: detail_2
+		33: detail_3
+		34: detail_4
+		35: detail_5
+		36: detail_6
+		37: detail_7
+		38: detail_8
+		39: detail_9
+		40: detail_10
+		41: detail_11
+		42: detail_12
 
 	player:
 		0: tag
@@ -88,7 +90,7 @@ rule("OverRust: initialize globals")
 		Global.b_hurt = -1;
 		Global.b_after = -1;
 		Global.b_on = False;
-		Global.b_amount = -1;
+		Global.b_amounts = Array(-1, -1, -1, -1);
 		Global.b_stamp = -1;
 	}
 }
@@ -152,8 +154,13 @@ rule("P8 healed")
 	actions
 	{
 		Global.stamp = 2;
+		If(Global.b_heals < 4);
+			Global.b_amounts[Global.b_heals] = Event Healing;
+		End;
+		If((Event Healing > 36.9) && (Event Healing < 37.1));
+			Global.b_own += 1;
+		End;
 		Global.b_heals += 1;
-		Global.b_amount = Event Healing;
 	}
 }
 
@@ -171,11 +178,11 @@ rule("P8")
 		Wait Until(Has Spawned(Host Player), 9999);
 		Wait(1, Ignore Condition);
 		Global.host = Host Player;
-		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.bot_team = Team Of(Global.host);
 		Global.stage = 1;
-		Create Dummy Bot(Hero(Ana), Global.bot_team, 5, Position Of(Global.host) + Vector(4, 0, 0), Forward);
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 3, Position Of(Global.host) + Vector(4, 0, 0), Forward);
 		Wait(2, Ignore Condition);
-		Global.bot = Players In Slot(5, Global.bot_team);
+		Global.bot = Players In Slot(3, Global.bot_team);
 		Global.a_join = Entity Exists(Global.bot) ? 1 : 0;
 		Global.e0 = Entity Count;
 		Create Effect(All Players(All Teams), Sphere, Color(Green), Vector(0, 0, 8), 1, None);
@@ -187,7 +194,7 @@ rule("P8")
 		Global.a_before = Global.bot.tag;
 		Global.a_h_before = (Global.bot.h == Global.a_fx) ? 1 : 0;
 		Global.a_on = True;
-		Destroy Dummy Bot(Global.bot_team, 5);
+		Destroy Dummy Bot(Global.bot_team, 3);
 		Wait(1, Ignore Condition);
 		Global.a_on = False;
 		Global.a_later = Global.bot.tag;
@@ -200,12 +207,12 @@ rule("P8")
 		Global.bot = Players In Slot(4, Global.bot_team);
 		Global.b_join = (Entity Exists(Global.bot) && Is Alive(Global.bot)) ? 1 : 0;
 		Global.b_max = Health(Global.bot);
-		Damage(Global.bot, Null, 60);
-		Wait(0.5, Ignore Condition);
+		Damage(Global.bot, Null, 150);
+		Wait(0.1, Ignore Condition);
 		Global.b_hurt = Health(Global.bot);
 		Global.b_on = True;
 		Global.stamp = 1;
-		Heal(Global.bot, Null, 30);
+		Heal(Global.bot, Null, 37);
 		Global.b_stamp = Global.stamp;
 		Wait(0.5, Ignore Condition);
 		Global.b_on = False;
@@ -256,12 +263,12 @@ rule("P8")
 			Global.failed += 1;
 			Global.fail_mask += 8;
 		End;
-		Global.detail_5 = Custom String("{0} times, amount {1}", Global.b_heals, Global.b_amount);
-		If(Global.b_heals >= 1);
-			Create HUD Text(All Players(All Teams), Custom String("PASS  B heal rule ran"), Global.detail_5, Null, Left, 7, Color(Green), Color(White), Color(White), None, Default Visibility);
+		Global.detail_5 = Custom String("{0} of 37 in {1} events", Global.b_own, Global.b_heals);
+		If(Global.b_own == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  B own heal fired"), Global.detail_5, Null, Left, 7, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL  B heal rule ran"), Global.detail_5, Null, Left, 7, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  B own heal fired"), Global.detail_5, Null, Left, 7, Color(Red), Color(White), Color(White), None, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;
@@ -275,8 +282,10 @@ rule("P8")
 		Create HUD Text(All Players(All Teams), Custom String("INFO  A tag 1 s later"), Global.detail_9, Null, Right, 6, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
 		Global.detail_10 = Custom String("{0} (1 none ran, 2 ran)", Global.b_stamp);
 		Create HUD Text(All Players(All Teams), Custom String("INFO  B stamp after heal"), Global.detail_10, Null, Right, 7, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
-		Global.detail_11 = Custom String("{0} to {1} (heal 30)", Global.b_hurt, Global.b_after);
+		Global.detail_11 = Custom String("{0} to {1} (heal 37)", Global.b_hurt, Global.b_after);
 		Create HUD Text(All Players(All Teams), Custom String("INFO  B health"), Global.detail_11, Null, Right, 8, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+		Global.detail_12 = Custom String("{0} {1} {2}", First Of(Global.b_amounts), Global.b_amounts[1], Global.b_amounts[2]);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  B heal amounts"), Global.detail_12, Null, Right, 9, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}
 }
