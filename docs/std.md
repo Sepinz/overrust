@@ -22,8 +22,8 @@ Each module has tests that run in the simulator
 (`crates/overrust-compiler/std/tests`). This page is generated from the
 sources by `bench/std_doc.py`.
 
-What one call of each function costs (elements, variables, texts, entities)
-is in [std-costs.md](std-costs.md).
+What one call of each function costs (elements, variables, strings, and
+slots of the game's text and entity pools) is in [std-costs.md](std-costs.md).
 
 | Module | What it is for |
 |---|---|
@@ -34,6 +34,7 @@ is in [std-costs.md](std-costs.md).
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
 | [`std::round`](#stdmod-round) | A round-based mode's state: which phase it is in, which round, and since when. Store it in a global you declare; the rules stay yours. |
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
+| [`std::ui`](#stdmod-ui) | **Unstable.** HUD lines, panels, progress bars, in-world labels and scoreboard rows, one short call each, every call creating through `std::entity`'s checked creation. The API is provisional (RFC 0002) and may change in any release; see docs/std/ui.md, which also lists the rules a mode writes for it. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
 | [`std::zone`](#stdmod-zone) | Areas on the map: circles and boxes, and who is inside them. |
 
@@ -246,6 +247,45 @@ not free. Read it after something else that rules a player out first.
 * `Stopwatch::fn started() -> Self`: A stopwatch started now.
 * `Stopwatch::fn restart(&mut self)`: Starts it again from 0.
 * `Stopwatch::fn elapsed(&self) -> Number`: Seconds since it was started.
+
+<a id="stdmod-ui"></a>
+## `std::ui`
+
+**Unstable.** HUD lines, panels, progress bars, in-world labels and
+scoreboard rows, one short call each, every call creating through
+`std::entity`'s checked creation. The API is provisional (RFC 0002) and
+may change in any release; see docs/std/ui.md, which also lists the
+rules a mode writes for it.
+
+What the game re-reads (who sees a text, what it says, a bar's value, a
+label's position) is a closure (`|| score`), so the text reads the
+mode's own variable and costs no variable; a plain value would be
+frozen at creation in a variable of its own. Sort order, colour and
+scale are plain values with defaults, given by name, and read once: no
+function re-evaluates them. Each function returns the text's handle (a
+`std::entity` type), none when no text was made. The text budget is
+`std::entity`'s `texts_free` and `texts_fit`. Like all of std, this
+module declares no variables and no rules.
+
+```
+global score: Number;
+rule "HUD" {
+    let _ = std::ui::top(|| format!("Score: {}", score), color: Color::Yellow);
+}
+```
+
+* `fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line at the top, in the header font, for everyone.
+* `fn top_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line at the top for `to`. `to` is re-evaluated; that the game then shows the text to players who join later is assumed, not measured.
+* `fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left, in the subheader font, for everyone.
+* `fn left_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the left for `to`.
+* `fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the right, in the body font, for everyone.
+* `fn right_for(to: fn() -> Any, text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A line on the right for `to`.
+* `fn panel_left(title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A panel on the left for everyone: a title and two lines in one text (one slot), in the header, subheader and body fonts; `color` is the title's.
+* `fn panel_left_for(to: fn() -> Any, title: fn() -> Any, line1: fn() -> Any, line2: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud`: A panel on the left for `to`.
+* `fn bar_top(value: fn() -> Number, label: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> HudBar`: A progress bar at the top for everyone: `value` from 0 to 100, with `label` beside it.
+* `fn bar_at(at: fn() -> Vector, value: fn() -> Number, label: fn() -> Any, color: Color = Color::White) -> WorldBar`: An objective bar in the world over `at`, for everyone, not hidden by walls: `value` from 0 to 100, with `label`.
+* `fn label_at(at: fn() -> Vector, text: fn() -> Any, scale: Number = 1.5, color: Color = Color::White) -> WorldText`: A label in the world over `at`, for everyone, hidden by walls.
+* `fn score_row(rank: Number, key: fn(Player) -> Number, color: Color = Color::White, base: Number = 10) -> Hud`: Row `rank` (0 first; a constant, written out per row: in a loop every row would read the last rank) of a scoreboard on the right, for everyone: the player with that rank by `key`, highest first, and the key, in sort order `base + rank`. One text per row. Each row sorts the lobby twice whenever it is re-evaluated, and reads every player's key.
 
 <a id="stdmod-vec"></a>
 ## `std::vec`

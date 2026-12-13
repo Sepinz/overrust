@@ -377,15 +377,24 @@ fn the_table_prices_closures_texts_and_entities() {
             .to_string()
     };
     assert!(line("fn count_where(").ends_with("| fixed |"));
-    // A HUD with a text: one text, one entity.
+    // A HUD with a text: one string, one text of the text pool, and no
+    // effect, beam or icon.
     let hud = line("fn team_scores(");
     let cells: Vec<&str> = hud.split('|').map(str::trim).collect();
-    assert_eq!((cells[4], cells[5]), ("1", "1"), "{hud}");
+    assert_eq!((cells[4], cells[5], cells[6]), ("1", "1", "0"), "{hud}");
+    // An effect: no text, one entity.
+    let ring = line("fn Circle::show(");
+    let cells: Vec<&str> = ring.split('|').map(str::trim).collect();
+    assert_eq!((cells[5], cells[6]), ("0", "1"), "{ring}");
     assert!(hud.contains("fixed"));
     // A pure arithmetic function creates nothing.
     let clamp = line("fn clamp(");
     let cells: Vec<&str> = clamp.split('|').map(str::trim).collect();
-    assert_eq!((cells[3], cells[4], cells[5]), ("0", "0", "0"), "{clamp}");
+    assert_eq!(
+        (cells[3], cells[4], cells[5], cells[6]),
+        ("0", "0", "0", "0"),
+        "{clamp}"
+    );
 }
 
 // ------------------------------------------------- exact counts, by hand
