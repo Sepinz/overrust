@@ -370,3 +370,36 @@ rule "timer: Countdown" {
     }
     assert_eq!(packaged.counts.elements, flat.counts.elements);
 }
+
+/// A package's own rules and initial values call its subroutines too.
+#[test]
+fn a_package_s_callers_of_a_subroutine_count() {
+    let lib = r#"
+pub global total: Number = 0;
+pub global first: Number = z(7);
+#[subroutine] pub fn z(n: Number) -> Number { let a = n * 2; wait(0.1); total += a; return a + n; }
+pub fn given(x: Number = z(5)) -> Number { return x; }
+rule "Lib" on died(team: All, player: All) { total = z(2); }
+"#;
+    let main = r#"
+use lib::{z, given, total, first};
+global a: Number; global b: Number;
+rule "Main" { wait(1); a = given() + first * 100; b = z(2); }
+rule "Left" on left(team: All, player: All) { total = z(2); }
+"#;
+    let c = build(
+        main,
+        &["lib"],
+        &[Dep {
+            name: "lib",
+            deps: &[],
+            files: &[("lib.ovr", lib)],
+        }],
+    );
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(ok(&c), 0, &mut d);
+    let o = simulate(&prog, &Default::default());
+    let of = |n: &str| (o.globals.iter().find(|g| g.0.ends_with(n))).map(|g| g.1.to_string());
+    assert_eq!(of("a").as_deref(), Some("2115"), "{}", ok(&c));
+    assert_eq!(of("b").as_deref(), Some("6"));
+}

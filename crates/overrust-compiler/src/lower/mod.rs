@@ -125,12 +125,14 @@ pub struct FnInfo {
     /// player who left has none ([`Lowerer::sub_scope`]).
     pub left_code: bool,
     /// It, or a subroutine it runs, keeps locals on the event player: a
-    /// `left` rule runs a copy ([`Lowerer::left_sub`]).
+    /// `left` rule runs a copy ([`Lowerer::own_copy`]).
     pub player_code: bool,
     /// The copy for `left` rules, once one calls it.
     pub left_copy: Option<usize>,
     /// The subroutine this is such a copy of.
     pub copy_of: Option<usize>,
+    /// A `left` rule runs it, directly or not (of a copy: the original).
+    pub runs_on_left: bool,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -342,9 +344,13 @@ pub struct Lowerer<'a> {
     /// Where the body being lowered keeps its locals: its context's
     /// variables, but global ones in a `left` rule ([`Lowerer::is_left`]).
     pub(crate) local_scope: VarScope,
-    /// The body being lowered runs in a `left` rule: subroutines it calls
-    /// are the copies that keep nothing on the player.
-    pub(crate) in_left: bool,
+    /// The body being lowered has no player to keep anything on (a `left`
+    /// rule, the initial value of a global, a test, or a copy those run):
+    /// subroutines it calls are such copies ([`Lowerer::own_copy`]).
+    pub(crate) apart: bool,
+    /// Vectors plus or minus a number, which are numbers: said where a
+    /// vector was expected.
+    pub(crate) vector_sums: std::collections::HashSet<Span>,
     /// What runs the body being lowered, when it is no subroutine's
     /// ([`callers::root`]).
     pub(crate) root: u8,
@@ -480,6 +486,9 @@ pub struct Lowerer<'a> {
     test: Option<usize>,
     /// Lowering a test: `assert` is allowed.
     pub(crate) in_test: bool,
+    /// What the bodies of tests do counts ([`Lowerer::all_bodies`]): a
+    /// test is being run, or the mode is lowered and they are checked.
+    pub(crate) count_tests: bool,
     // Cached symbols
     sym: Syms,
 }
@@ -664,10 +673,11 @@ fn lower_impl(
     diags: &mut Diagnostics,
     mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
-    let mut calls = None;
+    let mut calls: Option<callers::Calls> = None;
     loop {
+        let last = (calls.as_ref()).is_some_and(|c| c.round >= callers::MAX_LOWERINGS);
         let mut said = diags.clone();
-        match lower_by(ast, int, sm, &mut said, mode, calls) {
+        match lower_by(ast, int, sm, &mut said, mode, calls, last) {
             Ok(done) => {
                 *diags = said;
                 return done;
@@ -686,6 +696,7 @@ fn lower_by(
     diags: &mut Diagnostics,
     mode: Mode,
     calls: Option<callers::Calls>,
+    last: bool,
 ) -> Result<(Lowered, Option<crate::index::Index>), callers::Calls> {
     let Mode {
         indexed,
@@ -780,7 +791,8 @@ fn lower_by(
         blocks: Vec::new(),
         ctx: Context::Global,
         local_scope: VarScope::Global,
-        in_left: false,
+        apart: false,
+        vector_sums: Default::default(),
         root: 0,
         resolved: Default::default(),
         left_owners: Vec::new(),
@@ -837,6 +849,7 @@ fn lower_by(
         owner_first_local: 0,
         test,
         in_test: false,
+        count_tests: mode.test.is_some(),
         sym,
     };
     if indexed {
@@ -852,10 +865,18 @@ fn lower_by(
     l.declare_sub_sigs(&used);
     l.lower_inits();
     l.lower_rules();
-    l.lower_subroutines();
-    l.lower_tests();
+    let next = l.lower_subroutines(0);
+    l.lower_tests(next);
     if let Some(calls) = l.recorded_calls(&used) {
-        return Err(calls);
+        if !last {
+            return Err(calls);
+        }
+        l.err(
+            "E0505",
+            "internal error: who runs each subroutine is not settled",
+            Span::DUMMY,
+        )
+        .with_note("please report this, with the program if you can");
     }
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
@@ -954,7 +975,7 @@ impl<'a> Lowerer<'a> {
         {
             let n = self.name(self.fn_decl(f).name.sym);
             let note = format!(
-                "in the copy of `{n}` that `left` rules run, which keeps its locals in global variables; other rules run `{n}` itself"
+                "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
             );
             if let Some(d) = self.diags.list.last_mut() {
                 d.notes.push(note);
@@ -1878,7 +1899,7 @@ impl<'a> Lowerer<'a> {
         self.owner_counter += 1;
         self.owner = self.owner_counter;
         self.ctx = ctx;
-        self.in_left = false;
+        self.apart = false;
         self.root = match ctx {
             Context::Global => callers::root::GLOBAL,
             Context::Player => callers::root::PLAYER,
@@ -2294,6 +2315,7 @@ impl<'a> Lowerer<'a> {
                         player_code: false,
                         left_copy: None,
                         copy_of: None,
+                        runs_on_left: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
@@ -2784,7 +2806,7 @@ impl<'a> Lowerer<'a> {
             self.begin_body(ctx);
             if self.is_left(r) {
                 self.local_scope = VarScope::Global;
-                self.in_left = true;
+                self.apart = true;
                 self.root = callers::root::LEFT;
                 let at = r.event.as_ref().map_or(item.span, |e| e.name.span);
                 self.left_owners.push((self.owner, at));
@@ -2910,6 +2932,7 @@ impl<'a> Lowerer<'a> {
             self.begin_body(ctx);
             if global {
                 self.root = callers::root::ASIDE;
+                self.apart = true;
             }
             let mut any = false;
             for (at, item) in ast.items.iter().enumerate() {
@@ -3018,6 +3041,7 @@ impl<'a> Lowerer<'a> {
         if expected.accepts(actual) {
             return true;
         }
+        let lost = self.vector_sums.contains(&span);
         let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
         let d = self.err(
             "E0313",
@@ -3026,6 +3050,11 @@ impl<'a> Lowerer<'a> {
         );
         if let Some(h) = option::unwrap_help(expected, actual) {
             d.help.push(h.into());
+        }
+        if expected == Type::VECTOR && lost {
+            d.notes.push("a vector plus or minus a number is a number in the game, with the vector counted as 0 (measured in game, 2026-12-13)".into());
+            d.help
+                .push("add a vector instead: `v + vector(1, 1, 1)`".into());
         }
         false
     }

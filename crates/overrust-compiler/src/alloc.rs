@@ -560,7 +560,7 @@ fn out_of_variables(
         .collect();
     if !copies.is_empty() {
         d = d.with_note(format!(
-            "`left` rules run copies of {} that keep their locals in global variables: a player who has left has none of their own",
+            "copies of {} keep their locals in global variables, for calls where there is no player to keep them on (a `left` rule, the initial value of a global, a test)",
             copies.join(", ")
         ));
     }

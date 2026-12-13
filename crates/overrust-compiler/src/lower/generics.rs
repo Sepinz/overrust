@@ -974,6 +974,7 @@ impl Lowerer<'_> {
             player_code: false,
             left_copy: None,
             copy_of: None,
+            runs_on_left: false,
         });
         let fi = self.fns.len() - 1;
         match target.st {
@@ -1082,6 +1083,7 @@ impl Lowerer<'_> {
                 player_code: false,
                 left_copy: None,
                 copy_of: None,
+                runs_on_left: false,
             });
             let fi = self.fns.len() - 1;
             match target.st {

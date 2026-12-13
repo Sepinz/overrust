@@ -34,8 +34,15 @@ version may change the language.
   only the initial values of player variables run.
 * Which rules run a subroutine is taken from the calls the compiler
   resolves, not from names: a program is lowered a second time when a
-  first guess was wrong. A test or a global's initial value may call a
-  subroutine that player rules run.
+  first guess was wrong. The initial value of a global may call a
+  subroutine that player rules run: it runs a copy that keeps its locals
+  in global variables, as a `left` rule does. A copy takes one of the 128
+  subroutines, so a mode near that limit can get E0309.
+* **Tests no longer affect the mode.** The compiled text is the same with
+  and without the `#[test]` functions. A test that calls a subroutine of
+  player rules runs a copy of it (docs/testing.md says what that covers).
+* E0313 for `add(v, 1)` where a vector is expected says that the game
+  counts the vector as 0.
 * **Fixed: a paste the game refused.** A text destroy of a literal `null`
   (`destroy_hud_text(null)` and its three kin, also from OverPy source, or
   after inlining) failed the whole import. Such an action does nothing and

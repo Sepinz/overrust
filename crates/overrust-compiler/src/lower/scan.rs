@@ -212,13 +212,16 @@ pub fn target_path(ast: &Ast, e: AstExpr) -> Option<(Sym, Vec<Sym>)> {
 }
 
 impl<'a> Lowerer<'a> {
-    /// Every body of the program: rules, functions and methods.
+    /// Every body of the program: rules, functions and methods. Without
+    /// the tests, unless one is being run or they are being checked: they
+    /// do not shape the mode.
     pub(crate) fn all_bodies(&self) -> Vec<&'a Block> {
         let ast: &'a Ast = self.ast;
         let mut out = Vec::new();
         for it in &ast.items {
             match &it.kind {
                 ItemKind::Rule(r) => out.push(&r.body),
+                ItemKind::Fn(_) if !self.count_tests && it.attr(self.sym.test).is_some() => {}
                 ItemKind::Fn(f) => out.push(&f.body),
                 ItemKind::Impl { items, .. } => {
                     for m in items {

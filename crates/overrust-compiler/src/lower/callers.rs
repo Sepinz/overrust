@@ -8,7 +8,13 @@
 //! and records those it resolves ([`Lowerer::note_sub_call`]). If they
 //! lead to another decision, the program is lowered again by what was
 //! recorded ([`Lowerer::recorded_calls`]); a program whose guess was right,
-//! which most are, is lowered once.
+//! which most are, is lowered once. From then on the record only grows,
+//! so the lowering ends ([`MAX_LOWERINGS`]).
+//!
+//! A test is no caller when the mode itself is compiled: the mode is the
+//! same with and without its tests. In a test's own run, and in the
+//! initial value of a global variable, a call goes to a copy of what keeps
+//! its locals on the player ([`Lowerer::own_copy`]), as in a `left` rule.
 
 use super::subcall::{Passed, SUB_OWNER_BASE};
 use super::*;
@@ -23,10 +29,16 @@ pub(crate) mod root {
     pub const PLAYER: u8 = 2;
     /// A player rule on `left`.
     pub const LEFT: u8 = 4;
-    /// The global variables' initial values, or a test. A subroutine that
-    /// keeps nothing may be run there whatever it is for player rules.
+    /// The global variables' initial values, or the test being run. These
+    /// leave a subroutine of player rules as it is, and run a copy.
     pub const ASIDE: u8 = 8;
 }
+
+/// Lowerings after which the record is taken to be at fault: more than any
+/// program needs, since each adds to it and from [`VARIES_FROM`] on no
+/// parameter is a literal.
+pub(crate) const MAX_LOWERINGS: usize = 24;
+const VARIES_FROM: usize = 8;
 
 /// Every call of a subroutine, by function index.
 #[derive(Clone, Debug, Default)]
@@ -39,6 +51,8 @@ pub(crate) struct Calls {
     keeps: Vec<bool>,
     /// What every call passes for each parameter.
     pub(super) passed: Vec<Vec<Passed>>,
+    /// How many lowerings were recorded; 0 for the guess.
+    pub(super) round: usize,
 }
 
 /// What [`Calls`] say about one function.
@@ -48,6 +62,7 @@ struct Decision {
     mixed: bool,
     left_code: bool,
     player_code: bool,
+    runs_on_left: bool,
 }
 
 impl Calls {
@@ -76,6 +91,7 @@ impl<'a> Lowerer<'a> {
             edges: BTreeSet::new(),
             keeps: vec![true; n],
             passed: self.passed_literals(),
+            round: 0,
         };
         if self.fns.iter().all(|f| f.sub.is_none()) {
             return calls;
@@ -103,10 +119,6 @@ impl<'a> Lowerer<'a> {
                         _ => root::PLAYER,
                     }
                 }
-                ItemKind::Fn(f) if item.attr(self.sym.test).is_some() => {
-                    self.scan_calls_block(&f.body, &mut found, &mut Vec::new());
-                    root::ASIDE
-                }
                 _ => continue,
             };
             for f in found {
@@ -124,6 +136,9 @@ impl<'a> Lowerer<'a> {
     /// Records a call of subroutine `fi` the lowerer resolved, with its
     /// arguments (`None`: run by name, or as a method of a value).
     pub(crate) fn note_sub_call(&mut self, fi: usize, args: Option<&[Arg]>) {
+        if self.cur_sub.is_none() && self.root == 0 {
+            return; // a test that is only checked
+        }
         let passed = match args {
             Some(args) => self.passed_by(fi, args),
             None => vec![Passed::Varies; self.fn_decl(fi).params.len()],
@@ -149,12 +164,14 @@ impl<'a> Lowerer<'a> {
             edges: BTreeSet::new(),
             keeps: vec![false; n],
             passed: (0..n).map(passed).collect(),
+            round: 0,
         }
     }
 
-    /// After lowering by `used`: the calls there really are, if they call
-    /// for another lowering. A parameter `used` takes as a literal and some
-    /// call does not pass that way is never a literal again, so this ends.
+    /// After lowering by `used`: the calls there are, if they call for
+    /// another lowering. Once `used` is a record itself they are added to
+    /// it, never taken from it: a lowering that met errors may have seen
+    /// fewer.
     pub(crate) fn recorded_calls(&self, used: &Calls) -> Option<Calls> {
         let mut got = self.resolved.clone();
         let n = got.roots.len();
@@ -164,12 +181,27 @@ impl<'a> Lowerer<'a> {
                 got.keeps[self.fns[f].copy_of.unwrap_or(f)] = true;
             }
         }
+        got.round = used.round + 1;
+        if used.round > 0 {
+            for (g, u) in got.roots.iter_mut().zip(&used.roots) {
+                *g |= u;
+            }
+            for (g, u) in got.keeps.iter_mut().zip(&used.keeps) {
+                *g |= u;
+            }
+            got.edges.extend(used.edges.iter().copied());
+        }
         for (g, u) in got.passed.iter_mut().zip(&used.passed) {
             for (a, b) in g.iter_mut().zip(u) {
                 *a = a.merge(*b);
             }
         }
         let same = got.passed == used.passed && self.decide(&got, n) == self.decide(used, n);
+        if got.round >= VARIES_FROM {
+            for p in got.passed.iter_mut().flatten() {
+                *p = Passed::Varies;
+            }
+        }
         (!same).then_some(got)
     }
 
@@ -181,6 +213,7 @@ impl<'a> Lowerer<'a> {
             f.mixed = d.mixed;
             f.left_code = d.left_code;
             f.player_code = d.player_code;
+            f.runs_on_left = d.runs_on_left;
         }
     }
 
@@ -190,8 +223,7 @@ impl<'a> Lowerer<'a> {
         let mut out: Vec<Decision> = (0..n)
             .map(|fi| {
                 let explicit = self.storage_attr(fi);
-                let aside = bits[fi] & root::ASIDE != 0 && calls.keeps[fi];
-                let global = bits[fi] & root::GLOBAL != 0 || aside;
+                let global = bits[fi] & root::GLOBAL != 0;
                 let player = bits[fi] & (root::PLAYER | root::LEFT) != 0;
                 Decision {
                     ctx: explicit.unwrap_or(if player && !global {
@@ -202,11 +234,12 @@ impl<'a> Lowerer<'a> {
                     mixed: explicit.is_none() && global && player,
                     left_code: bits[fi] & !root::ASIDE == root::LEFT,
                     player_code: false,
+                    runs_on_left: bits[fi] & root::LEFT != 0,
                 }
             })
             .collect();
-        // A `left` rule needs a copy of what keeps something on the
-        // player, and of what runs such a one.
+        // Where there is no player to keep it on, a copy is needed of what
+        // keeps something on the player, and of what runs such a one.
         let mut on_player: Vec<bool> = (0..n)
             .map(|fi| {
                 self.fns[fi].sub.is_some()
@@ -225,7 +258,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         for (fi, d) in out.iter_mut().enumerate() {
-            d.player_code = on_player[fi] && bits[fi] & root::LEFT != 0;
+            d.player_code = on_player[fi] && bits[fi] & (root::LEFT | root::ASIDE) != 0;
         }
         out
     }

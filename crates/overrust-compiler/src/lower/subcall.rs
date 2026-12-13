@@ -294,12 +294,14 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// The subroutine a call of `fi` runs: in a `left` rule (or in what one
-    /// runs), the copy of it that keeps its parameters, result and locals
-    /// in global variables, made at the first such call. The other rules
-    /// go on running `fi` itself, with their player's own.
-    pub(crate) fn left_sub(&mut self, fi: usize, span: Span) -> usize {
-        if !self.in_left || !self.fns[fi].player_code || self.fns[fi].left_code {
+    /// The subroutine a call of `fi` runs. Where there is no player to
+    /// keep anything on (a `left` rule, the initial value of a global, a
+    /// test, and what those run), it is a copy of `fi` that keeps its
+    /// parameters, result and locals in global variables, made at the
+    /// first such call. The other rules go on running `fi` itself, with
+    /// their player's own.
+    pub(crate) fn own_copy(&mut self, fi: usize, span: Span) -> usize {
+        if !self.apart || !self.fns[fi].player_code || self.fns[fi].left_code {
             return fi;
         }
         if let Some(copy) = self.fns[fi].left_copy {
@@ -312,7 +314,7 @@ impl<'a> Lowerer<'a> {
                 format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
                 span,
             )
-            .with_note(format!("a `left` rule runs a copy of `{n}` of its own: a player who has left has no player variables to keep its locals in"));
+            .with_note(format!("this call runs a copy of `{n}` of its own: here (a `left` rule, the initial value of a global, a test) there is no player to keep its locals on"));
             return fi;
         }
         let copy = self.fns.len();
@@ -333,6 +335,7 @@ impl<'a> Lowerer<'a> {
             player_code: false,
             left_copy: None,
             copy_of: Some(fi),
+            runs_on_left: f.runs_on_left,
         });
         self.fns[fi].left_copy = Some(copy);
         let mut sig = self.sub_sigs[fi].clone();
@@ -354,19 +357,25 @@ impl<'a> Lowerer<'a> {
         copy
     }
 
-    /// A subroutine name for the copy of `fi`: `name_left`, cut to what a
-    /// Workshop name may hold and numbered if it is taken.
+    /// A subroutine name for the copy of `fi`: `name_left` (`name_global`
+    /// if no `left` rule runs it), cut to what a Workshop name may hold and
+    /// numbered if it is taken.
     fn left_name(&self, fi: usize) -> String {
         let of = self.fns[fi]
             .sub
             .and_then(|s| self.subroutine_names[s.0 as usize].as_deref())
             .unwrap_or("sub");
+        let kind = if self.fns[fi].runs_on_left {
+            "left"
+        } else {
+            "global"
+        };
         (1..)
             .map(|k| {
                 let end = if k == 1 {
-                    "_left".into()
+                    format!("_{kind}")
                 } else {
-                    format!("_left{k}")
+                    format!("_{kind}{k}")
                 };
                 let keep = MAX_NAME_LEN - end.len();
                 format!("{}{end}", of.chars().take(keep).collect::<String>())
@@ -628,7 +637,7 @@ impl<'a> Lowerer<'a> {
         stmt: bool,
     ) -> Option<Val> {
         self.note_sub_call(fi, recv.is_none().then_some(args));
-        let fi = self.left_sub(fi, span);
+        let fi = self.own_copy(fi, span);
         let f = self.fn_decl(fi);
         let sub = self.fns[fi].sub?;
         let n = self.name(f.name.sym).to_string();
@@ -765,9 +774,10 @@ impl<'a> Lowerer<'a> {
 
     // ---------------------------------------------------------- callee side
 
-    pub(crate) fn lower_subroutines(&mut self) {
+    /// Lowers the subroutines from index `next` on, and gives the index
+    /// after the last.
+    pub(crate) fn lower_subroutines(&mut self, mut next: usize) -> usize {
         // Lowering one may make the copy of another, which comes last.
-        let mut next = 0;
         while next < self.fns.len() {
             let fi = next;
             next += 1;
@@ -780,7 +790,7 @@ impl<'a> Lowerer<'a> {
             self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
             self.local_scope = self.sub_scope(fi);
-            self.in_left = self.fns[fi].left_code;
+            self.apart = self.fns[fi].left_code;
             self.owner = SUB_OWNER_BASE + fi as u32;
             let fname = match self.fns[fi].copy_of.is_some() {
                 true => self.subroutine_names[sub.0 as usize]
@@ -822,6 +832,7 @@ impl<'a> Lowerer<'a> {
             });
         }
         self.cur_item = None;
+        next
     }
 
     fn bind_sub_params(&mut self, fi: usize) {
@@ -1106,7 +1117,7 @@ impl<'a> Lowerer<'a> {
             let span = self.fn_decl(fi).name.span;
             if self.fns[fi].mixed {
                 self.warn_shared_locals(first..last, fi, span);
-            } else if self.fns[fi].left_code {
+            } else if self.fns[fi].left_code && self.fns[fi].runs_on_left {
                 self.warn_left_locals(SUB_OWNER_BASE + fi as u32, Some(fi), span);
             } else {
                 let waiting = self.params_across_waits(fi);

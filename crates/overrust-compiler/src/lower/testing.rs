@@ -173,7 +173,8 @@ impl<'a> Lowerer<'a> {
 
     /// The tests: in a build for one test, its rule, last; otherwise each
     /// test is lowered for its diagnostics only.
-    pub(super) fn lower_tests(&mut self) {
+    /// `next`: the functions from that index on are copies not lowered yet.
+    pub(super) fn lower_tests(&mut self, next: usize) {
         let items = self.test_items();
         // `#[ignore]` belongs to tests only.
         let ast = self.ast;
@@ -185,6 +186,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         let Some(want) = self.test else {
+            self.count_tests = true;
+            self.assigned = Default::default();
             for item in items {
                 let ItemKind::Fn(f) = &item.kind else {
                     continue;
@@ -197,19 +200,30 @@ impl<'a> Lowerer<'a> {
                     self.err(c, m, s);
                 }
                 let locals = self.locals.len();
+                let calls = self.sub_calls.len();
                 let rules = self.rules.len();
                 let vis = (self.vis.len(), self.vis_at.len());
                 self.lower_test(item);
                 // Checked, not kept.
                 self.rules.truncate(rules);
                 self.locals.truncate(locals);
+                self.sub_calls.truncate(calls);
+                self.call_span.truncate(calls);
+                self.sub_flow.truncate(calls);
                 self.vis.truncate(vis.0);
                 self.vis_at.truncate(vis.1);
             }
             return;
         };
         match items.get(want) {
-            Some(item) => self.lower_test(item),
+            Some(item) => {
+                let rules = self.rules.len();
+                self.lower_test(item);
+                // The copies the test runs; its rule stays the last.
+                let test = self.rules.split_off(rules);
+                self.lower_subroutines(next);
+                self.rules.extend(test);
+            }
             None => {
                 self.err(
                     "E0476",
@@ -255,7 +269,10 @@ impl<'a> Lowerer<'a> {
             return;
         };
         self.begin_body(Context::Global);
-        self.root = callers::root::ASIDE;
+        // Only checked, it is no caller and needs no copies.
+        let run = self.test.is_some();
+        self.root = if run { callers::root::ASIDE } else { 0 };
+        self.apart = run;
         self.in_subroutine = false;
         self.in_test = true;
         self.rule_event = Some(global);

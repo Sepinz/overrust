@@ -508,7 +508,11 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   leaver through a local, an inlined function or a subroutine; a player
   read back from a declared global variable or an array is not followed.
   A subroutine that keeps nothing in variables is not copied, and an error
-  that only the copy has says so.
+  that only the copy has says so. A copy (`name_global`) is made in the
+  same way for the initial value of a global variable and, in a test
+  build, for the test. A program near a limit can therefore get E0309 (128
+  subroutines), E0500 (variables) or E0455 (a chase of a local) from a
+  copy alone.
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.

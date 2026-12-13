@@ -75,7 +75,17 @@ Tests are left out of every other build: `compile`, `stats` and the rest
 never emit them, and they cost the mode no elements. Their errors are
 still errors of every build: `check`, `compile` and the language server
 report a type error or an unknown name inside a test as they would
-anywhere else.
+anywhere else. A build without a test is the same, byte for byte, as if
+the program had no tests.
+
+A `#[subroutine]` that player rules run keeps its parameters and locals on
+their player. A test runs in a global rule, where there is no such player,
+so it runs a copy (`name_global`) that keeps them in global variables; the
+player rules of the test build still run `name` itself. Calling such a
+subroutine from a test therefore covers what it computes, not that several
+players can be in it at once. To cover that, let the test cause the event
+whose rule runs it (`kill`, `damage`, ...) and check the result. The copies
+take subroutines and variables of the test build only.
 
 ### Settings
 

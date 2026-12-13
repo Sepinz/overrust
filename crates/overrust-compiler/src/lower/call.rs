@@ -814,6 +814,10 @@ impl<'a> Lowerer<'a> {
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
+                let sum = v == self.sp.add || v == self.sp.subtract;
+                if sum && ret == Type::NUMBER && tys.contains(&Type::VECTOR) {
+                    self.vector_sums.insert(span);
+                }
                 if f.ident == "index_of_array_value" && out.len() == 2 {
                     let (hay, needle) = (tys[0], tys[1]);
                     // An array of arrays: the needle must be one of its rows.
@@ -1319,7 +1323,7 @@ impl<'a> Lowerer<'a> {
                 && self.fns[fi as usize].sub.is_some()
             {
                 self.note_sub_call(fi as usize, None);
-                let fi = self.left_sub(fi as usize, sp_);
+                let fi = self.own_copy(fi as usize, sp_);
                 let Some(s) = self.fns[fi].sub else {
                     return (self.b.null(), Type::ERROR);
                 };

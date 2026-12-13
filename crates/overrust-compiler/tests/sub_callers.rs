@@ -83,7 +83,7 @@ fn a_player_variables_initialiser_is_a_player_rule() {
 }
 
 /// A method a player rule runs, and a global rule, an initial value or a
-/// test too: it cannot keep its locals on the event player.
+/// test too.
 #[test]
 fn a_method_run_from_everywhere_compiles() {
     let player =
@@ -102,9 +102,9 @@ fn a_method_run_from_everywhere_compiles() {
             !codes.iter().any(|c| c.starts_with('E')),
             "{other}: {codes:?}"
         );
-        if other.contains("S") {
-            assert!(!out.contains("Event Player.sq"), "{other}: {out}");
-        }
+        // A global rule shares the subroutine; the others run a copy.
+        let shared = other.contains("rule \"g\"");
+        assert_eq!(shared, !out.contains("Event Player.sq"), "{other}: {out}");
     }
     let rule = "rule \"g\" { wait(1); total = S { v: 2 }.go(); }";
     assert_eq!(global(&format!("{Z} {player} {rule}"), "total"), "16");
@@ -135,4 +135,124 @@ fn another_types_method_is_not_a_caller() {
     let (out, codes, _) = run(src);
     assert!(codes.is_empty(), "{codes:?}");
     assert!(out.contains("Event Player.m_self_v"), "{out}");
+}
+
+/// The compiled text with and without the tests of a program.
+fn without_tests(src: &str) -> String {
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(at) = rest.find("#[test") {
+        out += &rest[..at];
+        let body = at + rest[at..].find('{').expect("a body");
+        let mut depth = 0;
+        let end = (rest[body..].char_indices())
+            .find(|(_, c)| {
+                depth += i32::from(*c == '{') - i32::from(*c == '}');
+                depth == 0
+            })
+            .expect("a closed body");
+        rest = &rest[body + end.0 + 1..];
+    }
+    out + rest
+}
+
+/// A test is no part of the mode: each of these programs compiles to the
+/// same text with and without its tests. The first never ended, the
+/// second lost every player's own value, the third was refused.
+#[test]
+fn tests_do_not_change_the_mode() {
+    for src in [
+        "global total: Number; player scores: [Number];
+        #[subroutine] fn tally() { let n = scores.len(); wait(1); total = n * n; }
+        rule \"d\" on died(team: All, player: All) { tally(); }
+        #[test] fn tallies() { tally(); assert_eq(total, 0); }",
+        "#[subroutine] fn show(n: Number) { create_hud_text(all_players(), \"a\", n, null, Left, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString); wait(1); }
+        rule \"j\" on joined(team: All, player: All) { show(event_player().slot_of()); }
+        #[test] fn shows() { show(3); }",
+        "global total: Number; player k: Number;
+        #[subroutine] fn bump() { k += 1; total += k; }
+        rule \"d\" on died(team: All, player: All) { bump(); }
+        #[test] fn bumps() { total = 1; bump(); assert_eq(total, 1); }",
+        "global total: Number;
+        #[subroutine] fn z(n: Number) -> Number { let a = n * 2; total += a; return a + n; }
+        rule \"d\" on died(team: All, player: All) { total = z(2); }
+        #[test] fn passes_another() { assert_eq(z(7), 21); }",
+        "global total: Number;
+        rule \"d\" on died(team: All, player: All) { let i = 4; wait(1); total = i; }
+        #[test] fn counts() { let mut i = 0; while i < 3 { wait(0.1); i += 1; } assert_eq(i, 3); }",
+    ] {
+        let plain = |src: &str| {
+            let opts = Options {
+                optimize: false,
+                ..Options::default()
+            };
+            compile_str("t.ovr", src, opts).0.output
+        };
+        assert_eq!(plain(src), plain(&without_tests(src)), "{src}");
+        let (with, codes, _) = run(src);
+        assert!(!codes.iter().any(|c| c.starts_with('E')), "{src}: {codes:?}");
+        assert_eq!(with, run(&without_tests(src)).0, "{src}");
+        let (c, _) = compile_str("t.ovr", src, Options { test: Some(0), ..Options::default() });
+        assert!(c.output.is_some(), "{src}: {:?}", c.diags);
+    }
+}
+
+/// A global's initial value runs a copy; the player rules keep their own.
+#[test]
+fn an_initial_value_leaves_the_players_their_own() {
+    let src = "global first: Number = twice(5); global ok: Number;
+        #[subroutine] fn twice(n: Number) -> Number { let a = n + n; wait(1); return a; }
+        fn plain() -> Number { return twice(4); }
+        global second: Number = plain();
+        rule \"c\" on each_player(team: All, player: All) {
+            if twice(event_player().slot_of() + 1) == (event_player().slot_of() + 1) * 2 { ok += 1; }
+        }";
+    let (out, codes, _) = run(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    assert!(out.contains("twice_global"), "{out}");
+    assert_eq!(global(src, "first"), "10");
+    assert_eq!(global(src, "second"), "8");
+    assert_eq!(global(src, "ok"), "4");
+}
+
+/// The editor lowers the program the same way, with uncalled functions.
+#[test]
+fn the_editor_analysis_ends_and_agrees() {
+    let src = "global total: Number; player scores: [Number]; global g: Number = via();
+        #[subroutine] fn tally() -> Number { let n = scores.len(); wait(1); total = n * n; return n; }
+        fn via() -> Number { return tally(); }
+        fn unused() { total = tally(); }
+        rule \"d\" on died(team: All, player: All) { total = tally(); }
+        #[test] fn tallies() { total = tally(); assert_eq(total, 0); }";
+    let mut sm = overrust_syntax::SourceMap::new();
+    let root = sm.add("t.ovr", src);
+    let a = overrust_compiler::analyze(&mut sm, root, &overrust_compiler::MemLoader::default());
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let codes = |d: &Diagnostics| {
+        let mut v: Vec<&str> = (d.list.iter().map(|d| d.code))
+            .filter(|c| c.starts_with('E'))
+            .collect();
+        v.sort_unstable();
+        v
+    };
+    assert_eq!(
+        codes(&a.diags),
+        codes(&c.diags),
+        "{:?} {:?}",
+        a.diags,
+        c.diags
+    );
+}
+
+#[test]
+fn a_lost_vector_is_explained() {
+    for e in ["add(v, 1)", "subtract(v, 1)", "add(1, v)"] {
+        let src = format!("global v: Vector; rule \"r\" {{ v = {e}; }}");
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        let d = (c.diags.list.iter().find(|d| d.code == "E0313")).expect("E0313");
+        assert!(
+            d.notes.iter().any(|n| n.contains("counted as 0")),
+            "{e}: {d:?}"
+        );
+    }
 }
