@@ -858,6 +858,17 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// after a false one quietly (not counted as work, random state
     /// restored), so that each condition's statistics are complete.
     cond_stats: Option<Vec<Vec<CondStat>>>,
+    /// The list `observed_conditions` fills, kept between checks so a
+    /// check allocates nothing. Invariant: `observed_conditions` takes it
+    /// and clears it on entry, and `conditions` puts it back on every exit
+    /// (after `record_conditions`, or without it); whoever takes it must
+    /// return it, or the next check allocates again (output is unchanged,
+    /// only the saving is lost). Debug builds assert it
+    /// ([`Self::seen_out`]).
+    seen_pool: Vec<(u64, bool)>,
+    /// Debug builds: the pool is out (taken, not yet returned).
+    #[cfg(debug_assertions)]
+    seen_out: bool,
     /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
     /// ([`profile_model`]).
     weigh: ConditionModel,
@@ -1516,6 +1527,9 @@ where
             entry_values: None,
             entry: (0, 0),
             cond_stats: None,
+            seen_pool: Vec::new(),
+            #[cfg(debug_assertions)]
+            seen_out: false,
             weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
             quiet: false,
@@ -2217,8 +2231,15 @@ where
             ConditionModel::OnChange => due,
             ConditionModel::OnChangeStrict => strict,
         };
-        if let Some(seen) = seen.filter(|_| made) {
-            self.record_conditions(rule, conds.len(), seen);
+        if let Some(seen) = seen {
+            if made {
+                self.record_conditions(rule, conds.len(), &seen);
+            }
+            self.seen_pool = seen;
+            #[cfg(debug_assertions)]
+            {
+                self.seen_out = false;
+            }
         }
         (self.current, self.in_conditions) = saved;
         self.running(running);
@@ -2259,7 +2280,16 @@ where
     ) -> (bool, Vec<(u64, bool)>) {
         let mut ok = true;
         let mut rng_at_false = None;
-        let mut seen = Vec::with_capacity(conds.len());
+        #[cfg(debug_assertions)]
+        {
+            assert!(
+                !self.seen_out,
+                "the seen list was not returned by the last check"
+            );
+            self.seen_out = true;
+        }
+        let mut seen = std::mem::take(&mut self.seen_pool);
+        seen.clear();
         for (i, &c) in conds.iter().enumerate() {
             self.quiet = !ok;
             let before = self.evaluated;
@@ -2279,9 +2309,9 @@ where
     }
 
     /// Adds one check's conditions to the profile's statistics.
-    fn record_conditions(&mut self, rule: usize, n: usize, seen: Vec<(u64, bool)>) {
+    fn record_conditions(&mut self, rule: usize, n: usize, seen: &[(u64, bool)]) {
         let mut mask = 0u32;
-        for (i, (values, t)) in seen.into_iter().enumerate() {
+        for (i, &(values, t)) in seen.iter().enumerate() {
             if let Some(st) = self
                 .cond_stats
                 .as_mut()
