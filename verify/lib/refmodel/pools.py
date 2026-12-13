@@ -611,6 +611,12 @@ def _step(w: World, op, p: Params) -> tuple[World, Obs | None]:
         return replace(w, tick=w.tick + op.n), None
     if isinstance(op, Checkpoint):
         w = _use(replace(w, tick=w.tick + SETTLE), "C14", "C15")
+        for v, val in w.vars:
+            d = find_dead(w, val) if isinstance(val, int) else None
+            if d is not None and var_kind(w, v) in ENTITY_KINDS:
+                fam = "exists_after_leave" if d.how == "leave" else "exists_after_destroy"
+                w = _use(w, "C19" if d.how == "leave" else "C17")
+                w, _ = _consult(w, p, f"{fam}.{d.kind}")
         o = observe(w, p, op.label)
         return replace(w, rows=frozenset()), o
     if isinstance(op, PoolPush):
