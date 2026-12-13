@@ -199,10 +199,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             let f = self.fn_decl(fi);
-            let scope = match self.fns[fi].ctx {
-                Context::Global => VarScope::Global,
-                Context::Player => VarScope::Player,
-            };
+            let scope = self.sub_scope(fi);
             let owner = SUB_OWNER_BASE + fi as u32;
             self.cur_impl = self.fns[fi].of_struct;
             let fname = self.name(f.name.sym).to_string();
@@ -687,6 +684,7 @@ impl<'a> Lowerer<'a> {
             let ctx = self.fns[fi].ctx;
             self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
+            self.local_scope = self.sub_scope(fi);
             self.owner = SUB_OWNER_BASE + fi as u32;
             let fname = self.name(f.name.sym).to_string();
             self.owners
@@ -1004,9 +1002,14 @@ impl<'a> Lowerer<'a> {
             }
         }
         for (fi, first, last) in std::mem::take(&mut self.sub_checks) {
+            let span = self.fn_decl(fi).name.span;
             if self.fns[fi].mixed {
-                let span = self.fn_decl(fi).name.span;
                 self.warn_shared_locals(first..last, fi, span);
+            } else if self.fns[fi].on_left && self.fns[fi].own_player {
+                self.warn_lost_locals(first..last, fi, span);
+            } else if self.sub_scope(fi) != VarScope::Player && self.fns[fi].ctx == Context::Player
+            {
+                self.warn_left_locals(first..last, Some(fi), span);
             } else {
                 let waiting = self.params_across_waits(fi);
                 if !waiting.is_empty() {
@@ -1014,7 +1017,84 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
+        for (owner, span) in self.left_owners.clone() {
+            let of = |l: &Local| l.owner == owner;
+            let first = self.locals.iter().position(of);
+            let last = self.locals.iter().rposition(of);
+            if let (Some(a), Some(b)) = (first, last) {
+                self.warn_left_locals(a..b + 1, None, span);
+            }
+        }
         reach
+    }
+
+    /// The locals among `ids` that live across a wait, as "`name`".
+    fn locals_across_waits(&self, ids: std::ops::Range<usize>) -> Vec<String> {
+        ids.filter(|&i| {
+            let l = &self.locals[i];
+            // A range ends two past the statement that reads last (the
+            // allocator's margin), one past it for a loop's next turn. A
+            // wait that is that statement, or follows it, is not crossed.
+            let margin = match () {
+                () if l.pinned || l.reeval => 0,
+                () if self.loop_kept.contains(&(i as u32)) => 1,
+                () => 2,
+            };
+            let end = l.end.saturating_sub(margin);
+            !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, end)
+        })
+        .map(|i| format!("`{}`", self.name(self.locals[i].name)))
+        .collect()
+    }
+
+    /// W0112: a `left` rule (or the subroutine `fi` that one calls) keeps
+    /// its locals in global variables, so one that lives across a wait is
+    /// shared by the players who leave during it.
+    fn warn_left_locals(&mut self, ids: std::ops::Range<usize>, fi: Option<usize>, span: Span) {
+        let mut shared = self.locals_across_waits(ids);
+        if let Some(fi) = fi {
+            shared.extend(self.params_across_waits(fi));
+        }
+        if shared.is_empty() {
+            return;
+        }
+        let what = if fi.is_some() {
+            "this subroutine runs in a `left` rule, so its locals are global variables"
+        } else {
+            "the locals of a `left` rule are global variables"
+        };
+        let (live, them) = if shared.len() == 1 {
+            ("lives", "it")
+        } else {
+            ("live", "them")
+        };
+        self.warn(
+            "W0112",
+            format!(
+                "{what}, and {} {live} across a wait: players for whom it runs at once share {them}",
+                shared.join(", "),
+            ),
+            span,
+        )
+        .with_note("a player who has left has no player variables to keep them in")
+        .with_help("do the work before the first wait, or raise a global flag and let a global rule wait and do it");
+    }
+
+    /// W0112 for a `#[subroutine(player)]` that a `left` rule runs: it
+    /// was told to keep its locals where a leaver has none.
+    fn warn_lost_locals(&mut self, ids: std::ops::Range<usize>, fi: usize, span: Span) {
+        let params = self.sub_sigs[fi].as_ref().is_some_and(|s| {
+            s.ret.is_some() || s.params.iter().any(|p| p.slots.iter().any(Option::is_some))
+        });
+        if !params && self.locals[ids].iter().all(|l| l.removed) {
+            return;
+        }
+        self.warn(
+            "W0112",
+            "this `#[subroutine(player)]` runs in a `left` rule, where its locals, parameters and result read 0: a player who has left has no player variables",
+            span,
+        )
+        .with_help("write `#[subroutine]` to let the compiler choose where they are kept, or call another function from the `left` rule");
     }
 
     /// Whether a wait (or a call of a subroutine that may wait) of `owner`
@@ -1098,13 +1178,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn warn_shared_locals(&mut self, locals: std::ops::Range<usize>, fi: usize, span: Span) {
-        let mut shared: Vec<String> = self.locals[locals]
-            .iter()
-            .filter(|l| {
-                !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, l.end)
-            })
-            .map(|l| format!("`{}`", self.name(l.name)))
-            .collect();
+        let mut shared = self.locals_across_waits(locals);
         shared.extend(self.params_across_waits(fi));
         if shared.is_empty() {
             return;

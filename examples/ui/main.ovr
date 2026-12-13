@@ -121,9 +121,9 @@ rule "New round" when is_button_held(host_player(), Button::Ultimate) {
 // ------------------------------------------------------------ glue rules
 
 // U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts a second later. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (facts pastes P8 and P9).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {

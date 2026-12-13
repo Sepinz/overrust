@@ -335,6 +335,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
 | W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
+| W0112 | a local of a `left` rule, or of a subroutine one runs, lives across a wait: it is a global variable, shared by the players who leave during the wait. Also a `#[subroutine(player)]` that a `left` rule runs |
+| W0113 | a `left` rule uses a player variable of the player who left: it reads 0, and a write to it is lost |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
@@ -489,6 +491,16 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   arms, or `_ => {}` when ignoring them is meant. Numbers, strings and
   catalog enums have no finite set of cases and are not checked. A
   `match` used as a value is E0489 instead.
+* **W0112**, **W0113**: in a `left` rule the player who left has no player
+  variables any more. Every read gives 0 and every write is lost, in the
+  rule itself and after a wait (in game, 2026-12-13, facts pastes P8 and
+  P9, a dummy bot). The compiler therefore keeps the locals, loop counters
+  and temporaries of such a rule, and of every subroutine it runs, in
+  global variables. One that lives across a wait is then shared by the
+  players who leave during it (W0112): do the work before the wait, or let
+  a global rule wait. What the rule needs to know about the leaver must be
+  in a global variable already (W0113), such as an array of players and
+  one of their values.
 
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking

@@ -617,6 +617,7 @@ impl<'a> Lowerer<'a> {
                         }
                         let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                         let ep = self.b.value0(self.sp.event_player);
+                        self.warn_left_var(ep, *id);
                         Some(Place {
                             base: PlaceBase::Player(ep, idx),
                             index: None,
@@ -674,6 +675,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
+                self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
                     base: PlaceBase::Player(pl, idx),

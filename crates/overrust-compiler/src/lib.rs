@@ -16,6 +16,7 @@ pub mod goal;
 mod hoist;
 pub mod index;
 pub mod lower;
+mod nulldestroy;
 pub mod opt;
 mod outline;
 pub mod overpy;
@@ -528,6 +529,7 @@ pub fn compile(
     // Last, whatever put an array function inside another's closure there.
     nest_out(&mut prog, nested, &mut diags, true);
     unnest::verify(&prog, &mut diags);
+    nulldestroy::run(&mut prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
     if opts.optimize && opts.experimental.skip_if {
@@ -841,6 +843,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     };
     nest_out(&mut prog, nested, &mut diags, false);
     unnest::verify(&prog, &mut diags);
+    nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
     if opts.optimize && opts.experimental.skip_if {
         skipif::run(&mut prog);

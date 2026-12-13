@@ -134,8 +134,8 @@ fn discard_destroys_a_handle_given_by_value_and_gives_none() {
 
 #[test]
 fn destroying_a_none_handle_issues_no_destroy() {
-    // What the game does with a destroy of Null is not measured (RFC 0001
-    // question 5), and the simulator does not flag one: that none is
+    // The game ignores a destroy of Null (facts paste P3), and the
+    // simulator does not flag one: that none is
     // issued is checked on the compiled text (crates/overrust-cli/tests/
     // std_entity.rs).
     ring.destroy();

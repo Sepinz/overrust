@@ -78,7 +78,7 @@ the countdown was both clear and cheaper than any rule that polls it.
 | typed handles for effects, beams, icons, texts | one variable per handle, declared where the mode keeps it (15 of 18 projects keep handles, 11 in arrays) | none | the mode, with a library type |
 | pools within measured budgets | arrays and a count | none: creation and release are calls | the mode (`global fx: Pool`), or the library |
 | cleanup on **death** | the dying player's handles (mode variables) | an `on died` rule over them | only the mode (fact 3) |
-| cleanup on **leave** | the leaver's handles | an `on player_left` rule | the mode; whether the leaver's player variables can still be read in that rule is **unmeasured** (in-game question 8 in [phase3-work-packages.md](phase3-work-packages.md#questions-for-the-next-in-game-sitting)), so a registry of owners (global arrays) may be needed, which either side can own |
+| cleanup on **leave** | the leaver's handles | an `on player_left` rule | the mode; the leaver's player variables read 0 in that rule and writes are lost (**measured** 2026-12-13, facts pastes P8 and P9; in-game question 8 in [phase3-work-packages.md](phase3-work-packages.md#questions-for-the-next-in-game-sitting)), so a registry of owners (global arrays, such as `std::entity`'s `Pool`) is needed, which either side can own |
 | cleanup on **reset** | all handles | the mode's own reset rule | the mode |
 | server-load throttle (the 17-line guard shared by 5 projects) | a flag or level | one global rule reading Server Load | either |
 | HUD and screen-space builders, panels, bars, scoreboards | none (each text is created once and re-evaluates) | none | functions |
@@ -253,8 +253,8 @@ moves state sizing into the library.
   writes six numbered glue rules, and its round start raises both reset
   flags.
 - **Towards library-owned state (a package that owns a registry or a
-  budget, or (c)):** the in-game sheet (question 8) shows that the leaver's player
-  variables cannot be read on `player_left` *and* a mode-declared registry
+  budget, or (c)):** the leaver's player variables cannot be read on
+  `player_left` (now measured, question 8) *and* a mode-declared registry
   costs too many variables; or the caps, now measured as one server-wide
   pool for texts and one for effects, beams and icons (E1, E2, 2026-12-12),
   are judged to need one owner of the count, safer than many.

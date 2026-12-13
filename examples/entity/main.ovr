@@ -95,9 +95,9 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 
 // E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pools, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pools a second later. It cannot use the leaver's own variables: in a
+// `left` rule they read 0 and writes to them are lost (facts pastes P8
+// and P9).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
