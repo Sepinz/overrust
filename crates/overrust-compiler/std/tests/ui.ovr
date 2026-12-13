@@ -307,3 +307,182 @@ fn a_panel_is_one_text_for_three_lines_and_a_score_row_one_per_row() {
     line_c.destroy();
     assert_eq(text_count(), 0);
 }
+
+/// Fills the text pool with hand-made HUD texts up to `n`.
+fn fill_to(n: Number) {
+    while text_count() < n {
+        create_hud_text(visible_to: all_players(), header: "filler");
+    }
+}
+
+global hbar2: HudBar;
+global wbar2: WorldBar;
+global sign2: WorldText;
+
+#[test(players: 1)]
+fn top_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = top(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = top(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn top_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = top_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = top_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn left_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = left(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = left(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn left_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = left_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = left_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn right_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = right(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = right(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn right_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = right_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = right_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn panel_left_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = panel_left(|| "x", || "a", || "b");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = panel_left(|| "x", || "a", || "b");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn panel_left_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = panel_left_for(|| host_player(), || "x", || "a", || "b");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = panel_left_for(|| host_player(), || "x", || "a", || "b");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn score_row_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = score_row(0, |p| p.score_of());
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = score_row(0, |p| p.score_of());
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn bar_top_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    hbar = bar_top(|| 50, || "x");
+    assert(!hbar.is_none());
+    assert_eq(text_count(), 128);
+    hbar2 = bar_top(|| 50, || "x");
+    assert(hbar2.is_none());
+    assert_eq(text_count(), 128);
+    hbar.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn bar_at_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    wbar = bar_at(|| spot, || 50, || "x");
+    assert(!wbar.is_none());
+    assert_eq(text_count(), 128);
+    wbar2 = bar_at(|| spot, || 50, || "x");
+    assert(wbar2.is_none());
+    assert_eq(text_count(), 128);
+    wbar.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn label_at_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    sign = label_at(|| spot, || "x");
+    assert(!sign.is_none());
+    assert_eq(text_count(), 128);
+    sign2 = label_at(|| spot, || "x");
+    assert(sign2.is_none());
+    assert_eq(text_count(), 128);
+    sign.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
