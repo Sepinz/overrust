@@ -65,6 +65,25 @@ fn declared(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// `declared` without the globals stored as leaves (`load` as
+/// `load_level`): a struct global's own name is free for a local, and in
+/// the reference (`isolate_locals`) a local keeps its source name, so
+/// comparing `load` compared a local, whose slot the variants may share.
+/// A global is taken for a struct when the reference has a variable named
+/// `{name}_...`; a scalar global with such a neighbour (`score` beside
+/// `score_max`) is left out too, which compares less but never wrongly.
+fn without_struct_globals(declared: Vec<String>, base: &[Outcome]) -> Vec<String> {
+    declared
+        .into_iter()
+        .filter(|d| {
+            let leaf = format!("{d}_");
+            !base
+                .iter()
+                .any(|o| o.globals.iter().any(|(k, _)| k.starts_with(&leaf)))
+        })
+        .collect()
+}
+
 fn run(text: &str) -> Outcome {
     run_in(text, &from_start(Config::default()))
 }
@@ -252,8 +271,8 @@ fn optimisations_do_not_change_behaviour() {
         let Some(text) = compile_str("a.ovr", &src, reference).0.output else {
             continue;
         };
-        let vars = declared(&src);
         let base = run_all(&text);
+        let vars = without_struct_globals(declared(&src), &base);
         if base
             .iter()
             .any(|b| !b.effects.is_empty() || b.cost.actions > 0)

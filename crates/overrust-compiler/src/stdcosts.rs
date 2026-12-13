@@ -28,7 +28,7 @@
 //! again creates again. Report only: nothing here changes the compiler.
 
 use crate::{Options, compile_str};
-use overrust_syntax::ast::{Ast, FnDecl, Item, ItemKind, Receiver, Type, TypeKind};
+use overrust_syntax::ast::{Ast, FnDecl, GenericParam, Item, ItemKind, Receiver, Type, TypeKind};
 use overrust_syntax::{Diagnostics, Interner};
 use std::fmt::Write;
 
@@ -42,6 +42,69 @@ const ENTITY_ACTIONS: &[&str] = &[
     "Create Beam Effect(",
     "Create Icon(",
 ];
+
+/// Arguments that a catalog creating action takes as an option, which
+/// must be a constant written in place (E0451). They are typed `Any` in
+/// std because a catalog option type cannot be a parameter type yet
+/// (E0301), so the probe cannot know which constant to pass: this lists
+/// one per (function, argument). A constant is substituted where the
+/// function names it, at no cost, so it is not made costlier.
+const OPTION_CONSTANTS: &[(&str, &str, &str)] = &[
+    ("Fx::effect", "kind", "Effect::Ring"),
+    (
+        "Fx::effect",
+        "reevaluation",
+        "EffectReevaluation::VisibleToPositionAndRadius",
+    ),
+    ("Fx::follow", "kind", "Effect::GoodAura"),
+    ("Fx::at", "kind", "Effect::Sphere"),
+    ("Fx::beam", "kind", "BeamEffect::GoodBeam"),
+    ("Marker::over", "icon", "Icon::Flag"),
+];
+
+/// Closures of no arguments and no value (`fn()`) that a function runs as
+/// its creating action: the probe passes one that makes one thing of the
+/// kind the function names, per (function, argument). Like an option,
+/// it is substituted where the function runs it, so it is not made
+/// costlier; its own creation counts in the Texts or Entities column.
+const ACTION_CLOSURES: &[(&str, &str, &str)] = &[
+    (
+        "Hud::create",
+        "make",
+        "|| create_hud_text(visible_to: all_players(), header: \"a\")",
+    ),
+    (
+        "WorldText::create",
+        "make",
+        "|| create_in_world_text(visible_to: all_players(), header: \"a\", position: vector(0, 0, 0))",
+    ),
+    (
+        "HudBar::create",
+        "make",
+        "|| create_progress_bar_hud_text(visible_to: all_players(), value: 50)",
+    ),
+    (
+        "WorldBar::create",
+        "make",
+        "|| create_progress_bar_in_world_text(visible_to: all_players(), value: 50, position: vector(0, 0, 0))",
+    ),
+    (
+        "::checked_text",
+        "make",
+        "|| create_hud_text(visible_to: all_players(), header: \"a\")",
+    ),
+];
+
+/// The constant the probe passes for argument `param` of `f`, if it is a
+/// catalog option, or the action closure, if it is one.
+fn option_constant(f: &Func, param: &str) -> Option<&'static str> {
+    let at = format!("{}::{}", f.owner.as_deref().unwrap_or(""), f.name);
+    OPTION_CONSTANTS
+        .iter()
+        .chain(ACTION_CLOSURES)
+        .find(|(func, p, _)| *func == at && *p == param)
+        .map(|(_, _, c)| *c)
+}
 
 /// What one measurement of a probe found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,6 +168,8 @@ fn spec(ty: &str) -> Option<Spec> {
         "String" => ("String", "\"label\""),
         "Array" | "Array<Number>" => ("Array<Number>", "[1, 2, 3]"),
         "Array<Player>" => ("Array<Player>", "all_players(Team::AllTeams)"),
+        "Any" => ("Any", "null"),
+        "TextId" => ("TextId", "null"),
         _ => return None,
     };
     Some(Spec { ty, init })
@@ -124,7 +189,8 @@ fn costlier(ty: &str, name: &str) -> String {
         "String" => format!("format!(\"{{}}!\", {name})"),
         "Array<Number>" | "Array" => format!("append_to_array({name}, 4)"),
         "Array<Player>" => format!("append_to_array({name}, host_player())"),
-        _ => name.to_string(),
+        // `Any` and the module's own structs: a choice between two reads.
+        _ => format!("(if fl {{ {name} }} else {{ {name} }})"),
     }
 }
 
@@ -144,6 +210,9 @@ struct Func {
     module: String,
     /// The struct whose `impl` declares it.
     owner: Option<String>,
+    /// The owner as a type, with the type arguments it is measured with
+    /// (`Pool<Fx>` for `impl<H: Handle> Pool<H>`).
+    owner_ty: Option<String>,
     name: String,
     /// `fn start(&mut self, seconds: Number)`.
     signature: String,
@@ -153,10 +222,19 @@ struct Func {
     ret: Option<String>,
 }
 
-/// Every public function of module `module`, in source order, and each
-/// struct's constructor (the first function of its `impl` that takes no
-/// receiver and gives `Self`) with its arguments.
-fn functions(module: &str, src: &str) -> (Vec<Func>, Vec<(String, Func)>) {
+/// What a module declares: its public functions in source order (with the
+/// methods of its trait implementations), each struct's constructor (the
+/// first function of its `impl` that takes no receiver and gives `Self`)
+/// with its arguments, and its public traits.
+struct Module {
+    funcs: Vec<Func>,
+    ctors: Vec<(String, Func)>,
+    traits: Vec<String>,
+}
+
+/// Every public function of module `module`. A type parameter is measured
+/// as the first type of the module that implements its bound.
+fn functions(module: &str, src: &str) -> Module {
     let mut ast = Ast::default();
     let mut int = Interner::new();
     let mut diags = Diagnostics::new();
@@ -164,13 +242,66 @@ fn functions(module: &str, src: &str) -> (Vec<Func>, Vec<(String, Func)>) {
     assert!(!diags.has_errors(), "std::{module} does not parse");
     let mut funcs = Vec::new();
     let mut ctors: Vec<(String, Func)> = Vec::new();
-    let mut take = |owner: Option<String>, it: &Item, f: &FnDecl, ctor_ok: bool| {
+    let mut traits = Vec::new();
+    let mut trait_impls: Vec<(String, String)> = Vec::new();
+    for it in &ast.items {
+        match &it.kind {
+            ItemKind::Impl {
+                ty,
+                trait_: Some(t),
+                ..
+            } => trait_impls.push((
+                int.resolve(t.sym).to_string(),
+                int.resolve(ty.sym).to_string(),
+            )),
+            ItemKind::Trait { name, .. } if it.is_pub => {
+                traits.push(int.resolve(name.sym).to_string());
+            }
+            _ => {}
+        }
+    }
+    // (type parameter, the type it is measured as)
+    let instance = |g: &[GenericParam]| -> Vec<(String, String)> {
+        g.iter()
+            .filter_map(|p| {
+                let b = int.resolve(p.bounds.first()?.sym);
+                trait_impls
+                    .iter()
+                    .find(|(t, _)| t == b)
+                    .map(|(_, ty)| (int.resolve(p.name.sym).to_string(), ty.clone()))
+            })
+            .collect()
+    };
+    let mut take = |owner: Option<(String, String)>,
+                    subst: &[(String, String)],
+                    it: &Item,
+                    f: &FnDecl,
+                    ctor_ok: bool| {
+        let mut subst = subst.to_vec();
+        subst.extend(instance(&f.generics));
+        let named = |t: String| {
+            subst
+                .iter()
+                .find(|(g, _)| *g == t)
+                .map_or(t, |(_, c)| c.clone())
+        };
+        let (owner, owner_ty) = match owner {
+            Some((o, t)) => (Some(o), Some(t)),
+            None => (None, None),
+        };
         let sig_end = src[it.span.lo as usize..]
             .find('{')
             .map_or(src.len(), |e| it.span.lo as usize + e);
         let text = &src[it.span.lo as usize..sig_end];
         let at = text.find("fn ").unwrap_or(0);
-        let mut signature = text[at..].trim().to_string();
+        // One line, for the table: a signature written over several
+        // lines reads as `fn f(a: A) -> B`.
+        let mut signature = text[at..]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+            .replace(", )", ")");
         if let Some(o) = &owner {
             signature = signature.replacen("fn ", &format!("fn {o}::"), 1);
         }
@@ -189,7 +320,21 @@ fn functions(module: &str, src: &str) -> (Vec<Func>, Vec<(String, Func)>) {
                         TypeKind::Fn { ret: Some(r), .. }
                             if matches!(&r.kind, TypeKind::Named(i) if int.resolve(i.sym) == "Bool")
                     );
-                    (ty_name(&int, t), bool_ret)
+                    let ty = match &t.kind {
+                        // A closure of no arguments: its value's type.
+                        TypeKind::Fn {
+                            params,
+                            ret: Some(r),
+                        } if params.is_empty() => {
+                            format!("fn() -> {}", named(ty_name(&int, r)))
+                        }
+                        // One that only acts (`ACTION_CLOSURES`).
+                        TypeKind::Fn { params, ret: None } if params.is_empty() => {
+                            "fn()".to_string()
+                        }
+                        _ => named(ty_name(&int, t)),
+                    };
+                    (ty, bool_ret)
                 }
             };
             params.push((int.resolve(p.name.sym).to_string(), ty, bool_closure));
@@ -197,39 +342,74 @@ fn functions(module: &str, src: &str) -> (Vec<Func>, Vec<(String, Func)>) {
         let func = Func {
             module: module.to_string(),
             owner: owner.clone(),
+            owner_ty,
             name: int.resolve(f.name.sym).to_string(),
             signature,
             receiver,
             params,
-            ret: f.ret.as_ref().map(|t| ty_name(&int, t)),
+            ret: f.ret.as_ref().map(|t| named(ty_name(&int, t))),
         };
+        // The constructor a probe builds a value of the type with: the
+        // first function that returns one, unless a later one takes no
+        // arguments (a text handle's `none()`, in its trait impl, over its
+        // `create(make)`).
         if ctor_ok
             && func.receiver.is_none()
             && func.ret.as_deref() == Some("Self")
             && let Some(o) = &owner
-            && !ctors.iter().any(|(n, _)| n == o)
         {
-            ctors.push((o.clone(), func.clone()));
+            match ctors.iter_mut().find(|(n, _)| n == o) {
+                None => ctors.push((o.clone(), func.clone())),
+                Some(c) if !c.1.params.is_empty() && func.params.is_empty() => {
+                    c.1 = func.clone();
+                }
+                Some(_) => {}
+            }
         }
         funcs.push(func);
     };
     for it in &ast.items {
         match &it.kind {
-            ItemKind::Fn(f) if it.is_pub => take(None, it, f, false),
-            ItemKind::Impl { ty, items, .. } => {
+            ItemKind::Fn(f) if it.is_pub => take(None, &[], it, f, false),
+            ItemKind::Impl {
+                ty,
+                items,
+                generics,
+                trait_,
+                ..
+            } => {
                 let owner = int.resolve(ty.sym).to_string();
+                let subst = instance(generics);
+                let owner_ty = if subst.is_empty() {
+                    owner.clone()
+                } else {
+                    let args: Vec<&str> = subst.iter().map(|(_, t)| t.as_str()).collect();
+                    format!("{owner}<{}>", args.join(", "))
+                };
+                // The methods of a trait implementation are as public as
+                // the trait.
                 for inner in items {
                     if let ItemKind::Fn(f) = &inner.kind
-                        && inner.is_pub
+                        && (inner.is_pub || trait_.is_some())
                     {
-                        take(Some(owner.clone()), inner, f, true);
+                        take(
+                            Some((owner.clone(), owner_ty.clone())),
+                            &subst,
+                            inner,
+                            f,
+                            true,
+                        );
                     }
                 }
             }
             _ => {}
         }
     }
-    (funcs, ctors)
+    Module {
+        funcs,
+        ctors,
+        traits,
+    }
 }
 
 /// The literal arguments a constructor is called with.
@@ -254,17 +434,57 @@ struct Probes {
     operand: bool,
 }
 
-fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result<Probes, String> {
-    let mut head = String::new();
-    for t in module_types {
-        let _ = writeln!(head, "use std::{}::{t};", f.module);
+/// How a variable of type `ty` is declared and first set: a type of the
+/// catalog's, or a struct of module `m`, made with its constructor.
+fn declare(ty: &str, m: &Module) -> Result<(String, String), String> {
+    if let Some(s) = spec(ty) {
+        return Ok((s.ty.to_string(), s.init.to_string()));
     }
+    let ctor = m
+        .ctors
+        .iter()
+        .find(|(n, _)| n == ty)
+        .map(|(_, c)| c)
+        .ok_or_else(|| format!("no probe value for a `{ty}` argument"))?;
+    Ok((
+        ty.to_string(),
+        format!("{ty}::{}({})", ctor.name, literal_args(ctor)?),
+    ))
+}
+
+/// `use` lines for every struct and trait of module `module`.
+fn imports(module: &str, m: &Module) -> String {
+    let mut head = String::new();
+    for (t, _) in &m.ctors {
+        let _ = writeln!(head, "use std::{module}::{t};");
+    }
+    for t in &m.traits {
+        let _ = writeln!(head, "use std::{module}::{t};");
+    }
+    head
+}
+
+fn probes(f: &Func, m: &Module) -> Result<Probes, String> {
+    let ctors = &m.ctors;
+    let module_types: Vec<String> = ctors.iter().map(|(n, _)| n.clone()).collect();
+    let head = imports(&f.module, m);
     let mut globals = String::new();
     let mut plain_args = Vec::new();
     let mut alt_args: Vec<(String, String)> = Vec::new();
     let _ = writeln!(globals, "global fl: Bool = true;");
-    for (i, (_, ty, bool_closure)) in f.params.iter().enumerate() {
-        if ty == "fn" {
+    for (i, (name, ty, bool_closure)) in f.params.iter().enumerate() {
+        if let Some(c) = option_constant(f, name) {
+            plain_args.push(c.to_string());
+            alt_args.push(("const".to_string(), c.to_string()));
+        } else if let Some(t) = ty.strip_prefix("fn() -> ") {
+            // `|| c` over a variable of the closure's type, made costlier
+            // as that type is.
+            let (decl, init) = declare(t, m)?;
+            let n = format!("a{i}");
+            let _ = writeln!(globals, "global {n}: {decl} = {init};");
+            plain_args.push(format!("|| {n}"));
+            alt_args.push((t.to_string(), format!("|| {}", costlier(t, &n))));
+        } else if ty == "fn" {
             let (a, b) = if *bool_closure {
                 ("|x| x > 0", "|x| x + 1 > 0")
             } else {
@@ -273,15 +493,16 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
             plain_args.push(a.to_string());
             alt_args.push(("fn".to_string(), b.to_string()));
         } else {
-            let s = spec(ty).ok_or_else(|| format!("no probe value for a `{ty}` argument"))?;
+            let (decl, init) = declare(ty, m)?;
             let n = format!("a{i}");
-            let _ = writeln!(globals, "global {n}: {} = {};", s.ty, s.init);
+            let _ = writeln!(globals, "global {n}: {decl} = {init};");
             alt_args.push((ty.clone(), costlier(ty, &n)));
             plain_args.push(n);
         }
     }
     if f.receiver.is_some() {
         let owner = f.owner.as_deref().ok_or("a method outside an impl")?;
+        let owner_ty = f.owner_ty.as_deref().unwrap_or(owner);
         let ctor = ctors
             .iter()
             .find(|(n, _)| n == owner)
@@ -289,7 +510,7 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
             .ok_or_else(|| format!("`{owner}` has no constructor to build a receiver with"))?;
         let _ = writeln!(
             globals,
-            "global recv: {owner} = {owner}::{}({});",
+            "global recv: {owner_ty} = {owner}::{}({});",
             ctor.name,
             literal_args(ctor)?
         );
@@ -319,9 +540,13 @@ fn probes(f: &Func, ctors: &[(String, Func)], module_types: &[String]) -> Result
                 .find(|(n, _)| n == r)
                 .map(|(_, c)| c)
                 .ok_or_else(|| format!("`{r}` has no constructor"))?;
+            let decl = match (&f.owner, &f.owner_ty) {
+                (Some(o), Some(t)) if o == r => t.as_str(),
+                _ => r.as_str(),
+            };
             let _ = writeln!(
                 globals,
-                "global out: {r} = {r}::{}({});",
+                "global out: {decl} = {r}::{}({});",
                 ctor.name,
                 literal_args(ctor)?
             );
@@ -386,18 +611,21 @@ impl Cost {
 }
 
 /// What making an argument of type `ty` costlier adds to one read of it.
-fn type_delta(ty: &str) -> Result<i64, String> {
+fn type_delta(ty: &str, module: &str, m: &Module) -> Result<i64, String> {
     if ty == "fn" {
         // `|x| x + 1` over `|x| x`: an addition and a number.
         return Ok(3);
     }
-    let s = spec(ty).ok_or_else(|| format!("no probe value for a `{ty}` argument"))?;
+    let (t, i) = declare(ty, m)?;
+    let head = if spec(ty).is_some() {
+        String::new()
+    } else {
+        imports(module, m)
+    };
     let program = |e: &str| {
         format!(
-            "global a: {t} = {i};\nglobal out: {t} = {i};\nglobal fl: Bool = true;\n\
-             rule \"p\" on each_player {{\n    out = {e};\n}}\n",
-            t = s.ty,
-            i = s.init
+            "{head}global a: {t} = {i};\nglobal out: {t} = {i};\nglobal fl: Bool = true;\n\
+             rule \"p\" on each_player {{\n    out = {e};\n}}\n"
         )
     };
     let raw = Options {
@@ -410,8 +638,8 @@ fn type_delta(ty: &str) -> Result<i64, String> {
     Ok(costly.elements - plain.elements)
 }
 
-fn measure(f: &Func, ctors: &[(String, Func)], types: &[String]) -> Result<Cost, String> {
-    let p = probes(f, ctors, types)?;
+fn measure(f: &Func, m: &Module) -> Result<Cost, String> {
+    let p = probes(f, m)?;
     let base = figures(&p.baseline).map_err(|e| format!("baseline: {e}"))?;
     let mut plain = minus(figures(&p.plain).map_err(|e| format!("probe: {e}"))?, base);
     if p.operand {
@@ -421,6 +649,14 @@ fn measure(f: &Func, ctors: &[(String, Func)], types: &[String]) -> Result<Cost,
     }
     let mut args = Vec::new();
     for ((ty, program), (name, _, _)) in p.alts.iter().zip(&f.params) {
+        if ty == "const" {
+            args.push(ArgUse {
+                name: name.clone(),
+                reads: Some(1),
+                variables_change: false,
+            });
+            continue;
+        }
         let alt = minus(figures(program).map_err(|e| format!("probe: {e}"))?, base);
         // Reads are counted before the optimiser, which hoists a repeated
         // expression into a variable.
@@ -434,7 +670,7 @@ fn measure(f: &Func, ctors: &[(String, Func)], types: &[String]) -> Result<Cost,
             - figures_with(&p.plain, raw)
                 .map_err(|e| format!("probe: {e}"))?
                 .elements;
-        let delta = type_delta(ty)?;
+        let delta = type_delta(ty, &f.module, m)?;
         args.push(ArgUse {
             name: name.clone(),
             reads: (delta > 0 && extra % delta == 0).then(|| extra / delta),
@@ -452,12 +688,13 @@ fn cell(n: i64) -> String {
 pub fn render() -> String {
     let mut rows: Vec<(String, Vec<Row>)> = Vec::new();
     for (module, src) in crate::stdlib::MODULES {
-        let (funcs, ctors) = functions(module, src);
-        let types: Vec<String> = ctors.iter().map(|(n, _)| n.clone()).collect();
-        let list = funcs
-            .into_iter()
+        let m = functions(module, src);
+        let list = m
+            .funcs
+            .iter()
+            .cloned()
             .map(|f| {
-                let result = measure(&f, &ctors, &types);
+                let result = measure(&f, &m);
                 Row { f, result }
             })
             .collect();
@@ -524,10 +761,9 @@ pub fn render() -> String {
 pub fn unmeasured() -> Vec<String> {
     let mut out = Vec::new();
     for (module, src) in crate::stdlib::MODULES {
-        let (funcs, ctors) = functions(module, src);
-        let types: Vec<String> = ctors.iter().map(|(n, _)| n.clone()).collect();
-        for f in funcs {
-            if let Err(e) = measure(&f, &ctors, &types) {
+        let m = functions(module, src);
+        for f in &m.funcs {
+            if let Err(e) = measure(f, &m) {
                 out.push(format!("std::{module}: {}: {e}", f.signature));
             }
         }
@@ -571,6 +807,11 @@ wherever it is written, and std declares no variables of its own: the
   extra by what one read of that argument costs extra. A closure is
   applied where the function writes it, once per mention, not once per
   element.
+
+The methods of a trait implementation (`impl Handle for Fx`) are listed
+with the type. A generic function or type is measured with its type
+parameter set to the first type of its module that implements the
+parameter's bound (`Pool<H>` as `Pool<Fx>`).
 
 `overrust stats --by-function` reports the calls of a program (`calls`) and
 the elements of the statements of functions with bodies; a function whose

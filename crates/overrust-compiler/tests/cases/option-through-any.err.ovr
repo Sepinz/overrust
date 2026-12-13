@@ -1,0 +1,23 @@
+// A catalog option passed through a parameter typed `Any` reaches the
+// creating action as the constant itself, and must be of the slot's own
+// option type, as a typed argument must: a `BeamEffect` is no `Effect`.
+
+fn make(kind: Any, again: Any) {
+    create_effect(
+        visible_to: all_players(),
+        type: kind,
+        color: Color::Red,
+        position: vector(0, 0, 0),
+        radius: 1,
+        reevaluation: again,
+    );
+}
+
+rule "Wrong options" {
+    make(BeamEffect::GoodBeam, EffectReevaluation::None);
+    make(Effect::Ring, IconReevaluation::VisibleToAndPosition);
+}
+
+rule "Right options" {
+    make(Effect::Ring, EffectReevaluation::None);
+}

@@ -1,0 +1,12 @@
+error[E0451]: argument `type` of `create_effect` must be a `Effect` constant, found `BeamEffect`
+ --> option-through-any.err.ovr:8:15
+  |
+8 |         type: kind,
+  |               ^^^^
+
+error[E0451]: argument `reevaluation` of `create_effect` must be a `EffectReevaluation` constant, found `IconReevaluation`
+  --> option-through-any.err.ovr:12:23
+   |
+12 |         reevaluation: again,
+   |                       ^^^^^
+

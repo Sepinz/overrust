@@ -242,6 +242,13 @@ moves state sizing into the library.
   E1, a migration study (E2) or a design partner's mode; or a typical mode
   needs more than about three glue rules per library; or design partners
   say the glue is the part they get wrong.
+  *Recorded 2026-12-13:* the first library, `std::entity`, ships four
+  numbered glue rules (E1 to E4, five rule bodies), and E2 is a protocol
+  (a flag, a one-second wait, a re-loop), not one call; each further pool
+  adds a line to E1, E2 and E3. That meets the second trigger. The lint
+  that was to make a forgotten glue rule a diagnostic is not built
+  (docs/std/entity.md, "Diagnostics"). Whether this moves the decision
+  towards (b) is the owner's; the library stays unstable meanwhile.
 - **Towards library-owned state (a package that owns a registry or a
   budget, or (c)):** the in-game sheet (question 8) shows that the leaver's player
   variables cannot be read on `player_left` *and* a mode-declared registry

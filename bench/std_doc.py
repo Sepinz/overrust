@@ -44,27 +44,56 @@ is in [std-costs.md](std-costs.md).
 """
 
 
+def joined_lines(src: str):
+    """The source's lines, with a signature written over several lines
+    (`pub fn effect(` ... `) -> Self {`) joined into one, its whitespace
+    collapsed as `src/stdcosts.rs` does for the cost table."""
+    pending: list[str] = []
+    for line in src.splitlines():
+        if pending:
+            pending.append(line)
+            if line.strip().startswith(")"):
+                sig = " ".join(" ".join(pending).split())
+                yield sig.replace("( ", "(").replace(", )", ")")
+                pending = []
+            continue
+        s = line.strip()
+        if (s.startswith("pub fn") or s.startswith("fn ")) and s.endswith("("):
+            pending.append(line)
+            continue
+        yield line
+    yield from pending
+
+
 def items(src: str):
     """(signature, doc) for each pub item, in order, with impl context."""
     out = []
     doc: list[str] = []
     impl = None
-    for line in src.splitlines():
+    for line in joined_lines(src):
         s = line.strip()
         if s.startswith("///"):
             doc.append(s[3:].strip())
             continue
-        m = re.match(r"impl\s+(\w+)", s)
+        m = re.match(r"impl(?:<[^>]*>)?\s+(\w+)", s)
         if m:
             impl = m.group(1)
             doc = []
             continue
         if line.startswith("}"):
             impl = None
+        m = re.match(r"pub trait\s+(\w+)", s)
+        if m:
+            out.append(("type", s.rstrip("{").strip()[4:], " ".join(doc)))
+            impl = m.group(1)
+            doc = []
+            continue
+        if impl and s.startswith("fn ") and s.endswith(";"):
+            out.append(("method", f"{impl}::" + s.rstrip(";"), " ".join(doc)))
         if s.startswith("pub "):
             sig = s.rstrip("{").strip()
-            if sig.startswith("pub struct") or sig.startswith("pub enum"):
-                out.append(("type", sig[4:], " ".join(doc)))
+            if sig.startswith("pub struct") or sig.startswith("pub enum") or sig.startswith("pub const"):
+                out.append(("type", sig[4:].rstrip(";"), " ".join(doc)))
             elif sig.startswith("pub fn"):
                 name = sig[4:]
                 out.append(("method" if impl else "fn", (f"{impl}::" if impl else "") + name, " ".join(doc)))

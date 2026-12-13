@@ -1,0 +1,540 @@
+//! std::entity (unstable), in the simulator: handles, pools, budgets, and
+//! the glue rules a mode writes (E1 on died, E2 on left as a flag and a
+//! global sweep), as docs/std/entity.md shows them.
+use std::entity::{Fx, Marker, Hud, WorldText, HudBar, WorldBar, Pool, Throttle, Handle, discard, entities_free, entities_fit, texts_free, texts_fit, CALM, BUSY, OVERLOADED};
+
+const TRAIL_MAX: Number = 3;
+
+global ring: Fx;
+global flag: Marker;
+global label: Hud;
+global sign: WorldText;
+global hbar: HudBar;
+global wbar: WorldBar;
+global spare: Fx;
+global trails: Pool<Fx> = Pool::empty();
+global marks: Pool<Marker> = Pool::empty();
+global notes: Pool<Hud> = Pool::empty();
+global sweep: Bool;
+global died_seen: Number;
+global spot: Vector = vector(1, 2, 3);
+global load: Throttle = Throttle::calm();
+global twin: Throttle = Throttle::calm();
+
+fn make_effect() {
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::Sphere,
+        color: Color::Red,
+        position: vector(0, 0, 0),
+        radius: 1,
+        reevaluation: EffectReevaluation::None,
+    );
+}
+
+fn make_icon() {
+    create_icon(visible_to: all_players(), position: vector(0, 0, 0), icon: Icon::Flag);
+}
+
+fn hud() -> Hud {
+    Hud::create(|| create_hud_text(visible_to: all_players(), header: "Hi"))
+}
+
+/// A HUD text if `yes`, else nothing.
+fn maybe_text(yes: Bool) {
+    if yes {
+        create_hud_text(visible_to: all_players(), header: "maybe");
+    }
+}
+
+/// `n` HUD texts that no handle names.
+fn fill_texts(n: Number) {
+    let i = 0;
+    while i < n {
+        create_hud_text(visible_to: all_players(), header: "Filler");
+        i += 1;
+    }
+}
+
+// E1
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    trails.release(event_player());
+    died_seen += 1;
+}
+
+// E2
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    wait(1);
+    trails.release_gone();
+    loop_if_condition_is_true();
+}
+
+#[test]
+fn a_handle_starts_none_and_destroy_makes_it_none() {
+    assert(ring.is_none());
+    ring = Fx::none();
+    assert(ring.is_none());
+    make_effect();
+    ring = Fx::adopt();
+    assert(!ring.is_none());
+    assert_eq(entity_count(), 1);
+    ring.destroy();
+    assert(ring.is_none());
+    assert_eq(entity_count(), 0);
+    // Twice: stays none, destroys nothing else.
+    make_effect();
+    spare = Fx::adopt();
+    ring.destroy();
+    assert(ring.is_none());
+    assert_eq(entity_count(), 1);
+    spare.destroy();
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn an_icon_handle_destroys_an_icon() {
+    make_icon();
+    flag = Marker::adopt();
+    assert(!flag.is_none());
+    assert(flag.exists());
+    assert_eq(entity_count(), 1);
+    flag.destroy();
+    assert(flag.is_none());
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn a_text_handle_destroys_its_text() {
+    assert(texts_fit(1, 0));
+    label = hud();
+    assert(!label.is_none());
+    assert_eq(text_count(), 1);
+    assert_eq(texts_free(8), 128 - 8 - 1);
+    label.destroy();
+    assert(label.is_none());
+    assert_eq(text_count(), 0);
+}
+
+#[test]
+fn discard_destroys_a_handle_given_by_value_and_gives_none() {
+    make_effect();
+    ring = Fx::adopt();
+    ring = discard(ring);
+    assert_eq(entity_count(), 0);
+    assert(ring.is_none());
+    // A none handle: nothing to destroy, and none again.
+    ring = discard(ring);
+    assert(ring.is_none());
+}
+
+#[test]
+fn destroying_a_none_handle_issues_no_destroy() {
+    // What the game does with a destroy of Null is not measured (RFC 0001
+    // question 5), and the simulator does not flag one: that none is
+    // issued is checked on the compiled text (crates/overrust-cli/tests/
+    // std_entity.rs).
+    ring.destroy();
+    flag.destroy();
+    label.destroy();
+    ring = discard(ring);
+    assert(ring.is_none() && flag.is_none() && label.is_none());
+}
+
+#[test(players: 2)]
+fn holds_says_whether_a_pool_keeps_a_handle_for_an_owner() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    assert(!trails.holds(a));
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert(trails.holds(a));
+    assert(!trails.holds(b));
+    trails.release(a);
+    assert(!trails.holds(a));
+}
+
+#[test(players: 2)]
+fn a_pool_keeps_and_releases_by_owner() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), b, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 3);
+    assert_eq(entity_count(), 3);
+    trails.release(a);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.release(a);
+    assert_eq(trails.len(), 1);
+    trails.release(b);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn a_full_pool_destroys_the_new_handle_at_once() {
+    let a = players_in_slot(0, Team::Team1);
+    let i = 0;
+    while i < 5 {
+        make_effect();
+        trails.keep(Fx::adopt(), a, TRAIL_MAX);
+        i += 1;
+    }
+    assert_eq(trails.len(), TRAIL_MAX);
+    assert_eq(entity_count(), TRAIL_MAX);
+    trails.clear();
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn a_none_handle_is_neither_kept_nor_destroyed() {
+    let a = players_in_slot(0, Team::Team1);
+    make_effect();
+    spare = Fx::adopt();
+    trails.keep(Fx::none(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 1);
+    spare.destroy();
+}
+
+#[test(players: 1)]
+fn recycle_oldest_makes_room_in_the_same_tick() {
+    let a = players_in_slot(0, Team::Team1);
+    make_icon();
+    marks.keep(Marker::adopt(), a, 10);
+    make_icon();
+    marks.keep(Marker::adopt(), a, 10);
+    assert_eq(entity_count(), 2);
+    marks.recycle_oldest();
+    assert_eq(marks.len(), 1);
+    assert_eq(entity_count(), 1);
+    // `Entity Exists` of a destroyed icon is unmeasured: not asserted.
+    marks.recycle_oldest();
+    marks.recycle_oldest();
+    assert_eq(marks.len(), 0);
+    assert_eq(entity_count(), 0);
+}
+
+#[test(players: 1)]
+fn at_the_cap_adopt_gives_none_and_keep_skips_it() {
+    let a = players_in_slot(0, Team::Team1);
+    let i = 0;
+    while i < 128 {
+        make_effect();
+        i += 1;
+    }
+    assert_eq(entity_count(), 128);
+    assert_eq(entities_free(0), 0);
+    assert(!entities_fit(1, 0));
+    make_effect();
+    ring = Fx::adopt();
+    assert(ring.is_none());
+    trails.keep(Fx::adopt(), a, 200);
+    assert_eq(trails.len(), 0);
+    assert_eq(entity_count(), 128);
+    destroy_all_effects();
+    assert_eq(entities_free(16), 112);
+    assert(entities_fit(112, 16));
+    assert(!entities_fit(113, 16));
+}
+
+#[test(players: 2)]
+fn the_died_glue_rule_releases_the_victims_handles() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), b, TRAIL_MAX);
+    kill(a, b);
+    wait(0.1);
+    assert_eq(died_seen, 1);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.clear();
+}
+
+#[test(players: 1)]
+fn the_left_glue_rules_sweep_a_leavers_handles() {
+    let a = players_in_slot(0, Team::Team1);
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));
+    wait(0.1);
+    let bot = players_in_slot(3, Team::Team2);
+    make_effect();
+    trails.keep(Fx::adopt(), bot, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), bot, TRAIL_MAX);
+    make_effect();
+    trails.keep(Fx::adopt(), a, TRAIL_MAX);
+    assert_eq(trails.len(), 3);
+    destroy_dummy_bot(Team::Team2, 3);
+    // The sweep waits a second (F5e) before it looks.
+    wait(0.5);
+    assert_eq(trails.len(), 3);
+    wait(0.75);
+    assert(!sweep);
+    assert_eq(trails.len(), 1);
+    assert_eq(entity_count(), 1);
+    trails.clear();
+}
+
+#[test(players: 1)]
+fn the_shape_helpers_create_and_adopt_in_one_call() {
+    let a = players_in_slot(0, Team::Team1);
+    ring = Fx::effect(
+        || all_players(),
+        Effect::Ring,
+        Color::White,
+        || spot,
+        || 4,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+    assert(!ring.is_none());
+    spare = Fx::follow(Effect::GoodAura, || host_player(), 1, Color::SkyBlue);
+    assert(!spare.is_none());
+    flag = Marker::over(Icon::Flag, || spot + vector(0, 3, 0), Color::White);
+    assert(!flag.is_none());
+    trails.keep(Fx::at(Effect::Sphere, || spot, 0.5, Color::Red), a, 10);
+    trails.keep(Fx::beam(BeamEffect::GoodBeam, || host_player(), || spot, Color::Yellow), a, 10);
+    assert_eq(trails.len(), 2);
+    assert_eq(entity_count(), 5);
+    ring.destroy();
+    spare.destroy();
+    flag.destroy();
+    trails.release(a);
+    assert_eq(entity_count(), 0);
+}
+
+#[test]
+fn a_shape_helper_at_the_cap_gives_none() {
+    let i = 0;
+    while i < 128 {
+        make_effect();
+        i += 1;
+    }
+    ring = Fx::at(Effect::Sphere, || spot, 0.5, Color::Red);
+    assert(ring.is_none());
+    flag = Marker::over(Icon::Flag, || spot, Color::White);
+    assert(flag.is_none());
+    assert_eq(entity_count(), 128);
+    destroy_all_effects();
+}
+
+#[test]
+fn the_throttle_moves_with_hysteresis() {
+    assert(load.is_calm());
+    assert(load.allows(CALM));
+    load.observe(150, 180, 240, 20);
+    assert_eq(load.level(), 0);
+    load.observe(185, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    assert(!load.allows(CALM));
+    assert(load.allows(1));
+    // Below `busy` but within the gap: stays busy.
+    load.observe(170, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    load.observe(250, 180, 240, 20);
+    assert_eq(load.level(), 2);
+    assert(!load.allows(1));
+    assert(load.allows(2));
+    // Below `over` but within the gap: stays overloaded.
+    load.observe(230, 180, 240, 20);
+    assert_eq(load.level(), 2);
+    load.observe(210, 180, 240, 20);
+    assert_eq(load.level(), 1);
+    load.observe(150, 180, 240, 20);
+    assert(load.is_calm());
+    // Straight from overloaded to calm.
+    load.observe(300, 180, 240, 20);
+    load.observe(100, 180, 240, 20);
+    assert_eq(load.level(), 0);
+}
+
+// The throttle's edges, with busy 180, over 240 and gap 20: 160
+// (`busy - gap`), 180 (`busy`), 220 (`over - gap`) and 240 (`over`).
+// `observe` takes the reading, so these rest on nothing the simulator
+// stands in for.
+
+/// The level, `is_calm` and `allows` agree with `want` at every level.
+fn assert_level(want: Number) {
+    assert_eq(load.level(), want);
+    assert(load.is_calm() == (want == CALM));
+    assert(load.allows(CALM) == (want == CALM));
+    assert(load.allows(BUSY) == (want != OVERLOADED));
+    assert(load.allows(OVERLOADED));
+}
+
+#[test]
+fn the_throttle_turns_busy_at_busy_and_not_below() {
+    load = Throttle::calm();
+    load.observe(179, 180, 240, 20);
+    assert_level(CALM);
+    load.observe(180, 180, 240, 20);
+    assert_level(BUSY);
+}
+
+#[test]
+fn the_throttle_stays_busy_down_to_busy_less_gap() {
+    load = Throttle::calm();
+    load.observe(180, 180, 240, 20);
+    load.observe(160, 180, 240, 20);
+    assert_level(BUSY);
+    load.observe(159, 180, 240, 20);
+    assert_level(CALM);
+}
+
+#[test]
+fn the_throttle_overloads_at_over_and_not_below() {
+    load = Throttle::calm();
+    load.observe(239, 180, 240, 20);
+    assert_level(BUSY);
+    load.observe(240, 180, 240, 20);
+    assert_level(OVERLOADED);
+}
+
+#[test]
+fn the_throttle_stays_overloaded_down_to_over_less_gap() {
+    load = Throttle::calm();
+    load.observe(240, 180, 240, 20);
+    load.observe(220, 180, 240, 20);
+    assert_level(OVERLOADED);
+    load.observe(219, 180, 240, 20);
+    assert_level(BUSY);
+    // Busy again, the gap below `busy` still applies.
+    load.observe(160, 180, 240, 20);
+    assert_level(BUSY);
+}
+
+#[test]
+fn the_throttle_goes_from_calm_to_overloaded_and_back_in_one_reading() {
+    load = Throttle::calm();
+    load.observe(240, 180, 240, 20);
+    assert_level(OVERLOADED);
+    load.observe(159, 180, 240, 20);
+    assert_level(CALM);
+}
+
+#[test]
+fn update_observes_the_server_load() {
+    // STAND-IN: this test rests on the simulator's `Server Load Average`,
+    // which is not a game value (it fails under `--fidelity strict`, as it
+    // should). What it checks is the library's, not the load's: `update`
+    // moves the level as `observe` does for the reading of the same tick.
+    // The thresholds sit at the reading, so a reading other than the
+    // load (an `update` that observed 0, say) lands on another level
+    // unless the stand-in reads between -0.5 and 0.
+    let r = server_load_average();
+    load = Throttle::calm();
+    twin = Throttle::calm();
+    load.update(r, r + 1000, 0);
+    twin.observe(r, r, r + 1000, 0);
+    assert_eq(load.level(), BUSY);
+    assert_eq(load.level(), twin.level());
+    load = Throttle::calm();
+    load.update(r + 0.5, r + 1000, 0);
+    assert_eq(load.level(), CALM);
+}
+
+#[test]
+fn every_text_handle_destroys_its_own_kind() {
+    sign = WorldText::create(|| {
+        create_in_world_text(visible_to: all_players(), header: "Here", position: vector(0, 0, 0))
+    });
+    hbar = HudBar::create(|| create_progress_bar_hud_text(visible_to: all_players(), value: 50));
+    wbar = WorldBar::create(|| {
+        create_progress_bar_in_world_text(
+            visible_to: all_players(),
+            value: 50,
+            position: vector(0, 0, 0),
+        )
+    });
+    assert_eq(text_count(), 3);
+    assert(!sign.is_none() && !hbar.is_none() && !wbar.is_none());
+    sign.destroy();
+    assert_eq(text_count(), 2);
+    hbar.destroy();
+    assert_eq(text_count(), 1);
+    wbar.destroy();
+    assert_eq(text_count(), 0);
+    assert(sign.is_none() && hbar.is_none() && wbar.is_none());
+    assert(WorldText::none().is_none());
+    assert(HudBar::none().is_none());
+    assert(WorldBar::none().is_none());
+}
+
+#[test(players: 1)]
+fn at_the_text_cap_create_gives_none_and_leaves_the_other_texts_alone() {
+    // At the text cap the game keeps the previous Last Text ID (L1): a
+    // bare `Last Text ID` would name `label`, a live text of another
+    // feature, and the pool would keep it, or destroy it when full.
+    let a = players_in_slot(0, Team::Team1);
+    fill_texts(127);
+    label = hud();
+    assert(!label.is_none());
+    assert_eq(text_count(), 128);
+    assert(!texts_fit(1, 0));
+    let refused = hud();
+    assert(refused.is_none());
+    notes.keep(hud(), a, 200);
+    assert_eq(notes.len(), 0);
+    // A full pool destroys a new handle at once: a none one is not destroyed.
+    notes.keep(hud(), a, 0);
+    assert_eq(text_count(), 128);
+    // `label` still names its own live text: destroying it frees a slot.
+    label.destroy();
+    assert_eq(text_count(), 127);
+}
+
+#[test]
+fn destroy_then_create_at_the_text_cap_in_one_tick_gives_the_new_text() {
+    fill_texts(127);
+    label = hud();
+    assert_eq(text_count(), 128);
+    // No wait: the freed slot is taken in the same tick.
+    label.destroy();
+    label = hud();
+    assert(!label.is_none());
+    assert_eq(text_count(), 128);
+    label.destroy();
+    assert_eq(text_count(), 127);
+}
+
+#[test(players: 1)]
+fn release_then_keep_at_the_text_cap_in_one_tick_keeps_the_new_text() {
+    let a = players_in_slot(0, Team::Team1);
+    fill_texts(126);
+    notes.keep(hud(), a, 8);
+    notes.keep(hud(), a, 8);
+    assert_eq(text_count(), 128);
+    assert_eq(notes.len(), 2);
+    notes.release(a);
+    notes.keep(hud(), a, 8);
+    assert_eq(notes.len(), 1);
+    assert_eq(text_count(), 127);
+    notes.keep(hud(), a, 8);
+    assert_eq(notes.len(), 2);
+    assert_eq(text_count(), 128);
+    notes.clear();
+    assert_eq(text_count(), 126);
+}
+
+#[test]
+fn create_whose_closure_made_no_text_gives_none() {
+    // Below the cap too, success is the count rising by one, not whatever
+    // `Last Text ID` holds (here `label`'s): a closure that chose not to
+    // create gives none.
+    label = hud();
+    let wrong = Hud::create(|| maybe_text(died_seen > 100));
+    assert(wrong.is_none());
+    assert_eq(text_count(), 1);
+}

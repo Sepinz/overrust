@@ -22,10 +22,10 @@ use super::structs::Val;
 use super::{Binding, Lowerer};
 use crate::types::Type;
 use overrust_syntax::ast::{
-    Arg, ExprId as AstExpr, ExprKind, FnDecl, Ident, Type as AstType, TypeKind,
+    Arg, ExprId as AstExpr, ExprKind, FnDecl, Ident, ItemKind, Type as AstType, TypeKind,
 };
 use overrust_syntax::{DiagExt, Span};
-use overrust_workshop::{VarIdx, VarScope};
+use overrust_workshop::{Stmt, VarIdx, VarScope};
 
 /// Most closure bodies one call, with everything it inlines, may lower.
 /// A body is lowered at every call of its closure, so closures that call
@@ -379,7 +379,109 @@ impl Lowerer<'_> {
             let h = self.hazard(&rest);
             vals.push(self.copy_val_before(v, h));
         }
-        Some(self.closure_body_lowered(&info, &nm, vals, span))
+        let window = stmt && info.sig.ret.is_none() && self.in_text_window();
+        let before = self.blocks.last().map_or(0, Vec::len);
+        let r = self.closure_body_lowered(&info, &nm, vals, span);
+        if window {
+            self.check_text_window(&nm, before, span);
+        }
+        Some(r)
+    }
+
+    /// Whether the innermost inlined function is `std::entity`'s
+    /// `checked_text`, which runs its closure between a `Text Count` read
+    /// and the check that the count rose by one.
+    fn in_text_window(&self) -> bool {
+        let Some(&fi) = self.inline_stack.last() else {
+            return false;
+        };
+        let info = &self.fns[fi];
+        if info.inner.is_some() {
+            return false;
+        }
+        let it = &self.ast.items[info.item];
+        let ItemKind::Fn(f) = &it.kind else {
+            return false;
+        };
+        let pk = &self.ast.packages;
+        self.int.resolve(f.name.sym) == "checked_text"
+            && pk
+                .names
+                .get(pk.of(it.span) as usize)
+                .is_some_and(|n| n == "std::entity")
+    }
+
+    /// E0530 unless what the closure emitted since `before` is one action
+    /// that creates a text, with nothing that could wait, run another rule
+    /// or create or destroy a text beside it: setting variables and `if`
+    /// are all it may add. Another rule's text between the count read and
+    /// the check would be taken for this one (L1 keeps the old Last Text
+    /// ID at the cap).
+    fn check_text_window(&mut self, nm: &str, before: usize, span: Span) {
+        fn walk(cat: &overrust_catalog::Catalog, s: &[Stmt], creates: &mut u32) -> Option<String> {
+            for st in s {
+                match st {
+                    Stmt::Action { id, .. } => {
+                        let a = cat.action(*id);
+                        let ident = a.ident;
+                        if matches!(
+                            ident,
+                            "create_hud_text"
+                                | "create_in_world_text"
+                                | "create_progress_bar_hud_text"
+                                | "create_progress_bar_in_world_text"
+                        ) {
+                            *creates += 1;
+                        } else if !(ident.starts_with("set_global_var")
+                            || ident.starts_with("set_player_var")
+                            || ident.starts_with("modify_global_var")
+                            || ident.starts_with("modify_player_var"))
+                        {
+                            return Some(a.wname.to_string());
+                        }
+                    }
+                    Stmt::If {
+                        then, elifs, els, ..
+                    } => {
+                        let parts = std::iter::once(then)
+                            .chain(elifs.iter().map(|(_, b)| b))
+                            .chain(els.iter());
+                        for b in parts {
+                            if let Some(x) = walk(cat, b, creates) {
+                                return Some(x);
+                            }
+                        }
+                    }
+                    Stmt::While { .. } => return Some("While".to_string()),
+                    Stmt::For { .. } => return Some("For".to_string()),
+                }
+            }
+            None
+        }
+        let Some(block) = self.blocks.last() else {
+            return;
+        };
+        let mut creates = 0;
+        let bad = walk(self.cat, &block[before.min(block.len())..], &mut creates);
+        let what = match (bad, creates) {
+            (Some(a), _) => format!("it also runs `{a}`"),
+            (None, n) if n > 1 => format!("it creates {n} texts"),
+            _ => return,
+        };
+        self.err(
+            "E0530",
+            format!("the closure `{nm}` must be one action that creates one text, but {what}"),
+            span,
+        )
+        .with_note(
+            "it runs between a `Text Count` read and the check that the count rose by one: \
+             a wait, a loop or an action that can run another rule there could let another \
+             text be taken for this one",
+        )
+        .with_help(
+            "pass only the creating action, e.g. `|| create_hud_text(..)`; \
+             compute its arguments before",
+        );
     }
 
     /// The closure's body, with its parameters bound to `vals`, lowered in

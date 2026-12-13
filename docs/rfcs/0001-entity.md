@@ -169,6 +169,12 @@ if ui::texts_fit(1) {
 }
 ```
 
+*As implemented* (std::entity, after the 2026-12-13 review): the text
+handles have no `adopt()`. `Hud::create(|| create_hud_text(..))` runs the
+action only while `Text Count` is below 128 and names the new text only if
+`Text Count` rose by one, so neither the cap nor id reuse can hand it
+another text; see docs/std/entity.md, "Handles".
+
 **The adopt hazard.** The handle's kind is *asserted* by the author, not
 checked. `adopt()` reads whatever `Last Created Entity` (or `Last Text
 ID`) holds when it runs. All of these compile with no diagnostic (checked
@@ -317,8 +323,9 @@ rule "entity: cleanup on left" on left(team: All, player: All) {
 rule "entity: sweep the pool" when sweep {
     sweep = false;
     // Whether the leaver still exists during its own `left` tick is
-    // in-game question 2; a tick later it does not (facts paste F5e).
-    wait(0.016);
+    // in-game question 2, and a tick later is not measured either: one
+    // second later it did not (facts paste F5e), so wait that second.
+    wait(1);
     trails.release_gone();
     // Another leave during the wait set the flag again: sweep again.
     loop_if_condition_is_true();
@@ -354,7 +361,8 @@ rule "entity: load" {
 
 E2 uses `release_gone`, which destroys the entries of every owner that no
 longer exists (`Entity Exists` of a player who has left is False: facts
-paste F5e, 2026-12-12). The function reads no player variable of the
+paste F5e, 2026-12-12, read one second after the bot left; sooner is not
+measured, hence E2's one-second wait). The function reads no player variable of the
 leaver, **but where it runs matters**: written directly in the `left`
 rule (the first draft of this RFC), it compiles to a loop whose counters
 are the event player's own variables (`For Player Variable(Event Player,
@@ -656,12 +664,12 @@ Design:
 
 | Item | Status |
 |---|---|
-| Simulator tests | not written. Planned: one test per function, and one per glue rule E1–E4 using exactly the snippet the docs show (design note's added item); the simulator's leave model must first learn what E5d settles (in-game question 4) |
-| In-game sheet | not written. Rows: the in-game questions below; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
-| Per-function cost table, checked in CI | figures above are from the sketch by hand; the library's table is generated like `docs/std-costs.md`, with text and entity slots split |
-| Documentation with examples | this RFC's guide section; the library page gets "Rules you write" (E1–E4) |
+| Simulator tests | written on `phase3/lib-entity` as `std::entity` (unstable): `crates/overrust-compiler/std/tests/entity.ovr` (one or more per function) and `crates/overrust-cli/tests/std_entity.rs` (E1–E4 in the example mode). Originally planned: one test per function, and one per glue rule E1–E4 using exactly the snippet the docs show (design note's added item); the simulator's leave model must first learn what E5d settles (in-game question 4) |
+| In-game sheet | not written (so Principle 3 is not met yet; docs/std/entity.md says so). Rows: the in-game questions below; a pool filled to 128 across three kinds through the library; `recycle_oldest` at the cap; `release_gone` after a bot leaves |
+| Per-function cost table, checked in CI | `docs/std-costs.md`, section `std::entity` (generated, checked in CI), with separate Texts and Entities columns: the slots a call creates. A destroy shows 0 there; it frees one slot at run time, which the table does not count. The figures above are from the sketch by hand |
+| Documentation with examples | `docs/std/entity.md` ("Rules you write": E1–E4; E2b is not offered until in-game question 1); this RFC's guide section; the library page gets "Rules you write" (E1–E4) |
 | A mode that uses it | E1 flagship (phase3.md); the koth port's ring and flag (F4) are the first use |
-| Every glue rule in the example mode and in a simulator test | E1–E4 (and E2b) are in the sketch's demo; tests not written |
+| Every glue rule in the example mode and in a simulator test | E1–E4 in `examples/entity` and `docs/std/entity-template.ovr`, kept identical to the docs by a test, and simulated; E2b is left out |
 
 ## What needs language or compiler work
 
@@ -677,6 +685,8 @@ Design:
 | `adopt()` after a creating action of another kind, or after a wait or a call | compiles silently | a lint: adopt must follow a creating action of the matching kind with no wait or call between |
 | Default values for closure parameters | accepted at the declaration, E0450 at the call that leaves them out | would let `Fx::effect` take the catalog's defaults |
 | Default parameter values (`reserve: Number = 0`) | accepted and working, **not documented** in `docs/language.md` | document and test them before a library relies on them |
+| Field privacy: handles and pools are opaque only by convention | `Fx { id: x }`, `pool.ids.push(..)` and `pool.owners.push(..)` compile from user code with no diagnostic, though the fields are not `pub` (qualification finding 1) | a language item: enforce field privacy outside the declaring module (struct literals, field reads and writes); until then the docs' limits table says "by convention" |
+| W0108 "unused variable" for a handle that is only destroyed | `let h = Fx { id: x }; h.destroy();` warns W0108 for `h`, yet `Destroy Effect` is emitted (qualification finding 6) | a compiler fix: a `&mut self` method call is a use; not fixed on the library branch |
 
 ## Design partner questions
 
