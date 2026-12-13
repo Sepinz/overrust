@@ -1,109 +1,109 @@
-paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-128-g4d553cd8 sha256:9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8
-p1-textcap	T0	LCE kind after a refused effect	C10	control	1	1
-p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128	128, 128
-p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0	0
-p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = null	1	0
-p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	keep, bars share	0, 0, 0	0, 0, 0
-p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	null, bars share	1, 1, 1	0, 0, 0
-p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C3	bars do not share	x, 2, 2	0, 0, 0
-p1-textcap	T3	Text Count after destroying LTI after a refusal	C11	text_refused_lti = keep	127	127
-p1-textcap	T3	Text Count after destroying LTI after a refusal	C11/C20	null and destroy_null = noop	128	127
-p1-textcap	T4	one text visible to all	C5	control	+1	+1
-p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = yes	100, 28, 0; 128	100, 28, 0; 128
-p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = no	100, 100, 28; 228	100, 28, 0; 128
-p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = yes	2; 128	2; 128
-p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = no	0 or 1; 127	2; 128
-p2-ids	I0	a == b, a == a	C14	control	0, 1	0, 1
-p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = never	0, 0, 0	0, 0, 0
-p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = possible	any 1	0, 0, 0
-p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = never	0 (bounded evidence)	0
-p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = possible	> 0	0
-p2-ids	I3	Entity Count through 40 cycles at the cap	C1/C8	control	128	128
-p2-ids	I3	reused ids in 40 cycles at the cap	C13	id_reuse = never	0 (bounded evidence)	0
-p2-ids	I4	text comparisons and reuse	C13	id_reuse = never (texts)	0, 0, 0; 0	0, 0, 0; 0
-p3-destroys	D0	Entity Count change	C7	control	-1	-1
-p3-destroys	D0	Entity Exists after Destroy Effect	C17	measured (U14)	1	1
-p3-destroys	D1	stage reached; a live destroy afterwards	C20	control	6; -1	6; -1
-p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = noop	0, 0	0, 0
-p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = fault	stage stops below 6 / server closes	0, 0
-p3-destroys	D2	count changes after destroying dead ids	C20	destroy_dead = noop (with id_reuse = never)	0, 0	0, 0
-p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = noop	0, 0, 0	0, 0, 0
-p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = destroys	-1, -1, -1	0, 0, 0
-p3-destroys	D4	entities made before the destroys	C1	control	2	2
-p3-destroys	D4	Destroy Effect of a beam	C22	destroy_effect_removes_beam = yes	-1	-1
-p3-destroys	D4	Entity Exists of the destroyed beam	C18	exists_after_destroy.beam = yes / no	1 / 0	1
-p3-destroys	D4	Entity Exists of the destroyed icon	C18	exists_after_destroy.icon = yes / no	1 / 0	1
-p4-leave	V0	bots joined; counts; control destroy	T8/C24	control	7; 0, 0; -1	7; 0, 0; -1
-p4-leave	V1-V3	entities the bot's own rule made	C16	control	1, 1, 1	1, 1, 1
-p4-leave	V4	texts the bot's own rule made	C16	control	2	2
-p4-leave	V5, V6	global entities made	C1	control	2; 1	2; 1
-p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = yes (finding 4 a)	-1	-1
-p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = no (finding 4 b)	0	-1
-p4-leave	V2	entity change; Entity Exists of the icon	C28/C19	leave_removes_own.icon = yes; exists_after_leave.icon = no	-1; 0	-1; 0
-p4-leave	V3	entity change, own beam	C30	leave_removes_own.beam = yes / no	-1 / 0	-1
-p4-leave	V4	text change, own in-world text and bar	C30	leave_removes_own.world, .hud_bar = yes / no	-2 / 0 (-1: one of them)	-2
-p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = no, .icon = no / yes	0 / -1	0
-p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = yes (finding 4 b)	-1 or -2	0
-p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0	42, 0, 1 (rule ran 1)
-p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each	42, 0, 1 (rule ran 1)
-p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0	-1 (rule ran 1)
-p6-leave-texts	W0	bots joined	T8/C24	control	6	6
-p6-leave-texts	W1-W3	texts made	C2	control	1, 1, 1	1, 1, 1
-p6-leave-texts	W4	the bot's own icon made; a live destroy afterwards	C1/C7	control	1; -1	1; -1
-p6-leave-texts	A1	the other rule created two new ids	C12	control	1	1
-p6-leave-texts	W1	text change, a global text visible only to the leaver	C27	leave_removes_viewer_only.hud = no (L6, as a count) / yes	0 / -1	0
-p6-leave-texts	W2	text change, a global in-world text positioned on the leaver	X1	X1 holds: stays / a text placed on the leaver goes	0 / -1	0
-p6-leave-texts	W3	text change, a global text made last, unrelated to the leaver	X1	X1 holds: stays / the text made last goes	0 / -1	0
-p6-leave-texts	W4	entity change of Destroy Icon of the icon the game removed on leave	C20	destroy_dead = noop (for a removed icon)	0	0 (icon on leave -1)
-p6-leave-texts	A1	LCE kind after a wait in which another rule created	C16	lce_after_wait = global_last / own_last	2 / 0	2
-p6-leave-texts	A1	LTI kind after a wait in which another rule created	C16	lce_after_wait (texts) = global_last / own_last	2 / 0	2
-p6-leave-texts	W5	texts the bot's own rule made	C2	control	3	3
-p6-leave-texts	W6	the re-evaluated text made	C2	control	1	1
-p6-leave-texts	W5	text change on the leave, three texts made in the bot's own rule	C26	leave removes texts made in the leaver's rule = yes / no	-3 / 0	-3
-p6-leave-texts	W5	text change of Destroy HUD / In-World / Progress Bar Text of the removed ids; ids reused	C20/C13	destroy_dead = noop and no reuse / a reused id: a live text goes	0, 0 / -k, k (decided only at -3)	0, 0
-p6-leave-texts	W6	text change at a bot's join and leave, a text visible to all_players() re-evaluated	C2/C27	counted per text = 0, 0 / per viewer	0, 0	0, 0
-p6-leave-texts	W7	the three filtered, re-evaluated texts made	C2	control	3	3
-p6-leave-texts	W7	on screen: ALWAYS shown, NEVER not shown (controls)	Q12	control (read by eye)	ALWAYS yes, NEVER no	not modelled (the simulator has no screen)
-p6-leave-texts	W7	on screen: LATE, whose filter the host passes only after it was made	Q12	visible_to re-evaluated = shown / not shown	yes / no (decided only if the controls hold)	not modelled (the simulator has no screen)
-p6-leave-texts	I	three bots joined; one text per player made	C2	control	3, texts = players	3, 7 for 7
-p6-leave-texts	I	on screen: the 'P6 I:' texts, one per player, evaluate_once(p) in a re-evaluated text	Q13	each keeps its player / all show the last	host and 3 bots, each once / one name 4 times	not modelled (the simulator has no screen)
-p5-entity	S1	the host's entries; Entity Count accounted	lib	control	21, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21, 1
-p5-entity	S2	the bot joined; its entries; accounted	lib	control	1, 42, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 42, 1
-p5-entity	S3	E1: pools, the bot's aura released, accounted	lib/C24	control	21, 1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21, 1, 1
-p5-entity	S4	after the respawn: pools, accounted	lib/C25	control	42, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 42, 1
-p5-entity	S5	E2: pools after the leave	lib/C34	control	21	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21
-p5-entity	S6	entities_free + count, texts_free + reserve + count, fit	lib/C1/C2	control	128, 128, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 128, 1
-p5-entity	S6	Hud::create: names its text, none when the closure made none, destroy frees it	lib/L1	control	1, 1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 1, 1
-p5-entity	S7	E3: pools; then auras back and accounted	lib	control	0; 1, 0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0; 1, 0
-p5-entity	S8	E4 level	lib	control	0, 1 or 2	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0
-p5-entity	S5	entities unaccounted after E2's sweep of the leaver (its own aura)	C28/Q3/Q5	the game removed it or E2 destroyed it; a removed id's destroy harmless	0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0
-p5-entity	S8	Server Load Average at the end, and the level	Q8	not a fact: a reading	-	[lib-ui-3 067ce5c sha256:b5fd6678db55] -7.599999904632568 (simulator stand-in), level 0
-p7-entity-facts	A	the bot joined; the left rule fired	T8	control	1, 1	[lib-entity 435897f sha256:e605c7943776] 1, 1
-p7-entity-facts	A	Entity Exists(Event Player) in the left rule at +0, +1, +2 ticks	C33/C34	leaver_exists_in_left_tick; F5e says 0 a tick later	? / ? / 0	[lib-entity 435897f sha256:e605c7943776] 0 / 0 / 0
-p7-entity-facts	A	Event Player == stored reference at +0, +1, +2 ticks	C33	leaver_equals_stored = yes / no	1 or 0 each	[lib-entity 435897f sha256:e605c7943776] 1 / 1 / 1
-p7-entity-facts	B	the entity pool at 128 before each	C1	control	128, 128	[lib-entity 435897f sha256:e605c7943776] 128, 128
-p7-entity-facts	B	icon created at 128 in the destroy's tick: kind, count	C8b/C13	C8b: created (0 or 2), count 128 / refused (1), 127	0 or 2, 128	[lib-entity 435897f sha256:e605c7943776] 2, 128
-p7-entity-facts	B	beam created at 128 in the destroy's tick: kind, count	C8b/C13	C8b: created (0 or 2), count 128 / refused (1), 127	0 or 2, 128	[lib-entity 435897f sha256:e605c7943776] 2, 128
-p7-entity-facts	D	Pool<Hud> kept 128	C2	control	128	[lib-entity 435897f sha256:e605c7943776] 128
-p7-entity-facts	D	Hud::adopt after a refused text: kind, Text Count	C11	text_refused_lti = keep (L1): 0 / null: 1	0, 128	[lib-entity 435897f sha256:e605c7943776] 0, 128
-p7-entity-facts	D	Text Count after that handle's destroy	C11	keep: 127 (another text destroyed) / null: 128	127	[lib-entity 435897f sha256:e605c7943776] 127
-p7-entity-facts	E	every other rule fired (mask of 9)	-	control	1, 511	[lib-entity 435897f sha256:e605c7943776] 1, 511
-p7-entity-facts	E	stamp after damage	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after heal	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after status	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after hud	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after start	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after kill	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after join	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	E	stamp after leave	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1
-p7-entity-facts	C	60 samples of Server Load Average	Q8	control	60	[lib-entity 435897f sha256:e605c7943776] 60
-p7-entity-facts	C	the samples, s1-s60	Q8	not a fact: a reading	-	[lib-entity 435897f sha256:e605c7943776] 12 -69 -41 56 -98 -72 12 82 -58 -87 20 -2 14 -1 -39 -48 -76 -71 27 -41 -45 55 -18 -11 93 -63 87 -85 48 -89 -44 74 23 8 37 -59 -22 98 85 -56 -99 -60 17 -69 -81 99 67 92 -67 86 -82 4 -81 61 -90 53 -38 29 -66 45 (simulator stand-in)
-p5-ui	S1	lines kept; the host's panel; Text Count accounted	lib	control	2, 1+, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 2, 4, 1
-p5-ui	S2	the bot joined; its panel kept; accounted	lib	control	1, +1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 5, 1
-p5-ui	S3	U1: panels back to S1's; accounted	lib/C34	control	S1's, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 4, 1
-p5-ui	S4	texts_free + reserve + count; texts_fit at the edge	lib/C2	control	128, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 1
-p5-ui	S5	U2: panels, lines, texts over the baseline after the reset; then panels, accounted	lib	control	0, 0, 0; S1's, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0, 0, 0; 4, 1
-p5-ui	S6	at 127 right() makes a text; count	lib/C2	control	1, 128	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 128
-p5-ui	S6	at 128 every creating function gives none (mask)	lib/C3/C11	control	255	[lib-ui-3 067ce5c sha256:b5fd6678db55] 255
-p5-ui	S6	Text Count after the refusals, and after destroying a none handle	lib/C11	control	128, 128	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 128
-p5-ui	S3	texts gone in the leave's tick (the leaver's own panel, made by a global rule)	C27	leave_removes_viewer_only.hud = yes / no	1 / 0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0
+paste	row	reading	contract	parameter	expected	simulator v1.0.0-rc.4-128-g4d553cd8 sha256:9c736e64674eee1f8efbf27331a169a89da287a1d453e8baabda310a9a0302c8	game 2.26.0.0-155905.1, 2026-12-13
+p1-textcap	T0	LCE kind after a refused effect	C10	control	1	1	1 (covered)
+p1-textcap	T1	Text Count after 128 and after one more	C2	control	128, 128	128, 128	PASS (covered)
+p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = keep	0	0	0
+p1-textcap	T1	LTI kind of a HUD text at the cap	C11	text_refused_lti = null	1	0	0
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	keep, bars share	0, 0, 0	0, 0, 0	0, 0, 0 (covered)
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C11/C3	null, bars share	1, 1, 1	0, 0, 0	0, 0, 0 (covered)
+p1-textcap	T2	LTI kinds: in-world, bar, in-world bar	C3	bars do not share	x, 2, 2	0, 0, 0	0, 0, 0 (covered)
+p1-textcap	T3	Text Count after destroying LTI after a refusal	C11	text_refused_lti = keep	127	127	127
+p1-textcap	T3	Text Count after destroying LTI after a refusal	C11/C20	null and destroy_null = noop	128	127	127
+p1-textcap	T4	one text visible to all	C5	control	+1	+1	+1
+p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = yes	100, 28, 0; 128	100, 28, 0; 128	100, 28, 0; 128
+p1-textcap	T4	new ids HUD, bars, in-world; Text Count	C3	bars_share_text_cap = no	100, 100, 28; 228	100, 28, 0; 128	100, 28, 0; 128
+p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = yes	2; 128	2; 128	2; 128
+p1-textcap	T5	kind and Text Count, destroy+create at the cap	C9	text_slot_same_tick = no	0 or 1; 127	2; 128	2; 128
+p2-ids	I0	a == b, a == a	C14	control	0, 1	0, 1	PASS (covered)
+p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = never	0, 0, 0	0, 0, 0	0, 0, 0
+p2-ids	I1	c == a, d == c, d == a	C13	id_reuse = possible	any 1	0, 0, 0	0, 0, 0
+p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = never	0 (bounded evidence)	0	0 (covered; the verdict is printed for 0 only)
+p2-ids	I2	reused ids in 300 effect cycles	C13	id_reuse = possible	> 0	0	0 (covered; the verdict is printed for 0 only)
+p2-ids	I3	Entity Count through 40 cycles at the cap	C1/C8	control	128	128	PASS (covered)
+p2-ids	I3	reused ids in 40 cycles at the cap	C13	id_reuse = never	0 (bounded evidence)	0	0 (covered)
+p2-ids	I4	text comparisons and reuse	C13	id_reuse = never (texts)	0, 0, 0; 0	0, 0, 0; 0	0, 0, 0; 0
+p3-destroys	D0	Entity Count change	C7	control	-1	-1	-1
+p3-destroys	D0	Entity Exists after Destroy Effect	C17	measured (U14)	1	1	1
+p3-destroys	D1	stage reached; a live destroy afterwards	C20	control	6; -1	6; -1	6; -1
+p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = noop	0, 0	0, 0	0, 0 (covered; verdict noop)
+p3-destroys	D1	count changes after six destroys of Null	C20	destroy_null = fault	stage stops below 6 / server closes	0, 0	0, 0 (covered; verdict noop)
+p3-destroys	D2	count changes after destroying dead ids	C20	destroy_dead = noop (with id_reuse = never)	0, 0	0, 0	0, 0
+p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = noop	0, 0, 0	0, 0, 0	0, 0, 0
+p3-destroys	D3	Destroy Effect(icon), Destroy Icon(effect), Destroy HUD Text(in-world)	C21	destroy_wrong_kind = destroys	-1, -1, -1	0, 0, 0	0, 0, 0
+p3-destroys	D4	entities made before the destroys	C1	control	2	2	2
+p3-destroys	D4	Destroy Effect of a beam	C22	destroy_effect_removes_beam = yes	-1	-1	-1
+p3-destroys	D4	Entity Exists of the destroyed beam	C18	exists_after_destroy.beam = yes / no	1 / 0	1	1
+p3-destroys	D4	Entity Exists of the destroyed icon	C18	exists_after_destroy.icon = yes / no	1 / 0	1	0 (the simulator showed 1)
+p4-leave	V0	bots joined; counts; control destroy	T8/C24	control	7; 0, 0; -1	7; 0, 0; -1	7; PASS; -1 (covered)
+p4-leave	V1-V3	entities the bot's own rule made	C16	control	1, 1, 1	1, 1, 1	1, 1, 1
+p4-leave	V4	texts the bot's own rule made	C16	control	2	2	2
+p4-leave	V5, V6	global entities made	C1	control	2; 1	2; 1	2; 1
+p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = yes (finding 4 a)	-1	-1	-1
+p4-leave	V1	entity change when the bot with its own effect leaves	C28	leave_removes_own.effect = no (finding 4 b)	0	-1	-1
+p4-leave	V2	entity change; Entity Exists of the icon	C28/C19	leave_removes_own.icon = yes; exists_after_leave.icon = no	-1; 0	-1; 0	GOES (covered); 0
+p4-leave	V3	entity change, own beam	C30	leave_removes_own.beam = yes / no	-1 / 0	-1	-1
+p4-leave	V4	text change, own in-world text and bar	C30	leave_removes_own.world, .hud_bar = yes / no	-2 / 0 (-1: one of them)	-2	-2
+p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = no, .icon = no / yes	0 / -1	0	0
+p4-leave	V5	entity change, global effect and icon only the bot saw	C29	viewer_only.effect = yes (finding 4 b)	-1 or -2	0	0
+p4-leave	V6	left rule: tag, exists, == stored	C32/C33	left_rule_reads_leaver = yes / no	42 / 0	42, 0, 1 (rule ran 1)	0, 0, 1 (rule ran; the simulator showed tag 42)
+p4-leave	V6	left rule: tag, exists, == stored	C33	leaver_exists_in_left_tick, leaver_equals_stored = yes / no	1 / 0 each	42, 0, 1 (rule ran 1)	0, 0, 1 (rule ran; the simulator showed tag 42)
+p4-leave	V6	entity change of Destroy Effect(Event Player.h)	C32	left_rule_reads_leaver = yes / no	-1 / 0	-1 (rule ran 1)	0 (rule ran; the simulator showed -1)
+p6-leave-texts	W0	bots joined	T8/C24	control	6	6	6
+p6-leave-texts	W1-W3	texts made	C2	control	1, 1, 1	1, 1, 1	PASS (covered)
+p6-leave-texts	W4	the bot's own icon made; a live destroy afterwards	C1/C7	control	1; -1	1; -1	PASS (covered)
+p6-leave-texts	A1	the other rule created two new ids	C12	control	1	1	1
+p6-leave-texts	W1	text change, a global text visible only to the leaver	C27	leave_removes_viewer_only.hud = no (L6, as a count) / yes	0 / -1	0	0
+p6-leave-texts	W2	text change, a global in-world text positioned on the leaver	X1	X1 holds: stays / a text placed on the leaver goes	0 / -1	0	0 (covered)
+p6-leave-texts	W3	text change, a global text made last, unrelated to the leaver	X1	X1 holds: stays / the text made last goes	0 / -1	0	0
+p6-leave-texts	W4	entity change of Destroy Icon of the icon the game removed on leave	C20	destroy_dead = noop (for a removed icon)	0	0 (icon on leave -1)	0 (icon on leave -1)
+p6-leave-texts	A1	LCE kind after a wait in which another rule created	C16	lce_after_wait = global_last / own_last	2 / 0	2	2
+p6-leave-texts	A1	LTI kind after a wait in which another rule created	C16	lce_after_wait (texts) = global_last / own_last	2 / 0	2	2
+p6-leave-texts	W5	texts the bot's own rule made	C2	control	3	3	3
+p6-leave-texts	W6	the re-evaluated text made	C2	control	1	1	1
+p6-leave-texts	W5	text change on the leave, three texts made in the bot's own rule	C26	leave removes texts made in the leaver's rule = yes / no	-3 / 0	-3	-3
+p6-leave-texts	W5	text change of Destroy HUD / In-World / Progress Bar Text of the removed ids; ids reused	C20/C13	destroy_dead = noop and no reuse / a reused id: a live text goes	0, 0 / -k, k (decided only at -3)	0, 0	0, 0
+p6-leave-texts	W6	text change at a bot's join and leave, a text visible to all_players() re-evaluated	C2/C27	counted per text = 0, 0 / per viewer	0, 0	0, 0	0, 0
+p6-leave-texts	W7	the three filtered, re-evaluated texts made	C2	control	3	3	PASS (covered)
+p6-leave-texts	W7	on screen: ALWAYS shown, NEVER not shown (controls)	Q12	control (read by eye)	ALWAYS yes, NEVER no	not modelled (the simulator has no screen)	ALWAYS yes, NEVER no
+p6-leave-texts	W7	on screen: LATE, whose filter the host passes only after it was made	Q12	visible_to re-evaluated = shown / not shown	yes / no (decided only if the controls hold)	not modelled (the simulator has no screen)	shown: visible_to is re-evaluated
+p6-leave-texts	I	three bots joined; one text per player made	C2	control	3, texts = players	3, 7 for 7	PASS
+p6-leave-texts	I	on screen: the 'P6 I:' texts, one per player, evaluate_once(p) in a re-evaluated text	Q13	each keeps its player / all show the last	host and 3 bots, each once / one name 4 times	not modelled (the simulator has no screen)	ANA, ANA, ANA, CHOCOMINT: host against bots only (the three bots share a name)
+p5-entity	S1	the host's entries; Entity Count accounted	lib	control	21, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21, 1	21, 1
+p5-entity	S2	the bot joined; its entries; accounted	lib	control	1, 42, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 42, 1	PASS (covered)
+p5-entity	S3	E1: pools, the bot's aura released, accounted	lib/C24	control	21, 1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21, 1, 1	21, 1, 1
+p5-entity	S4	after the respawn: pools, accounted	lib/C25	control	42, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 42, 1	42, 1
+p5-entity	S5	E2: pools after the leave	lib/C34	control	21	[lib-ui-3 067ce5c sha256:b5fd6678db55] 21	21
+p5-entity	S6	entities_free + count, texts_free + reserve + count, fit	lib/C1/C2	control	128, 128, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 128, 1	128, 128, 1
+p5-entity	S6	Hud::create: names its text, none when the closure made none, destroy frees it	lib/L1	control	1, 1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 1, 1	1, 1, 1
+p5-entity	S7	E3: pools; then auras back and accounted	lib	control	0; 1, 0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0; 1, 0	0; 1, 0
+p5-entity	S8	E4 level	lib	control	0, 1 or 2	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0	0
+p5-entity	S5	entities unaccounted after E2's sweep of the leaver (its own aura)	C28/Q3/Q5	the game removed it or E2 destroyed it; a removed id's destroy harmless	0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0	0
+p5-entity	S8	Server Load Average at the end, and the level	Q8	not a fact: a reading	-	[lib-ui-3 067ce5c sha256:b5fd6678db55] -7.599999904632568 (simulator stand-in), level 0	not read (covered), level 0
+p7-entity-facts	A	the bot joined; the left rule fired	T8	control	1, 1	[lib-entity 435897f sha256:e605c7943776] 1, 1	1, 1
+p7-entity-facts	A	Entity Exists(Event Player) in the left rule at +0, +1, +2 ticks	C33/C34	leaver_exists_in_left_tick; F5e says 0 a tick later	? / ? / 0	[lib-entity 435897f sha256:e605c7943776] 0 / 0 / 0	0 / 0 / 0
+p7-entity-facts	A	Event Player == stored reference at +0, +1, +2 ticks	C33	leaver_equals_stored = yes / no	1 or 0 each	[lib-entity 435897f sha256:e605c7943776] 1 / 1 / 1	1 / 1 / 1 (covered)
+p7-entity-facts	B	the entity pool at 128 before each	C1	control	128, 128	[lib-entity 435897f sha256:e605c7943776] 128, 128	128, 128
+p7-entity-facts	B	icon created at 128 in the destroy's tick: kind, count	C8b/C13	C8b: created (0 or 2), count 128 / refused (1), 127	0 or 2, 128	[lib-entity 435897f sha256:e605c7943776] 2, 128	2, 128
+p7-entity-facts	B	beam created at 128 in the destroy's tick: kind, count	C8b/C13	C8b: created (0 or 2), count 128 / refused (1), 127	0 or 2, 128	[lib-entity 435897f sha256:e605c7943776] 2, 128	2, 128 (covered)
+p7-entity-facts	D	Pool<Hud> kept 128	C2	control	128	[lib-entity 435897f sha256:e605c7943776] 128	128
+p7-entity-facts	D	Hud::adopt after a refused text: kind, Text Count	C11	text_refused_lti = keep (L1): 0 / null: 1	0, 128	[lib-entity 435897f sha256:e605c7943776] 0, 128	0, 128
+p7-entity-facts	D	Text Count after that handle's destroy	C11	keep: 127 (another text destroyed) / null: 128	127	[lib-entity 435897f sha256:e605c7943776] 127	127
+p7-entity-facts	E	every other rule fired (mask of 9)	-	control	1, 511	[lib-entity 435897f sha256:e605c7943776] 1, 511	1, 495: FAILED (Received Healing never ran: the heal had no healer)
+p7-entity-facts	E	stamp after damage	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1, DOUBTFUL: a damage rule ran, but a Damage with no damager raised no event on 2026-11-28
+p7-entity-facts	E	stamp after heal	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1, INCONCLUSIVE: its rule never ran
+p7-entity-facts	E	stamp after status	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	E	stamp after hud	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	E	stamp after start	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	E	stamp after kill	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	E	stamp after join	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	E	stamp after leave	-	no rule runs inside a sequence with no wait = 1 / one does = 2	1	[lib-entity 435897f sha256:e605c7943776] 1	1
+p7-entity-facts	C	60 samples of Server Load Average	Q8	control	60	[lib-entity 435897f sha256:e605c7943776] 60	60
+p7-entity-facts	C	the samples, s1-s60	Q8	not a fact: a reading	-	[lib-entity 435897f sha256:e605c7943776] 12 -69 -41 56 -98 -72 12 82 -58 -87 20 -2 14 -1 -39 -48 -76 -71 27 -41 -45 55 -18 -11 93 -63 87 -85 48 -89 -44 74 23 8 37 -59 -22 98 85 -56 -99 -60 17 -69 -81 99 67 92 -67 86 -82 4 -81 61 -90 53 -38 29 -66 45 (simulator stand-in)	0 45 65 21 6 8 8 7 7 5 5 4 8 8 5 5 5 8 7 4 4 4 8 8 4 4 4 17 19 7 6 7 10 9 6 6 6 10 10 6 6 7 10 10 6 7 8 10 9 7 6 6 10 7 6 6 8 9 6 7 (s47-s49, s57-s58 less certain)
+p5-ui	S1	lines kept; the host's panel; Text Count accounted	lib	control	2, 1+, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 2, 4, 1	2, 1 (covered)
+p5-ui	S2	the bot joined; its panel kept; accounted	lib	control	1, +1, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 5, 1	PASS (covered)
+p5-ui	S3	U1: panels back to S1's; accounted	lib/C34	control	S1's, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 4, 1	1, 1
+p5-ui	S4	texts_free + reserve + count; texts_fit at the edge	lib/C2	control	128, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 1	128, 1
+p5-ui	S5	U2: panels, lines, texts over the baseline after the reset; then panels, accounted	lib	control	0, 0, 0; S1's, 1	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0, 0, 0; 4, 1	0, 0, 0; 1, 1
+p5-ui	S6	at 127 right() makes a text; count	lib/C2	control	1, 128	[lib-ui-3 067ce5c sha256:b5fd6678db55] 1, 128	1, 128
+p5-ui	S6	at 128 every creating function gives none (mask)	lib/C3/C11	control	255	[lib-ui-3 067ce5c sha256:b5fd6678db55] 255	255
+p5-ui	S6	Text Count after the refusals, and after destroying a none handle	lib/C11	control	128, 128	[lib-ui-3 067ce5c sha256:b5fd6678db55] 128, 128	128, 128
+p5-ui	S3	texts gone in the leave's tick (the leaver's own panel, made by a global rule)	C27	leave_removes_viewer_only.hud = yes / no	1 / 0	[lib-ui-3 067ce5c sha256:b5fd6678db55] 0	0

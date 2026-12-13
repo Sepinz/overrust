@@ -13,8 +13,9 @@ A panel per player (as in examples/ui/main.ovr) is kept in `personal`,
 which U1 sweeps when a player leaves. At the cap, every creating function
 must give none and leave Text Count and every other text alone.
 
-Readings that rest on unmeasured facts are INFO rows: whether the game
-itself removes the leaver's own panel, visible only to it (C27), and
+Readings that rested on unmeasured facts when the paste was written are
+INFO rows: whether the game itself removes the leaver's own panel, visible
+only to it (C27), and
 whether the guard's basis holds (no rule runs between the count read and
 the check: derived, P7 E).
 """
@@ -26,9 +27,9 @@ UI_COMMIT_BEFORE = "2344486"
 
 # docs/std/ui.md, "Rules you write", at lib-ui 2344486: U1 verbatim.
 GLUE_2344486 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {
@@ -228,9 +229,9 @@ rule "P5 ui" {
 # names this mode's own handles and pools"): the example's seven handle
 # lines and `hud_made` become this paste's two lines and `lines_made`.
 U1 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {

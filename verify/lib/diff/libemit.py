@@ -25,7 +25,7 @@ built from the stored raw id (`Fx { id: hv[k] }`), which is what
 `Fx::adopt()` returns on the line after the creation.
 
 `aura` (E1, E3) is declared and never set, so its lines destroy Null:
-whether the game minds is C20 (unknown; the simulator does nothing).
+the game does nothing (C20).
 
 With `lib="ui"` (std::ui, phase3/lib-ui 2344486) the program also calls
 std::ui: a `UiLine` becomes `UiLineGuarded` (`adapt`), std::ui's reading
@@ -63,9 +63,9 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 """
 E2 = """// E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pool, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pool, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
@@ -108,9 +108,9 @@ rule "entity: cleanup on died" on died(team: All, player: All) {
 }
 """
 E2_FIX = """// E2: the `left` rule only raises a flag, and a global rule sweeps the
-// pools, so the sweep's loop counters are global variables, not the
-// leaver's own (whether a `left` rule can use the leaver's variables is
-// not measured).
+// pools, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global sweep: Bool;
 
 rule "entity: cleanup on left" on left(team: All, player: All) {
@@ -150,9 +150,9 @@ FIX = "entity@" + FIX_COMMIT
 UI2_COMMIT = "067ce5c"
 UI2 = "ui@" + UI2_COMMIT
 U1_UI2 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {
@@ -215,9 +215,9 @@ GLUE_MUTANT = None
 UI_COMMIT = "2344486"
 # docs/std/ui.md "Rules you write" at lib-ui 2344486, verbatim.
 U1 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
-// pool of per-player texts, so the sweep's loop counters are global
-// variables, not the leaver's own (whether a `left` rule can use the
-// leaver's variables is not measured).
+// pool of per-player texts, not the `left` rule. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (P4 V6, P8 and P9, 2026-12-13).
 global ui_sweep: Bool;
 
 rule "ui: cleanup on left" on left(team: All, player: All) {
@@ -465,13 +465,7 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
                       "    wait(0.1);"]
             i += n
             continue
-        if isinstance(op, P.Die):
-            # In `--scenario bots` the skirmish kills a dummy bot without a
-            # `died` event (entity-qual finding): a kill of a dead bot fires
-            # nothing, so E1 would never run. Kill it when it is alive.
-            who = f"pr[{lay.players.index(op.player)}]"
-            body = [f"wait_until(is_alive({who}), 5);"] + emit._op_lines(op, lay)
-        elif isinstance(op, P.Leave) and lib in (FIX, UI2):
+        if isinstance(op, P.Leave) and lib in (FIX, UI2):
             # E2 (0fb6ad6) sweeps a second after the leave: Leave waits 1.5 s;
             # half a second more keeps the sweep clear of the next checkpoint.
             body = emit._op_lines(op, lay) + ["wait(0.5);"]

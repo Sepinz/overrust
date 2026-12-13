@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from gen import oracles  # noqa: E402
-from gen.generate import TARGETS, generate, score, touched_keys  # noqa: E402
+from gen.generate import TARGETS, generate, score  # noqa: E402
 from gen.ops import seq_from_json, seq_hash, seq_to_json  # noqa: E402
 from gen.shrink import shrink, valid  # noqa: E402
 from refmodel import pools as P  # noqa: E402
@@ -97,10 +97,15 @@ class Constraints(unittest.TestCase):
                 tr = P.run(generate(seed, t, l, "regression"), M)
                 self.assertEqual((tr.taint, tr.halted), ((), None), (t, l, seed))
 
-    def test_probes_touch_a_state_unknown(self):
-        state = {"destroy_null", "destroy_dead", "destroy_wrong_kind"}
-        hit = sum(bool(touched_keys(generate(seed, "sim", "game", "probe")) & state) for seed in range(20))
+    def test_probes_end_in_a_null_wrong_or_dead_destroy(self):
+        hit = sum(any(isinstance(o, P.Checkpoint) and o.label.startswith("probe:")
+                      for o in generate(seed, "sim", "game", "probe").ops) for seed in range(20))
         self.assertGreaterEqual(hit, 15)
+
+    def test_probes_touch_a_state_unknown(self):
+        """A dead id's destroy under id reuse, or a leave whose outcome was never read."""
+        hit = sum(bool(P.run(generate(seed, "sim", "game", "probe"), M).taint) for seed in range(20))
+        self.assertGreaterEqual(hit, 5)
 
     def test_phases_reach_caps_and_lifecycle(self):
         caps = leaves = 0

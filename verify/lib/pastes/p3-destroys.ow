@@ -52,22 +52,23 @@ variables
 		34: d4_icon_exists
 		35: d4_made
 		36: e1
-		37: detail
-		38: detail_2
-		39: detail_3
-		40: detail_4
-		41: detail_5
-		42: detail_6
-		43: detail_7
-		44: detail_8
-		45: detail_9
-		46: detail_10
-		47: make_effects_n
-		48: make_texts_n
-		49: make_bars_n
-		50: make_world_n
-		51: _hoist51
+		37: nul
+		38: detail
+		39: detail_2
+		40: detail_3
+		41: detail_4
+		42: detail_5
+		43: detail_6
+		44: detail_7
+		45: detail_8
+		46: detail_9
+		47: detail_10
+		48: make_effects_n
+		49: make_texts_n
+		50: make_bars_n
+		51: make_world_n
 		52: _hoist52
+		53: _hoist53
 }
 
 subroutines
@@ -100,6 +101,7 @@ rule("OverRust: initialize globals")
 		Global.wt = Null;
 		Global.hb = Null;
 		Global.wb = Null;
+		Global.nul = Null;
 	}
 }
 
@@ -147,19 +149,20 @@ rule("P3 destroys")
 		Wait(0.25, Ignore Condition);
 		Global.d1_reached = 2;
 		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy HUD Text of Null"));
-		Destroy HUD Text(Null);
+		Global.nul = Null;
+		Destroy HUD Text(Global.nul);
 		Wait(0.25, Ignore Condition);
 		Global.d1_reached = 3;
 		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy In-World Text of Null"));
-		Destroy In-World Text(Null);
+		Destroy In-World Text(Global.nul);
 		Wait(0.25, Ignore Condition);
 		Global.d1_reached = 4;
 		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Progress Bar HUD Text of Null"));
-		Destroy Progress Bar HUD Text(Null);
+		Destroy Progress Bar HUD Text(Global.nul);
 		Wait(0.25, Ignore Condition);
 		Global.d1_reached = 5;
 		Small Message(All Players(All Teams), Custom String("P3 D1: Destroy Progress Bar In-World Text of Null"));
-		Destroy Progress Bar In-World Text(Null);
+		Destroy Progress Bar In-World Text(Global.nul);
 		Wait(0.25, Ignore Condition);
 		Global.d1_reached = 6;
 		Global.d1_e = Entity Count - Global.e0;
@@ -253,8 +256,8 @@ rule("P3 destroys")
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global._hoist51 = Custom String("noop");
-		Global.detail_4 = Custom String("Entity Count {0}, Text Count {1}: {2}   0, 0 if harmless", Global.d1_e, Global.d1_t, ((Global.d1_e == 0) && (Global.d1_t == 0)) ? Global._hoist51 : Custom String("REMOVED SOMETHING"));
+		Global._hoist52 = Custom String("noop");
+		Global.detail_4 = Custom String("Entity Count {0}, Text Count {1}: {2}   0, 0 if harmless", Global.d1_e, Global.d1_t, ((Global.d1_e == 0) && (Global.d1_t == 0)) ? Global._hoist52 : Custom String("REMOVED SOMETHING"));
 		Create HUD Text(All Players(All Teams), Custom String("INFO  D1 destroy of Null (C20)"), Global.detail_4, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.detail_5 = Custom String("{0} (-1)", Global.d1_final);
 		If(Global.d1_final == (-1));
@@ -265,9 +268,9 @@ rule("P3 destroys")
 			Global.failed += 1;
 			Global.fail_mask += 4;
 		End;
-		Global.detail_6 = Custom String("Entity Count {0}, Text Count {1}: {2}   0, 0 if harmless", Global.d2_e, Global.d2_t, ((Global.d2_e == 0) && (Global.d2_t == 0)) ? Global._hoist51 : Custom String("REMOVED SOMETHING (id reuse? see P2)"));
+		Global.detail_6 = Custom String("Entity Count {0}, Text Count {1}: {2}   0, 0 if harmless", Global.d2_e, Global.d2_t, ((Global.d2_e == 0) && (Global.d2_t == 0)) ? Global._hoist52 : Custom String("REMOVED SOMETHING (id reuse? see P2)"));
 		Create HUD Text(All Players(All Teams), Custom String("INFO  D2 destroy of dead ids (C20)"), Global.detail_6, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_7 = Custom String("Effect(icon) {0}, Icon(effect) {1}, HUD(in-world) {2}", Global.d3_fx_icon, Global.d3_icon_fx, Custom String("{0}: {1}", Global.d3_hud_world, (((Global.d3_fx_icon == 0) && (Global.d3_icon_fx == 0)) && (Global.d3_hud_world == 0)) ? Global._hoist51 : ((((Global.d3_fx_icon == (-1)) && (Global.d3_icon_fx == (-1))) && (Global.d3_hud_world == (-1))) ? Custom String("destroys") : Custom String("mixed"))));
+		Global.detail_7 = Custom String("Effect(icon) {0}, Icon(effect) {1}, HUD(in-world) {2}", Global.d3_fx_icon, Global.d3_icon_fx, Custom String("{0}: {1}", Global.d3_hud_world, (((Global.d3_fx_icon == 0) && (Global.d3_icon_fx == 0)) && (Global.d3_hud_world == 0)) ? Global._hoist52 : ((((Global.d3_fx_icon == (-1)) && (Global.d3_icon_fx == (-1))) && (Global.d3_hud_world == (-1))) ? Custom String("destroys") : Custom String("mixed"))));
 		Create HUD Text(All Players(All Teams), Custom String("INFO  D3 wrong destroy action (C21)"), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.detail_8 = Custom String("Entity Count +{0} (2)", Global.d4_made);
 		If(Global.d4_made == 2);
@@ -278,11 +281,11 @@ rule("P3 destroys")
 			Global.failed += 1;
 			Global.fail_mask += 8;
 		End;
-		Global._hoist51 = Global.d4_made != 2;
-		Global._hoist52 = Custom String("not decided: the beam and icon were not both made");
-		Global.detail_9 = Custom String("{0}, Exists {1}: {2}", Global.d4_beam, Global.d4_beam_exists, Global._hoist51 ? Global._hoist52 : ((Global.d4_beam == (-1)) ? ((Global.d4_beam_exists == 1) ? Custom String("C22 removes beams; C18 beam True") : Custom String("C22 removes beams; C18 beam False")) : Custom String("C22: DOES NOT remove beams")));
+		Global._hoist52 = Global.d4_made != 2;
+		Global._hoist53 = Custom String("not decided: the beam and icon were not both made");
+		Global.detail_9 = Custom String("{0}, Exists {1}: {2}", Global.d4_beam, Global.d4_beam_exists, Global._hoist52 ? Global._hoist53 : ((Global.d4_beam == (-1)) ? ((Global.d4_beam_exists == 1) ? Custom String("C22 removes beams; C18 beam True") : Custom String("C22 removes beams; C18 beam False")) : Custom String("C22: DOES NOT remove beams")));
 		Create HUD Text(All Players(All Teams), Custom String("INFO  D4 Destroy Effect, a beam"), Global.detail_9, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
-		Global.detail_10 = Custom String("{0}, Exists {1}: {2}", Global.d4_icon, Global.d4_icon_exists, Global._hoist51 ? Global._hoist52 : ((Global.d4_icon_exists == 1) ? Custom String("C18 icon True") : Custom String("C18 icon False")));
+		Global.detail_10 = Custom String("{0}, Exists {1}: {2}", Global.d4_icon, Global.d4_icon_exists, Global._hoist52 ? Global._hoist53 : ((Global.d4_icon_exists == 1) ? Custom String("C18 icon True") : Custom String("C18 icon False")));
 		Create HUD Text(All Players(All Teams), Custom String("INFO  D4 Destroy Icon, an icon (C18)"), Global.detail_10, Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
 		Global.stage = 99;
 	}

@@ -17,7 +17,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pastes import gen, p5  # noqa: E402
+from pastes import game, gen, p5  # noqa: E402
+from pastes.glue_notes import as_written  # noqa: E402
 
 PASTES = HERE / "pastes"
 ROW_CALL = r'(?:report\(\d+, \d+|info\(\d+), '
@@ -36,7 +37,7 @@ def docs_glue(commit: str = "435897f") -> list:
 class Pastes(unittest.TestCase):
     def test_sources_are_current(self):
         for name, src in gen.ALL_PASTES.items():
-            self.assertEqual((PASTES / f"{name}.ovr").read_bytes(), src.encode("utf-8"), name)
+            self.assertEqual((PASTES / f"{name}.ovr").read_bytes(), as_written(src).encode("utf-8"), name)
 
     def test_manifest_names_the_builds_and_hashes(self):
         lines = (PASTES / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
@@ -120,7 +121,7 @@ class Pastes(unittest.TestCase):
                 docs = docs_glue(commit)
                 if not docs:
                     self.skipTest(f"git cannot show {commit}:docs/std/entity.md")
-                self.assertEqual(glue.rstrip("\n"), "\n".join(docs).rstrip("\n"))
+                self.assertEqual(as_written(glue).rstrip("\n"), "\n".join(docs).rstrip("\n"))
 
     def test_expected_has_hypotheses_and_simulator_columns(self):
         rows = (PASTES / "EXPECTED.tsv").read_text(encoding="utf-8").splitlines()
@@ -129,7 +130,7 @@ class Pastes(unittest.TestCase):
         self.assertRegex(head[6], r"^simulator \S+ sha256:[0-9a-f]{64}$")
         self.assertEqual({r.split("\t")[0] for r in rows[1:]}, set(gen.ALL_PASTES))
         for r in rows[1:]:
-            self.assertEqual(len(r.split("\t")), 7, r)
+            self.assertEqual(len(r.split("\t")), 8, r)
         self.assertEqual(len(rows) - 1, len(gen.EXPECTED))
         manifest = (PASTES / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
         self.assertIn(head[6].split("sha256:")[1], manifest[0])
@@ -144,6 +145,29 @@ class Pastes(unittest.TestCase):
                 self.assertIn(f"[lib-entity 435897f sha256:{lib_sha[:12]}]", r.split("\t")[6], r)
             if r.split("\t")[0] in gen.UI_PASTES:
                 self.assertIn(f"sha256:{ui_sha[:12]}]", r.split("\t")[6], r)
+
+    def test_expected_shows_the_game_reading_for_every_row(self):
+        """The eighth column is game.py's, every reading has one, and none is left over."""
+        rows = [r.split("\t") for r in (PASTES / "EXPECTED.tsv").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(rows[0][7], game.COLUMN)
+        used = set()
+        for r in rows[1:]:
+            self.assertEqual(r[7], game.game_for(*r[:3]), r[:3])
+            used |= {tuple(r[:3]) if tuple(r[:3]) in game.GAME else tuple(r[:2])}
+        self.assertEqual(used, set(game.GAME))
+
+    def test_no_text_destroy_takes_a_literal_null(self):
+        """The game refuses the import (runs 5 and 26 of 2026-12-13)."""
+        for path in sorted(PASTES.glob("*.ow")):
+            with self.subTest(paste=path.name):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"Destroy [A-Za-z -]*Text\(Null\)")
+
+    def test_no_paste_holds_a_filtered_word(self):
+        """The profanity filter refuses a rule title with this word (runs 18, 19)."""
+        word = "F4" + "g"
+        for path in sorted(PASTES.glob("*.ov*")) + sorted(PASTES.glob("*.ow")):
+            with self.subTest(paste=path.name):
+                self.assertNotIn(word.lower(), path.read_text(encoding="utf-8").lower())
 
     def test_p5_ui_uses_the_documented_glue_rules(self):
         """P5-ui's U1 is docs/std/ui.md's block at lib-ui-3 067ce5c verbatim, and its U2 the docs' U2 with
@@ -161,9 +185,9 @@ class Pastes(unittest.TestCase):
 
         self.assertIn(p5ui.GLUE, gen.UI_PASTES["p5-ui"])
         self.assertIn(p5ui.GLUE_2344486, gen.BEFORE_PASTES["p5-ui@2344486"])
-        self.assertEqual([p5ui.GLUE_2344486.rstrip("\n")], [b.rstrip("\n") for b in blocks("2344486")])
+        self.assertEqual([as_written(p5ui.GLUE_2344486).rstrip("\n")], [b.rstrip("\n") for b in blocks("2344486")])
         u1, u2 = blocks("067ce5c")
-        self.assertEqual(p5ui.U1, u1)
+        self.assertEqual(as_written(p5ui.U1), u1)
         own = p5ui.U2
         for line in p5ui.U2_OWN:
             self.assertEqual(own.count(line), 1, line)

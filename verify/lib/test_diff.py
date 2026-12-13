@@ -24,7 +24,6 @@ from refmodel.obs import Trace, compare, is_unknown  # noqa: E402
 from refmodel.params import Params  # noqa: E402
 
 M = Params.measured()
-HYP = M.with_value("exists_after_destroy.icon", "yes")  # a concrete simulator reading
 
 try:
     BINARY = sim.find_binary()
@@ -37,7 +36,8 @@ POOL = 60  # candidate sequences: run.sequences(POOL, 1000), as the README run
 # itself differs from the measured row the mutant flips (README findings).
 # None since 019ace8: C19 went with d5d1361 and T8 with sim-ledger, so
 # no_left_event_on_bot_leave (EXTRA_MODEL_MUTANTS) must be killed too.
-KNOWN_SURVIVORS: dict[str, str] = {}
+_LEFT = "only `game` sequences arm the left rule's readings; test_the_left_rule_reads_as_in_game kills it"
+KNOWN_SURVIVORS: dict[str, str] = {"left_rule_reads_leaver_yes": _LEFT, "leaver_exists_yes": _LEFT}
 
 
 def pick(seqs):
@@ -61,10 +61,10 @@ class Classifier(unittest.TestCase):
     def _cls(self, kind, field, value):
         s = P.Seq(ops=(P.Create(kind, "a"), P.Destroy("effect" if kind == "effect" else kind, "a"),
                        P.Checkpoint("k")), players=("host",), vars=(("a", kind),))
-        good = P.run(s, HYP).obs[0]
+        good = P.run(s, M).obs[0]
         bad = good.__class__(**{**good.__dict__, field: value})
         _, _, fs = run.classify(s, Trace(obs=(bad,)))
-        return {f.cls for f in fs}
+        return {f.cls for f in fs if f.field == field}
 
     def test_unmeasured_kinds_are_assumed_not_discrepancies(self):
         self.assertEqual(self._cls("icon", "entity_count", 1), {"assumed"})   # C7b
@@ -131,6 +131,19 @@ class EndToEnd(unittest.TestCase):
                 continue
             with self.subTest(mutant=name):
                 self.assertTrue(kills[name], f"{name} agrees with the simulator as well as the model")
+
+    def test_the_left_rule_reads_as_in_game(self):
+        """C32, C33: the leaver's tag reads 0, it does not exist, it equals the
+        stored reference; and both model mutants of those rows are killed."""
+        s = P.Seq(ops=(P.Join("b1"), P.LeftRuleReads("b1"), P.Checkpoint("pre"), P.Leave("b1"), P.Checkpoint("k")),
+                  players=("host", "b1"), vars=())
+        res, r = run.run_one(s, BINARY)
+        self.assertEqual(res.findings, [])
+        life = dict(r.trace.obs[-1].lifecycle)
+        self.assertEqual((life["left_fired"], life["left_tag"], life["left_exists"], life["left_eq"]), (1, 0, 0, 1))
+        kills = run.mutant_kills([(P.lower(s), r.trace)])
+        for name in KNOWN_SURVIVORS:
+            self.assertTrue(kills[name], name)
 
     def test_emitted_program_is_a_pure_function_of_the_sequence(self):
         s = P.lower(generate(1001, "sim", "lib", "regression"))

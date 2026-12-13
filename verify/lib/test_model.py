@@ -46,11 +46,20 @@ class ContractCoverage(unittest.TestCase):
 
     def test_unknown_params_default_unknown(self):
         keys = M.unknown_keys()
-        for k in ("id_reuse", "destroy_null", "destroy_dead", "destroy_wrong_kind", "lce_after_wait",
-                  "leave_removes_own.beam", "exists_after_destroy.icon"):
-            self.assertIn(k, keys)
-        for k in ("entity_cap", "text_refused_lti", "leave_removes_own.hud", "exists_after_leave.icon"):
-            self.assertNotIn(k, keys)
+        self.assertEqual(keys, ["id_reuse", "exists_after_leave.beam", "exists_after_leave.effect",
+                                "leave_removes_own.world_bar", "leave_removes_viewer_only.beam",
+                                "leave_removes_viewer_only.hud_bar", "leave_removes_viewer_only.world",
+                                "leave_removes_viewer_only.world_bar"])
+
+    def test_the_2026_12_13_readings(self):
+        """What the sitting measured, as the game showed it (NOTES.md runs 1-9, 21, 25)."""
+        for key, value in (("exists_after_destroy.icon", "no"), ("exists_after_destroy.beam", "yes"),
+                           ("destroy_null", "noop"), ("destroy_dead", "noop"), ("destroy_wrong_kind", "noop"),
+                           ("lce_after_wait", "global_last"), ("leave_removes_own.beam", "yes"),
+                           ("leave_removes_own.world", "yes"), ("leave_removes_own.hud_bar", "yes"),
+                           ("leave_removes_viewer_only.icon", "no"), ("left_rule_reads_leaver", "no"),
+                           ("leaver_exists_in_left_tick", "no"), ("leaver_equals_stored", "yes")):
+            self.assertEqual(M.get(key), value, key)
 
 
 class Pools(unittest.TestCase):
@@ -95,9 +104,10 @@ class Pools(unittest.TestCase):
         self.assertEqual(o.entity_count, 128)
         self.assertEqual(o.handle("b"), 128)
 
-    def test_c7_c8_c14_measured_for_effects_only(self):
-        """C7, C8 and C14 were measured on effects (and C14 on texts); the
-        other kinds rest on the assumed rows C7b, C8b and C14b."""
+    def test_c7_c14_measured_for_effects_only(self):
+        """C7 and C14 were measured on effects (and C14 on texts); the other
+        kinds rest on the assumed rows C7b and C14b. C8 was measured on
+        effects, then (C8b, P7 B) on icons and beams."""
         def rows_after(kind):
             s = seq(P.Create(kind, "a"), P.Destroy("effect" if kind in ("effect", "beam") else kind, "a"),
                     P.Checkpoint("k"), vars=[("a", kind)])
@@ -110,8 +120,18 @@ class Pools(unittest.TestCase):
         for kind, extra in (("icon", {("h:a", ("C14b",)), ("h:@lce", ("C14b",))}), ("effect", set())):
             o = last(seq(P.Create(kind, "a"), P.Checkpoint("k"), vars=[("a", kind)]))
             self.assertEqual(set(o.extra), extra, kind)
-        for row in ("C7b", "C8b", "C14b"):
-            self.assertEqual(contract.status(row), "assumed")
+        for row, status in (("C7b", "assumed"), ("C8b", "measured"), ("C14b", "assumed")):
+            self.assertEqual(contract.status(row), status, row)
+
+    def test_c9_measured_for_hud_texts_only(self):
+        def rows(first, then):
+            s = seq(P.CreateN("hud", 127, 20), P.Create(first, "a"), P.Destroy(first, "a"), P.Create(then, "b"),
+                    P.Checkpoint("k"), vars=[("a", first), ("b", then)])
+            return {"C9", "C9b"} & set(last(s).rows)
+        self.assertEqual(rows("hud", "hud"), {"C9"})
+        self.assertEqual(rows("hud", "world"), {"C9b"})
+        self.assertEqual(rows("world", "hud"), {"C9b"})
+        self.assertEqual(contract.status("C9b"), "assumed")
 
     def test_c9_text_slot_same_tick_param(self):
         s = seq(P.CreateN("hud", 127, 20), P.Create("hud", "a"), P.Destroy("hud", "a"), P.Create("hud", "b"),
@@ -132,8 +152,9 @@ class Pools(unittest.TestCase):
         s = seq(P.Create("effect", "a"), P.Create("icon", "b"), P.Destroy("effect", "a"), P.Destroy("icon", "b"),
                 P.Checkpoint("k"), vars=[("a", "effect"), ("b", "icon")])
         e = dict(last(s).exists)
-        self.assertEqual(e["a"], 1)
-        self.assertTrue(is_unknown(e["b"]))
+        self.assertEqual((e["a"], e["b"]), (1, 0))
+        s = seq(P.Create("beam", "a"), P.Destroy("effect", "a"), P.Checkpoint("k"), vars=[("a", "beam")])
+        self.assertEqual(dict(last(s).exists)["a"], 1)
 
     def test_c19_c26_c28_leave_removes_own_and_icon_reads_false(self):
         s = seq(P.Join("b1"), P.Create("icon", "i", "b1", "all"), P.Create("hud", "t", "b1", "all"),
@@ -152,21 +173,35 @@ class Pools(unittest.TestCase):
         self.assertEqual((o.entity_count, o.text_count), (2, 1))
 
     def test_c30_unknown_leave_taints_and_hypotheses_decide(self):
-        s = seq(P.Join("b1"), P.Create("beam", None, "b1", "all"), P.Leave("b1"), P.Checkpoint("k"))
-        self.assertTrue(is_unknown(last(s).entity_count))
-        counts = {a["leave_removes_own.beam"]: P.run(s, p).obs[-1].entity_count
+        s = seq(P.Join("b1"), P.Create("world_bar", None, "b1", "all"), P.Leave("b1"), P.Checkpoint("k"))
+        self.assertTrue(is_unknown(last(s).text_count))
+        self.assertEqual(P.run(s, M).taint, ("C30b",))
+        counts = {a["leave_removes_own.world_bar"]: P.run(s, p).obs[-1].text_count
                   for a, p in hypotheses(P.run(s, M).touched)}
         self.assertEqual(counts, {"yes": 0, "no": 1})
 
+    def test_c30_the_leavers_own_beam_text_and_bar_go(self):
+        s = seq(P.Join("b1"), P.Create("beam", None, "b1", "all"), P.Create("world", None, "b1", "all"),
+                P.Create("hud_bar", None, "b1", "all"), P.Leave("b1"), P.Checkpoint("k"))
+        self.assertEqual((last(s).entity_count, last(s).text_count), (0, 0))
+
+    def test_c32_c33_the_left_rule(self):
+        """The leaver's tag reads 0 (not 42), it does not exist, it equals the stored reference."""
+        s = seq(P.Join("b1"), P.LeftRuleReads("b1"), P.Leave("b1"), P.Checkpoint("k"))
+        life = dict(last(s).lifecycle)
+        self.assertEqual((life["left_tag"], life["left_exists"], life["left_eq"]), (0, 0, 1))
+
     def test_c20_destroy_null(self):
         s = seq(P.Destroy("effect", "a"), P.Checkpoint("k"), vars=[("a", "effect")])
-        self.assertTrue(is_unknown(last(s).entity_count))
-        self.assertEqual(last(s, M.with_value("destroy_null", "noop")).entity_count, 0)
+        self.assertEqual(last(s).entity_count, 0)
         self.assertTrue(last(s, M.with_value("destroy_null", "fault")).halted)
 
     def test_c21_wrong_kind(self):
         s = seq(P.Create("icon", "a"), P.Destroy("effect", "a"), P.Checkpoint("k"), vars=[("a", "icon")])
-        self.assertEqual(last(s, M.with_value("destroy_wrong_kind", "noop")).entity_count, 1)
+        self.assertEqual(last(s).entity_count, 1)
+        self.assertIn("C21", last(s).rows)
+        other = seq(P.Create("icon", "a"), P.Destroy("hud", "a"), P.Checkpoint("k"), vars=[("a", "icon")])
+        self.assertIn("C21b", last(other).rows)
         self.assertEqual(last(s, M.with_value("destroy_wrong_kind", "destroys")).entity_count, 0)
 
     def test_c22_destroy_effect_removes_beams(self):
@@ -185,8 +220,7 @@ class Pools(unittest.TestCase):
 
     def test_c16_own_rule_creation_and_main_lce(self):
         s = seq(P.Join("b1"), P.Create("effect", None, "b1", "all"), P.Checkpoint("k"))
-        self.assertTrue(is_unknown(last(s).handle("@lce")))
-        self.assertEqual(last(s, M.with_value("lce_after_wait", "global_last")).handle("@lce"), 0)
+        self.assertEqual(last(s).handle("@lce"), 0)
         self.assertEqual(last(s, M.with_value("lce_after_wait", "own_last")).handle("@lce"), -2)
 
     def test_state_is_immutable(self):
@@ -224,7 +258,7 @@ class LibSpec(unittest.TestCase):
                 vars=[("a", "effect")], pools=self.POOLS)
         lowered = P.lower(s, M.with_value("destroy_null", "noop"))
         self.assertIn(P.Destroy("effect", "a"), lowered.ops)
-        self.assertIn("destroy_null", P.run(s, M).touched)
+        self.assertIn("C20", P.run(s, M).obs[-1].rows)
 
     def test_release_gone_and_recycle_oldest(self):
         s = seq(P.Join("b1"), P.Create("effect", "a"), L.Keep("P", "a", "b1"), P.Create("effect", "b"),

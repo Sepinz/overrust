@@ -17,7 +17,11 @@ each to .ow with `overrust compile`, runs each through `overrust simulate`
   file, bytes, sha256 (sources and pastes);
 * EXPECTED.tsv: for every reading, what it shows under each value of the
   parameter it decides (so the sitting's reading decides the parameter),
-  and a last column with what that build's simulator shows (not evidence).
+  a column with what that build's simulator shows (not evidence), and a
+  last column with what the game showed on 2026-12-13 (game.py).
+
+`--only NAME` rewrites one paste with the build MANIFEST.tsv already names
+for it, and its lines there; EXPECTED.tsv keeps its predictions.
 
 Every header is a fixed label of at most HEADER_MAX characters; readings
 and verdicts go in the subheader. A reading about an entity is decided
@@ -49,6 +53,8 @@ sys.path.insert(0, str(HERE.parent))
 
 from diff.sim import find_binary, identify  # noqa: E402
 from pastes import p5, p5ui, p6, p7  # noqa: E402
+from pastes.game import COLUMN, game_for  # noqa: E402
+from pastes.glue_notes import as_written  # noqa: E402
 
 SETTINGS = """settings {{
     main {{
@@ -540,13 +546,16 @@ rule "P2 ids" {
 
 # ---------------------------------------------------------------- P3 destroys
 
+# The game refuses a literal Null in the four text destroys at import (runs 5
+# and 26 of 2026-12-13), so they take `nul`, set to Null just before the first.
+# Destroy Effect and Destroy Icon accept the literal.
 DESTROY_NULL = [
     ("destroy_effect(null);", "Destroy Effect"),
     ("destroy_icon(null);", "Destroy Icon"),
-    ("destroy_hud_text(null);", "Destroy HUD Text"),
-    ("destroy_in_world_text(null);", "Destroy In-World Text"),
-    ("destroy_progress_bar_hud_text(null);", "Destroy Progress Bar HUD Text"),
-    ("destroy_progress_bar_in_world_text(null);", "Destroy Progress Bar In-World Text"),
+    ("destroy_hud_text(nul);", "Destroy HUD Text"),
+    ("destroy_in_world_text(nul);", "Destroy In-World Text"),
+    ("destroy_progress_bar_hud_text(nul);", "Destroy Progress Bar HUD Text"),
+    ("destroy_progress_bar_in_world_text(nul);", "Destroy Progress Bar In-World Text"),
 ]
 
 
@@ -554,6 +563,8 @@ def _p3_null_steps() -> str:
     out = []
     for i, (call, name) in enumerate(DESTROY_NULL):
         out.append(f'    small_message(all_players(), "P3 D1: {name} of Null");')
+        if call == "destroy_hud_text(nul);":
+            out.append("    nul = null;")
         out.append(f"    {call}")
         out.append("    wait(0.25);")
         out.append(f"    d1_reached = {i + 1};")
@@ -588,6 +599,7 @@ global d4_icon: Number = 0;
 global d4_icon_exists: Number = 0;
 global d4_made: Number = 0;
 global e1: Number = 0;
+global nul = null;
 
 #[subroutine(global)]
 fn make_six() {
@@ -1102,14 +1114,55 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def with_game(lines: list[str]) -> list[str]:
+    """EXPECTED.tsv's lines with the game's reading as their eighth column."""
+    out = ["\t".join(lines[0].split("\t")[:7] + [COLUMN])]
+    for line in lines[1:]:
+        cells = line.split("\t")[:7]
+        out.append("\t".join(cells + [game_for(*cells[:3])]))
+    return out
+
+
+def write_lines(path: Path, lines: list[str]) -> None:
+    path.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+
+
+def regenerate_one(name: str, binary) -> int:
+    """Rewrite one P1-P4/P6 paste and its MANIFEST lines, keeping every other
+    byte. The build must be the one MANIFEST's first line names."""
+    manifest = (HERE / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
+    if identify(binary)["sha256"] not in manifest[0]:
+        sys.stderr.write(f"{binary} is not the build of MANIFEST.tsv's first line\n")
+        return 1
+    files = [HERE / f"{name}.ovr", HERE / f"{name}.ow"]
+    files[0].write_bytes(PASTES[name].encode("utf-8"))
+    r = subprocess.run([str(binary), "compile", str(files[0]), "-o", str(files[1])], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(r.stderr)
+        return 1
+    g = simulate(binary, files[0])
+    if g.get("stage") != 99 or g.get("failed") != 0:
+        sys.stderr.write(f"{name}: simulator run stage {g.get('stage')}, {g.get('failed')} control rows failed\n")
+        return 1
+    new = {f.name: f"{f.name}\t{f.stat().st_size}\t{sha(f)}" for f in files}
+    write_lines(HERE / "MANIFEST.tsv", [new.get(line.split("\t")[0], line) for line in manifest])
+    expected = (HERE / "EXPECTED.tsv").read_text(encoding="utf-8").splitlines()
+    write_lines(HERE / "EXPECTED.tsv", with_game(expected))
+    print("\n".join(new.values()))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Write, compile and simulate the P1-P7 pastes.")
     ap.add_argument("--overrust", help="the overrust binary (else $OVERRUST)")
     ap.add_argument("--entity-overrust", help="a lib-entity 435897f build, for P7 (else $OVERRUST_ENTITY)")
     ap.add_argument("--entity-fix-overrust", help="a lib-ui-3 067ce5c build, for P5 (else $OVERRUST_ENTITY_FIX)")
     ap.add_argument("--ui-overrust", help="a lib-ui-3 067ce5c build, for P5-ui (else $OVERRUST_UI)")
+    ap.add_argument("--only", choices=sorted(PASTES), help="rewrite this paste only, with the build MANIFEST.tsv names")
     a = ap.parse_args(argv)
     binary = find_binary(a.overrust)
+    if a.only:
+        return regenerate_one(a.only, binary)
     build = identify(binary)
     lib_binary = find_binary(a.entity_overrust or os.environ.get("OVERRUST_ENTITY"))
     lib_build = identify(lib_binary)
@@ -1123,7 +1176,7 @@ def main(argv=None) -> int:
             + [(n, s, ui_binary, LIB_SECONDS[n]) for n, s in UI_PASTES.items()])
     for name, src, binary, seconds in jobs:
         p = HERE / f"{name}.ovr"
-        p.write_bytes(src.encode("utf-8"))
+        p.write_bytes(as_written(src).encode("utf-8"))
         files.append(p)
         out = HERE / f"{name}.ow"
         r = subprocess.run([str(binary), "compile", str(p), "-o", str(out)], capture_output=True, text=True)
@@ -1146,7 +1199,7 @@ def main(argv=None) -> int:
     lines = [stamp, lib_stamp, fix_stamp, ui_stamp, "file\tbytes\tsha256"]
     for f in files:
         lines.append(f"{f.name}\t{f.stat().st_size}\t{sha(f)}")
-    (HERE / "MANIFEST.tsv").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    write_lines(HERE / "MANIFEST.tsv", lines)
     col = f"simulator {build['git_describe']} sha256:{build['sha256']}"
     exp = [f"paste\trow\treading\tcontract\tparameter\texpected\t{col}"]
     for row in EXPECTED:
@@ -1158,7 +1211,7 @@ def main(argv=None) -> int:
         if row[0] in UI_PASTES:
             got = f"[lib-ui-3 {UI_COMMIT} sha256:{ui_build['sha256'][:12]}] {got}"
         exp.append("\t".join(row + (got,)))
-    (HERE / "EXPECTED.tsv").write_bytes(("\n".join(exp) + "\n").encode("utf-8"))
+    write_lines(HERE / "EXPECTED.tsv", with_game(exp))
     print("\n".join(lines))
     return 0
 

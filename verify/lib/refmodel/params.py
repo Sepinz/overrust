@@ -8,30 +8,31 @@ its evidence. Per-kind fields are tuples of (kind, value) pairs so that
 |---|---|---|---|
 | entity_cap | 128 | C1 | measured |
 | text_cap | 128 | C2 | measured |
-| bars_share_text_cap | yes | C3 | derived (L2 counts all four kinds) |
-| text_refused_lti | keep | C11 | measured on 2.25.1, one run (L1) |
+| bars_share_text_cap | yes | C3 | measured (P1 T4) |
+| text_refused_lti | keep | C11 | measured on 2.25.1 (L1) and 2.26 (P1 T1) |
 | entity_refused_lce | null | C10 | measured (`keep` exists only for mutants) |
-| text_slot_same_tick | yes | C9 | assumed (E3 used effects) |
-| destroy_effect_removes_beam | yes | C22 | assumed (documentation) |
-| id_reuse | unknown | C13 | unknown (finding 2) |
-| lce_after_wait | unknown | C16 | unknown |
-| exists_after_destroy.effect | yes | C17 | measured (U14) |
-| exists_after_destroy.icon/.beam | unknown | C18 | unknown |
+| text_slot_same_tick | yes | C9 | measured for HUD texts (P1 T5); C9b assumed for the others |
+| destroy_effect_removes_beam | yes | C22 | measured (P3 D4); C22b, Destroy All Effects, assumed |
+| id_reuse | unknown | C13 | unknown (none seen in P2's cycles: bounded evidence) |
+| lce_after_wait | global_last | C16 | measured (P6 A1) |
+| exists_after_destroy.effect | yes | C17 | measured (U14, P3 D0) |
+| exists_after_destroy.icon/.beam | no / yes | C18 | measured (P3 D4) |
 | exists_after_leave.icon | no | C19 | measured (E5d) |
-| exists_after_leave.effect/.beam | unknown | C19 | unknown (E5d's effect digit carries no information) |
-| destroy_null | unknown | C20 | unknown |
-| destroy_dead | unknown | C20 | unknown |
-| destroy_wrong_kind | unknown | C21 | unknown |
+| exists_after_leave.effect/.beam | unknown | C19b | unknown (E5d's effect digit carries no information) |
+| destroy_null | noop | C20 | measured (P3 D1) |
+| destroy_dead | noop | C20 | measured (P3 D2, P6 W4, W5) |
+| destroy_wrong_kind | noop | C21 | measured for three pairs (P3 D3); C21b assumed for the others |
 | leave_removes_own.hud | yes | C26 | measured (N3) |
-| leave_removes_own.effect/.icon | yes | C28 | derived (E5d reading (a)) |
-| leave_removes_own.beam/.world/.hud_bar/.world_bar | unknown | C30 | unknown |
+| leave_removes_own.effect/.icon | yes | C28 | measured (P4 V1, V2) |
+| leave_removes_own.beam/.world/.hud_bar | yes | C30 | measured (P4 V3, V4; P6 W5) |
+| leave_removes_own.world_bar | unknown | C30b | unknown |
 | leave_removes_viewer_only.hud | no | C27 | measured (L6) |
-| leave_removes_viewer_only.effect | no | C29 | derived (E5d reading (a)) |
-| leave_removes_viewer_only.others | unknown | - | unknown |
+| leave_removes_viewer_only.effect/.icon | no | C29 | measured (P4 V5) |
+| leave_removes_viewer_only.others | unknown | C27b | unknown |
 | left_event_on_bot_leave | yes | T8 | measured (events T8) |
-| left_rule_reads_leaver | unknown | C32 | unknown |
-| leaver_exists_in_left_tick | unknown | C33 | unknown |
-| leaver_equals_stored | unknown | C33 | unknown |
+| left_rule_reads_leaver | no | C32 | measured (P4 V6, P8, P9) |
+| leaver_exists_in_left_tick | no | C33 | measured (P4 V6, P7 A) |
+| leaver_equals_stored | yes | C33 | measured (P4 V6, P7 A) |
 | burst_limit | None | C23 | assumed (~20); the generator enforces 8 for the game, 20 for the simulator |
 
 `Params.measured()` is the default. `hypotheses(keys)` enumerates the
@@ -62,18 +63,18 @@ class Params:
     text_slot_same_tick: str = "yes"
     destroy_effect_removes_beam: str = "yes"
     id_reuse: str = "unknown"
-    lce_after_wait: str = "unknown"
-    exists_after_destroy: tuple = _per_kind(effect="yes", hud="n/a", hud_bar="n/a", world="n/a", world_bar="n/a")
+    lce_after_wait: str = "global_last"
+    exists_after_destroy: tuple = _per_kind(effect="yes", icon="no", beam="yes", hud="n/a", hud_bar="n/a", world="n/a", world_bar="n/a")
     exists_after_leave: tuple = _per_kind(icon="no", hud="n/a", hud_bar="n/a", world="n/a", world_bar="n/a")
-    destroy_null: str = "unknown"
-    destroy_dead: str = "unknown"
-    destroy_wrong_kind: str = "unknown"
-    leave_removes_own: tuple = _per_kind(hud="yes", effect="yes", icon="yes")
-    leave_removes_viewer_only: tuple = _per_kind(hud="no", effect="no")
+    destroy_null: str = "noop"
+    destroy_dead: str = "noop"
+    destroy_wrong_kind: str = "noop"
+    leave_removes_own: tuple = _per_kind(hud="yes", effect="yes", icon="yes", beam="yes", world="yes", hud_bar="yes")
+    leave_removes_viewer_only: tuple = _per_kind(hud="no", effect="no", icon="no")
     left_event_on_bot_leave: str = "yes"
-    left_rule_reads_leaver: str = "unknown"
-    leaver_exists_in_left_tick: str = "unknown"
-    leaver_equals_stored: str = "unknown"
+    left_rule_reads_leaver: str = "no"
+    leaver_exists_in_left_tick: str = "no"
+    leaver_equals_stored: str = "yes"
     burst_limit: int | None = None
 
     @staticmethod
@@ -132,9 +133,9 @@ ROW_OF: dict[str, str] = {
     "entity_cap": "C1", "text_cap": "C2", "bars_share_text_cap": "C3",
     "text_refused_lti": "C11", "entity_refused_lce": "C10", "text_slot_same_tick": "C9",
     "destroy_effect_removes_beam": "C22", "id_reuse": "C13", "lce_after_wait": "C16",
-    "exists_after_destroy": "C18", "exists_after_leave": "C19", "destroy_null": "C20",
-    "destroy_dead": "C20", "destroy_wrong_kind": "C21", "leave_removes_own": "C30",
-    "leave_removes_viewer_only": "C29", "left_event_on_bot_leave": "T8",
+    "exists_after_destroy": "C18", "exists_after_leave": "C19b", "destroy_null": "C20",
+    "destroy_dead": "C20", "destroy_wrong_kind": "C21", "leave_removes_own": "C30b",
+    "leave_removes_viewer_only": "C27b", "left_event_on_bot_leave": "T8",
     "left_rule_reads_leaver": "C32", "leaver_exists_in_left_tick": "C33",
     "leaver_equals_stored": "C33", "burst_limit": "C23",
 }
