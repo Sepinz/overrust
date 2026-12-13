@@ -12,6 +12,9 @@
 //! * Q13 (`array.write-cap`): `a[1500] = 7` on an empty array. Control:
 //!   1,100 appends keep 1,000 (L4).
 //!
+//! Q12a and Q12b carry the merged phase3/main simulator's predictions
+//! (PREDICTIONS-main.md).
+//!
 //! Layout and row kinds as in num-a.ovr (see README.md).
 
 settings {
@@ -164,14 +167,14 @@ rule "row 7: Q8 F4c Q12 Q13" {
     hay = [[[5 * one]], [one]] as Any;
     needle = [[5 * one]] as Any;
     let e2 = idx();
-    sim(true, 3, 16, "Q12a  [] in [[1,2],[0]]  [[5]] in [[[5]],[1]]", e1 == -1 && e2 == 0, format!("{}   {}  (sim -1 0)", e1, e2));
+    sim(true, 3, 16, "Q12a  [] in [[1,2],[0]]  [[5]] in [[[5]],[1]]", e1 == 2 && e2 == -1, format!("{}   {}  (sim 2 -1)", e1, e2));
     hay = [[[one], [5 * one]]] as Any;
     needle = (5 * one) as Any;
     let e3 = idx();
     hay = [vector(5 * one, 0, 0)] as Any;
     needle = [5 * one, 6 * one] as Any;
     let e4 = idx();
-    sim(true, 4, 32, "Q12b  5 in [[[1],[5]]]  [5,6] in [(5,0,0)]", e3 == -1 && e4 == -1, format!("{}   {}  (sim -1 -1)", e3, e4));
+    sim(true, 4, 32, "Q12b  5 in [[[1],[5]]]  [5,6] in [(5,0,0)]", e3 == 1 && e4 == -1, format!("{}   {}  (sim 1 -1)", e3, e4));
 
     // --------------------------------------------------------------- Q13
     stage = 4;

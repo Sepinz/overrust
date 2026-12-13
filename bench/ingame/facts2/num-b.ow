@@ -158,8 +158,8 @@ rule("row 2b: Q9 Q14 Q15")
 		Global._tmp1 = Global.t < 2;
 		Global._tmp0 = Global.t > 0;
 		Global._tmp2 = Global.f > (-1);
-		Global._tmp3 = Custom String("{0} {1} {2}  (sim True True True)", Global._tmp1, Global._tmp0, Global._tmp2);
-		If((Global._tmp1 && Global._tmp0) && Global._tmp2);
+		Global._tmp3 = Custom String("{0} {1} {2}  (sim True True False)", Global._tmp1, Global._tmp0, Global._tmp2);
+		If((Global._tmp1 && Global._tmp0) && (!Global._tmp2));
 			Global.values_11 = Global._tmp3;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q14a  True<2  True>0  False>-1"), Global.values_11, Null, Right, 3, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
@@ -172,8 +172,8 @@ rule("row 2b: Q9 Q14 Q15")
 		Global._tmp3 = Global.f >= Global.f;
 		Global._tmp0 = Global.t <= 1;
 		Global._tmp1 = 0 > Global.f;
-		Global._tmp2 = Custom String("{0} {1} {2}  (sim True True False)", Global._tmp3, Global._tmp0, Global._tmp1);
-		If((Global._tmp3 && Global._tmp0) && (!Global._tmp1));
+		Global._tmp2 = Custom String("{0} {1} {2}  (sim True True True)", Global._tmp3, Global._tmp0, Global._tmp1);
+		If((Global._tmp3 && Global._tmp0) && Global._tmp1);
 			Global.values_13 = Global._tmp2;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q14b  False>=False  True<=1  0>False"), Global.values_13, Null, Right, 4, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;

@@ -11,16 +11,16 @@ Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 t
    1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9b  1+d==1, d=30 50 70 e-6, False False False  (sim False False False), null, Left, 4, Green, White, White, None, Default Visibility)   [num-b.ow:124]
    1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9d  1000+d==1000, d=0.002 0.005, False False  (sim False False), null, Left, 5, Green, White, White, None, Default Visibility)   [num-b.ow:138]
    1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q14c  False<0, True  (True, 12-12 F1q), null, Right, 2, Sky Blue, White, White, None, Default Visibility)   [num-b.ow:151]
-   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q14a  True<2  True>0  False>-1, True True False  (sim True True True), null, Right, 3, Red, White, White, None, Default Visibility)   [num-b.ow:168]
-   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  Q14b  False>=False  True<=1  0>False, True True True  (sim True True False), null, Right, 4, Red, White, White, None, Default Visibility)   [num-b.ow:182]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q14a  True<2  True>0  False>-1, True True False  (sim True True False), null, Right, 3, Green, White, White, None, Default Visibility)   [num-b.ow:164]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q14b  False>=False  True<=1  0>False, True True True  (sim True True True), null, Right, 4, Green, White, White, None, Default Visibility)   [num-b.ow:178]
    1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q15c  alive dead of Null; host, True False True  (True False True, 12-12 F5a), null, Right, 5, Sky Blue, White, White, None, Default Visibility)   [num-b.ow:197]
    1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q15a  alive(5) dead(5) alive(0,0,0), False True False  (sim False True False), null, Right, 6, Green, White, White, None, Default Visibility)   [num-b.ow:210]
 
 global variables at the end:
     stage = 99
-    passed = 4
-    failed = 2
-    fail_mask = 24
+    passed = 6
+    failed = 0
+    fail_mask = 0
     ctrl_ok = 3
     ctrl_bad = 0
     one = 1
@@ -39,17 +39,17 @@ global variables at the end:
     values_8 = 0
     values_9 = True  (True, 12-12 F1q)
     values_10 = 0
-    values_11 = 0
-    values_12 = True True False  (sim True True True)
-    values_13 = 0
-    values_14 = True True True  (sim True True False)
+    values_11 = True True False  (sim True True False)
+    values_12 = 0
+    values_13 = True True True  (sim True True True)
+    values_14 = 0
     values_15 = True False True  (True False True, 12-12 F5a)
     values_16 = 0
     values_17 = False True False  (sim False True False)
     values_18 = 0
 
-work: 103 actions and 581 values evaluated (0.2 and 1.2 per tick)
-busiest tick: 74 actions, 455 values
+work: 101 actions and 577 values evaluated (0.2 and 1.2 per tick)
+busiest tick: 72 actions, 451 values
 
 not measured in game (the run rests on these; see docs/fidelity.md):
     contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [num-b.ow:81]

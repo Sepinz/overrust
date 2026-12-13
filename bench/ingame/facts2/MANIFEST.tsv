@@ -1,11 +1,11 @@
 file	sha256	source	compiler	sim_build
-arrays.ow	1fbea5c0e290c9b72ae93b4b3e0ccc2eb4232db53a25e792883b9f5a02575a3f	arrays.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-life.ow	5ba1844d767589afc166d48452073ae6ce0898de46589adf4b740af670719aa3	life.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-num-a.ow	11a4cb5c97e42982d62376697e2fa24419ac2d6161b98abb0a81fac3344be83f	num-a.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-num-b.ow	657364c3e1502a7c66ea1a1f1d100db2a7711c06564ca303c8f33fe0a69c5ca1	num-b.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-r9-f1f.ow	8899fc407d93a205a767f56355ed210a574fd338f95448126e3b00632e03cec9	r9-f1f.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-r9-f4g.ow	6bc39b87c49ba534eaeb6703a7d635a83c1ab4fbf3c6de98188290aae9d05eb2	r9-f4g.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
-world-tdm.ow	0e3bf5b0b1d327c22a0f6cf388d1745f96ff88edb43a5dc02fb8281f6ab4cd5a	world-tdm.ovr	overrust-rc4 27112256	phase3/main 67964c6 595cbc8b
+arrays.ow	c82ac2963928a51c3f5dc3c9e97798c64e66193df5d67f41376ec80ce45bdf46	arrays.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
+life.ow	5ba1844d767589afc166d48452073ae6ce0898de46589adf4b740af670719aa3	life.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
+num-a.ow	73dacf52a9332cbaac5d49a3e04371697d434520ca3f01485a59b262619295eb	num-a.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
+num-b.ow	ff285a662198a368f74e485eff94e35b932bcf57d66b11b14d181923ece2d710	num-b.ovr	overrust phase3/main 70ecf17 08e02d3d	phase3/main 70ecf17 08e02d3d
+r9-f1f.ow	8899fc407d93a205a767f56355ed210a574fd338f95448126e3b00632e03cec9	r9-f1f.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
+r9-f4g.ow	6bc39b87c49ba534eaeb6703a7d635a83c1ab4fbf3c6de98188290aae9d05eb2	r9-f4g.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
+world-tdm.ow	0e3bf5b0b1d327c22a0f6cf388d1745f96ff88edb43a5dc02fb8281f6ab4cd5a	world-tdm.ovr	overrust-rc4 27112256	phase3/main 70ecf17 08e02d3d
 f4g-bisect/b0-bare.ow	ba72a5bccb47c9f1051c5a067b76c55d5f25b14e127d46215e2d927007619bce	hand-written (from 12-12 f4g-bare)	-	-
 f4g-bisect/b1-nobot.ow	da8de484eff368a80abc8042c104064318db608b3b01bc9c55cfdaba75d5b6e4	hand-written (from 12-12 f4g-bare)	-	-
 f4g-bisect/b2-team2.ow	fe3b51a59e4ca98c76cf6abc7fade74e34359f8e7fdbcb485837801dcc0db9e8	hand-written (from 12-12 f4g-bare)	-	-

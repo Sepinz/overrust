@@ -8,19 +8,25 @@ They have not been run in game yet.
   NOTES 2g, 2j, 2n, 2q and 2r of `C:/OverRust-durable/evidence/sitting-2026-12-12/`.
 - **Conventions:** copied from `bench/ingame/facts/` and `limits/pools.ovr`.
 
-Each paste is OverRust source (`.ovr`) compiled with the same pinned binary as the 12-12 facts:
-`C:/OverRust-durable/bench-tools/overrust-rc4.exe`, sha256
-`27112256c8a936544d6853d512d57e57089dd66b13c47708a87bfaa95cf34c5f`. The only exception is
-the f4g bisect (see below).
+Each paste is OverRust source (`.ovr`), compiled as follows (see "Which simulator the
+predictions come from"):
+
+- **life, world-tdm, r9-f1f and r9-f4g:** the same pinned binary as the 12-12 facts,
+  `C:/OverRust-durable/bench-tools/overrust-rc4.exe`, sha256
+  `27112256c8a936544d6853d512d57e57089dd66b13c47708a87bfaa95cf34c5f`.
+- **num-a, num-b and arrays:** recompiled with phase3/main 70ecf17.
+- **The f4g bisect:** hand-written (see below).
+
+`MANIFEST.tsv` names each file's compiler.
 
 ## The pastes
 
 | Paste | Sheet row | Mode | Questions | Elements | Est. at the sitting |
 |---|---|---|---|---:|---|
-| `num-a.ow` | 2 | Skirmish | Q1 (and the F1j/F1k repeat), Q2, Q3 | 1256 | 2 min |
+| `num-a.ow` | 2 | Skirmish | Q1 (and the F1j/F1k repeat), Q2, Q3 | 1243 | 2 min |
 | `num-b.ow` | 2 | Skirmish | Q9, Q14, Q15 | 771 | 2 min |
 | `life.ow` | 6 | Skirmish | Q5, Q6, Q7 | 672 | 2.5 min |
-| `arrays.ow` | 7 | Skirmish | Q8, Q12, Q13 (and the F4c repeat) | 1249 | 2 min |
+| `arrays.ow` | 7 | Skirmish | Q8, Q12, Q13 (and the F4c repeat) | 1248 | 2 min |
 | `world-tdm.ow` | 8 | **Team Deathmatch** | Q10, Q11 (and the F4i repeat) | 624 | 3.5 min |
 | `r9-f1f.ow` | 9 | Skirmish | F1f repeat | 406 | 2.5 min |
 | `r9-f4g.ow` | 9 | Skirmish | F4g, F4h through OverRust's own output | 226 | 1.5 min |
@@ -41,28 +47,41 @@ Each `.ovr` has comments that explain its rows. The sha256 of every `.ow` is in 
 
 ## Which simulator the predictions come from
 
-**The current predictions come from the merged simulator, not rc.4.**
+**The predictions come from the merged simulator, not rc.4.**
 
-- **Build:** origin/phase3/main at commit `67964c6ee3c237cdd8bb8f9d0f30a1797640ccf2`. It has the
+- **Build:** origin/phase3/main at commit `70ecf1783fbd903079b34c50d284580ac487735d`. It has the
   simulator-evidence fixes, the ledger fixes and the speed-up.
 - **Binary:** `overrust.exe`, sha256
-  `595cbc8bcd7787383dc52e46937633c430449f98be60457c14a098f7fa8b7a75`.
-- **Where:** the runs are in `sim-main/*.txt`. Row by row, rc.4 against merged, with the ledger
-  reason for each change, is in `PREDICTIONS-main.md`. `MANIFEST.tsv` names this build in its
-  `sim_build` column.
+  `08e02d3d17c70bcabfe3ef0e16b3a709d1cfa74dc1c1c049c539c6b368f76667`.
+- **Runs:** in `sim-main/*.txt`.
+- **Manifest:** `MANIFEST.tsv` names this build as `sim_build`, and as `compiler` for the
+  recompiled pastes.
+- **First pass:** made with 67964c6 (sha256 `595cbc8b...`). 67964c6 has the same code; 70ecf17
+  differs only in docs.
 
-**The pastes were not recompiled.** They are still rc.4's output, with the hashes in
-`MANIFEST.tsv`. The "(sim ...)" text and the PASS/FAIL colour on the HUD therefore still compare
-against **rc.4's** prediction. `sim/*.txt` (rc.4) is kept for the record, and so is the rc.4 "Sim"
-column in the tables below.
+**Pastes updated.** Seven rows had a merged prediction that differs from rc.4's: Q2b, Q2d and Q3a
+(num-a), Q14a and Q14b (num-b), and Q12a and Q12b (arrays). Their "(sim ...)" text and pass checks
+now carry the merged values. No other row and no control changed. num-a, num-b and arrays were
+recompiled with 70ecf17.
 
-Under the merged simulator:
+**Superseded.** The rc.4 hashes of these three pastes are superseded:
 
-- **All five rc.4-failing controls pass:** Q3c, Q14c, Q15c, Q6c and Q12c.
-- **Seven predictions differ from what the HUD prints:** Q2b, Q2d, Q3a, Q14a, Q14b, Q12a and
-  Q12b.
-- **At the sitting,** a game value equal to the merged prediction in `PREDICTIONS-main.md` means
-  the merged simulator is right, even where the HUD shows FAIL.
+- `num-a.ow`: `11a4cb5c...`
+- `num-b.ow`: `657364c3...`
+- `arrays.ow`: `1fbea5c0...`
+
+The full old and new hashes are in `PREDICTIONS-main.md`, and the current ones in `MANIFEST.tsv`.
+The other pastes keep their rc.4 compiles and hashes; their predictions are the same under both
+simulators.
+
+**In the simulator, every row with a prediction PASSes.** Every control is ok except Q10c, Q11c,
+the F4i control, the F1f control and the F4g control. Those need dummy bots, damage or healing
+events, or scores, which the simulator does not model.
+
+**For the record.** `sim/*.txt` (rc.4's runs) is kept, and so is the rc.4 "Sim" column in the
+tables below. For the 7 rows above, that column is no longer what the HUD prints: see
+`PREDICTIONS-main.md`, where every row is compared, rc.4 against merged, with the ledger reason
+for each change.
 
 ## Layout and row kinds (lessons of 2026-12-12)
 
@@ -142,9 +161,22 @@ Notes for particular pastes:
 
 Values are listed in the order they appear on the HUD.
 
-- **"Sim" column:** rc.4's `overrust simulate` (8 s runs; 40 s for life, world-tdm and r9-f1f).
-  It is kept for the record, because it is what the pastes print.
-- **Merged predictions:** in `PREDICTIONS-main.md`.
+- **"Sim" column:** rc.4's `overrust simulate` (8 s runs; 40 s for life, world-tdm and r9-f1f),
+  kept for the record.
+- **Changed rows:** Q2b, Q2d, Q3a, Q14a, Q14b, Q12a and Q12b. The pastes now print the merged
+  prediction for these, as listed in `PREDICTIONS-main.md`:
+
+  | Row | Merged prediction |
+  |---|---|
+  | Q2b | k 31, ratio 1 |
+  | Q2d | -1, True |
+  | Q3a | -183.11, -167.85 |
+  | Q14a | True True False |
+  | Q14b | True True True |
+  | Q12a | 2, -1 |
+  | Q12b | 1, -1 |
+
+- **Every other row:** the prediction is the same under both simulators.
 
 ### num-a (row 2a)
 
@@ -234,8 +266,8 @@ Values are elements 0 to 3 and `n` = Count Of.
 ## Questions the spec leaves open
 
 1. **Predictions from rc.4 (resolved).** The predictions were re-run with the merged
-   phase3/main (67964c6); see "Which simulator the predictions come from". The pastes keep rc.4's
-   baked predictions.
+   phase3/main, and the 7 rows that differ were updated in the pastes; see "Which simulator
+   the predictions come from".
 2. **Spacer rows.** Two `-` rows per column are a guess at the height of the title box and the
    clock. Check the first screenshot, and add a third spacer if a row is still covered.
 3. **Q10.** Should the heal also be measured on a hero other than Ana (a hero factor)? The spec
@@ -260,18 +292,21 @@ $O simulate num-a.ovr --seconds 8      # 40 for life, world-tdm, r9-f1f
 $O stats    num-a.ovr
 ```
 
-Every `.ovr` and every `.ow` here, the bisect files included, passes rc.4's `check` with no
-diagnostics.
+This reproduces the rc.4 pastes: life, world-tdm, r9-f1f and r9-f4g. The block originally
+reproduced all seven pastes, and `sim/`.
 
-The merged predictions in `sim-main/` were made from the committed `.ow`, with no recompiling:
+num-a, num-b and arrays are compiled with the merged build, and every `sim-main/` run is made on
+the committed `.ow`:
 
 ```
-M=<phase3/main 67964c6>/target/release/overrust.exe   # sha256 595cbc8b...
+M=<phase3/main 70ecf17>/target/release/overrust.exe   # sha256 08e02d3d...
+$M check    num-a.ovr
+$M compile  num-a.ovr -o num-a.ow                    # num-a, num-b, arrays only
 $M check    num-a.ow
 $M simulate num-a.ow --seconds 8      # 40 for life, world-tdm, r9-f1f
 ```
 
 The merged `check` passes on every `.ow` (bisect files included) with no diagnostics. On the
-`.ovr`, it warns only W0439 at `arrays.ovr:105`. That is the Q12 helper, which on purpose searches
+`.ovr`, it warns only W0439 at `arrays.ovr:108`. That is the Q12 helper, which on purpose searches
 an array of arrays. Simulating the `.ovr` instead of the `.ow` gives the same output apart from the
 work counts.

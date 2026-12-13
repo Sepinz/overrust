@@ -14,6 +14,8 @@
 //! at the head of each column (rows there sat under the title box and the
 //! match clock); short headers; the values on the line below; every
 //! prediction in parentheses, written in after running `overrust simulate`.
+//! Q2b, Q2d and Q3a carry the merged phase3/main simulator's predictions
+//! (PREDICTIONS-main.md); the other rows are unchanged from rc.4.
 //! PASS = the game equals the simulator; FAIL = it differs. CONTROL rows are
 //! checked against a known game value: if one fails, its rows say nothing.
 //! Inputs come from `one`, set at run time, so nothing is folded.
@@ -162,14 +164,14 @@ rule "row 2a: Q1 Q2 Q3" {
         xs[9] / xs[8] == 10 && xs[10] / xs[9] == 10 && xs[12] / xs[11] == 10 && xs[15] / xs[14] == 10
             && xs[20] / xs[19] == 10 && xs[25] / xs[24] == 10 && xs[30] / xs[29] == 10,
         format!("{}  (sim all 10)", ratios));
-    sim(true, 4, 64, "Q2b  first k with ratio < 9.9", first_k == 39 && first_ratio == 0,
-        format!("k {} (sim 39)   ratio {} (sim 0)", first_k, first_ratio));
+    sim(true, 4, 64, "Q2b  first k with ratio < 9.9", first_k == 31 && first_ratio == 1,
+        format!("k {} (sim 31)   ratio {} (sim 1)", first_k, first_ratio));
     info(true, 5, "Q2c  10^9 and 10^12 as text", format!("<{}>  <{}>  (sim <1000000000> <999999995904>)", xs[9], xs[12]));
     let neg = 0 - xs[40];
     let nq = neg / xs[40];
     let nlt = neg < 0 - 1e8;
-    sim(true, 6, 128, "Q2d  (0-10^40)/10^40  0-10^40 < -1e8", nq == 0 && !nlt,
-        format!("{} (sim 0)   {} (sim False)", nq, nlt));
+    sim(true, 6, 128, "Q2d  (0-10^40)/10^40  0-10^40 < -1e8", nq == -1 && nlt,
+        format!("{} (sim -1)   {} (sim True)", nq, nlt));
 
     // ---------------------------------------------------------------- Q3
     stage = 3;
@@ -177,8 +179,8 @@ rule "row 2a: Q1 Q2 Q3" {
     ctrl(true, 7, "Q3c  (asin(2)-90)*1e6", n3 > -184 && n3 < -182, format!("{}  (-183.11, 12-12 N3a)", n3));
     let s1 = (asin_deg(one) - 90) * 1e6;
     let s2 = (acos_deg(0 - one) - 180) * 1e6;
-    sim(true, 8, 256, "Q3a  *1e6: asin(1)-90  acos(-1)-180", s1 == 0 && s2 == 0,
-        format!("{} (sim 0)   {} (sim 0)", s1, s2));
+    sim(true, 8, 256, "Q3a  *1e6: asin(1)-90  acos(-1)-180", s1 > -184 && s1 < -182 && s2 > -169 && s2 < -167,
+        format!("{} (sim -183.11)   {} (sim -167.85)", s1, s2));
     let s3 = (asin_deg(0 - 2 * one) + 90) * 1e6;
     let s4 = acos_deg(2 * one) * 1e6;
     let s5 = (asin_rad(2 * one) - 1.5707964) * 1e6;

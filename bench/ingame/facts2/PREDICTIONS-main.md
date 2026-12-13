@@ -1,15 +1,67 @@
 # facts2 predictions: rc.4 against the merged simulator
 
-The pastes were not recompiled. Every `.ow` here still has the hash in `MANIFEST.tsv`, and the
-"(sim ...)" text baked into each row is still rc.4's prediction. This file lists what the merged
-simulator predicts for the same pastes.
+This file lists what the merged simulator predicts for the facts2 pastes, next to rc.4's
+predictions, which are kept for the record.
+
+## Pastes updated (second pass)
+
+The 7 changed predictions are now baked into the pastes:
+
+- **num-a:** Q2b, Q2d and Q3a.
+- **num-b:** Q14a and Q14b.
+- **arrays:** Q12a and Q12b.
+
+Each row's "(sim ...)" text and its pass check now carry the merged value. No other row and no
+control was touched. In the `.ovr`, Q3a's check is a range (-184 to -182, -169 to -167), the
+same form as the Q3c control. The 10 s shift needed no change: it is a simulator-only timing
+effect, and no row encodes timing.
+
+**Recompiled:** num-a, num-b and arrays, from origin/phase3/main
+`70ecf1783fbd903079b34c50d284580ac487735d`. Its `overrust.exe` has sha256
+`08e02d3d17c70bcabfe3ef0e16b3a709d1cfa74dc1c1c049c539c6b368f76667`. 70ecf17 differs from 67964c6
+only in docs; neither `crates/` nor `docs/fidelity.md` changed.
+
+**Superseded rc.4 hashes:**
+
+| Paste | rc.4 hash (superseded) | New hash |
+|---|---|---|
+| `num-a.ow` | `11a4cb5c97e42982d62376697e2fa24419ac2d6161b98abb0a81fac3344be83f` | `73dacf52a9332cbaac5d49a3e04371697d434520ca3f01485a59b262619295eb` |
+| `num-b.ow` | `657364c3e1502a7c66ea1a1f1d100db2a7711c06564ca303c8f33fe0a69c5ca1` | `ff285a662198a368f74e485eff94e35b932bcf57d66b11b14d181923ece2d710` |
+| `arrays.ow` | `1fbea5c0e290c9b72ae93b4b3e0ccc2eb4232db53a25e792883b9f5a02575a3f` | `c82ac2963928a51c3f5dc3c9e97798c64e66193df5d67f41376ec80ce45bdf46` |
+
+life, world-tdm, r9-f1f, r9-f4g and the bisect files keep their rc.4 compiles and hashes.
+
+**Checks.**
+
+- **`overrust check` (70ecf17):** passes on all 12 `.ow` with no diagnostics. On `arrays.ovr` it
+  warns only the expected W0439, from the Q12 helper.
+- **`sim-main/*.txt`:** re-run with 70ecf17 on every `.ow`.
+- **Simulator results:** every row with a prediction PASSes, and the controls pass apart from the
+  known ones:
+
+| Paste | pass | fail | controls ok | controls failed |
+|---|---|---|---|---|
+| num-a | 10 | 0 | 3 | 0 |
+| num-b | 6 | 0 | 3 | 0 |
+| life | 1 | 0 | 3 | 0 |
+| arrays | 7 | 0 | 4 | 0 |
+| world-tdm | 0 | 0 | 0 | 3 (Q10c, Q11c, F4i control) |
+| r9-f1f | 0 | 0 | 0 | 1 (F1f control) |
+| r9-f4g | 0 | 0 | 0 | 1 (F4g control) |
+
+The five controls that still fail need what the simulator does not model: dummy bots, damage
+and healing events, or scores. They are expected to pass in game.
+
+The rest of this file is the first-pass comparison, made before the pastes were updated.
+
+## First pass: rc.4 against the merged simulator
 
 | Build | Commit | `overrust.exe` sha256 | Output |
 |---|---|---|---|
 | rc.4 (pinned) | - | `27112256c8a936544d6853d512d57e57089dd66b13c47708a87bfaa95cf34c5f` | `sim/*.txt` (run on the `.ovr`) |
-| merged phase3/main | `67964c6ee3c237cdd8bb8f9d0f30a1797640ccf2` | `595cbc8bcd7787383dc52e46937633c430449f98be60457c14a098f7fa8b7a75` | `sim-main/*.txt` (run on the committed `.ow`) |
+| merged phase3/main | `67964c6ee3c237cdd8bb8f9d0f30a1797640ccf2` | `595cbc8bcd7787383dc52e46937633c430449f98be60457c14a098f7fa8b7a75` | first-pass `sim-main/*.txt` (run on the rc.4 `.ow`) |
 
-The merged build is origin/phase3/main at 67964c6, built with `cargo build -j 6 --release -p overrust-cli`.
+The merged build was origin/phase3/main at 67964c6, built with `cargo build -j 6 --release -p overrust-cli`.
 It includes phase3/sim-evidence (d5d1361), phase3/sim-ledger (3593d64) and phase3/sim-perf (979dbfe).
 Ledger names below are from `docs/fidelity.md` at that commit.
 
@@ -20,12 +72,11 @@ the `.ow` and `.ovr` runs gave the same output. rc.4 run on the `.ow` also match
 only other difference is the expected W0439 warning on `arrays.ovr:105`, the Q12 helper. So the
 changes below come from the simulator, not from the input form.
 
-**Checks.** `overrust check` with the merged build passes on all 12 `.ow` files (7 pastes and 5 bisect
-files) with no diagnostics. Every paste hash is unchanged.
+**Checks (first pass).** `overrust check` with the merged build passed on all 12 `.ow` files
+(7 pastes and 5 bisect files) with no diagnostics.
 
-**Reading the HUD at the sitting.** A row's PASS or FAIL in game still compares against rc.4's
-baked prediction. For the 7 rows marked **pred** below, the merged prediction is the "main"
-column. A game value equal to it means the merged simulator is right, even when the HUD shows FAIL.
+**Reading the HUD.** Since the second pass, every row's PASS or FAIL on the HUD compares against
+the merged prediction. The "rc.4" columns below are kept for the record only.
 
 ## Summary
 
@@ -40,7 +91,8 @@ column. A game value equal to it means the merged simulator is right, even when 
 - **Unchanged:** 37.
 - **Unexplained:** none. Every change maps to a ledger entry.
 
-Simulator totals on the title line (pass, fail, controls ok, controls failed):
+Simulator totals on the title line, first pass, with rc.4's baked predictions (pass, fail,
+controls ok, controls failed):
 
 | Paste | rc.4 | merged |
 |---|---|---|
@@ -168,5 +220,13 @@ values differ. It is not a new problem: in game, the real bot decides the timing
 
 ## New problems
 
-None. No change is unexplained. No control fails under the merged simulator for a reason other than
-the known bot, heal and score gaps. `check` is clean on every paste.
+None. No change is unexplained. No control fails under the merged simulator for a reason other
+than the known bot, heal and score gaps. `check` is clean on every paste.
+
+The recompile also changed the compiled form of other rows in num-a and arrays, because the
+phase3/main compiler emits them differently from rc.4. Their simulator output is identical.
+Element counts per `overrust stats`:
+
+- **num-a:** 1256 before, 1243 now.
+- **num-b:** 771 before, 771 now.
+- **arrays:** 1249 before, 1248 now.

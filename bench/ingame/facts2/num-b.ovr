@@ -8,6 +8,9 @@
 //! * Q15: Is Alive and Is Dead of a number and a vector. Control: of Null,
 //!   Is Alive True and Is Dead False (12-12 F5a), and the host alive.
 //!
+//! Q14a and Q14b carry the merged phase3/main simulator's predictions
+//! (PREDICTIONS-main.md).
+//!
 //! Layout and row kinds as in num-a.ovr (see README.md).
 
 settings {
@@ -128,13 +131,13 @@ rule "row 2b: Q9 Q14 Q15" {
     let o1 = t < 2;
     let o2 = t > 0;
     let o3 = f > -1;
-    sim(true, 3, 8, "Q14a  True<2  True>0  False>-1", o1 && o2 && o3,
-        format!("{} {} {}  (sim True True True)", o1, o2, o3));
+    sim(true, 3, 8, "Q14a  True<2  True>0  False>-1", o1 && o2 && !o3,
+        format!("{} {} {}  (sim True True False)", o1, o2, o3));
     let o4 = f >= f;
     let o5 = t <= 1;
     let o6 = 0 > f;
-    sim(true, 4, 16, "Q14b  False>=False  True<=1  0>False", o4 && o5 && !o6,
-        format!("{} {} {}  (sim True True False)", o4, o5, o6));
+    sim(true, 4, 16, "Q14b  False>=False  True<=1  0>False", o4 && o5 && o6,
+        format!("{} {} {}  (sim True True True)", o4, o5, o6));
 
     // --------------------------------------------------------------- Q15
     stage = 3;

@@ -57,11 +57,6 @@ variables
 		39: _hoist39
 		40: _hoist40
 		41: _hoist41
-		42: _hoist42
-		43: _hoist43
-		44: _hoist44
-		45: _hoist45
-		46: _hoist46
 }
 
 rule("OverRust: initialize globals")
@@ -113,8 +108,8 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.ctrl_bad += 1;
 		End;
 		Global.a = Global._hoist39;
-		Global._hoist45 = 0 - Global.one;
-		Global.a[Global._hoist45] = 7;
+		Global._hoist40 = 0 - Global.one;
+		Global.a[Global._hoist40] = 7;
 		Global._tmp0 = Custom String("{0} {1} {2}", First Of(Global.a), Global.a[1], Custom String("{0} {1} n{2}", Global.a[2], Global.a[3], Count Of(Global.a)));
 		Global.a = Global._hoist39;
 		Global.a[0.5 * Global.one] = 7;
@@ -131,8 +126,8 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.fail_mask += 1;
 		End;
 		Global.a = Global._hoist39;
-		Global._hoist46 = 1.5 * Global.one;
-		Global.a[Global._hoist46] = 7;
+		Global._hoist41 = 1.5 * Global.one;
+		Global.a[Global._hoist41] = 7;
 		Global._tmp0 = Custom String("{0} {1} {2}", First Of(Global.a), Global.a[1], Custom String("{0} {1} n{2}", Global.a[2], Global.a[3], Count Of(Global.a)));
 		Global.a = Global._hoist39;
 		Global.a[2.5 * Global.one] = 7;
@@ -149,15 +144,16 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.fail_mask += 2;
 		End;
 		Global.a = Global._hoist39;
-		Global.s = Array Slice(Global.a, 0, Global._hoist46);
+		Global.s = Array Slice(Global.a, 0, Global._hoist41);
 		Global._tmp0 = Custom String("n{0} {1} {2}", Count Of(Global.s), First Of(Global.s), Global.s[1]);
-		Global.s = Array Slice(Global.a, 0, Global._hoist45);
+		Global.s = Array Slice(Global.a, 0, Global._hoist40);
 		Global._tmp1 = Custom String("n{0} {1} {2}", Count Of(Global.s), First Of(Global.s), Global.s[1]);
 		Global.s = Array Slice(Global.a, 0, 0.4 * Global.one);
 		Global._tmp2 = Custom String("n{0} {1} {2}", Count Of(Global.s), First Of(Global.s), Global.s[1]);
 		Global._tmp3 = Custom String("{0}   {1}   {2}  (sim n1 10 0 | n0 0 0 | n0 0 0)", Global._tmp0, Global._tmp1, Global._tmp2);
-		Global._hoist42 = Custom String("n0 0 0");
-		If(((Global._tmp0 == Custom String("n1 10 0")) && (Global._tmp1 == Global._hoist42)) && (Global._tmp2 == Global._hoist42));
+		Global._hoist39 = Custom String("n0 0 0");
+		Global._hoist40 = Custom String("n1 10 0");
+		If(((Global._tmp0 == Global._hoist40) && (Global._tmp1 == Global._hoist39)) && (Global._tmp2 == Global._hoist39));
 			Global.values_7 = Global._tmp3;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q8d  slice(0, 1.5) (0, -1) (0, 0.4)"), Global.values_7, Null, Left, 5, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
@@ -186,7 +182,7 @@ rule("row 7: Q8 F4c Q12 Q13")
 		Global.s = Array Slice(Global.a, True, False);
 		Global._tmp2 = Custom String("n{0} {1} {2}", Count Of(Global.s), First Of(Global.s), Global.s[1]);
 		Global._tmp3 = Custom String("{0}   {1}   {2}  (sim n1 20 0 | n1 10 0 | n0 0 0)", Global._tmp0, Global._tmp1, Global._tmp2);
-		If(((Global._tmp0 == Custom String("n1 20 0")) && (Global._tmp1 == Custom String("n1 10 0"))) && (Global._tmp2 == Global._hoist42));
+		If(((Global._tmp0 == Custom String("n1 20 0")) && (Global._tmp1 == Global._hoist40)) && (Global._tmp2 == Global._hoist39));
 			Global.values_11 = Global._tmp3;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  F4c  slice(T,T) (F,T) (T,F)"), Global.values_11, Null, Left, 7, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
@@ -197,11 +193,11 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.fail_mask += 8;
 		End;
 		Global.stage = 3;
-		Global._hoist40 = 5 * Global.one;
-		Global._hoist41 = Array(Global.one, 2 * Global.one);
-		Global._hoist43 = 6 * Global.one;
-		Global.hay = Array(Global._hoist41, Array(Global._hoist40, Global._hoist43), Array(7 * Global.one));
-		Global.needle = Array(Global._hoist40, Global._hoist43);
+		Global._hoist39 = 5 * Global.one;
+		Global._hoist40 = Array(Global.one, 2 * Global.one);
+		Global._hoist41 = 6 * Global.one;
+		Global.hay = Array(Global._hoist40, Array(Global._hoist39, Global._hoist41), Array(7 * Global.one));
+		Global.needle = Array(Global._hoist39, Global._hoist41);
 		Global._tmp0 = Index Of Array Value(Global.hay, Global.needle);
 		Global._tmp1 = Custom String("{0}  (2, 12-12 R4a)", Global._tmp0);
 		If(Global._tmp0 == 2);
@@ -213,14 +209,14 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q12c  R4a [5,6] in [[1,2],[5,6],[7]]"), Global.values_14, Null, Right, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
 			Global.ctrl_bad += 1;
 		End;
-		Global.hay = Array(Global._hoist41, Array(0 * Global.one));
+		Global.hay = Array(Global._hoist40, Array(0 * Global.one));
 		Global.needle = Empty Array;
 		Global._tmp0 = Index Of Array Value(Global.hay, Global.needle);
-		Global.hay = Array(Array(Array(Global._hoist40)), Array(Global.one));
-		Global.needle = Array(Array(Global._hoist40));
+		Global.hay = Array(Array(Array(Global._hoist39)), Array(Global.one));
+		Global.needle = Array(Array(Global._hoist39));
 		Global._tmp1 = Index Of Array Value(Global.hay, Global.needle);
-		Global._tmp2 = Custom String("{0}   {1}  (sim -1 0)", Global._tmp0, Global._tmp1);
-		If((Global._tmp0 == (-1)) && (Global._tmp1 == 0));
+		Global._tmp2 = Custom String("{0}   {1}  (sim 2 -1)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 == 2) && (Global._tmp1 == (-1)));
 			Global.values_15 = Global._tmp2;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q12a  [] in [[1,2],[0]]  [[5]] in [[[5]],[1]]"), Global.values_15, Null, Right, 3, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
@@ -230,14 +226,14 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;
-		Global.hay = Array(Array(Array(Global.one), Array(Global._hoist40)));
-		Global.needle = Global._hoist40;
+		Global.hay = Array(Array(Array(Global.one), Array(Global._hoist39)));
+		Global.needle = Global._hoist39;
 		Global._tmp0 = Index Of Array Value(Global.hay, Global.needle);
-		Global.hay = Array(Vector(Global._hoist40, 0, 0));
-		Global.needle = Array(Global._hoist40, Global._hoist43);
+		Global.hay = Array(Vector(Global._hoist39, 0, 0));
+		Global.needle = Array(Global._hoist39, Global._hoist41);
 		Global._tmp1 = Index Of Array Value(Global.hay, Global.needle);
-		Global._tmp2 = Custom String("{0}   {1}  (sim -1 -1)", Global._tmp0, Global._tmp1);
-		If((Global._tmp0 == (-1)) && (Global._tmp1 == (-1)));
+		Global._tmp2 = Custom String("{0}   {1}  (sim 1 -1)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 == 1) && (Global._tmp1 == (-1)));
 			Global.values_17 = Global._tmp2;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q12b  5 in [[[1],[5]]]  [5,6] in [(5,0,0)]"), Global.values_17, Null, Right, 4, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
@@ -268,10 +264,10 @@ rule("row 7: Q8 F4c Q12 Q13")
 			Global.ctrl_bad += 1;
 		End;
 		Global.big = Empty Array;
-		Global._hoist44 = 1500 * Global.one;
-		Global.big[Global._hoist44] = 7;
-		Global._tmp0 = Custom String("{0} {1}  (sim 1000 0)", Count Of(Global.big), Global.big[Global._hoist44]);
-		If((Count Of(Global.big) == 1000) && (Global.big[Global._hoist44] == 0));
+		Global._hoist39 = 1500 * Global.one;
+		Global.big[Global._hoist39] = 7;
+		Global._tmp0 = Custom String("{0} {1}  (sim 1000 0)", Count Of(Global.big), Global.big[Global._hoist39]);
+		If((Count Of(Global.big) == 1000) && (Global.big[Global._hoist39] == 0));
 			Global.values_21 = Global._tmp0;
 			Create HUD Text(All Players(All Teams), Custom String("PASS  Q13a  a=[]; a[1500]=7: count, a[1500]"), Global.values_21, Null, Right, 6, Color(Green), Color(White), Color(White), None, Default Visibility);
 			Global.passed += 1;
