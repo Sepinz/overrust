@@ -21,9 +21,20 @@ version may change the language.
   text, an effect or a chase), which players leaving together would share,
   and W0113 where a `left` rule uses the leaver's own player variables.
   W0106 no longer counts a local last read before the wait.
+* **Fixed: a subroutine's argument in a variable's initial value was
+  lost.** With `global g: Number = f(7);` and every rule calling `f(2)`,
+  `g` was worked out with 2 (in 1.0.0-rc.4 too): a parameter that every
+  call passes the same literal becomes that literal, and initial values
+  and calls written `Self::f(..)` were not counted as calls. **A mode with
+  such a call should be compiled and pasted again.**
 * **Fixed: a `#[subroutine]` method kept its locals in global variables**
   even if only player rules ran it, so a wait in it mixed up players. It
-  keeps them on the player, as docs/language.md says.
+  keeps them on the player, as docs/language.md says. So does one that
+  only the initial values of player variables run.
+* Which rules run a subroutine is taken from the calls the compiler
+  resolves, not from names: a program is lowered a second time when a
+  first guess was wrong. A test or a global's initial value may call a
+  subroutine that player rules run.
 * **Fixed: a paste the game refused.** A text destroy of a literal `null`
   (`destroy_hud_text(null)` and its three kin, also from OverPy source, or
   after inlining) failed the whole import. Such an action does nothing and

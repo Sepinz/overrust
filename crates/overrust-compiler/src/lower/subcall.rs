@@ -81,12 +81,23 @@ impl SubSig {
 }
 
 /// What the call sites pass for one parameter.
-#[derive(Clone, Copy, PartialEq)]
-enum Passed {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Passed {
     Nothing,
     Num(u64),
     Bool(bool),
     Varies,
+}
+
+impl Passed {
+    /// What two sets of calls pass, taken together.
+    pub(crate) fn merge(self, other: Passed) -> Passed {
+        match (self, other) {
+            (Passed::Nothing, p) | (p, Passed::Nothing) => p,
+            (a, b) if a == b => a,
+            _ => Passed::Varies,
+        }
+    }
 }
 
 impl<'a> Lowerer<'a> {
@@ -130,71 +141,68 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// What every call site of each subroutine passes each parameter.
-    fn passed_literals(&self) -> Vec<Vec<Passed>> {
+    /// What a call of `fi` with `args` passes each parameter.
+    pub(crate) fn passed_by(&self, fi: usize, args: &[Arg]) -> Vec<Passed> {
+        let f = self.fn_decl(fi);
+        let mut given: Vec<Option<AstExpr>> = vec![None; f.params.len()];
+        let mut next = 0;
+        for a in args {
+            let idx = match a.name {
+                Some(n) => f.params.iter().position(|p| p.name.sym == n.sym),
+                None => {
+                    while next < given.len() && given[next].is_some() {
+                        next += 1;
+                    }
+                    (next < given.len()).then_some(next)
+                }
+            };
+            if let Some(i) = idx {
+                given[i] = Some(a.value);
+            }
+        }
+        (f.params.iter().zip(given))
+            .map(|(p, given)| match given.or(p.default) {
+                Some(x) => self.literal_of(x),
+                None => Passed::Varies,
+            })
+            .collect()
+    }
+
+    /// What the call sites of each subroutine pass each parameter, as far
+    /// as the names show (see `callers.rs`).
+    pub(crate) fn passed_literals(&self) -> Vec<Vec<Passed>> {
         let mut out: Vec<Vec<Passed>> = (0..self.fns.len())
             .map(|fi| vec![Passed::Nothing; self.fn_decl(fi).params.len()])
             .collect();
-        let merge = |slot: &mut Passed, p: Passed| {
-            *slot = match (*slot, p) {
-                (Passed::Nothing, p) => p,
-                (a, b) if a == b => a,
-                _ => Passed::Varies,
-            }
-        };
-        for body in self.all_bodies() {
-            let mut es = Vec::new();
-            super::scan::block_exprs(self.ast, body, &mut es);
-            for e in es {
-                match &self.ast.expr(e).kind {
-                    ExprKind::Call { args, .. } => {
-                        for fi in self.callees_of(e) {
-                            if self.fns[fi].sub.is_none() {
-                                continue;
-                            }
-                            let f = self.fn_decl(fi);
-                            let mut given: Vec<Option<AstExpr>> = vec![None; f.params.len()];
-                            let mut next = 0;
-                            for a in args {
-                                let idx = match a.name {
-                                    Some(n) => f.params.iter().position(|p| p.name.sym == n.sym),
-                                    None => {
-                                        while next < given.len() && given[next].is_some() {
-                                            next += 1;
-                                        }
-                                        (next < given.len()).then_some(next)
-                                    }
-                                };
-                                if let Some(i) = idx {
-                                    given[i] = Some(a.value);
-                                }
-                            }
-                            for (i, p) in f.params.iter().enumerate() {
-                                let v = match (given[i], p.default) {
-                                    (Some(x), _) | (None, Some(x)) => self.literal_of(x),
-                                    (None, None) => Passed::Varies,
-                                };
-                                merge(&mut out[fi][i], v);
+        if self.fns.iter().all(|f| f.sub.is_none()) {
+            return out;
+        }
+        for e in self.all_exprs() {
+            match &self.ast.expr(e).kind {
+                ExprKind::Call { args, .. } => {
+                    for fi in self.callees_of(e) {
+                        if self.fns[fi].sub.is_some() {
+                            for (slot, p) in out[fi].iter_mut().zip(self.passed_by(fi, args)) {
+                                *slot = slot.merge(p);
                             }
                         }
                     }
-                    ExprKind::MethodCall { .. } => {
-                        for fi in self.callees_of(e) {
-                            out[fi].fill(Passed::Varies);
-                        }
-                    }
-                    _ => {}
                 }
+                ExprKind::MethodCall { .. } => {
+                    for fi in self.callees_of(e) {
+                        out[fi].fill(Passed::Varies);
+                    }
+                }
+                _ => {}
             }
         }
         out
     }
 
     /// Creates the slots of every subroutine's parameters and result.
-    pub(crate) fn declare_sub_sigs(&mut self) {
-        let passed = self.passed_literals();
+    pub(crate) fn declare_sub_sigs(&mut self, calls: &super::callers::Calls) {
         self.sub_sigs = vec![None; self.fns.len()];
-        for (fi, passed) in passed.iter().enumerate() {
+        for (fi, passed) in calls.passed.iter().enumerate() {
             if self.fns[fi].sub.is_none() {
                 continue;
             }
@@ -324,6 +332,7 @@ impl<'a> Lowerer<'a> {
             left_code: true,
             player_code: false,
             left_copy: None,
+            copy_of: Some(fi),
         });
         self.fns[fi].left_copy = Some(copy);
         let mut sig = self.sub_sigs[fi].clone();
@@ -343,11 +352,6 @@ impl<'a> Lowerer<'a> {
         }
         self.sub_sigs.push(sig);
         copy
-    }
-
-    /// Whether `fi` is a copy [`Self::left_sub`] made.
-    pub(crate) fn is_left_copy(&self, fi: usize) -> bool {
-        self.fns.iter().any(|f| f.left_copy == Some(fi))
     }
 
     /// A subroutine name for the copy of `fi`: `name_left`, cut to what a
@@ -623,6 +627,7 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<Val> {
+        self.note_sub_call(fi, recv.is_none().then_some(args));
         let fi = self.left_sub(fi, span);
         let f = self.fn_decl(fi);
         let sub = self.fns[fi].sub?;
@@ -777,7 +782,7 @@ impl<'a> Lowerer<'a> {
             self.local_scope = self.sub_scope(fi);
             self.in_left = self.fns[fi].left_code;
             self.owner = SUB_OWNER_BASE + fi as u32;
-            let fname = match self.is_left_copy(fi) {
+            let fname = match self.fns[fi].copy_of.is_some() {
                 true => self.subroutine_names[sub.0 as usize]
                     .clone()
                     .unwrap_or_default(),

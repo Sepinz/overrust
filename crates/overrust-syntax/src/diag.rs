@@ -143,7 +143,7 @@ impl Diagnostic {
 pub const MAX_PER_SEVERITY: usize = 1000;
 
 /// Accumulates diagnostics. Cheap to create; append-only.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Diagnostics {
     pub list: Vec<Diagnostic>,
     /// Distinct diagnostics kept, by severity (note, warning, error).

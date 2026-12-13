@@ -406,7 +406,8 @@ and leaves it with `Break`. That costs three actions, so a `return` in the
 function's own loop is an error (E0461): `Break` leaves only the
 innermost loop. `#[subroutine]` functions become Workshop subroutines
 (next section). Their parameters, result and locals live in player
-variables if every caller is a player rule, otherwise in globals.
+variables if every caller is a player rule (or the initial value of a
+player variable), otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
 A `left` rule runs a copy that keeps them in globals, whatever is set: a
 player who has left has no player variables (W0112, W0113).

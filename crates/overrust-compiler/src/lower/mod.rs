@@ -10,6 +10,7 @@
 pub mod aliases;
 mod bare;
 pub(crate) mod call;
+pub(crate) mod callers;
 mod closure;
 mod cont;
 mod effects;
@@ -128,6 +129,8 @@ pub struct FnInfo {
     pub player_code: bool,
     /// The copy for `left` rules, once one calls it.
     pub left_copy: Option<usize>,
+    /// The subroutine this is such a copy of.
+    pub copy_of: Option<usize>,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -342,6 +345,11 @@ pub struct Lowerer<'a> {
     /// The body being lowered runs in a `left` rule: subroutines it calls
     /// are the copies that keep nothing on the player.
     pub(crate) in_left: bool,
+    /// What runs the body being lowered, when it is no subroutine's
+    /// ([`callers::root`]).
+    pub(crate) root: u8,
+    /// The subroutine calls resolved so far.
+    pub(crate) resolved: callers::Calls,
     /// The owners of the `left` rules, with their events' spans.
     pub(crate) left_owners: Vec<(u32, Span)>,
     /// Locals a loop reads again on its next turn (W0106, W0112).
@@ -558,6 +566,9 @@ pub struct Lowered {
     /// What each owner of locals is in the source (`rule "x"`, `fn f`)
     /// and where, for diagnostics that name the locals of a body.
     pub owners: FxHashMap<u32, (String, Span)>,
+    /// The bodies that are copies of a subroutine made for `left` rules,
+    /// with its name.
+    pub left_copies: Vec<(u32, String)>,
     /// Re-entering calls that save values on a stack (A3).
     pub spills: Vec<spill::Spill>,
     /// Variables the struct variables take, and how many there are, by
@@ -653,6 +664,29 @@ fn lower_impl(
     diags: &mut Diagnostics,
     mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
+    let mut calls = None;
+    loop {
+        let mut said = diags.clone();
+        match lower_by(ast, int, sm, &mut said, mode, calls) {
+            Ok(done) => {
+                *diags = said;
+                return done;
+            }
+            Err(found) => calls = Some(found),
+        }
+    }
+}
+
+/// Lowers by `calls`, or by a guess of them; gives the calls there are if
+/// it must be done again by those (see [`callers`]).
+fn lower_by(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    mode: Mode,
+    calls: Option<callers::Calls>,
+) -> Result<(Lowered, Option<crate::index::Index>), callers::Calls> {
     let Mode {
         indexed,
         test,
@@ -747,6 +781,8 @@ fn lower_impl(
         ctx: Context::Global,
         local_scope: VarScope::Global,
         in_left: false,
+        root: 0,
+        resolved: Default::default(),
         left_owners: Vec::new(),
         left_vars: Default::default(),
         loop_kept: Default::default(),
@@ -809,13 +845,18 @@ fn lower_impl(
     l.collect();
     l.check_attrs();
     l.index_declarations();
-    l.infer_subroutine_contexts();
+    let used = calls.unwrap_or_else(|| l.guess_calls());
+    l.apply_calls(&used);
+    l.resolved = l.no_calls();
     l.scan_sub_calls();
-    l.declare_sub_sigs();
+    l.declare_sub_sigs(&used);
     l.lower_inits();
     l.lower_rules();
     l.lower_subroutines();
     l.lower_tests();
+    if let Some(calls) = l.recorded_calls(&used) {
+        return Err(calls);
+    }
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
@@ -841,7 +882,13 @@ fn lower_impl(
     }
     let fn_table = if account { l.fn_table() } else { Vec::new() };
     let init_spans = std::mem::take(&mut l.init_spans);
-    (
+    let left_copies = (l.fns.iter().enumerate())
+        .filter_map(|(fi, f)| {
+            let of = l.fn_decl(f.copy_of?).name.sym;
+            Some((subcall::SUB_OWNER_BASE + fi as u32, l.name(of).to_string()))
+        })
+        .collect();
+    Ok((
         Lowered {
             rules: l.rules,
             b: l.b,
@@ -854,6 +901,7 @@ fn lower_impl(
             local_slots: Vec::new(),
             calls: l.nonwaiting_calls,
             owners: l.owners,
+            left_copies,
             spills: l.spills,
             struct_leaves,
             struct_vars,
@@ -862,7 +910,7 @@ fn lower_impl(
             struct_packed,
         },
         index,
-    )
+    ))
 }
 
 impl<'a> Lowerer<'a> {
@@ -878,7 +926,9 @@ impl<'a> Lowerer<'a> {
         msg: impl Into<String>,
         span: Span,
     ) -> &mut Diagnostic {
+        let n = self.diags.list.len();
         self.diags.push(Diagnostic::error(code, msg, span));
+        self.left_copy_note(n);
         self.copy_note()
     }
 
@@ -888,8 +938,28 @@ impl<'a> Lowerer<'a> {
         msg: impl Into<String>,
         span: Span,
     ) -> &mut Diagnostic {
+        let n = self.diags.list.len();
         self.diags.push(Diagnostic::warning(code, msg, span));
+        self.left_copy_note(n);
         self.copy_note()
+    }
+
+    /// Says of a diagnostic just added (there were `before`) that it is
+    /// about the copy of a subroutine made for `left` rules: the author
+    /// wrote only one.
+    fn left_copy_note(&mut self, before: usize) {
+        let of = self.cur_sub.and_then(|f| self.fns[f].copy_of);
+        if let Some(f) = of
+            && self.diags.list.len() > before
+        {
+            let n = self.name(self.fn_decl(f).name.sym);
+            let note = format!(
+                "in the copy of `{n}` that `left` rules run, which keeps its locals in global variables; other rules run `{n}` itself"
+            );
+            if let Some(d) = self.diags.list.last_mut() {
+                d.notes.push(note);
+            }
+        }
     }
 
     /// The diagnostic just pushed, noting the alternatives of the
@@ -936,7 +1006,7 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn fn_table(&self) -> Vec<crate::account::FnRow> {
         let mut out = Vec::with_capacity(self.fns.len());
         for fi in 0..self.fns.len() {
-            if self.is_left_copy(fi) {
+            if self.fns[fi].copy_of.is_some() {
                 break; // copies come last
             }
             let item = self.fn_item(fi);
@@ -1809,6 +1879,10 @@ impl<'a> Lowerer<'a> {
         self.owner = self.owner_counter;
         self.ctx = ctx;
         self.in_left = false;
+        self.root = match ctx {
+            Context::Global => callers::root::GLOBAL,
+            Context::Player => callers::root::PLAYER,
+        };
         self.local_scope = match ctx {
             Context::Global => VarScope::Global,
             Context::Player => VarScope::Player,
@@ -2219,6 +2293,7 @@ impl<'a> Lowerer<'a> {
                         left_code: false,
                         player_code: false,
                         left_copy: None,
+                        copy_of: None,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
@@ -2325,93 +2400,8 @@ impl<'a> Lowerer<'a> {
 
     // ------------------------------------------------------- subroutines
 
-    /// Decides whether each subroutine stores its locals on the event player.
-    /// A subroutine called only from player contexts uses player variables.
-    fn infer_subroutine_contexts(&mut self) {
-        let n = self.fns.len();
-        // calls[f] = set of contexts that call fn f (bit 0 = global, bit 1 =
-        // player, bit 2 = a player rule on `left`).
-        let mut calls = vec![0u8; n];
-        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n]; // caller fn -> callees
-        let ast = self.ast;
-        for item in &ast.items {
-            if let ItemKind::Rule(r) = &item.kind {
-                let ctx = self.rule_context(r);
-                let mut found = Vec::new();
-                self.scan_calls_block(&r.body, &mut found, &mut Vec::new());
-                if let Some(c) = r.cond {
-                    self.scan_calls_expr(c, &mut found, &mut Vec::new());
-                }
-                for f in found {
-                    calls[f] |= match ctx {
-                        Context::Player if self.is_left(r) => 4,
-                        Context::Player => 2,
-                        Context::Global => 1,
-                    };
-                }
-            }
-        }
-        for (fi, e) in edges.iter_mut().enumerate() {
-            if self.fns[fi].sub.is_some() {
-                let f = self.fn_decl(fi);
-                let mut found = Vec::new();
-                self.scan_calls_block(&f.body, &mut found, &mut Vec::new());
-                *e = found;
-            }
-        }
-        // Fixpoint propagation through subroutine-to-subroutine calls.
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for f in 0..n {
-                for &g in &edges[f] {
-                    let new = calls[g] | calls[f];
-                    if new != calls[g] {
-                        calls[g] = new;
-                        changed = true;
-                    }
-                }
-            }
-        }
-        // Methods are not resolved yet, so the calls found above miss some.
-        // Where no other rule was found to call one, every function the
-        // names could mean counts.
-        let by_name = self.reached_by_rules();
-        for (c, named) in calls.iter_mut().zip(&by_name) {
-            if *c & 3 == 0 {
-                *c |= named;
-            }
-        }
-        for (fi, c) in calls.iter().enumerate() {
-            let item = self.fn_item(fi);
-            let explicit = item
-                .attr(self.sym.subroutine)
-                .and_then(|a| a.args.first())
-                .and_then(|a| match self.ast.expr(a.value).kind {
-                    ExprKind::Name(id) if id.sym == self.sym.player => Some(Context::Player),
-                    ExprKind::Name(id) if id.sym == self.sym.global => Some(Context::Global),
-                    _ => None,
-                });
-            self.fns[fi].ctx = explicit.unwrap_or(if *c != 0 && c & 1 == 0 {
-                Context::Player
-            } else {
-                Context::Global
-            });
-            self.fns[fi].mixed = explicit.is_none() && c & 1 != 0 && c & 6 != 0;
-            self.fns[fi].left_code = *c == 4;
-        }
-        let on_player: Vec<bool> = (0..n)
-            .map(|fi| self.fns[fi].sub.is_some() && self.sub_scope(fi) == VarScope::Player)
-            .collect();
-        for fi in (0..n).filter(|&fi| by_name[fi] & 4 != 0) {
-            let mut seen = vec![false; n];
-            self.reach(self.fn_exprs(fi), &mut seen);
-            self.fns[fi].player_code = on_player[fi] || (0..n).any(|g| seen[g] && on_player[g]);
-        }
-    }
-
     /// Collects subroutine fns called (directly or through inline fns).
-    fn scan_calls_block(&self, b: &Block, out: &mut Vec<usize>, seen: &mut Vec<usize>) {
+    pub(super) fn scan_calls_block(&self, b: &Block, out: &mut Vec<usize>, seen: &mut Vec<usize>) {
         for s in &b.stmts {
             self.scan_calls_stmt(s, out, seen);
         }
@@ -2469,7 +2459,7 @@ impl<'a> Lowerer<'a> {
             _ => {}
         }
     }
-    fn scan_calls_expr(
+    pub(super) fn scan_calls_expr(
         &self,
         e: overrust_syntax::ast::ExprId,
         out: &mut Vec<usize>,
@@ -2795,6 +2785,7 @@ impl<'a> Lowerer<'a> {
             if self.is_left(r) {
                 self.local_scope = VarScope::Global;
                 self.in_left = true;
+                self.root = callers::root::LEFT;
                 let at = r.event.as_ref().map_or(item.span, |e| e.name.span);
                 self.left_owners.push((self.owner, at));
             }
@@ -2917,6 +2908,9 @@ impl<'a> Lowerer<'a> {
                 Context::Player
             };
             self.begin_body(ctx);
+            if global {
+                self.root = callers::root::ASIDE;
+            }
             let mut any = false;
             for (at, item) in ast.items.iter().enumerate() {
                 self.cur_item = Some(at);

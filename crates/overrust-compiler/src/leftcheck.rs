@@ -7,8 +7,8 @@
 //!   wrong program is never emitted.
 //! * A variable the program declared is W0113. The lowerer warns where the
 //!   source names it on the event player; this finds the rest, such as
-//!   `let p = event_player(); p.kills`, once the optimiser has put the
-//!   player back in its place, and those in subroutines.
+//!   those of a local or parameter that only ever holds the event player
+//!   (`let p = event_player(); p.kills`), and those in subroutines.
 
 use crate::lower::{LEFT_EVENT, Lowered, VIRTUAL_BASE};
 use overrust_catalog::catalog;
@@ -35,8 +35,18 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
         .filter(|r| matches!(&r.event, EventHeader::Player { event, .. } if Some(*event) == left))
         .collect();
     let mut reached: HashSet<SubIdx> = HashSet::new();
+    let held = if todo.is_empty() {
+        HashSet::new()
+    } else {
+        holders(l)
+    };
     while let Some(rule) = todo.pop() {
-        let mut uses = Uses::default();
+        let mut uses = Uses {
+            held: &held,
+            made: false,
+            declared: Vec::new(),
+            subs: Vec::new(),
+        };
         for &c in &rule.conditions {
             uses.expr(l, c, rule.origin);
         }
@@ -84,9 +94,79 @@ fn warn(name: &str, at: Option<Span>, rule: Option<Span>, diags: &mut Diagnostic
     }
 }
 
+/// Whether `e` is `Event Player`.
+fn is_event_player(l: &Lowered, e: ExprId) -> bool {
+    matches!(l.b.prog.expr(e), Expr::Value(f, a)
+        if *f == Special::get().event_player && a.is_empty())
+}
+
+/// The compiler-made global variables (locals, parameters) that only ever
+/// hold the event player: every write sets one to `Event Player` or to
+/// another of them.
+fn holders(l: &Lowered) -> HashSet<VarIdx> {
+    let mut sets: Vec<(VarIdx, Option<ExprId>)> = Vec::new();
+    for r in &l.rules {
+        writes(l, &r.actions, &mut sets);
+    }
+    let mut held: HashSet<VarIdx> = (sets.iter().map(|s| s.0))
+        .filter(|v| v.0 >= VIRTUAL_BASE)
+        .collect();
+    loop {
+        let before = held.len();
+        for &(v, value) in &sets {
+            let player = value.is_some_and(|e| {
+                is_event_player(l, e)
+                    || matches!(l.b.prog.expr(e), Expr::Global(w) if held.contains(w))
+            });
+            if !player {
+                held.remove(&v);
+            }
+        }
+        if held.len() == before {
+            return held;
+        }
+    }
+}
+
+/// The writes of global variables in `list`: the value of a plain `Set`,
+/// `None` for any other.
+fn writes(l: &Lowered, list: &[Stmt], out: &mut Vec<(VarIdx, Option<ExprId>)>) {
+    for s in list {
+        match s {
+            Stmt::Action { id, args, .. } => {
+                for (i, &a) in args.iter().enumerate() {
+                    if let Expr::VarRef(VarScope::Global, v) = l.b.prog.expr(a) {
+                        let set = *id == Special::get().set_global_var && i == 0;
+                        out.push((*v, args.get(1).copied().filter(|_| set)));
+                    }
+                }
+            }
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                writes(l, then, out);
+                for (_, b) in elifs {
+                    writes(l, b, out);
+                }
+                writes(l, els.as_deref().unwrap_or_default(), out);
+            }
+            Stmt::While { body, .. } => writes(l, body, out),
+            Stmt::For {
+                player, var, body, ..
+            } => {
+                if player.is_none() {
+                    out.push((*var, None));
+                }
+                writes(l, body, out);
+            }
+        }
+    }
+}
+
 /// What one rule does with player variables, and the subroutines it runs.
-#[derive(Default)]
-struct Uses {
+struct Uses<'h> {
+    /// Variables that hold the event player ([`holders`]).
+    held: &'h HashSet<VarIdx>,
     /// It keeps a compiler-made variable on a player.
     made: bool,
     /// Declared variables of `Event Player`, each with the first statement
@@ -95,10 +175,10 @@ struct Uses {
     subs: Vec<SubIdx>,
 }
 
-impl Uses {
+impl Uses<'_> {
     fn var(&mut self, l: &Lowered, player: ExprId, v: VarIdx, at: Option<Span>) {
-        let own = matches!(l.b.prog.expr(player), Expr::Value(f, a)
-            if *f == Special::get().event_player && a.is_empty());
+        let own = is_event_player(l, player)
+            || matches!(l.b.prog.expr(player), Expr::Global(g) if self.held.contains(g));
         if v.0 >= VIRTUAL_BASE {
             self.made = true;
         } else if own && !self.declared.iter().any(|d| d.0 == v) {

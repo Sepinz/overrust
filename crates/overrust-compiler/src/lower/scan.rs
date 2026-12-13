@@ -385,71 +385,30 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// The expressions of function `fi`: its body, and the defaults of its
-    /// parameters (which its callers evaluate).
-    pub(crate) fn fn_exprs(&self, fi: usize) -> Vec<AstExpr> {
-        let f = self.fn_decl(fi);
-        let mut es = Vec::new();
-        block_exprs(self.ast, &f.body, &mut es);
-        for d in f.params.iter().filter_map(|p| p.default) {
-            expr_tree(self.ast, d, &mut es);
+    /// Every expression that can call something: the bodies of
+    /// [`Self::all_bodies`], the conditions of rules, the initial values
+    /// of variables and the defaults of parameters.
+    pub(crate) fn all_exprs(&self) -> Vec<AstExpr> {
+        let mut out = Vec::new();
+        for b in self.all_bodies() {
+            block_exprs(self.ast, b, &mut out);
         }
-        es
-    }
-
-    /// Marks in `seen` every function `todo` may run: called by name, path
-    /// or method, through other functions, or passed by name. A name that
-    /// could mean several methods means all of them.
-    pub(crate) fn reach(&self, mut todo: Vec<AstExpr>, seen: &mut [bool]) {
-        while let Some(e) = todo.pop() {
-            let mut reached = self.callees_of(e);
-            match &self.ast.expr(e).kind {
-                ExprKind::Name(id) => {
-                    if let Some(ItemRef::Fn(fi)) = self.item(id) {
-                        reached.push(*fi as usize);
-                    }
-                }
-                ExprKind::Path(segs) => {
-                    if let Some(m) = segs.last() {
-                        reached.extend(self.all_methods_named(m.sym));
-                    }
-                }
-                _ => {}
-            }
-            for fi in reached {
-                if !std::mem::replace(&mut seen[fi], true) {
-                    todo.extend(self.fn_exprs(fi));
-                }
+        for it in &self.ast.items {
+            let e = match &it.kind {
+                ItemKind::Rule(r) => r.cond,
+                ItemKind::Global(d) | ItemKind::Player(d) => d.init,
+                _ => None,
+            };
+            if let Some(e) = e {
+                expr_tree(self.ast, e, &mut out);
             }
         }
-    }
-
-    /// The rules that may run each function, as bits: 1 a global rule, 2 a
-    /// player rule, 4 a player rule on `left`.
-    pub(crate) fn reached_by_rules(&self) -> Vec<u8> {
-        let mut from: [Vec<AstExpr>; 3] = Default::default();
-        for item in &self.ast.items {
-            if let ItemKind::Rule(r) = &item.kind {
-                let k = match self.rule_context(r) {
-                    Context::Global => 0,
-                    Context::Player if !self.is_left(r) => 1,
-                    Context::Player => 2,
-                };
-                block_exprs(self.ast, &r.body, &mut from[k]);
-                if let Some(c) = r.cond {
-                    expr_tree(self.ast, c, &mut from[k]);
-                }
+        for fi in 0..self.fns.len() {
+            for d in self.fn_decl(fi).params.iter().filter_map(|p| p.default) {
+                expr_tree(self.ast, d, &mut out);
             }
         }
-        let mut bits = vec![0u8; self.fns.len()];
-        for (k, es) in from.into_iter().enumerate() {
-            let mut seen = vec![false; self.fns.len()];
-            self.reach(es, &mut seen);
-            for (b, s) in bits.iter_mut().zip(seen) {
-                *b |= u8::from(s) << k;
-            }
-        }
-        bits
+        out
     }
 
     /// `Struct::method` (or `Self::method` inside an `impl`).

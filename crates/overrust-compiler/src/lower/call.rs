@@ -1317,9 +1317,12 @@ impl<'a> Lowerer<'a> {
         if f.ident == "call_subroutine" || f.ident == "start_rule" {
             if let Some(ItemRef::Fn(fi)) = self.item(&id).copied()
                 && self.fns[fi as usize].sub.is_some()
-                && let fi = self.left_sub(fi as usize, sp_)
-                && let Some(s) = self.fns[fi].sub
             {
+                self.note_sub_call(fi as usize, None);
+                let fi = self.left_sub(fi as usize, sp_);
+                let Some(s) = self.fns[fi].sub else {
+                    return (self.b.null(), Type::ERROR);
+                };
                 let takes = self.sub_sigs[fi].as_ref().is_some_and(|g| g.takes_values());
                 if takes {
                     let n = self.name(id.sym).to_string();

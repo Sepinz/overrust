@@ -554,6 +554,16 @@ fn out_of_variables(
             names.join(", ")
         ));
     }
+    let copies: Vec<String> = (l.left_copies.iter())
+        .filter(|(o, _)| pers_owner.contains_key(o))
+        .map(|(_, n)| format!("`{n}`"))
+        .collect();
+    if !copies.is_empty() {
+        d = d.with_note(format!(
+            "`left` rules run copies of {} that keep their locals in global variables: a player who has left has none of their own",
+            copies.join(", ")
+        ));
+    }
     d.with_help(
         "end locals before a `wait()`, read values again after it, or declare fewer variables; \
          a local marked (shown) is read by an action that keeps re-evaluating, such as HUD text",

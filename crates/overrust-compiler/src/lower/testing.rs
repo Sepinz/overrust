@@ -255,6 +255,7 @@ impl<'a> Lowerer<'a> {
             return;
         };
         self.begin_body(Context::Global);
+        self.root = callers::root::ASIDE;
         self.in_subroutine = false;
         self.in_test = true;
         self.rule_event = Some(global);

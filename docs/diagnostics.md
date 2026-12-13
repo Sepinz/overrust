@@ -506,7 +506,9 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   about the leaver must be in a global variable already (W0113), such as
   an array of players and one of their values. W0113 also follows the
   leaver through a local, an inlined function or a subroutine; a player
-  read back from a global variable or an array is not followed.
+  read back from a declared global variable or an array is not followed.
+  A subroutine that keeps nothing in variables is not copied, and an error
+  that only the copy has says so.
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.

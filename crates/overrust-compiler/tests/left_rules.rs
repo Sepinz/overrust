@@ -395,6 +395,8 @@ fn the_leavers_variables_warn_through_an_alias_too() {
     for body in [
         "let p = event_player(); total = p.k;",
         "total = helper(event_player());",
+        "let p = event_player(); if total > 2 { total = p.k; } wait(1); total += p.k;",
+        "let p = event_player(); let q = p; wait(1); total = q.k + p.k;",
         "total = W { p: event_player() }.g();",
         "reads();",
         "for event_player().k in 0..5 { total += 1; }",
@@ -455,4 +457,63 @@ fn a_condition_on_the_leavers_variable_warns() {
         global total: Number;
         rule \"l\" on left(team: All, player: All) when alive { total += 1; }";
     assert!(codes(src).contains(&"W0113"));
+}
+
+fn errors(src: &str) -> Vec<String> {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    (c.diags.list.iter())
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| format!("{} {} {:?}", d.code, d.message, d.notes))
+        .collect()
+}
+
+/// What needs no storage needs no copy, so a program at the limit of
+/// subroutines still compiles.
+#[test]
+fn a_subroutine_that_keeps_nothing_is_not_copied() {
+    let mut src = String::from("global total: Number;\n");
+    for i in 0..128 {
+        src += &format!("#[subroutine] fn s{i}() {{ total += {i}; }}\n");
+    }
+    let calls: String = (0..128).map(|i| format!("s{i}(); ")).collect();
+    src += &format!("rule \"d\" on died(team: All, player: All) {{ {calls} }}\n");
+    src += "rule \"l\" on left(team: All, player: All) { s5(); }";
+    assert_eq!(errors(&src), [""; 0]);
+    assert!(!compile(&src).0.contains("_left"));
+}
+
+/// An error only the copy has says that it is the copy's.
+#[test]
+fn an_error_in_the_copy_names_it() {
+    let src = "#[subroutine] fn run() {
+            let x = event_player().slot_of() * 2;
+            chase_player_var_at_rate(event_player(), x, 10, 1);
+            wait(1);
+            small_message(all_players(), x);
+        }
+        rule \"d\" on died(team: All, player: All) { run(); }
+        rule \"l\" on left(team: All, player: All) { run(); }";
+    let e = errors(src);
+    assert!(
+        e.iter()
+            .any(|e| e.starts_with("E0455") && e.contains("copy of `run`")),
+        "{e:?}"
+    );
+    let mut src = String::new();
+    for i in 0..119 {
+        src += &format!("global g{i}: Number;\n");
+    }
+    let lets: String = (0..12).map(|i| format!("let x{i} = g{i} * 3; ")).collect();
+    let uses: String = (0..12).map(|i| format!("g{i} = x{i} * x{i}; ")).collect();
+    src += &format!(
+        "#[subroutine] fn run() {{ {lets} wait(1); {uses} }}
+        rule \"d\" on died(team: All, player: All) {{ run(); }}
+        rule \"l\" on left(team: All, player: All) {{ run(); }}"
+    );
+    let e = errors(&src);
+    assert!(
+        e.iter()
+            .any(|e| e.starts_with("E0500") && e.contains("copies of `run`")),
+        "{e:?}"
+    );
 }
