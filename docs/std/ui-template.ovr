@@ -13,7 +13,6 @@ const LINES_MAX: Number = 12;
 global score: Number;
 global score_line: Hud;
 global personal: Pool<Hud> = Pool::empty();
-global reset_requested: Bool;
 
 player own_score: Number;
 
@@ -45,7 +44,7 @@ rule "Own lines" {
 
 // Replace with what starts a round in your mode.
 rule "New round" when is_button_held(host_player(), Button::Ultimate) {
-    reset_requested = true;
+    ui_reset = true;
 }
 
 // ------------------------------------------------------------ glue rules
@@ -72,9 +71,13 @@ rule "ui: sweep the per-player texts" when ui_sweep {
 }
 
 // U2: a reset destroys the texts the round made; the rules that make them
-// make them again (the body names this mode's own handles and pools).
-rule "ui: reset" when reset_requested {
-    reset_requested = false;
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
     score_line.destroy();
     personal.clear();
 }

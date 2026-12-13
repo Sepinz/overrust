@@ -375,16 +375,21 @@ the leaver:
 U1's sweep is the part the simulator checks: it models N3 and L6, not the
 open questions.
 
-**U2, on reset.** A reset destroys the texts the round made, handle by
-handle and pool by pool, and the rules that make them make them again (the
-example's "HUD" once `hud_made` is false, "Panels" on its next pass). Its
-body names the mode's own handles; the example's is:
+**U2, on reset.** The mode's round start sets `ui_reset`. U2 then destroys
+the texts the round made, handle by handle and pool by pool, and the rules
+that make them make them again (the example's "HUD" once `hud_made` is
+false, "Panels" on its next pass). Its body names the mode's own handles;
+the example's is:
 
 ```rust
 // U2: a reset destroys the texts the round made; the rules that make them
-// make them again (the body names this mode's own handles and pools).
-rule "ui: reset" when reset_requested {
-    reset_requested = false;
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
     team1_line.destroy();
     team2_line.destroy();
     first_row.destroy();
@@ -398,6 +403,27 @@ rule "ui: reset" when reset_requested {
 ```
 
 What the game's own round transitions do to texts is not measured.
+
+**Resetting with another library.** Each library's reset rule has a flag
+of its own (`ui_reset` here; `entity_reset` for `std::entity`'s E3). With
+one shared flag, whichever reset rule ran first would clear it and the other
+would never run, so a mode that copied both libraries' rules would keep
+one library's leftovers without a word. The mode's round start raises
+every reset flag it has:
+
+```rust
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    entity_reset = true;
+    ui_reset = true;
+}
+```
+
+One reset rule that clears every library's pools was the other option.
+It was not chosen: its body would mix both libraries' lines, so neither
+library's page could show it verbatim, and adding a library would mean
+editing a rule another library documents. A test compiles a mode with
+both libraries' documented glue rules, copied verbatim, and checks that
+one round start resets both (`crates/overrust-cli/tests/std_ui.rs`).
 
 **Not offered: destroying a leaver's own handle in the `left` rule**
 (RFC 0002's first draft of U1, `personal.destroy()` on the leaver's

@@ -22,7 +22,6 @@ global hill_ring: Fx;
 global hill_flag: Marker;
 global auras: Pool<Fx> = Pool::empty();
 global trails: Pool<Fx> = Pool::empty();
-global reset_requested: Bool;
 global load: Throttle = Throttle::calm();
 
 rule "Hill" {
@@ -78,7 +77,7 @@ rule "Trail" on each_player(team: All, player: All)
 }
 
 rule "New round" when is_button_held(host_player(), Button::Ultimate) {
-    reset_requested = true;
+    entity_reset = true;
 }
 
 rule "Slow motion when overloaded" when load.level() == OVERLOADED {
@@ -117,9 +116,13 @@ rule "entity: sweep the pools" when sweep {
     loop_if_condition_is_true();
 }
 
-// E3: a reset destroys what the round made, pool by pool.
-rule "entity: reset" when reset_requested {
-    reset_requested = false;
+// E3: a reset destroys what the round made, pool by pool. Its flag is its
+// own, so another library's reset rule cannot clear it first; the mode's
+// round start raises every library's reset flag.
+global entity_reset: Bool;
+
+rule "entity: reset" when entity_reset {
+    entity_reset = false;
     auras.clear();
     trails.clear();
 }

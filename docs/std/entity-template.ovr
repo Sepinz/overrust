@@ -1,5 +1,5 @@
 //! A starting point for a mode that uses std::entity (unstable). Copy it,
-//! rename `auras`, `trails`, `reset_requested` and `load` to your own, and
+//! rename `auras`, `trails` and `load` to your own, and
 //! keep the glue rules (docs/std/entity.md, "Rules you write"): the library
 //! has no rules of its own, so without them nothing is cleaned up. Without
 //! E1 a player's aura and trail outlive each death, without E2 a leaver's
@@ -16,7 +16,6 @@ const ENTITY_RESERVE: Number = 16;
 
 global auras: Pool<Fx> = Pool::empty();
 global trails: Pool<Fx> = Pool::empty();
-global reset_requested: Bool;
 global load: Throttle = Throttle::calm();
 
 // The pools are shared on purpose; W0608 is about values a rule expects to keep.
@@ -57,7 +56,7 @@ rule "Trail" on each_player(team: All, player: All)
 }
 
 rule "New round" when is_button_held(host_player(), Button::Ultimate) {
-    reset_requested = true;
+    entity_reset = true;
 }
 
 // ------------------------------------------------------------ glue rules
@@ -90,9 +89,13 @@ rule "entity: sweep the pools" when sweep {
     loop_if_condition_is_true();
 }
 
-// E3: a reset destroys what the round made, pool by pool.
-rule "entity: reset" when reset_requested {
-    reset_requested = false;
+// E3: a reset destroys what the round made, pool by pool. Its flag is its
+// own, so another library's reset rule cannot clear it first; the mode's
+// round start raises every library's reset flag.
+global entity_reset: Bool;
+
+rule "entity: reset" when entity_reset {
+    entity_reset = false;
     auras.clear();
     trails.clear();
 }

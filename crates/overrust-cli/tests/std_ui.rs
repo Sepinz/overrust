@@ -29,7 +29,13 @@ fn read(rel: &str) -> String {
 /// The glue rules of the docs page: the `rust` blocks of its "Rules you
 /// write" section that start with a numbered comment (`// U1: ...`).
 fn documented_glue() -> Vec<String> {
-    let docs = read(DOCS);
+    glue_of(DOCS, "// U")
+}
+
+/// The `rust` blocks of `docs`' "Rules you write" section that start with
+/// `prefix` (`// U`, `// E`).
+fn glue_of(docs: &str, prefix: &str) -> Vec<String> {
+    let docs = read(docs);
     let section = docs
         .split("\n## Rules you write\n")
         .nth(1)
@@ -41,7 +47,7 @@ fn documented_glue() -> Vec<String> {
         let body = &rest[at + "```rust\n".len()..];
         let end = body.find("```").expect("a closed block");
         let block = &body[..end];
-        if block.starts_with("// U") {
+        if block.starts_with(prefix) {
             out.push(block.to_string());
         }
         rest = &body[end + 3..];
@@ -75,6 +81,111 @@ fn the_glue_rules_are_the_same_in_the_docs_the_example_and_the_template() {
         let in_docs: usize = glue.iter().map(|b| b.matches("rule \"ui: ").count()).sum();
         assert_eq!(in_file, in_docs, "{file}");
     }
+}
+
+/// A mode with every documented glue rule of `std::entity` (E1 to E4) and
+/// of `std::ui` (U1, U2), copied verbatim from the two pages, the
+/// declarations they name, and a round start that raises every reset
+/// flag, as both pages say.
+fn both_libraries_mode() -> String {
+    let mut src = String::from(
+        "use std::entity::{Fx, Hud, HudBar, WorldBar, Pool, Throttle, Handle};\n\
+         use std::ui::top;\n\
+         global auras: Pool<Fx> = Pool::empty();\n\
+         global trails: Pool<Fx> = Pool::empty();\n\
+         global load: Throttle = Throttle::calm();\n\
+         global personal: Pool<Hud> = Pool::empty();\n\
+         global team1_line: Hud;\nglobal team2_line: Hud;\n\
+         global first_row: Hud;\nglobal second_row: Hud;\nglobal third_row: Hud;\n\
+         global capture_bar: HudBar;\nglobal hill_bar: WorldBar;\n\
+         global hud_made: Bool;\n\
+         global t0: Number;\n\n",
+    );
+    let entity = glue_of("docs/std/entity.md", "// E");
+    assert_eq!(entity.len(), 4, "{entity:#?}");
+    let ui = documented_glue();
+    for block in entity.iter().chain(ui.iter()) {
+        src.push_str(block);
+        src.push('\n');
+    }
+    // The round start both pages show.
+    let docs = read(DOCS);
+    let at = docs
+        .find("rule \"New round\"")
+        .expect("ui.md shows the round start");
+    let end = at + docs[at..].find("\n}\n").unwrap() + 3;
+    let round_start = &docs[at..end];
+    assert!(
+        read("docs/std/entity.md").contains(round_start),
+        "entity.md and ui.md show different round starts:\n{round_start}"
+    );
+    src.push_str(round_start);
+    src
+}
+
+#[test]
+fn both_libraries_documented_resets_clear_both() {
+    let probe = r#"
+#[test(players: 1)]
+fn probe_both_resets() {
+    wait(1);
+    t0 = text_count();
+    let a = players_in_slot(0, Team::Team1);
+    create_effect(all_players(), Effect::Sphere, Color::White, vector(0, 0, 0), 1, EffectReevaluation::None);
+    trails.keep(Fx::adopt(), a, 10);
+    personal.keep(top(|| "a"), a, 10);
+    team1_line = top(|| "b");
+    assert_eq(trails.len(), 1);
+    assert_eq(personal.len(), 1);
+    assert_eq(text_count(), t0 + 2);
+    start_holding_button(host_player(), Button::Ultimate);
+    wait(0.1);
+    stop_holding_button(host_player(), Button::Ultimate);
+    wait(0.5);
+    // Both reset rules ran: both flags are down, both pools empty, and
+    // the texts are gone.
+    assert(!entity_reset);
+    assert(!ui_reset);
+    assert_eq(trails.len(), 0);
+    assert_eq(personal.len(), 0);
+    assert(team1_line.is_none());
+    assert_eq(text_count(), t0);
+}
+"#;
+    let src = both_libraries_mode();
+    let (ok, out, err) = run(&["check"], &src, "both-check");
+    assert!(ok, "{out}\n{err}");
+    passes(&(src + probe), "both");
+}
+
+#[test]
+fn one_shared_reset_flag_would_leave_one_library_unreset() {
+    // The control: the same mode with both reset rules on one flag (the
+    // documented rules before each had its own) fails the probe's check.
+    let src = both_libraries_mode()
+        .replace("entity_reset", "reset_flag")
+        .replace("ui_reset", "reset_flag")
+        .replacen("global reset_flag: Bool;\n", "", 1);
+    let probe = r#"
+#[test(players: 1)]
+fn probe_shared_flag() {
+    wait(1);
+    let a = players_in_slot(0, Team::Team1);
+    create_effect(all_players(), Effect::Sphere, Color::White, vector(0, 0, 0), 1, EffectReevaluation::None);
+    trails.keep(Fx::adopt(), a, 10);
+    personal.keep(top(|| "a"), a, 10);
+    reset_flag = true;
+    wait(0.5);
+    assert_eq(trails.len() + personal.len(), 0);
+}
+"#;
+    let (ok, out, err) = run(&["test"], &(src + probe), "shared");
+    // It compiles and runs; only the reset check fails.
+    assert!(
+        !ok && out.contains("probe_shared_flag ... FAILED")
+            && out.contains("trails.len() + personal.len() == 0 (1 != 0)"),
+        "{out}\n{err}"
+    );
 }
 
 fn run(args: &[&str], src: &str, tag: &str) -> (bool, String, String) {

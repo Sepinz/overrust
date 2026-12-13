@@ -403,9 +403,9 @@ fn probe_entity_example() {
     wait(2);
     assert(trails.len() >= 4);
     assert_eq(auras.len(), 2);
-    reset_requested = true;
+    entity_reset = true;
     wait(0.016);
-    assert(!reset_requested);
+    assert(!entity_reset);
     wait(0.1);
     // The reset destroyed both pools, and the Aura rule made each living
     // player's aura again: what exists is the ring, the flag, the new
