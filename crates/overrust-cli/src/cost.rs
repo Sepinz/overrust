@@ -96,6 +96,8 @@ pub struct Settings<'a> {
     /// The condition model the rankings and suggestions use.
     pub conditions: ConditionModel,
     pub prices: Option<&'a Prices>,
+    /// `--prices fitted-2026-12`: the fitted table's load estimate too.
+    pub fitted: bool,
     /// The report as JSON.
     pub json: bool,
     /// What the figures measure: Workshop text `as written` or `after
@@ -107,6 +109,9 @@ pub struct Settings<'a> {
 struct Ctx<'a> {
     model: ConditionModel,
     prices: Option<&'a Prices>,
+    fitted: bool,
+    /// Entity kinds the text uses that the fitted table never measured.
+    kinds: String,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -126,6 +131,7 @@ pub fn report(
         set,
         conditions: model,
         prices,
+        fitted,
         json,
         mode,
     } = *settings;
@@ -150,7 +156,13 @@ pub fn report(
         .list()
         .into_iter()
         .map(|scenario| {
-            let (outcome, profile) = profile_on_change(&p, &scenario.config_for_decisions(ticks));
+            let mut cfg = scenario.config_for_decisions(ticks);
+            if fitted {
+                // Per-tick records carry the counts of the work the fitted
+                // table leaves unpriced; they change no count of work.
+                cfg.series = Some(Vec::new());
+            }
+            let (outcome, profile) = profile_on_change(&p, &cfg);
             let seconds = profile.seconds;
             Run {
                 scenario,
@@ -170,11 +182,21 @@ pub fn report(
             elements,
             conditions: model,
             prices,
+            fitted,
             places: &place,
         };
         return Ok(cost_load::json(&p, &runs, &j));
     }
-    let cx = Ctx { model, prices };
+    let cx = Ctx {
+        model,
+        prices,
+        fitted,
+        kinds: if fitted {
+            unmeasured_entities(text)
+        } else {
+            String::new()
+        },
+    };
     let mut s = String::new();
     summary(&mut s, &p, &runs, (goal, mode), &cx);
     let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
@@ -200,6 +222,23 @@ pub fn report(
     actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs, &cx);
     Ok(finish(s, &all))
+}
+
+/// The entity kinds in Workshop text that the fitted table never measured
+/// (it has one row: HUD text), by their action names.
+fn unmeasured_entities(text: &str) -> String {
+    let kinds: Vec<&str> = [
+        ("Create Effect", "effects"),
+        ("Create Beam Effect", "beams"),
+        ("Create Icon", "icons"),
+        ("Create In-World Text", "in-world texts"),
+        ("Create Progress Bar", "progress bars"),
+    ]
+    .into_iter()
+    .filter(|(a, _)| text.contains(a))
+    .map(|(_, k)| k)
+    .collect();
+    kinds.join(", ")
 }
 
 /// The report's closing note on what its figures rest on.
@@ -257,6 +296,9 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     let _ = writeln!(s, "  ({})", cost_load::MODELS_NOTE);
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
+    if cx.fitted {
+        crate::cost_fitted::lines(s, runs, cx.model, &cx.kinds);
+    }
     for r in runs {
         let _ = writeln!(
             s,
@@ -775,6 +817,7 @@ rule("Poll")
             set: ScenarioSet::default(),
             conditions: ConditionModel::EveryTick,
             prices: None,
+            fitted: false,
             json: false,
             mode: "compiled",
         }

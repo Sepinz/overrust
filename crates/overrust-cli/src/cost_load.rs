@@ -250,6 +250,8 @@ pub(crate) struct Json<'a> {
     pub elements: u32,
     pub conditions: ConditionModel,
     pub prices: Option<&'a Prices>,
+    /// The fitted table's `load_estimate` too.
+    pub fitted: bool,
     /// Each rule's `file:line`, by index (empty when unknown).
     pub places: &'a dyn Fn(usize) -> String,
 }
@@ -280,6 +282,9 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             let _ = write!(s, ",\"noise\":{}}}", num(pr.noise));
         }
         None => s.push_str("null"),
+    }
+    if j.fitted {
+        crate::cost_fitted::table_json(&mut s);
     }
     s.push_str(",\"scenarios\":[");
     for (k, r) in runs.iter().enumerate() {
@@ -327,6 +332,9 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             }),
             _ => s.push_str("null"),
         }
+        if j.fitted {
+            crate::cost_fitted::scenario_json(&mut s, r);
+        }
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
     }
@@ -359,6 +367,10 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             match (j.prices, r.rate_seconds()) {
                 (Some(pr), Some(sec)) => estimate_object(&mut s, &pr.estimate(&w, sec)),
                 _ => s.push_str("null"),
+            }
+            if let (true, Some(sec)) = (j.fitted, r.rate_seconds()) {
+                s.push_str(",\"load_estimate\":");
+                crate::cost_fitted::estimate_json(&mut s, &w, sec, false);
             }
             s.push('}');
         }

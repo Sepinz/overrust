@@ -19,6 +19,8 @@
 //! and `high` its 95% interval. A surcharge class is priced over its
 //! generic class (see `work.rs`). Classes left out have no price.
 
+pub mod fitted;
+
 use super::work::{CLASS_COUNT, Class, Work};
 use std::fmt;
 

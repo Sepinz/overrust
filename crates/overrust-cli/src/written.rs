@@ -98,6 +98,7 @@ pub(crate) fn run(args: &Args, opts: &Options, text: String, start: Instant) -> 
                 set: args.opts.scenarios,
                 conditions: args.conditions,
                 prices: opts.prices,
+                fitted: args.fitted,
                 json: args.cost_json,
                 mode: AS_WRITTEN,
             };

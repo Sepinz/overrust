@@ -417,7 +417,8 @@ the same value; every-tick counts every check. The simulator itself
 always checks every tick, so the model never changes what a program
 does.
 
-The server load is estimated only from prices measured in game.
+The server load is estimated only from prices measured in game: a prices
+file, or the built-in fitted table `fitted-2026-12` (below).
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
@@ -429,6 +430,21 @@ OPTIONS:
                           Load added per scenario and per rule, with its
                           95% interval, and names the classes without a
                           price
+    --prices fitted-2026-12
+                          The fitted price table (opt-in; the default,
+                          `registered`, is today's work units and prints
+                          no load): load in `Server Load Average` with an
+                          interval (95% for the priced classes only) from the
+                          fit's covariance and a 12.4% session term, and a
+                          second one with the assumed-0 classes at their
+                          fit bounds. Work it cannot price (Nearest
+                          Walkable Position, player state re-issues, array
+                          copies, bots present) is counted and reported
+                          as not priced, never as 0; actions, condition
+                          checks, calls, Start Rule and reevaluation are
+                          reported as assumed 0. The JSON gains
+                          `load_estimate` only with this flag. The tick
+                          budget stays in the registered units (no fit).
     --json                The report as one JSON object: per scenario, the
                           work by class per second under each condition
                           model, the busiest tick and the load; per rule,

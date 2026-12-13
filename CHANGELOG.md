@@ -7,6 +7,8 @@ version may change the language.
 
 ## [Unreleased]
 
+* `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units.
+
 * `overrust stats --by-function` reports where the elements go: each source
   function (std functions too) and rule with its own elements, its total
   with what it calls, and its calls, and a glue row for code with no

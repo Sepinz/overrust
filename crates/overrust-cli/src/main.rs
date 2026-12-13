@@ -6,6 +6,7 @@ mod args;
 mod clipboard;
 mod clipping;
 mod cost;
+mod cost_fitted;
 mod cost_load;
 mod debugging;
 mod explain;
@@ -539,6 +540,7 @@ fn run(args: &Args) -> ExitCode {
                 set: args.opts.scenarios,
                 conditions: args.conditions,
                 prices: opts.prices,
+                fitted: args.fitted,
                 json: args.cost_json,
                 mode,
             },
@@ -1700,6 +1702,7 @@ mod tests {
                 set: Default::default(),
                 conditions: Default::default(),
                 prices: None,
+                fitted: false,
                 json: false,
                 mode: "compiled",
             },
