@@ -379,7 +379,19 @@ counter, and it keeps its last value after the loop.
 * Vectors: `vector(1, 2, 3)`, `.x/.y/.z`, constant arithmetic is folded,
   and `vector(0, 1, 0)` becomes `Up`.
 * Casts: `e as T` type-checks `e` as `T` and does nothing at run time (the
-  Workshop is untyped): `[] as Number`, `x as Any`. It binds tighter than
+  Workshop is untyped): `[] as Number`, `x as Any`. A Bool cast to Number
+  still holds False or True: it reads as 0 or 1 in arithmetic but a False
+  orders below every number (`false as Number < 0` is true in the game,
+  F1q, 2026-12-12).
+* `rows.index_of(row)` on an array of arrays gives the position of the
+  first equal row, or -1. The game's own `Index Of Array Value` would look
+  for the row's first element in the rows laid end to end (R4, 2026-12-12),
+  so each row is asked with `Array Contains`; the needle must not be the
+  element of an enclosing closure or a draw in a condition (E0549). This
+  holds whenever the needle is an array, whatever the array's static type
+  (`[Any]` included); a number needle on an array of arrays is a type error.
+  An `Any` needle in a `[Any]` gets W0439: if both are arrays at run time
+  the game's search is flat; type them to get the row search. It binds tighter than
   `*` and looser than unary `-`.
 * Raw identifiers: `r#loop()` calls the Workshop's `Loop` action, whose
   name is a keyword (likewise `r#break()`, `r#continue()`).

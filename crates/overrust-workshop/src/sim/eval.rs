@@ -78,8 +78,11 @@ pub(crate) enum Op {
     /// `Absolute Value`: of a number, or of a vector its length (numerics.ow
     /// N9, 2026-12-09: `abs(vector(-3, 4, 0))` is 5).
     Abs,
-    /// Arcsine or arccosine: an argument outside [-1, 1] is clamped.
-    Arc(F1),
+    /// Arcsine or arccosine: an argument outside [-1, 1] is clamped. The
+    /// second function says which arguments the game was measured at
+    /// (`num.trig-domain`: the arcsine of 2, the arccosine of -2); at
+    /// other ends the result is the same value or exact (`num.trig-ends`).
+    Arc(F1, fn(f64) -> bool),
     Binary(Arith),
     Round,
     Atan(bool),
@@ -230,14 +233,38 @@ pub(crate) fn ops() -> &'static [Op] {
             ("tan_rad", Op::Unary(f64::tan)),
             (
                 "asin_deg",
-                Op::Arc(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
+                Op::Arc(
+                    |x| {
+                        if x >= 1.0 {
+                            ASIN_ONE_DEG
+                        } else {
+                            x.clamp(-1.0, 1.0).asin().to_degrees()
+                        }
+                    },
+                    |x| x == 2.0,
+                ),
             ),
-            ("asin_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).asin())),
+            (
+                "asin_rad",
+                Op::Arc(|x| x.clamp(-1.0, 1.0).asin(), |_| false),
+            ),
             (
                 "acos_deg",
-                Op::Arc(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
+                Op::Arc(
+                    |x| {
+                        if x <= -1.0 {
+                            ACOS_NEG_ONE_DEG
+                        } else {
+                            x.clamp(-1.0, 1.0).acos().to_degrees()
+                        }
+                    },
+                    |x| x == -2.0,
+                ),
             ),
-            ("acos_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).acos())),
+            (
+                "acos_rad",
+                Op::Arc(|x| x.clamp(-1.0, 1.0).acos(), |_| false),
+            ),
             ("atan_deg", Op::Atan(true)),
             ("atan_rad", Op::Atan(false)),
             ("random_integer", Op::RandInt),
@@ -402,6 +429,16 @@ pub(crate) fn ops() -> &'static [Op] {
     })
 }
 
+/// What the game gives for `Arcsine In Degrees` of 1 or more: 90 less 24
+/// steps of 2^-17 (the 32-bit step at 90), not 90 (n-ledger.ow N3a, N3b,
+/// 2026-12-12: `(asin(2) - 90) * 1e6` was -183.11, `asin(2) - asin(1)` 0).
+pub(crate) const ASIN_ONE_DEG: f64 = 90.0 - 24.0 / 131_072.0;
+
+/// What the game gives for `Arccosine In Degrees` of -1 or less: 180 less
+/// 11 steps of 2^-16 (the 32-bit step at 180), not 180 (`(acos(-2) - 180)
+/// * 1e6` was -167.85).
+pub(crate) const ACOS_NEG_ONE_DEG: f64 = 180.0 - 11.0 / 65_536.0;
+
 fn arith(op: Arith, a: f64, b: f64) -> f64 {
     match op {
         Arith::Add => a + b,
@@ -529,10 +566,17 @@ where
             _ => {}
         }
         let r = arith(op, a, b);
-        if !r.is_finite() || r.abs() > f64::from(f32::MAX) {
-            self.rely(f::OVERFLOW.dep());
+        // The ceiling begins somewhere in (1e8, 1e30]: a result above 1e8
+        // may be M in the game (`num.ceiling-value`), though only one
+        // beyond 1e30 is held here.
+        if !r.is_finite() || r.abs() > 1e8 {
+            self.rely(f::CEILING_VALUE.dep());
+            if r.abs() > super::value::NUMBER_CEILING || !r.is_finite() {
+                self.rely(f::OVERFLOW.dep());
+            }
         }
-        // Flushed to 0 by `f32_num`; seen for one result only (N5).
+        // Held at the ceiling by `f32_num` (`num.overflow`), or flushed
+        // to 0 below; seen for one result only (N5).
         if r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE) {
             self.rely(f::SUBNORMAL.dep());
         }
@@ -702,10 +746,12 @@ where
                 Value::Vector(v) => Value::num(len3(v)),
                 v => Value::num(self.num_rely(&v).abs()),
             },
-            Op::Arc(f) => {
+            Op::Arc(f, measured) => {
                 let x = self.num_arg(args, 0, ev);
-                if x.abs() > 1.0 {
+                if measured(x) {
                     self.rely(super::fidelity::TRIG_DOMAIN.dep());
+                } else if x.abs() >= 1.0 {
+                    self.rely(super::fidelity::TRIG_ENDS.dep());
                 }
                 Value::num(f(x))
             }
@@ -790,6 +836,9 @@ where
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
                 if matches!(o, Value::Enum(_, 2..=5)) {
+                    if matches!(l, Value::Bool(_)) || matches!(r, Value::Bool(_)) {
+                        return Value::Bool(self.order_bool(&o, &l, &r));
+                    }
                     let (a, b) = (self.num_rely(&l), self.num_rely(&r));
                     // Two numbers within the `==` band are equal to `<` and
                     // `>=` too (numerics.ow N8, 2026-12-09: `1 < 1.00001` is
@@ -821,6 +870,128 @@ where
                 }
             }
             _ => self.call_more(op, args, ev),
+        }
+    }
+
+    /// `Array Contains` compares whole elements (n-ledger.ow R4a to R4h,
+    /// 2026-12-12: `array.contains-rows`): an array needle matches an equal
+    /// array element and nothing else, and a needle that is not an array
+    /// matches no array element. Elements that are no arrays are compared
+    /// as `==` does.
+    fn contains_eq(&mut self, element: &Value, needle: &Value) -> bool {
+        match (element, needle) {
+            (Value::Array(_), Value::Array(_)) => {
+                self.rely(super::fidelity::ARRAY_CONTAINS_ROWS.dep());
+                let deep = |v: &Value| matches!(v, Value::Array(a) if a.iter().any(|x| matches!(x, Value::Array(_))));
+                if deep(element) || deep(needle) {
+                    self.rely(super::fidelity::ARRAY_CONTAINS_DEEP.dep());
+                }
+                let (eq, banded) = element.eq_banded(needle);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                eq
+            }
+            (Value::Array(_), _) | (_, Value::Array(_)) => {
+                self.rely(super::fidelity::ARRAY_CONTAINS_ROWS.dep());
+                false
+            }
+            _ => self.eq_rely(element, needle),
+        }
+    }
+
+    /// `Index Of Array Value`: the needle's first element (the needle
+    /// itself if it is no array) is looked for in the haystack with its
+    /// arrays spread into their elements, and the position is that of the
+    /// flat list (n-ledger.ow R4a to R4h, 2026-12-12: `array.index-of-flat`).
+    /// Gives the position and how many elements were looked at. A needle
+    /// that is empty is taken as 0, as `First Of` of it is, and rows are
+    /// spread at every depth (`array.index-of-edge`).
+    fn index_of_flat(&mut self, hay: &[Value], needle: &Value) -> (Option<usize>, usize) {
+        let first = match needle {
+            Value::Array(n) => {
+                self.rely(super::fidelity::ARRAY_INDEX_OF_FLAT.dep());
+                match n.first() {
+                    Some(x) => x.clone(),
+                    None => {
+                        self.rely(super::fidelity::ARRAY_INDEX_OF_EDGE.dep());
+                        Value::ZERO
+                    }
+                }
+            }
+            v => v.clone(),
+        };
+        let mut at = 0;
+        let mut found = None;
+        let mut spread = false;
+        let mut stack: Vec<std::slice::Iter<'_, Value>> = vec![hay.iter()];
+        while let Some(it) = stack.last_mut() {
+            let Some(x) = it.next() else {
+                stack.pop();
+                continue;
+            };
+            if let Value::Array(row) = x {
+                if !spread {
+                    spread = true;
+                    self.rely(super::fidelity::ARRAY_INDEX_OF_FLAT.dep());
+                }
+                if stack.len() > 1 {
+                    self.rely(super::fidelity::ARRAY_INDEX_OF_EDGE.dep());
+                }
+                stack.push(row.iter());
+                continue;
+            }
+            // A needle that starts with an array matches no single value.
+            if matches!(first, Value::Array(_)) {
+                self.rely(super::fidelity::ARRAY_INDEX_OF_EDGE.dep());
+            } else if self.eq_rely(x, &first) {
+                found = Some(at);
+                at += 1;
+                break;
+            }
+            at += 1;
+        }
+        (found.map(|_| at - 1), at)
+    }
+
+    /// An ordered comparison (`<`, `<=`, `>`, `>=`: `o`) with a Bool
+    /// operand. A False does not order as 0: it is below every number
+    /// (n-ledger.ow F1q, F1r, 2026-12-12: with `f` False, `f < 0` and
+    /// `f <= 0` are True and `-1 < False` is False, though `False == 0`
+    /// holds: `num.order-false`). The three measured rows are those; the
+    /// rest of the rule (`>`, `>=`, other numbers, two Bools) is the same
+    /// reading, unmeasured (`num.order-bool`), as is a True, taken as 1.
+    fn order_bool(&mut self, o: &Value, l: &Value, r: &Value) -> bool {
+        use super::fidelity as f;
+        let measured = match (l, o, r) {
+            (Value::Bool(false), Value::Enum(_, 2 | 3), Value::Num(z)) => *z == 0.0,
+            (Value::Num(m), Value::Enum(_, 2), Value::Bool(false)) => *m == -1.0,
+            _ => false,
+        };
+        self.rely(if measured {
+            f::ORDER_FALSE.dep()
+        } else {
+            f::ORDER_BOOL.dep()
+        });
+        // Below everything: -1, a False against a False is equal.
+        let rank = |v: &Value| matches!(v, Value::Bool(false));
+        let (a, b) = (self.num_rely(l), self.num_rely(r));
+        let (eq, banded) = super::value::num_eq(a, b);
+        if banded {
+            self.rely(f::EQ_TOLERANCE.dep());
+        }
+        let (below, equal) = match (rank(l), rank(r)) {
+            (true, true) => (false, true),
+            (true, false) => (true, false),
+            (false, true) => (false, false),
+            (false, false) => (a < b && !eq, eq),
+        };
+        let above = !below && !equal;
+        match o {
+            Value::Enum(_, 2) => below,
+            Value::Enum(_, 3) => below || equal,
+            Value::Enum(_, 4) => above,
+            _ => above || equal,
         }
     }
 
@@ -976,7 +1147,7 @@ where
             Op::Contains => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| self.eq_rely(x, &v));
+                let found = a.iter().position(|x| self.contains_eq(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::Bool(found.is_some())
             }
@@ -1029,8 +1200,8 @@ where
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| self.eq_rely(x, &v));
-                self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
+                let (found, scanned) = self.index_of_flat(&a, &v);
+                self.count_class(Class::ArrayElement, scanned as u64);
                 Value::num(found.map_or(-1.0, |i| i as f64))
             }
             Op::Filtered | Op::Mapped | Op::Sorted | Op::ForAll | Op::ForAny => {
@@ -1241,8 +1412,6 @@ where
                 let t = self.team_filter(args, 0, ev);
                 Value::num(self.players_iter(t, life).count() as f64)
             }
-            // `Is Dead` is `Not(Is Alive)` for every value, null included:
-            // the assumption behind the experimental `is-dead` rewrite (A9).
             Op::Health => {
                 self.rely(fidelity::HERO_HEALTH.dep());
                 player(self, super::memo::HEALTH).map_or(Value::ZERO, |p| Value::num(p.health))
@@ -1261,8 +1430,33 @@ where
                     })
                 })
             }
-            Op::IsAlive => Value::Bool(player(self, super::memo::ID).is_some_and(|p| p.alive)),
-            Op::IsDead => Value::Bool(!player(self, super::memo::ID).is_some_and(|p| p.alive)),
+            // `Is Dead` is `Not(Is Alive)` for every value, Null included:
+            // the rewrite of `opt` and the experimental `skip-if` rest on it
+            // (check A9; f5-alive.ow F5a, F5c to F5e, 2026-12-12). Of Null the
+            // game gives Is Alive True and Is Dead False (`world.alive-null`);
+            // of a number or another value that is no player, the simulator
+            // gives the reverse, and of a player who left their last state:
+            // both unmeasured (`world.alive-left`).
+            Op::IsAlive | Op::IsDead => {
+                let alive = match self.arg(args, 0, ev) {
+                    Value::Null => {
+                        self.rely(fidelity::ALIVE_NULL.dep());
+                        true
+                    }
+                    Value::Player(p) => {
+                        self.read_world(usize::from(p), super::memo::ID);
+                        if self.has_left(usize::from(p)) {
+                            self.rely(fidelity::ALIVE_LEFT.dep());
+                        }
+                        self.world.get(usize::from(p)).is_some_and(|w| w.alive)
+                    }
+                    _ => {
+                        self.rely(fidelity::ALIVE_LEFT.dep());
+                        false
+                    }
+                };
+                Value::Bool(alive == matches!(op, Op::IsAlive))
+            }
             Op::OnObjective => match self.arg(args, 0, ev) {
                 Value::Player(p) if usize::from(p) < self.world.len() => {
                     Value::Bool(self.on_objective(usize::from(p)))
@@ -1446,6 +1640,9 @@ where
                 && self.live.exists(*h).is_some_and(|(_, destroyed)| destroyed)
             {
                 self.rely(super::fidelity::EXISTS_DESTROYED.dep());
+                if self.live.destroyed_icon(*h) {
+                    self.rely(super::fidelity::EXISTS_DESTROYED_OTHER.dep());
+                }
             }
         }
         // What modelled state or an action settles (`held.rs`): not a draw.

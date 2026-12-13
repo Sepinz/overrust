@@ -103,21 +103,33 @@ registry! {
     ORDER_TOLERANCE = "num.order-tolerance", Derived,
         "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked",
         "`<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`)";
+    ORDER_FALSE = "num.order-false", Measured,
+        "n-ledger.ow F1q, F1r (facts f1-coercion.ow, 2026-12-12, game 2.26.0.0): with `Global.f` False, `Global.f < 0` True and `Global.f <= 0` True, with the literal False `-1 < False` False (and `False == 0` True, check A11); Null ordered as 0 in every row (`Null < 0` False, `Null <= 0` True, `-1 < Null` True). A False does not order as 0: it is below 0 and below -1. Only those two numbers were measured; a model in which any Bool is below any Number predicts the same three rows, so the rows cannot tell it from \"False below every number\" (`num.order-bool`)",
+        "an ordered comparison (`<`, `<=`) of a False with 0, or of -1 with a False, took the False as below the number; a Null as 0; equality still took False as 0";
+    ORDER_BOOL = "num.order-bool", Unknown,
+        "n-ledger.ow F1q, F1r measured `False < 0`, `False <= 0` and `-1 < False` only; `>`, `>=`, False against any other number, against False or True, and True in an ordered comparison are not measured (True reads as 1 in arithmetic and as an argument, many contexts, F1a to F1e, F4e). The simulator's reading, a False below every number, is the most plausible extension, not a measurement; a type-rank model (any Bool below any Number) fits the three rows equally",
+        "an ordered comparison with a Bool operand other than the three measured rows took a False below every number (a False against a False, equal), and a True as 1: assumed";
     MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Measured,
         "check I1 measured `-7 % 3` (-1, truncated); numerics.ow N1 (2026-12-09, again 2026-12-10): `7 % -3` showed 1 and `-7 % -3` -1",
         "a modulo by a negative number took the sign of the dividend (truncated)";
     ZERO_TO_ZERO = "num.zero-to-zero", Measured,
         "numerics.ow N2 (2026-12-09): `Raise To Power(0, 0)` showed 0",
         "`Raise To Power(0, 0)` gave 0";
-    OVERFLOW = "num.overflow", Contradicted,
-        "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; what the value is (a number shown capped, or one held) is not measured: the next sitting's probe asks",
-        "a result beyond the 32-bit range (about 3.4e38) became 0";
+    OVERFLOW = "num.overflow", Measured,
+        "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; n-ledger.ow N4a, N4b (2026-12-12, game 2.26.0.0): `3e38 * 10`, `3e38` (built as `3 * 1e10 * 1e10 * 1e10 * 1e8`) and `1e30` (`1e10 * 1e10 * 1e10`) all acted as one value M: every quotient of two of them was 1 (`3e38 / 1e30` 1, not 300000032), `x > 1e8` True, `x == 1e8` and `x < 1e8` False; the HUD printed M as 100000000. The game holds a number that large at a ceiling; it does not overflow to 0",
+        "a number beyond `value::NUMBER_CEILING` (1e30, the simulator's M) was held at the ceiling and written as 100000000 in a text; a run that made a number above 1e8 records that the ceiling may have begun lower (`num.ceiling-value`)";
+    CEILING_VALUE = "num.ceiling-value", Unknown,
+        "n-ledger.ow N4 (2026-12-12): M is above 1e8 and the ceiling begins somewhere in (1e8, 1e30]; neither is determined, nor what M plus or times a number gives, nor what a number between 1e8 and the ceiling shows in a text, nor whether the ceiling has a negative side (the sign here is the simulator's)",
+        "a result above 1e8 may have been held at M by the game: the simulator holds only a number beyond 1e30 there (`value::NUMBER_CEILING`, shown as 100000000, and -100000000 negative) and leaves the others as they are";
     SUBNORMAL = "num.subnormal", Derived,
         "numerics.ow N5 (2026-12-09): `1e-20 * 1e-20` (1e-40), scaled back by 1e40, showed 0; other results between the least subnormal (1.4e-45) and the least normal number are flushed the same way, not checked",
         "a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0";
-    TRIG_DOMAIN = "num.trig-domain", Contradicted,
-        "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, so the argument is clamped, but neither equals 90 or 180 (`==` False, and shown with decimals): the game's result is near, not exact, by an amount not measured",
-        "an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1, exactly";
+    TRIG_DOMAIN = "num.trig-domain", Measured,
+        "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, neither equal to 90 or 180; n-ledger.ow N3a, N3b (2026-12-12, game 2.26.0.0): `(asin(2) - 90) * 1e6` -183.11, `(acos(-2) - 180) * 1e6` -167.85, `asin(2) - asin(1)` exactly 0, `asin(2) == 90` False (the row N3b, which gives `asin(1)`, was partly under the title box). Measured: `Arcsine In Degrees(2)` and `Arccosine In Degrees(-2)` are not 90 and 180, but 183.11 and 167.85 millionths less (so the argument is clamped); the single-precision values 90 - 24 * 2^-17 and 180 - 11 * 2^-16 are inferred from those two differences",
+        "`Arcsine In Degrees(2)` gave 183.11 millionths under 90 and `Arccosine In Degrees(-2)` 167.85 millionths under 180, as the simulator's inferred single-precision values 89.99981689453125 and 179.99983215332031";
+    TRIG_ENDS = "num.trig-ends", Unknown,
+        "n-ledger.ow N3 (2026-12-12) measured only the arcsine of 2 and the arccosine of -2, in degrees; the arcsine of 1 (it rests on a partly hidden row), of other numbers from 1 up, and of -1 and below, the arccosine of -1, of other numbers up to -1 and of 1 and above, and the radian forms are not measured",
+        "an arcsine or arccosine of -1, 1 or beyond, other than the two measured arguments, was taken of the clamped argument: the end value of the measured ones for the arcsine from 1 up and the arccosine from -1 down, exact for the others";
     NUM_COERCION = "num.coercion", Unknown,
         "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
         "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
@@ -169,9 +181,21 @@ registry! {
     ARRAY_SLICE_COUNT = "array.slice-count", Unknown,
         "not checked in game",
         "an Array Slice had a negative or fractional length: rounded down, and a negative one taken as 0";
-    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Contradicted,
-        "arrays.ow R4 (2026-12-09): `Array Contains` found the row `[5, 6]` in `[[1, 2], [5, 6], [7]]`, but `Index Of Array Value` gave 2, not 1; the rule is not established (a search of the flattened elements would give 2): the next sitting's probe asks",
-        "`==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element";
+    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
+        "n-ledger.ow R4 (2026-12-12) measured `Array Contains` and `Index Of Array Value` (`array.contains-rows`, `array.index-of-flat`); `==` of two arrays and `Remove From Array` of an array value are not measured",
+        "`==` of two arrays, and `Remove From Array` of an array, compared the arrays element by element";
+    ARRAY_CONTAINS_ROWS = "array.contains-rows", Measured,
+        "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09): `Array Contains` of an array needle was True for an equal row ([5, 6] in [[1, 2], [5, 6], [7]], in [[9], [5, 6]], in [[1, 2, 3], [5, 6]], in [[5], [5, 6]], in [[5, 6], [1, 2]]) and False for the same elements in another order ([[1, 2], [6, 5]]) or flat ([1, 2, 5, 6]); a number needle (5 in [[1, 2], [5, 6]]) was False",
+        "`Array Contains` compared whole elements: an array needle matched only an equal array element (element by element), a number never matched an array element (other single values were not tried)";
+    ARRAY_INDEX_OF_FLAT = "array.index-of-flat", Measured,
+        "n-ledger.ow R4a to R4h (2026-12-12, game 2.26.0.0; R4a repeats arrays.ow R4 of 2026-12-09), arrays.ow R4 (2026-12-12, row 4a): `Index Of Array Value` of an array needle searched the flattened haystack for the needle's first element: [5, 6] in [[1, 2], [5, 6], [7]] 2, in [[9], [5, 6]] 1, in [[1, 2, 3], [5, 6]] 3, in [[5], [5, 6]] 0, in [[5, 6], [1, 2]] 0, in [[1, 2], [6, 5]] 3 (the 5), in the flat [1, 2, 5, 6] 2; the number 5 in [[1, 2], [5, 6]] 2 and 2 in it 1",
+        "`Index Of Array Value` searched the haystack with its arrays spread into their elements, one level (the depth measured), for the first element of the needle (the needle itself if it is not an array), and gave the position in that flat list (one level of rows was measured)";
+    ARRAY_INDEX_OF_EDGE = "array.index-of-edge", Unknown,
+        "n-ledger.ow R4 (2026-12-12) measured arrays of numbers one level deep, needles of numbers and of arrays of numbers; an empty needle, a needle whose first element is an array, rows nested deeper, and rows of other values are not measured",
+        "`Index Of Array Value` took an empty needle as searching for 0 (as `First Of` of an empty array is 0), spread rows at every depth (one level was measured), and compared the single values as `==` does";
+    ARRAY_CONTAINS_DEEP = "array.contains-deep", Assumed,
+        "n-ledger.ow R4 (2026-12-12) measured rows of numbers, one level of arrays; rows that hold arrays themselves were not tried",
+        "`Array Contains` compared elements that hold arrays within arrays (two levels or more) element by element, as it does rows of numbers";
     ARRAY_NESTED_CAP = "array.nested-cap", Unknown,
         "the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not",
         "an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit";
@@ -250,11 +274,17 @@ registry! {
     HEALTH_POOLS = "world.health-pools", Assumed,
         "the pools' sizes are measured (heroes.ow); armour's damage reduction, the order in which damage and healing take the pools, and the health after a hero change are not",
         "`Damage` or `Heal` on a hero with armour or shields was taken from the total, without armour's reduction, or a hero change gave the new hero's pools full";
+    ALIVE_NULL = "world.alive-null", Measured,
+        "f5-alive.ow F5a (2026-12-12, game 2.26.0.0): `Is Alive(Null)` True, `Is Dead(Null)` False, and `Is Alive(x) == !Is Dead(x)` held for Null (F5a), the host at hero select (F5c, F5d) and a bot read dead a second after it spawned, for a reason not explained (F5e). A destroyed bot's reading (F5b) is low confidence and not counted here (`world.alive-left`)",
+        "`Is Alive` of Null was True and `Is Dead` of Null False, so `Is Alive` is `!Is Dead` for every value";
+    ALIVE_LEFT = "world.alive-left", Unknown,
+        "f5-alive.ow F5b (2026-12-12): the stored player of a destroyed bot read Is Alive True? and Is Dead 0? (partly under the title box: low confidence); `Entity Exists` of it was False and it was not == Null (F5e); the host at hero select read Is Alive True, Is Dead 0, Has Spawned False (F5c), which the simulator has no hero select for",
+        "`Is Alive` and `Is Dead` of a player who left gave the player's state when they left";
     ENTITY_REEVAL = "entity.reevaluation", Assumed,
         "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; entities.ow N1 (2026-12-09, two runs): a text re-evaluating its string showed the time counting on, the same text with None kept its creation time, as assumed; entities.ow N2 (2026-12-11, row 2t): a text a bot's damage rule made showed the bot's name and the damage, 30, from its creation until the bot left 2.7 s later, so it re-evaluates in its creator's context with that run's event values; that it is every tick and the cost are not measured",
         "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown";
     ENTITY_AFTER_LEAVE = "entity.after-leave", Derived,
-        "entities.ow N3 (2026-12-09, run 2): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; effects, beams, icons and in-world texts are taken to go the same way, not checked",
+        "entities.ow N3 (2026-12-09, run 2): a HUD text made by a bot's own player rule went when the bot left; check L6: a text made by another rule for a leaving player stays; pools.ow E5a to E5d (2026-12-12, game 2.26.0.0): a bot's own rule made a text, an effect and an icon, and a global rule a text and an effect for the bot: after the bot left the entity count was +1 of +3 and the text count +1 of +2, so two of the bot's entities and its text went; that they were its own effect and icon (the icon's `Entity Exists` was False, the effect's True either way) is derived, and beams and in-world texts are taken to go the same way, not checked",
         "a player left the match, and the texts, effects and icons their own rules had made went with them";
     CHASE_REEVAL = "chase.reevaluation", Assumed,
         "not checked in game: when a chase re-evaluates its destination and rate, and whether it ends on arrival",
@@ -263,10 +293,16 @@ registry! {
         "the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled",
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";
     EXISTS_DESTROYED = "entity.exists-destroyed", Derived,
-        "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); icons, beams and other entities made by actions are taken the same way, not checked",
-        "`Entity Exists` of a destroyed effect, icon or other entity an action made was True";
-    ENTITY_CAP = "entity.cap", Derived,
-        "entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); that the three kinds share the 128, as texts share theirs (L1), and that the refused value is null, are taken, not checked",
+        "nulls.ow U14 (2026-12-09): one second after `Destroy Effect`, `Entity Exists` of the effect showed True (and the value was not == Null); beams and other entities made by actions are taken the same way, not checked; an icon `Destroy Icon` removed is `entity.exists-destroyed-other`, since an icon of a bot that left did not exist (`entity.exists-icon-left`)",
+        "`Entity Exists` of a destroyed effect was True (effects only: `entity.exists-destroyed-other` for the rest)";
+    EXISTS_DESTROYED_OTHER = "entity.exists-destroyed-other", Unknown,
+        "nulls.ow U14 (2026-12-09) saw only an effect; pools.ow E5d (2026-12-12) saw the icon of a bot that left not exist while its effect did, so an icon is not like an effect there; whether an icon `Destroy Icon` removed, a beam or another entity still exists is not measured",
+        "`Entity Exists` of an icon, beam or other entity a destroy action removed was True, as an effect's is";
+    EXISTS_ICON_LEFT = "entity.exists-icon-left", Measured,
+        "pools.ow E5d (2026-12-12, game 2.26.0.0): a bot's own rule made a yellow ring (effect) and a skull icon on it; after `Destroy Dummy Bot`, `Entity Exists` read False for the icon (digits 101). The ring's True carries no information: a destroyed effect still exists (U14)",
+        "`Entity Exists` of an icon made by a player's own rule, after the player left, was False";
+    ENTITY_CAP = "entity.cap", Measured,
+        "entities.ow N4 to N6 (2026-12-09): of 200 effects, icons or beam effects created with none of the others alive, 128 existed, and `Last Created Entity` changed 129 times (once at the first refusal, then not); pools.ow E2a (2026-12-12, game 2.26.0.0): 100 effects, 100 icons and 100 beams gave new ids 100, 28, 0 and a count of 128, so the three kinds share the 128; E3c: a creation at the cap left `Last Created Entity` Null",
         "an effect, beam effect or icon was refused over the 128 alive at once, counting all three kinds together, and `Last Created Entity` read null";
     GEOM_ZERO_VECTOR = "geom.zero-vector", Measured,
         "geometry.ow G1 (2026-12-09, again 2026-12-10): `Angle Between Vectors` of a zero vector and forward showed 90",
@@ -789,13 +825,18 @@ pub fn reference() -> String {
     for k in super::entities::KINDS {
         let shared = match k.counts {
             super::entities::Counts::Text => ", with the other texts",
-            super::entities::Counts::Entity => ", with effects, beams and icons (shared: taken)",
+            super::entities::Counts::Entity => ", with effects, beams and icons (shared)",
             _ => "",
         };
         let (limit, basis) = match (k.limit, k.limit_check, k.duration) {
             (_, _, Some(_)) => (
                 "none applied".to_string(),
                 "ends by itself; not tracked".to_string(),
+            ),
+            // Progress bars are taken to count as the other texts do.
+            (Some(l), Some(_), _) if k.what.starts_with("progress bar") => (
+                format!("{l}{shared}"),
+                "derived (taken to count as the other texts; not measured)".to_string(),
             ),
             (Some(l), Some(check), _) => {
                 (format!("{l}{shared}"), format!("measured (check {check})"))

@@ -195,6 +195,7 @@ counter live across a recursive call in the loop is now E0464
   moves that pay are made. With the substitution above, King of the Hill
   786 → 777 elements, verify mode 2,210 → 2,145, the 87,602-element
   stress program → 86,102.
+  Reproducibility: for a program whose hoisting is profile-driven (a stake over 1% of its elements, or a hot loop), the default goal's output depends on the simulator's version, so any simulator change can change its compiled output (behaviour-preserving, as `compare` shows).
 * Optimisation goals (`--goal size|balanced|speed|<rate>`, `src/goal.rs`):
   the exchange rate between elements and simulated work, in elements per
   action per second. `size` takes every element saving, `speed` no

@@ -58,16 +58,25 @@ fn every_row_passes_in_the_simulator() {
             "N13"
         ]
     );
+    // N3 and N4 predicted what the game did not do (asin(2) exactly 90, an
+    // overflow of 0). The simulator now follows the game (n-ledger.ow N3,
+    // N4, 2026-12-12), so it fails them as the game did, with the game's
+    // values; the paste is unchanged (its predictions are stale, not wrong
+    // to run).
     let failed: Vec<_> = rows.iter().filter(|r| r.0 != "PASS").collect();
-    assert!(failed.is_empty(), "{failed:?}");
+    let ids: Vec<&str> = failed.iter().map(|r| &r.1[..2]).collect();
+    assert_eq!(ids, ["N3", "N4"], "{failed:?}");
+    assert_eq!(
+        failed[0].2, "asin(2) = 90.00 (90)   acos(-2) = 180.00 (180)",
+        "{failed:?}"
+    );
+    assert_eq!(failed[1].2, "3e38 * 10 = 100000000 (0)", "{failed:?}");
 }
 
-/// Where the game (2026-12-09) disagreed: kept visible, with the
-/// simulator's detail pinned, until the simulator is corrected.
-const CONTRADICTIONS: &[observed::Contradiction] = &[
-    ("N3", "asin(2) = 90 (90)   acos(-2) = 180 (180)"),
-    ("N4", "3e38 * 10 = 0 (0)"),
-];
+/// Where the game disagreed with a prediction, the simulator pinned: none
+/// now. N3 and N4 (2026-12-09) are matched by the simulator since
+/// 2026-12-12, and fail in both.
+const CONTRADICTIONS: &[observed::Contradiction] = &[];
 
 #[test]
 fn the_game_agrees_once_observed() {

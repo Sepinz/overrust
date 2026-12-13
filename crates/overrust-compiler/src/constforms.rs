@@ -29,9 +29,22 @@
 //!   strings and comparisons may tell it from a number.
 //! * `cmp-eq`: `x == 0` and `x != 0` as `x == Null` (mixed-type
 //!   comparisons are not symmetric or transitive).
-//! * `cmp-ord`: `x < 0`, `x > 0`, ... as `x < Null` (`False < 0` is true).
-//! * `cmp-one`: `x == 1` as `x == True`. **Wrong** for `x == 7`; only here
-//!   to count what OverPy's size mode can take.
+//! * `cmp-ord`: `x < 0`, `x > 0`, ... as `x < Null`. Measured: Null orders
+//!   as 0 in every row of F1q and F1r (2026-12-12, game 2.26.0.0: `Null <
+//!   0` False, `Null <= 0` True, `-1 < Null` True), though a **False does
+//!   not**: `False < 0` is True and `-1 < False` False. So an ordered
+//!   comparison is never given a False (or a True, not measured there):
+//!   only the Null form of 0 is used in one.
+//! * `cmp-one`: `x == 1` as `x == True`, for `==` and `!=` only. **Wrong**
+//!   for `x == 7`; only here to count what OverPy's size mode can take. An
+//!   ordered comparison keeps its 1 (`x < 1` as `x < True` would give the
+//!   game a Bool to order, F1q, F1r).
+//!
+//! What orders in the game is not what is equal: `False == 0` holds and
+//! `False < 0` holds with it. So no context writes `False` or `True` where
+//! the game itself puts a number in an ordered comparison: the bounds of a
+//! `For` (`stop`, `step`), and the arguments of the values that compare an
+//! argument (`EXCLUDED`).
 //!
 //! The flag turns on `slot` only. The study sets `OVERRUST_CONST_FORMS`
 //! (a comma-separated list of the names above, or `all`) to measure each
@@ -102,6 +115,12 @@ const EXCLUDED: &[&str] = &[
     "chase_player_var_over_time",
     // The simulator reads the slice's bounds only from numbers.
     "string_slice",
+    // They compare their argument with a distance, an angle or the time
+    // since the action began (`<=`, `<`, `>=`): a False is not 0 in an
+    // ordered comparison (F1q, F1r, 2026-12-12).
+    "players_within_radius",
+    "is_in_view_angle",
+    "wait_until",
     // A precaution, not seen to matter: an effect's arguments are kept
     // and recorded as written.
     "create_effect",
@@ -197,9 +216,12 @@ impl Cx {
                     }
                     // The control variable is assigned the start as it is
                     // written: a `False` there would be what the variable holds.
+                    // The loop orders the variable against the stop, and
+                    // takes the step's sign: a False is not 0 there
+                    // (F1q, F1r), so neither is rewritten.
                     *start = self.expr(b, *start, At::Other);
-                    *stop = self.expr(b, *stop, At::Slot);
-                    *step = self.expr(b, *step, At::Slot);
+                    *stop = self.expr(b, *stop, At::Other);
+                    *step = self.expr(b, *step, At::Other);
                     self.block(b, body);
                 }
             }
@@ -334,7 +356,9 @@ impl Cx {
             (At::Set, false) if want(SET) => b.bool(true),
             (At::CmpEq, true) if want(CMP_EQ) => b.null(),
             (At::CmpOrd, true) if want(CMP_ORD) => b.null(),
-            (At::CmpEq | At::CmpOrd, false) if want(CMP_ONE) => b.bool(true),
+            // Not in an ordered comparison: a True there is not measured,
+            // and a False orders below every number (F1q, F1r).
+            (At::CmpEq, false) if want(CMP_ONE) => b.bool(true),
             _ => return e,
         };
         self.changed += 1;

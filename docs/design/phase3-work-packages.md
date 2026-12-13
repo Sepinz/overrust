@@ -267,8 +267,11 @@ From Session 2's follow-ups; each decides whether OverRust changes.
 Programs behind a change move to the held-out set's `SPENT.md` first.
 
 1. Does the game accept the hero name `McCree` (OverRust refuses it,
-   OverPy accepts it)?
+   OverPy accepts it)? **Answered 2026-12-12 (game 2.26.0.0): no.** The
+   import is refused ("Expected a hero name after 'Hero(' ", row 2v).
 2. Does the game accept `Nearest` where OverRust writes `To Nearest`?
+   **Answered 2026-12-12: no.** `Round To Integer` needs the full option
+   name (row 2w).
 3. Does OverPy's size mode change behaviour, as `compare` reports on 23 of
    48 corpus programs?
 4. On the 4 programs where OverPy's default and unoptimised outputs
@@ -283,6 +286,15 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    changed against rc.4, all `compare` same except the expected I5
    self-count in `verify.ovr` (2713 to 2702); `promo-o6` and `promo-o9`
    also changed and join this re-paste list.
+   **Added by `phase3/sim-evidence`:** `verify/arrays.ow` changed (R4:
+   `rows.index_of(row)` on an array of arrays compiled to the game's
+   `Index Of Array Value`, which searches the flattened rows and gave 2, not
+   1, in the games of 2026-12-09 and 2026-12-12; it is now compiled to a
+   search of each row with `Array Contains`). Paste it again: R4 should
+   pass. No other `verify/*.ow` changed. One OverPy corpus program's output
+   changed through the simulator's profile (a Bool in an ordered
+   comparison, F1q), a different condition order, not a fix; no verify
+   paste is affected.
 7. Old exports wrote `White` for `Color(White)` and `Interact` for
    `Button(Interact)`. Paste `crates/overrust-compiler/tests/workshop/legacy-export.ow`
    and read Script Diagnostics: does the game charge the bare word (1
@@ -320,3 +332,41 @@ Programs behind a change move to the held-out set's `SPENT.md` first.
    SETTINGS TOO LARGE" the next import fails the same way, however small
    (`verify/rulesize/README.md`). Record each reading, and a refusal, in
    `verify/rulesize/READINGS.tsv`; refit only when they are in.
+
+## Answered in game, 2026-12-12 (game 2.26.0.0)
+
+From `C:/OverRust-durable/evidence/sitting-2026-12-12/NOTES.md`; the
+simulator's ledger records each as measured (`docs/fidelity.md`).
+
+- **F1q, F1r:** a False does not order as 0 (`False < 0` True, `-1 <
+  False` False; `False == 0` True); Null orders as 0 in every row.
+  `num.order-false`. `const-forms` never writes False or True in an ordered
+  comparison or a `For` bound.
+- **F5a:** `Is Alive(Null)` True, `Is Dead(Null)` False; `Is Alive ==
+  !Is Dead` held for Null, the host at hero select (a destroyed bot's reading was low confidence). `world.alive-null`. The skip-if rewrite of
+  `Is Alive` as `Is Dead` is safe on this evidence, not enabled.
+- **N3:** `asin(2)` is `asin(1)`, not 90 (-183.11 millionths); `acos(-2)`
+  -167.85 below 180. `num.trig-domain`.
+- **N4:** `3e38 * 10`, `3e38`, `1e30` act as one ceiling M, printed
+  100000000. `num.overflow`; M itself is open (`num.ceiling-value`). The
+  ceiling begins somewhere in (1e8, 1e30]; the folder no longer folds an operand or result above 1e8.
+- **R4:** `Index Of Array Value` searches the flattened haystack for the
+  needle's first element; `Array Contains` compares whole elements.
+  `array.index-of-flat`, `array.contains-rows`; compiled `index_of` on rows
+  fixed.
+- **E1 to E3, E5:** texts one pool of 128 counted per text; effects, icons
+  and beams one shared 128, apart from texts; freed slots reusable in the
+  same tick (a new id was not tested); a creation at the cap sets `Last Created Entity` to Null; an
+  icon made for a bot that left no longer exists (`entity.exists-icon-left`).
+- **F1a to F1e, F1h, F1i, F2, F4a, F4b, F4d, F4e, F4j:** True reads as 1
+  and False as 0 as a Number argument, index, skip count, operand and
+  match time; `String Split` on 0 and `==` on texts are case-sensitive.
+
+**Still open:** vector plus or minus a number. F1j and F1k read `v + True`
+as 1, `v - True` as -1 and `v += True` as 1 (a number, not a vector), and
+`v * True` scales, but the control row `v + 1` sat under the title box
+(low confidence). The simulator is not changed. **Request:** a clean paste
+of F1j with the rows moved clear of the title, showing `v + 1`, `v - 1`,
+`v + True`, `v * 2` and `v += 1` for `v = (1, 2, 3)`. Also open: F1f (the
+bot never moved), F4c (line off screen), F4g/F4h (import refused, cause
+unknown), F4i (score did not read back).

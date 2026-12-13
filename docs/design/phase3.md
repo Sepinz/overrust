@@ -201,16 +201,19 @@ finished.
    (~98 KB), the server cost of `Call Subroutine`, and what is still open
    about the entity and text caps. Effects, beams and icons each stop at
    128 when created alone (`verify/entities-observed.txt` N4–N6,
-   2026-12-09); whether the three kinds share one 128 (as the simulator's
-   `entity.cap` row takes it) was never tested with them together. How
-   texts count per player or per viewer is open too (see the `ui` row).
+   2026-12-09), and **share one 128** (pools.ow E2a, measured 2026-12-12,
+   game 2.26.0.0), separate from the texts' 128 (E2b). Texts form one pool
+   of 128 counted per text, not per viewer (E1a, E1c, same sitting). A
+   freed slot is reusable in the same tick (E3a, E3b; that the id is new was not tested), and a
+   creation at the cap sets `Last Created Entity` to Null (E3c). When a
+   dummy bot leaves, an icon made for it no longer exists (E5d; the effect's reading carries no information).
 
 **D1 Wave A** (after D0; APIs as RFCs to design partners first):
 
 | Library | Evidence (projects of 18) | Scope |
 |---|---|---|
 | `entity` | 15 | typed handles for effects, beams, icons, texts; pools within measured budgets; cleanup on death, leave or reset; a server-load throttle (the 17-line guard shared by 5 projects) |
-| `ui` | 14–17 | HUD and screen-space text with named arguments, aligned columns, panels, progress and objective bars, scoreboards; text-budget helpers (shared Local Player texts). How the 128-text limit counts per-player texts is **unmeasured**: L1 (`verify/limits-observed.txt`) created texts visible to nobody, from one global rule. W0606 and the simulator assume one server-wide pool, with a per-player rule's text counted once per player. Open question: is there one pool, or a budget per viewer? The per-viewer probe goes on the in-game sheet. |
+| `ui` | 14–17 | HUD and screen-space text with named arguments, aligned columns, panels, progress and objective bars, scoreboards; text-budget helpers (shared Local Player texts). The 128-text limit is **one server-wide pool, counted per text, not per viewer** (pools.ow E1a, E1c, 2026-12-12, game 2.26.0.0: 100 texts for the host, 100 for a bot and 100 more gave ids 100, 28, 0 and a count of 128; a text for everyone counted once). W0606 and the simulator assumed this; it is now measured. |
 
 `modifiers` (stacking damage, healing and knockback multipliers; 14
 projects) follows in M3, earlier only if a design partner's or the flagship

@@ -121,6 +121,17 @@ struct Folder<'m> {
     x: Experimental,
 }
 
+/// The magnitude above which the game may hold a number at its ceiling M.
+/// The ceiling begins somewhere in (1e8, 1e30]: the products `3e38 * 10`
+/// and `3e38` and the number `1e30` all acted as one value, every quotient
+/// of two of them 1 and `x > 1e8` true (n-ledger.ow N4, 2026-12-12, game
+/// 2.26.0.0), and where it begins is not measured. Folding works with the
+/// exact numbers, so it would give `3e38 / 1e30` as 3e8 where the game
+/// gives 1, and `2e8 * 10` as 2e9 where the game may give M: no operand and
+/// no result above this is folded. 1e8 is the number the measured M is
+/// known to exceed, so below it nothing is in doubt.
+pub(crate) const CEILING: f64 = 1e8;
+
 /// Applies a binary float operation in both 32- and 64-bit precision and
 /// returns the result only if one number literal gives it in both: the
 /// game then computes what the folded literal says, whichever precision it
@@ -138,8 +149,14 @@ fn exact(
     op64: fn(f64, f64) -> f64,
     op32: fn(f32, f32) -> f32,
 ) -> Option<f64> {
+    if x.abs() > CEILING || y.abs() > CEILING {
+        return None;
+    }
     let (x32, y32) = (as_f32(x)?, as_f32(y)?);
     let r64 = sane(op64(x, y))?;
+    if r64.abs() > CEILING {
+        return None;
+    }
     let r32 = op32(x32, y32);
     // The game flushes a result below the least normal 32-bit number to 0
     // (numerics.ow N5, `num.subnormal`), so a literal of it would not say
@@ -409,7 +426,9 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
             Expr::Value(w, iargs) if w == sp.not && bool_operand(b, iargs[0]) => {
                 return Some(iargs[0]);
             }
-            // !Is Alive(p) == Is Dead(p), and back (check A9, passed in game).
+            // !Is Alive(p) == Is Dead(p), and back (check A9, passed in game; also
+            // for Null and hero select: f5-alive.ow F5a, F5c, F5d (F5e unexplained),
+            // 2026-12-12).
             Expr::Value(w, iargs) if w == sp.is_alive || w == sp.is_dead => {
                 let other = if w == sp.is_alive {
                     sp.is_dead
@@ -466,6 +485,10 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
     if v == sp.compare {
         let op = op_ident(b, a(1))?;
         if let (Some(x), Some(y)) = (num(b, a(0)), num(b, a(2))) {
+            // Numbers beyond the ceiling are one value in the game (`CEILING`).
+            if x.abs() > CEILING || y.abs() > CEILING {
+                return None;
+            }
             // The game compares numbers with a tolerance of unmeasured
             // size: `1 + 0.00001 == 1` is true (check A16, 2026-12-01).
             // Two numbers are folded only when equal, which any tolerance

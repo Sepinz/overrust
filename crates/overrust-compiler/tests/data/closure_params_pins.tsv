@@ -124,7 +124,7 @@ examples/hello.ovr	47f6865782080a4b:502	47f6865782080a4b:502
 examples/streaks.ovr	47eabea9af6fed12:1350	14a5f44c15073ac4:1364
 examples/zone/main.ovr	609a4a090ac7484f:156	609a4a090ac7484f:156
 examples/zone/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
-verify/arrays.ovr	19b2ab4da16e59f7:9518	19b2ab4da16e59f7:9518
+verify/arrays.ovr	3534da68b033ed35:9615	3534da68b033ed35:9615
 verify/audit.ovr	7a909914c16f2eed:10045	7a909914c16f2eed:10045
 verify/calls.ovr	644a843c91efa013:7786	644a843c91efa013:7786
 verify/const-tables.ovr	2e3a9b124f334913:8028	ac72e0d21192da1f:8042
