@@ -1277,7 +1277,7 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
-                self.touch_local(l);
+                self.touch_loop_local(l);
                 self.emit(Stmt::For {
                     player,
                     var: v,
@@ -1341,10 +1341,10 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
-                self.touch_local(i);
+                self.touch_loop_local(i);
                 let iter_sym = self.int.intern("__iter");
                 if let Some(Binding::Local(t)) = self.lookup(iter_sym) {
-                    self.touch_local(t);
+                    self.touch_loop_local(t);
                 }
                 self.pop_scope();
                 let (player, v) = self.for_var(i);

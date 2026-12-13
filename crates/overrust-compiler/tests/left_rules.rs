@@ -200,6 +200,23 @@ fn a_local_across_a_wait_is_shared_by_the_players_who_leave() {
     // Read again by the next turn of a loop that ends with a wait.
     let looped = rule("let before = total; for i in 0..3 { total += before * i; wait(1); }");
     assert!(codes(&looped).contains(&"W0112"));
+    // A loop's own counter and array, wherever in the body the wait is.
+    for body in [
+        "for i in 0..3 { total += i; wait(1); }",
+        "for i in 0..3 { wait(1); total += i; }",
+        "for i in 0..3 { wait(1); }",
+        "for p in all_players() { total += p.health(); wait(1); }",
+        "for v in vs { total += v.n * v.k; wait(1); }",
+    ] {
+        let src = format!(
+            "struct V {{ n: Number, k: Number }} global vs: [V]; {}",
+            rule(body)
+        );
+        assert!(codes(&src).contains(&"W0112"), "{body}");
+    }
+    // A wait after the loop is not inside it.
+    let after = rule("for i in 0..3 { total += i; } wait(1); total += 1;");
+    assert!(!codes(&after).contains(&"W0112"));
     // The same in a subroutine it runs.
     assert!(codes(&shared("", WAITS, &["left"])).contains(&"W0112"));
     assert!(!codes(&shared("", WAITS, &["died"])).contains(&"W0112"));

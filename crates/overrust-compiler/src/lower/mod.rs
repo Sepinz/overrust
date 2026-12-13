@@ -1533,6 +1533,14 @@ impl<'a> Lowerer<'a> {
         l.end = l.end.max(pos);
     }
 
+    /// [`Self::touch_local`] for what a `for` itself reads between turns
+    /// (its counter, the array it runs over), once its body is lowered: a
+    /// wait that ends the body is crossed too.
+    pub(crate) fn touch_loop_local(&mut self, id: u32) {
+        self.touch_local(id);
+        self.loop_kept.insert(id);
+    }
+
     /// Marks the start of a loop (before its condition is lowered).
     pub fn begin_loop(&mut self) {
         self.loop_starts.push(self.pos);

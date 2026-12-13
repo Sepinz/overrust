@@ -2060,9 +2060,9 @@ impl<'a> Lowerer<'a> {
         self.bind_at(var, Binding::Agg(ab), false);
         self.read_decls.insert(var.span);
         let body = self.loop_body(body);
-        self.touch_local(i);
+        self.touch_loop_local(i);
         for t in temps {
-            self.touch_local(t);
+            self.touch_loop_local(t);
         }
         self.pop_scope();
         let (player, v) = self.for_var(i);
