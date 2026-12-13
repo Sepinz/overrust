@@ -258,6 +258,35 @@ pub(crate) enum Frames {
     Heap(Vec<(usize, usize)>),
 }
 
+/// The values an assignment evaluates after its target: up to three held
+/// on the stack (the catalog's actions have no more), a `Vec` for more.
+enum Rest {
+    Few([Value; 3], usize),
+    Many(Vec<Value>),
+}
+
+impl Rest {
+    /// Collects `n` values from `items`, in order.
+    fn collect(n: usize, items: impl Iterator<Item = Value>) -> Rest {
+        let mut few = [Value::Null, Value::Null, Value::Null];
+        if n <= few.len() {
+            for (slot, v) in few.iter_mut().zip(items) {
+                *slot = v;
+            }
+            Rest::Few(few, n)
+        } else {
+            Rest::Many(items.collect())
+        }
+    }
+
+    fn as_slice(&self) -> &[Value] {
+        match self {
+            Rest::Few(a, n) => &a[..*n],
+            Rest::Many(v) => v,
+        }
+    }
+}
+
 impl Frames {
     pub fn new(first: (usize, usize)) -> Frames {
         Frames::Inline {
@@ -835,24 +864,10 @@ where
         let indexed =
             id == a.set_gv_at || id == a.set_pv_at || id == a.mod_gv_at || id == a.mod_pv_at;
         let modify = id == a.mod_gv || id == a.mod_pv || id == a.mod_gv_at || id == a.mod_pv_at;
-        // The values after the target, evaluated in order. Three at most
-        // in the catalog's actions, held on the stack.
+        // The values after the target, evaluated in order.
         let n_rest = args.len().saturating_sub(at + 1);
-        let mut few = [Value::Null, Value::Null, Value::Null];
-        let many: Vec<Value>;
-        let rest: &[Value] = if n_rest <= few.len() {
-            for (slot, &e) in few.iter_mut().zip(&args[at + 1..]) {
-                *slot = self.eval(e, ev);
-            }
-            &few[..n_rest]
-        } else {
-            let mut v = Vec::with_capacity(n_rest);
-            for &e in &args[at + 1..] {
-                v.push(self.eval(e, ev));
-            }
-            many = v;
-            &many
-        };
+        let rest = Rest::collect(n_rest, args[at + 1..].iter().map(|&e| self.eval(e, ev)));
+        let rest = rest.as_slice();
         // The players it applies to (one, or each of an array), in order.
         let (single, group) = if player {
             match self.eval(args[0], ev) {
@@ -997,4 +1012,65 @@ fn inspector_switch(id: ActionId) -> bool {
         ]
     });
     ids.contains(&Some(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_frames_stay_inline_and_pop_in_order() {
+        let mut f = Frames::new((7, 0));
+        f.push((8, 1));
+        assert!(matches!(f, Frames::Inline { .. }));
+        assert_eq!(&f[..], &[(7, 0), (8, 1)]);
+        assert_eq!(f.last(), Some(&(8, 1)));
+        assert_eq!(f.pop(), Some((8, 1)));
+        assert_eq!(f.pop(), Some((7, 0)));
+        assert_eq!(f.pop(), None);
+        assert_eq!(f.pop(), None);
+        assert!(f.is_empty() && f.last().is_none());
+    }
+
+    #[test]
+    fn the_third_frame_moves_the_stack_to_the_heap_in_order() {
+        let mut f = Frames::new((1, 0));
+        f.push((2, 0));
+        f.push((3, 0));
+        assert!(matches!(f, Frames::Heap(_)));
+        assert_eq!(&f[..], &[(1, 0), (2, 0), (3, 0)]);
+        f.push((4, 0));
+        if let Some(top) = f.last_mut() {
+            top.1 = 9;
+        }
+        assert_eq!(f.len(), 4);
+        assert_eq!(f[0], (1, 0));
+        assert_eq!(f.pop(), Some((4, 9)));
+        assert_eq!(f.pop(), Some((3, 0)));
+        assert_eq!(f.len(), 2);
+    }
+
+    #[test]
+    fn a_restart_goes_back_to_one_inline_frame() {
+        let mut t = Thread::new(Some(0), None, 5, 0);
+        t.frames.push((6, 3));
+        t.frames.push((7, 2));
+        assert!(matches!(t.frames, Frames::Heap(_)));
+        t.restart(10);
+        assert!(matches!(t.frames, Frames::Inline { .. }));
+        assert_eq!(&t.frames[..], &[(5, 0)]);
+        assert_eq!(t.wake, 10);
+    }
+
+    #[test]
+    fn assignment_values_are_the_same_inline_or_in_a_vec() {
+        let items = || (0..5).map(|i| Value::num(f64::from(i)));
+        for n in 0..=5 {
+            let r = Rest::collect(n, items().take(n));
+            assert_eq!(r.as_slice().len(), n);
+            let want: Vec<Value> = items().take(n).collect();
+            assert_eq!(format!("{:?}", r.as_slice()), format!("{want:?}"));
+            assert_eq!(matches!(r, Rest::Few(..)), n <= 3);
+        }
+    }
 }
