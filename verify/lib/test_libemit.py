@@ -153,10 +153,12 @@ class Adapter(unittest.TestCase):
         r = subprocess.run(["git", "-C", str(HERE), "show", f"{libemit.UI2_COMMIT}:docs/std/ui.md"],
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
-            self.skipTest("git cannot show 728dcff:docs/std/ui.md")
+            self.skipTest("git cannot show 067ce5c:docs/std/ui.md")
         docs = r.stdout.replace("\r\n", "\n")
         self.assertIn(libemit.U1_UI2, docs)
         self.assertIn(libemit.U2_UI2, docs)
+        entity = docs_glue(libemit.UI2_COMMIT)
+        self.assertEqual(entity[:3], [libemit.E1_FIX, libemit.E2_FIX, libemit.E3_UI2])
 
     def test_ui2_mode_sweeps_resets_and_checks_every_ui_line(self):
         seen = False
@@ -173,15 +175,15 @@ class Adapter(unittest.TestCase):
                 # U1 sweeps the HUD pool and U2 clears it, each once; E2 and E3 leave it to them.
                 self.assertEqual(src.count(f"    pool{k}.release_gone();\n"), 1)
                 self.assertEqual(src.count(f"    pool{k}.clear();\n"), 1)
-                self.assertIn('rule "ui: reset" when ui_reset_requested {', src)
-                self.assertIn("    ui_reset_requested = true;\n", src)
+                self.assertIn('rule "ui: reset" when ui_reset {', src)
+                self.assertIn("    ui_reset = true;\n", src)
         self.assertTrue(seen)
 
     def test_every_ui2_mutant_applies_once(self):
         r = subprocess.run(["git", "-C", str(HERE), "show", f"{libemit.UI2_COMMIT}:{lib_mutants.UI_LIB.as_posix()}"],
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
-            self.skipTest("git cannot show std/ui.ovr at 728dcff")
+            self.skipTest("git cannot show std/ui.ovr at 067ce5c")
         text = r.stdout.replace("\r\n", "\n")
         for name, edits in lib_mutants.UI2_MUTANTS.items():
             with self.subTest(mutant=name):

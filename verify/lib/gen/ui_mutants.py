@@ -46,7 +46,7 @@ UI_MUTANTS = {
 }
 
 
-# lib-ui-2 728dcff: every function is a thin wrapper over std::entity's
+# lib-ui-2 728dcff (the same std/ui.ovr as lib-ui-3 067ce5c): every function is a thin wrapper over std::entity's
 # checked creation (`Hud::create` and kin), so the gate and the count-rise
 # check are entity's (its mutants check_text_*); these change what ui adds.
 _UI2_TOP = ("            visible_to: to(),\n            header: text(),\n            location: HudLocation::Top,")

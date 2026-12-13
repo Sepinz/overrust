@@ -1,4 +1,4 @@
-"""P5-ui `ui`: a small mode that uses std::ui (phase3/lib-ui-2 728dcff; the
+"""P5-ui `ui`: a small mode that uses std::ui (phase3/lib-ui-3 067ce5c; the
 first round, 2344486, is `source_2344486`, an oracle only) and its glue rules U1 and U2 as docs/std/ui.md writes it, and checks on the HUD that every
 text is accounted for and that the creating functions refuse at the cap.
 
@@ -21,7 +21,7 @@ the check: derived, P7 E).
 
 from __future__ import annotations
 
-UI_COMMIT = "728dcff"
+UI_COMMIT = "067ce5c"
 UI_COMMIT_BEFORE = "2344486"
 
 # docs/std/ui.md, "Rules you write", at lib-ui 2344486: U1 verbatim.
@@ -223,7 +223,7 @@ rule "P5 ui" {
 """
 
 
-# docs/std/ui.md, "Rules you write", at lib-ui-2 728dcff: U1 verbatim; U2
+# docs/std/ui.md, "Rules you write", at lib-ui-3 067ce5c: U1 verbatim; U2
 # with its body naming this mode's own handles, as the docs say ("the body
 # names this mode's own handles and pools"): the example's seven handle
 # lines and `hud_made` become this paste's two lines and `lines_made`.
@@ -249,9 +249,13 @@ rule "ui: sweep the per-player texts" when ui_sweep {
 }
 """
 U2 = """// U2: a reset destroys the texts the round made; the rules that make them
-// make them again (the body names this mode's own handles and pools).
-rule "ui: reset" when reset_requested {
-    reset_requested = false;
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
     line_a.destroy();
     line_b.destroy();
     lines_made = false;
@@ -275,11 +279,11 @@ AT_CAP = [
 
 
 def source(settings: str, common: str, start: str, top) -> str:
-    """P5-ui on lib-ui-2 728dcff (std::ui on std::entity's checked_text)."""
+    """P5-ui on lib-ui-3 067ce5c (std::ui on std::entity's checked_text)."""
     every = (1 << len(AT_CAP)) - 1
     return settings.format(desc="OverRust library check P5-ui: std::ui and its glue rules U1, U2 in a small mode. "
                                 "Stand still; the report appears about 30 seconds after you spawn.") + """
-//! P5-ui `ui` (std::ui, lib-ui-2 728dcff): two lines made by a rule, a panel
+//! P5-ui `ui` (std::ui, lib-ui-3 067ce5c): two lines made by a rule, a panel
 //! per player made by a global rule and kept in a pool, a bot that joins
 //! and leaves, a reset, the text budget, and every creating function at the
 //! text cap. The rules named `ui: ...` are docs/std/ui.md's U1 and U2.
@@ -294,7 +298,6 @@ global personal: Pool<Hud> = Pool::empty();
 global line_a: Hud;
 global line_b: Hud;
 global lines_made: Bool;
-global reset_requested: Bool;
 global panels_on: Number = 0;
 global lines_on: Number = 0;
 global q = null;
@@ -420,7 +423,7 @@ rule "P5 ui" {
     panels_on = 0;
     lines_on = 0;
     wait(1.1);
-    reset_requested = true;
+    ui_reset = true;
     wait(0.25);
     reset_lens = personal.len();
     reset_lines = lines();

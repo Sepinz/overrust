@@ -11,7 +11,7 @@ settings {
     }
 }
 
-//! P5-ui `ui` (std::ui, lib-ui-2 728dcff): two lines made by a rule, a panel
+//! P5-ui `ui` (std::ui, lib-ui-3 067ce5c): two lines made by a rule, a panel
 //! per player made by a global rule and kept in a pool, a bot that joins
 //! and leaves, a reset, the text budget, and every creating function at the
 //! text cap. The rules named `ui: ...` are docs/std/ui.md's U1 and U2.
@@ -168,7 +168,6 @@ global personal: Pool<Hud> = Pool::empty();
 global line_a: Hud;
 global line_b: Hud;
 global lines_made: Bool;
-global reset_requested: Bool;
 global panels_on: Number = 0;
 global lines_on: Number = 0;
 global q = null;
@@ -249,9 +248,13 @@ rule "ui: sweep the per-player texts" when ui_sweep {
 }
 
 // U2: a reset destroys the texts the round made; the rules that make them
-// make them again (the body names this mode's own handles and pools).
-rule "ui: reset" when reset_requested {
-    reset_requested = false;
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
     line_a.destroy();
     line_b.destroy();
     lines_made = false;
@@ -331,7 +334,7 @@ rule "P5 ui" {
     panels_on = 0;
     lines_on = 0;
     wait(1.1);
-    reset_requested = true;
+    ui_reset = true;
     wait(0.25);
     reset_lens = personal.len();
     reset_lines = lines();

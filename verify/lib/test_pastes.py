@@ -43,9 +43,9 @@ class Pastes(unittest.TestCase):
         self.assertRegex(lines[0], r"^# built and simulated with overrust \S+ \(sha256 [0-9a-f]{64}\)$")
         self.assertRegex(lines[1], r"^# p7-entity-facts: built and simulated with overrust lib-entity 435897f "
                                    r"\(sha256 [0-9a-f]{64}\)$")
-        self.assertRegex(lines[2], r"^# p5-entity: built and simulated with overrust lib-entity 0fb6ad6 "
+        self.assertRegex(lines[2], r"^# p5-entity: built and simulated with overrust lib-ui-3 067ce5c "
                                    r"\(sha256 [0-9a-f]{64}\)$")
-        self.assertRegex(lines[3], r"^# p5-ui: built and simulated with overrust lib-ui-2 728dcff "
+        self.assertRegex(lines[3], r"^# p5-ui: built and simulated with overrust lib-ui-3 067ce5c "
                                    r"\(sha256 [0-9a-f]{64}\)$")
         self.assertEqual(lines[4], "file\tbytes\tsha256")
         names = set()
@@ -107,8 +107,8 @@ class Pastes(unittest.TestCase):
 
     def test_p5_uses_the_documented_glue_rules(self):
         """P5's E1-E4 are the docs' blocks with only the docs' rename (one more line per pool):
-        the sheet's P5 at the fix round 0fb6ad6, the first round's (an oracle only) at 435897f."""
-        for commit, block, renamed, src in (("0fb6ad6", p5.GLUE, p5.RENAMED, gen.LIB_PASTES["p5-entity"]),
+        the sheet's P5 at 067ce5c (the fix round's library), the first round's (an oracle only) at 435897f."""
+        for commit, block, renamed, src in (("067ce5c", p5.GLUE, p5.RENAMED, gen.LIB_PASTES["p5-entity"]),
                                             ("435897f", p5.GLUE_435897F, p5.RENAMED_435897F,
                                              gen.BEFORE_PASTES["p5-entity@435897f"])):
             with self.subTest(commit=commit):
@@ -133,20 +133,20 @@ class Pastes(unittest.TestCase):
         self.assertEqual(len(rows) - 1, len(gen.EXPECTED))
         manifest = (PASTES / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()
         self.assertIn(head[6].split("sha256:")[1], manifest[0])
-        # P7 comes from the lib-entity 435897f build, P5 from 0fb6ad6's, P5-ui from lib-ui's: each cell names its build.
+        # P7 comes from the lib-entity 435897f build, P5 from 067ce5c's, P5-ui from lib-ui's: each cell names its build.
         lib_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[1]).group(1)
         fix_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[2]).group(1)
         ui_sha = re.search(r"sha256 ([0-9a-f]{64})", manifest[3]).group(1)
         for r in rows[1:]:
             if r.split("\t")[0] in gen.FIX_PASTES:
-                self.assertIn(f"[lib-entity 0fb6ad6 sha256:{fix_sha[:12]}]", r.split("\t")[6], r)
+                self.assertIn(f"[lib-ui-3 067ce5c sha256:{fix_sha[:12]}]", r.split("\t")[6], r)
             elif r.split("\t")[0] in gen.LIB_PASTES:
                 self.assertIn(f"[lib-entity 435897f sha256:{lib_sha[:12]}]", r.split("\t")[6], r)
             if r.split("\t")[0] in gen.UI_PASTES:
                 self.assertIn(f"sha256:{ui_sha[:12]}]", r.split("\t")[6], r)
 
     def test_p5_ui_uses_the_documented_glue_rules(self):
-        """P5-ui's U1 is docs/std/ui.md's block at lib-ui-2 728dcff verbatim, and its U2 the docs' U2 with
+        """P5-ui's U1 is docs/std/ui.md's block at lib-ui-3 067ce5c verbatim, and its U2 the docs' U2 with
         the body's handle lines naming the paste's own (the docs' rename); the first round's U1 (2344486)
         is verbatim too."""
         from pastes import p5ui
@@ -162,7 +162,7 @@ class Pastes(unittest.TestCase):
         self.assertIn(p5ui.GLUE, gen.UI_PASTES["p5-ui"])
         self.assertIn(p5ui.GLUE_2344486, gen.BEFORE_PASTES["p5-ui@2344486"])
         self.assertEqual([p5ui.GLUE_2344486.rstrip("\n")], [b.rstrip("\n") for b in blocks("2344486")])
-        u1, u2 = blocks("728dcff")
+        u1, u2 = blocks("067ce5c")
         self.assertEqual(p5ui.U1, u1)
         own = p5ui.U2
         for line in p5ui.U2_OWN:

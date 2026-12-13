@@ -29,29 +29,29 @@ variables
 		11: e0
 		12: t0
 		13: lines_made
-		14: reset_requested
-		15: panels_on
-		16: lines_on
-		17: q
-		18: bot
-		19: ok_join
-		20: ok
-		21: lens
-		22: before_leave
-		23: leave_gap
-		24: free_sum
-		25: fit_ok
-		26: reset_lens
-		27: s1_lines
-		28: reset_count
-		29: reset_lines
-		30: got
-		31: refused
-		32: cap_count
-		33: cap_after
-		34: at127
-		35: at127_count
-		36: ui_sweep
+		14: panels_on
+		15: lines_on
+		16: q
+		17: bot
+		18: ok_join
+		19: ok
+		20: lens
+		21: before_leave
+		22: leave_gap
+		23: free_sum
+		24: fit_ok
+		25: reset_lens
+		26: s1_lines
+		27: reset_count
+		28: reset_lines
+		29: got
+		30: refused
+		31: cap_count
+		32: cap_after
+		33: at127
+		34: at127_count
+		35: ui_sweep
+		36: ui_reset
 		37: personal_ids
 		38: personal_owners
 		39: line_a_id
@@ -260,12 +260,12 @@ rule("ui: reset")
 
 	conditions
 	{
-		Global.reset_requested == True;
+		Global.ui_reset == True;
 	}
 
 	actions
 	{
-		Global.reset_requested = False;
+		Global.ui_reset = False;
 		If(Global.line_a_id != Null);
 			Destroy HUD Text(Global.line_a_id);
 			Global.line_a_id = Null;
@@ -334,7 +334,7 @@ rule("P5 ui")
 		Global.panels_on = 0;
 		Global.lines_on = 0;
 		Wait(1.1, Ignore Condition);
-		Global.reset_requested = True;
+		Global.ui_reset = True;
 		Wait(0.25, Ignore Condition);
 		Global.reset_lens = Count Of(Global.personal_owners);
 		Global.reset_lines = ((Global.line_a_id == Null) ? 0 : 1) + ((Global.line_b_id == Null) ? 0 : 1);

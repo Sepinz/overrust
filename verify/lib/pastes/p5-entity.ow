@@ -28,23 +28,23 @@ variables
 		10: held
 		11: e0
 		12: t0
-		13: reset_requested
-		14: bot
-		15: ok_join
-		16: ok
-		17: lens
-		18: gap_leave
-		19: auras_now
-		20: sla
-		21: lvl
-		22: free_sum
-		23: tfree_sum
-		24: fit_ok
-		25: want_text
-		26: t_named
-		27: t_none
-		28: t_back
-		29: sweep
+		13: bot
+		14: ok_join
+		15: ok
+		16: lens
+		17: gap_leave
+		18: auras_now
+		19: sla
+		20: lvl
+		21: free_sum
+		22: tfree_sum
+		23: fit_ok
+		24: want_text
+		25: t_named
+		26: t_none
+		27: t_back
+		28: sweep
+		29: entity_reset
 		30: auras_ids
 		31: auras_owners
 		32: trails_ids
@@ -299,12 +299,12 @@ rule("entity: reset")
 
 	conditions
 	{
-		Global.reset_requested == True;
+		Global.entity_reset == True;
 	}
 
 	actions
 	{
-		Global.reset_requested = False;
+		Global.entity_reset = False;
 		For Global Variable(_tmp0, 0, Count Of(Global.auras_ids), 1);
 			Destroy Effect(Global.auras_ids[Global._tmp0]);
 		End;
@@ -448,7 +448,7 @@ rule("P5 entity")
 		Small Message(All Players(All Teams), Custom String("P5 S7: a reset (E3)"));
 		Global.give_who = Global.host;
 		Call Subroutine(give);
-		Global.reset_requested = True;
+		Global.entity_reset = True;
 		Wait(0.016, Ignore Condition);
 		Modify Global Variable(lens, Append To Array, (Count Of(Global.trails_owners) * 10) + Count Of(Global.marks_owners));
 		Wait(1.5, Ignore Condition);

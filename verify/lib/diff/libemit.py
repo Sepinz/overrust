@@ -139,16 +139,15 @@ rule "entity: reset" when reset_requested {
 GLUE_FIX = (E1_FIX, E2_FIX, E3_FIX)
 FIX = "entity@" + FIX_COMMIT
 
-# lib-ui-2 728dcff (`--lib ui@728dcff`): std::ui on the fix round. Its
+# lib-ui-3 067ce5c (`--lib ui@067ce5c`): std::ui on the fix round. Its
 # creating functions go through std::entity's `checked_text`, the budget is
-# std::entity's, and docs/std/ui.md "Rules you write" has U1 (now E2 for
-# the text pool, with the second's wait) and a reset rule U2, verbatim
-# (test_libemit.py checks both with git show). U2's body names the
-# example's own handles; the program keeps its frame, its comment and
-# `personal.clear();` (the docs' rename: a line per pool of texts), and its
-# flag is renamed `ui_reset_requested` so that E3 and U2 do not race for
-# one flag (the reset raises both).
-UI2_COMMIT = "728dcff"
+# std::entity's, and the docs have U1 (E2 for the text pool) and the reset
+# rules E3 and U2, each with its own flag (`entity_reset`, `ui_reset`). All
+# are verbatim (test_libemit.py checks them with git show), with the docs'
+# rename only: a line per pool. U2 names the ui example's handles, so the
+# program declares them (none throughout). std/ui.ovr and std/entity.ovr are
+# the same files as at 728dcff, whose U2 had to have its flag renamed here.
+UI2_COMMIT = "067ce5c"
 UI2 = "ui@" + UI2_COMMIT
 U1_UI2 = """// U1: the `left` rule only raises a flag, and a global rule sweeps the
 // pool of per-player texts, so the sweep's loop counters are global
@@ -172,9 +171,13 @@ rule "ui: sweep the per-player texts" when ui_sweep {
 }
 """
 U2_UI2 = """// U2: a reset destroys the texts the round made; the rules that make them
-// make them again (the body names this mode's own handles and pools).
-rule "ui: reset" when reset_requested {
-    reset_requested = false;
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
     team1_line.destroy();
     team2_line.destroy();
     first_row.destroy();
@@ -186,20 +189,26 @@ rule "ui: reset" when reset_requested {
     personal.clear();
 }
 """
-# The example's own handle lines of U2, which this program does not have.
-U2_MODE_LINES = ("    team1_line.destroy();\n", "    team2_line.destroy();\n", "    first_row.destroy();\n",
-                 "    second_row.destroy();\n", "    third_row.destroy();\n", "    capture_bar.destroy();\n",
-                 "    hill_bar.destroy();\n", "    hud_made = false;\n")
+E3_UI2 = """// E3: a reset destroys what the round made, pool by pool. Its flag is its
+// own, so another library's reset rule cannot clear it first; the mode's
+// round start raises every library's reset flag.
+global entity_reset: Bool;
 
-
-def u2_frame() -> str:
-    out = U2_UI2
-    for line in U2_MODE_LINES:
-        out = out.replace(line, "")
-    return out.replace("reset_requested", "ui_reset_requested")
+rule "entity: reset" when entity_reset {
+    entity_reset = false;
+    auras.clear();
+    trails.clear();
+}
+"""
+# What U2's body names besides the pool: the ui example's declarations.
+U2_HANDLES = ("global team1_line: Hud;", "global team2_line: Hud;", "global first_row: Hud;",
+              "global second_row: Hud;", "global third_row: Hud;", "global capture_bar: HudBar;",
+              "global hill_bar: WorldBar;", "global hud_made: Bool;")
 
 
 LIBS = ("entity", FIX, "ui", UI2)
+# What the mode's round start raises: one flag per library's reset rule.
+RESET_FLAGS = {UI2: ["entity_reset = true;", "ui_reset = true;"]}
 # Glue or usage mutants (diff/librun.py --glue-mutant): the library unchanged.
 GLUE_MUTANT = None
 
@@ -252,8 +261,8 @@ def glue(pools, lib: str = "entity") -> list[str]:
         huds = [i for i, (_, k, _) in enumerate(pools) if k == "hud"]
         rest = [i for i in range(len(pools)) if i not in huds]
         return [per_pool(E1_FIX, pools), per_pool(E2_FIX, pools, only=rest),
-                per_pool(U1_UI2, pools, "personal", huds), per_pool(E3_FIX, pools, only=rest),
-                per_pool(u2_frame(), pools, "personal", huds)]
+                per_pool(U1_UI2, pools, "personal", huds), per_pool(E3_UI2, pools, only=rest),
+                per_pool(U2_UI2, pools, "personal", huds)]
     huds = [i for i, (_, k, _) in enumerate(pools) if k == "hud"]
     rest = [i for i in range(len(pools)) if i not in huds]
     return [per_pool(E1, pools), per_pool(E2, pools, only=rest), per_pool(U1, pools, "personal", huds),
@@ -362,7 +371,7 @@ def _lib_lines(op, lay: emit.Layout, seq: P.Seq, lib: str = "entity") -> list[st
     if isinstance(op, (L.GlueDeath, L.GlueLeave)):
         return []  # E1 / E2 fire on the event, during the Die / Leave wait
     if isinstance(op, L.GlueReset):
-        return ["reset_requested = true;", "wait(0.1);"]
+        return RESET_FLAGS.get(lib, ["reset_requested = true;"]) + ["wait(0.1);"]
     raise TypeError(f"no library form for {op!r}")
 
 
@@ -370,11 +379,12 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
     """The library program for `seq` (already `adapt`ed with the same `lib`)."""
     low = P.lower(seq)
     lay = emit.layout(low)
-    types = sorted({TYPE[k] for _, k in seq.vars} | {TYPE[k] for _, k, _ in seq.pools} | {"Fx"})
+    types = sorted({TYPE[k] for _, k in seq.vars} | {TYPE[k] for _, k, _ in seq.pools} | {"Fx"} |
+                   ({"Hud", "HudBar", "WorldBar"} if lib == UI2 else set()))
     lines = [
         "//! verify/lib library-mode program (generated by verify/lib/diff/libemit.py; do not edit).",
         {"entity": f"//! std::entity at lib-entity {LIB_COMMIT}", FIX: f"//! std::entity at lib-entity {FIX_COMMIT}",
-         UI2: f"//! std::entity and std::ui at lib-ui-2 {UI2_COMMIT}",
+         UI2: f"//! std::entity and std::ui at lib-ui-3 {UI2_COMMIT}",
          "ui": f"//! std::entity and std::ui at lib-ui {UI_COMMIT}"}[lib] +
         f"; seed {seq.seed}, kind {seq.kind}, {len(seq.ops)} operations.",
         "",
@@ -392,7 +402,7 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
         "use std::ui::{right, label_at, bar_top, bar_at};",
         "global auras: Pool<Fx> = Pool::empty();",
         "global t_before: Number = 0;",
-        "global ui_reset_requested: Bool;",
+        *U2_HANDLES,
     ] if lib == UI2 else [
         "use std::entity::{" + ", ".join(types) + ", Pool, Handle, drop, entities_free, entities_fit};",
         "use std::ui::{right, label_at, bar_top, bar_at, texts_free, texts_fit};",
@@ -406,9 +416,8 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
         "global rq_kind: Number = 0;", "global rq_who = null;", "global rq_vis = null;", "global rq_var: Number = -1;",
         "global armed: Number = 0;", "global left_fired: Number = 0;", "global left_tag: Number = -1;",
         "global left_exists: Number = -1;", "global left_eq: Number = -1;", "global stage: Number = 0;",
-        "global reset_requested: Bool;",
         "player tag: Number = 0;",
-    ] + ([] if lib in (FIX, UI2) else ["player aura: Fx;"])
+    ] + ([] if lib == UI2 else ["global reset_requested: Bool;"]) + ([] if lib in (FIX, UI2) else ["player aura: Fx;"])
     for t in types:
         lines.append(f"global {SCRATCH[t]}: {t};")
     for i, (_, kind, _) in enumerate(seq.pools):
@@ -452,8 +461,8 @@ def ovr(seq: P.Seq, lib: str = "entity") -> str:
             continue
         n = _clear_run(ops, i, seq.pools) if isinstance(op, L.Clear) else 0
         if n:
-            lines += ["    // E3 (and U2): the clear of every pool", "    reset_requested = true;"] + \
-                (["    ui_reset_requested = true;"] if lib == UI2 else []) + ["    wait(0.1);"]
+            lines += ["    // E3 (and U2): the clear of every pool", *("    " + x for x in RESET_FLAGS.get(lib, ["reset_requested = true;"])),
+                      "    wait(0.1);"]
             i += n
             continue
         if isinstance(op, P.Die):
