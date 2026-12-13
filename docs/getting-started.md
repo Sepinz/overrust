@@ -182,17 +182,25 @@ adds, with its 95% interval, and names the classes without a price.
 price table in the harness's load units (`Server Load Average`), fitted to
 the load figures recorded to 2026-12-13. **It is experimental and has not
 been validated on independent data.** In it an action's own cost is about 0
-(assumed 0), a value in a rule condition costs about 3 action-side values, a
+(assumed 0), a value in a rule condition costs about 4 action-side values on
+average (about 2 to 6, depending on what it reads: a clock the most), a
 Create plus Destroy of a HUD text, an in-world text or an icon about 650 to
 700, and of an effect or a beam about 3,000. Each scenario gets an estimate with an interval from the fit's
-covariance and a 12.4% between-session term (95% for the priced classes only:
-a second interval adds the fit's own bounds for the classes assumed 0); `--json` gains `load_estimate`
+covariance and a 12.4% between-session term, 3.18 standard deviations each way
+because the data are four sittings. It covers the priced classes only (a second
+interval adds the fit's own bounds for the classes assumed 0), and with a whole
+sitting left out, intervals made this way held about 90% of its readings (24 of
+26). Effects, beams and icons were measured in one sitting, so how far their
+prices move between sittings is unknown; `--json` gains `load_estimate`
 (only with the flag), with each price's experiment and session. Only create and destroy pairs were measured, at 4 a tick (HUD texts at 4 and 9): the two halves have no prices of their own, and the report marks a program's rate as extrapolated outside those doses. A destroy action beyond one per create has a small price of its own. Work with no
 price is counted and reported as **not priced**, never as 0: Nearest
 Walkable Position, progress bars, player state re-issues, array copies and bots present
 (so the estimate is low by their load). Actions, condition checks, calls,
-`Start Rule` and reevaluation are reported as **assumed 0**: the fit cannot
-tell them from 0. The table is a draft (chi2/dof 3.2; the bar is 2), and the
+`Start Rule` and reevaluation are reported as **assumed 0**: the fit's
+intervals for them hold 0 (the one for `Start Rule` is mostly negative, which
+is a misfit). One **known underestimate**: a condition on `Distance Between`
+whose inputs do not change is charged nothing, and in game 50 such rules added
+3 to 7 load; the report counts a program's rules of that form. The table is a draft (chi2/dof 2.8; the bar is 2), and the
 tick budget (`sched.tick-budget`, 100,000 units of an action 1 and a value
 0.25) stays in the registered units: it has no fit yet, because no closure
 has been tied to a measured amount of work.

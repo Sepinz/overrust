@@ -435,10 +435,14 @@ OPTIONS:
                           NOT validated on independent data; the default,
                           `registered`, is today's work units and prints
                           no load): load in `Server Load Average` with an
-                          interval (95% for the priced classes only) from the
-                          fit's covariance and a 12.4% session term, and a
-                          second one with the assumed-0 classes at their
-                          fit bounds. Work it cannot price (Nearest
+                          interval (priced classes only: 3.18 s.d. of the
+                          fit's covariance and a 12.4% session term; with a
+                          whole sitting left out, such intervals held about
+                          90% of its readings), and a second one with the
+                          assumed-0 classes at their fit bounds. A rule with
+                          a condition on `Distance Between` whose inputs do
+                          not change is charged too little; the report counts
+                          them. Work it cannot price (Nearest
                           Walkable Position, progress bars, player state
                           re-issues, array copies, bots present) is
                           counted and reported
