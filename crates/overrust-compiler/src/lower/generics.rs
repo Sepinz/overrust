@@ -970,8 +970,9 @@ impl Lowerer<'_> {
             sub,
             ctx: Context::Global,
             mixed: false,
-            on_left: false,
-            own_player: false,
+            left_code: false,
+            player_code: false,
+            left_copy: None,
         });
         let fi = self.fns.len() - 1;
         match target.st {
@@ -1076,8 +1077,9 @@ impl Lowerer<'_> {
                 sub: None,
                 ctx: Context::Global,
                 mixed: false,
-                on_left: false,
-                own_player: false,
+                left_code: false,
+                player_code: false,
+                left_copy: None,
             });
             let fi = self.fns.len() - 1;
             match target.st {

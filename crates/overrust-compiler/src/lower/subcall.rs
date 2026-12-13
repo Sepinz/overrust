@@ -286,6 +286,91 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// The subroutine a call of `fi` runs: in a `left` rule (or in what one
+    /// runs), the copy of it that keeps its parameters, result and locals
+    /// in global variables, made at the first such call. The other rules
+    /// go on running `fi` itself, with their player's own.
+    pub(crate) fn left_sub(&mut self, fi: usize, span: Span) -> usize {
+        if !self.in_left || !self.fns[fi].player_code || self.fns[fi].left_code {
+            return fi;
+        }
+        if let Some(copy) = self.fns[fi].left_copy {
+            return copy;
+        }
+        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+            let n = self.name(self.fn_decl(fi).name.sym).to_string();
+            self.err(
+                "E0309",
+                format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
+                span,
+            )
+            .with_note(format!("a `left` rule runs a copy of `{n}` of its own: a player who has left has no player variables to keep its locals in"));
+            return fi;
+        }
+        let copy = self.fns.len();
+        let sub = SubIdx(self.subroutine_names.len() as u8);
+        let name = self.left_name(fi);
+        self.subroutine_names.push(Some(name));
+        let f = &self.fns[fi];
+        self.fns.push(FnInfo {
+            item: f.item,
+            inner: f.inner,
+            of_struct: f.of_struct,
+            self_ty: f.self_ty,
+            impl_at: f.impl_at,
+            sub: Some(sub),
+            ctx: Context::Player,
+            mixed: false,
+            left_code: true,
+            player_code: false,
+            left_copy: None,
+        });
+        self.fns[fi].left_copy = Some(copy);
+        let mut sig = self.sub_sigs[fi].clone();
+        let slots = sig.iter_mut().flat_map(|s| {
+            let params = s
+                .params
+                .iter_mut()
+                .flat_map(|p| p.slots.iter_mut().flatten());
+            params.chain(s.ret.iter_mut().flat_map(|r| r.1.iter_mut()))
+        });
+        for slot in slots {
+            let (name, ty) = (
+                self.locals[*slot as usize].name,
+                self.locals[*slot as usize].ty,
+            );
+            *slot = self.new_slot(name, ty, VarScope::Global, SUB_OWNER_BASE + copy as u32);
+        }
+        self.sub_sigs.push(sig);
+        copy
+    }
+
+    /// Whether `fi` is a copy [`Self::left_sub`] made.
+    pub(crate) fn is_left_copy(&self, fi: usize) -> bool {
+        self.fns.iter().any(|f| f.left_copy == Some(fi))
+    }
+
+    /// A subroutine name for the copy of `fi`: `name_left`, cut to what a
+    /// Workshop name may hold and numbered if it is taken.
+    fn left_name(&self, fi: usize) -> String {
+        let of = self.fns[fi]
+            .sub
+            .and_then(|s| self.subroutine_names[s.0 as usize].as_deref())
+            .unwrap_or("sub");
+        (1..)
+            .map(|k| {
+                let end = if k == 1 {
+                    "_left".into()
+                } else {
+                    format!("_left{k}")
+                };
+                let keep = MAX_NAME_LEN - end.len();
+                format!("{}{end}", of.chars().take(keep).collect::<String>())
+            })
+            .find(|n| !self.subroutine_names.iter().flatten().any(|s| s == n))
+            .unwrap_or_default()
+    }
+
     fn new_slot(&mut self, name: Sym, ty: Type, scope: VarScope, owner: u32) -> u32 {
         self.locals.push(Local {
             name,
@@ -538,6 +623,7 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<Val> {
+        let fi = self.left_sub(fi, span);
         let f = self.fn_decl(fi);
         let sub = self.fns[fi].sub?;
         let n = self.name(f.name.sym).to_string();
@@ -675,7 +761,11 @@ impl<'a> Lowerer<'a> {
     // ---------------------------------------------------------- callee side
 
     pub(crate) fn lower_subroutines(&mut self) {
-        for fi in 0..self.fns.len() {
+        // Lowering one may make the copy of another, which comes last.
+        let mut next = 0;
+        while next < self.fns.len() {
+            let fi = next;
+            next += 1;
             let Some(sub) = self.fns[fi].sub else {
                 continue;
             };
@@ -685,8 +775,14 @@ impl<'a> Lowerer<'a> {
             self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
             self.local_scope = self.sub_scope(fi);
+            self.in_left = self.fns[fi].left_code;
             self.owner = SUB_OWNER_BASE + fi as u32;
-            let fname = self.name(f.name.sym).to_string();
+            let fname = match self.is_left_copy(fi) {
+                true => self.subroutine_names[sub.0 as usize]
+                    .clone()
+                    .unwrap_or_default(),
+                false => self.name(f.name.sym).to_string(),
+            };
             self.owners
                 .insert(self.owner, (format!("fn {fname}"), item.span));
             self.in_subroutine = true;
@@ -1005,11 +1101,8 @@ impl<'a> Lowerer<'a> {
             let span = self.fn_decl(fi).name.span;
             if self.fns[fi].mixed {
                 self.warn_shared_locals(first..last, fi, span);
-            } else if self.fns[fi].on_left && self.fns[fi].own_player {
-                self.warn_lost_locals(first..last, fi, span);
-            } else if self.sub_scope(fi) != VarScope::Player && self.fns[fi].ctx == Context::Player
-            {
-                self.warn_left_locals(first..last, Some(fi), span);
+            } else if self.fns[fi].left_code {
+                self.warn_left_locals(SUB_OWNER_BASE + fi as u32, Some(fi), span);
             } else {
                 let waiting = self.params_across_waits(fi);
                 if !waiting.is_empty() {
@@ -1018,83 +1111,97 @@ impl<'a> Lowerer<'a> {
             }
         }
         for (owner, span) in self.left_owners.clone() {
-            let of = |l: &Local| l.owner == owner;
-            let first = self.locals.iter().position(of);
-            let last = self.locals.iter().rposition(of);
-            if let (Some(a), Some(b)) = (first, last) {
-                self.warn_left_locals(a..b + 1, None, span);
-            }
+            self.warn_left_locals(owner, None, span);
         }
         reach
     }
 
     /// The locals among `ids` that live across a wait, as "`name`".
     fn locals_across_waits(&self, ids: std::ops::Range<usize>) -> Vec<String> {
-        ids.filter(|&i| {
-            let l = &self.locals[i];
-            // A range ends two past the statement that reads last (the
-            // allocator's margin), one past it for a loop's next turn. A
-            // wait that is that statement, or follows it, is not crossed.
-            let margin = match () {
-                () if l.pinned || l.reeval => 0,
-                () if self.loop_kept.contains(&(i as u32)) => 1,
-                () => 2,
-            };
-            let end = l.end.saturating_sub(margin);
-            !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, end)
-        })
-        .map(|i| format!("`{}`", self.name(self.locals[i].name)))
-        .collect()
+        ids.filter(|&i| !self.locals[i].ephemeral && self.crosses_wait(i))
+            .map(|i| format!("`{}`", self.name(self.locals[i].name)))
+            .collect()
     }
 
-    /// W0112: a `left` rule (or the subroutine `fi` that one calls) keeps
-    /// its locals in global variables, so one that lives across a wait is
-    /// shared by the players who leave during it.
-    fn warn_left_locals(&mut self, ids: std::ops::Range<usize>, fi: Option<usize>, span: Span) {
-        let mut shared = self.locals_across_waits(ids);
-        if let Some(fi) = fi {
-            shared.extend(self.params_across_waits(fi));
+    /// Whether local `i` is read on both sides of a real wait.
+    fn crosses_wait(&self, i: usize) -> bool {
+        let l = &self.locals[i];
+        // A range ends two past the statement that reads last (the
+        // allocator's margin), one past it for a loop's next turn. A wait
+        // that is that statement, or follows it, is not crossed.
+        let margin = match () {
+            () if l.reeval => 0,
+            () if self.loop_kept.contains(&(i as u32)) => 1,
+            () => 2,
+        };
+        let end = l.end.saturating_sub(margin);
+        !l.removed && self.real_waits_within(l.owner, l.start, end)
+    }
+
+    /// W0112: a `left` rule (or the subroutine `fi` that one runs), whose
+    /// body is `owner`, keeps its locals in global variables. One read
+    /// after a wait, or for as long as a text, an effect or a chase reads
+    /// it again, is shared by the players who leave meanwhile.
+    fn warn_left_locals(&mut self, owner: u32, fi: Option<usize>, span: Span) {
+        let params: Vec<(u32, Sym)> = fi
+            .and_then(|fi| Some((self.fn_decl(fi), self.sub_sigs[fi].as_ref()?)))
+            .map(|(f, sig)| {
+                let named = f.params.iter().zip(&sig.params);
+                named
+                    .flat_map(|(p, sp)| sp.slots.iter().flatten().map(|&s| (s, p.name.sym)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let results: Vec<u32> = fi
+            .and_then(|fi| self.sub_sigs[fi].as_ref()?.ret.clone())
+            .map_or(Vec::new(), |r| r.1);
+        let mut shared: Vec<String> = Vec::new();
+        for (i, l) in self.locals.iter().enumerate() {
+            let id = i as u32;
+            let param = params.iter().find(|p| p.0 == id);
+            let later = (self.read_later.contains(&id) && !l.removed)
+                || ((param.is_some() || !l.ephemeral) && self.crosses_wait(i));
+            if l.owner != owner || results.contains(&id) || !later {
+                continue;
+            }
+            let n = format!("`{}`", self.name(param.map_or(l.name, |p| p.1)));
+            if !shared.contains(&n) {
+                shared.push(n);
+            }
         }
         if shared.is_empty() {
             return;
         }
         let what = if fi.is_some() {
-            "this subroutine runs in a `left` rule, so its locals are global variables"
+            "this subroutine runs in a `left` rule, where its locals are global variables"
         } else {
             "the locals of a `left` rule are global variables"
         };
-        let (live, them) = if shared.len() == 1 {
-            ("lives", "it")
+        let (are, them) = if shared.len() == 1 {
+            ("is", "it")
         } else {
-            ("live", "them")
+            ("are", "them")
         };
-        self.warn(
-            "W0112",
-            format!(
-                "{what}, and {} {live} across a wait: players for whom it runs at once share {them}",
-                shared.join(", "),
-            ),
-            span,
-        )
-        .with_note("a player who has left has no player variables to keep them in")
-        .with_help("do the work before the first wait, or raise a global flag and let a global rule wait and do it");
-    }
-
-    /// W0112 for a `#[subroutine(player)]` that a `left` rule runs: it
-    /// was told to keep its locals where a leaver has none.
-    fn warn_lost_locals(&mut self, ids: std::ops::Range<usize>, fi: usize, span: Span) {
-        let params = self.sub_sigs[fi].as_ref().is_some_and(|s| {
-            s.ret.is_some() || s.params.iter().any(|p| p.slots.iter().any(Option::is_some))
-        });
-        if !params && self.locals[ids].iter().all(|l| l.removed) {
-            return;
+        let mut d = self
+            .warn(
+                "W0112",
+                format!(
+                    "{what}, and {} {are} read again later (after a wait, or by a text, an effect or a chase): players who leave meanwhile share {them}",
+                    shared.join(", "),
+                ),
+                span,
+            )
+            .clone();
+        d = d.with_note("a player who has left has no player variables to keep them in");
+        if fi.is_some() {
+            d = d.with_note(
+                "other rules that run it are not affected: they keep their player's own",
+            );
         }
-        self.warn(
-            "W0112",
-            "this `#[subroutine(player)]` runs in a `left` rule, where its locals, parameters and result read 0: a player who has left has no player variables",
-            span,
-        )
-        .with_help("write `#[subroutine]` to let the compiler choose where they are kept, or call another function from the `left` rule");
+        d = d.with_help("do the work before the first wait, or raise a global flag and let a global rule wait and do it");
+        if let Some(last) = self.diags.list.last_mut() {
+            *last = d;
+        }
     }
 
     /// Whether a wait (or a call of a subroutine that may wait) of `owner`

@@ -791,8 +791,9 @@ impl<'a> Lowerer<'a> {
                     self.mark_yield();
                 }
                 if reevaluates(f) {
+                    let later = !out.iter().any(|&e| self.never_reevaluates(e));
                     for &e in &out {
-                        self.pin_locals_in(e);
+                        self.pin_locals_in(e, later);
                     }
                 }
                 self.emit(action(a, &out));
@@ -1306,11 +1307,11 @@ impl<'a> Lowerer<'a> {
         let player_family = f.wname.contains("Player Variable");
         if f.ident == "call_subroutine" || f.ident == "start_rule" {
             if let Some(ItemRef::Fn(fi)) = self.item(&id).copied()
-                && let Some(s) = self.fns[fi as usize].sub
+                && self.fns[fi as usize].sub.is_some()
+                && let fi = self.left_sub(fi as usize, sp_)
+                && let Some(s) = self.fns[fi].sub
             {
-                let takes = self.sub_sigs[fi as usize]
-                    .as_ref()
-                    .is_some_and(|g| g.takes_values());
+                let takes = self.sub_sigs[fi].as_ref().is_some_and(|g| g.takes_values());
                 if takes {
                     let n = self.name(id.sym).to_string();
                     self.err(
@@ -2197,6 +2198,16 @@ impl Lowerer<'_> {
             v.0 = self.settle(m, v.0, v.1);
         }
         self.settle_all(m, extra);
+    }
+}
+
+impl Lowerer<'_> {
+    /// Whether `e` is the `None` of a reevaluation argument.
+    fn never_reevaluates(&self, e: ExprId) -> bool {
+        matches!(self.b.get(e), Expr::Literal(en, v) if {
+            let en = self.cat.enum_(*en);
+            en.name.contains("Reevaluation") && en.variants[usize::from(*v)].wname == "None"
+        })
     }
 }
 

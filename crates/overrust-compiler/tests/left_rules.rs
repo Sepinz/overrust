@@ -5,7 +5,8 @@
 //! lost, so a `For Player Variable` there runs 0 turns and a `While` on
 //! one never ends. The same steps work in a joined rule. The compiler
 //! therefore keeps such a rule's locals, loop counters and temporaries in
-//! global variables, and those of every subroutine it runs.
+//! global variables. A subroutine it runs that other rules run too is
+//! compiled twice: the others keep their player's own variables.
 
 use overrust_compiler::{Options, compile_str};
 
@@ -71,29 +72,100 @@ fn shared(attr: &str, body: &str, events: &[&str]) -> String {
 const PURE: &str = "let twice = n * total; return twice * twice + n;";
 const WAITS: &str = "let twice = n * total; wait(1); return twice + total;";
 
+/// The rules of compiled text, by name.
+fn rules(out: &str) -> Vec<(&str, &str)> {
+    (out.split("\nrule(\"").skip(1))
+        .filter_map(|r| r.split_once("\")"))
+        .collect()
+}
+
+/// The names of the subroutines rule `name` runs, directly or not.
+fn runs(out: &str, name: &str) -> Vec<String> {
+    let rules = rules(out);
+    let mut seen: Vec<String> = Vec::new();
+    let mut todo = vec![name.to_string()];
+    while let Some(n) = todo.pop() {
+        let body = rules.iter().find(|r| r.0 == n).expect(&n).1;
+        for call in ["Call Subroutine(", "Start Rule("] {
+            for part in body.split(call).skip(1) {
+                let callee: String = (part.chars())
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if !seen.contains(&callee) {
+                    seen.push(callee.clone());
+                    todo.push(callee);
+                }
+            }
+        }
+    }
+    seen
+}
+
+/// A `left` rule "l" with `body`, beside `others`: nothing it runs is on
+/// the leaver, and the other rules, with all they run, are what they are
+/// without it. Returns the diagnostics.
+fn apart(others: &str, body: &str) -> Vec<(&'static str, String)> {
+    let with = format!("{others}\nrule \"l\" on left(team: All, player: All) {{ {body} }}");
+    let (out, diags) = compile(&with);
+    let all = rules(&out);
+    for name in std::iter::once("l".to_string()).chain(runs(&out, "l")) {
+        let text = all.iter().find(|r| r.0 == name).expect(&name).1;
+        assert!(!text.contains("Event Player."), "{body}: {name}: {text}");
+        assert!(!text.contains("Player Variable("), "{body}: {name}: {text}");
+    }
+    let (alone, _) = compile(others);
+    for (name, text) in rules(&alone) {
+        let now = all.iter().find(|r| r.0 == name).map(|r| r.1.trim_end());
+        assert_eq!(now, Some(text.trim_end()), "{body}: {name} changed");
+    }
+    diags
+}
+
 #[test]
 fn a_subroutine_of_a_left_rule_keeps_its_locals_in_global_variables() {
-    for events in [&["left"][..], &["left", "died"], &["died", "left"]] {
-        let (out, diags) = compile(&shared("", PURE, events));
-        assert!(!out.contains("Event Player."), "{out}");
-        assert!(!out.contains("Player Variable("), "{out}");
-        assert!(diags.is_empty(), "{diags:?}");
-    }
+    let (out, diags) = compile(&shared("", PURE, &["left"]));
+    assert!(!out.contains("Event Player."), "{out}");
+    assert!(!out.contains("add_left"), "one copy is enough: {out}");
+    assert!(diags.is_empty(), "{diags:?}");
+    let diags = apart(&shared("", PURE, &["died"]), "total = add(total);");
+    assert!(diags.is_empty(), "{diags:?}");
     // Not run on `left`: per player, as before.
     let (out, _) = compile(&shared("", PURE, &["died"]));
     assert!(out.contains("Event Player."), "{out}");
 }
 
 #[test]
+fn a_subroutine_kept_global_is_not_copied() {
+    for (attr, events) in [("(global)", &["died"][..]), ("", &[])] {
+        let others = shared(attr, PURE, events);
+        let global = if events.is_empty() {
+            "rule \"g\" { total = add(2); }"
+        } else {
+            ""
+        };
+        let src = format!(
+            "{others}{global}\nrule \"l\" on left(team: All, player: All) {{ total = add(1); }}"
+        );
+        let (out, _) = compile(&src);
+        assert!(!out.contains("add_left"), "{out}");
+        assert!(!out.contains("Event Player."), "{out}");
+    }
+    // One told to be global, running one that is not, is.
+    let others = "global total: Number;
+        #[subroutine] fn inner() -> Number { let a = total + 1; total = a * a; return a; }
+        #[subroutine(global)] fn outer() { total += inner(); }
+        rule \"d\" on died(team: All, player: All) { outer(); total = inner(); }";
+    apart(others, "outer();");
+}
+
+#[test]
 fn a_subroutine_called_through_another_one_too() {
-    let src = "global total: Number;
+    let others = "global total: Number;
         #[subroutine] fn inner() { for i in 0..5 { let a = total + i; total = a * a; } }
         #[subroutine] fn outer() { inner(); total += 1; }
-        rule \"l\" on left(team: All, player: All) { outer(); }
         rule \"d\" on died(team: All, player: All) { outer(); inner(); }";
-    let (out, _) = compile(src);
-    assert!(out.contains("For Global Variable("), "{out}");
-    assert!(!out.contains("Event Player"), "{out}");
+    apart(others, "outer();");
+    apart(others, "inner(); outer(); inner();");
 }
 
 /// However a `left` rule reaches a subroutine that another player rule
@@ -111,12 +183,19 @@ fn every_way_to_reach_a_subroutine_counts() {
         }
         trait Runs { fn run(self); }
         impl Runs for S { fn run(self) { work(); } }
+        fn dflt(x: Number = given()) -> Number { return x; }
+        fn nested(x: Number = dflt()) -> Number { return x; }
+        #[subroutine] fn own(x: Number = given()) -> Number { return x * x + total; }
+        #[subroutine] fn given() -> Number { let a = total + 1; total = a * a; return a; }
         fn each(x: Number) -> Number { work(); return x; }
         #[subroutine] fn work() { let a = total + 1; total = a * a; }
         rule \"d\" on died(team: All, player: All) {
-            work(); S::path(); total = S { v: 2 }.method();
+            work(); total = given(); total = own(3); total = own(4); S::path(); total = S { v: 2 }.method();
         }";
     let ways = [
+        "total = dflt();",
+        "total = nested();",
+        "total = own();",
         "S::path();",
         "S::through();",
         "total = S { v: 1 }.method();",
@@ -127,43 +206,91 @@ fn every_way_to_reach_a_subroutine_counts() {
     ];
     for way in ways {
         let src = format!("{head}\nrule \"l\" on left(team: All, player: All) {{ {way} }}");
-        let (out, _) = compile(&src);
-        // What the `left` rule runs, by the names of the subroutines.
-        let mut todo = vec!["l".to_string()];
-        let mut seen = Vec::new();
-        while let Some(name) = todo.pop() {
-            let at = out.find(&format!("rule(\"{name}\")")).expect(&name);
-            let body = &out[at..][..out[at..].find("\n}").unwrap()];
-            assert!(!body.contains("Event Player."), "{way}: {name}: {body}");
-            for call in ["Call Subroutine(", "Start Rule("] {
-                for part in body.split(call).skip(1) {
-                    let callee: String = part
-                        .chars()
-                        .take_while(|c| c.is_alphanumeric() || *c == '_')
-                        .collect();
-                    if !seen.contains(&callee) {
-                        seen.push(callee.clone());
-                        todo.push(callee);
-                    }
-                }
-            }
-        }
-        assert!(!seen.is_empty(), "{way} runs no subroutine: {out}");
+        assert!(!runs(&compile(&src).0, "l").is_empty(), "{way}");
+        apart(head, way);
     }
 }
 
 #[test]
 fn a_recursive_one_keeps_its_stack_in_a_global_variable() {
-    let src = "global total: Number;
+    let others = "global total: Number;
         #[subroutine] fn fact(n: Number) -> Number {
             if n <= 1 { return 1; }
             return n * fact(n - 1);
         }
-        rule \"l\" on left(team: All, player: All) { total = fact(5); }
         rule \"d\" on died(team: All, player: All) { total = fact(4); }";
-    let (out, _) = compile(src);
-    assert!(out.contains("Global._stack"), "{out}");
-    assert!(!out.contains("Event Player"), "{out}");
+    apart(others, "total = fact(5);");
+}
+
+/// Reported by the review of the first fix: sharing a subroutine with a
+/// `left` rule moved it to global variables for everyone.
+#[test]
+fn other_rules_keep_their_players_own_whatever_a_left_rule_runs() {
+    let hud = "#[subroutine] fn show(n: Number) {
+            create_hud_text(visible_to: event_player(), header: n, location: HudLocation::Left,
+                reevaluation: HudReevaluation::VisibleToAndString);
+        }
+        rule \"j\" on joined(team: All, player: All) { show(event_player().slot_of() * 2); }";
+    apart(hud, "show(99);");
+    let score = "global ok: Number;
+        global wrong: Number;
+        struct A { v: Number }
+        struct B { v: Number }
+        impl A {
+            fn score(self) -> Number { return 1; }
+            fn get(self) -> Number { return 2; }
+        }
+        impl B { fn get(self) -> Number { return score(self.v); } }
+        #[subroutine] fn score(n: Number) -> Number { let k = n * 2; wait(1); return k + n; }
+        rule \"d\" on each_player(team: All, player: All) {
+            wait(2);
+            let me = event_player().slot_of() + 1;
+            let g = score(me);
+            if g == me * 3 { ok += 1; } else { wrong += 1; }
+        }";
+    let w = apart(score, "ok += score(0);");
+    assert!(w.iter().any(|d| d.0 == "W0112"), "{w:?}");
+    // The same names, but no subroutine is run.
+    for body in [
+        "let score = random_integer(1, 9); ok += score * score;",
+        "ok += A { v: 0 }.score();",
+        "ok += A { v: 0 }.get();",
+    ] {
+        let w = apart(score, body);
+        assert!(!w.iter().any(|d| d.0 == "W0112"), "{body}: {w:?}");
+    }
+}
+
+#[test]
+fn a_method_only_player_rules_run_keeps_its_locals_on_the_player() {
+    let src = "global ok: Number;
+        struct Track { id: Number }
+        impl Track {
+            #[subroutine] fn calc(self) -> Number { let k = self.id * 2; wait(1); return k + self.id; }
+        }
+        rule \"d\" on each_player(team: All, player: All) {
+            ok += Track { id: event_player().slot_of() }.calc();
+        }";
+    let (out, diags) = compile(src);
+    assert!(out.contains("Event Player.calc_self_id"), "{out}");
+    assert!(diags.is_empty(), "{diags:?}");
+    apart(src, "ok += Track { id: 3 }.calc();");
+}
+
+#[test]
+fn a_global_rule_is_seen_through_a_method() {
+    let src = "player k: Number;
+        global total: Number;
+        struct S { v: Number }
+        impl S { #[subroutine] fn m(self) -> Number { let a = self.v * total; return a * a + k; } }
+        rule \"g\" { total = S { v: 2 }.m(); }
+        rule \"l\" on left(team: All, player: All) { total = S { v: 3 }.m(); }";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    assert!(
+        c.diags.list.iter().any(|d| d.code == "E0407"),
+        "{:?}",
+        c.diags
+    );
 }
 
 #[test]
@@ -222,15 +349,63 @@ fn a_local_across_a_wait_is_shared_by_the_players_who_leave() {
     assert!(!codes(&shared("", WAITS, &["died"])).contains(&"W0112"));
 }
 
+/// `#[subroutine(player)]` says where a subroutine keeps its locals: a
+/// player who has left has no such place, so a `left` rule's are global.
 #[test]
-fn a_subroutine_told_to_use_the_player_warns_on_left() {
-    assert!(codes(&shared("(player)", PURE, &["left"])).contains(&"W0112"));
-    assert!(codes(&shared("(player)", PURE, &["died"])).is_empty());
-    // No locals, nothing to lose.
-    let bare = "global total: Number;
-        #[subroutine(player)] fn note() { total += 1; }
-        rule \"l\" on left(team: All, player: All) { note(); }";
-    assert!(codes(bare).is_empty());
+fn a_subroutine_told_to_use_the_player_is_copied_too() {
+    apart(&shared("(player)", PURE, &["died"]), "total = add(total);");
+    let (out, _) = compile(&shared("(player)", PURE, &["left"]));
+    assert!(!out.contains("Event Player."), "{out}");
+}
+
+#[test]
+fn what_reads_a_local_later_warns_without_a_wait() {
+    let rule = |body: &str| {
+        format!(
+            "global total: Number;
+            #[subroutine] fn show(n: Number) {{
+                create_hud_text(visible_to: all_players(), header: n, location: HudLocation::Left,
+                    reevaluation: HudReevaluation::VisibleToAndString);
+            }}
+            rule \"l\" on left(team: All, player: All) {{ {body} }}"
+        )
+    };
+    for body in [
+        "show(total);",
+        "let n = total * 2; create_hud_text(visible_to: all_players(), header: n,
+            location: HudLocation::Left, reevaluation: HudReevaluation::VisibleToAndString);",
+    ] {
+        assert!(codes(&rule(body)).contains(&"W0112"), "{body}");
+    }
+    let once = "let n = total * 2; create_hud_text(visible_to: all_players(), header: n,
+        location: HudLocation::Left, reevaluation: HudReevaluation::None);";
+    assert!(!codes(&rule(once)).contains(&"W0112"));
+}
+
+/// Indirect uses of the leaver's own variables, found in the finished
+/// program.
+#[test]
+fn the_leavers_variables_warn_through_an_alias_too() {
+    let head = "player k: Number;
+        global total: Number;
+        struct W { p: Player }
+        impl W { fn g(self) -> Number { return self.p.k; } }
+        fn helper(p: Player) -> Number { return p.k; }
+        #[subroutine] fn reads() { total = event_player().k; }";
+    for body in [
+        "let p = event_player(); total = p.k;",
+        "total = helper(event_player());",
+        "total = W { p: event_player() }.g();",
+        "reads();",
+        "for event_player().k in 0..5 { total += 1; }",
+        "set_player_var(event_player(), k, 3);",
+        "chase_player_var_over_time(event_player(), k, 5, 1);",
+    ] {
+        let on = |e: &str| format!("{head} rule \"r\" on {e}(team: All, player: All) {{ {body} }}");
+        let n = |e: &str| codes(&on(e)).iter().filter(|c| **c == "W0113").count();
+        assert_eq!(n("left"), 1, "{body}");
+        assert_eq!(n("died"), 0, "{body}");
+    }
 }
 
 #[test]

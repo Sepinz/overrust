@@ -201,6 +201,7 @@ see [language.md](language.md#closure-parameters)).
 | W0503 | a rule is near or over the game's size limit of 98 KB per rule (the game refuses it with "CUSTOM GAME SETTINGS TOO LARGE"): its estimated size as Script Diagnostics measures it, fitted to in-game readings and provisional |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0505 | internal error: `…` runs in a `left` rule and keeps a value on the player who left. The compiler checks its own output for this; please report it. |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
 | E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
@@ -335,7 +336,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
 | W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
-| W0112 | a local of a `left` rule, or of a subroutine one runs, lives across a wait: it is a global variable, shared by the players who leave during the wait. Also a `#[subroutine(player)]` that a `left` rule runs |
+| W0112 | a local of a `left` rule, or of a subroutine one runs, is read again later: after a wait, or by a text, an effect or a chase that goes on reading it. It is a global variable, shared by the players who leave meanwhile |
 | W0113 | a `left` rule uses a player variable of the player who left: it reads 0, and a write to it is lost |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
@@ -495,13 +496,17 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   variables any more. Every read gives 0 and every write is lost, in the
   rule itself and after a wait (in game, 2026-12-13, facts pastes P8 and
   P9, a dummy bot). The compiler therefore keeps the locals, loop counters
-  and temporaries of such a rule, and of every subroutine it runs, in
-  global variables. One that lives across a wait is then shared by the
-  players who leave during it (W0112): do the work before the wait, or let
-  a global rule wait. What the rule needs to know about the leaver must be
-  in a global variable already (W0113), such as an array of players and
-  one of their values.
-
+  and temporaries of such a rule in global variables. A subroutine it runs
+  that other rules run too is compiled twice: the `left` rule runs a copy
+  (`name_left`) that keeps its parameters, result and locals in global
+  variables, and the other rules keep their player's own. The copy costs
+  its elements and one of the 128 subroutines. A local that is read again
+  later is shared by the players who leave meanwhile (W0112): do the work
+  before the wait, or let a global rule wait. What the rule needs to know
+  about the leaver must be in a global variable already (W0113), such as
+  an array of players and one of their values. W0113 also follows the
+  leaver through a local, an inlined function or a subroutine; a player
+  read back from a global variable or an array is not followed.
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.

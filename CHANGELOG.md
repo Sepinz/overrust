@@ -12,13 +12,18 @@ version may change the language.
   lost (2026-12-13, facts pastes P8 and P9). The compiler kept a `left`
   rule's loop counters, locals and temporaries there, so a `for` ran no
   turns and a `while` on a local never ended. They are global variables
-  now, as are those of every subroutine a `left` rule runs, directly or
-  through another. **Any mode with a loop or a local in a `left` rule
-  should be compiled and pasted again.** Other rules compile as before.
-* W0112 warns where such a local lives across a wait, which players leaving
-  together would share, and W0113 where a `left` rule uses the leaver's own
-  player variables. W0106 no longer counts a local last read before the
-  wait.
+  now. A subroutine that a `left` rule shares with other rules is compiled
+  twice, so the others keep their player's own variables and compile as if
+  the `left` rule were not there; the copy costs its elements and one
+  subroutine. **Any mode with a loop or a local in a `left` rule should be
+  compiled and pasted again.**
+* W0112 warns where such a local is read again later (after a wait, or by a
+  text, an effect or a chase), which players leaving together would share,
+  and W0113 where a `left` rule uses the leaver's own player variables.
+  W0106 no longer counts a local last read before the wait.
+* **Fixed: a `#[subroutine]` method kept its locals in global variables**
+  even if only player rules ran it, so a wait in it mixed up players. It
+  keeps them on the player, as docs/language.md says.
 * **Fixed: a paste the game refused.** A text destroy of a literal `null`
   (`destroy_hud_text(null)` and its three kin, also from OverPy source, or
   after inlining) failed the whole import. Such an action does nothing and

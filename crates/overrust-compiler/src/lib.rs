@@ -15,6 +15,7 @@ pub mod experimental;
 pub mod goal;
 mod hoist;
 pub mod index;
+mod leftcheck;
 pub mod lower;
 mod nulldestroy;
 pub mod opt;
@@ -504,6 +505,7 @@ pub fn compile(
     timings.optimize = t.elapsed();
 
     check_event_values(&lowered, &mut diags);
+    leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {
         return fail(diags, timings);
     }
