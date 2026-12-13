@@ -1,0 +1,189 @@
+//! Next-sheet row 2, part a: ledger audit section 3, Q1, Q2 and Q3, with
+//! the 2026-12-12 repeat of F1j/F1k folded into Q1 (sheet row 9).
+//!
+//! * Q1 (`num.coercion`): a vector plus or minus a number. F1j/F1k read
+//!   `v + True` as 1 on 2026-12-12, but their control row (v + 1) sat under
+//!   the title box. Here the control is `v + Vector(1, 1, 1)` and `v * 2`.
+//! * Q2 (`num.ceiling-value`, `num.overflow`): 10^k built at run time by
+//!   repeated `* 10`; the first k whose ratio to 10^(k-1) is not 10 brackets
+//!   the ceiling. Control: 10^8 / 10^7 = 10.
+//! * Q3 (`num.trig-ends`): the ends of arcsine and arccosine. Control:
+//!   (asin(2) - 90) * 1e6 = -183.11, as read on 2026-12-12 (N3a).
+//!
+//! Layout (lessons of 2026-12-12): a short title at Top; two spacer rows
+//! at the head of each column (rows there sat under the title box and the
+//! match clock); short headers; the values on the line below; every
+//! prediction in parentheses, written in after running `overrust simulate`.
+//! PASS = the game equals the simulator; FAIL = it differs. CONTROL rows are
+//! checked against a known game value: if one fails, its rows say nothing.
+//! Inputs come from `one`, set at run time, so nothing is folded.
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 2a: Q1 vector +- number, Q2 number ceiling, Q3 arcsine ends. Pick a hero; read the screen when the top line says stage 99 (about 3 s)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+
+global one: Number = 0;
+global v: Vector = vector(0, 0, 0);
+global w = null;
+global xs: Array<Number> = [];
+global first_k: Number = 0;
+global first_ratio: Number = 0;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+rule "row 2a: Q1 Q2 Q3" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 2a   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+
+    // ---------------------------------------------------------------- Q1
+    stage = 1;
+    v = vector(one, 2, 3);
+    let c1 = v + vector(1, 1, 1);
+    let c2 = v * 2;
+    ctrl(false, 2, "Q1c  v+(1,1,1)  v*2", c1 == vector(2, 3, 4) && c2 == vector(2, 4, 6),
+        format!("{}  {}  (2,3,4) (2,4,6)", c1, c2));
+    // `as Number` changes only the type OverRust checks: the output is
+    // `Global.v + 1`.
+    let a1 = (v as Number) + 1;
+    let a2 = (v as Number) - 1;
+    sim(false, 3, 1, "Q1a  v+1  v-1", a1 as Any == vector(2, 3, 4) as Any && a2 as Any == vector(0, 1, 2) as Any,
+        format!("{} (sim 2,3,4)   {} (sim 0,1,2)", a1, a2));
+    let b1 = 1 + (v as Number);
+    let b2 = (v as Number) + 0;
+    sim(false, 4, 2, "Q1b  1+v  v+0", b1 as Any == vector(2, 3, 4) as Any && b2 as Any == vector(1, 2, 3) as Any,
+        format!("{} (sim 2,3,4)   {} (sim 1,2,3)", b1, b2));
+    // F1j repeat: the literal True in the Number slot, as on 2026-12-12.
+    let d1 = (v as Number) + (true as Number);
+    let d2 = (v as Number) - (true as Number);
+    sim(false, 5, 4, "Q1d  v+True  v-True  (F1j)", d1 as Any == vector(2, 3, 4) as Any && d2 as Any == vector(0, 1, 2) as Any,
+        format!("{} (sim 2,3,4)   {} (sim 0,1,2)", d1, d2));
+    let e1 = (v as Number) * (true as Number);
+    w = v as Any;
+    w += 1;
+    let e2 = w;
+    sim(false, 6, 8, "Q1e  v*True  w=v; w+=1", e1 as Any == vector(1, 2, 3) as Any && e2 == vector(2, 3, 4) as Any,
+        format!("{} (sim 1,2,3)   {} (sim 2,3,4)", e1, e2));
+    // F1k repeat: += True and -= True on a vector.
+    w = v as Any;
+    w += true as Number;
+    let f1 = w;
+    w = v as Any;
+    w -= true as Number;
+    let f2 = w;
+    sim(false, 7, 16, "Q1f  w+=True  w-=True  (F1k)", f1 == vector(2, 3, 4) as Any && f2 == vector(0, 1, 2) as Any,
+        format!("{} (sim 2,3,4)   {} (sim 0,1,2)", f1, f2));
+
+    // ---------------------------------------------------------------- Q2
+    stage = 2;
+    xs = [one];
+    for k in 1..41 {
+        xs[k] = xs[k - 1] * 10;
+    }
+    first_k = 0;
+    for k in 2..41 {
+        if first_k == 0 && xs[k] / xs[k - 1] < 9.9 {
+            first_k = k;
+            first_ratio = xs[k] / xs[k - 1];
+        }
+    }
+    let r8 = xs[8] / xs[7];
+    ctrl(true, 2, "Q2c  10^8 / 10^7", r8 == 10, format!("{}  (10)", r8));
+    let ratios = format!("{} {} {} {} {} {} {}",
+        xs[9] / xs[8], xs[10] / xs[9], xs[12] / xs[11], xs[15] / xs[14], xs[20] / xs[19], xs[25] / xs[24], xs[30] / xs[29]);
+    sim(true, 3, 32, "Q2a  ratio, k=9 10 12 15 20 25 30",
+        xs[9] / xs[8] == 10 && xs[10] / xs[9] == 10 && xs[12] / xs[11] == 10 && xs[15] / xs[14] == 10
+            && xs[20] / xs[19] == 10 && xs[25] / xs[24] == 10 && xs[30] / xs[29] == 10,
+        format!("{}  (sim all 10)", ratios));
+    sim(true, 4, 64, "Q2b  first k with ratio < 9.9", first_k == 39 && first_ratio == 0,
+        format!("k {} (sim 39)   ratio {} (sim 0)", first_k, first_ratio));
+    info(true, 5, "Q2c  10^9 and 10^12 as text", format!("<{}>  <{}>  (sim <1000000000> <999999995904>)", xs[9], xs[12]));
+    let neg = 0 - xs[40];
+    let nq = neg / xs[40];
+    let nlt = neg < 0 - 1e8;
+    sim(true, 6, 128, "Q2d  (0-10^40)/10^40  0-10^40 < -1e8", nq == 0 && !nlt,
+        format!("{} (sim 0)   {} (sim False)", nq, nlt));
+
+    // ---------------------------------------------------------------- Q3
+    stage = 3;
+    let n3 = (asin_deg(2 * one) - 90) * 1e6;
+    ctrl(true, 7, "Q3c  (asin(2)-90)*1e6", n3 > -184 && n3 < -182, format!("{}  (-183.11, 12-12 N3a)", n3));
+    let s1 = (asin_deg(one) - 90) * 1e6;
+    let s2 = (acos_deg(0 - one) - 180) * 1e6;
+    sim(true, 8, 256, "Q3a  *1e6: asin(1)-90  acos(-1)-180", s1 == 0 && s2 == 0,
+        format!("{} (sim 0)   {} (sim 0)", s1, s2));
+    let s3 = (asin_deg(0 - 2 * one) + 90) * 1e6;
+    let s4 = acos_deg(2 * one) * 1e6;
+    let s5 = (asin_rad(2 * one) - 1.5707964) * 1e6;
+    sim(true, 9, 512, "Q3b  *1e6: asin(-2)+90  acos(2)  rad", s3 == 0 && s4 == 0 && s5 == 0,
+        format!("{} (sim 0)   {} (sim 0)   {} (sim 0)", s3, s4, s5));
+
+    stage = 99;
+}

@@ -1,0 +1,73 @@
+Simulated 40.00 s (2500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [r9-f1f.ovr:97]
+   0.000s  Create HUD Text({}, row 9 F1f   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [r9-f1f.ovr:98]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:78 via r9-f1f.ovr:109]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:79 via r9-f1f.ovr:109]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:43 via r9-f1f.ovr:80 via r9-f1f.ovr:109]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:43 via r9-f1f.ovr:81 via r9-f1f.ovr:109]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, Walk out of spawn, then press Interact, -, null, Left, 2, Yellow, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:110]
+   1.008s  Destroy All HUD Text()   [r9-f1f.ovr:112]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:78 via r9-f1f.ovr:113]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:79 via r9-f1f.ovr:113]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:43 via r9-f1f.ovr:80 via r9-f1f.ovr:113]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [r9-f1f.ovr:43 via r9-f1f.ovr:81 via r9-f1f.ovr:113]
+   1.008s  Create Dummy Bot(Ana, Team 1, 2, (23, 0, -7), (0, 0, 1))   [r9-f1f.ovr:118]
+  13.024s  Start Throttle In Direction(null, (0, 0, 1), 1, To World, Replace existing throttle, Direction and Magnitude)   [r9-f1f.ovr:124]
+  13.024s  Teleport(null, (23, 0, -7))   [r9-f1f.ovr:88 via r9-f1f.ovr:126]
+  13.024s  Set Move Speed(null, 100)   [r9-f1f.ovr:89 via r9-f1f.ovr:126]
+  15.536s  Teleport(null, (23, 0, -7))   [r9-f1f.ovr:88 via r9-f1f.ovr:127]
+  15.536s  Set Move Speed(null, False)   [r9-f1f.ovr:89 via r9-f1f.ovr:127]
+  18.048s  Teleport(null, (23, 0, -7))   [r9-f1f.ovr:88 via r9-f1f.ovr:128]
+  18.048s  Set Move Speed(null, True)   [r9-f1f.ovr:89 via r9-f1f.ovr:128]
+  20.560s  Teleport(null, (23, 0, -7))   [r9-f1f.ovr:88 via r9-f1f.ovr:129]
+  20.560s  Set Move Speed(null, 100)   [r9-f1f.ovr:89 via r9-f1f.ovr:129]
+  23.072s  Stop Throttle In Direction(null)   [r9-f1f.ovr:130]
+  23.072s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  F1f control  alive; speed 100 x2, False  0 m  0 m  (True, both > 1 m), null, Left, 3, Orange, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:67 via r9-f1f.ovr:131]
+  23.072s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  F1f  2 s at speed False, True, 0 m  0 m  (sim 0 0; 1% would be about 0.1 m), null, Left, 4, Yellow, White, White, None, Default Visibility)   [r9-f1f.ovr:45 via r9-f1f.ovr:73 via r9-f1f.ovr:133]
+  23.072s  Destroy Dummy Bot(Team 1, 2)   [r9-f1f.ovr:134]
+
+global variables at the end:
+    stage = 99
+    passed = 0
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 0
+    ctrl_bad = 1
+    one = 1
+    host = Player 2
+    bot = null
+    bot_team = Team 1
+    start = (23, 0, -7)
+    alive0 = False
+    values = 0
+    values_2 = False  0 m  0 m  (True, both > 1 m)
+    values_3 = 0 m  0 m  (sim 0 0; 1% would be about 0.1 m)
+    speed_p0 = (0, 0, 0)
+    d_a = 0
+    d_f = 0
+    d_t = 0
+    speed = 100
+
+work: 69 actions and 2934 values evaluated (0.0 and 1.2 per tick)
+busiest tick: 18 actions, 247 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:create_dummy_bot: 1 time, first at 1.008s [r9-f1f.ovr:118]
+                 `Create Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:destroy_dummy_bot: 1 time, first at 23.072s [r9-f1f.ovr:134]
+                 `Destroy Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [r9-f1f.ovr:97]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    contradicted ignored:set_move_speed: 4 times, first at 13.024s [r9-f1f.ovr:89 via r9-f1f.ovr:126]
+                 `Set Move Speed` changes state the simulator models, and was not applied
+    contradicted ignored:start_throttle_in_direction: 1 time, first at 13.024s [r9-f1f.ovr:124]
+                 `Start Throttle In Direction` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 3 times, first at 1.008s [r9-f1f.ovr:111]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:is_button_held: 1 time, first at 1.008s [r9-f1f.ovr:111]
+                 `Is Button Held` is not modelled: its value was a deterministic stand-in
+    assumed      entity.ongoing-reevaluation: 1 time, first at 13.024s [r9-f1f.ovr:124]
+                 a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work
+    assumed      entity.reevaluation: 62 times, first at 0.016s [r9-f1f.ovr:98]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown

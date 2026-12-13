@@ -1,0 +1,49 @@
+settings
+{
+    main {
+        Description: "OverRust facts F4g and F4h: Players In Slot with True and False. Pick a hero; the report is complete about 3 seconds later."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: one
+		2: t
+		3: f
+		4: bot
+		5: detail_g
+		6: detail_h
+}
+
+rule("F4g variant: no detail, no info")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust facts F4g   stage {0}   (99 = done)", Global.stage), Custom String("values: game (simulator) [reference]"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.t = True;
+		Global.f = False;
+		Global.stage = 1;
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Create Dummy Bot(Hero(Ana), Team 1, 1, Position Of(Host Player) + Vector(3, 0, 0), Forward);
+		Global.bot = Last Created Entity;
+		Wait(1, Ignore Condition);
+		Global.stage = 99;
+	}
+}

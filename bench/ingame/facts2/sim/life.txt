@@ -1,0 +1,89 @@
+Simulated 40.00 s (2500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [life.ovr:121]
+   0.000s  Create HUD Text({}, row 6   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [life.ovr:122]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:97 via life.ovr:133]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:98 via life.ovr:133]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:99 via life.ovr:133]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:100 via life.ovr:133]
+   1.008s  Create Dummy Bot(Ana, Team 2, 2, (17, 0, -7), (0, 0, 1))   [life.ovr:140]
+  17.136s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q5c  host, 20 samples, 33333333333333333333  (all 3), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:83 via life.ovr:166]
+  17.136s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q5a  bot samples: 2 spawned + 1 alive, 22222222222222222222  (sim 22222222222222222222, stand-in), null, Left, 3, Yellow, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:92 via life.ovr:167]
+  17.136s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q5b  bot health 1 s 3 s 5 s; moved m, 0 0 0  173.14 m  (sim 0 0 0  173.14 m, stand-in), null, Left, 4, Yellow, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:92 via life.ovr:168]
+  17.136s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q5d  F5e steps: waited s; alive dead, 10 s   False True  (sim 10 s  False True, stand-in), null, Left, 5, Yellow, White, White, None, Default Visibility)   [life.ovr:64 via life.ovr:92 via life.ovr:169]
+  17.136s  Destroy Dummy Bot(Team 2, 2)   [life.ovr:173]
+  18.144s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q6c  Null: Is Alive, Is Dead, False True  (True False, 12-12 F5a), null, Right, 2, Orange, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:86 via life.ovr:177]
+  18.144s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q6a  left: alive dead spawned exists, False True True True  (sim False True True True, stand-in), null, Right, 3, Yellow, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:92 via life.ovr:178]
+  18.144s  Create Effect({Player 0, Player 1, Player 2, Player 3}, Sphere, Red, (20, 30, -7), 0.50, None)   [life.ovr:184]
+  18.144s  Create Icon({Player 0, Player 1, Player 2, Player 3}, (20, 30, -7), Flag, None, White, True)   [life.ovr:186]
+  18.144s  Create Beam Effect({Player 0, Player 1, Player 2, Player 3}, Good Beam, (20, 30, -7), (21, 30, -7), Red, None)   [life.ovr:188]
+  18.144s  Create In-World Text({Player 0, Player 1, Player 2, Player 3}, Q7, (20, 30, -7), 1, Clip Against Surfaces, Visible To Position and String, White, Default Visibility)   [life.ovr:190]
+  19.152s  Destroy Effect(#09caa6)   [life.ovr:194]
+  19.152s  Destroy Icon(#3202a6)   [life.ovr:195]
+  19.152s  Destroy Effect(#1a1aa6)   [life.ovr:196]
+  19.152s  Destroy In-World Text(#dc5ac6)   [life.ovr:197]
+  20.160s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q7c  Entity Exists of effect, alive fx icon beam text 1111   destroyed fx True  (1111 True), null, Right, 4, Sky Blue, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:83 via life.ovr:200]
+  20.160s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q7a  destroyed: icon beam text, True True False  (sim True True False), null, Right, 5, Green, White, White, None, Default Visibility)   [life.ovr:62 via life.ovr:71 via life.ovr:205]
+
+global variables at the end:
+    stage = 99
+    passed = 1
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 2
+    ctrl_bad = 1
+    one = 1
+    host = Player 2
+    bot = #e172a6
+    nobody = null
+    made_at = (17, 0, -7)
+    bot_digits = 22222222222222222222
+    host_digits = 33333333333333333333
+    host_threes = 20
+    hp1 = 0
+    hp3 = 0
+    hp5 = 0
+    moved = 173.14
+    waited = 10
+    e_alive = False
+    e_dead = True
+    fx = #09caa6
+    icon = #3202a6
+    beam = #1a1aa6
+    wtext = #dc5ac6
+    before = 1111
+    values = 33333333333333333333  (all 3)
+    values_2 = 0
+    values_3 = 22222222222222222222  (sim 22222222222222222222, stand-in)
+    values_4 = 0 0 0  173.14 m  (sim 0 0 0  173.14 m, stand-in)
+    values_5 = 10 s   False True  (sim 10 s  False True, stand-in)
+    values_6 = 0
+    values_7 = False True  (True False, 12-12 F5a)
+    values_8 = False True True True  (sim False True True True, stand-in)
+    at = (20, 30, -7)
+    values_9 = alive fx icon beam text 1111   destroyed fx True  (1111 True)
+    values_10 = 0
+    values_11 = True True False  (sim True True False)
+    values_12 = 0
+    i_t0 = 6.13
+
+work: 580 actions and 3969 values evaluated (0.2 and 1.6 per tick)
+busiest tick: 27 actions, 126 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:create_dummy_bot: 1 time, first at 1.008s [life.ovr:140]
+                 `Create Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:destroy_dummy_bot: 1 time, first at 17.136s [life.ovr:173]
+                 `Destroy Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [life.ovr:121]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      oracle:entity_exists: 1 time, first at 18.144s [life.ovr:92 via life.ovr:178]
+                 `Entity Exists` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:host_player: 2 times, first at 1.008s [life.ovr:134]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 2499 times, first at 0.016s [life.ovr:122]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    derived      entity.exists-destroyed: 3 times, first at 20.160s [life.ovr:199]
+                 `Entity Exists` of a destroyed effect, icon or other entity an action made was True
+    measured     world.hero-health: 3 times, first at 2.032s [life.ovr:151]
+                 a player's maximum health, and `Max Health Of Type`, were their hero's measured pools

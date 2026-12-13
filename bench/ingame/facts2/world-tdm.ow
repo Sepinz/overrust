@@ -1,0 +1,246 @@
+settings
+{
+    main {
+        Description: "OverRust next-sheet row 8: Q10 heal amount, Q11 score actions, F4i. Team Deathmatch. Pick a hero and stay out of the fight; the report comes about 15 s after the match starts (top line stage 99)."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: one
+		7: host
+		8: bot
+		9: bot_team
+		10: took_amount
+		11: healed_event
+		12: healed_events
+		13: gained
+		14: missing
+		15: _tmp0
+		16: _tmp1
+		17: values
+		18: values_2
+		19: values_3
+		20: values_4
+		21: values_5
+		22: values_6
+		23: values_7
+		24: values_8
+		25: values_9
+		26: values_10
+		27: healer_by_host_rec_team0
+		28: h0_healer_s0
+		29: h0
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.bot_team = Null;
+	}
+}
+
+rule("probe: bot took damage")
+{
+	event
+	{
+		Player Took Damage;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.bot;
+	}
+
+	actions
+	{
+		Global.took_amount = Event Damage;
+	}
+}
+
+rule("probe: bot received healing")
+{
+	event
+	{
+		Player Received Healing;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Global.bot;
+	}
+
+	actions
+	{
+		Global.healed_events += 1;
+		Global.healed_event = Event Healing;
+	}
+}
+
+rule("row 8: Q10 Q11 F4i")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 8   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Wait Until((Has Spawned(Host Player) && Is Alive(Host Player)) && Is Game In Progress, 9999);
+		Wait(2, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
+		Global.stage = 1;
+		Heal(Global.bot, Global.host, 500);
+		Wait(0.5, Ignore Condition);
+		Global.took_amount = 0;
+		Damage(Global.bot, Global.host, 30);
+		Wait(0.5, Ignore Condition);
+		Global._tmp0 = Custom String("{0}  (30, T1)", Global.took_amount);
+		If(Global.took_amount == 30);
+			Global.values = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q10c  Damage 30: Event Damage"), Global.values, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q10c  Damage 30: Event Damage"), Global.values_2, Null, Left, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.healer_by_host_rec_team0 = Global.host;
+		Heal(Global.bot, Global.host, 500);
+		Wait(0.5, Ignore Condition);
+		Damage(Global.bot, Global.host, 30);
+		Wait(0.5, Ignore Condition);
+		Global.h0_healer_s0 = Health(Global.bot);
+		Global.missing = Max Health(Global.bot) - Global.h0_healer_s0;
+		Global.healed_event = 0;
+		Heal(Global.bot, Global.healer_by_host_rec_team0, 20);
+		Wait(0.5, Ignore Condition);
+		Global.gained = Health(Global.bot) - Global.h0_healer_s0;
+		Global.healer_by_host_rec_team0 = Custom String("{0} ev {1}", Global.gained, Global.healed_event);
+		Heal(Global.bot, Global.host, 500);
+		Wait(0.5, Ignore Condition);
+		Damage(Global.bot, Global.host, 30);
+		Wait(0.5, Ignore Condition);
+		Global.h0_healer_s0 = Health(Global.bot);
+		Global.missing = Max Health(Global.bot) - Global.h0_healer_s0;
+		Global.healed_event = 0;
+		Heal(Global.bot, Null, 20);
+		Wait(0.5, Ignore Condition);
+		Global.gained = Health(Global.bot) - Global.h0_healer_s0;
+		Global.values_3 = Custom String("{0} | {1}  (sim 0 ev 0 | 0 ev 0, stand-in)", Global.healer_by_host_rec_team0, Custom String("{0} ev {1}", Global.gained, Global.healed_event));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q10a  Heal 20: by host | by Null"), Global.values_3, Null, Left, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Set Healing Received(Global.bot, 100);
+		Global.healer_by_host_rec_team0 = Global.host;
+		Heal(Global.bot, Global.host, 500);
+		Wait(0.5, Ignore Condition);
+		Damage(Global.bot, Global.host, 30);
+		Wait(0.5, Ignore Condition);
+		Global.h0_healer_s0 = Health(Global.bot);
+		Global.missing = Max Health(Global.bot) - Global.h0_healer_s0;
+		Global.healed_event = 0;
+		Heal(Global.bot, Global.healer_by_host_rec_team0, 20);
+		Wait(0.5, Ignore Condition);
+		Global.gained = Health(Global.bot) - Global.h0_healer_s0;
+		Global.healer_by_host_rec_team0 = Custom String("{0} ev {1}", Global.gained, Global.healed_event);
+		Set Healing Dealt(Global.host, 100);
+		Global.h0_healer_s0 = Global.host;
+		Heal(Global.bot, Global.host, 500);
+		Wait(0.5, Ignore Condition);
+		Damage(Global.bot, Global.host, 30);
+		Wait(0.5, Ignore Condition);
+		Global.h0 = Health(Global.bot);
+		Global.missing = Max Health(Global.bot) - Global.h0;
+		Global.healed_event = 0;
+		Heal(Global.bot, Global.h0_healer_s0, 20);
+		Wait(0.5, Ignore Condition);
+		Global.gained = Health(Global.bot) - Global.h0;
+		Global.values_4 = Custom String("{0} | {1}  missing {2}  (sim 0 ev 0 | 0 ev 0)", Global.healer_by_host_rec_team0, Custom String("{0} ev {1}", Global.gained, Global.healed_event), Global.missing);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q10b  after Received 100 | Dealt 100"), Global.values_4, Null, Left, 4, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 2;
+		Global.healer_by_host_rec_team0 = Team Score(Global.bot_team);
+		Modify Team Score(Global.bot_team, 3);
+		Wait(0.5, Ignore Condition);
+		Global._tmp0 = Team Score(Global.bot_team);
+		Global._tmp1 = Custom String("{0} -> {1}  (+3, T14)", Global.healer_by_host_rec_team0, Global._tmp0);
+		If(Global._tmp0 == (Global.healer_by_host_rec_team0 + 3));
+			Global.values_5 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q11c  Modify Team Score +3"), Global.values_5, Null, Right, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_6 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q11c  Modify Team Score +3"), Global.values_6, Null, Right, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.h0_healer_s0 = Score Of(Global.bot);
+		Set Player Score(Global.bot, 5);
+		Wait(0.5, Ignore Condition);
+		Global.healer_by_host_rec_team0 = Score Of(Global.bot);
+		Modify Player Score(Global.bot, 2);
+		Wait(0.5, Ignore Condition);
+		Global.values_7 = Custom String("{0} {1} {2}", Global.h0_healer_s0, Global.healer_by_host_rec_team0, Custom String("{0}  in progress {1}  (sim: random stand-in)", Score Of(Global.bot), Is Game In Progress));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q11a  bot score: before, =5, +2"), Global.values_7, Null, Right, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 3;
+		Global.healer_by_host_rec_team0 = Score Of(Global.host);
+		Set Player Score(Global.host, 3);
+		Wait(0.5, Ignore Condition);
+		Global._tmp0 = Score Of(Global.host);
+		Global._tmp1 = Custom String("{0} {1}  (Set 3 reads 3)", Global.healer_by_host_rec_team0, Global._tmp0);
+		If(Global._tmp0 == 3);
+			Global.values_8 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  F4i control  host before, =3"), Global.values_8, Null, Right, 4, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_9 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  F4i control  host before, =3"), Global.values_9, Null, Right, 4, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Set Player Score(Global.host, False);
+		Wait(0.5, Ignore Condition);
+		Global.healer_by_host_rec_team0 = Score Of(Global.host);
+		Set Player Score(Global.host, True);
+		Wait(0.5, Ignore Condition);
+		Global.values_10 = Custom String("{0} {1}  (sim: random stand-in)", Global.healer_by_host_rec_team0, Score Of(Global.host));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  F4i  host: Set False, Set True"), Global.values_10, Null, Right, 5, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}

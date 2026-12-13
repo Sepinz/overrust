@@ -1,0 +1,230 @@
+settings
+{
+    main {
+        Description: "OverRust next-sheet row 6: Q5 a new bot, Q6 a bot that left, Q7 Entity Exists after Destroy. Pick a hero; read the screen when the top line says stage 99 (about 10 s after you spawn)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: one
+		7: host
+		8: bot
+		9: nobody
+		10: made_at
+		11: bot_digits
+		12: host_digits
+		13: host_threes
+		14: hp1
+		15: hp3
+		16: hp5
+		17: moved
+		18: waited
+		19: e_alive
+		20: e_dead
+		21: fx
+		22: icon
+		23: beam
+		24: wtext
+		25: before
+		26: _tmp0
+		27: _tmp1
+		28: _tmp2
+		29: _tmp3
+		30: values
+		31: values_2
+		32: values_3
+		33: values_4
+		34: values_5
+		35: values_6
+		36: values_7
+		37: values_8
+		38: at
+		39: values_9
+		40: values_10
+		41: values_11
+		42: values_12
+		43: i_t0
+		44: _hoist44
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.nobody = Null;
+		Global.made_at = Vector(0, 0, 0);
+		Global._hoist44 = Custom String("");
+		Global.bot_digits = Global._hoist44;
+		Global.host_digits = Global._hoist44;
+		Global.e_alive = False;
+		Global.e_dead = False;
+		Global.fx = Null;
+		Global.icon = Null;
+		Global.beam = Null;
+		Global.wtext = Null;
+		Global.before = Global._hoist44;
+	}
+}
+
+rule("row 6: Q5 Q6 Q7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 6   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Global.host = Host Player;
+		Global.stage = 1;
+		Global.made_at = Position Of(Global.host) + Vector(-3, 0, 0);
+		Create Dummy Bot(Hero(Ana), Team 2, 2, Global.made_at, Forward);
+		Global.bot = Last Created Entity;
+		For Global Variable(i_t0, 0, 20, 1);
+			Wait(0.25, Ignore Condition);
+			Global._tmp0 = Global.bot;
+			Global._tmp1 = 0;
+			If(Has Spawned(Global._tmp0));
+				Global._tmp1 += 2;
+			End;
+			If(Is Alive(Global._tmp0));
+				Global._tmp1 += 1;
+			End;
+			Global.bot_digits = Custom String("{0}{1}", Global.bot_digits, Global._tmp1);
+			Global._tmp0 = Global.host;
+			Global._tmp1 = 0;
+			If(Has Spawned(Global._tmp0));
+				Global._tmp1 += 2;
+			End;
+			If(Is Alive(Global._tmp0));
+				Global._tmp1 += 1;
+			End;
+			Global._tmp2 = Global._tmp1;
+			Global.host_digits = Custom String("{0}{1}", Global.host_digits, Global._tmp2);
+			If(Global._tmp2 == 3);
+				Global.host_threes += 1;
+			End;
+			If(Global.i_t0 == 3);
+				Global.hp1 = Health(Global.bot);
+			End;
+			If(Global.i_t0 == 11);
+				Global.hp3 = Health(Global.bot);
+			End;
+		End;
+		Global.hp5 = Health(Global.bot);
+		Global.moved = Distance Between(Global.made_at, Position Of(Global.bot));
+		Global.i_t0 = Total Time Elapsed;
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Global.waited = Total Time Elapsed - Global.i_t0;
+		Wait(1, Ignore Condition);
+		Global.e_alive = Is Alive(Global.bot);
+		Global.e_dead = Is Dead(Global.bot);
+		Global._tmp0 = Custom String("{0}  (all 3)", Global.host_digits);
+		If(Global.host_threes == 20);
+			Global.values = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q5c  host, 20 samples"), Global.values, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q5c  host, 20 samples"), Global.values_2, Null, Left, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.values_3 = Custom String("{0}  (sim 22222222222222222222, stand-in)", Global.bot_digits);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q5a  bot samples: 2 spawned + 1 alive"), Global.values_3, Null, Left, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.values_4 = Custom String("{0} {1} {2}", Global.hp1, Global.hp3, Custom String("{0}  {1} m  (sim 0 0 0  173.14 m, stand-in)", Global.hp5, Global.moved));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q5b  bot health 1 s 3 s 5 s; moved m"), Global.values_4, Null, Left, 4, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.values_5 = Custom String("{0} s   {1} {2}  (sim 10 s  False True, stand-in)", Global.waited, Global.e_alive, Global.e_dead);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q5d  F5e steps: waited s; alive dead"), Global.values_5, Null, Left, 5, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 2;
+		Destroy Dummy Bot(Team 2, 2);
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Is Alive(Global.nobody);
+		Global._tmp1 = Is Dead(Global.nobody);
+		Global._tmp2 = Custom String("{0} {1}  (True False, 12-12 F5a)", Global._tmp0, Global._tmp1);
+		If(Global._tmp0 && (!Global._tmp1));
+			Global.values_6 = Global._tmp2;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q6c  Null: Is Alive, Is Dead"), Global.values_6, Null, Right, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_7 = Global._tmp2;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q6c  Null: Is Alive, Is Dead"), Global.values_7, Null, Right, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.values_8 = Custom String("{0} {1} {2}", Is Alive(Global.bot), Is Dead(Global.bot), Custom String("{0} {1}  (sim False True True True, stand-in)", Has Spawned(Global.bot), Entity Exists(Global.bot)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Q6a  left: alive dead spawned exists"), Global.values_8, Null, Right, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 3;
+		Global.at = Position Of(Global.host) + Vector(0, 30, 0);
+		Create Effect(All Players(All Teams), Sphere, Color(Red), Global.at, 0.5, None);
+		Global.fx = Last Created Entity;
+		Create Icon(All Players(All Teams), Global.at, Flag, None, Color(White), True);
+		Global.icon = Last Created Entity;
+		Create Beam Effect(All Players(All Teams), Good Beam, Global.at, Global.at + Left, Color(Red), None);
+		Global.beam = Last Created Entity;
+		Create In-World Text(All Players(All Teams), Custom String("Q7"), Global.at, 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+		Global.wtext = Last Text ID;
+		Wait(1, Ignore Condition);
+		Global.before = Custom String("{0}{1}{2}", Entity Exists(Global.fx) ? 1 : 0, Entity Exists(Global.icon) ? 1 : 0, Custom String("{0}{1}", Entity Exists(Global.beam) ? 1 : 0, Entity Exists(Global.wtext) ? 1 : 0));
+		Destroy Effect(Global.fx);
+		Destroy Icon(Global.icon);
+		Destroy Effect(Global.beam);
+		Destroy In-World Text(Global.wtext);
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Entity Exists(Global.fx);
+		Global._tmp1 = Custom String("alive fx icon beam text {0}   destroyed fx {1}  (1111 True)", Global.before, Global._tmp0);
+		If((Global.before == Custom String("1111")) && Global._tmp0);
+			Global.values_9 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  Q7c  Entity Exists of effect"), Global.values_9, Null, Right, 4, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_10 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  Q7c  Entity Exists of effect"), Global.values_10, Null, Right, 4, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global._tmp1 = Entity Exists(Global.icon);
+		Global._tmp0 = Entity Exists(Global.beam);
+		Global._tmp2 = Entity Exists(Global.wtext);
+		Global._tmp3 = Custom String("{0} {1} {2}  (sim True True False)", Global._tmp1, Global._tmp0, Global._tmp2);
+		If((Global._tmp1 && Global._tmp0) && (!Global._tmp2));
+			Global.values_11 = Global._tmp3;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Q7a  destroyed: icon beam text"), Global.values_11, Null, Right, 5, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_12 = Global._tmp3;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Q7a  destroyed: icon beam text"), Global.values_12, Null, Right, 5, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.stage = 99;
+	}
+}

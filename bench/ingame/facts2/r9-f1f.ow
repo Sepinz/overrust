@@ -1,0 +1,137 @@
+settings
+{
+    main {
+        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (top line stage 99)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: one
+		7: host
+		8: bot
+		9: bot_team
+		10: start
+		11: alive0
+		12: _tmp0
+		13: _tmp1
+		14: values
+		15: values_2
+		16: values_3
+		17: speed_p0
+		18: d_a
+		19: d_f
+		20: d_t
+		21: speed
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.bot_team = Null;
+		Global.start = Vector(0, 0, 0);
+		Global.alive0 = False;
+	}
+}
+
+rule("row 9: F1f repeat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 9 F1f   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Walk out of spawn, then press Interact"), Custom String("-"), Null, Left, 2, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Wait Until((Has Spawned(Host Player) && Is Alive(Host Player)) && Is Button Held(Host Player, Button(Interact)), 9999);
+		Destroy All HUD Text;
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 1;
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.start = Position Of(Global.host) + Vector(3, 0, 0);
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 2, Global.start, Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(2, Global.bot_team);
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
+		Global.alive0 = Is Alive(Global.bot);
+		Start Throttle In Direction(Global.bot, Forward, 1, To World, Replace existing throttle, Direction and Magnitude);
+		Global.stage = 2;
+		Global.speed_p0 = 100 * Global.one;
+		Teleport(Global.bot, Global.start);
+		Set Move Speed(Global.bot, Global.speed_p0);
+		Wait(0.5, Ignore Condition);
+		Global.speed_p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_a = Distance Between(Global.speed_p0, Position Of(Global.bot));
+		Teleport(Global.bot, Global.start);
+		Set Move Speed(Global.bot, False);
+		Wait(0.5, Ignore Condition);
+		Global.speed_p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_f = Distance Between(Global.speed_p0, Position Of(Global.bot));
+		Teleport(Global.bot, Global.start);
+		Set Move Speed(Global.bot, True);
+		Wait(0.5, Ignore Condition);
+		Global.speed_p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global.d_t = Distance Between(Global.speed_p0, Position Of(Global.bot));
+		Global.speed = 100 * Global.one;
+		Teleport(Global.bot, Global.start);
+		Set Move Speed(Global.bot, Global.speed);
+		Wait(0.5, Ignore Condition);
+		Global.speed_p0 = Position Of(Global.bot);
+		Wait(2, Ignore Condition);
+		Global._tmp0 = Distance Between(Global.speed_p0, Position Of(Global.bot));
+		Stop Throttle In Direction(Global.bot);
+		Global._tmp1 = Custom String("{0}  {1} m  {2} m  (True, both > 1 m)", Global.alive0, Global.d_a, Global._tmp0);
+		If((Global.alive0 && (Global.d_a > 1)) && (Global._tmp0 > 1));
+			Global.values = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  F1f control  alive; speed 100 x2"), Global.values, Null, Left, 3, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  F1f control  alive; speed 100 x2"), Global.values_2, Null, Left, 3, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.values_3 = Custom String("{0} m  {1} m  (sim 0 0; 1% would be about 0.1 m)", Global.d_f, Global.d_t);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  F1f  2 s at speed False, True"), Global.values_3, Null, Left, 4, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Destroy Dummy Bot(Global.bot_team, 2);
+		Global.stage = 99;
+	}
+}

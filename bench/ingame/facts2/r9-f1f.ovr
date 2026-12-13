@@ -1,0 +1,136 @@
+//! Next-sheet row 9: the 2026-12-12 F1f repeat, with a bot that is alive
+//! and on open ground. Set Move Speed(bot, True): 1% of normal, or none?
+//!
+//! On 12-12 the control (speed 100) did not move the bot either, perhaps
+//! because the bot stood in a spawn room or was dead (Q5: a new bot read
+//! dead). Here the host walks out of the spawn room and presses Interact;
+//! the bot is made 3 m away, must read alive, and is teleported back to its
+//! start before each 2 s segment. Speeds in order: 100 (control A), False,
+//! True, 100 again (control B). The literals False and True are written in
+//! the Number slot, as in facts/f1f.ow.
+//!
+//! The simulator ignores dummy bots, throttles and Set Move Speed. Layout
+//! and row kinds as in num-a.ovr (see README.md).
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 9: F1f repeat, Set Move Speed(bot, True). Walk out of the spawn room onto open flat ground, press Interact, and stand still; the report comes about 15 s later (top line stage 99)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global host = null;
+global bot = null;
+global bot_team = null;
+global start: Vector = vector(0, 0, 0);
+global alive0: Bool = false;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+/// Puts the bot back at its start, sets its speed, and measures how far
+/// it goes in 2 s with the throttle held forward.
+fn segment(speed: Number) -> Number {
+    teleport(bot, start);
+    set_move_speed(bot, speed);
+    wait(0.5);
+    let p0 = position_of(bot);
+    wait(2);
+    distance_between(p0, position_of(bot))
+}
+
+rule "row 9: F1f repeat" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 9 F1f   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+    show(false, 2, "Walk out of spawn, then press Interact", "-", Color::Yellow);
+    wait_until(has_spawned(host_player()) && is_alive(host_player()) && is_button_held(host_player(), Button::Interact), 9999);
+    destroy_all_hud_text();
+    spacers();
+    stage = 1;
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+    start = position_of(host) + vector(3, 0, 0);
+    create_dummy_bot(Hero::Ana, bot_team, 2, start, vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(2, bot_team);
+    wait_until(has_spawned(bot) && is_alive(bot), 10);
+    wait(1);
+    alive0 = is_alive(bot);
+    start_throttle_in_direction(bot, vector(0, 0, 1), 1, Relative::ToWorld, ThrottleBehavior::ReplaceExistingThrottle, ThrottleReevaluation::DirectionAndMagnitude);
+    stage = 2;
+    let d_a = segment(100 * one);
+    let d_f = segment(false as Number);
+    let d_t = segment(true as Number);
+    let d_b = segment(100 * one);
+    stop_throttle_in_direction(bot);
+    ctrl(false, 3, "F1f control  alive; speed 100 x2", alive0 && d_a > 1 && d_b > 1,
+        format!("{}  {} m  {} m  (True, both > 1 m)", alive0, d_a, d_b));
+    info(false, 4, "F1f  2 s at speed False, True", format!("{} m  {} m  (sim 0 0; 1% would be about 0.1 m)", d_f, d_t));
+    destroy_dummy_bot(bot_team, 2);
+    stage = 99;
+}

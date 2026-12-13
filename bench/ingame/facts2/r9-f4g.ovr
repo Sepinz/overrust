@@ -1,0 +1,110 @@
+//! Next-sheet row 9: F4g and F4h, Players In Slot(True, ...) and
+//! (False, ...), compiled by OverRust. The hand-written facts/f4g.ow and
+//! six variants were refused at import on 2026-12-12 ("Invalid comment
+//! after 'rule('"); the bisect pastes in f4g-bisect/ look for the cause.
+//! This paste asks the question itself in OverRust's own output. It makes
+//! the bot in the host's own team (no `Team 1` literal), slot 1; the host
+//! is expected in slot 0. Control: Players In Slot(1, team) is the bot and
+//! (0, team) is the host.
+//!
+//! The simulator ignores dummy bots. Layout and row kinds as in num-a.ovr.
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 9: F4g and F4h, Players In Slot with True and False. Pick a hero; the report comes about 3 s after you spawn (top line stage 99)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global host = null;
+global bot = null;
+global team = null;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+rule "row 9: F4g F4h" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 9 F4g   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+    wait_until(has_spawned(host_player()) && is_alive(host_player()), 9999);
+    stage = 1;
+    host = host_player();
+    team = team_of(host);
+    create_dummy_bot(Hero::Ana, team, 1, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    bot = last_created_entity();
+    wait(1);
+    let c1 = players_in_slot(1, team) == bot;
+    let c0 = players_in_slot(0, team) == host;
+    ctrl(false, 2, "F4g control  slot 1, slot 0", c1 && c0,
+        format!("{} {}   host slot {}  (True True 0)", c1, c0, slot_of(host)));
+    let g1 = players_in_slot(true as Number, team) == bot;
+    let g0 = players_in_slot(false as Number, team) == host;
+    info(false, 3, "F4g F4h  slot True, slot False", format!("{} {}  (sim False True, stand-ins)", g1, g0));
+    destroy_dummy_bot(team, 1);
+    stage = 99;
+}

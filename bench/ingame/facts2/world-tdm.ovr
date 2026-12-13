@@ -1,0 +1,189 @@
+//! Next-sheet row 8: ledger audit section 3, Q10 and Q11 (world), with the
+//! 2026-12-12 repeat of F4i folded in (sheet row 9). Team Deathmatch.
+//!
+//! * Q10 (`world.heal-amount`): Heal 20 healed 14 in three sittings (T3).
+//!   Four heals of 20, each with 30 missing: by the host, by Null, after
+//!   Set Healing Received(bot, 100), after Set Healing Dealt(host, 100).
+//!   Each shows the health gained and Event Healing. Control: Damage 30
+//!   reports 30 in Took Damage (T1).
+//! * Q11 (`world.score-actions`): Score Of(bot) before, after Set 5 and
+//!   after Modify +2, read only once the match is in progress (12-12 F4i's
+//!   control failed when the rule ran at Assemble Heroes). Control: Modify
+//!   Team Score +3 moves the team score (T14).
+//! * F4i repeat: Set Player Score(host, 3), then the literals False and
+//!   True. Its control is the "after 3" reading.
+//!
+//! The simulator ignores dummy bots and Set Player Score, so most rows are
+//! INFO with its stand-in readings. Layout and row kinds as in num-a.ovr.
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 8: Q10 heal amount, Q11 score actions, F4i. Team Deathmatch. Pick a hero and stay out of the fight; the report comes about 15 s after the match starts (top line stage 99)."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global host = null;
+global bot = null;
+global bot_team = null;
+global took_amount: Number = 0;
+global healed_event: Number = 0;
+global healed_events: Number = 0;
+global gained: Number = 0;
+global missing: Number = 0;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+rule "probe: bot took damage" on took_damage(team: All, player: All) when event_player() == bot {
+    took_amount = event_damage();
+}
+
+rule "probe: bot received healing" on received_healing(team: All, player: All) when event_player() == bot {
+    healed_events += 1;
+    healed_event = event_healing();
+}
+
+/// Fills the bot, takes 30 off it, then heals 20 from `healer`.
+fn heal_case(healer: Player) -> String {
+    heal(bot, host, 500);
+    wait(0.5);
+    damage(bot, host, 30);
+    wait(0.5);
+    let h0 = health(bot);
+    missing = max_health(bot) - h0;
+    healed_event = 0;
+    heal(bot, healer, 20);
+    wait(0.5);
+    gained = health(bot) - h0;
+    format!("{} ev {}", gained, healed_event)
+}
+
+rule "row 8: Q10 Q11 F4i" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 8   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+    wait_until(has_spawned(host_player()) && is_alive(host_player()) && is_game_in_progress(), 9999);
+    wait(2);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(4, bot_team);
+    wait_until(has_spawned(bot) && is_alive(bot), 10);
+    wait(1);
+
+    // --------------------------------------------------------------- Q10
+    stage = 1;
+    heal(bot, host, 500);
+    wait(0.5);
+    took_amount = 0;
+    damage(bot, host, 30);
+    wait(0.5);
+    ctrl(false, 2, "Q10c  Damage 30: Event Damage", took_amount == 30, format!("{}  (30, T1)", took_amount));
+    let by_host = heal_case(host);
+    let by_null = heal_case(null);
+    info(false, 3, "Q10a  Heal 20: by host | by Null", format!("{} | {}  (sim 0 ev 0 | 0 ev 0, stand-in)", by_host, by_null));
+    set_healing_received(bot, 100);
+    let rec = heal_case(host);
+    set_healing_dealt(host, 100);
+    let dealt = heal_case(host);
+    info(false, 4, "Q10b  after Received 100 | Dealt 100", format!("{} | {}  missing {}  (sim 0 ev 0 | 0 ev 0)", rec, dealt, missing));
+
+    // --------------------------------------------------------------- Q11
+    stage = 2;
+    let team0 = team_score(bot_team);
+    modify_team_score(bot_team, 3);
+    wait(0.5);
+    let team1 = team_score(bot_team);
+    ctrl(true, 2, "Q11c  Modify Team Score +3", team1 == team0 + 3, format!("{} -> {}  (+3, T14)", team0, team1));
+    let s0 = score_of(bot);
+    set_player_score(bot, 5);
+    wait(0.5);
+    let s1 = score_of(bot);
+    modify_player_score(bot, 2);
+    wait(0.5);
+    let s2 = score_of(bot);
+    info(true, 3, "Q11a  bot score: before, =5, +2", format!("{} {} {}  in progress {}  (sim: random stand-in)", s0, s1, s2, is_game_in_progress()));
+
+    // ------------------------------------------------------- F4i repeat
+    stage = 3;
+    let h0 = score_of(host);
+    set_player_score(host, 3);
+    wait(0.5);
+    let h3 = score_of(host);
+    ctrl(true, 4, "F4i control  host before, =3", h3 == 3, format!("{} {}  (Set 3 reads 3)", h0, h3));
+    set_player_score(host, false as Number);
+    wait(0.5);
+    let hf = score_of(host);
+    set_player_score(host, true as Number);
+    wait(0.5);
+    let ht = score_of(host);
+    info(true, 5, "F4i  host: Set False, Set True", format!("{} {}  (sim: random stand-in)", hf, ht));
+
+    stage = 99;
+}

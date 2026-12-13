@@ -1,0 +1,209 @@
+//! Next-sheet row 6: ledger audit section 3, Q5, Q6 and Q7 (lifecycle).
+//!
+//! * Q5 (`world.bot-behaviour`, F5e): a new dummy bot read dead 1 s after
+//!   its spawn wait on 2026-12-12. The bot is made as f5-alive.ow made it
+//!   (Ana, Team 2, slot 2, 3 m from the host), and sampled every 0.25 s
+//!   for 5 s: one digit a sample, 2 for Has Spawned plus 1 for Is Alive
+//!   (3 = spawned and alive). Then F5e's own wait and reading.
+//!   Control: the host, sampled the same way, reads 3 twenty times.
+//! * Q6 (`world.alive-left`): Is Alive, Is Dead and Has Spawned of the
+//!   stored bot 1 s after Destroy Dummy Bot. Control: Null reads Is Alive
+//!   True, Is Dead False (12-12 F5a).
+//! * Q7 (`entity.exists-destroyed`): Entity Exists 1 s after Destroy Icon,
+//!   Destroy Beam Effect and Destroy In-World Text. Control: a destroyed
+//!   effect reads True (U14, three sittings), and all four read True alive.
+//!
+//! The simulator does not create dummy bots, so Q5 and Q6 have only its
+//! stand-in readings, shown as "sim" but marked INFO. Layout and row kinds
+//! as in num-a.ovr (see README.md).
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 6: Q5 a new bot, Q6 a bot that left, Q7 Entity Exists after Destroy. Pick a hero; read the screen when the top line says stage 99 (about 10 s after you spawn)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global host = null;
+global bot = null;
+global nobody = null;
+global made_at: Vector = vector(0, 0, 0);
+global bot_digits: String = "";
+global host_digits: String = "";
+global host_threes: Number = 0;
+global hp1: Number = 0;
+global hp3: Number = 0;
+global hp5: Number = 0;
+global moved: Number = 0;
+global waited: Number = 0;
+global e_alive: Bool = false;
+global e_dead: Bool = false;
+global fx = null;
+global icon = null;
+global beam = null;
+global wtext = null;
+global before: String = "";
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+/// 2 for Has Spawned plus 1 for Is Alive.
+fn life_code(p: Player) -> Number {
+    let c = 0;
+    if has_spawned(p) {
+        c += 2;
+    }
+    if is_alive(p) {
+        c += 1;
+    }
+    c
+}
+
+fn b01(x: Bool) -> Number {
+    if x { 1 } else { 0 }
+}
+
+rule "row 6: Q5 Q6 Q7" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 6   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+    wait_until(has_spawned(host_player()) && is_alive(host_player()), 9999);
+    host = host_player();
+
+    // ---------------------------------------------------------------- Q5
+    stage = 1;
+    made_at = position_of(host) + vector(-3, 0, 0);
+    create_dummy_bot(Hero::Ana, Team::Team2, 2, made_at, vector(0, 0, 1));
+    bot = last_created_entity();
+    for i in 0..20 {
+        wait(0.25);
+        bot_digits = format!("{}{}", bot_digits, life_code(bot));
+        let hc = life_code(host);
+        host_digits = format!("{}{}", host_digits, hc);
+        if hc == 3 {
+            host_threes += 1;
+        }
+        if i == 3 {
+            hp1 = health(bot);
+        }
+        if i == 11 {
+            hp3 = health(bot);
+        }
+    }
+    hp5 = health(bot);
+    moved = distance_between(made_at, position_of(bot));
+    // F5e's own steps, after the samples.
+    let t0 = total_time_elapsed();
+    wait_until(has_spawned(bot) && is_alive(bot), 10);
+    waited = total_time_elapsed() - t0;
+    wait(1);
+    e_alive = is_alive(bot);
+    e_dead = is_dead(bot);
+    ctrl(false, 2, "Q5c  host, 20 samples", host_threes == 20, format!("{}  (all 3)", host_digits));
+    info(false, 3, "Q5a  bot samples: 2 spawned + 1 alive", format!("{}  (sim 22222222222222222222, stand-in)", bot_digits));
+    info(false, 4, "Q5b  bot health 1 s 3 s 5 s; moved m", format!("{} {} {}  {} m  (sim 0 0 0  173.14 m, stand-in)", hp1, hp3, hp5, moved));
+    info(false, 5, "Q5d  F5e steps: waited s; alive dead", format!("{} s   {} {}  (sim 10 s  False True, stand-in)", waited, e_alive, e_dead));
+
+    // ---------------------------------------------------------------- Q6
+    stage = 2;
+    destroy_dummy_bot(Team::Team2, 2);
+    wait(1);
+    let na = is_alive(nobody);
+    let nd = is_dead(nobody);
+    ctrl(true, 2, "Q6c  Null: Is Alive, Is Dead", na && !nd, format!("{} {}  (True False, 12-12 F5a)", na, nd));
+    info(true, 3, "Q6a  left: alive dead spawned exists",
+        format!("{} {} {} {}  (sim False True True True, stand-in)", is_alive(bot), is_dead(bot), has_spawned(bot), entity_exists(bot)));
+
+    // ---------------------------------------------------------------- Q7
+    stage = 3;
+    let at = position_of(host) + vector(0, 30, 0);
+    create_effect(visible_to: all_players(), type: Effect::Sphere, color: Color::Red, position: at, radius: 0.5, reevaluation: EffectReevaluation::None);
+    fx = last_created_entity();
+    create_icon(visible_to: all_players(), position: at, icon: Icon::Flag, reevaluation: IconReevaluation::None);
+    icon = last_created_entity();
+    create_beam_effect(visible_to: all_players(), start_position: at, end_position: at + vector(1, 0, 0), color: Color::Red, reevaluation: EffectReevaluation::None);
+    beam = last_created_entity();
+    create_in_world_text(visible_to: all_players(), header: "Q7", position: at);
+    wtext = last_text_id();
+    wait(1);
+    before = format!("{}{}{}{}", b01(entity_exists(fx)), b01(entity_exists(icon)), b01(entity_exists(beam)), b01(entity_exists(wtext)));
+    destroy_effect(fx);
+    destroy_icon(icon);
+    destroy_effect(beam);
+    destroy_in_world_text(wtext);
+    wait(1);
+    let fx_after = entity_exists(fx);
+    ctrl(true, 4, "Q7c  Entity Exists of effect", before == "1111" && fx_after,
+        format!("alive fx icon beam text {}   destroyed fx {}  (1111 True)", before, fx_after));
+    let ia = entity_exists(icon);
+    let ba = entity_exists(beam);
+    let ta = entity_exists(wtext);
+    sim(true, 5, 1, "Q7a  destroyed: icon beam text", ia && ba && !ta,
+        format!("{} {} {}  (sim True True False)", ia, ba, ta));
+
+    stage = 99;
+}

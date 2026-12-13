@@ -1,0 +1,193 @@
+//! Next-sheet row 7: ledger audit section 3, Q8, Q12 and Q13 (arrays),
+//! with the 2026-12-12 repeat of F4c folded in (sheet row 9).
+//!
+//! * Q8 (`array.negative-write`, `array.fractional-write`,
+//!   `array.slice-count`): writes at -1, 0.5, 1.5 and 2.5 into a fresh
+//!   [10, 20, 30], and slices of length 1.5, -1 and 0.4. Each value is shown
+//!   as elements 0 to 3 and the count. Control: `a[1] = 7` gives 10 7 30.
+//! * F4c repeat: Array Slice with the literals True and False, as in
+//!   facts/f4c.ow, now with a short header. Control: Slice(a, 1, 1).
+//! * Q12 (`array.index-of-edge`): Index Of Array Value at its edges.
+//!   Control: R4a, [5, 6] in [[1, 2], [5, 6], [7]] reads 2 (12-09, 12-12).
+//! * Q13 (`array.write-cap`): `a[1500] = 7` on an empty array. Control:
+//!   1,100 appends keep 1,000 (L4).
+//!
+//! Layout and row kinds as in num-a.ovr (see README.md).
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 7: Q8 negative and fractional writes and slices, F4c, Q12 Index Of edges, Q13 a write at 1500. Pick a hero; read the screen when the top line says stage 99 (about 3 s)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global a: Array<Number> = [];
+global s: Array<Number> = [];
+global big: Array<Number> = [];
+global hay = null;
+global needle = null;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+/// Elements 0 to 3 of `a`, and its count.
+fn elems() -> String {
+    format!("{} {} {} {} n{}", a[0], a[1], a[2], a[3], a.len())
+}
+
+/// Writes 7 at `at` into a fresh [10, 20, 30].
+fn write_at(at: Number) -> String {
+    a = [10 * one, 20 * one, 30 * one];
+    a[at] = 7;
+    elems()
+}
+
+/// The count and first two elements of a slice.
+fn sl() -> String {
+    format!("n{} {} {}", s.len(), s[0], s[1])
+}
+
+fn idx() -> Number {
+    index_of_array_value(hay as Array<Any>, needle)
+}
+
+rule "row 7: Q8 F4c Q12 Q13" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 7   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    spacers();
+
+    // ---------------------------------------------------------------- Q8
+    stage = 1;
+    let w1 = write_at(one);
+    ctrl(false, 2, "Q8c  a[1]=7", a.len() == 3 && a[0] == 10 && a[1] == 7 && a[2] == 30, format!("{}  (10 7 30 0 n3)", w1));
+    let wn = write_at(0 - one);
+    let wh = write_at(0.5 * one);
+    sim(false, 3, 1, "Q8a  a[-1]=7   a[0.5]=7", wn == "10 20 30 0 n3" && wh == "10 7 30 0 n3", format!("{}   {}  (sim 10 20 30 0 n3 | 10 7 30 0 n3)", wn, wh));
+    let w15 = write_at(1.5 * one);
+    let w25 = write_at(2.5 * one);
+    sim(false, 4, 2, "Q8b  a[1.5]=7   a[2.5]=7", w15 == "10 20 7 0 n3" && w25 == "10 20 30 7 n4", format!("{}   {}  (sim 10 20 7 0 n3 | 10 20 30 7 n4)", w15, w25));
+    a = [10 * one, 20 * one, 30 * one];
+    s = a.slice(0, 1.5 * one);
+    let q1 = sl();
+    s = a.slice(0, 0 - one);
+    let q2 = sl();
+    s = a.slice(0, 0.4 * one);
+    let q3 = sl();
+    sim(false, 5, 4, "Q8d  slice(0, 1.5) (0, -1) (0, 0.4)", q1 == "n1 10 0" && q2 == "n0 0 0" && q3 == "n0 0 0", format!("{}   {}   {}  (sim n1 10 0 | n0 0 0 | n0 0 0)", q1, q2, q3));
+
+    // --------------------------------------------------------------- F4c
+    stage = 2;
+    s = array_slice(a, one, one);
+    let c4 = sl();
+    ctrl(false, 6, "F4c control  slice(1, 1)", s.len() == 1 && s[0] == 20, format!("{}  (n1 20 0)", c4));
+    s = array_slice(a, true as Number, true as Number);
+    let t1 = sl();
+    s = array_slice(a, false as Number, true as Number);
+    let t2 = sl();
+    s = array_slice(a, true as Number, false as Number);
+    let t3 = sl();
+    sim(false, 7, 8, "F4c  slice(T,T) (F,T) (T,F)", t1 == "n1 20 0" && t2 == "n1 10 0" && t3 == "n0 0 0", format!("{}   {}   {}  (sim n1 20 0 | n1 10 0 | n0 0 0)", t1, t2, t3));
+
+    // --------------------------------------------------------------- Q12
+    stage = 3;
+    hay = [[one, 2 * one], [5 * one, 6 * one], [7 * one]] as Any;
+    needle = [5 * one, 6 * one] as Any;
+    let r4 = idx();
+    ctrl(true, 2, "Q12c  R4a [5,6] in [[1,2],[5,6],[7]]", r4 == 2, format!("{}  (2, 12-12 R4a)", r4));
+    hay = [[one, 2 * one], [0 * one]] as Any;
+    needle = [] as Any;
+    let e1 = idx();
+    hay = [[[5 * one]], [one]] as Any;
+    needle = [[5 * one]] as Any;
+    let e2 = idx();
+    sim(true, 3, 16, "Q12a  [] in [[1,2],[0]]  [[5]] in [[[5]],[1]]", e1 == -1 && e2 == 0, format!("{}   {}  (sim -1 0)", e1, e2));
+    hay = [[[one], [5 * one]]] as Any;
+    needle = (5 * one) as Any;
+    let e3 = idx();
+    hay = [vector(5 * one, 0, 0)] as Any;
+    needle = [5 * one, 6 * one] as Any;
+    let e4 = idx();
+    sim(true, 4, 32, "Q12b  5 in [[[1],[5]]]  [5,6] in [(5,0,0)]", e3 == -1 && e4 == -1, format!("{}   {}  (sim -1 -1)", e3, e4));
+
+    // --------------------------------------------------------------- Q13
+    stage = 4;
+    big = [];
+    for i in 0..1100 {
+        big.push(i);
+        if i % 100 == 99 {
+            wait(0.016);
+        }
+    }
+    wait(0.1);
+    let kept = big.len();
+    ctrl(true, 5, "Q13c  1,100 appends keep", kept == 1000, format!("{}  (1000, L4)", kept));
+    big = [];
+    big[1500 * one] = 7;
+    sim(true, 6, 64, "Q13a  a=[]; a[1500]=7: count, a[1500]", big.len() == 1000 && big[1500 * one] == 0, format!("{} {}  (sim 1000 0)", big.len(), big[1500 * one]));
+
+    stage = 99;
+}

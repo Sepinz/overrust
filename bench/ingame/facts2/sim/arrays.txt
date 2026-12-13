@@ -1,0 +1,75 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [arrays.ovr:109]
+   0.000s  Create HUD Text({}, row 7   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [arrays.ovr:110]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:80 via arrays.ovr:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:81 via arrays.ovr:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:82 via arrays.ovr:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:83 via arrays.ovr:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q8c  a[1]=7, 10 7 30 0 n3  (10 7 30 0 n3), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:66 via arrays.ovr:126]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q8a  a[-1]=7   a[0.5]=7, 10 20 30 0 n3   10 7 30 0 n3  (sim 10 20 30 0 n3 | 10 7 30 0 n3), null, Left, 3, Green, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:54 via arrays.ovr:129]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q8b  a[1.5]=7   a[2.5]=7, 10 20 7 0 n3   10 20 30 7 n4  (sim 10 20 7 0 n3 | 10 20 30 7 n4), null, Left, 4, Green, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:54 via arrays.ovr:132]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q8d  slice(0, 1.5) (0, -1) (0, 0.4), n1 10 0   n0 0 0   n0 0 0  (sim n1 10 0 | n0 0 0 | n0 0 0), null, Left, 5, Green, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:54 via arrays.ovr:140]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  F4c control  slice(1, 1), n1 20 0  (n1 20 0), null, Left, 6, Sky Blue, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:66 via arrays.ovr:146]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  F4c  slice(T,T) (F,T) (T,F), n1 20 0   n1 10 0   n0 0 0  (sim n1 20 0 | n1 10 0 | n0 0 0), null, Left, 7, Green, White, White, None, Default Visibility)   [arrays.ovr:47 via arrays.ovr:54 via arrays.ovr:153]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q12c  R4a [5,6] in [[1,2],[5,6],[7]], 1  (2, 12-12 R4a), null, Right, 2, Orange, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:69 via arrays.ovr:160]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q12a  [] in [[1,2],[0]]  [[5]] in [[[5]],[1]], -1   0  (sim -1 0), null, Right, 3, Green, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:54 via arrays.ovr:167]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q12b  5 in [[[1],[5]]]  [5,6] in [(5,0,0)], -1   -1  (sim -1 -1), null, Right, 4, Green, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:54 via arrays.ovr:174]
+   1.296s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q13c  1,100 appends keep, 1000  (1000, L4), null, Right, 5, Sky Blue, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:66 via arrays.ovr:187]
+   1.296s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q13a  a=[]; a[1500]=7: count, a[1500], 1000 0  (sim 1000 0), null, Right, 6, Green, White, White, None, Default Visibility)   [arrays.ovr:45 via arrays.ovr:54 via arrays.ovr:190]
+
+global variables at the end:
+    stage = 99
+    passed = 7
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 3
+    ctrl_bad = 1
+    one = 1
+    a = {10, 20, 30}
+    s = {}
+    big = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+    hay = {(5, 0, 0)}
+    needle = {5, 6}
+    values = 10 7 30 0 n3  (10 7 30 0 n3)
+    values_2 = 0
+    values_3 = 10 20 30 0 n3   10 7 30 0 n3  (sim 10 20 30 0 n3 | 10 7 30 0 n3)
+    values_4 = 0
+    values_5 = 10 20 7 0 n3   10 20 30 7 n4  (sim 10 20 7 0 n3 | 10 20 30 7 n4)
+    values_6 = 0
+    values_7 = n1 10 0   n0 0 0   n0 0 0  (sim n1 10 0 | n0 0 0 | n0 0 0)
+    values_8 = 0
+    values_9 = n1 20 0  (n1 20 0)
+    values_10 = 0
+    values_11 = n1 20 0   n1 10 0   n0 0 0  (sim n1 20 0 | n1 10 0 | n0 0 0)
+    values_12 = 0
+    values_13 = 0
+    values_14 = 1  (2, 12-12 R4a)
+    values_15 = -1   0  (sim -1 0)
+    values_16 = 0
+    values_17 = -1   -1  (sim -1 -1)
+    values_18 = 0
+    values_19 = 1000  (1000, L4)
+    values_20 = 0
+    values_21 = 1000 0  (sim 1000 0)
+    values_22 = 0
+    i = 1100
+
+work: 3463 actions and 13018 values evaluated (6.9 and 26.0 per tick)
+busiest tick: 415 actions, 1874 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted array.compare-arrays: 5 times, first at 1.008s [arrays.ovr:159]
+                 `==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [arrays.ovr:109]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      array.fractional-write: 3 times, first at 1.008s [arrays.ovr:95 via arrays.ovr:128]
+                 a write at a fractional index was rounded as a read is, to the nearest
+    unknown      array.negative-write: 1 time, first at 1.008s [arrays.ovr:95 via arrays.ovr:127]
+                 a write at a negative index did nothing
+    unknown      array.slice-count: 3 times, first at 1.008s [arrays.ovr:134]
+                 an Array Slice had a negative or fractional length: rounded down, and a negative one taken as 0
+    assumed      entity.reevaluation: 499 times, first at 0.016s [arrays.ovr:110]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    measured     array.set-past-end: 1 time, first at 1.296s [arrays.ovr:189]
+                 a write past an array's end filled the gap with 0

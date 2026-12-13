@@ -1,0 +1,92 @@
+settings
+{
+    main {
+        Description: "OverRust next-sheet row 9: F4g and F4h, Players In Slot with True and False. Pick a hero; the report comes about 3 s after you spawn (top line stage 99)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: one
+		7: host
+		8: bot
+		9: team
+		10: _tmp0
+		11: _tmp1
+		12: _tmp2
+		13: values
+		14: values_2
+		15: values_3
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.team = Null;
+	}
+}
+
+rule("row 9: F4g F4h")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 9 F4g   stage {0}  (99 = done)", Global.stage), Custom String("sim: {0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}   controls: {1} ok {2} failed", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player), 9999);
+		Global.stage = 1;
+		Global.host = Host Player;
+		Global.team = Team Of(Global.host);
+		Create Dummy Bot(Hero(Ana), Global.team, 1, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Global.bot = Last Created Entity;
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Players In Slot(1, Global.team) == Global.bot;
+		Global._tmp1 = Players In Slot(0, Global.team) == Global.host;
+		Global._tmp2 = Custom String("{0} {1}   host slot {2}  (True True 0)", Global._tmp0, Global._tmp1, Slot Of(Global.host));
+		If(Global._tmp0 && Global._tmp1);
+			Global.values = Global._tmp2;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  F4g control  slot 1, slot 0"), Global.values, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._tmp2;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  F4g control  slot 1, slot 0"), Global.values_2, Null, Left, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.values_3 = Custom String("{0} {1}  (sim False True, stand-ins)", Players In Slot(True, Global.team) == Global.bot, Players In Slot(False, Global.team) == Global.host);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  F4g F4h  slot True, slot False"), Global.values_3, Null, Left, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Destroy Dummy Bot(Global.team, 1);
+		Global.stage = 99;
+	}
+}

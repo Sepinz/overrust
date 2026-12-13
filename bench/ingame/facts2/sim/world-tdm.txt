@@ -1,0 +1,95 @@
+Simulated 40.00 s (2500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [world-tdm.ovr:117]
+   0.000s  Create HUD Text({}, row 8   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [world-tdm.ovr:118]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [world-tdm.ovr:52 via world-tdm.ovr:85 via world-tdm.ovr:129]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [world-tdm.ovr:52 via world-tdm.ovr:86 via world-tdm.ovr:129]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:87 via world-tdm.ovr:129]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:88 via world-tdm.ovr:129]
+   3.008s  Create Dummy Bot(Ana, Team 2, 4, (16, 0, -2), (0, 0, 1))   [world-tdm.ovr:134]
+  15.024s  Heal(null, Player 1, 500)   [world-tdm.ovr:142]
+  15.536s  Damage(null, Player 1, 30)   [world-tdm.ovr:145]
+  16.048s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q10c  Damage 30: Event Damage, 0  (30, T1), null, Left, 2, Orange, White, White, None, Default Visibility)   [world-tdm.ovr:52 via world-tdm.ovr:74 via world-tdm.ovr:147]
+  16.048s  Heal(null, Player 1, 500)   [world-tdm.ovr:103 via world-tdm.ovr:148]
+  16.560s  Damage(null, Player 1, 30)   [world-tdm.ovr:105 via world-tdm.ovr:148]
+  17.072s  Heal(null, Player 1, 20)   [world-tdm.ovr:110 via world-tdm.ovr:148]
+  17.584s  Heal(null, Player 1, 500)   [world-tdm.ovr:103 via world-tdm.ovr:149]
+  18.096s  Damage(null, Player 1, 30)   [world-tdm.ovr:105 via world-tdm.ovr:149]
+  18.608s  Heal(null, null, 20)   [world-tdm.ovr:110 via world-tdm.ovr:149]
+  19.120s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q10a  Heal 20: by host | by Null, 0 ev 0 | 0 ev 0  (sim 0 ev 0 | 0 ev 0, stand-in), null, Left, 3, Yellow, White, White, None, Default Visibility)   [world-tdm.ovr:52 via world-tdm.ovr:80 via world-tdm.ovr:150]
+  19.120s  Set Healing Received(null, 100)   [world-tdm.ovr:151]
+  19.120s  Heal(null, Player 1, 500)   [world-tdm.ovr:103 via world-tdm.ovr:152]
+  19.632s  Damage(null, Player 1, 30)   [world-tdm.ovr:105 via world-tdm.ovr:152]
+  20.144s  Heal(null, Player 1, 20)   [world-tdm.ovr:110 via world-tdm.ovr:152]
+  20.656s  Set Healing Dealt(Player 1, 100)   [world-tdm.ovr:153]
+  20.656s  Heal(null, Player 1, 500)   [world-tdm.ovr:103 via world-tdm.ovr:154]
+  21.168s  Damage(null, Player 1, 30)   [world-tdm.ovr:105 via world-tdm.ovr:154]
+  21.680s  Heal(null, Player 1, 20)   [world-tdm.ovr:110 via world-tdm.ovr:154]
+  22.192s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q10b  after Received 100 | Dealt 100, 0 ev 0 | 0 ev 0  missing 0  (sim 0 ev 0 | 0 ev 0), null, Left, 4, Yellow, White, White, None, Default Visibility)   [world-tdm.ovr:52 via world-tdm.ovr:80 via world-tdm.ovr:155]
+  22.192s  Modify Team Score(Team 2, 3)   [world-tdm.ovr:160]
+  22.704s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q11c  Modify Team Score +3, 79.80 -> 99.10  (+3, T14), null, Right, 2, Orange, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:74 via world-tdm.ovr:163]
+  22.704s  Set Player Score(null, 5)   [world-tdm.ovr:165]
+  23.216s  Modify Player Score(null, 2)   [world-tdm.ovr:168]
+  23.728s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  Q11a  bot score: before, =5, +2, -60.90 -67.20 17.90  in progress True  (sim: random stand-in), null, Right, 3, Yellow, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:80 via world-tdm.ovr:171]
+  23.728s  Set Player Score(Player 1, 3)   [world-tdm.ovr:176]
+  24.240s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  F4i control  host before, =3, 94.10 -71.40  (Set 3 reads 3), null, Right, 4, Orange, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:74 via world-tdm.ovr:179]
+  24.240s  Set Player Score(Player 1, False)   [world-tdm.ovr:180]
+  24.752s  Set Player Score(Player 1, True)   [world-tdm.ovr:183]
+  25.264s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, INFO  F4i  host: Set False, Set True, -36.20 37.20  (sim: random stand-in), null, Right, 5, Yellow, White, White, None, Default Visibility)   [world-tdm.ovr:50 via world-tdm.ovr:80 via world-tdm.ovr:186]
+
+global variables at the end:
+    stage = 99
+    passed = 0
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 0
+    ctrl_bad = 3
+    one = 1
+    host = Player 1
+    bot = null
+    bot_team = Team 2
+    took_amount = 0
+    healed_event = 0
+    healed_events = 0
+    gained = 0
+    missing = 0
+    values = 0
+    values_2 = 0  (30, T1)
+    values_3 = 0 ev 0 | 0 ev 0  (sim 0 ev 0 | 0 ev 0, stand-in)
+    values_4 = 0 ev 0 | 0 ev 0  missing 0  (sim 0 ev 0 | 0 ev 0)
+    values_5 = 0
+    values_6 = 79.80 -> 99.10  (+3, T14)
+    values_7 = -60.90 -67.20 17.90  in progress True  (sim: random stand-in)
+    values_8 = 0
+    values_9 = 94.10 -71.40  (Set 3 reads 3)
+    values_10 = -36.20 37.20  (sim: random stand-in)
+    healer_by_host_rec_team0 = -36.20
+    h0_healer_s0 = -60.90
+    h0 = 0
+
+work: 121 actions and 4693 values evaluated (0.0 and 1.9 per tick)
+busiest tick: 10 actions, 106 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:create_dummy_bot: 1 time, first at 3.008s [world-tdm.ovr:134]
+                 `Create Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [world-tdm.ovr:117]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    contradicted ignored:modify_player_score: 1 time, first at 23.216s [world-tdm.ovr:168]
+                 `Modify Player Score` changes state the simulator models, and was not applied
+    contradicted ignored:modify_team_score: 1 time, first at 22.192s [world-tdm.ovr:160]
+                 `Modify Team Score` changes state the simulator models, and was not applied
+    contradicted ignored:set_player_score: 4 times, first at 22.704s [world-tdm.ovr:165]
+                 `Set Player Score` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 2 times, first at 1.008s [world-tdm.ovr:130]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:score_of: 7 times, first at 22.704s [world-tdm.ovr:164]
+                 `Score Of` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:team_score: 2 times, first at 22.192s [world-tdm.ovr:159]
+                 `Team Score` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 2499 times, first at 0.016s [world-tdm.ovr:118]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    assumed      event.synthetic: 410 times, first at 1.088s [world-tdm.ovr:131]
+                 a player event fired on the default world's random schedule
+    measured     world.hero-health: 12 times, first at 17.072s [world-tdm.ovr:107 via world-tdm.ovr:148]
+                 a player's maximum health, and `Max Health Of Type`, were their hero's measured pools

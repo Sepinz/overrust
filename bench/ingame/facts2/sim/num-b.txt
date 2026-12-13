@@ -1,0 +1,62 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [num-b.ovr:88]
+   0.000s  Create HUD Text({}, row 2b   stage 0  (99 = done), sim: 0 pass 0 fail  code 0   controls: 0 ok 0 failed, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [num-b.ovr:89]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:76 via num-b.ovr:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:77 via num-b.ovr:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:78 via num-b.ovr:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:79 via num-b.ovr:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  Q9c  1+d==1, d=1e-5 1e-4, True False  (True False), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:62 via num-b.ovr:108]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9a  1+d==1, d=12 15 20 e-6, True True False  (sim True True False), null, Left, 3, Green, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:50 via num-b.ovr:112]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9b  1+d==1, d=30 50 70 e-6, False False False  (sim False False False), null, Left, 4, Green, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:50 via num-b.ovr:117]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q9d  1000+d==1000, d=0.002 0.005, False False  (sim False False), null, Left, 5, Green, White, White, None, Default Visibility)   [num-b.ovr:43 via num-b.ovr:50 via num-b.ovr:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q14c  False<0, False  (True, 12-12 F1q), null, Right, 2, Orange, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:65 via num-b.ovr:127]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q14a  True<2  True>0  False>-1, True True True  (sim True True True), null, Right, 3, Green, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:50 via num-b.ovr:131]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q14b  False>=False  True<=1  0>False, True True False  (sim True True False), null, Right, 4, Green, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:50 via num-b.ovr:136]
+   1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  Q15c  alive dead of Null; host, False True True  (True False True, 12-12 F5a), null, Right, 5, Orange, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:65 via num-b.ovr:148]
+   1.520s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  Q15a  alive(5) dead(5) alive(0,0,0), False True False  (sim False True False), null, Right, 6, Green, White, White, None, Default Visibility)   [num-b.ovr:41 via num-b.ovr:50 via num-b.ovr:153]
+
+global variables at the end:
+    stage = 99
+    passed = 6
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 1
+    ctrl_bad = 2
+    one = 1
+    t = True
+    f = False
+    five = 5
+    vec0 = (0, 0, 0)
+    nobody = null
+    values = True False  (True False)
+    values_2 = 0
+    values_3 = True True False  (sim True True False)
+    values_4 = 0
+    values_5 = False False False  (sim False False False)
+    values_6 = 0
+    values_7 = False False  (sim False False)
+    values_8 = 0
+    values_9 = 0
+    values_10 = False  (True, 12-12 F1q)
+    values_11 = True True True  (sim True True True)
+    values_12 = 0
+    values_13 = True True False  (sim True True False)
+    values_14 = 0
+    values_15 = 0
+    values_16 = False True True  (True False True, 12-12 F5a)
+    values_17 = False True False  (sim False True False)
+    values_18 = 0
+
+work: 101 actions and 577 values evaluated (0.2 and 1.2 per tick)
+busiest tick: 72 actions, 451 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [num-b.ovr:88]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      num.eq-tolerance: 10 times, first at 1.008s [num-b.ovr:106]
+                 `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)
+    unknown      oracle:host_player: 2 times, first at 1.008s [num-b.ovr:141]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 499 times, first at 0.016s [num-b.ovr:89]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown

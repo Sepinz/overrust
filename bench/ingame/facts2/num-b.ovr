@@ -1,0 +1,157 @@
+//! Next-sheet row 2, part b: ledger audit section 3, Q9, Q14 and Q15.
+//!
+//! * Q9 (`num.eq-tolerance`): where `1 + d == 1` flips between d = 1e-5
+//!   (True) and 1e-4 (False); and at 1000. The simulator's band is 1/65536
+//!   (1.526e-5), absolute. Control: d = 1e-5 True and d = 1e-4 False.
+//! * Q14 (`num.order-bool`): ordered comparisons with Bools held in
+//!   variables. Control: `False < 0` is True (12-12 F1q, the same form).
+//! * Q15: Is Alive and Is Dead of a number and a vector. Control: of Null,
+//!   Is Alive True and Is Dead False (12-12 F5a), and the host alive.
+//!
+//! Layout and row kinds as in num-a.ovr (see README.md).
+
+settings {
+    main {
+        Description: "OverRust next-sheet row 2b: Q9 the == band, Q14 Bools in < and >, Q15 Is Alive of a non-player. Pick a hero; read the screen when the top line says stage 99 (about 2 s after you spawn)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global t = null;
+global f = null;
+global five = null;
+global vec0 = null;
+global nobody = null;
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// A row with a simulator prediction: PASS if the game agrees.
+fn sim(right: Bool, order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(right, order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// A control: a known game value computed the same way as its rows.
+fn ctrl(right: Bool, order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(right, order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn info(right: Bool, order: Number, id: String, values: String) {
+    show(right, order, format!("INFO  {}", id), values, Color::Yellow);
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+
+fn eq1(d: Number) -> Bool {
+    one + d * one == one
+}
+
+rule "row 2b: Q9 Q14 Q15" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 2b   stage {}  (99 = done)", stage),
+        subheader: format!("sim: {} pass {} fail  code {}   controls: {} ok {} failed", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+    t = true;
+    f = false;
+    spacers();
+
+    // ---------------------------------------------------------------- Q9
+    stage = 1;
+    let lo = eq1(0.00001);
+    let hi = eq1(0.0001);
+    ctrl(false, 2, "Q9c  1+d==1, d=1e-5 1e-4", lo && !hi, format!("{} {}  (True False)", lo, hi));
+    let a1 = eq1(0.000012);
+    let a2 = eq1(0.000015);
+    let a3 = eq1(0.00002);
+    sim(false, 3, 1, "Q9a  1+d==1, d=12 15 20 e-6", a1 && a2 && !a3,
+        format!("{} {} {}  (sim True True False)", a1, a2, a3));
+    let b1 = eq1(0.00003);
+    let b2 = eq1(0.00005);
+    let b3 = eq1(0.00007);
+    sim(false, 4, 2, "Q9b  1+d==1, d=30 50 70 e-6", !b1 && !b2 && !b3,
+        format!("{} {} {}  (sim False False False)", b1, b2, b3));
+    let k1 = 1000 * one + 0.002 * one == 1000 * one;
+    let k2 = 1000 * one + 0.005 * one == 1000 * one;
+    sim(false, 5, 4, "Q9d  1000+d==1000, d=0.002 0.005", !k1 && !k2,
+        format!("{} {}  (sim False False)", k1, k2));
+
+    // --------------------------------------------------------------- Q14
+    stage = 2;
+    let c0 = f < 0;
+    ctrl(true, 2, "Q14c  False<0", c0, format!("{}  (True, 12-12 F1q)", c0));
+    let o1 = t < 2;
+    let o2 = t > 0;
+    let o3 = f > -1;
+    sim(true, 3, 8, "Q14a  True<2  True>0  False>-1", o1 && o2 && o3,
+        format!("{} {} {}  (sim True True True)", o1, o2, o3));
+    let o4 = f >= f;
+    let o5 = t <= 1;
+    let o6 = 0 > f;
+    sim(true, 4, 16, "Q14b  False>=False  True<=1  0>False", o4 && o5 && !o6,
+        format!("{} {} {}  (sim True True False)", o4, o5, o6));
+
+    // --------------------------------------------------------------- Q15
+    stage = 3;
+    wait_until(has_spawned(host_player()) && is_alive(host_player()), 9999);
+    wait(0.5);
+    five = 5 * one;
+    vec0 = vector(0, 0, 0) * one;
+    let na = is_alive(nobody);
+    let nd = is_dead(nobody);
+    let ha = is_alive(host_player());
+    ctrl(true, 5, "Q15c  alive dead of Null; host", na && !nd && ha,
+        format!("{} {} {}  (True False True, 12-12 F5a)", na, nd, ha));
+    let p1 = is_alive(five);
+    let p2 = is_dead(five);
+    let p3 = is_alive(vec0);
+    sim(true, 6, 32, "Q15a  alive(5) dead(5) alive(0,0,0)", !p1 && p2 && !p3,
+        format!("{} {} {}  (sim False True False)", p1, p2, p3));
+
+    stage = 99;
+}
