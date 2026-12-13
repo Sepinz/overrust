@@ -49,7 +49,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0310 | (retired in 0.3: subroutines take parameters and return values) |
 | E0311 | constant depends on itself |
 | E0312 | constant value must be computable at compile time |
-| E0313 | mismatched types: expected `…`, found `…` |
+| E0313 | mismatched types: expected `…`, found `…`; also for the receiver of a method call, or the `self` argument of `Type::method(x)`, of the wrong type (`r.f()` is checked as `f(r)` is) |
 | E0320 | unknown event `…`, with the nearest event or short name |
 | E0321 | use `#[subroutine] fn name() { ... }` to declare a subroutine |
 | E0322 | event `…` takes no filters |
@@ -111,14 +111,14 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0441 | `…` is a variable, not a function |
 | E0442 | `…` is not a function |
 | E0443 | cannot find function `…` |
-| E0444 | no method `…` on type `…` |
+| E0444 | no method `…` on type `…`; also `push`, `remove` and `remove_at` on a value that is not an array |
 | E0445 | `…` is an action and does not produce a value |
 | E0446 | action `…` cannot be used in a condition |
 | E0447 | `…` has no parameter named `…` |
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values). Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
+| E0451 | a catalog function's argument of the wrong type, and so a method call's receiver, which is its first argument (`r.max()` with `r: Array<Number>` is refused as `max(r, 0)` is); argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values). Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |

@@ -39,6 +39,16 @@ version may change the language.
   (`num.ceiling-value`, `num.trig-ends`, `num.order-bool`,
   `array.index-of-edge`, `world.alive-left`). Open still: vector plus a
   number (F1j, F1k).
+* **Fixed:** a method call's receiver is now checked as the first argument
+  it is. `r.max()` with `r: Array<Number>` compiled to `Max(Global.r, 0)`
+  and `r.abs()` to `Absolute Value(Global.r)`, while `max(r, 0)` and
+  `abs(r)` were refused: the receiver of a catalog method (E0451), of a
+  user function or `impl` method (E0313), the `self` argument of
+  `Type::method(x)` (E0313) and the receiver of `push`, `remove` and
+  `remove_at` (E0444) now get the code the positional form gives. A
+  program that compiled by this hole is refused; every other program
+  compiles to the same text as before.
+
 * `overrust stats --by-function` reports where the elements go: each source
   function (std functions too) and rule with its own elements, its total
   with what it calls, and its calls, and a glue row for code with no

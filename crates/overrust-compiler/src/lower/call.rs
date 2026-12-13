@@ -430,7 +430,14 @@ impl<'a> Lowerer<'a> {
                 self.note_callee(method.span, callee);
                 let r = self.recv_expr(recv, Some(expected));
                 let arr_ty = r.1;
-                let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                let out = self.catalog_call(
+                    callee,
+                    Some((r, self.span_of(recv))),
+                    args,
+                    span,
+                    method.span,
+                    stmt,
+                );
                 if matches!(m.as_str(), "with" | "without") {
                     return out.map(|(e, t)| (self.one_element_arg(e, arr_ty), t));
                 }
@@ -489,7 +496,14 @@ impl<'a> Lowerer<'a> {
         let expected =
             Type::from_catalog(self.cat.value(self.cat.value_by_ident(by)?).params[0].ty);
         let r = self.expr(recv, Some(expected));
-        let (sel, t) = self.catalog_call(callee, Some(r), args, span, name_span, stmt)?;
+        let (sel, t) = self.catalog_call(
+            callee,
+            Some((r, self.span_of(recv))),
+            args,
+            span,
+            name_span,
+            stmt,
+        )?;
         Some((self.b.value(of, &[sel]), t.elem()))
     }
 
@@ -568,7 +582,7 @@ impl<'a> Lowerer<'a> {
     fn catalog_call(
         &mut self,
         callee: Callee,
-        recv: Option<(ExprId, Type)>,
+        recv: Option<((ExprId, Type), Span)>,
         args: &[Arg],
         span: Span,
         name_span: Span,
@@ -606,9 +620,16 @@ impl<'a> Lowerer<'a> {
         let mut slots: Vec<Option<(ExprId, Type)>> = vec![None; n];
         let mut extra: Vec<(ExprId, Type)> = Vec::new();
         let mut next = 0usize;
+        let recv_span = recv.map_or(Span::DUMMY, |r| r.1);
+        let recv = recv.map(|r| r.0);
         if let Some(r) = recv
             && n > 0
         {
+            // The receiver is the first argument, and is checked as one.
+            if f.params[0].ty.base != BaseTy::Var {
+                let expected = Type::from_catalog(f.params[0].ty);
+                self.check_arg(f, 0, expected, r.1, r.0, recv_span);
+            }
             slots[0] = Some(r);
             next = 1;
         }
@@ -2036,6 +2057,7 @@ fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
 impl<'a> Lowerer<'a> {
     /// `arr.push(x)`, `arr.remove(x)`, `arr.remove_at(i)` on a variable.
     fn array_mutation(&mut self, recv: AstExpr, m: &str, args: &[Arg], span: Span) {
+        let m_name = m;
         let op = match m {
             "push" => "AppendToArray",
             "remove" => "RemoveFromArrayByValue",
@@ -2063,6 +2085,9 @@ impl<'a> Lowerer<'a> {
             let (v, vt) = self.expr(args[0].value, None);
             self.settle_nested(&mut m, &mut n);
             let target_ty = n.last_ty();
+            if !self.array_receiver(m_name, target_ty, self.span_of(recv)) {
+                return;
+            }
             self.check_element(op, target_ty, vt, self.span_of(args[0].value));
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
@@ -2077,10 +2102,25 @@ impl<'a> Lowerer<'a> {
         let mut m = self.mark();
         let (v, vt) = self.expr(args[0].value, None);
         self.settle_place(&mut m, &mut place);
+        if !self.array_receiver(m_name, place.ty, self.span_of(recv)) {
+            return;
+        }
         self.check_element(op, place.ty, vt, self.span_of(args[0].value));
         let lit = self.b.literal(opid, vi);
         let v = self.one_element(op, place.ty, v);
         self.modify_place(&place, lit, v);
+    }
+
+    /// The receiver of `push`, `remove` and `remove_at` must be an array:
+    /// the same check a catalog method makes of its first argument.
+    fn array_receiver(&mut self, m: &str, ty: Type, span: Span) -> bool {
+        if ty.depth >= 1 || ty.is_any() || ty.is_error() {
+            return true;
+        }
+        let ts = self.ty_str(ty);
+        self.err("E0444", format!("no method `{m}` on type `{ts}`"), span)
+            .with_note("it changes an array, and this is not one");
+        false
     }
 
     /// `Append To Array` and `Remove From Array By Value` take an array
