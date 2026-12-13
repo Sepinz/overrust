@@ -102,6 +102,12 @@ warning[W0108]: unused variable `b`
    = note: in the instantiation with T = Bool
    = help: it is never read; remove it, or name it `_b` if that is deliberate
 
+error[E0451]: mismatched types for argument `array` of `count_of`: expected `[Any]`, found `Bool`
+  --> traits.err.ovr:36:11
+   |
+36 |     out = best(true, false).len();
+   |           ^^^^^^^^^^^^^^^^^
+
 error[E0444]: no method `nothing` on type `Zone`
   --> traits.err.ovr:37:13
    |

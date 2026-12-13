@@ -396,6 +396,24 @@ impl<'a> Lowerer<'a> {
         if let Some(v) = recv
             && !vals.is_empty()
         {
+            // The receiver is the first argument, and is checked as one.
+            if let Some(t) = f.params[0].ty.as_ref()
+                && !super::closure::is_fn_type(t)
+            {
+                let saved_impl = self.cur_impl;
+                self.cur_impl = self.fns[fi].of_struct;
+                let expected = match &infer {
+                    Some(inf) => self.expected_param(inf, t),
+                    None => Some(self.resolve_type(t)),
+                };
+                self.cur_impl = saved_impl;
+                if let Some(et) = expected {
+                    self.check_val(et, &v, span);
+                }
+                if let Some(inf) = infer.as_mut() {
+                    self.infer_from(t, v.ty(), inf);
+                }
+            }
             let rest = self.value_args(args);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
@@ -457,6 +475,8 @@ impl<'a> Lowerer<'a> {
             let expected = match (&infer, f.params[idx].ty.as_ref()) {
                 (Some(inf), Some(t)) => self.expected_param(inf, t),
                 (None, Some(t)) => Some(self.resolve_type(t)),
+                // `Type::method(x)`: `x` is the receiver.
+                (_, None) if f.params[idx].receiver.is_some() => self.plain_self_type(fi),
                 _ => None,
             };
             self.cur_impl = saved_impl;
@@ -484,6 +504,18 @@ impl<'a> Lowerer<'a> {
             self.finish_infer(fi, inf, span);
         }
         (vals, closures)
+    }
+
+    /// The type `self` has in `fi`, when it is one fixed type: an `impl`
+    /// of a built-in type or of a struct with no type parameters.
+    fn plain_self_type(&self, fi: usize) -> Option<Type> {
+        if let Some(t) = self.fns[fi].self_ty {
+            return Some(t);
+        }
+        let s = self.fns[fi].of_struct?;
+        self.impl_params(fi)
+            .is_empty()
+            .then(|| Type::of(Base::Struct(s)))
     }
 
     /// The arguments that are evaluated where the call is: not a closure,
