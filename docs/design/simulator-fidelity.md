@@ -1,5 +1,7 @@
 # Simulator fidelity, server load and runtime: the Phase II roadmap
 
+> **Erratum (2026-12-13):** S7a's "entity pair: 138" was fitted at the wrong dose (n=96, not the measured n=9); it is 2414. See [errata-entity-pair-dose.md](../qualification/errata-entity-pair-dose.md).
+
 Status: planned 2026-12-02 on `p2s/uncertainty` from main `a1e7b8b`
 (1.0.0-rc.1). As of 2026-12-04, every part that needs no sitting is done
 or deliberately deferred: see "Where each package stands" at the end. Owner: the simulation and runtime line of Phase II. The
