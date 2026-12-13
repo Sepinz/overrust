@@ -27,10 +27,10 @@ fn interval(e: &LoadEstimate) -> String {
 }
 
 /// The text report's section for the fitted table.
-pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel) {
+pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str) {
     let _ = writeln!(
         s,
-        "\nfitted load estimate, Server Load Average added ({}): 95% interval from the fit's covariance and a {:.1}% session term",
+        "\nfitted load estimate, Server Load Average added ({}): the interval is 95% for the PRICED classes only (the fit's covariance and a {:.1}% session term); it leaves out the uncertainty of the classes assumed 0, which the second block adds",
         fitted::VERSION,
         fitted::SESSION_SD * 100.0
     );
@@ -50,6 +50,25 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel) {
         }
         let _ = writeln!(s);
     }
+    let _ = writeln!(
+        s,
+        "  with the assumed-0 classes at the bounds of their own fit (not a 95% interval: the bounds are added, not combined)"
+    );
+    for (m, label) in MODELS {
+        let _ = write!(s, "  {label:<25}");
+        for r in runs {
+            let cell = match (r.outcome.cost.classes(m), r.rate_seconds()) {
+                (Some(w), Some(sec)) => {
+                    let e = fitted::estimate(&w, sec);
+                    format!("{:.2} .. {:.2}", e.bound_low, e.bound_high)
+                }
+                _ => "-".into(),
+            };
+            let _ = write!(s, "{cell:>24}");
+        }
+        let _ = writeln!(s);
+    }
+    entity_notes(s, runs, model, kinds);
     let _ = writeln!(
         s,
         "  not priced: counted, left out of the estimate (the estimate is low by their load), per second, conditions {}:",
@@ -94,6 +113,48 @@ pub(crate) fn lines(s: &mut String, runs: &[Run], model: ConditionModel) {
     );
 }
 
+/// Flags on the entity price, which rests on one row: a HUD text created
+/// and destroyed, at n=9 a tick.
+fn entity_notes(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str) {
+    use overrust_workshop::sim::Class;
+    let mut any = false;
+    for r in runs {
+        let (Some(w), Some(sec)) = (r.outcome.cost.classes(model), r.rate_seconds()) else {
+            continue;
+        };
+        let (c, d) = (w.get(Class::EntityCreate), w.get(Class::EntityDestroy));
+        if c.max(d) == 0 {
+            continue;
+        }
+        if !any {
+            let _ = writeln!(
+                s,
+                "  entities: priced as HUD-text create plus destroy pairs (one row, n=9; half a pair each; `Destroy All` counts as one destroy):"
+            );
+            any = true;
+        }
+        let gap = c.abs_diff(d) as f64 / c.max(d) as f64;
+        let _ = writeln!(
+            s,
+            "    {:<10} creates {:.1}/s, destroys {:.1}/s{}",
+            r.scenario.name,
+            c as f64 / sec,
+            d as f64 / sec,
+            if gap > 0.2 {
+                ": UNBALANCED (more than 20% apart): the price assumes pairs, so this estimate is unreliable"
+            } else {
+                ""
+            }
+        );
+    }
+    if !kinds.is_empty() {
+        let _ = writeln!(
+            s,
+            "  entities: the program also uses {kinds}, priced as HUD text but never measured (the entity estimate may be far off)"
+        );
+    }
+}
+
 fn list(v: &[(overrust_workshop::sim::Class, u64)], sec: f64) -> String {
     v.iter()
         .map(|(c, n)| format!("{} {:.1}", c.name(), *n as f64 / sec))
@@ -117,10 +178,12 @@ pub(crate) fn estimate_json(s: &mut String, w: &Work, sec: f64, rates: bool) {
     let e = fitted::estimate(w, sec);
     let _ = write!(
         s,
-        "{{\"load\":{},\"low\":{},\"high\":{},\"fit_low\":{},\"fit_high\":{}",
+        "{{\"load\":{},\"low\":{},\"high\":{},\"bound_low\":{},\"bound_high\":{},\"fit_low\":{},\"fit_high\":{}",
         num(e.load),
         num(e.low),
         num(e.high),
+        num(e.bound_low),
+        num(e.bound_high),
         num(e.fit_low),
         num(e.fit_high)
     );
@@ -172,7 +235,7 @@ pub(crate) fn table_json(s: &mut String) {
     string(s, fitted::VERSION);
     let _ = write!(
         s,
-        ",\"unit\":\"Server Load Average per 1000 occurrences a second\",\"session_sd\":{},\"priced\":[",
+        ",\"unit\":\"Server Load Average per 1000 occurrences a second\",\"interval\":\"low/high: 95% for the priced classes only; bound_low/bound_high add the fit bounds of the assumed-0 classes\",\"session_sd\":{},\"priced\":[",
         num(fitted::SESSION_SD)
     );
     for (i, p) in fitted::PRICED.iter().enumerate() {
@@ -204,6 +267,8 @@ pub(crate) fn table_json(s: &mut String) {
         string(s, a.fit);
         s.push_str(",\"experiment\":");
         string(s, a.from.experiment);
+        let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
+        let _ = write!(s, ",\"low\":{},\"high\":{}", num(a.low), num(a.high));
         s.push_str(",\"session\":");
         string(s, a.from.session);
         s.push('}');

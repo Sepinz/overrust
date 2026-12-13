@@ -72,6 +72,10 @@ pub struct FittedPrice {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AssumedZero {
     pub class: Class,
+    /// The fit's 95% interval for the class, load per 1000 occurrences a
+    /// second (the estimate counts the class as 0 inside it).
+    pub low: f64,
+    pub high: f64,
     /// The fit's value in `values` (one action-side value = 1) and its
     /// 95% interval, as the audit prints it.
     pub fit: &'static str,
@@ -243,12 +247,16 @@ pub const PRICED: [FittedPrice; 7] = [
 
 const fn zero(
     class: Class,
+    beta: f64,
+    sd: f64,
     fit: &'static str,
     experiment: &'static str,
     session: &'static str,
 ) -> AssumedZero {
     AssumedZero {
         class,
+        low: beta - 1.96 * sd,
+        high: beta + 1.96 * sd,
         fit,
         from: Provenance {
             experiment,
@@ -261,30 +269,40 @@ const fn zero(
 pub const ASSUMED_ZERO: [AssumedZero; 5] = [
     zero(
         Class::Action,
+        -0.009761894082013884,
+        0.013097359573340262,
         "-0.15 values [-0.54, +0.24]; upper bound 0.25",
         "P:action, L2:action_value",
         "S1, S3",
     ),
     zero(
         Class::ConditionCheck,
+        0.06888203862437782,
+        0.11754360569435245,
         "+1.1 values [-2.5, +4.7]: not identified",
         "P:condition_check, L2:checks_values (confounded with condition values)",
         "S1, S3",
     ),
     zero(
         Class::CallSubroutine,
+        0.022261894082013567,
+        0.02285171891453977,
         "+0.35 values [-0.34, +1.03]; upper bound 1",
         "P:call_subroutine",
         "S1",
     ),
     zero(
         Class::StartRule,
+        -0.06917794843796725,
+        0.03899360001069923,
         "-1.1 values [-2.3, +0.1]",
         "P:start_rule",
         "S1",
     ),
     zero(
         Class::Reevaluation,
+        -0.004113103708172129,
+        0.00403027853622006,
         "-0.06 values [-0.19, +0.06]; upper bound 0.07",
         "P:reevaluation (one session)",
         "S3",
@@ -364,6 +382,12 @@ pub struct LoadEstimate {
     /// reading in another session should fall in.
     pub low: f64,
     pub high: f64,
+    /// The same interval widened by the fit's own bounds for the classes
+    /// assumed 0 (action, condition check, call, `Start Rule`,
+    /// reevaluation), each added linearly (no cancelling between them):
+    /// the interval to quote if "assumed 0" may be wrong.
+    pub bound_low: f64,
+    pub bound_high: f64,
     /// Counts (over the run) of work no price covers: `Nearest Walkable
     /// Position`. Left out of the estimate.
     pub not_priced: Vec<(Class, u64)>,
@@ -376,6 +400,7 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
     let secs = seconds.max(1e-9);
     let mut e = LoadEstimate::default();
     let mut g = [0.0f64; 6];
+    let (mut widen_lo, mut widen_hi) = (0.0f64, 0.0f64);
     for c in CLASSES {
         let n = work.get(c);
         match kind(c) {
@@ -384,7 +409,15 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
                 e.load += k * p.price;
                 g[p.param] += k * p.share;
             }
-            Kind::AssumedZero => e.assumed_zero.push((c, n)),
+            Kind::AssumedZero => {
+                let a = ASSUMED_ZERO.iter().find(|a| a.class == c);
+                if let Some(a) = a {
+                    let k = n as f64 / secs / 1000.0;
+                    widen_lo += k * a.low.min(0.0);
+                    widen_hi += k * a.high.max(0.0);
+                }
+                e.assumed_zero.push((c, n));
+            }
             Kind::NotPriced => e.not_priced.push((c, n)),
         }
     }
@@ -400,6 +433,8 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
     e.fit_high = e.load + 1.96 * sd_fit;
     e.low = (e.load - 1.96 * sd_all).max(0.0);
     e.high = e.load + 1.96 * sd_all;
+    e.bound_low = (e.low + widen_lo).max(0.0);
+    e.bound_high = e.high + widen_hi;
     e
 }
 
@@ -534,5 +569,42 @@ mod tests {
         let mut z = Work::default();
         z.set(Class::ArrayElement, 10); // price interval spans 0
         assert!(estimate(&z, 1.0).fit_low >= 0.0);
+    }
+
+    #[test]
+    fn the_off_diagonal_covariance_counts() {
+        // Custom strings and entities are strongly anti-correlated in the
+        // fit (-0.027): dropping the cross terms changes the interval.
+        let mut w = Work::default();
+        w.set(Class::CustomString, 1_000_000); // k = 1000
+        w.set(Class::EntityCreate, 20_000);
+        w.set(Class::EntityDestroy, 20_000); // 20 pairs a second
+        let e = estimate(&w, 1.0);
+        let (gc, ge) = (1000.0, 20.0);
+        let full = gc * gc * COV[CS][CS] + ge * ge * COV[EP][EP] + 2.0 * gc * ge * COV[CS][EP];
+        let diag = gc * gc * COV[CS][CS] + ge * ge * COV[EP][EP];
+        assert!((e.fit_high - e.load - 1.96 * full.sqrt()).abs() < 1e-6);
+        assert!((full - diag).abs() > 0.005 * diag, "{full} {diag}");
+        assert!((e.fit_high - e.load - 1.96 * diag.sqrt()).abs() > 1e-3);
+    }
+
+    #[test]
+    fn assumed_zero_classes_widen_the_bound_interval() {
+        let mut w = Work::default();
+        w.set(Class::Value, 10_000);
+        w.set(Class::ConditionCheck, 100_000); // k = 100
+        let e = estimate(&w, 1.0);
+        let cc = ASSUMED_ZERO
+            .iter()
+            .find(|a| a.class == Class::ConditionCheck)
+            .unwrap();
+        assert!((cc.low + 0.1615).abs() < 1e-3 && (cc.high - 0.2993).abs() < 1e-3);
+        assert!((e.bound_high - e.high - 100.0 * cc.high).abs() < 1e-9);
+        assert!(e.bound_low <= e.low && e.bound_high > e.high);
+        // No assumed-zero work: nothing to widen with.
+        let mut v = Work::default();
+        v.set(Class::Value, 10_000);
+        let f = estimate(&v, 1.0);
+        assert_eq!((f.bound_low, f.bound_high), (f.low, f.high));
     }
 }

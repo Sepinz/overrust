@@ -434,8 +434,10 @@ OPTIONS:
                           The fitted price table (opt-in; the default,
                           `registered`, is today's work units and prints
                           no load): load in `Server Load Average` with an
-                          interval from the fit's covariance and a 12.4%
-                          session term. Work it cannot price (Nearest
+                          interval (95% for the priced classes only) from the
+                          fit's covariance and a 12.4% session term, and a
+                          second one with the assumed-0 classes at their
+                          fit bounds. Work it cannot price (Nearest
                           Walkable Position, player state re-issues, array
                           copies, bots present) is counted and reported
                           as not priced, never as 0; actions, condition

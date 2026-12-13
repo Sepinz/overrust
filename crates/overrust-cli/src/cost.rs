@@ -110,6 +110,8 @@ struct Ctx<'a> {
     model: ConditionModel,
     prices: Option<&'a Prices>,
     fitted: bool,
+    /// Entity kinds the text uses that the fitted table never measured.
+    kinds: String,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -189,6 +191,11 @@ pub fn report(
         model,
         prices,
         fitted,
+        kinds: if fitted {
+            unmeasured_entities(text)
+        } else {
+            String::new()
+        },
     };
     let mut s = String::new();
     summary(&mut s, &p, &runs, (goal, mode), &cx);
@@ -215,6 +222,23 @@ pub fn report(
     actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs, &cx);
     Ok(finish(s, &all))
+}
+
+/// The entity kinds in Workshop text that the fitted table never measured
+/// (it has one row: HUD text), by their action names.
+fn unmeasured_entities(text: &str) -> String {
+    let kinds: Vec<&str> = [
+        ("Create Effect", "effects"),
+        ("Create Beam Effect", "beams"),
+        ("Create Icon", "icons"),
+        ("Create In-World Text", "in-world texts"),
+        ("Create Progress Bar", "progress bars"),
+    ]
+    .into_iter()
+    .filter(|(a, _)| text.contains(a))
+    .map(|(_, k)| k)
+    .collect();
+    kinds.join(", ")
 }
 
 /// The report's closing note on what its figures rest on.
@@ -273,7 +297,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
     if cx.fitted {
-        crate::cost_fitted::lines(s, runs, cx.model);
+        crate::cost_fitted::lines(s, runs, cx.model, &cx.kinds);
     }
     for r in runs {
         let _ = writeln!(

@@ -105,3 +105,74 @@ fn an_unknown_table_name_is_refused() {
     assert!(!o.status.success());
     assert!(String::from_utf8_lossy(&o.stderr).contains("no price table"));
 }
+
+#[test]
+fn the_interval_is_not_called_plain_and_the_bounds_are_shown() {
+    let out = cost("verify/entities.ovr", &["--prices", "fitted-2026-12"]);
+    assert!(out.contains("95% for the PRICED classes only"), "{out}");
+    assert!(
+        out.contains("with the assumed-0 classes at the bounds"),
+        "{out}"
+    );
+    let j = cost(
+        "verify/entities.ovr",
+        &["--json", "--prices", "fitted-2026-12"],
+    );
+    assert!(
+        j.contains("\"bound_low\":") && j.contains("\"bound_high\":"),
+        "{j}"
+    );
+}
+
+#[test]
+fn unbalanced_entities_and_unmeasured_kinds_are_flagged_in_the_text() {
+    let out = cost("examples/hello.ovr", &["--prices", "fitted-2026-12"]);
+    assert!(out.contains("UNBALANCED"), "{out}");
+    assert!(out.contains("`Destroy All` counts as one destroy"), "{out}");
+    let out = cost("verify/entities.ovr", &["--prices", "fitted-2026-12"]);
+    assert!(
+        out.contains("priced as HUD text but never measured"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_clipped_run_has_a_null_load_estimate() {
+    let dir = std::env::temp_dir().join(format!("overrust-fitted-clip-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ow = dir.join("spin.ow");
+    std::fs::write(
+        &ow,
+        "variables { global: 0: n }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 1; End; } }
+",
+    )
+    .unwrap();
+    let o = Command::new(EXE)
+        .args([
+            "cost",
+            "--seconds",
+            "2",
+            "--json",
+            "--prices",
+            "fitted-2026-12",
+        ])
+        .arg(&ow)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let j = String::from_utf8(o.stdout).unwrap();
+    assert!(j.contains("\"clipped\":true"), "{j}");
+    assert!(j.contains("\"load_estimate\":null"), "{j}");
+    assert!(
+        j.contains("\"load_estimate\":{\"table\":\"fitted-2026-12\""),
+        "{j}"
+    );
+    let t = Command::new(EXE)
+        .args(["cost", "--seconds", "2", "--prices", "fitted-2026-12"])
+        .arg(&ow)
+        .output()
+        .unwrap();
+    assert!(t.status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}

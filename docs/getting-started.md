@@ -184,8 +184,9 @@ the load figures recorded to 2026-12-13 (cost-model audit). In it an
 action's own cost is about 0 (assumed 0), a value in a rule condition costs
 about 3 action-side values, and a Create plus Destroy of a HUD text about
 600. Each scenario gets an estimate with an interval from the fit's
-covariance and a 12.4% between-session term; `--json` gains `load_estimate`
-(only with the flag), with each price's experiment and session. Work with no
+covariance and a 12.4% between-session term (95% for the priced classes only:
+a second interval adds the fit's own bounds for the classes assumed 0); `--json` gains `load_estimate`
+(only with the flag), with each price's experiment and session. The report flags unbalanced entity creates and destroys, and entity kinds (effects, beams, icons) that were never measured: the entity price rests on one HUD-text row. Work with no
 price is counted and reported as **not priced**, never as 0: Nearest
 Walkable Position, player state re-issues, array copies and bots present
 (so the estimate is low by their load). Actions, condition checks, calls,
