@@ -1,6 +1,27 @@
 # How libraries own state and rules (D0.2)
 
-Status: **Proposed — owner decides.** Nothing here is implemented.
+Status: **Decided — option (a), by the owner on 2026-12-13.**
+
+The owner's decision, in substance:
+
+- Libraries give types and functions. The mode declares every variable and
+  writes every rule; where a rule is needed, the library documents it as a
+  glue rule that calls one library function.
+- Library state, resource ownership, execution order and generated costs
+  stay visible in the mode. No automatic hooks and no hidden rules at this
+  stage.
+- Library functions are designed so that a future optional hook could call
+  the same functions without an API redesign.
+- The risk of a forgotten cleanup rule is met by documentation, tested
+  examples, templates, and compiler diagnostics only where detection is
+  reliable. No intrusive or unreliable warnings.
+- `entity` and `ui` are implemented with provisional APIs until they are
+  independently qualified and reviewed by outside developers.
+- Hooks, option (b), are revisited only if practical gamemode development
+  shows explicit glue rules to be a significant usability or correctness
+  problem (the triggers in "What would change the decision" below).
+
+The rest of this note is the analysis the decision was made on, unchanged.
 Written 2026-12-12 on `phase3/koth-port` (from `phase3/main` `d5097a5`),
 with the koth port ([friction log](../research/phase3/koth-port-friction.md))
 as its evidence. Read with [phase3.md](phase3.md) D0–D2 and Principle 3,

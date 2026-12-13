@@ -1,6 +1,9 @@
 # RFC 0001: `entity`, typed handles, pools, cleanup and the server-load throttle
 
-- **Status: Draft — not accepted; owner decides library architecture first**
+- **Status: Draft, being implemented (provisional API).** The owner chose
+  library architecture (a), explicit glue rules, on 2026-12-13
+  ([design note](../design/library-architecture.md)). The API stays
+  provisional until independently qualified and reviewed by outside developers.
   ([library-architecture.md](../design/library-architecture.md), D0.2).
   This RFC is written under option (a), the note's recommendation, and
   says in each section what would change under option (b).
