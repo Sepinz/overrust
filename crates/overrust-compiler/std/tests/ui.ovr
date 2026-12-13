@@ -1,0 +1,488 @@
+//! std::ui (unstable), in the simulator: every function creates one text
+//! and returns its handle; at the text cap each creates nothing and
+//! returns none (the game keeps the previous Last Text ID there, which
+//! the simulator models); the budget checks read the game's count; and
+//! the glue rule U1 (a flag and a global sweep) as docs/std/ui.md shows it.
+//! The budget checks are std::entity's (its own tests cover them).
+//! What each text shows, where and in which colour is checked on the
+//! compiled text (crates/overrust-cli/tests/std_ui.rs): the simulator
+//! records texts but does not show them.
+use std::entity::{Hud, HudBar, WorldBar, WorldText, Pool, Handle, texts_free, texts_fit};
+use std::ui::{top, top_for, left, left_for, right, right_for, bar_top, bar_at, label_at, panel_left, panel_left_for, score_row};
+
+global shown: Number = 3;
+global spot: Vector = vector(1, 2, 3);
+global line_a: Hud;
+global line_b: Hud;
+global line_c: Hud;
+global hbar: HudBar;
+global wbar: WorldBar;
+global sign: WorldText;
+global personal: Pool<Hud> = Pool::empty();
+
+/// `n` HUD texts made by hand, as another part of the mode would.
+fn fill(n: Number) {
+    let i = 0;
+    while i < n {
+        create_hud_text(visible_to: all_players(), header: "filler");
+        i += 1;
+    }
+}
+
+#[test]
+fn every_line_function_makes_one_text_and_gives_its_handle() {
+    line_a = top(|| format!("Score {}", shown));
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 1);
+    line_b = left(|| "Left", sort: 2, color: Color::Red);
+    assert(!line_b.is_none());
+    line_c = right(|| shown, color: Color::Blue);
+    assert(!line_c.is_none());
+    assert_eq(text_count(), 3);
+    line_a.destroy();
+    line_b.destroy();
+    line_c.destroy();
+    assert_eq(text_count(), 0);
+    assert(line_a.is_none() && line_b.is_none() && line_c.is_none());
+    line_a = top_for(|| host_player(), || "Host");
+    line_b = left_for(|| all_players(Team::Team1), || "Team 1", sort: 1);
+    line_c = right_for(|| all_players(), || "All", 4, Color::Green);
+    assert(!line_a.is_none() && !line_b.is_none() && !line_c.is_none());
+    assert_eq(text_count(), 3);
+    line_a.destroy();
+    line_b.destroy();
+    line_c.destroy();
+    line_a = left(|| format!("Mine {}", local_player().score_of()));
+    line_b = right(|| local_player().score_of(), sort: 5);
+    assert(!line_a.is_none() && !line_b.is_none());
+    assert_eq(text_count(), 2);
+    line_a.destroy();
+    line_b.destroy();
+    assert_eq(text_count(), 0);
+}
+
+#[test]
+fn bars_and_labels_make_one_text_each_and_destroy_their_own_kind() {
+    hbar = bar_top(|| shown * 10, || "Capture");
+    wbar = bar_at(|| spot, || shown, || "Hill", Color::Yellow);
+    sign = label_at(|| spot + vector(0, 2, 0), || "Here", scale: 2);
+    assert(!hbar.is_none() && !wbar.is_none() && !sign.is_none());
+    assert_eq(text_count(), 3);
+    hbar.destroy();
+    assert_eq(text_count(), 2);
+    wbar.destroy();
+    assert_eq(text_count(), 1);
+    sign.destroy();
+    assert_eq(text_count(), 0);
+}
+
+#[test]
+fn at_127_texts_one_more_is_made_and_at_128_none() {
+    fill(127);
+    assert_eq(text_count(), 127);
+    assert(texts_fit(1, 0));
+    line_a = top(|| "The last slot");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    assert_eq(texts_free(0), 0);
+    assert(!texts_fit(1, 0));
+    // Full: every creating function makes nothing and gives none, not the
+    // id of the last text made (which the game keeps at the cap, L1).
+    line_b = top(|| "Refused");
+    assert(line_b.is_none());
+    line_b = top_for(|| host_player(), || "Refused");
+    assert(line_b.is_none());
+    line_b = left(|| "Refused");
+    assert(line_b.is_none());
+    line_b = left_for(|| host_player(), || "Refused");
+    assert(line_b.is_none());
+    line_b = right(|| "Refused");
+    assert(line_b.is_none());
+    line_b = right_for(|| host_player(), || "Refused");
+    assert(line_b.is_none());
+    hbar = bar_top(|| 50, || "Refused");
+    assert(hbar.is_none());
+    wbar = bar_at(|| spot, || 50, || "Refused");
+    assert(wbar.is_none());
+    sign = label_at(|| spot, || "Refused");
+    assert(sign.is_none());
+    line_b = panel_left(|| "Refused", || "a", || "b");
+    assert(line_b.is_none());
+    line_b = panel_left_for(|| host_player(), || "Refused", || "a", || "b");
+    assert(line_b.is_none());
+    line_b = score_row(0, |p| p.score_of());
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    // The existing texts are untouched: destroying every refused handle,
+    // or keeping one in a full pool, destroys nothing.
+    line_b.destroy();
+    hbar.destroy();
+    wbar.destroy();
+    sign.destroy();
+    personal.keep(top(|| "Refused"), host_player(), 0);
+    assert_eq(personal.len(), 0);
+    assert_eq(text_count(), 128);
+    // The text made in the last slot is still the handle's own.
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test]
+fn unguarded_the_cap_hands_back_another_texts_id() {
+    // Why every function checks the count: at the cap the game keeps the
+    // previous Last Text ID (L1), so reading it alone names the last text
+    // made, another feature's live text.
+    fill(127);
+    line_a = top(|| "The last slot");
+    create_hud_text(visible_to: all_players(), header: "Refused by the game");
+    assert_eq(text_count(), 128);
+    assert(last_text_id() == line_a.raw());
+    destroy_all_hud_text();
+}
+
+#[test]
+fn a_freed_slot_is_used_again() {
+    fill(128);
+    line_a = top(|| "Refused");
+    assert(line_a.is_none());
+    destroy_hud_text(last_text_id());
+    assert_eq(text_count(), 127);
+    line_a = top(|| "Fits now");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    destroy_all_hud_text();
+}
+
+player own: Hud;
+
+rule "Per-player line" on each_player(team: All, player: All)
+    when own.is_none() && is_button_held(event_player(), Button::Interact) {
+    own = left_for(|| event_player(), || "Yours");
+}
+
+#[test(players: 4)]
+fn a_line_per_player_takes_one_slot_per_player_and_a_local_player_line_one() {
+    start_holding_button(all_players(), Button::Interact);
+    wait(0.1);
+    assert_eq(text_count(), 4);
+    stop_holding_button(all_players(), Button::Interact);
+    destroy_all_hud_text();
+    line_a = left(|| format!("Kills: {}", local_player().score_of()));
+    assert_eq(text_count(), 1);
+    line_a.destroy();
+}
+
+// U1: the `left` rule only raises a flag, and a global rule sweeps the
+// pool of per-player texts, so the sweep's loop counters are global
+// variables, not the leaver's own (whether a `left` rule can use the
+// leaver's variables is not measured).
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
+    personal.release_gone();
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
+    loop_if_condition_is_true();
+}
+
+#[test(players: 1)]
+fn a_text_another_rule_made_for_a_leaver_stays_without_the_sweep() {
+    // Check L6: the game keeps a text another rule made for a player who
+    // leaves. Not kept in the pool, nothing destroys it.
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));
+    wait(0.1);
+    let bot = players_in_slot(3, Team::Team2);
+    line_a = left_for(|| bot, || "Yours");
+    assert_eq(text_count(), 1);
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(0.3);
+    assert_eq(text_count(), 1);
+    line_a.destroy();
+}
+
+#[test(players: 1)]
+fn the_left_glue_rules_sweep_a_leavers_texts() {
+    let a = players_in_slot(0, Team::Team1);
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));
+    wait(0.1);
+    let bot = players_in_slot(3, Team::Team2);
+    personal.keep(left_for(|| bot, || "Yours"), bot, 12);
+    personal.keep(right_for(|| a, || "Mine"), a, 12);
+    line_b = top(|| "Shared");
+    assert_eq(personal.len(), 2);
+    assert_eq(text_count(), 3);
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(1.3);
+    assert(!ui_sweep);
+    assert_eq(personal.len(), 1);
+    assert_eq(text_count(), 2);
+    personal.clear();
+    line_b.destroy();
+    assert_eq(text_count(), 0);
+}
+
+#[test(players: 1)]
+fn a_none_handle_is_not_kept() {
+    let a = players_in_slot(0, Team::Team1);
+    fill(128);
+    personal.keep(left_for(|| a, || "Refused"), a, 12);
+    assert_eq(personal.len(), 0);
+    assert_eq(text_count(), 128);
+    destroy_all_hud_text();
+}
+
+#[test]
+fn at_the_cap_destroying_the_last_text_then_creating_in_the_same_tick_gives_the_new_text() {
+    fill(127);
+    line_a = top(|| "The last slot");
+    assert_eq(text_count(), 128);
+    // No wait: destroy the last text made, then create, in one tick. The
+    // new text may or may not get the destroyed id (not measured); the
+    // count rose by one, so the handle is the new live text's.
+    line_a.destroy();
+    line_b = top(|| "New");
+    assert(!line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_b.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn at_the_cap_release_then_keep_in_one_tick() {
+    let a = players_in_slot(0, Team::Team1);
+    fill(126);
+    personal.keep(left_for(|| a, || "Old"), a, 12);
+    personal.keep(right_for(|| a, || "Old"), a, 12);
+    assert_eq(text_count(), 128);
+    assert_eq(personal.len(), 2);
+    // No wait between: free the player's slots and make new texts.
+    personal.release(a);
+    assert_eq(text_count(), 126);
+    personal.keep(left_for(|| a, || "New"), a, 12);
+    personal.keep(right_for(|| a, || "New"), a, 12);
+    assert_eq(personal.len(), 2);
+    assert_eq(text_count(), 128);
+    // Full again: a third is refused, and nothing is kept or destroyed.
+    personal.keep(top(|| "Refused"), a, 12);
+    assert_eq(personal.len(), 2);
+    assert_eq(text_count(), 128);
+    personal.release(a);
+    assert_eq(text_count(), 126);
+    destroy_all_hud_text();
+}
+
+#[test(players: 3)]
+fn a_panel_is_one_text_for_three_lines_and_a_score_row_one_per_row() {
+    line_a = panel_left(
+        || "Objective",
+        || "Hold the hill",
+        || format!("{} s", shown),
+        sort: 1,
+        color: Color::Yellow,
+    );
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 1);
+    line_b = panel_left_for(|| host_player(), || "You", || "Host", || shown);
+    assert(!line_b.is_none());
+    assert_eq(text_count(), 2);
+    line_a.destroy();
+    line_b.destroy();
+    line_a = score_row(0, |p| p.score_of(), Color::Orange);
+    line_b = score_row(1, |p| p.score_of());
+    line_c = score_row(2, |p| p.score_of());
+    assert(!line_a.is_none() && !line_b.is_none() && !line_c.is_none());
+    assert_eq(text_count(), 3);
+    line_a.destroy();
+    line_b.destroy();
+    line_c.destroy();
+    assert_eq(text_count(), 0);
+}
+
+/// Fills the text pool with hand-made HUD texts up to `n`.
+fn fill_to(n: Number) {
+    while text_count() < n {
+        create_hud_text(visible_to: all_players(), header: "filler");
+    }
+}
+
+global hbar2: HudBar;
+global wbar2: WorldBar;
+global sign2: WorldText;
+
+#[test(players: 1)]
+fn top_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = top(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = top(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn top_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = top_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = top_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn left_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = left(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = left(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn left_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = left_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = left_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn right_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = right(|| "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = right(|| "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn right_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = right_for(|| host_player(), || "x");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = right_for(|| host_player(), || "x");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn panel_left_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = panel_left(|| "x", || "a", || "b");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = panel_left(|| "x", || "a", || "b");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn panel_left_for_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = panel_left_for(|| host_player(), || "x", || "a", || "b");
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = panel_left_for(|| host_player(), || "x", || "a", || "b");
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn score_row_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    line_a = score_row(0, |p| p.score_of());
+    assert(!line_a.is_none());
+    assert_eq(text_count(), 128);
+    line_b = score_row(0, |p| p.score_of());
+    assert(line_b.is_none());
+    assert_eq(text_count(), 128);
+    line_a.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn bar_top_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    hbar = bar_top(|| 50, || "x");
+    assert(!hbar.is_none());
+    assert_eq(text_count(), 128);
+    hbar2 = bar_top(|| 50, || "x");
+    assert(hbar2.is_none());
+    assert_eq(text_count(), 128);
+    hbar.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn bar_at_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    wbar = bar_at(|| spot, || 50, || "x");
+    assert(!wbar.is_none());
+    assert_eq(text_count(), 128);
+    wbar2 = bar_at(|| spot, || 50, || "x");
+    assert(wbar2.is_none());
+    assert_eq(text_count(), 128);
+    wbar.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}
+
+#[test(players: 1)]
+fn label_at_makes_a_text_at_127_and_none_at_128() {
+    fill_to(127);
+    sign = label_at(|| spot, || "x");
+    assert(!sign.is_none());
+    assert_eq(text_count(), 128);
+    sign2 = label_at(|| spot, || "x");
+    assert(sign2.is_none());
+    assert_eq(text_count(), 128);
+    sign.destroy();
+    assert_eq(text_count(), 127);
+    destroy_all_hud_text();
+}

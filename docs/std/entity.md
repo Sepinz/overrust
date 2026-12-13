@@ -238,8 +238,10 @@ future diagnostic can name it, and each appears verbatim in
 [`examples/entity`](../../examples/entity/main.ovr) and in
 [`entity-template.ovr`](entity-template.ovr); a test
 (`crates/overrust-cli/tests/std_entity.rs`) fails if they differ. Rename
-`auras`, `trails`, `reset_requested` and `load` to your own variables, and
-add a line per pool you declare.
+`auras`, `trails` and `load` to your own variables, and add a line per
+pool you declare. The flags the glue rules declare (`sweep`,
+`entity_reset`) are the library's names: keep them, so that they do not
+clash with another library's (`std::ui` uses `ui_sweep` and `ui_reset`).
 
 **E1, on death.** A death destroys nothing in the game (measured for a
 dummy bot, E5b; a human's death is not measured), so the mode decides
@@ -305,13 +307,38 @@ A mode that keeps a per-player handle resets it from E3 too:
 cannot take a `&mut` method, E0337).
 
 ```rust
-// E3: a reset destroys what the round made, pool by pool.
-rule "entity: reset" when reset_requested {
-    reset_requested = false;
+// E3: a reset destroys what the round made, pool by pool. Its flag is its
+// own, so another library's reset rule cannot clear it first; the mode's
+// round start raises every library's reset flag.
+global entity_reset: Bool;
+
+rule "entity: reset" when entity_reset {
+    entity_reset = false;
     auras.clear();
     trails.clear();
 }
 ```
+
+**Resetting with another library.** Each library's reset rule has a flag
+of its own (`entity_reset` here; `ui_reset` for `std::ui`'s U2). With one
+shared flag, whichever reset rule ran first would clear it and the other
+would never run, so a mode that copied both libraries' rules would keep
+one library's leftovers without a word. The mode's round start raises
+every reset flag it has:
+
+```rust
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    entity_reset = true;
+    ui_reset = true;
+}
+```
+
+One reset rule that clears every library's pools was the other option.
+It was not chosen: its body would mix both libraries' lines, so neither
+library's page could show it verbatim, and adding a library would mean
+editing a rule another library documents. A test compiles a mode with
+both libraries' documented glue rules, copied verbatim, and checks that
+one round start resets both (`crates/overrust-cli/tests/std_ui.rs`).
 
 **Not offered: a leaver's own per-player handles.** RFC 0001's E2b
 destroys the leaver's `player` handles in a `left` rule. It is left out

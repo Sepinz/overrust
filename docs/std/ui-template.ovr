@@ -1,0 +1,83 @@
+//! A starting point for a mode that uses std::ui (unstable). Copy it, and
+//! rename `score`, `own_line` and `personal` to your own. Keep the glue
+//! rules (docs/std/ui.md, "Rules you write"): the library has no rules of
+//! its own. U1 forgets a leaver's lines and destroys them, and U2 is the
+//! mode's reset.
+
+use std::entity::{Hud, Pool, Handle, texts_fit};
+use std::ui::{top, left_for};
+
+/// One line per player: a lobby has at most 12.
+const LINES_MAX: Number = 12;
+
+global score: Number;
+global score_line: Hud;
+global personal: Pool<Hud> = Pool::empty();
+
+player own_score: Number;
+
+rule "HUD" when score_line.is_none() && texts_fit(1, 0) {
+    score_line = top(|| format!("Score: {}", score), color: Color::Yellow);
+}
+
+// A line per player, made by this global rule, not the player's own (see
+// docs/std/ui.md, "Rules you write"). `evaluate_once(p)` keeps each line's
+// player; without it every line would read the loop's last player.
+rule "Own lines" {
+    loop {
+        for p in all_players() {
+            if !personal.holds(p) && personal.len() < LINES_MAX && texts_fit(1, 0) {
+                personal.keep(
+                    left_for(
+                        || evaluate_once(p),
+                        || format!("Your score: {}", evaluate_once(p).own_score),
+                        sort: 2,
+                    ),
+                    p,
+                    LINES_MAX,
+                );
+            }
+        }
+        wait(1);
+    }
+}
+
+// Replace with what starts a round in your mode.
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    ui_reset = true;
+}
+
+// ------------------------------------------------------------ glue rules
+
+// U1: the `left` rule only raises a flag, and a global rule sweeps the
+// pool of per-player texts, so the sweep's loop counters are global
+// variables, not the leaver's own (whether a `left` rule can use the
+// leaver's variables is not measured).
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
+    personal.release_gone();
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
+    loop_if_condition_is_true();
+}
+
+// U2: a reset destroys the texts the round made; the rules that make them
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
+    score_line.destroy();
+    personal.clear();
+}
