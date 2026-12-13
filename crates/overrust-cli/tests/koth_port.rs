@@ -1,9 +1,9 @@
 //! `examples/koth-std` (koth on std) against the benchmark's hand-written
 //! `bench/modes/koth/koth.ovr`, in games that are actually played.
 //!
-//! In the simulator's own worlds `Match Time` is a stand-in and koth ends
-//! in its first tick (docs/design/simulator-fidelity.md, "Known
-//! limitations to revisit"), so a plain `compare` says little. Here both programs get the same probe: a match clock the
+//! In the simulator's own worlds `Match Time` is a stand-in until a
+//! `Set Match Time`, and the probe below does not use koth's own clock
+//! (docs/design/simulator-fidelity.md, "Match state"). Both programs get the same probe: a match clock the
 //! simulator runs, and players teleported onto and off the hill (a
 //! capture, a contest, a second capture, overtime, time up). The two then
 //! differ exactly where the port means to (see
@@ -149,7 +149,7 @@ fn the_port_differs_from_koth_only_where_it_means_to() {
     let port = read("examples/koth-std/main.ovr");
     let d = dir("played");
 
-    // Unprobed, in the simulator's worlds (where koth ends at once).
+    // Unprobed, in the simulator's worlds (koth sets its clock, which the simulator now follows).
     let (same, text) = compare(&d, &orig, &port, &["--scenario", "all"]);
     assert!(same, "{text}");
 

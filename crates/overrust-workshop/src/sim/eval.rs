@@ -1629,6 +1629,7 @@ where
             // time (F4j: 30 read 29.75 after 0.25 s); it holds at 0
             // (`world.match-time-end`).
             let left = set - f64::from(self.tick - at) * super::TICK;
+            self.rely(super::fidelity::MATCH_TIME_TICK.dep());
             if left <= 0.0 {
                 self.rely(super::fidelity::MATCH_TIME_END.dep());
             }

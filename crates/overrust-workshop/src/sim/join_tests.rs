@@ -97,10 +97,12 @@ fn src(rules: &[&str]) -> String {
 fn the_bot_stays_for_the_join_tick_and_the_slot_reads_as_measured() {
     // JF F4 to F6 (runs f1 to f4): the host 33 20 20 20, the AI in Team 1
     // slot 1 31 20 20 20, the AI in Team 2 slot 0 21 10 10 10 (the arrays
-    // append flat). The game joined the AI before the host and the
-    // simulator joins in world order, one tick apart: the AI read as in
-    // game; the host's second sample counts the Team 1 AI, who has joined by
-    // then while bot 1 is still there (30, in game 20).
+    // append flat). The game joined the AI before the host; the simulator
+    // joins in world order (`sched.join-order`, contradicted). The AI's
+    // samples and the host's first read as in game. The host's second
+    // counts the Team 1 AI, who has joined by then while bot 1 is still
+    // there: 30, where the game read 20. That is pinned as the known
+    // contradiction.
     let o = run_cfg(&src(&[FIRST_PASS, SAMPLE]), &jf_config(3, true));
     assert_eq!(
         global(&o, "samp"),
@@ -108,6 +110,7 @@ fn the_bot_stays_for_the_join_tick_and_the_slot_reads_as_measured() {
     );
     let r = relied(&o);
     assert!(!r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
+    assert!(r.iter().any(|x| x == "sched.join-order"), "{r:?}");
     assert!(r.iter().any(|x| x == "sched.join-slot"), "{r:?}");
 }
 
@@ -221,4 +224,42 @@ fn match_time_holds_at_zero_and_says_it_is_unknown() {
     );
     assert_eq!(global(&o, "m1"), "0");
     assert!(relied(&o).iter().any(|x| x == "world.match-time-end"));
+}
+
+#[test]
+fn a_host_alone_does_not_rely_on_the_join_order() {
+    let o = run_cfg(&src(&[FIRST_PASS, SAMPLE]), &jf_config(1, true));
+    assert!(!relied(&o).iter().any(|x| x == "sched.join-order"));
+}
+
+#[test]
+fn a_bot_destroyed_in_the_tick_it_gave_way_fires_one_leave() {
+    // Destroy Dummy Bot on a bot the host's join displaced, in the join
+    // tick: one `Player Left Match`, not two (`sched.destroy-left`).
+    let rules = r#"rule("first") { event { Ongoing - Global; } actions {
+        Create Dummy Bot(Hero(Ana), Team 1, 0, Vector(0, 0, 0), Vector(0, 0, 1));
+    } }
+    rule("joined") { event { Player Joined Match; All; All; } conditions { Is Dummy Bot(Event Player) == False; } actions {
+        Destroy Dummy Bot(Team 1, 0);
+    } }"#;
+    for scripted in [true, false] {
+        let o = run_cfg(&src(&[rules, LEFT_RULES]), &jf_config(1, scripted));
+        assert_eq!(global(&o, "lall"), "1", "{scripted}");
+        assert_eq!(global(&o, "lt1"), "0", "{scripted}");
+        assert!(relied(&o).iter().any(|x| x == "sched.destroy-left"));
+    }
+}
+
+#[test]
+fn match_time_is_counted_in_simulator_ticks_and_a_negative_set_is_zero() {
+    let o = match_time_run(MATCH_TIME_PROBE);
+    assert!(relied(&o).iter().any(|x| x == "world.match-time-tick"));
+    let o = match_time_run(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Match Time(-5);
+            Global.m1 = Match Time;
+        } }"#,
+    );
+    assert_eq!(global(&o, "m1"), "0");
+    assert!(relied(&o).iter().any(|x| x == "world.match-time-negative"));
 }

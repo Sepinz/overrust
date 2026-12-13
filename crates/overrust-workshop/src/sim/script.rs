@@ -278,6 +278,9 @@ where
         let by_host = k == 0 && team == 1;
         let rule = if by_host { JOIN_SLOT } else { JOIN_SLOT_OTHER };
         let left = self.handles("player_left_match");
+        if self.seated < self.present {
+            self.rely(super::fidelity::JOIN_ORDER.dep());
+        }
         for j in taken {
             // The event is fired now and reaches the rules in the next tick,
             // when the bot goes; only unfiltered rules take it.
@@ -670,7 +673,20 @@ where
     /// Player `k` leaves the match: `Player Left Match` fires for it, and
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
+        // A bot that gave way in this tick already fired its leave: one bot
+        // fires at most one (what the game does is not measured:
+        // `sched.destroy-left`).
+        let pending = self
+            .script
+            .displaced
+            .iter()
+            .any(|d| usize::from(d.bot) == k);
         self.remove_player(k);
+        if pending {
+            self.script.displaced.retain(|d| usize::from(d.bot) != k);
+            self.rely(super::fidelity::DESTROY_LEFT.dep());
+            return;
+        }
         self.fire("player_left_match", k, None, 0.0);
     }
 
