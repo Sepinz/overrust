@@ -79,6 +79,13 @@ class Text(unittest.TestCase):
     def test_another_event_is_not_a_leaver(self):
         self.assertFalse(owtext.leaver_storage(owtext.parse(OW.replace("Left", "Joined")), {"total", "kills"}))
 
+    def test_event_player_in_a_global_rule_is_found_through_a_call(self):
+        text = OW.replace("Player Left Match;\n\t\tAll;\n\t\tAll;", "Ongoing - Global;")
+        self.assertFalse(owtext.nobody_there(owtext.parse(text), {"total", "kills"}))
+        self.assertTrue(owtext.nobody_there(owtext.parse(text.replace("s_n", "kills")), {"total", "kills"}))
+        self.assertTrue(owtext.nobody_there(owtext.parse(text.replace("= 2", "= Slot Of(Event Player)").replace(
+            "Event Player.s_n", "Global.total")), {"total", "kills"}))
+
     def test_undeclared(self):
         self.assertFalse(owtext.undeclared(owtext.parse(OW)))
         self.assertTrue(owtext.undeclared(owtext.parse(OW.replace("Global.total = 1", "Global.gone = 1"))))

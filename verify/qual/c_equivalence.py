@@ -8,6 +8,7 @@ import random
 import gen
 import owtext
 from core import Case, Finding, command_of, compile_files, pick_flags, read
+from shapes import shape
 from tool import Work, simulate
 
 
@@ -15,6 +16,19 @@ def cases(ctx, seeds, start=0):
     for mode in gen.MODES:
         for seed in range(start, start + seeds):
             yield Case("equivalence", f"{mode}/{seed}", lambda c, m=mode, s=seed: run(c, m, s))
+    for seed in range(start, start + seeds):
+        yield Case("equivalence", f"shape/{seed}", lambda c, s=seed: bare(c, s))
+
+
+def bare(ctx, seed):
+    """Subroutines that read a bare player variable: compiled, and by no rule without a player, or refused."""
+    s, flags = shape(seed), pick_flags(seed)
+    with Work(s.files) as w:
+        ow, refused = compile_files(ctx, w, flags)
+    ctx.count("equivalence shapes " + ("refused" if refused else "compiled"))
+    if refused:
+        return [refused] if s.valid or refused.kind != "refused" else []
+    return still(ctx, s.declared, s.files, ow, flags)
 
 
 def run(ctx, mode, seed, left=None):
@@ -103,7 +117,9 @@ STATIC = [("leaver storage", owtext.leaver_storage,
            "kept on the player who left, who has no variables (language: W0112 in docs/diagnostics.md)"),
           ("live argument shared", owtext.live_shared,
            "a compiler-made global read by a live argument of a player rule"),
-          ("no player to hold it", owtext.global_on_player, "a compiler-made player variable in a global rule")]
+          ("no player to hold it", owtext.global_on_player, "a compiler-made player variable in a global rule"),
+          ("Event Player where there is none", owtext.nobody_there,
+           "run by a global rule or a global's initial value, where the game gives 0, and nothing said so")]
 
 
 def still(ctx, declared, files, ow, flags):

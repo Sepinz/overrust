@@ -121,6 +121,16 @@ def global_on_player(text, declared):
                    for n in on_event_player(a) if n not in declared})
 
 
+def nobody_there(text, declared):
+    """`Event Player` in a global rule or what it runs: the game gives 0 there, and the compiler refuses
+    it where it sees it (E0407, E0504)."""
+    roots = [r for r in text.rules if event(r) == "Ongoing - Global"]
+    return sorted({(r.title, "Event Player") for r in reach(text, roots) for a in r.conditions + r.actions
+                   if "Event Player" in bare(a) and not on_event_player(a)}
+                  | {(r.title, f"Event Player.{n}") for r in reach(text, roots) for a in r.conditions + r.actions
+                     for n in on_event_player(a) if n in declared})
+
+
 def undeclared(text):
     """Variables the rules use and the variables section does not list."""
     names = set()

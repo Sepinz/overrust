@@ -76,7 +76,7 @@ def shape(seed):
     tests = []
     for i in range(r.randint(1, 3)):
         tests.append(["#[test]", f"fn checks_{i}() {{", "    " + r.choice(ways), "    assert(total == total);", "}"])
-    names = {"ready", "total", "kills", "scores", "spot_x", "spot_y", "aim", "warm", "cold"}
+    names = {"ready", "total", "kills", "scores", "spot", "spot_x", "spot_y", "aim", "warm", "cold"}
     return Shape({"main.ovr": "\n".join(out) + "\n"}, tests, valid, names)
 
 

@@ -288,6 +288,13 @@ global t: Number;
 #[subroutine] fn f(n: Number) -> Number { let r = n * t; wait(1); return r + r * r; }
 rule "g" { t = f(t); }""", lambda p: p.same_report("#[test] fn x() { assert_eq(f(3), 0); }", "stats", "--by-function"))
 
+known("N5", "a global initialiser reaches a bare player variable through a subroutine, and nothing is said", """
+global total: Number; player kills: Number = 2;
+#[subroutine] fn score() { let a = kills + 1; wait(1); total = a * a; }
+fn f() -> Number { score(); return 1; }
+global first: Number = f();
+rule "d" on died(team: All, player: All) { score(); }""", refuses("E0407"))
+
 
 def _same(p, extra):
     if p.text() != p.text(extra=extra):
