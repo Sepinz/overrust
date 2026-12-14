@@ -103,6 +103,18 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     }
 }
 
+/// Is a player given where `v` takes a point? The value then reads where
+/// the player stands, as `Position Of` does. Only a value that is a player
+/// by its own type is seen, not a variable that holds one.
+fn player_as_point(prog: &Program, v: overrust_catalog::ValueId, args: &[ExprId]) -> bool {
+    let params = &catalog().value(v).params;
+    args.iter().zip(params.iter()).any(|(&a, p)| {
+        p.ty.base == BaseTy::Vector
+            && matches!(prog.expr(a), Expr::Value(w, _)
+                if catalog().value(*w).ret.base == BaseTy::Player)
+    })
+}
+
 impl Deps {
     pub(crate) fn of(prog: &Program, ops: &[Op], conds: &[ExprId]) -> Deps {
         let mut d = Deps::default();
@@ -150,6 +162,7 @@ impl Deps {
                             Kind::Event => self.event = true,
                             Kind::Stable => {}
                         }
+                        self.volatile |= player_as_point(prog, *v, args);
                         for &a in args.iter() {
                             self.walk(prog, ops, a);
                         }
@@ -205,6 +218,7 @@ fn sampling(prog: &Program, ops: &[Op], e: ExprId) -> Sampling {
         _ if !matches!(op, Op::GlobalVar | Op::PlayerVar) && kind(op, v) == Kind::Volatile => {
             Sampling::Unmeasured
         }
+        _ if player_as_point(prog, v, args) => Sampling::Unmeasured,
         _ => Sampling::OnChange,
     };
     args.iter()

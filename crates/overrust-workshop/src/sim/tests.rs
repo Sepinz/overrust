@@ -983,6 +983,43 @@ fn being_on_the_objective_changes_without_an_event() {
 }
 
 #[test]
+fn a_player_given_as_a_point_moves_without_an_event() {
+    // `Distance Between(Event Player, p)` reads where the player stands, as
+    // `Position Of` does. Two points do not move.
+    let rule = |cond: &str| {
+        let src = prog(&format!(
+            "rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a += 1; }} }}"
+        ));
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&src, 0, &mut d);
+        assert!(!d.has_errors(), "{cond}: {:?}", d.list);
+        p
+    };
+    let cfg = Config {
+        ticks: 200,
+        ..Config::default()
+    };
+    for (cond, moves) in [
+        ("Distance Between(Event Player, Vector(0, 0, 0)) > 5", true),
+        ("Distance Between(Vector(0, 0, 0), Host Player) > 5", true),
+        ("Distance Between(Global.a, Vector(0, 0, 0)) > 5", false),
+        (
+            "Distance Between(Position Of(Event Player), Global.a) > 5",
+            true,
+        ),
+    ] {
+        let p = rule(cond);
+        let s = onchange::Sampling::of(&p, eval::ops(), &p.rules[0].conditions);
+        assert_eq!(s != onchange::Sampling::OnChange, moves, "{cond}");
+        let (o, _) = profile_on_change(&p, &cfg);
+        let w = o.rules[0];
+        assert!(w.condition_checks > 100, "{cond}: {w:?}");
+        let strict = w.on_change_strict.expect("counted").checks;
+        assert_eq!(strict == w.condition_checks, moves, "{cond}: {w:?}");
+    }
+}
+
+#[test]
 fn the_alternative_rule_order_runs_player_rules_first() {
     // A later tick: in the first, the global rules' first pass comes before
     // any player rule in either schedule (measured, `s1-init-order`).
