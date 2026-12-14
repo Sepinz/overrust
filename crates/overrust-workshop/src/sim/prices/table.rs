@@ -23,7 +23,8 @@ pub const TABLES: [Table; 2] = [Table::Dec2026, Table::Dec2026Refit];
 pub struct Price {
     pub name: &'static str,
     pub price: f64,
-    /// 95% interval from the fit's covariance (no session term).
+    /// Interval from the fit's covariance (no session term): 1.96 s.d. in
+    /// `fitted-2026-12`, [`fitted_1213::T3`] in its refit.
     pub low: f64,
     pub high: f64,
     pub basis: Basis,
@@ -33,7 +34,7 @@ pub struct Price {
     pub session: &'static str,
 }
 
-/// A class counted as 0, with the fit's 95% bounds for it.
+/// A class counted as 0, with the fit's bounds for it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zero {
     pub name: &'static str,

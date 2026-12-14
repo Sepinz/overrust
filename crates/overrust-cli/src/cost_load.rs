@@ -285,7 +285,7 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         None => s.push_str("null"),
     }
     if let Some(t) = j.fitted {
-        crate::cost_fitted::table_json(&mut s, t);
+        crate::cost_fitted::table_json(&mut s, t, overrust_workshop::sim::unchanged_distances(p));
     }
     s.push_str(",\"scenarios\":[");
     for (k, r) in runs.iter().enumerate() {

@@ -186,3 +186,85 @@ fn the_tables_never_enter_the_default_report() {
         }
     }
 }
+
+/// 50 rules on one condition, behind a gate that is open.
+fn gated(name: &str, condition: &str, extra: &[&str]) -> String {
+    let dir = std::env::temp_dir().join(format!("overrust-refit-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ow = dir.join("gated.ow");
+    let rules: String = (0..50)
+        .map(|k| {
+            format!(
+                "rule(\"r{k}\") {{ event {{ Ongoing - Global; }} conditions {{ {condition} }} }}\n"
+            )
+        })
+        .collect();
+    std::fs::write(&ow, format!("variables {{ global: 0: p 1: q }}\n{rules}")).unwrap();
+    let out = cost(&ow, extra);
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+const DISTANCE: &str = "Distance Between(Global.p, Global.q) == -1;";
+
+#[test]
+fn a_distance_condition_on_unchanged_inputs_is_a_known_underestimate() {
+    let t = gated("dist", DISTANCE, &["--prices", NEW]);
+    assert!(
+        t.contains("KNOWN UNDERESTIMATE: 50 rules have a condition with `Distance Between`"),
+        "{t}"
+    );
+    let j = gated("distj", DISTANCE, &["--json", "--prices", NEW]);
+    assert!(j.contains("\"known_underestimate\":{\"rules\":50,"), "{j}");
+    // Charged nothing, where the game charged about 3.
+    assert!(load(&j) < 0.1, "{}", load(&j));
+}
+
+#[test]
+fn other_conditions_are_not_a_known_underestimate() {
+    for (name, c) in [
+        ("plain", "Global.p == Global.q;"),
+        // Checked every tick anyway, and charged for it.
+        (
+            "clock",
+            "Distance Between(Global.p, Global.q) == Total Time Elapsed;",
+        ),
+    ] {
+        let t = gated(name, c, &["--prices", NEW]);
+        assert!(!t.contains("KNOWN UNDERESTIMATE"), "{name}\n{t}");
+        let j = gated(name, c, &["--json", "--prices", NEW]);
+        assert!(j.contains("\"known_underestimate\":{\"rules\":0,"), "{j}");
+    }
+    let old = gated("distold", DISTANCE, &["--prices", OLD]);
+    assert!(!old.contains("KNOWN UNDERESTIMATE"), "{old}");
+}
+
+#[test]
+fn the_interval_is_described_by_its_coverage_and_never_as_95_percent() {
+    let hello = root().join("examples/hello.ovr");
+    let t = cost(&hello, &["--prices", NEW]);
+    let at = t.find("fitted load estimate").unwrap();
+    let end = t[at..].find("(the tick budget stays").unwrap() + at;
+    let part = &t[at..end];
+    for want in [
+        "rev 2",
+        "3.18",
+        "four sittings",
+        "24 of 26",
+        "negative, which is a misfit",
+        "one sitting: its spread between sittings is unknown",
+    ] {
+        assert!(part.contains(want), "missing `{want}` in\n{part}");
+    }
+    assert!(!part.contains("95%"), "{part}");
+    assert!(!part.contains("cannot tell them from 0"), "{part}");
+    let j = cost(&hello, &["--json", "--prices", NEW]);
+    let table = &j[..j.find("\"scenarios\":").unwrap()];
+    assert!(
+        table.contains("24 of 26") && !table.contains("95%"),
+        "{table}"
+    );
+    // The old table's text stays as it was.
+    let old = cost(&hello, &["--prices", OLD]);
+    assert!(old.contains("95% for the PRICED classes only"), "{old}");
+}

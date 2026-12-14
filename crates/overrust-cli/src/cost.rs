@@ -113,6 +113,8 @@ struct Ctx<'a> {
     fitted: Option<Table>,
     /// Entity kinds the text uses that `fitted-2026-12` never measured.
     kinds: String,
+    /// Rules the refit is known to charge too little for.
+    distances: usize,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -197,6 +199,7 @@ pub fn report(
         } else {
             String::new()
         },
+        distances: overrust_workshop::sim::unchanged_distances(&p),
     };
     let mut s = String::new();
     summary(&mut s, &p, &runs, (goal, mode), &cx);
@@ -298,7 +301,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
     if let Some(t) = cx.fitted {
-        crate::cost_fitted::lines(s, t, runs, cx.model, &cx.kinds);
+        crate::cost_fitted::lines(s, t, runs, cx.model, &cx.kinds, cx.distances);
     }
     for r in runs {
         let _ = writeln!(

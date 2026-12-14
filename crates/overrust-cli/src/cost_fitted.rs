@@ -6,7 +6,7 @@
 //! Work the table cannot price is counted and shown apart, never priced 0:
 //! `not priced` (Nearest Walkable Position, player state re-issues, array
 //! copies, bots present) and `assumed 0` (actions, condition checks, calls,
-//! `Start Rule`, reevaluation: the fit cannot tell them from 0).
+//! `Start Rule`, reevaluation).
 
 use crate::cost::Run;
 use crate::cost_load::MODELS;
@@ -62,14 +62,39 @@ fn status(s: &mut String, t: Table) {
 }
 
 /// The text report's section for a fitted table.
-pub(crate) fn lines(s: &mut String, t: Table, runs: &[Run], model: ConditionModel, kinds: &str) {
+pub(crate) fn lines(
+    s: &mut String,
+    t: Table,
+    runs: &[Run],
+    model: ConditionModel,
+    kinds: &str,
+    distances: usize,
+) {
+    let interval_is = match t {
+        Table::Dec2026 => format!(
+            "95% for the PRICED classes only (the fit's covariance and a {:.1}% session term)",
+            fitted::SESSION_SD * 100.0
+        ),
+        Table::Dec2026Refit => fitted_1213::INTERVAL.to_string(),
+    };
     let _ = writeln!(
         s,
-        "\nfitted load estimate, Server Load Average added ({}): the interval is 95% for the PRICED classes only (the fit's covariance and a {:.1}% session term); it leaves out the uncertainty of the classes assumed 0, which the second block adds",
-        t.version(),
-        fitted::SESSION_SD * 100.0
+        "\nfitted load estimate, Server Load Average added ({}): the interval is {interval_is}; it leaves out the uncertainty of the classes assumed 0, which the second block adds",
+        t.version()
     );
     status(s, t);
+    if t == Table::Dec2026Refit && distances > 0 {
+        let _ = writeln!(
+            s,
+            "  KNOWN UNDERESTIMATE: {distances} {} a condition with {}",
+            if distances == 1 {
+                "rule has"
+            } else {
+                "rules have"
+            },
+            fitted_1213::UNDERESTIMATE
+        );
+    }
     let _ = write!(s, "  {:<25}", "conditions");
     for r in runs {
         let _ = write!(s, "{:>24}", r.scenario.name);
@@ -85,7 +110,11 @@ pub(crate) fn lines(s: &mut String, t: Table, runs: &[Run], model: ConditionMode
     }
     let _ = writeln!(
         s,
-        "  with the assumed-0 classes at the bounds of their own fit (not a 95% interval: the bounds are added, not combined)"
+        "  with the assumed-0 classes at the bounds of their own fit (not {}: the bounds are added, not combined)",
+        match t {
+            Table::Dec2026 => "a 95% interval",
+            Table::Dec2026Refit => "an interval of known coverage",
+        }
     );
     for (m, label) in MODELS {
         let _ = write!(s, "  {label:<25}");
@@ -124,7 +153,12 @@ pub(crate) fn lines(s: &mut String, t: Table, runs: &[Run], model: ConditionMode
     }
     let _ = writeln!(
         s,
-        "  assumed 0 (the fit cannot tell them from 0), per second, conditions {}:",
+        "  assumed 0 ({}), per second, conditions {}:",
+        match t {
+            Table::Dec2026 => "the fit cannot tell them from 0",
+            Table::Dec2026Refit =>
+                "the fit's intervals hold 0; Start Rule's is mostly negative, which is a misfit",
+        },
         model.name()
     );
     for r in runs {
@@ -310,7 +344,8 @@ pub(crate) fn scenario_json(s: &mut String, t: Table, r: &Run) {
 }
 
 /// The table itself, with its provenance: the report's `load_estimate`.
-pub(crate) fn table_json(s: &mut String, t: Table) {
+/// `distances` counts the program's rules the refit charges too little for.
+pub(crate) fn table_json(s: &mut String, t: Table, distances: usize) {
     s.push_str(",\"load_estimate\":{\"table\":");
     string(s, t.name());
     s.push_str(",\"version\":");
@@ -332,9 +367,28 @@ pub(crate) fn table_json(s: &mut String, t: Table) {
         s.push('}');
     }
     s.push(']');
+    if t == Table::Dec2026Refit {
+        let _ = write!(
+            s,
+            ",\"known_underestimate\":{{\"rules\":{distances},\"what\":"
+        );
+        string(s, fitted_1213::UNDERESTIMATE);
+        s.push('}');
+    }
+    let interval_is = match t {
+        Table::Dec2026 => "95% for the priced classes only",
+        Table::Dec2026Refit => fitted_1213::INTERVAL,
+    };
+    s.push_str(",\"unit\":\"Server Load Average per 1000 occurrences a second\",\"interval\":");
+    string(
+        s,
+        &format!(
+            "low/high: {interval_is}; bound_low/bound_high add the fit bounds of the assumed-0 classes"
+        ),
+    );
     let _ = write!(
         s,
-        ",\"unit\":\"Server Load Average per 1000 occurrences a second\",\"interval\":\"low/high: 95% for the priced classes only; bound_low/bound_high add the fit bounds of the assumed-0 classes\",\"session_sd\":{},\"priced\":[",
+        ",\"session_sd\":{},\"priced\":[",
         num(fitted::SESSION_SD)
     );
     for (i, p) in t.priced().iter().enumerate() {

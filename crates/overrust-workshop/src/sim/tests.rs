@@ -1028,6 +1028,49 @@ fn a_player_given_as_a_point_moves_without_an_event() {
 }
 
 #[test]
+fn a_distance_the_on_change_count_keeps_is_found() {
+    // The strict count makes one check of each of the first five and then
+    // none; in game such conditions cost load (S12, L2:S12_distance).
+    for (cond, want) in [
+        ("Distance Between(Global.a, Global.b) == -1", 1),
+        (
+            "Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) == -1",
+            1,
+        ),
+        ("(1 + Distance Between(Global.a, Global.b)) > 3", 1),
+        (
+            "Is Alive(Event Player) == (Distance Between(Global.a, Global.b) > 3)",
+            1,
+        ),
+        // Counted every tick already.
+        ("Distance Between(Event Player, Global.a) < 10", 0),
+        (
+            "Distance Between(Position Of(Event Player), Global.a) < 10",
+            0,
+        ),
+        (
+            "Distance Between(Global.a, Global.b) < Total Time Elapsed",
+            0,
+        ),
+        // No distance: unchanged sums and vectors cost nothing in game.
+        ("Vector(Global.a, 2, 3) == Vector(4, 5, 6)", 0),
+    ] {
+        for (disabled, want) in [("", want), ("disabled ", 0)] {
+            let mut d = Diagnostics::new();
+            let p = parse_workshop(
+                &prog(&format!(
+                    "{disabled}rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a = 1; }} }}"
+                )),
+                0,
+                &mut d,
+            );
+            assert!(!d.has_errors(), "{cond}: {:?}", d.list);
+            assert_eq!(onchange::unchanged_distances(&p), want, "{disabled}{cond}");
+        }
+    }
+}
+
+#[test]
 fn the_alternative_rule_order_runs_player_rules_first() {
     // A later tick: in the first, the global rules' first pass comes before
     // any player rule in either schedule (measured, `s1-init-order`).
