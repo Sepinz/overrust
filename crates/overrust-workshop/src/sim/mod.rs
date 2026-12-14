@@ -58,7 +58,7 @@ use crate::special::Special;
 pub use eval::CREATIONS;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
-pub use onchange::unchanged_distances;
+pub use onchange::{checked_every_tick, unchanged_distances};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;

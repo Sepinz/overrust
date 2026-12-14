@@ -203,7 +203,7 @@ Walkable Position, progress bars, player state re-issues, array copies and bots 
 intervals for them hold 0 (the one for `Start Rule` is mostly negative, which
 is a misfit). One **known underestimate**: a condition on `Distance Between`
 whose inputs do not change is charged nothing, and in game 50 such rules added
-3 to 7 load; the report counts a program's rules of that form. The table is a draft (chi2/dof 2.8; the bar is 2), and the
+3 to 7 load; the report counts a program's rules of that form. A condition that gives a player as a point (`Distance Between(Event Player, p)`) is charged every check by this table only: the registered `on change` counts miss that the player walks, and stay so to keep figures comparable (`cond.unchanged` in [fidelity.md](fidelity.md)). The table is a draft (chi2/dof 2.8; the bar is 2), and the
 tick budget (`sched.tick-budget`, 100,000 units of an action 1 and a value
 0.25) stays in the registered units: it has no fit yet, because no closure
 has been tied to a measured amount of work.

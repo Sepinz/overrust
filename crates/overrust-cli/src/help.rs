@@ -442,7 +442,11 @@ OPTIONS:
                           assumed-0 classes at their fit bounds. A rule with
                           a condition on `Distance Between` whose inputs do
                           not change is charged too little; the report counts
-                          them. Work it cannot price (Nearest
+                          them. A condition that gives a player as a point
+                          is charged every check here only: the registered
+                          on-change counts miss that the player walks, and
+                          stay so to keep figures comparable.
+                          Work it cannot price (Nearest
                           Walkable Position, progress bars, player state
                           re-issues, array copies, bots present) is
                           counted and reported

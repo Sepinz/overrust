@@ -284,8 +284,9 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         }
         None => s.push_str("null"),
     }
-    if let Some(t) = j.fitted {
-        crate::cost_fitted::table_json(&mut s, t, overrust_workshop::sim::unchanged_distances(p));
+    let fitted = j.fitted.map(|t| crate::cost_fitted::Fitted::new(t, p));
+    if let Some(f) = &fitted {
+        crate::cost_fitted::table_json(&mut s, f);
     }
     s.push_str(",\"scenarios\":[");
     for (k, r) in runs.iter().enumerate() {
@@ -333,8 +334,8 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
             }),
             _ => s.push_str("null"),
         }
-        if let Some(t) = j.fitted {
-            crate::cost_fitted::scenario_json(&mut s, t, r);
+        if let Some(f) = &fitted {
+            crate::cost_fitted::scenario_json(&mut s, f, r);
         }
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
@@ -365,11 +366,12 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
                 (Some(pr), Some(sec)) => estimate_object(&mut s, &pr.estimate(&w, sec)),
                 _ => s.push_str("null"),
             }
-            if let (Some(t), Some(sec)) = (j.fitted, r.rate_seconds()) {
+            if let (Some(f), Some(sec)) = (&fitted, r.rate_seconds()) {
                 s.push_str(",\"load_estimate\":");
                 crate::cost_fitted::estimate_json(
                     &mut s,
-                    &t.estimate(&w, &rule.entities, sec),
+                    &f.table
+                        .estimate(&f.rule(i, &rule, j.conditions), &rule.entities, sec),
                     sec,
                     false,
                 );

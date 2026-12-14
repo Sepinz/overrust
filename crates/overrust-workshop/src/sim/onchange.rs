@@ -18,6 +18,12 @@
 //! * an event-driven input changed and a condition reads one: who is
 //!   alive, heroes, teams, slots, bots, players joining and leaving.
 //!
+//! These counts are the registered measure (T1), so their definition is
+//! frozen, with one known undercount: a player given where a value takes a
+//! point (`Distance Between(Event Player, p)`) is read as a function of its
+//! arguments, though the player walks. Only the opt-in table
+//! `fitted-2026-12-13` corrects that ([`checked_every_tick`]).
+//!
 //! Nothing here writes to the simulation's state.
 
 use super::SimPlayer;
@@ -30,6 +36,9 @@ use overrust_catalog::{BaseTy, Tags, catalog};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Deps {
     volatile: bool,
+    /// A player is given as a point ([`player_as_point`]). Not `volatile`,
+    /// which the registered counts follow.
+    point: bool,
     event: bool,
     globals: Vec<u16>,
     /// Player variables read of the event player.
@@ -162,7 +171,7 @@ impl Deps {
                             Kind::Event => self.event = true,
                             Kind::Stable => {}
                         }
-                        self.volatile |= player_as_point(prog, *v, args);
+                        self.point |= player_as_point(prog, *v, args);
                         for &a in args.iter() {
                             self.walk(prog, ops, a);
                         }
@@ -174,13 +183,31 @@ impl Deps {
     }
 }
 
+/// By rule: is it enabled, and do its conditions read where a player stands
+/// only by giving the
+/// player as a point? The on-change counts (the registered measure, kept as
+/// it is) charge such a rule no check while the player walks; the opt-in
+/// fitted table charges it every check, as for `Position Of`.
+pub fn checked_every_tick(prog: &Program) -> Vec<bool> {
+    let ops = super::eval::ops();
+    prog.rules
+        .iter()
+        .map(|r| {
+            let d = Deps::of(prog, ops, &r.conditions);
+            !r.disabled && d.point && !d.volatile
+        })
+        .collect()
+}
+
 /// Rules with a condition that holds a `Distance Between` the on-change
 /// model checks only when something they read changes: it counts the
 /// distance as a function of its arguments. In game such conditions cost
 /// load while nothing changed (checks S12 and L2:S12_distance), where
 /// unchanged variables, sums and vectors cost none (A18, L2:S12_sum,
 /// L2:S12_vector): the game does not treat a distance as this model does.
-/// Accounting only; what a rule does is the same either way.
+/// Accounting only; what a rule does is the same either way. The rules of
+/// [`checked_every_tick`] are left out: the table that reports this count
+/// charges their every check.
 pub fn unchanged_distances(prog: &Program) -> usize {
     fn holds(prog: &Program, ops: &[Op], e: ExprId) -> bool {
         match prog.expr(e) {
@@ -196,7 +223,10 @@ pub fn unchanged_distances(prog: &Program) -> usize {
     prog.rules
         .iter()
         .filter(|r| !r.disabled && r.conditions.iter().any(|&c| holds(prog, ops, c)))
-        .filter(|r| !Deps::of(prog, ops, &r.conditions).volatile)
+        .filter(|r| {
+            let d = Deps::of(prog, ops, &r.conditions);
+            !d.volatile && !d.point
+        })
         .count()
 }
 

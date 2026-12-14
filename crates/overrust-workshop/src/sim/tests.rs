@@ -991,39 +991,66 @@ fn being_on_the_objective_changes_without_an_event() {
 }
 
 #[test]
-fn a_player_given_as_a_point_moves_without_an_event() {
+fn a_player_given_as_a_point_moves_but_the_registered_count_stays() {
     // `Distance Between(Event Player, p)` reads where the player stands, as
-    // `Position Of` does. Two points do not move.
-    let rule = |cond: &str| {
+    // `Position Of` does, so a run records it as sampled. The on-change
+    // counts are the registered measure (T1) and are KNOWN to miss it: they
+    // charge the first check only. Do not "fix" them here: that moves
+    // registered figures (+7.6% over the corpus). The corrected count is
+    // `checked_every_tick`, for the opt-in fitted table only.
+    let cfg = Config {
+        ticks: 200,
+        ..Config::default()
+    };
+    // `registered`: the checks charged, `None` for every one. Four players
+    // join; `Host Player` is looked at again when one does.
+    for (cond, sampled, registered, corrected) in [
+        (
+            "Distance Between(Event Player, Vector(0, 0, 0)) > 5",
+            true,
+            Some(4),
+            true,
+        ),
+        (
+            "Distance Between(Vector(0, 0, 0), Host Player) > 5",
+            true,
+            Some(10),
+            true,
+        ),
+        // Two points that do not move.
+        (
+            "Distance Between(Global.b, Vector(0, 0, 0)) > 5",
+            false,
+            Some(4),
+            false,
+        ),
+        // Counted every tick by the registered measure too.
+        (
+            "Distance Between(Position Of(Event Player), Global.b) > 5",
+            true,
+            None,
+            false,
+        ),
+    ] {
         let src = prog(&format!(
             "rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a += 1; }} }}"
         ));
         let mut d = Diagnostics::new();
         let p = parse_workshop(&src, 0, &mut d);
         assert!(!d.has_errors(), "{cond}: {:?}", d.list);
-        p
-    };
-    let cfg = Config {
-        ticks: 200,
-        ..Config::default()
-    };
-    for (cond, moves) in [
-        ("Distance Between(Event Player, Vector(0, 0, 0)) > 5", true),
-        ("Distance Between(Vector(0, 0, 0), Host Player) > 5", true),
-        ("Distance Between(Global.a, Vector(0, 0, 0)) > 5", false),
-        (
-            "Distance Between(Position Of(Event Player), Global.a) > 5",
-            true,
-        ),
-    ] {
-        let p = rule(cond);
         let s = onchange::Sampling::of(&p, eval::ops(), &p.rules[0].conditions);
-        assert_eq!(s != onchange::Sampling::OnChange, moves, "{cond}");
+        assert_eq!(s != onchange::Sampling::OnChange, sampled, "{cond}");
+        assert_eq!(onchange::checked_every_tick(&p), [corrected], "{cond}");
+        let mut off = p.clone();
+        off.rules[0].disabled = true;
+        assert_eq!(onchange::checked_every_tick(&off), [false], "{cond}");
         let (o, _) = profile_on_change(&p, &cfg);
         let w = o.rules[0];
         assert!(w.condition_checks > 100, "{cond}: {w:?}");
-        let strict = w.on_change_strict.expect("counted").checks;
-        assert_eq!(strict == w.condition_checks, moves, "{cond}: {w:?}");
+        for n in [w.on_change, w.on_change_strict] {
+            let checks = n.expect("counted").checks;
+            assert_eq!(checks, registered.unwrap_or(w.condition_checks), "{cond}");
+        }
     }
 }
 
@@ -1042,8 +1069,9 @@ fn a_distance_the_on_change_count_keeps_is_found() {
             "Is Alive(Event Player) == (Distance Between(Global.a, Global.b) > 3)",
             1,
         ),
-        // Counted every tick already.
+        // The fitted table charges every check (`checked_every_tick`).
         ("Distance Between(Event Player, Global.a) < 10", 0),
+        // Counted every tick already.
         (
             "Distance Between(Position Of(Event Player), Global.a) < 10",
             0,
