@@ -1,5 +1,8 @@
 //! Workshop IR, emitter and element counting.
 
+// `sim/fidelity.rs` numbers its registry with one macro step per entry.
+#![recursion_limit = "256"]
+
 pub mod analysis;
 pub mod build;
 pub mod check;

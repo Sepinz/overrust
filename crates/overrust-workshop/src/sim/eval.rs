@@ -557,6 +557,64 @@ where
         }
     }
 
+    /// Whether expression `e` is true, as a condition takes it: a number,
+    /// a Bool and Null are measured; of any other kind of value it is the
+    /// simulator's choice (`fidelity::TRUTHINESS`).
+    pub(crate) fn eval_true(&mut self, e: ExprId, ev: Option<u8>) -> bool {
+        let v = self.eval(e, ev);
+        self.truth(&v)
+    }
+
+    fn truth(&mut self, v: &Value) -> bool {
+        if !v.is_numeric() {
+            self.rely(super::fidelity::TRUTHINESS.dep());
+        }
+        v.truthy()
+    }
+
+    /// Whether `e` is a constant the parser kept as one.
+    pub(crate) fn constant(&self, e: ExprId) -> bool {
+        match self.prog.expr(e) {
+            Expr::Num(_) | Expr::Literal(..) => true,
+            Expr::Value(v, args) => {
+                matches!(
+                    self.ops[usize::from(v.0)],
+                    Op::Number | Op::Bool(_) | Op::Null
+                ) && args.iter().all(|&a| self.constant(a))
+            }
+            _ => false,
+        }
+    }
+
+    /// Does this condition only count players against a constant, as the
+    /// one every `#[test]` starts with does? The tests wait a tick more
+    /// after it, so when exactly it is seen decides nothing, and recording
+    /// it would put `sched.wait-until` beside every test.
+    pub(crate) fn waits_for_joins(&self, e: ExprId) -> bool {
+        let counts = |a: ExprId| {
+            matches!(self.prog.expr(a), Expr::Value(v, _)
+                if matches!(self.ops[usize::from(v.0)], Op::CountPlayers(Life::Any)))
+        };
+        matches!(self.prog.expr(e), Expr::Value(_, args)
+            if args.iter().any(|&a| counts(a))
+                && args.iter().all(|&a| counts(a) || self.constant(a)))
+    }
+
+    /// One element is taken of the list `args[0]`: when that is a list of
+    /// several players as the game gives it, its order decides which
+    /// (`fidelity::PLAYER_ORDER`).
+    fn picks_player(&mut self, args: &[ExprId], list: &[Value]) {
+        if list.len() > 1
+            && let Some(Expr::Value(v, _)) = args.first().map(|&e| self.prog.expr(e))
+            && matches!(
+                self.ops[usize::from(v.0)],
+                Op::Players(_) | Op::WithinRadius | Op::OnHero | Op::InSlot
+            )
+        {
+            self.rely(super::fidelity::PLAYER_ORDER.dep());
+        }
+    }
+
     fn num_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> f64 {
         let v = self.arg(args, i, ev);
         self.num_rely(&v)
@@ -573,6 +631,7 @@ where
                 | Value::Array(_)
                 | Value::Str(_)
                 | Value::Player(_)
+                | Value::Enum(..)
                 | Value::Opaque(_)
         ) {
             self.rely(super::fidelity::NUM_COERCION.dep());
@@ -585,6 +644,14 @@ where
         use super::fidelity as f;
         match op {
             Arith::Mod if b < 0.0 => self.rely(f::MOD_NEGATIVE_DIVISOR.dep()),
+            // The powers check A17 read, and the rest of their kind.
+            Arith::Pow if a < 0.0 || (a == 0.0 && b < 0.0) => {
+                let read = (a == -2.0 && [2.0, 3.0, 0.5, 1.0, 0.0].contains(&b))
+                    || (a == 0.0 && b == -1.0);
+                if !read {
+                    self.rely(f::NUM_POWER_NEGATIVE_OTHER.dep());
+                }
+            }
             _ => {}
         }
         let a = match op {
@@ -633,7 +700,11 @@ where
                 }
                 None => [0.0; 3],
             },
-            v => [v.to_num(), 0.0, 0.0],
+            Value::Null => [0.0; 3],
+            v => {
+                self.rely(super::fidelity::VECTOR_ARGUMENT.dep());
+                [v.to_num(), 0.0, 0.0]
+            }
         }
     }
 
@@ -691,6 +762,9 @@ where
             Op::Script(q) => {
                 let vals = self.take_args(args, ev);
                 let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
+                    if matches!(q, Query::InSpawn) {
+                        self.rely(super::fidelity::HERO_SELECT.dep());
+                    }
                     self.query(q, &vals, ev)
                 } else if matches!(q, Query::IsBot) {
                     // The standard worlds ignore Create Dummy Bot: nobody
@@ -871,7 +945,7 @@ where
             Op::And | Op::Or => {
                 let l = self.arg(args, 0, ev);
                 let r = self.arg(args, 1, ev);
-                let decides = l.truthy() != matches!(op, Op::And);
+                let decides = self.truth(&l) != matches!(op, Op::And);
                 let pick = if decides { l } else { r };
                 match pick {
                     Value::Bool(_) => pick,
@@ -881,7 +955,10 @@ where
                     }
                 }
             }
-            Op::Not => Value::Bool(!self.arg(args, 0, ev).truthy()),
+            Op::Not => {
+                let v = self.arg(args, 0, ev);
+                Value::Bool(!self.truth(&v))
+            }
             Op::Compare => {
                 let l = self.arg(args, 0, ev);
                 let o = self.arg(args, 1, ev);
@@ -914,7 +991,8 @@ where
                 })
             }
             Op::IfThenElse => {
-                if self.arg(args, 0, ev).truthy() {
+                let v = self.arg(args, 0, ev);
+                if self.truth(&v) {
                     self.arg(args, 1, ev)
                 } else {
                     self.arg(args, 2, ev)
@@ -1171,6 +1249,7 @@ where
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
         }
+        self.picks_player(args, &a);
         a.get(i as usize).cloned().unwrap_or(Value::ZERO)
     }
 
@@ -1238,18 +1317,16 @@ where
                 }
             },
             // Like indexing: 0 for an empty array (check A4).
-            Op::FirstOf => self
-                .arg(args, 0, ev)
-                .items()
-                .first()
-                .cloned()
-                .unwrap_or(Value::ZERO),
-            Op::LastOf => self
-                .arg(args, 0, ev)
-                .items()
-                .last()
-                .cloned()
-                .unwrap_or(Value::ZERO),
+            Op::FirstOf | Op::LastOf => {
+                let a = self.arg(args, 0, ev).items();
+                self.picks_player(args, &a);
+                let x = if matches!(op, Op::FirstOf) {
+                    a.first()
+                } else {
+                    a.last()
+                };
+                x.cloned().unwrap_or(Value::ZERO)
+            }
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
@@ -1325,11 +1402,11 @@ where
             let r = self.eval(f, ev);
             self.elems.pop();
             match op {
-                Op::Filtered if r.truthy() => out.push(x.clone()),
+                Op::Filtered if self.truth(&r) => out.push(x.clone()),
                 Op::Mapped => out.push(r),
-                Op::Sorted => ranks.push((r.to_num(), x.clone())),
-                Op::ForAll if !r.truthy() => return Value::Bool(false),
-                Op::ForAny if r.truthy() => return Value::Bool(true),
+                Op::Sorted => ranks.push((self.num_rely(&r), x.clone())),
+                Op::ForAll if !self.truth(&r) => return Value::Bool(false),
+                Op::ForAny if self.truth(&r) => return Value::Bool(true),
                 _ => {}
             }
         }
@@ -1338,6 +1415,14 @@ where
             Op::ForAny => Value::Bool(false),
             Op::Sorted => {
                 ranks.sort_by(|a, b| a.0.total_cmp(&b.0));
+                // Equal ranks keep the order of the array; two equal
+                // elements are the same either way.
+                if ranks
+                    .windows(2)
+                    .any(|w| super::value::num_eq(w[0].0, w[1].0).0 && !w[0].1.same(&w[1].1))
+                {
+                    self.rely(super::fidelity::ARRAY_SORT_TIES.dep());
+                }
                 Value::array(ranks.into_iter().map(|r| r.1).collect())
             }
             _ => Value::array(out),
@@ -1595,6 +1680,9 @@ where
                 }
                 let t = self.arg(args, 0, ev);
                 let vals = self.take_args(args.get(1..).unwrap_or_default(), ev);
+                if vals.iter().any(super::value::text_edge) {
+                    self.rely(super::fidelity::TEXT_NUMBER_EDGE.dep());
+                }
                 let s = match &t {
                     Value::Str(t) => format_text(t, &vals),
                     t => format_text(&t.to_string(), &vals),
