@@ -357,18 +357,37 @@ pub struct Ran<'t> {
     pub test: &'t TestInfo,
     pub verdict: Verdict,
     pub reliance: Reliance,
+    /// Why values may have been shared in a failed test's own build.
+    pub shared: Vec<String>,
 }
 
-/// Runs the chosen tests, each compiled with `opts` and `compile`.
+/// Warnings that two runs of a body share what it stores. A test's own
+/// build can have one that the mode does not: there the test calls too.
+const SHARED: [&str; 4] = ["W0106", "W0109", "W0110", "W0112"];
+
+/// Those of `c` that `mode` does not have.
+fn newly_shared(c: &Compilation, mode: &Compilation) -> Vec<String> {
+    let of = |c: &Compilation| -> Vec<String> {
+        (c.diags.list.iter())
+            .filter(|d| SHARED.contains(&d.code))
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect()
+    };
+    let known = of(mode);
+    of(c).into_iter().filter(|w| !known.contains(w)).collect()
+}
+
+/// Runs the chosen tests of `mode`, each compiled with `opts` and `compile`.
 pub fn run_all<'t>(
-    tests: &'t [TestInfo],
+    mode: &'t Compilation,
     o: &RunOptions,
     opts: Options,
     compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
 ) -> Vec<Ran<'t>> {
-    chosen(tests, o)
+    chosen(&mode.tests, o)
         .into_iter()
         .map(|(i, t, run)| {
+            let mut shared = Vec::new();
             let (verdict, reliance) = if !run {
                 (Verdict::Ignored, Reliance::default())
             } else {
@@ -377,7 +396,13 @@ pub fn run_all<'t>(
                     ..opts
                 };
                 match compile(opts) {
-                    Ok((c, sm)) => run_one(&c, &sm, t, o),
+                    Ok((c, sm)) => {
+                        let ran = run_one(&c, &sm, t, o);
+                        if matches!(ran.0, Verdict::Failed { .. }) {
+                            shared = newly_shared(&c, mode);
+                        }
+                        ran
+                    }
                     Err(e) => (
                         Verdict::Failed {
                             why: e,
@@ -392,6 +417,7 @@ pub fn run_all<'t>(
                 test: t,
                 verdict,
                 reliance,
+                shared,
             }
         })
         .collect()
@@ -435,6 +461,9 @@ pub fn human(ran: &[Ran], total: usize) -> String {
                     Some(p) => writeln!(s, "    {}: {why}", p.describe),
                     None => writeln!(s, "    {why}"),
                 };
+                for w in &r.shared {
+                    let _ = writeln!(s, "    in this test's build, {w}");
+                }
                 if let Some(line) = r.reliance.line(4) {
                     let _ = writeln!(s, "    {line}");
                 }

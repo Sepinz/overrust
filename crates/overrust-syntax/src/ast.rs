@@ -542,7 +542,7 @@ impl Item {
 }
 
 /// A parsed file.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Ast {
     pub exprs: Vec<Expr>,
     pub items: Vec<Item>,

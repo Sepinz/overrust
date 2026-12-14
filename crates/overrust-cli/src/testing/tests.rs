@@ -13,7 +13,7 @@ const RUN: RunOptions = RunOptions {
 fn results(src: &str, o: RunOptions) -> (String, String, bool) {
     let (c, _) = compile_str("t.ovr", src, Options::default());
     assert!(c.output.is_some(), "{:?}", c.diags.list);
-    let ran = run_all(&c.tests, &o, Options::default(), &|opts| {
+    let ran = run_all(&c, &o, Options::default(), &|opts| {
         Ok(compile_str("t.ovr", src, opts))
     });
     (
@@ -432,7 +432,7 @@ fn json_lines_report_each_test_and_the_totals() {
 #[test]
 fn junit_report_has_a_case_per_test() {
     let (c, _) = compile_str("t.ovr", GAME, Options::default());
-    let ran = run_all(&c.tests, &RUN, Options::default(), &|opts| {
+    let ran = run_all(&c, &RUN, Options::default(), &|opts| {
         Ok(compile_str("t.ovr", GAME, opts))
     });
     let x = junit(&ran, "t.ovr");
@@ -658,4 +658,19 @@ fn strict_passes_a_test_that_holds_at_either_join_tick() {
         format!("{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 1.5);\n}}\n");
     let (r, ok) = strict(&src);
     assert!(ok, "{r}");
+}
+
+/// The test and the initial value share one copy of `w`; the mode alone has
+/// one caller of it, so only the test's build can say so.
+#[test]
+fn a_failed_test_says_what_its_own_build_shares() {
+    let src = "global o: Number;\nglobal gi: Number = w(3);\n\
+         #[subroutine]\nfn w(n: Number) -> Number { wait(2); o += 1; return n; }\n\
+         #[test(seconds: 20)]\nfn t() { let x = w(4); assert_eq(x, 4); wait(3); assert_eq(gi, 3); }\n";
+    let (r, ok) = report(src, None);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("in this test's build, W0109: `w` reads `n`"),
+        "{r}"
+    );
 }

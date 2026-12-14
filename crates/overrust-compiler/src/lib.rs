@@ -37,6 +37,7 @@ mod substitute;
 mod tables;
 pub mod types;
 mod unnest;
+mod untested;
 pub mod viewer;
 
 use overrust_syntax::ast::{Ast, ItemKind};
@@ -416,7 +417,7 @@ pub fn analyze(sm: &mut SourceMap, root: FileId, loader: &dyn FileLoader) -> Ana
     let mut diags = Diagnostics::new();
     let mut interner = Interner::new();
     let mut ast = Ast::default();
-    parse_all(sm, root, loader, &mut ast, &mut interner, &mut diags);
+    parse_all(sm, root, loader, &mut ast, &mut interner, &mut diags, false);
     let mut check = Diagnostics::new();
     let (_, index) = lower::lower_indexed(&ast, &mut interner, sm, &mut check);
     if !diags.has_errors() {
@@ -444,7 +445,8 @@ pub fn compile(
     let mut ast = Ast::default();
 
     let t = Instant::now();
-    parse_all(sm, root, loader, &mut ast, &mut int, &mut diags);
+    let plain = opts.test.is_none();
+    let mode = parse_all(sm, root, loader, &mut ast, &mut int, &mut diags, plain);
     timings.parse = t.elapsed();
     let fail = |mut diags: Diagnostics, timings| {
         diags.dedup();
@@ -472,20 +474,34 @@ pub fn compile(
 
     let t = Instant::now();
     let tests = lower::tests(&ast, &mut int);
-    let mut lowered = lower::lower_with_test(
-        &ast,
-        &mut int,
-        sm,
-        &mut diags,
-        lower::With {
-            test: opts.test,
-            debug_info: opts.debug_info,
-            packed_all: opts.experimental.packed_structs,
-            translation: opts.translation,
-            per_player: opts.per_player,
-            account: opts.account,
-        },
-    );
+    let with = lower::With {
+        test: opts.test,
+        debug_info: opts.debug_info,
+        packed_all: opts.experimental.packed_structs,
+        translation: opts.translation,
+        per_player: opts.per_player,
+        account: opts.account,
+    };
+    // The mode never sees its tests; they are checked on their own.
+    let mut tests_said = None;
+    let (ast, tested) = match mode {
+        Some(mode) => (mode, Some(ast)),
+        None => (ast, None),
+    };
+    if let Some(tested) = tested {
+        let mut said = diags.clone();
+        lower::lower_with_test(&tested, &mut int, sm, &mut said, with);
+        // Errors are told once, as of the whole program.
+        if said.has_errors() {
+            return fail(said, timings);
+        }
+        tests_said = Some(said);
+    }
+    let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
+    if let Some(said) = tests_said {
+        diags.extend(said);
+        diags.dedup();
+    }
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -668,6 +684,9 @@ fn settings_text(ast: &Ast, sm: &SourceMap, diags: &mut Diagnostics) -> Option<S
 /// Parses the program: its root file, the files its `mod`s name, its
 /// dependencies' files, and the standard library modules any of them
 /// mention. Then resolves names across packages ([`packages::isolate`]).
+/// With `plain`, also gives the program without its tests, if it has any.
+/// The tests of a dependency are left out always: they are its own
+/// business.
 fn parse_all(
     sm: &mut SourceMap,
     root: FileId,
@@ -675,7 +694,8 @@ fn parse_all(
     ast: &mut Ast,
     int: &mut Interner,
     diags: &mut Diagnostics,
-) {
+    plain: bool,
+) -> Option<Ast> {
     let deps = loader.packages();
     let mut names = vec![String::new()];
     names.extend(deps.iter().map(|d| d.name.clone()));
@@ -709,8 +729,15 @@ fn parse_all(
                 }
                 continue;
             }
-            let wanted = stdlib::mentioned(ast, int, next_std);
+            // What only tests mention comes last, so that the order of the
+            // others is the same without them.
+            let tests = untested::Tests::find(&ast.items, int, |_| true);
+            let mut wanted = stdlib::mentioned(ast, int, next_std, |s| !tests.hold(s));
             next_std = ast.items.len();
+            let new = |m: &String| !names.contains(&format!("std::{m}"));
+            if !wanted.iter().any(|m| new(m) && stdlib::source(m).is_some()) {
+                wanted = stdlib::mentioned(ast, int, next_std, |s| tests.hold(s));
+            }
             let mut any = false;
             for m in wanted {
                 let full = format!("std::{m}");
@@ -785,11 +812,22 @@ fn parse_all(
             }
         }
     }
-    if names.len() <= 1 {
-        return;
+    if names.len() > 1 {
+        files.sort_unstable();
+        ast.packages.files = files;
+        let pk = &ast.packages;
+        let theirs = untested::Tests::find(&ast.items, int, |s| pk.of(s) != 0);
+        theirs.remove_from(ast);
     }
-    files.sort_unstable();
-    ast.packages.files = files;
+    let tests = untested::Tests::find(&ast.items, int, |_| true);
+    let mut mode = (plain && !tests.is_empty()).then(|| {
+        let mut mode = ast.clone();
+        tests.remove_from(&mut mode);
+        mode
+    });
+    if names.len() <= 1 {
+        return mode;
+    }
     let std_names: Vec<(String, u16)> = names
         .iter()
         .enumerate()
@@ -810,7 +848,12 @@ fn parse_all(
                 .collect()
         })
         .collect();
-    packages::isolate(ast, int, &names, &packages::Visible { deps }, diags);
+    let visible = packages::Visible { deps };
+    if let Some(mode) = &mut mode {
+        packages::isolate(mode, int, &names, &visible, diags);
+    }
+    packages::isolate(ast, int, &names, &visible, diags);
+    mode
 }
 
 /// Compiles a program that is already Workshop IR (read from Workshop text

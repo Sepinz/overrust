@@ -595,7 +595,7 @@ fn run(args: &Args) -> ExitCode {
                 ignored: args.ignored,
                 strict: args.strict,
             };
-            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| {
+            let ran = testing::run_all(&c, &o, args.opts, &|o| {
                 compile_file(&args.input, o, args.flags)
             });
             if let Some(f) = o.filter.filter(|_| ran.is_empty()) {

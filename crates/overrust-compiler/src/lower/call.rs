@@ -1425,6 +1425,13 @@ impl<'a> Lowerer<'a> {
         let targs = self.pending_targs.take();
         let struct_targs = self.pending_struct_targs.take();
         let expected = self.call_expected.take();
+        if !self.in_test && self.fn_item(fi).attr(self.sym.test).is_some() {
+            let n = self.name(f.name.sym).to_string();
+            let msg = format!("`{n}` is a test: only `overrust test` runs it");
+            self.err("E0477", msg, span)
+                .with_help("move what both need into a function without `#[test]`");
+            return None;
+        }
         self.note_call(fi);
         if self.fns[fi].sub.is_some() {
             if targs.is_some() {

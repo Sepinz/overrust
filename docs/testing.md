@@ -76,7 +76,11 @@ never emit them, and they cost the mode no elements. Their errors are
 still errors of every build: `check`, `compile` and the language server
 report a type error or an unknown name inside a test as they would
 anywhere else. A build without a test is the same, byte for byte, as if
-the program had no tests.
+the program had no tests: what only a test uses, such as a package of test
+helpers with its rules and variables, is in that test's build alone. A
+rule or function of the mode cannot call a test (E0477); one test can call
+another. The tests of a package are that package's own: they are not read
+when a program uses it.
 
 A `#[subroutine]` that player rules run keeps its parameters and locals on
 their player. A test runs in a global rule, where there is no such player,

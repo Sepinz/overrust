@@ -55,6 +55,7 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Now refused
 
+* A rule or function of the mode that calls a `#[test]` function (E0477).
 * **Fixed: the type of a vector plus or minus a number.** The game gives
   the number, the vector counted as 0 (2026-12-13), but `add(v, 1)` and
   `subtract(v, 0)` had the type `Vector`. They are a `Number` now, so
@@ -81,7 +82,11 @@ initial value, in a parameter's default or as `Self::f(..)`.
   subroutines and global variables for its locals, so a mode near a limit
   can get E0309 or E0500.
 * **Tests no longer affect the mode.** The compiled text is the same with
-  and without the `#[test]` functions. A test that calls a subroutine of
+  and without the `#[test]` functions. Before, a package that only a test
+  used put its rules and variables in the mode, also where the test was a
+  dependency's, and a test that proved a value a Bool could change how a
+  rule read it. A failed test now names the variables its own build shares
+  between two runs (W0109 and the like). A test that calls a subroutine of
   player rules runs a copy of it (docs/testing.md says what that covers).
 * W0112 warns where such a local is read again later (after a wait, or by a
   text, an effect or a chase), which players leaving together would share,
