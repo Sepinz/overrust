@@ -82,6 +82,12 @@ rule or function of the mode cannot call a test (E0477); one test can call
 another. The tests of a package are that package's own: they are not read
 when a program uses it.
 
+Only `#[test]` functions are left out this way. An ordinary function that
+only tests call, or a `use` that only they need, is part of the program: if
+it names a package, that package's rules and the variables they use are in
+the mode. Name the package by its path inside the test itself
+(`kit::twice(2)`) to keep it out.
+
 A `#[subroutine]` that player rules run keeps its parameters and locals on
 their player. A test runs in a global rule, where there is no such player,
 so it runs a copy (`name_global`) that keeps them in global variables; the
