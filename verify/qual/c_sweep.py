@@ -44,7 +44,7 @@ def cases(ctx, _seeds, _start=0):
 
 def tracked(repo):
     r = subprocess.run(["git", "ls-files", "-z"], cwd=repo, capture_output=True, text=True, encoding="utf-8",
-                       check=True)
+                       check=True, timeout=60)
     return [x for x in r.stdout.split("\0") if x and not x.startswith("verify/qual/")]
 
 

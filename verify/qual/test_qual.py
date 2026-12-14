@@ -8,8 +8,10 @@ import unittest
 from types import SimpleNamespace
 
 import c_budgets
+import c_carry
 import c_isolation
 import c_left
+import c_packages
 import c_sweep
 import core
 import corpus
@@ -258,6 +260,37 @@ class Running(unittest.TestCase):
         found, error = run.guarded(core.Case("x", "y", lambda c: 1 / 0), None)
         self.assertEqual(found, [])
         self.assertIn("ZeroDivisionError", error)
+
+
+class FromTests(unittest.TestCase):
+    """The generators of c_carry and c_packages make what their checks rest on."""
+
+    def test_put_leaves_the_braces_of_the_code(self):
+        self.assertEqual(c_carry.put("if {e} { 1 } else {f}", e="a", f="b"), "if a { 1 } else b")
+
+    def test_tests_come_last_and_repeat_the_modes_expressions(self):
+        shared = 0
+        for seed in range(50):
+            mode, tests = c_carry.typed(seed)
+            self.assertFalse([x for x in mode if "#[test" in x])
+            self.assertEqual(tests[0], "#[test]")
+            shared += any(e in "\n".join(tests) and e in "\n".join(mode[mode.index('rule "fill" {'):])
+                          for e in c_carry.EXPRS)
+        self.assertGreater(shared, 40)
+
+    def test_a_package_tree_names_only_packages_it_has(self):
+        for seed in range(50):
+            mode, tested = c_packages.tree(seed)
+            for path, lines in c_packages.joined(mode, tested, tuple(tested)).items():
+                if path.endswith(".ovr"):
+                    listed = "\n".join(mode[path.split("/")[0] + "/overrust.toml"])
+                    for name in re.findall(r"(\w+)::", lines):
+                        self.assertIn(f'{name} = {{ path = "../{name}" }}', listed)
+
+    def test_a_message_of_a_dependency_is_told_from_one_about_its_tests(self):
+        first = {"kit/lib.ovr": 10}
+        at = lambda line: {"file": "C:\\t\\kit\\lib.ovr", "line": line}
+        self.assertEqual([c_isolation.in_tests(at(n), first) for n in (9, 10)], [False, True])
 
 
 if __name__ == "__main__":

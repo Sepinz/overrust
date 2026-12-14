@@ -25,9 +25,11 @@ class Known:
 ALL = []
 
 
-def known(id_, title, source, judge, note=False, **files):
+def known(id_, title, source, judge, note=False, tree=None, **files):
+    """`files` are modules beside main.ovr by name; `tree` is anything else by path, such as a package."""
     main = source.strip("\n") + "\n"
-    ALL.append(Known(id_, title, {"main.ovr": main, **{f"{n}.ovr": t for n, t in files.items()}}, judge, note))
+    ALL.append(Known(id_, title, {"main.ovr": main, **{f"{n}.ovr": t for n, t in files.items()}, **(tree or {})},
+                     judge, note))
 
 
 # --- What a probe can ask. `p` is c_known.Probe. ---
@@ -299,3 +301,70 @@ rule "d" on died(team: All, player: All) { score(); }""", refuses("E0407"))
 def _same(p, extra):
     if p.text() != p.text(extra=extra):
         raise Wrong("the compiled text differs with the unused function")
+
+
+# --- Round 4: what a test leaves behind in the mode ---
+
+def same_with(tests, *flags, file="main.ovr"):
+    """The compiled text is the same when `file` has these tests too."""
+    def judge(p):
+        a, b = p.text(flags=flags), p.text(tests, flags, file)
+        if a != b:
+            new = [x.strip() for x in b.splitlines() if x not in a.splitlines()]
+            raise Wrong(f"the compiled text differs with the test: {'; '.join(new[:3])[:200] or 'lines are gone'}")
+    return judge
+
+
+known("R4-1a", "what a test proves of an expression is taken as proven in the mode", """
+global slots: [Any]; global shown: Any; global runs: Number;
+fn flags() -> [Bool] { return slots; }
+rule "fill" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }
+rule "when empty" when !slots[2] { runs += 1; }""",
+      same_with("#[test] fn t() { assert(!flags()[1]); assert(!flags()[2]); }"))
+# The choice between equal savings falls with how many expressions came before: tests of several sizes.
+SHIFTS = ["#[test] fn t() { " + f"let mut x = {n}; " + "".join(f"x += {n + i}; " for i in range(n)) + "}"
+          for n in range(1, 13)]
+known("R4-1b", "a small test changes which pieces `--goal size` shares first, and so their names", "\n".join(
+    ["global a: Number; global b: Number; global c: Number; global d: Number;"] +
+    [f'rule "{rule} {g}" on died(team: All, player: All) {{ {m} {x} += {y} * {n}; {m} {x} += {y} * {n}; {m} }}'
+     for rule in "pq" for g, n, x, y in ((0, 2, "a", "b"), (1, 3, "c", "d"))
+     for m in [f'small_message(all_players(), "g{g}");']]),
+      lambda p: [same_with(t, "--goal", "size")(p) for t in SHIFTS])
+
+
+def package(name, **needs):
+    return "\n".join(["[package]", f'name = "{name}"', 'version = "0.1.0"', 'overrust = "1.0"', "", "[dependencies]",
+                      *(f'{n} = {{ path = "{p}" }}' for n, p in needs.items())]) + "\n"
+
+
+KIT = """global hidden: Number = 4; global ticks: Number;
+pub fn twice(x: Number) -> Number { return x * 2 + hidden; }
+rule "kit clock" { loop { wait(1); ticks += 1; } }
+"""
+USES_KIT = {"overrust.toml": package("app", kit="kit"), "kit/overrust.toml": package("kit", tk="../tk"), "kit/lib.ovr": KIT,
+            "tk/overrust.toml": package("tk"),
+            "tk/lib.ovr": 'global probes: Number; pub fn probe() -> Number { probes += 1; return probes; }\n'
+                          'rule "test clock" { loop { wait(1); probes += 1; } }\n'}
+known("R4-2a", "a library only a test uses puts its rules and variables in the mode", """
+global o: Number;
+rule "r" { o = 1; }""", same_with("#[test] fn t() { assert(kit::twice(2) == 8); }"), tree=USES_KIT)
+known("R4-2b", "a library's own test puts the test helpers in every mode that uses the library", """
+global o: Number;
+rule "r" { o = kit::twice(2); }""", same_with("#[test] fn kt() { assert(tk::probe() == 1); }", file="kit/lib.ovr"),
+      tree=USES_KIT)
+
+
+def right_or_warned(p):
+    said = p.messages()
+    try:
+        p.tests()
+    except Wrong as e:
+        if not any(m["code"] in ("W0106", "W0109", "W0112") for m in said):
+            raise Wrong(f"{e}, and no warning says the calls overlap") from None
+
+
+known("R4-3", "a test and an initialiser overlap in one shared copy, and nothing warns", """
+global o: Number; global gi: Number = w(3);
+#[subroutine] fn w(n: Number) -> Number { let a = n * 2; wait(5); o += 1; return a * a + n; }
+rule "d" on died(team: All, player: All) { o = w(2); }
+#[test(seconds: 30)] fn t() { let x = w(4); assert_eq(x, 68); wait(6); assert_eq(gi, 39); }""", right_or_warned)

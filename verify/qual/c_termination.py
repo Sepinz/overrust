@@ -70,7 +70,7 @@ def editor(ctx, seed):
     for limit in (ctx.exe.limit, ctx.exe.limit * 3)[:1 if "lsp" in ctx.confirmed else 2]:
         with Work(s.files) as w:
             try:
-                before, after, symbols = lsp.session(ctx.exe.exe, w.path, s.files["main.ovr"], files["main.ovr"], limit)
+                before, after, symbols = lsp.session([ctx.exe.exe, "lsp"], w.path, s.files["main.ovr"], files["main.ovr"], limit)
                 break
             except lsp.Silent as e:
                 silent = str(e)

@@ -37,11 +37,12 @@ class Probe:
             raise Wrong(f"{broken(r)}: {args[0]} after {r.seconds:.0f} s")
         return r
 
-    def text(self, extra=""):
-        main = self.work.files["main.ovr"]
-        self.work.put({"main.ovr": main + (extra and extra + "\n")})
-        r = self.command("compile", "main.ovr", "-q", "--no-analysis")
-        self.work.put({"main.ovr": main})
+    def text(self, extra="", flags=(), file="main.ovr"):
+        """The compiled text, with `extra` lines at the end of one file."""
+        as_it_is = self.work.files[file]
+        self.work.put({file: as_it_is + (extra and extra + "\n")})
+        r = self.command("compile", "main.ovr", *flags, "-q", "--no-analysis")
+        self.work.put({file: as_it_is})
         if r.code != 0:
             raise Wrong("refused: " + ": ".join(first_error(r) or (r.err[:200],)))
         return r.out

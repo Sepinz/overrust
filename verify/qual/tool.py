@@ -8,6 +8,8 @@ import tempfile
 import time
 from collections import namedtuple
 
+from proc import Child
+
 Result = namedtuple("Result", "code out err timed_out seconds args")
 
 CRASH = re.compile(r"panicked at|internal (compiler )?error|stack overflow|RUST_BACKTRACE", re.I)
@@ -18,15 +20,21 @@ def run(args, cwd, limit, stdin=None):
     """Run one process to its end or to `limit` seconds. Output is bytes decoded as UTF-8."""
     start = time.perf_counter()
     env = {**os.environ, "NO_COLOR": "1"}
-    with subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL) as p:
+    p = Child(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+              stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL)
+    try:
         try:
             out, err = p.communicate(stdin, timeout=limit)
             late = False
         except subprocess.TimeoutExpired:
-            p.kill()
+            p.kill_tree()                   # all of it: a grandchild would hold the pipes open
             out, err = p.communicate()
             late = True
+    finally:
+        p.end()
+        for pipe in (p.stdin, p.stdout, p.stderr):
+            if pipe:
+                pipe.close()
     return Result(p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), late,
                   time.perf_counter() - start, [str(a) for a in args[1:]])
 
@@ -77,7 +85,7 @@ class Work:
 
     def __enter__(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="orqual-", ignore_cleanup_errors=True)
-        self.path = self._tmp.name
+        self.path = self.root = self._tmp.name
         self.put(self.files)
         return self
 

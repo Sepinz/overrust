@@ -7,16 +7,17 @@ import subprocess
 import threading
 import time
 
+from proc import Child
+
 
 class Silent(Exception):
     """The server did not answer in time, or went away."""
 
 
 class Client:
-    def __init__(self, exe, cwd, limit):
+    def __init__(self, command, cwd, limit):
         self.limit, self.ids, self.inbox, self.seen = limit, 0, queue.Queue(), []
-        self.p = subprocess.Popen([exe, "lsp"], cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.DEVNULL)
+        self.p = Child(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
@@ -76,20 +77,19 @@ class Client:
         return self.wait(fits, what)["params"]["diagnostics"]
 
     def close(self):
-        self.p.kill()
-        self.p.wait()
+        self.p.end()
 
 
 def _same(a, b):
     return os.path.basename(a) == os.path.basename(b)
 
 
-def session(exe, cwd, before, after, limit):
+def session(command, cwd, before, after, limit):
     """Open main.ovr as `before`, change it to `after`, ask for its symbols, change it back, close it.
     Returns the diagnostics of both versions. Raises Silent."""
     path = os.path.join(cwd, "main.ovr").replace("\\", "/")
     uri = "file:///" + path.lstrip("/")
-    c = Client(exe, cwd, limit)
+    c = Client(command, cwd, limit)
     try:
         c.ask("initialize", {"processId": None, "rootUri": "file:///" + cwd.replace("\\", "/").lstrip("/"),
                              "capabilities": {"textDocument": {"publishDiagnostics": {"versionSupport": True}}}})

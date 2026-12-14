@@ -28,7 +28,8 @@ IDLE = ["global seen9: Number;", "#[subroutine]", "fn idle9(n: Number) -> Number
         "    seen9 = b * b;", "}"]
 IDLE_TEST = ["#[test(seconds: 20)]", "fn idles9() {", "    wait(3);", "    assert_eq(idle9(5), 15);", "    idle9_outer();",
              "    assert_eq(seen9, 81);", "}"]
-REPORTS = [("stats",), ("stats", "--by-function", "--variables"), ("explain",), ("cost", "--seconds", "3")]
+REPORTS = [("stats",), ("stats", "--by-function", "--variables"), ("explain",), ("cost", "--seconds", "3", "--json"),
+           ("cost", "--seconds", "3")]
 
 
 def cases(ctx, seeds, start=0):
@@ -150,7 +151,7 @@ def run(ctx, mode, seed):
         files = {**files, "main.ovr": files["main.ovr"] + "\n".join(IDLE) + "\n"}
         tests = [IDLE_TEST, *tests]
     flags = pick_flags(seed)
-    first = files["main.ovr"].count("\n") + 1
+    first = {"main.ovr": files["main.ovr"].count("\n") + 1, OWN_FILE: 1}
     with Work(files) as w:
         r = patient(ctx, w, flags)
         if r.code != 0:
@@ -175,7 +176,7 @@ class Mode:
     told: list
     seen: dict
     files: dict
-    first: int
+    first: dict                 # the line where the tests of each file start
     flags: list
 
 
@@ -207,18 +208,23 @@ def against(ctx, w, mode, name, lines):
         return [refused(ctx, r, name, w.files, mode.first, mode.flags)]
     if r.out != mode.text:
         return [changed(ctx, w, mode, name, lines, r)]
-    found = []
+    return beside(ctx, w, mode, name)
+
+
+def beside(ctx, w, mode, name, files=None):
+    """The text is the same: are the messages about the mode, and the reports?"""
+    files, found = files or w.files, []
     now = messages(ctx, w, mode.flags, mode.first)
     if now is not None and mode.told is not None and now != mode.told:
         extra = [f"{'added' if m in now else 'removed'}: {m[:200]}" for m in sorted(set(now) ^ set(mode.told))]
         found.append(Finding("isolation", "a test changes the messages about the mode",
-                             f"{name}: " + "; ".join(extra[:3] or ["the same message, another count"]), w.files,
+                             f"{name}: " + "; ".join(extra[:3] or ["the same message, another count"]), files,
                              "overrust check main.ovr --message-format json"))
     seen = outputs(ctx, w, mode.flags, None, list(mode.seen))
     for what, a in mode.seen.items():
         b = seen.get(what, "(refused)")
         if a != b:
-            found.append(Finding("isolation", f"a test changes {what}", f"{name}: {difference(a, b)}", w.files,
+            found.append(Finding("isolation", f"a test changes {what}", f"{name}: {difference(a, b)}", files,
                                  f"overrust {what} main.ovr", f"with tests:\n{b}\n\nwithout:\n{a}"))
     return found
 
@@ -241,7 +247,7 @@ def patient(ctx, work, flags):
 def refused(ctx, r, name, files, first, flags):
     code, text = re.findall(r"error\[(E\d+)\]: ([^\n]*)", r.err)[:1][0] if "error[" in r.err else ("?", r.err[:200])
     where = re.search(r"--> main\.ovr:(\d+)", r.err)
-    inside = f"--> {OWN_FILE}" in r.err or where and int(where.group(1)) >= first
+    inside = f"--> {OWN_FILE}" in r.err or where and int(where.group(1)) >= first["main.ovr"]
     what = "a test is refused" if inside else "a test makes the mode refused"
     return Finding("isolation", f"{what}: {code}", f"{name}: {code}: {text}", files, command_of(r), r.err[:3000],
                    stays(ctx, flags))
@@ -280,6 +286,13 @@ def difference(a, b):
     return f"{len(x)} lines without, {len(y)} with"
 
 
+def in_tests(message, first):
+    """Whether a message, or a place it points to, is in the tests. Paths are told by their end: a
+    dependency's is written from another folder."""
+    name = str(message.get("file") or "main.ovr").replace("\\", "/")
+    return any((name == f or name.endswith("/" + f)) and (message.get("line") or 0) >= n for f, n in first.items())
+
+
 def messages(ctx, work, flags, first):
     """Every message about the mode: those that neither start in the tests nor point there."""
     r, said = messages_of(ctx.exe, work.path, *flags)
@@ -289,11 +302,15 @@ def messages(ctx, work, flags, first):
     for m in said:
         ctx.count("isolation: messages read")
         about = [m, *(x for x in m.get("related") or [] if isinstance(x, dict))]
-        if any(x.get("file") == OWN_FILE or x.get("file", "main.ovr") == "main.ovr" and (x.get("line") or 0) >= first
-               for x in about):
+        if any(in_tests(x, first) for x in about):
             continue
-        out.append(json.dumps(m, sort_keys=True))
+        out.append(nowhere(json.dumps(m, sort_keys=True), work))
     return sorted(out)
+
+
+def nowhere(text, work):
+    """The same text wherever the program's folder is: a dependency is named by its whole path."""
+    return text.replace(json.dumps(work.root)[1:-1], "ROOT").replace(work.root, "ROOT")
 
 
 def outputs(ctx, work, flags, seed, names=()):
@@ -305,12 +322,12 @@ def outputs(ctx, work, flags, seed, names=()):
     for args in reports:
         r = ctx.exe(args[0], "main.ovr", *args[1:], *flags, "-q", "--no-analysis", cwd=work.path)
         if r.code == 0:
-            out[" ".join(args)] = "\n".join(x for x in r.out.splitlines() if not x.startswith("time "))
+            out[" ".join(args)] = nowhere("\n".join(x for x in r.out.splitlines() if not x.startswith("time ")), work)
             ctx.count(f"isolation: {args[0]} compared")
     r = ctx.exe.compile(work.path, *flags, "-q", "--no-analysis", "-o", "out.ow", "--source-map", "out.map")
     if r.code == 0:
         with open(f"{work.path}/out.map", encoding="utf-8") as f:
-            out["the source map"] = f.read()
+            out["the source map"] = nowhere(f.read(), work)
     return out
 
 

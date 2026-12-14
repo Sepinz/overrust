@@ -17,9 +17,10 @@ import re
 import subprocess
 import time
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 from core import Context, Finding
+from proc import Stopped, stop_all, survivors
 from reduce import reduce
 from tool import Build
 
@@ -27,10 +28,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 WORKERS = 6
 # The seeds of each check in the fast and the deep mode.
-CHECKS = {"known": (1, 1), "isolation": (24, 400), "termination": (40, 800), "equivalence": (40, 1500),
+CHECKS = {"known": (1, 1), "isolation": (24, 400), "carry": (20, 400), "packages": (12, 250),
+          "termination": (40, 800), "equivalence": (40, 1500),
           "live": (60, 1500), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
           "determinism": (5, 100), "sweep": (1, 1)}
 LIMITS = (6, 20)            # seconds for one command, fast and deep
+LEFT = 3                    # seconds a killed process has to go
+SAVED = 10                  # findings of one kind whose programs are saved
 REDUCE = (6, 40)            # seconds to spend on making one finding smaller
 
 
@@ -59,8 +63,7 @@ def self_test():
 
 def context(o):
     limit = LIMITS[o.deep]
-    beside = os.path.join(os.path.dirname(os.path.abspath(o.exe)), "rc4.exe")
-    baseline = o.baseline or (beside if os.path.exists(beside) else None)
+    baseline = o.baseline or beside(o)
     exe = Build(o.exe, limit)
     return Context(exe, Build(o.sim, limit) if o.sim else exe, Build(baseline, limit) if baseline else None,
                    REPO, o.deep)
@@ -70,6 +73,8 @@ def guarded(case, ctx):
     """Run a case. An exception here is the harness's own fault: it fails the run under its own name."""
     try:
         return case.run(ctx), None
+    except Stopped:
+        return [], "stopped"
     except Exception:       # the report must name the case, whatever went wrong in it
         return [], traceback.format_exc()
 
@@ -123,15 +128,30 @@ def execute(ctx, o, checks):
     for check in checks:
         start = time.perf_counter()
         cases = gather(check, ctx, o)
-        with ThreadPoolExecutor(min(o.workers, WORKERS)) as pool:
-            for case, (fs, error) in zip(cases, pool.map(lambda c: guarded(c, ctx), cases)):
-                found += [(case, f) for f in fs if f]
-                if error:
-                    errors.append({"check": check, "case": case.id, "error": error})
+        for case, (fs, error) in zip(cases, parallel(o, lambda c: guarded(c, ctx), cases)):
+            found += [(case, f) for f in fs if f]
+            if error:
+                errors.append({"check": check, "case": case.id, "error": error})
         figures[check] = {"cases": len(cases), "seconds": round(time.perf_counter() - start, 1)}
         say(f"  {check}: {len(cases)} cases, {sum(c.check == check and not f.note for c, f in found)} findings, "
             f"{figures[check]['seconds']} s")
     return found, errors, figures
+
+
+def parallel(o, work, items):
+    """`work` of each item, in order. Whatever ends this early, Ctrl+C too, takes the children with it."""
+    pool, out = ThreadPoolExecutor(max(1, min(o.workers, WORKERS))), []
+    try:
+        for f in [pool.submit(work, x) for x in items]:
+            while not wait([f], 0.5).done:
+                pass                        # Windows does not interrupt a wait without an end
+            out.append(f.result())
+        return out
+    except BaseException:
+        stop_all()
+        raise
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def say(text):
@@ -146,15 +166,15 @@ def group(found):
 
 
 def record(out, o, groups):
-    """Save the first finding of each group in full with a smaller form, and every other as it is."""
+    """Save the first finding of each group with a smaller form, the next ones as they are, and of the
+    rest, which would only fill the disk, the line in the summary."""
     jobs = []
     for members in groups.values():
-        for i, (case, f) in enumerate(members):
+        for i, (case, f) in enumerate(members[:SAVED]):
             if i:
                 f.shows = None
             jobs.append((case, f, i))
-    with ThreadPoolExecutor(min(o.workers, WORKERS)) as pool:
-        return list(pool.map(lambda j: save(out, o, *j[1], j[0]), enumerate(((c, f) for c, f, _ in jobs), 1)))
+    return parallel(o, lambda j: save(out, o, *j[1], j[0]), list(enumerate(((c, f) for c, f, _ in jobs), 1)))
 
 
 def hash_of(path):
@@ -163,7 +183,8 @@ def hash_of(path):
 
 
 def head():
-    r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=HERE, capture_output=True, text=True, check=False)
+    r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=HERE, capture_output=True, text=True, check=False,
+                       timeout=60)
     return r.stdout.strip() or "unknown"
 
 
@@ -171,9 +192,9 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
     rows, at = [], 0
     for (check, signature, note), members in groups.items():
         first = saved[at]
-        at += len(members)
+        at += min(len(members), SAVED)
         rows.append({"check": check, "signature": signature, "count": len(members), "note": note,
-                     "message": first["message"], "folder": first["folder"], "repeat": first["repeat"]})
+                     "message": first["message"], "cases": [c.id for c, _ in members], "folder": first["folder"], "repeat": first["repeat"]})
     real = [r for r in rows if not r["note"]]
     summary = {"exe": os.path.abspath(o.exe), "sha256": hash_of(o.exe),
                "version": ctx.exe("--version", cwd=out).out.strip(), "sim": ctx.sim.exe,
@@ -189,7 +210,8 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
     for r in rows:
         lines += [f"{'note   ' if r['note'] else 'FINDING'} {r['check']}: {r['signature']} (x{r['count']})",
                   f"        {r['message'][:400]}", f"        {r['folder']}", f"        {r['repeat']}"]
-    lines += [f"HARNESS ERROR {e['check']} {e['case']}\n{e['error']}" for e in errors]
+    for last, same in by_last_line(errors).items():
+        lines += [f"HARNESS ERROR {same[0]['check']} {same[0]['case']} (x{len(same)}): {last}", same[0]["error"]]
     lines += [f"NOT RUN: {s}" for s in skipped]
     lines += ["counts:", *(f"  {n:7}  {what}" for what, n in summary["counts"].items())]
     lines += [f"{name}: {json.dumps(v)[:1500]}" for name, v in ctx.notes.items()]
@@ -199,6 +221,13 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
     return 0 if summary["passed"] else 1
 
 
+def by_last_line(errors):
+    out = collections.OrderedDict()
+    for e in errors:
+        out.setdefault(e["error"].strip().splitlines()[-1][:200], []).append(e)
+    return out
+
+
 def default_out(exe):
     import tempfile
     stem = os.path.splitext(os.path.basename(exe))[0]
@@ -206,7 +235,27 @@ def default_out(exe):
 
 
 def main(argv=None):
+    """`qualify`, and then the check that nothing it started is left."""
     o = options(argv)
+    try:
+        code = qualify(o)
+    except KeyboardInterrupt:
+        print("run.py: stopped", file=sys.stderr)
+        code = 130
+    finally:
+        left = survivors([p for p in (o.exe, o.sim, o.baseline or beside(o)) if p], LEFT)
+        for pid, exe in left:
+            print(f"run.py: PROCESS LEFT BEHIND: {pid} {exe} (killed now). This is a fault of the harness: "
+                  "see proc.py", file=sys.stderr, flush=True)
+    return 3 if left else code
+
+
+def beside(o):
+    path = os.path.join(os.path.dirname(os.path.abspath(o.exe)), "rc4.exe") if o.exe else ""
+    return path if os.path.exists(path) else None
+
+
+def qualify(o):
     if o.self_test:
         return self_test()
     if not o.exe or not os.path.isfile(o.exe):
