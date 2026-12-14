@@ -528,21 +528,22 @@ pub fn estimate(work: &Work, seconds: f64) -> LoadEstimate {
             var += g[i] * g[j] * COV[i][j];
         }
     }
-    e.intervals(var, SESSION_SD, (widen_lo, widen_hi));
+    e.intervals(var, SESSION_SD, 1.96, (widen_lo, widen_hi));
     e
 }
 
 impl LoadEstimate {
     /// Fills the intervals around `load` from the fit's variance, the
-    /// session term and what the assumed-0 classes may add.
-    pub(super) fn intervals(&mut self, var: f64, session_sd: f64, widen: (f64, f64)) {
+    /// session term and what the assumed-0 classes may add; `k` standard
+    /// deviations each way.
+    pub(super) fn intervals(&mut self, var: f64, session_sd: f64, k: f64, widen: (f64, f64)) {
         let var = var.max(0.0);
         let sd_fit = var.sqrt();
         let sd_all = (var + (session_sd * self.load).powi(2)).sqrt();
-        self.fit_low = (self.load - 1.96 * sd_fit).max(0.0);
-        self.fit_high = self.load + 1.96 * sd_fit;
-        self.low = (self.load - 1.96 * sd_all).max(0.0);
-        self.high = self.load + 1.96 * sd_all;
+        self.fit_low = (self.load - k * sd_fit).max(0.0);
+        self.fit_high = self.load + k * sd_fit;
+        self.low = (self.load - k * sd_all).max(0.0);
+        self.high = self.load + k * sd_all;
         self.bound_low = (self.low + widen.0).max(0.0);
         self.bound_high = self.high + widen.1;
     }
