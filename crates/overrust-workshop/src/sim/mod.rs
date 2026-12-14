@@ -38,6 +38,7 @@ mod held_audit;
 mod held_derive;
 mod heroes;
 mod memo;
+pub mod never_ran;
 mod onchange;
 mod oracle;
 mod order;

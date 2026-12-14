@@ -624,7 +624,7 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Simulate => match simulate_world(args).and_then(|scenario| {
-            simulate::report_with(
+            simulate::run(
                 out,
                 &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
                 &simulate::Opts {
@@ -635,7 +635,12 @@ fn run(args: &Args) -> ExitCode {
                 },
             )
         }) {
-            Ok(r) => print!("{r}"),
+            Ok(r) => {
+                print!("{}", r.text);
+                if let Some(note) = r.note {
+                    eprintln!("note: {note}");
+                }
+            }
             Err(e) => {
                 eprintln!("error: {e}");
                 return ExitCode::FAILURE;
@@ -754,6 +759,12 @@ fn compare(
     for (path, r) in [a, b].iter().zip(&c.reliance) {
         if let Some(line) = r.line(4) {
             println!("`{}` {line}", path.display());
+        }
+    }
+    // On standard error: the report above is the same with or without.
+    for (path, rules) in [a, b].iter().zip(&c.never_ran) {
+        if let Some(note) = overrust_workshop::sim::never_ran::note(rules, simulate::NOTE_RULES) {
+            eprintln!("note: `{}`: {note}", path.display());
         }
     }
     code

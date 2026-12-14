@@ -160,6 +160,9 @@ an event for each every few seconds and no deaths (this default world is
 not `skirmish`, in which a player dies every 10 s). `--scenario NAME` runs
 one named world instead (`skirmish`, `duel`, `full`, `brawl`, `bots`); a
 list is an error, as `simulate` runs one world.
+Rules whose event never happened in the run (nobody leaves the default
+world, so a `Player Left Match` rule never runs there) are named in a note
+on standard error, by `compare` too: the run says nothing about them.
 `cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
 (`--scenario` picks others). Between them you can see what a program does
 and what it costs before taking it into a match. They are
