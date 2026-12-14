@@ -149,7 +149,8 @@ OPTIONS:
     --seed <N>            Run every test with random seed N
     --ignored             Run the `#[ignore]` tests too
     --junit <FILE>        Also write a JUnit XML report to FILE
-    --message-format json One JSON object per test, then a summary
+    --message-format json
+                          One JSON object per test, then a summary
 ";
 
 const EXPLAIN: &str = "\
@@ -756,10 +757,9 @@ mod tests {
             names.sort();
             let all = names.len();
             names.dedup();
-            assert!(
-                cmd == "cost" || names.len() == all,
-                "{cmd} lists a flag twice"
-            );
+            // Two forms of `--prices`, and what `test` writes as JSON.
+            let twice = matches!(cmd, "cost" | "test");
+            assert!(twice || names.len() == all, "{cmd} lists a flag twice");
             for (flag, takes) in flags {
                 let mut argv = vec![cmd.to_string()];
                 argv.extend((0..files).map(|_| "a.ovr".to_string()));

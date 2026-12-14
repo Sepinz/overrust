@@ -7,6 +7,13 @@ version may change the language.
 
 ## [Unreleased]
 
+The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two
+unstable libraries, and better tools. Compile and paste a mode again if it
+has a loop or a local in a `left` rule, or calls a `#[subroutine]` in an
+initial value, in a parameter's default or as `Self::f(..)`.
+
+### Fixed: wrong in game
+
 * **Fixed: loops and locals in a `left` rule.** In game the player who left
   has no player variables any more: they read 0 and writes to them are
   lost (2026-12-13, facts pastes P8 and P9). The compiler kept a `left`
@@ -16,11 +23,8 @@ version may change the language.
   twice, so the others keep their player's own variables and compile as if
   the `left` rule were not there; the copy costs its elements and one
   subroutine. **Any mode with a loop or a local in a `left` rule should be
-  compiled and pasted again.**
-* W0112 warns where such a local is read again later (after a wait, or by a
-  text, an effect or a chase), which players leaving together would share,
-  and W0113 where a `left` rule uses the leaver's own player variables.
-  W0106 no longer counts a local last read before the wait.
+  compiled and pasted again.** A mode that already declares 128 global
+  variables and has such a rule is now refused (E0500): free one variable.
 * **Fixed: a subroutine could run with another call's argument.** A
   parameter that every call passes the same literal becomes that literal,
   but three kinds of call were not counted (in 1.0.0-rc.4 too): those in
@@ -32,37 +36,6 @@ version may change the language.
   even if only player rules ran it, so a wait in it mixed up players. It
   keeps them on the player, as docs/language.md says. So does one that
   only the initial values of player variables run.
-* Which rules run a subroutine is taken from the calls the compiler
-  resolves, not from names: a program is lowered a second time when a
-  first guess was wrong. The initial value of a global may call a
-  subroutine that player rules run: it runs a copy that keeps its locals
-  in global variables, as a `left` rule does. A copy takes one of the 128
-  subroutines, so a mode near that limit can get E0309.
-* **Tests no longer affect the mode.** The compiled text is the same with
-  and without the `#[test]` functions. A test that calls a subroutine of
-  player rules runs a copy of it (docs/testing.md says what that covers).
-* E0313 for `add(v, 1)` where a vector is expected says that the game
-  counts the vector as 0.
-* **Fixed: a paste the game refused.** A text destroy of a literal `null`
-  (`destroy_hud_text(null)` and its three kin, also from OverPy source, or
-  after inlining) failed the whole import. Such an action does nothing and
-  is now dropped; in a rule with `skip` it becomes `Abort If(False)`, which
-  keeps the count.
-
-* **Fixed: the type of a vector plus or minus a number.** The game gives
-  the number, the vector counted as 0 (2026-12-13), but `add(v, 1)` and
-  `subtract(v, 0)` had the type `Vector`. They are a `Number` now, so
-  using one as a vector, which lost it in game, is an error. `v + x` with
-  an `Any` is an `Any`. (`v + 1` was an error already.)
-
-* **`std::ui`, unstable** (RFC 0002, provisional API, no stability promise): HUD lines (`top`, `left`, `right`, and their `_for` variants with an audience), panels of three lines in one text (`panel_left`, `panel_left_for`), scoreboard rows sorted live by a key (`score_row`, a constant rank, `base` for the sort order), progress bars (`bar_top`, `bar_at`) and in-world labels (`label_at`). What the game re-reads is a closure, so a text reads the mode's variables live; sort order, colour and scale are plain values with defaults, given by name, read once (each text re-evaluates only who sees it and what it shows). Each function returns a `std::entity` handle and creates through `std::entity`'s checked creation (`Hud::create` and its kin over `checked_text`): it reads `Text Count`, creates only below 128, and names the text only if the count rose by exactly one, else returns none, because at the cap the game keeps the previous Last Text ID (L1); that no other rule runs between the read and the check is derived, not measured, and a closure that would act there is refused (E0530). The text budget is `std::entity`'s `texts_free(reserve)` and `texts_fit(n, reserve)`. One text reading `local_player()` costs one slot for the lobby (measured); that each viewer then sees their own values is assumed, not measured, and the docs say so. Like all of std it declares no variables and no rules: a mode with texts per player makes them in a global rule, keeps them in a `Pool<Hud>` and writes glue rule U1 (a `left` flag and a global sweep a second later, as `std::entity`'s E2), and resets with U2, on a flag of its own (`ui_reset`), so that it and `std::entity`'s E3 (now on `entity_reset`) both run when the mode's round start raises both flags (a test copies both libraries' glue rules into one mode and checks that one round start resets both), shown in `docs/std/ui.md` and copied verbatim into `examples/ui` and, but for U2's body, which names the mode's own handles, `docs/std/ui-template.ovr` (a test compares them). No diagnostic is added; the lints considered are not built yet. `docs/std-costs.md` now splits the old *Texts* and *Entities* columns into *Strings* (`Custom String` values), *Texts* (the text pool) and *Entities* (effects, beams and icons), and measures functions that give another std module's struct; existing figures are unchanged. Programs that do not name `std::ui` compile as before.
-
-* **`std::entity`, unstable** (RFC 0001, provisional API, no stability promise): typed handles for effects, beams, icons and the four kinds of text (`Fx`, `Marker`, `Hud`, `WorldText`, `HudBar`, `WorldBar`) with `none`, `destroy` and `is_none`, `adopt` for effects, beams and icons (none at the cap, where Last Created Entity reads Null), and `create(|| ..)` for texts, which runs the creating action only while `Text Count` is below 128 and names the text only if the count rose by one (`checked_text` returns the bare id; the compiler refuses, with E0530, a closure there that lowers to anything but one text-creating action, `if`s and assignments, such as a wait or a second text), because at the text cap the game keeps the previous Last Text ID, another feature's live text; shape helpers that create and adopt in one call, with closures for what the game re-reads (`Fx::effect`, `Fx::follow`, `Fx::at`, `Fx::beam`, `Marker::over`; their option arguments are typed `Any` until catalog option types can be parameter types); `Pool<H>` (`keep`, `release`, `release_gone`, `recycle_oldest`, `clear`, `len`, `holds`); `discard`, which destroys a handle given by value and returns none (`destroy` and `discard` issue no destroy for a none handle); and budget checks on the game's own counts (`entities_free`, `entities_fit`, `texts_free`, `texts_fit`); and a server-load `Throttle` (`calm`, `update`, `observe`, `level`, `is_calm`, `allows(up_to)`, with the levels `CALM`, `BUSY` and `OVERLOADED`) whose thresholds are the mode's, none measured. Like all of std it declares no variables and no rules: the mode writes the numbered glue rules E1 (death), E2 (leave: a flag, and a global sweep one second later, when a leaver was measured gone), E3 (reset, on its own flag `entity_reset`, so that another library's reset rule cannot clear it first) and E4 (the throttle's loop) shown in `docs/std/entity.md`, which appear verbatim in `examples/entity` and in `docs/std/entity-template.ovr` (a test keeps them identical). The proposed lints for a missing glue rule and for a risky `adopt()` are not built yet (docs/std/entity.md, "Diagnostics"). `docs/std-costs.md` now also lists trait-implementation methods, measures generic functions with a concrete type argument and closures of no argument, passes catalog option constants where a function forwards one, and writes a signature on one line; existing rows are unchanged. Programs that do not name `std::entity` compile as before, except for one new refusal: a catalog option constant passed through a parameter typed `Any` to a creating action that wants another option type (a `BeamEffect` where `Create Effect` wants an `Effect`) is now E0451, as it already was for a typed argument; it used to paste as an option of unknown effect.
-
-* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). The registered work units stay the default and the official measure, and T1's criterion is unchanged.
-
-* `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
-
 * **Fixed: `index_of` on an array of arrays.** The game's `Index Of Array
   Value` looks for the first element of the needle in the rows laid end
   to end (`[5, 6]` in `[[1, 2, 3], [5, 6]]` is 3), so `rows.index_of(row)`
@@ -70,29 +43,24 @@ version may change the language.
   each row with `Array Contains`, which compares whole rows. A needle that
   names the element of an enclosing closure, or is drawn in a condition,
   is refused (E0549). `verify/arrays.ow` changes (re-paste).
-* This branch's simulator change moves the hoisting decision of one corpus
-  program (default goal output depends on the simulator's version for
-  programs whose hoisting is profile-driven); `compare` says the behaviour
-  is the same in all five worlds.
 * **Fixed: constant folding at the number ceiling.** The game holds a
   number above some point between 1e8 and 1e30 at one ceiling value, so
   `3e38 / 1e30` is 1 and `3e38 > 1e30` False; the folder gave 3e8 and True.
   It no longer folds an operand or a result above 1e8.
-* `--experimental const-forms` never writes `False` or `True` in an ordered
-  comparison or a `For` bound, nor for `players_within_radius`,
-  `is_in_view_angle` and `wait_until`: a False does not order as 0 in the
-  game.
-* The simulator follows the 2026-12-12 sitting (game 2.26.0.0), each a
-  ledger entry: a False orders below 0 and below -1 (`num.order-false`;
-  other numbers unknown);
-  `Is Alive(Null)` is True and `Is Dead(Null)` False; `asin(2)` and
-  `acos(-2)` are not exactly 90 and 180; a number beyond the ceiling is held
-  there, shown 100000000, not 0; `Index Of Array Value` flattens rows and
-  `Array Contains` compares them whole; a leaving bot's icon stops
-  existing. What the rows leave open is recorded as unknown
-  (`num.ceiling-value`, `num.trig-ends`, `num.order-bool`,
-  `array.index-of-edge`, `world.alive-left`). Open still: vector plus a
-  number (F1j, F1k).
+* **Fixed: a paste the game refused.** A text destroy of a literal `null`
+  (`destroy_hud_text(null)` and its three kin, also from OverPy source, or
+  after inlining) failed the whole import. Such an action does nothing and
+  is now dropped; in a rule with `skip` it becomes `Abort If(False)`, which
+  keeps the count.
+
+### Now refused
+
+* **Fixed: the type of a vector plus or minus a number.** The game gives
+  the number, the vector counted as 0 (2026-12-13), but `add(v, 1)` and
+  `subtract(v, 0)` had the type `Vector`. They are a `Number` now, so
+  using one as a vector, which lost it in game, is an error. `v + x` with
+  an `Any` is an `Any`. (`v + 1` was an error already.)
+  The error (E0313) says so.
 * **Fixed:** a method call's receiver is now checked as the first argument
   it is. `r.max()` with `r: Array<Number>` compiled to `Max(Global.r, 0)`
   and `r.abs()` to `Absolute Value(Global.r)`, while `max(r, 0)` and
@@ -100,51 +68,25 @@ version may change the language.
   user function or `impl` method (E0313), the `self` argument of
   `Type::method(x)` (E0313) and the receiver of `push`, `remove` and
   `remove_at` (E0444) now get the code the positional form gives. A
-  program that compiled by this hole is refused; every other program
-  compiles to the same text as before.
+  program that compiled by this hole is refused; no other program's text
+  changes by this.
 
-* `overrust stats --by-function` reports where the elements go: each source
-  function (std functions too) and rule with its own elements, its total
-  with what it calls, and its calls, and a glue row for code with no
-  source function; the rows and the glue add up to the program.
-  `--variables` reports where the variables go, global and player against
-  the 128 limits: declared, struct fields, pooled locals, a rule's own
-  locals, subroutine slots and hoist temporaries, which add up to the
-  totals `stats` already prints. `--json` writes the report (for Workshop
-  text too, with its `mode`) as one JSON object, and `--top N` limits the
-  rows. All report-only: the compiled text, the usual report and `-q` are
-  unchanged (Phase III P7). A function whose body is one expression is
-  inlined into its caller's statement, so its elements are the caller's;
-  `calls` says how often it was inlined.
-  A program over the element limit is accounted too; initial values of globals are
-  one row; under `--goal size` each outlined subroutine is a row with its
-  callers; packed struct variables are counted apart from fields; `--top`
-  without `--by-function` warns; the JSON carries `"schema":1`.
-* [docs/std-costs.md](docs/std-costs.md) is the cost of one call of each
-  public std function: elements, variables, texts and entities, and whether
-  which arguments it reads more than once (so costs more than a read each
-  time). It is generated
-  (`cargo run -p overrust-compiler --example std_costs`) and a test and CI
-  fail when it is out of date (Phase III D0.3).
-* **Added:** a run that hits a simulator cap says so. The simulator stops
-  a run at the first tick that passes the action cap (50,000,
-  `sched.action-cap`), the provisional work budget (100,000 units,
-  `sched.tick-budget`), a call depth, or its memory bounds, and the
-  figures of such a run cover only the ticks that ran: two builds that
-  both clipped reported the same work (2,584,000 actions a second for two
-  corpus programs, hiding a -11.6% difference). `overrust cost` prints
-  `clipping: none` or a `WARNING: clipped in the NAME scenario` line (cap,
-  tick, ticks run) and a `clipped at tick` row, and `cost --json` has
-  `clipped` at the top and in each scenario (clipped ticks by cap, first
-  tick, ticks run and asked for); `simulate` prints the warning and
-  `simulate --json` has `clipped`, with `"schema": 2`; `compare` names the
-  worlds in which a side was clipped (it compares only the ticks before).
-  Reporting only: no simulated behaviour, value or figure changed. The
-  scripts that compare work (`bench/load_corpus.py`, `load_errata.py`,
-  `load_estimate.py`, `opy_bench.py`, `bench/size-study/`) refuse a build
-  that does not say, and mark a clipped row and leave its figure out. See
-  [docs/fidelity.md](docs/fidelity.md#clipped-runs).
+### Subroutines, tests and warnings
 
+* Which rules run a subroutine is taken from the calls the compiler
+  resolves, not from names: a program is lowered a second time when a
+  first guess was wrong. The initial value of a global may call a
+  subroutine that player rules run: it runs a copy that keeps its locals
+  in global variables, as a `left` rule does. A copy takes one of the 128
+  subroutines and global variables for its locals, so a mode near a limit
+  can get E0309 or E0500.
+* **Tests no longer affect the mode.** The compiled text is the same with
+  and without the `#[test]` functions. A test that calls a subroutine of
+  player rules runs a copy of it (docs/testing.md says what that covers).
+* W0112 warns where such a local is read again later (after a wait, or by a
+  text, an effect or a chase), which players leaving together would share,
+  and W0113 where a `left` rule uses the leaver's own player variables.
+  W0106 no longer counts a local last read before the wait.
 * **Added:** W0503, a warning for a rule that is near or over the game's
   size limit (98 KB per rule, as Script Diagnostics measures it; the game
   refuses a paste over it with "CUSTOM GAME SETTINGS TOO LARGE"). The
@@ -163,9 +105,168 @@ version may change the language.
   readings (references 40% under, actions 3x over). The readings are in
   `overrust_workshop::rule_size` and the fidelity ledger
   (`limit.rule-size`); `verify/rulesize/` holds the probes, with narrower
-  ones (`k2-*`) for the costs left open. No compiler output changes: a
-  program that compiled still compiles to the same text, with at most a new
-  warning (`verify/promo-o9.ovr` gains one).
+  ones (`k2-*`) for the costs left open. It changes no output (`verify/promo-o9.ovr` gains the
+  warning).
+
+### Compiled output
+
+* **Changed output at the default goal.** Values hoisted into temporaries
+  now share global variables by lifetime, and the pass leaves one global
+  free, so a mode uses fewer of them; and a move out of a loop that could
+  change at most 1% of the elements is decided without simulating the
+  program. Many modes therefore compile to slightly different text than in
+  1.0.0-rc.4 (24 of 238 public sources and 30 of the 48 corpus programs;
+  -0.005% elements on the corpus in all, +8 at most in one program). Run
+  one after the other in the simulator, the old and the new text of these
+  do the same, but for `index_of` on rows (above) and a mode that prints
+  its own element count.
+* **Changed:** `--goal size` now outlines repeated action sequences into
+  generated subroutines (`_outline0`, ...), as `--experimental outline`
+  did (check A10, passed in game), and it is a goal of its own for the
+  first time: on the 48 corpus programs OverRust compiles it gives about
+  3% fewer elements than `--goal size` gave in 1.0.0-rc.4 (565,906 against
+  583,300), none larger, at 0.34% more simulated work (at most 4.31%). It
+  can use many more subroutines, up to the 128. The search for repeats
+  makes `--goal size` compile more slowly than before. The default goal
+  does not outline.
+  Refusals new for every goal that outlines: a sequence that calls a
+  subroutine which can wait stays in its rule, the rules of a recursive
+  subroutine are left as they are, a creation (`Last Created Entity`, `Last
+  Text ID`, ...) is never separated from the reads of what it made, and a
+  sequence reading `Victim` or another event value is shared only between
+  rules of one event;
+  a call counts as what its subroutine does,
+  a call to one that refers to the rule's conditions (`Abort If Condition
+  Is ...`) stays, and no chain of calls gets deeper than two levels (three in some
+  cases, next entry); a generated name skips a
+  name the program already uses. See
+  [docs/optimisation.md](docs/optimisation.md) and the
+  [size study](docs/research/phase3/size-study.md). A program that a goal
+  took over the element limit (W0502) is still redone for size without
+  outlining.
+* **Changed:** `--goal size` (and every goal that outlines) relaxes the
+  guards of `outline` that the in-game sitting of 2026-12-12 (game
+  2.26.0.0; checks G1 to G10, 21 of 21 rows passed, every row as the
+  simulator predicted) answered, and no more than it answered. Calls may
+  now nest three levels (was two; three is what G9 tested). `Last Created
+  Entity` and `Last Text ID` are no longer kept together with their
+  creation (G1, G6); the other `Last ...` kinds still are. A call to a
+  subroutine that waits itself now moves out of a rule (G2); a wait two
+  levels down, a sequence in a subroutine's rule, and a sequence that reads
+  an event value other than `Event Player` or a `Last ...` value around a
+  waiting call, stay. `Victim`, `Attacker` and `Event Damage` are shared
+  between the damage taken, death and elimination events (G3, G7); other
+  values and events, one event only. Unchanged: `Event Player` is not shared
+  with a global rule (G8a), and a call to a subroutine that holds `Abort If
+  Condition Is ...` or `Loop If Condition Is ...` stays (G5 tested one
+  level only). A review narrowed the first version to what the rows ran: the
+  third call level only for a sequence that reads nothing, or `Event
+  Player`, `Victim`, `Event Damage` and `Last Text ID` in a rule for damage
+  taken; the lift of `Last Created Entity` and `Last Text ID` only in a
+  program that creates them with `Create Effect` and `Create HUD Text`
+  alone; a waiting call only from an each-player rule that reads no event
+  or `Last ...` value, with `Wait(..., Ignore Condition)` in the callee
+  (not `Abort When False`, `Restart When True` or `Wait Until`). The
+  questions for the next sheet are G11 in the size study. The default goal does not outline.
+* **New experimental flags**, off by default:
+  `const-forms` (0 and 1 as `False` and `True` where a number is taken),
+  `pack-strings` (a constant array of texts as one text split at run time)
+  and `skip-if` (an `If` of one action as `Skip If`).
+  `--experimental all` includes them. `const-forms` never writes `False` or `True` in an ordered
+  comparison or a `For` bound, nor for `players_within_radius`,
+  `is_in_view_angle` and `wait_until`: a False does not order as 0 in the
+  game.
+* The `global-rules` experimental flag, which did nothing, is retired. It
+  is still accepted, with a deprecation warning, so scripts keep working;
+  it no longer appears in `--experimental help`.
+
+### Simulator
+
+* **The simulator changed: a test of yours can now pass or fail where it
+  did not.** Each change follows a reading in game (2026-12-13) or is
+  listed as assumed in [docs/fidelity.md](docs/fidelity.md):
+  - In a `left` rule the leaver's player variables read 0, writes to them
+    are lost, and a `For Player Variable` on the leaver runs no turn.
+  - A vector plus or minus a number is the number; a result above 1e8 is
+    held there; a Bool orders below every number; a write at index -1
+    writes element 0; a slice's count rounds half up.
+  - `Is Alive` of what is not a player is True; `Entity Exists` of a
+    destroyed icon or of an in-world text is False.
+  - `Match Time` follows `Set Match Time` and counts down.
+  - A dummy bot whose slot a joining player takes stays for that tick and
+    fires only `left` rules with no filter; the stand-in world no longer
+    kills dummy bots at random.
+* The simulator follows the 2026-12-12 sitting (game 2.26.0.0), each a
+  ledger entry: a False orders below 0 and below -1 (`num.order-false`;
+  other numbers unknown);
+  `Is Alive(Null)` is True and `Is Dead(Null)` False; `asin(2)` and
+  `acos(-2)` are not exactly 90 and 180; a number beyond the ceiling is held
+  there, shown 100000000, not 0; `Index Of Array Value` flattens rows and
+  `Array Contains` compares them whole; a leaving bot's icon stops
+  existing. What the rows leave open is recorded as unknown
+  (`num.ceiling-value`, `num.trig-ends`, `num.order-bool`,
+  `array.index-of-edge`, `world.alive-left`).
+* **Added:** a run that hits a simulator cap says so. The simulator stops
+  a run at the first tick that passes the action cap (50,000,
+  `sched.action-cap`), the provisional work budget (100,000 units,
+  `sched.tick-budget`), a call depth, or its memory bounds, and the
+  figures of such a run cover only the ticks that ran: two builds that
+  both clipped reported the same work (2,584,000 actions a second for two
+  corpus programs, hiding a -11.6% difference). `overrust cost` prints
+  `clipping: none` or a `WARNING: clipped in the NAME scenario` line (cap,
+  tick, ticks run) and a `clipped at tick` row, and `cost --json` has
+  `clipped` at the top and in each scenario (clipped ticks by cap, first
+  tick, ticks run and asked for); `simulate` prints the warning and
+  `simulate --json` has `clipped`; `compare` names the
+  worlds in which a side was clipped (it compares only the ticks before).
+  Reporting only: no simulated behaviour, value or figure changed. The
+  scripts that compare work (`bench/load_corpus.py`, `load_errata.py`,
+  `load_estimate.py`, `opy_bench.py`, `bench/size-study/`) refuse a build
+  that does not say, and mark a clipped row and leave its figure out. See
+  [docs/fidelity.md](docs/fidelity.md#clipped-runs).
+
+### Libraries (unstable)
+
+* **`std::entity`, unstable** (RFC 0001, provisional API, no stability promise): typed handles for effects, beams, icons and the four kinds of text (`Fx`, `Marker`, `Hud`, `WorldText`, `HudBar`, `WorldBar`) with `none`, `destroy` and `is_none`, `adopt` for effects, beams and icons (none at the cap, where Last Created Entity reads Null), and `create(|| ..)` for texts, which runs the creating action only while `Text Count` is below 128 and names the text only if the count rose by one (`checked_text` returns the bare id; the compiler refuses, with E0530, a closure there that lowers to anything but one text-creating action, `if`s and assignments, such as a wait or a second text), because at the text cap the game keeps the previous Last Text ID, another feature's live text; shape helpers that create and adopt in one call, with closures for what the game re-reads (`Fx::effect`, `Fx::follow`, `Fx::at`, `Fx::beam`, `Marker::over`; their option arguments are typed `Any` until catalog option types can be parameter types); `Pool<H>` (`keep`, `release`, `release_gone`, `recycle_oldest`, `clear`, `len`, `holds`); `discard`, which destroys a handle given by value and returns none (`destroy` and `discard` issue no destroy for a none handle); and budget checks on the game's own counts (`entities_free`, `entities_fit`, `texts_free`, `texts_fit`); and a server-load `Throttle` (`calm`, `update`, `observe`, `level`, `is_calm`, `allows(up_to)`, with the levels `CALM`, `BUSY` and `OVERLOADED`) whose thresholds are the mode's, none measured. Like all of std it declares no variables and no rules: the mode writes the numbered glue rules E1 (death), E2 (leave: a flag, and a global sweep one second later, when a leaver was measured gone), E3 (reset, on its own flag `entity_reset`, so that another library's reset rule cannot clear it first) and E4 (the throttle's loop) shown in `docs/std/entity.md`, which appear verbatim in `examples/entity` and in `docs/std/entity-template.ovr` (a test keeps them identical). The proposed lints for a missing glue rule and for a risky `adopt()` are not built yet (docs/std/entity.md, "Diagnostics"). `docs/std-costs.md` now also lists trait-implementation methods, measures generic functions with a concrete type argument and closures of no argument, passes catalog option constants where a function forwards one, and writes a signature on one line; existing rows are unchanged. Programs that do not name `std::entity` compile as before, except for one new refusal: a catalog option constant passed through a parameter typed `Any` to a creating action that wants another option type (a `BeamEffect` where `Create Effect` wants an `Effect`) is now E0451, as it already was for a typed argument; it used to paste as an option of unknown effect.
+* **`std::ui`, unstable** (RFC 0002, provisional API, no stability promise): HUD lines (`top`, `left`, `right`, and their `_for` variants with an audience), panels of three lines in one text (`panel_left`, `panel_left_for`), scoreboard rows sorted live by a key (`score_row`, a constant rank, `base` for the sort order), progress bars (`bar_top`, `bar_at`) and in-world labels (`label_at`). What the game re-reads is a closure, so a text reads the mode's variables live; sort order, colour and scale are plain values with defaults, given by name, read once (each text re-evaluates only who sees it and what it shows). Each function returns a `std::entity` handle and creates through `std::entity`'s checked creation (`Hud::create` and its kin over `checked_text`): it reads `Text Count`, creates only below 128, and names the text only if the count rose by exactly one, else returns none, because at the cap the game keeps the previous Last Text ID (L1); that no other rule runs between the read and the check is derived, not measured, and a closure that would act there is refused (E0530). The text budget is `std::entity`'s `texts_free(reserve)` and `texts_fit(n, reserve)`. One text reading `local_player()` costs one slot for the lobby (measured); that each viewer then sees their own values is assumed, not measured, and the docs say so. Like all of std it declares no variables and no rules: a mode with texts per player makes them in a global rule, keeps them in a `Pool<Hud>` and writes glue rule U1 (a `left` flag and a global sweep a second later, as `std::entity`'s E2), and resets with U2, on a flag of its own (`ui_reset`), so that it and `std::entity`'s E3 (now on `entity_reset`) both run when the mode's round start raises both flags (a test copies both libraries' glue rules into one mode and checks that one round start resets both), shown in `docs/std/ui.md` and copied verbatim into `examples/ui` and, but for U2's body, which names the mode's own handles, `docs/std/ui-template.ovr` (a test compares them). No diagnostic is added; the lints considered are not built yet. `docs/std-costs.md` now splits the old *Texts* and *Entities* columns into *Strings* (`Custom String` values), *Texts* (the text pool) and *Entities* (effects, beams and icons), and measures functions that give another std module's struct; existing figures are unchanged. Programs that do not name `std::ui` compile as before.
+* [docs/std-costs.md](docs/std-costs.md) is the cost of one call of each
+  public std function: elements, variables, texts and entities, and whether
+  which arguments it reads more than once (so costs more than a read each
+  time). It is generated
+  (`cargo run -p overrust-compiler --example std_costs`) and a test and CI
+  fail when it is out of date (Phase III D0.3).
+
+### Commands and editor
+
+* `overrust watch` compiles again each time a file of the program changes
+  (`-o`, `--copy`, `--poll`), and `--copy`, for `compile` and `watch`, puts
+  the Workshop text on the clipboard. `--copy` has not been checked on
+  macOS and Linux.
+* Printed diagnostics are grouped: the first three of each code, then a
+  count of the rest. `--all-diagnostics` prints every one; JSON output and
+  editors list all, as before.
+* `overrust new` writes a README and a `.gitignore` too.
+* **Editor:** syntax errors appear as soon as the text changes, and other
+  errors at once after a pause (13 ms instead of 134 for one edit of a
+  1,000-rule program). A function written with its Workshop or OverPy name
+  is told its OverRust name (E0443), and completion offers those names.
+* `overrust stats --by-function` reports where the elements go: each source
+  function (std functions too) and rule with its own elements, its total
+  with what it calls, and its calls, and a glue row for code with no
+  source function; the rows and the glue add up to the program.
+  `--variables` reports where the variables go, global and player against
+  the 128 limits: declared, struct fields, pooled locals, a rule's own
+  locals, subroutine slots and hoist temporaries, which add up to the
+  totals `stats` already prints. `--json` writes the report (for Workshop
+  text too, with its `mode`) as one JSON object, and `--top N` limits the
+  rows. All report-only: the compiled text, the usual report and `-q` are
+  unchanged (Phase III P7). A function whose body is one expression is
+  inlined into its caller's statement, so its elements are the caller's;
+  `calls` says how often it was inlined.
+  A program over the element limit is accounted too; initial values of globals are
+  one row; under `--goal size` each outlined subroutine is a row with its
+  callers; packed struct variables are counted apart from fields; `--top`
+  without `--by-function` warns; the JSON carries `"schema":1`.
 * **Changed:** `overrust stats` and `overrust cost` of Workshop text
   (`.ow`, `.txt`, `.workshop`, or text that is Workshop text without an
   extension) measure the text as it is written. They used to compile it
@@ -194,7 +295,7 @@ version may change the language.
 * `overrust simulate --json` writes the result of a run as one JSON
   object (configuration, stop reason, every action, final global and
   player variables by name and index at full precision, work counts,
-  `"schema": 1`); `--limit N` caps the effects listed. See
+  `"schema": 2`); `--limit N` caps the effects listed. See
   [docs/getting-started.md](docs/getting-started.md). The MCP tool
   `overrust_simulate` takes `scenario`, `json` and `limit`, and the tool
   schemas list `file_name`.
@@ -202,65 +303,29 @@ version may change the language.
   to be ignored, so a list such as `all` or `duel,full` ran the default
   world; it now fails, because `simulate` runs one world. The default
   world (four players, an event every 47 ticks, no deaths) is not
-  `skirmish`: `skirmish` has a death every 10 s. `--scenario` is now
-  refused by commands that do not use it, as other options are. With a
-  named world the text header names it.
-* **Changed:** `--goal size` (and every goal that outlines) relaxes the
-  guards of `outline` that the in-game sitting of 2026-12-12 (game
-  2.26.0.0; checks G1 to G10, 21 of 21 rows passed, every row as the
-  simulator predicted) answered, and no more than it answered. Calls may
-  now nest three levels (was two; three is what G9 tested). `Last Created
-  Entity` and `Last Text ID` are no longer kept together with their
-  creation (G1, G6); the other `Last ...` kinds still are. A call to a
-  subroutine that waits itself now moves out of a rule (G2); a wait two
-  levels down, a sequence in a subroutine's rule, and a sequence that reads
-  an event value other than `Event Player` or a `Last ...` value around a
-  waiting call, stay. `Victim`, `Attacker` and `Event Damage` are shared
-  between the damage taken, death and elimination events (G3, G7); other
-  values and events, one event only. Unchanged: `Event Player` is not shared
-  with a global rule (G8a), and a call to a subroutine that holds `Abort If
-  Condition Is ...` or `Loop If Condition Is ...` stays (G5 tested one
-  level only). A review narrowed the first version to what the rows ran: the
-  third call level only for a sequence that reads nothing, or `Event
-  Player`, `Victim`, `Event Damage` and `Last Text ID` in a rule for damage
-  taken; the lift of `Last Created Entity` and `Last Text ID` only in a
-  program that creates them with `Create Effect` and `Create HUD Text`
-  alone; a waiting call only from an each-player rule that reads no event
-  or `Last ...` value, with `Wait(..., Ignore Condition)` in the callee
-  (not `Abort When False`, `Restart When True` or `Wait Until`). The
-  questions for the next sheet are G11 in the size study. On the 48 corpus
-  programs `--goal size` gives 3.00% fewer elements than the default goal
-  (3.72% before the review), none larger, work +0.43%, no program over
-  +4.64%. The default goal's output is byte-identical.
-* **Changed:** `--goal size` now outlines repeated action sequences into
-  generated subroutines (`_outline0`, ...), as `--experimental outline`
-  did (check A10, passed in game), and it is a goal of its own for the
-  first time: on the 48 corpus programs OverRust compiles it gives 3.00%
-  fewer elements than the default goal (it was 0.03%), at 0.32% more
-  simulated work. It takes no profile, but its search for repeats makes
-  `--goal size` compile more than twice as slowly as before (the 48 corpus
-  programs: 1.6 s to 3.3 s; the default goal, unchanged, 2.4 s); making
-  the search incremental is a follow-up. The
-  default goal's output is byte-identical to before.
-  Refusals new for every goal that outlines: a sequence that calls a
-  subroutine which can wait stays in its rule, the rules of a recursive
-  subroutine are left as they are, a creation (`Last Created Entity`, `Last
-  Text ID`, ...) is never separated from the reads of what it made, and a
-  sequence reading `Victim` or another event value is shared only between
-  rules of one event, a call counts as what its subroutine does,
-  a call to one that refers to the rule's conditions (`Abort If Condition
-  Is ...`) stays, and no chain of calls gets deeper than two levels; a generated name skips a
-  name the program already uses. See
-  [docs/optimisation.md](docs/optimisation.md) and the
-  [size study](docs/research/phase3/size-study.md). A program that a goal
-  took over the element limit (W0502) is still redone for size without
-  outlining.
-* The `global-rules` experimental flag, which did nothing, is retired. It
-  is still accepted, with a deprecation warning, so scripts keep working;
-  it no longer appears in `--experimental help`, and `--experimental all`
-  has one flag fewer. No compiler output changes.
+  `skirmish`: `skirmish` has a death every 10 s. The other commands take it as before. With a named
+  world the text header names it.
+* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). The registered work units stay the default and the official measure, and T1's criterion is unchanged.
+* `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
 
-## [1.0.0-rc.4] - Unreleased
+### Other fixes
+
+* **Fixed:** under `--goal size`, a finding of the static analysis in one
+  rule hid the same one in another, and `#[allow]` on one silenced both.
+  The analysis now reads the rules as written.
+* **Fixed:** `overrust fmt` no longer moves the first item of an `impl` or
+  a doc comment onto the line of the opening brace, nor writes
+  `#[subroutine(global)]` as `r#global`. `fmt --check` therefore passes on
+  some files it listed.
+* **Fixed:** OverRust text that opens with a `settings` block is no longer
+  taken for Workshop text by the MCP tools and the debugger.
+* **Fixed:** an option constant of the wrong type (a `BeamEffect` for an
+  effect) that reached an action through an `Any` parameter is refused
+  (E0451).
+* **Fixed:** `__removed_from_ow2__` is an unknown member outside `Map`,
+  `Gamemode` and `Hero`, and W0653 names the depths it is about.
+
+## [1.0.0-rc.4] - 2026-12-12
 
 The Phase II release: language and compiler work on top of 1.0.0-rc.3,
 with the simulator checked against new in-game readings. Every item, its
@@ -1882,6 +1947,8 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.4]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4
+[1.0.0-rc.3]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
 [0.9.0]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
