@@ -54,6 +54,13 @@ class Processes(unittest.TestCase):
         self.assertTrue(r.timed_out)
         self.check_gone(pids(r.out), 1)
 
+    @unittest.skipUnless(proc.WINDOWS, "processor time is read on Windows only")
+    def test_waiting_is_not_taken_for_an_endless_compile(self):
+        spin, wait = (tool.run([sys.executable, "-c", x], HERE, 1.5) for x in ("while True: pass", HANG))
+        self.assertTrue(tool.judged(spin).timed_out)
+        with self.assertRaises(tool.Starved):
+            tool.judged(wait)
+
     def test_a_child_of_a_child_dies_with_it(self):
         r = tool.run([sys.executable, "-c", FAMILY], HERE, 2)
         self.assertTrue(r.timed_out)

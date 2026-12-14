@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from owtext import parse
-from tool import Work, crashed, first_error
+from tool import Starved, Work, crashed, first_error
 
 FLAGS = [(), ("--no-opt",), ("--goal", "size"), ("--goal", "speed"), ("--goal", "5"), ("--portable",),
          ("--experimental", "all"), ("--experimental", "all", "--no-opt"),
@@ -49,7 +49,10 @@ class Context:
     def patient(self, what, run):
         """`run(limit)`, and once more with three times the limit if it ran out of time, so that a busy
         machine is not taken for a hang. One confirmation a command is enough; they cost the most."""
-        r = run(self.exe.limit)
+        try:
+            r = run(self.exe.limit)
+        except Starved:
+            return run(self.exe.limit * 3)
         if r.timed_out and what not in self.confirmed:
             r = run(self.exe.limit * 3)
             if r.timed_out:

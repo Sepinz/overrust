@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from core import Context, Finding
 from proc import Stopped, stop_all, survivors
 from reduce import reduce
-from tool import Build
+from tool import Build, Starved
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -79,6 +79,16 @@ def guarded(case, ctx):
         return [], traceback.format_exc()
 
 
+def safely(shows):
+    """For the reducer: a candidate that could not be judged does not show the finding."""
+    def judge(files):
+        try:
+            return shows(files)
+        except Starved:
+            return False
+    return judge
+
+
 def slug(text):
     return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")[:60]
 
@@ -93,7 +103,7 @@ def save(out, o, case, f, number):
     small = None
     if f.shows and not o.no_reduce:
         try:
-            small = reduce(f.files, f.shows, REDUCE[o.deep])
+            small = reduce(f.files, safely(f.shows), REDUCE[o.deep])
         except Exception:
             small = None
             f.detail += "\n\nthe reducer failed:\n" + traceback.format_exc()

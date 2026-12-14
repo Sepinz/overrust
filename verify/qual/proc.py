@@ -66,6 +66,7 @@ if WINDOWS:
     _k32.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     _k32.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
     _k32.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    _k32.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.c_void_p] * 4
     _ntdll.NtResumeProcess.argtypes = [w.HANDLE]
     _outer = None
 
@@ -169,7 +170,7 @@ class Child(subprocess.Popen):
         if _stopping.is_set():
             raise Stopped
         _enclose()
-        self._box = None
+        self._box = self.cpu = None
         if WINDOWS:
             box = _job()
             try:
@@ -196,6 +197,14 @@ class Child(subprocess.Popen):
             self.end()
             raise Stopped
 
+    def _used(self):
+        """Seconds of processor time of the child itself, read once it ended, or None where unknown."""
+        if not WINDOWS:
+            return None
+        times = [ctypes.c_uint64() for _ in range(4)]
+        ok = _k32.GetProcessTimes(int(self._handle), *map(ctypes.byref, times))
+        return (times[2].value + times[3].value) / 1e7 if ok else None
+
     def end(self):
         """Kill the whole tree and wait for it. Safe to call again, and from another thread."""
         self.kill_tree()
@@ -203,6 +212,8 @@ class Child(subprocess.Popen):
             _live.discard(self)
             box, self._box = self._box, None
         self.wait()
+        if self.cpu is None:
+            self.cpu = self._used()
         if WINDOWS and box:
             _k32.CloseHandle(box)
 

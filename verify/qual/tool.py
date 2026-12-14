@@ -10,7 +10,7 @@ from collections import namedtuple
 
 from proc import Child
 
-Result = namedtuple("Result", "code out err timed_out seconds args")
+Result = namedtuple("Result", "code out err timed_out seconds args cpu", defaults=[None])
 
 CRASH = re.compile(r"panicked at|internal (compiler )?error|stack overflow|RUST_BACKTRACE", re.I)
 ERROR = re.compile(r"error\[(E\d+)\]: ([^\n]*)")
@@ -36,7 +36,7 @@ def run(args, cwd, limit, stdin=None):
             if pipe:
                 pipe.close()
     return Result(p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), late,
-                  time.perf_counter() - start, [str(a) for a in args[1:]])
+                  time.perf_counter() - start, [str(a) for a in args[1:]], p.cpu)
 
 
 def first_error(r):
@@ -52,6 +52,21 @@ def crashed(r):
     return bool(CRASH.search(r.err)) or r.code not in (0, 1, 2)
 
 
+class Starved(Exception):
+    """Out of time without having computed: it waited, for a busy disk or for ever. That is no endless
+    compile, and which of the two it is cannot be told here, so it is an error of the run, not a finding."""
+
+
+BUSY = 0.1                  # of its time, for a process that ran out of it to count as computing
+
+
+def judged(r):
+    if r.timed_out and r.cpu is not None and r.cpu < BUSY * r.seconds:
+        raise Starved(f"{r.args[0]} used {r.cpu:.1f} s of processor time in {r.seconds:.0f} s: it was waiting. "
+                      "If it happens again on a quiet machine, it is a deadlock")
+    return r
+
+
 class Build:
     """One compiler binary."""
 
@@ -61,7 +76,7 @@ class Build:
         self.name = os.path.splitext(os.path.basename(exe))[0]
 
     def __call__(self, *args, cwd, limit=None, stdin=None):
-        return run([self.exe, *args], cwd, limit or self.limit, stdin)
+        return judged(run([self.exe, *args], cwd, limit or self.limit, stdin))
 
     def compile(self, cwd, *flags, file="main.ovr", limit=None):
         return self("compile", file, *flags, cwd=cwd, limit=limit)
