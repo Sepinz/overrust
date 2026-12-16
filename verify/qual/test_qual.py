@@ -301,5 +301,26 @@ class FromTests(unittest.TestCase):
         self.assertEqual([c_isolation.in_tests(at(n), first) for n in (9, 10)], [False, True])
 
 
+
+class Forced(unittest.TestCase):
+    def test_left_leaves_out_outlining_flags(self):
+        self.assertTrue(c_left.outlines(("--goal", "size")))
+        self.assertTrue(c_left.outlines(("--experimental", "all")))
+        self.assertTrue(c_left.outlines(("--experimental", "f32-fold,outline")))
+        self.assertFalse(c_left.outlines(("--experimental", "const-tables", "--goal", "speed")))
+        self.assertFalse(c_left.outlines(()))
+
+    def test_order_model_follows_the_agreed_rule(self):
+        import c_order
+        for seed in range(30):
+            files, want = c_order.program(seed)
+            self.assertIn("acc", want)
+            self.assertTrue(all(isinstance(v, int) for v in want.values()))
+        # n6-order: z is taken before the default m runs
+        state = {"acc": 1}
+        z = c_order.value(("read", 0, 0), state)
+        c_order.value(("tick", 10, 0), state)
+        self.assertEqual((z, state["acc"]), (1, 11))
+
 if __name__ == "__main__":
     unittest.main()

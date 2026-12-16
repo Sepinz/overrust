@@ -70,13 +70,18 @@ def judged(r):
 class Build:
     """One compiler binary."""
 
-    def __init__(self, exe, limit):
+    FORCED = ("compile", "test", "check", "stats", "explain")    # the verbs that take `--flags`
+
+    def __init__(self, exe, limit, extra=()):
         self.exe = os.path.abspath(exe)
         self.limit = limit
+        self.extra = tuple(extra)
         self.name = os.path.splitext(os.path.basename(exe))[0]
 
     def __call__(self, *args, cwd, limit=None, stdin=None):
-        return judged(run([self.exe, *args], cwd, limit or self.limit, stdin))
+        # `--flags` go last, so they win over a case's own choice (the compiler takes the last one given).
+        forced = self.extra if args and args[0] in self.FORCED else ()
+        return judged(run([self.exe, *args, *forced], cwd, limit or self.limit, stdin))
 
     def compile(self, cwd, *flags, file="main.ovr", limit=None):
         return self("compile", file, *flags, cwd=cwd, limit=limit)

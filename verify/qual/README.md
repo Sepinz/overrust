@@ -34,6 +34,7 @@ how far it is every minute.
 | `--baseline PATH` | the released build, for what it accepted. Default: `rc4.exe` beside `--exe`. Without one `sweep` is listed as not run, and the run fails |
 | `--sim PATH` | the build whose simulator runs the compiled text. Default: `--exe`. Use one fixed, newer build to compare old ones: rc.4's simulator has no dummy bots, so its `left` rules never run |
 | `--out DIR` | `summary.json`, `summary.txt` and a folder for each of the first 10 findings of a kind; nothing is kept of what passed. Default: under the temp folder |
+| `--flags="..."` | compiler flags put last on every compile, test, check, stats and explain of `--exe` and the baseline (the compiler takes the last one given), e.g. `--flags="--experimental all"`. Write it with `=`. Checks that compare flag sets of one build (`carry`'s optimised against `--no-opt`, `known` probes with their own flags) compare less under it |
 | `--check`, `--seeds`, `--start`, `--case`, `--workers`, `--no-reduce` | narrow or vary a run |
 
 The exit code is 0 only when every check ran, none found anything and the harness itself had no error.
@@ -88,6 +89,14 @@ callers; vectors and strings as values; anything where the simulator and the gam
 **live**. HUD, effect and chase arguments that keep being read, by text, and a chase by its final value.
 Cannot see: what a HUD shows; that is judged from the text only.
 
+**order**. Calls with three or four parameters, one or two of them required and the rest defaulted to a
+constant, to `acc` or to `tick(c)` (which adds to `acc` and returns it); arguments given by position, then by
+name in a random order, as `acc`, `acc * 2 + c` or `tick(c)`. Plain functions, subroutines and associated
+functions. A Python model applies the agreed rule (given arguments left to right as written, then the missing
+defaults in parameter order; a default changes no value taken before it) and the simulator's values of every
+parameter and of `acc` must match (N6, N6b).
+Cannot see: defaults that read other parameters, methods on values, calls in conditions, texts or player rules.
+
 **left** (4). The programs of `equivalence` with a `left` rule, run with bots that leave, and every other
 rule's text with and without the `left` rule. Compiler-made names are blanked, scope and arithmetic are not.
 Cannot see: a wrong slot shared by two compiler-made names in the text comparison (the results would show it);
@@ -121,68 +130,69 @@ use is in the compiled mode, in every build tried.
 `X`: the build has the finding and the harness reports it. `.`: the build is right. Every old build is simulated
 with the newest simulator. `(note)` rows do not fail a build.
 
-| Finding | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 |
-|---|---|---|---|---|---|---|---|---|
-| REL-a | a left rule keeps its loop counter and temporaries on the leaver | X | . | . | . | . | . | . |
-| REL-b | a noticed call's number replaces an unnoticed call's argument | X | X | X | . | . | . | . |
-| R1-1 | a live HUD argument becomes one global for all players | . | X | . | . | . | . | . |
-| R1-2a | a left rule's local named like a subroutine moves it to globals | . | X | . | . | . | . | . |
-| R1-2b | a left rule's method named like a subroutine moves it to globals | . | X | . | . | . | . | . |
-| R1-2c | an unrelated type's method of the same name moves it to globals | . | X | . | . | . | . | . |
-| R1-3 | a subroutine a left rule reaches through a default keeps its result on the leaver | X | X | . | . | . | . | . |
-| R1-4a | no W0113 for the leaver's variable through an alias | X | X | . | . | . | . | . |
-| R1-4b | no W0113 for the leaver's variable through a helper | X | X | . | . | . | . | . |
-| R1-4c | no W0113 for the leaver's variable through a loop over it | X | X | . | . | . | . | . |
-| R1-4d | no W0113 for the leaver's variable through set_player_var | X | X | . | . | . | . | . |
-| R1-4e | no W0113 for the leaver's variable through a chase | X | X | . | . | . | . | . |
-| R1-4f | no W0113 for the leaver's variable through a subroutine | X | X | . | . | . | . | . |
-| R1-5 | a subroutine a global and a left rule share loses E0407 | . | X | . | . | . | . | . |
-| R1-6a (note) | 118 globals and a shared subroutine with 12 locals no longer fit | . | X | X | X | X | X | X |
-| R1-6b (note) | a local chased as a player variable in a shared subroutine is refused | . | X | X | X | X | X | X |
-| R1-7a (note) | W0112 for a parameter not read after the wait | . | X | . | . | . | . | . |
-| R1-7b (note) | W0112 for a parameter only the wait reads | . | X | . | . | . | . | . |
-| R1-8 (note) | W0112 for a local of the other branch | . | X | X | X | X | X | X |
-| R1-9 (note) | W0112 does not say which rule makes the subroutine a left one | X | X | X | X | X | X | X |
-| R1-10 (note) | a null destroy leaves an empty `If` | . | X | X | X | X | X | X |
-| R1-11 | a subroutine method only player rules run keeps its locals in globals | X | X | . | . | . | . | . |
-| R1-12 | a left rule that shares a waiting subroutine breaks its other callers | . | X | . | . | . | . | . |
-| R1-13 (note) | W0112 for a counter after a wait that always leaves the loop | . | X | X | X | X | X | X |
-| R2-1a | a subroutine method a test also calls does not compile | . | . | X | . | . | . | . |
-| R2-1b | a subroutine method a global rule runs through a method does not compile | . | . | X | . | . | . | . |
-| R2-1c | a subroutine method a global initialiser runs does not compile | . | . | X | . | . | . | . |
-| R2-2 | a player initialiser is not counted as a caller | . | X | X | . | . | . | . |
-| R2-3 | a copy of a subroutine that keeps nothing: E0309 at 128 | . | . | X | . | . | . | . |
-| R2-5 | no W0113 for an alias of the leaver that is kept | X | X | X | . | . | . | . |
-| R2-6 | a false W0106 from a method of the same name | . | . | X | . | . | . | . |
-| R2-7 (note) | W0112 for a radius the effect does not read again | . | . | X | X | X | X | X |
-| R2-8 (note) | another argument of the left rule's changes the other rules' text | X | X | X | X | X | X | X |
-| R2-9 | an initialiser's argument is lost, with a left rule calling with a number | X | X | X | . | . | . | . |
-| R3-1a | endless: a test runs a subroutine that reads a bare player variable | . | . | . | X | . | . | . |
-| R3-1b | endless: an initialiser reaches it through a function | . | . | . | X | . | . | . |
-| R3-2a | a test changes the shipped HUD | . | . | . | X | . | . | . |
-| R3-2b | a test makes a waiting subroutine miscount | . | . | . | X | . | . | . |
-| R3-3 | a tested subroutine that reads a bare player variable is refused | . | . | . | X | . | . | . |
-| R3-5 (note) | `add(v, 1)` of a vector is refused | . | . | . | X | X | X | X |
-| R3-6 (note) | W0112 for a counter before a wait that breaks | . | X | X | X | X | X | X |
-| R4-1a | what a test proves of an expression is taken as proven in the mode | X | X | X | X | X | . | . |
-| R4-1b | a small test changes which pieces `--goal size` shares first, and so their names | . | X | X | X | X | . | . |
-| R4-2a | a library only a test uses puts its rules and variables in the mode | X | X | X | X | X | . | . |
-| R4-2b | a library's own test puts the test helpers in every mode that uses the library | X | X | X | X | X | . | . |
-| R4-3 | a test and an initialiser overlap in one shared copy, and nothing warns | refused | refused | refused | . | X | X | . |
-| R5-1 | falsepass: a test passes on a mode other than the one that ships | . | . | . | . | . | X | . |
-| R5-2 | a function declared `-> [Bool]` makes `!!x` into `x` for a value that is no Bool | X | X | X | X | X | X | . |
-| R5-3 | leak-b: a test that uses `std::vec` changes how the mode's vectors are folded | X | X | X | X | X | X | . |
-| R5-4 | leak-c: a function nobody calls changes how the mode's vectors are folded | X | X | X | X | X | X | . |
-| R6-1 | under `--experimental inspector-off` every test is refused as not testing what ships | . | . | . | . | . | . | X |
-| R6-2 | a test that calls a subroutine with dead recursive calls after a `return` is "does not compile", with no message | . | . | . | . | . | . | X |
-| N1 | a provided trait method cannot assign its own local | X | X | X | X | X | X | X |
-| N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X |
-| N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . |
-| N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X |
-| N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . |
-| N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . |
-| N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X |
-| N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . |
+| Finding | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f |
+|---|---|---|---|---|---|---|---|---|---|
+| REL-a | a left rule keeps its loop counter and temporaries on the leaver | X | . | . | . | . | . | . | . |
+| REL-b | a noticed call's number replaces an unnoticed call's argument | X | X | X | . | . | . | . | . |
+| R1-1 | a live HUD argument becomes one global for all players | . | X | . | . | . | . | . | . |
+| R1-2a | a left rule's local named like a subroutine moves it to globals | . | X | . | . | . | . | . | . |
+| R1-2b | a left rule's method named like a subroutine moves it to globals | . | X | . | . | . | . | . | . |
+| R1-2c | an unrelated type's method of the same name moves it to globals | . | X | . | . | . | . | . | . |
+| R1-3 | a subroutine a left rule reaches through a default keeps its result on the leaver | X | X | . | . | . | . | . | . |
+| R1-4a | no W0113 for the leaver's variable through an alias | X | X | . | . | . | . | . | . |
+| R1-4b | no W0113 for the leaver's variable through a helper | X | X | . | . | . | . | . | . |
+| R1-4c | no W0113 for the leaver's variable through a loop over it | X | X | . | . | . | . | . | . |
+| R1-4d | no W0113 for the leaver's variable through set_player_var | X | X | . | . | . | . | . | . |
+| R1-4e | no W0113 for the leaver's variable through a chase | X | X | . | . | . | . | . | . |
+| R1-4f | no W0113 for the leaver's variable through a subroutine | X | X | . | . | . | . | . | . |
+| R1-5 | a subroutine a global and a left rule share loses E0407 | . | X | . | . | . | . | . | . |
+| R1-6a (note) | 118 globals and a shared subroutine with 12 locals no longer fit | . | X | X | X | X | X | X | X |
+| R1-6b (note) | a local chased as a player variable in a shared subroutine is refused | . | X | X | X | X | X | X | X |
+| R1-7a (note) | W0112 for a parameter not read after the wait | . | X | . | . | . | . | . | . |
+| R1-7b (note) | W0112 for a parameter only the wait reads | . | X | . | . | . | . | . | . |
+| R1-8 (note) | W0112 for a local of the other branch | . | X | X | X | X | X | X | X |
+| R1-9 (note) | W0112 does not say which rule makes the subroutine a left one | X | X | X | X | X | X | X | X |
+| R1-10 (note) | a null destroy leaves an empty `If` | . | X | X | X | X | X | X | X |
+| R1-11 | a subroutine method only player rules run keeps its locals in globals | X | X | . | . | . | . | . | . |
+| R1-12 | a left rule that shares a waiting subroutine breaks its other callers | . | X | . | . | . | . | . | . |
+| R1-13 (note) | W0112 for a counter after a wait that always leaves the loop | . | X | X | X | X | X | X | X |
+| R2-1a | a subroutine method a test also calls does not compile | . | . | X | . | . | . | . | . |
+| R2-1b | a subroutine method a global rule runs through a method does not compile | . | . | X | . | . | . | . | . |
+| R2-1c | a subroutine method a global initialiser runs does not compile | . | . | X | . | . | . | . | . |
+| R2-2 | a player initialiser is not counted as a caller | . | X | X | . | . | . | . | . |
+| R2-3 | a copy of a subroutine that keeps nothing: E0309 at 128 | . | . | X | . | . | . | . | . |
+| R2-5 | no W0113 for an alias of the leaver that is kept | X | X | X | . | . | . | . | . |
+| R2-6 | a false W0106 from a method of the same name | . | . | X | . | . | . | . | . |
+| R2-7 (note) | W0112 for a radius the effect does not read again | . | . | X | X | X | X | X | X |
+| R2-8 (note) | another argument of the left rule's changes the other rules' text | X | X | X | X | X | X | X | X |
+| R2-9 | an initialiser's argument is lost, with a left rule calling with a number | X | X | X | . | . | . | . | . |
+| R3-1a | endless: a test runs a subroutine that reads a bare player variable | . | . | . | X | . | . | . | . |
+| R3-1b | endless: an initialiser reaches it through a function | . | . | . | X | . | . | . | . |
+| R3-2a | a test changes the shipped HUD | . | . | . | X | . | . | . | . |
+| R3-2b | a test makes a waiting subroutine miscount | . | . | . | X | . | . | . | . |
+| R3-3 | a tested subroutine that reads a bare player variable is refused | . | . | . | X | . | . | . | . |
+| R3-5 (note) | `add(v, 1)` of a vector is refused | . | . | . | X | X | X | X | X |
+| R3-6 (note) | W0112 for a counter before a wait that breaks | . | X | X | X | X | X | X | X |
+| R4-1a | what a test proves of an expression is taken as proven in the mode | X | X | X | X | X | . | . | . |
+| R4-1b | a small test changes which pieces `--goal size` shares first, and so their names | . | X | X | X | X | . | . | . |
+| R4-2a | a library only a test uses puts its rules and variables in the mode | X | X | X | X | X | . | . | . |
+| R4-2b | a library's own test puts the test helpers in every mode that uses the library | X | X | X | X | X | . | . | . |
+| R4-3 | a test and an initialiser overlap in one shared copy, and nothing warns | X | X | X | . | X | X | . | . |
+| R5-1 | falsepass: a test passes on a mode other than the one that ships | . | . | . | . | . | X | . | . |
+| R5-2 | a function declared `-> [Bool]` makes `!!x` into `x` for a value that is no Bool | X | X | X | X | X | X | . | . |
+| R5-3 | leak-b: a test that uses `std::vec` changes how the mode's vectors are folded | X | X | X | X | X | X | . | . |
+| R5-4 | leak-c: a function nobody calls changes how the mode's vectors are folded | X | X | X | X | X | X | . | . |
+| R6-1 | under `--experimental inspector-off` every test is refused as not testing what ships | . | . | . | . | . | . | X | . |
+| R6-2 | a test that calls a subroutine with dead recursive calls after a `return` is "does not compile", with no message | . | . | . | . | . | . | X | . |
+| N1 | a provided trait method cannot assign its own local | X | X | X | X | X | X | X | X |
+| N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X | X |
+| N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . | . |
+| N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X | . |
+| N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . | . |
+| N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . | . |
+| N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X | . |
+| N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . | . |
+| N6b | a given argument is read after a missing default that comes before it in the parameters | X | X | X | X | X | X | X | . |
 
 R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
@@ -191,56 +201,57 @@ simulation agree there; the generated form (`tested`) compiles the mode alone an
 
 What the generated programs found without being given one, in findings of a fast run:
 
-| Check | | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 |
-|---|---|---|---|---|---|---|---|---|
-| budgets | a program within the limits is refused: E0309 | . | . | 8 | . | . | . | . |
-| budgets | a program within the limits is refused: E0500 | . | . | . | 4 | . | . | . |
-| budgets | leaver storage | 4 | . | . | . | . | . | . |
-| budgets | no player to hold it | 1 | . | . | . | . | . | . |
-| budgets | wrong result | 2 | . | . | . | . | . | . |
-| carry | a test changes stats --by-function --variables | . | 5 | 5 | 5 | 5 | . | . |
-| carry | a test changes the text, not what it does | 8 | 8 | 8 | 8 | 8 | . | . |
-| carry | a test changes what the mode does | 4 | 4 | 4 | 4 | 4 | . | . |
-| carry | the optimiser changes what the mode does | 6 | 6 | 6 | 6 | 6 | 6 | . |
-| determinism | hang: compile | . | . | . | 2 | . | . | . |
-| equivalence | Event Player where there is none | 5 | 6 | 7 | . | 7 | 7 | 3 |
-| equivalence | hang: compile | . | . | . | 3 | . | . | . |
-| equivalence | leaver storage | 114 | . | . | . | . | . | . |
-| equivalence | no player to hold it | 10 | 7 | 10 | . | . | . | . |
-| equivalence | refused E0407 | 4 | 2 | . | . | . | . | . |
-| equivalence | refused E0504 | 12 | 8 | 24 | . | . | . | . |
-| equivalence | wrong result | 100 | 16 | 9 | . | . | . | . |
-| isolation | a function only tests use changes the compiled mode | 1 | 1 | 1 | . | 1 | 1 | . |
-| isolation | a right test fails | 5 | 2 | 6 | . | . | . | 9 |
-| isolation | a test adds warnings about code only tests reach (note) | 10 | 10 | 12 | 1 | . | . | . |
-| isolation | a test changes stats --by-function --variables | . | 19 | 17 | 15 | 20 | . | . |
-| isolation | a test changes the compiled mode | 33 | 33 | 33 | 62 | . | . | . |
-| isolation | a test changes the messages about the mode | 6 | 2 | 4 | . | . | . | . |
-| isolation | a test makes the mode refused: E0407 | . | . | . | 11 | . | . | . |
-| isolation | hang: compile | . | . | . | 10 | . | . | . |
-| isolation | refused E0407 | 2 | 1 | . | . | . | . | . |
-| isolation | refused E0504 | 3 | 3 | 8 | . | . | . | . |
-| left | a left rule changes another rule's text | . | 29 | . | . | . | . | . |
-| left | a left rule leaves a dead store in another rule, or takes one away (note) | . | . | . | . | 1 | 1 | 1 |
-| left | leaver storage | 145 | . | . | . | . | . | . |
-| left | no player to hold it | 1 | . | 1 | . | . | . | . |
-| left | refused E0504 | 18 | 14 | 37 | . | . | . | . |
-| left | wrong result | 121 | 21 | 5 | . | . | . | . |
-| live | a chase follows another player's value | 22 | 36 | . | . | . | . | . |
-| live | leaver storage | 17 | . | . | . | . | . | . |
-| live | live argument shared | 22 | 36 | . | . | . | . | . |
-| packages | a dependency's tests change the app's text | 6 | 6 | 6 | 6 | 6 | . | . |
-| packages | tests everywhere change the app's text | 12 | 12 | 12 | 12 | 12 | . | . |
-| packages | the app's own tests change the app's text | 12 | 12 | 12 | 12 | 12 | . | . |
-| released | a number is lost | 30 | 30 | 30 | . | . | . | . |
-| released | leaver storage | 78 | . | . | . | . | . | . |
-| released | no player to hold it | 1 | . | 1 | . | . | . | . |
-| released | refused E0504 | 21 | 17 | 33 | . | . | . | . |
-| released | wrong result | 70 | 10 | 6 | . | . | . | . |
-| sweep | changed text without a known reason | . | . | . | . | . | . | 2 |
-| termination | hang: check | . | . | . | 16 | . | . | . |
-| termination | hang: lsp | . | . | . | 9 | . | . | . |
-| tested | a test sees a mode other than the one that ships | 2 | 2 | 2 | 2 | 2 | 2 | . |
+| Check | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f |
+|---|---|---|---|---|---|---|---|---|---|
+| budgets | a program within the limits is refused: E0309 | . | . | 8 | . | . | . | . | . |
+| budgets | a program within the limits is refused: E0500 | . | . | . | 4 | . | . | . | . |
+| budgets | leaver storage | 4 | . | . | . | . | . | . | . |
+| budgets | no player to hold it | 1 | . | . | . | . | . | . | . |
+| budgets | wrong result | 2 | . | . | . | . | . | . | . |
+| carry | a test changes stats --by-function --variables | . | 5 | 5 | 5 | 5 | . | . | . |
+| carry | a test changes the text, not what it does | 8 | 8 | 8 | 8 | 8 | . | . | . |
+| carry | a test changes what the mode does | 4 | 4 | 4 | 4 | 4 | . | . | . |
+| carry | the optimiser changes what the mode does | 6 | 6 | 6 | 6 | 6 | 6 | . | . |
+| determinism | hang: compile | . | . | . | 2 | . | . | . | . |
+| equivalence | Event Player where there is none | 5 | 6 | 7 | . | 7 | 7 | 3 | . |
+| equivalence | hang: compile | . | . | . | 3 | . | . | . | . |
+| equivalence | leaver storage | 114 | . | . | . | . | . | . | . |
+| equivalence | no player to hold it | 10 | 7 | 10 | . | . | . | . | . |
+| equivalence | refused E0407 | 4 | 2 | . | . | . | . | . | . |
+| equivalence | refused E0504 | 12 | 8 | 24 | . | . | . | . | . |
+| equivalence | wrong result | 100 | 16 | 9 | . | . | . | . | . |
+| isolation | a function only tests use changes the compiled mode | 1 | 1 | 1 | . | 1 | 1 | . | . |
+| isolation | a right test fails | 5 | 2 | 6 | . | . | . | 9 | . |
+| isolation | a test adds warnings about code only tests reach (note) | 10 | 10 | 12 | 1 | . | . | . | . |
+| isolation | a test changes stats --by-function --variables | . | 19 | 17 | 15 | 20 | . | . | . |
+| isolation | a test changes the compiled mode | 33 | 33 | 33 | 62 | . | . | . | . |
+| isolation | a test changes the messages about the mode | 6 | 2 | 4 | . | . | . | . | . |
+| isolation | a test makes the mode refused: E0407 | . | . | . | 11 | . | . | . | . |
+| isolation | hang: compile | . | . | . | 10 | . | . | . | . |
+| isolation | refused E0407 | 2 | 1 | . | . | . | . | . | . |
+| isolation | refused E0504 | 3 | 3 | 8 | . | . | . | . | . |
+| left | a left rule changes another rule's text | . | 29 | . | . | . | . | . | . |
+| left | a left rule leaves a dead store in another rule, or takes one away (note) | . | . | . | . | 1 | 1 | 1 | 1 |
+| left | leaver storage | 145 | . | . | . | . | . | . | . |
+| left | no player to hold it | 1 | . | 1 | . | . | . | . | . |
+| left | refused E0504 | 18 | 14 | 37 | . | . | . | . | . |
+| left | wrong result | 121 | 21 | 5 | . | . | . | . | . |
+| live | a chase follows another player's value | 22 | 36 | . | . | . | . | . | . |
+| live | leaver storage | 17 | . | . | . | . | . | . | . |
+| live | live argument shared | 22 | 36 | . | . | . | . | . | . |
+| packages | a dependency's tests change the app's text | 6 | 6 | 6 | 6 | 6 | . | . | . |
+| packages | tests everywhere change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . |
+| packages | the app's own tests change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . |
+| released | a number is lost | 30 | 30 | 30 | . | . | . | . | . |
+| released | leaver storage | 78 | . | . | . | . | . | . | . |
+| released | no player to hold it | 1 | . | 1 | . | . | . | . | . |
+| released | refused E0504 | 21 | 17 | 33 | . | . | . | . | . |
+| released | wrong result | 70 | 10 | 6 | . | . | . | . | . |
+| sweep | changed text without a known reason (2 on 27445ad3 were a false alarm, fixed) | . | . | . | . | . | . | . | . |
+| termination | hang: check | . | . | . | 16 | . | . | . | . |
+| termination | hang: lsp | . | . | . | 9 | . | . | . | . |
+| tested | a test sees a mode other than the one that ships | 2 | 2 | 2 | 2 | 2 | 2 | . | . |
+| order | arguments and defaults are not evaluated in the agreed order | 6 | 6 | 6 | 6 | 6 | 6 | 1 | . |
 
 Rounds 1 to 3 are found again by generated programs wherever they concern behaviour. Before `carry` and
 `packages` were written (14 December), this harness had caught neither fault of round 4: `isolation` had no `Any` read through
@@ -259,6 +270,8 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | N5 | HIGH | a global initialiser runs a subroutine that reads `kills`: where a player rule runs it too, `Event Player.kills` is read with no player and nothing is said; without the player rule it is E0407 |
 | N5b | MEDIUM | as N5, with a `left` rule in place of the player rule: the initialiser reaches `Event Player.kills` through the copy it shares with the `left` rule; W0113 is said of the `left` rule only. Open in 27445ad3 |
 | R6-1 | MEDIUM | 27445ad3 only: under `--experimental inspector-off`, `#[test] fn t() { }` beside any rule is "not run: ... not compiled as `overrust compile` compiles it" |
+| R7-1 | MEDIUM | 27445ad3 and f478721f: under `--experimental const-tables`, a right test is refused ("not run: ... not compiled as `overrust compile` compiles it"). Repro: `fn f(n: Number) -> Number { let w = [2]; for x in w { wait(0.1); } return n; }` called by a player variable's initial value, a `left` rule and a test |
+| R7-2 | MEDIUM | 27445ad3 and f478721f: under `--goal size`, an empty test is refused the same way. 33 lines (a trait's provided method, a subroutine with a default, a player initial value), in corpus.py |
 | R6-2 | MEDIUM | 27445ad3 only: a test calling a subroutine whose dead code (after a `return`) recurses is failed as "does not compile", with no message; 8ceda13a passes it. 26 lines, in corpus.py |
 | N3b | MEDIUM | open in 27445ad3: with `--experimental all`, a plain function nobody calls (`fn only_tests() { let mut r = 0; r += 1; }`) renames the mode's slots (`f2_self_v` becomes `_tmp0`); text only |
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
@@ -278,10 +291,22 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 * Programs the generator made over 32,768 elements: E0501 is right there, and is a note.
 * Warnings a test adds about code only tests reach (a generic instantiated by a test): the docs say nothing,
   so they are notes. A message a test removes, or an error, still fails.
-* Changes made by a plain helper function that only tests call: accepted for now, notes.
+* Changes made by a plain helper function that only tests call: they were notes; only a helper that names a
+  package is accepted now, so they are findings again (N3b).
+* Under `--flags`: `left` compared a mode with and without its `left` rule while outlining shared actions
+  across rules (now not compared, and counted); `sweep` read `const-forms` writing 1 as True as a change
+  without a reason (now a listed reason, only when `--flags` name experimental passes).
+* `sweep`: 27445ad3 lowers some locals differently before the optimiser; a change with the same final values
+  is listed as "lowered otherwise".
 * Each process that ran out of time used to survive when the harness was killed.
 * A deep run that never ended: `isolation` drew calls for program 90 of `player` until one fitted its
   evaluator's limit, and none ever did. It now draws at most 50, and every case has a time limit.
+
+## The candidate, f478721f
+
+Fixes R6-1, R6-2, N3b, N5b and N6b (and the generated `order`). Open: N1, N2, and R7-1 and R7-2, which
+only flags show: fast runs under `--flags="--experimental all"` and `--flags="--goal size"` each find
+right tests refused. Nothing found is BLOCKER or HIGH.
 
 ## The candidate, 27445ad3
 

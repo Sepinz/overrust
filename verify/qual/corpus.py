@@ -303,6 +303,15 @@ fn bump() -> Number { acc = acc + 10; return 0; }
 #[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }
 rule "r" { out = f2(n: acc); }""", gives(2, out=1))
 
+known("N6b", "a given argument is read after a missing default that comes before it in the parameters", """
+global acc: Number = 1;
+global by_sub: Number;
+global by_fn: Number;
+fn bump() -> Number { acc += 10; return 0; }
+#[subroutine] fn s(n: Number, m: Number = bump(), z: Number = 5) -> Number { return z; }
+fn f(n: Number, m: Number = bump(), z: Number = 5) -> Number { return z; }
+rule "r" { wait(0.1); by_sub = s(n: acc, z: acc); acc = 1; by_fn = f(n: acc, z: acc); }""",
+      gives(2, by_sub=1, by_fn=1, acc=11))
 
 def _same(p, extra):
     if p.text() != p.text(extra=extra):
@@ -554,3 +563,44 @@ known("N3b", "a plain function only a test would call changes the mode's slots (
 def _differs_not(p, extra, *flags):
     if p.text(flags=flags) != p.text(extra=extra, flags=flags):
         raise Wrong("the compiled text differs with a function nobody calls")
+
+
+known("R7-1", "under `--experimental const-tables` a test is refused as not testing what ships", """
+fn f(n: Number) -> Number { let w = [2]; for x in w { wait(0.1); } return n; }
+player p: Number = f(5);
+rule "r" on left(team: All, player: All) { let got = f(2); }
+#[test] fn t() { let got = f(5); }""", test_runs("--experimental", "const-tables"))
+known("R7-2", "under `--goal size` an empty test is refused as not testing what ships", """
+struct S { v: Number }
+global cfg: Number = 3;
+global tab: [Number] = [2, 7, 1, 8];
+trait Val {
+    fn val(self) -> Number;
+    fn f1(self, m: Number) -> Number {
+        match ((((tab[((self.val() + 4) % 4)] + S::f0(((m * cfg) % 6), 1)) + self.val()) % 47) % 3) {
+            1 => {
+                let mut acc2 = ((((m + 2) + tab[(m % 4)]) + S::f0(2, ((cfg * m) % 6))) % 47);
+            }
+        }
+        let mut q = (((self.val() + S::f0(((4 % 3) % 6), S::f0(1, ((4 + cfg) % 6)))) + self.val()) % 47);
+        return (abs((m + m) - max(self.val(), 0)) % 47);
+    }
+}
+impl Val for S { fn val(self) -> Number { self.v } }
+impl Val for Number { fn val(self) -> Number { self } }
+impl S {
+    #[subroutine]
+    fn f0(n: Number, m: Number = 2) -> Number {
+        let mut a = (tab[(min(2, n) % 4)] % 47);
+        return ((if 1 >= a { m } else { n }) % 47);
+    }
+}
+#[subroutine]
+fn job_0() {
+    let me = (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }));
+    let got = (((me * me) % 6) + 0).f1(S::f0(2));
+}
+player pinit_3: Number = ((S { v: (2 % 6) }).f1((max(0, (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }))) % 6)) + (S { v: S::f0((((event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 })) * 4) % 6), 2) }).f1(4));
+#[test]
+fn writes() {
+}""", test_runs("--goal", "size"))

@@ -96,11 +96,23 @@ def compare(ctx, files, path, name, last=True):
     if old.out == new.out:
         ctx.count("sweep: same text")
         return []
-    why = why_changed(old.out, new.out) or optimiser(ctx, files, path, old.out, new.out)
+    why = why_changed(old.out, new.out) or optimiser(ctx, files, path, old.out, new.out) or forms(ctx, old.out, new.out)
     ctx.count("sweep: changed text")
     listed(ctx, "changed text", why or "no reason known", name)
     return [] if why else [Finding("sweep", "changed text without a known reason", name, files, command_of(new),
                                    f"rc.4:\n{old.out}\n\nbuild:\n{new.out}")]
+
+
+def forms(ctx, old, new):
+    """Under `--flags` with experimental passes, `const-forms` writes the numbers 1 and 0 as True and False (the
+    game takes either); rc.4 had no such pass. Only that, and only then: otherwise None."""
+    extra = getattr(ctx.exe, "extra", ())
+    if "--experimental" not in extra:
+        return None
+    plain = [re.sub(r"\bTrue\b", "1", re.sub(r"\bFalse\b", "0", x)) for x in (old, new)]
+    if plain[0] != plain[1] and shape(plain[0]) != shape(plain[1]):
+        return None
+    return "an experimental pass writes 1 and 0 as True and False (const-forms; checked in game, not here)"
 
 
 def optimiser(ctx, files, path, old, new):

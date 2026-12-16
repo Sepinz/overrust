@@ -32,7 +32,17 @@ def cases(ctx, seeds, start=0):
             yield Case("left", f"others/{mode}/{seed}", lambda c, m=mode, s=seed: others(c, m, s))
 
 
+def outlines(extra):
+    """Whether `--flags` turn on outlining, which this comparison has to leave out."""
+    pairs = list(zip(extra, extra[1:]))
+    return ("--goal", "size") in pairs or any(a == "--experimental" and ({"all", "outline"} & set(b.split(",")))
+                                              for a, b in pairs)
+
+
 def others(ctx, mode, seed):
+    if outlines(getattr(ctx.exe, "extra", ())):
+        ctx.count("left: not compared, as --flags outline repeated actions across rules")
+        return []
     program = gen.generate(seed, mode, True, vary=True)
     flags = PLAIN[seed % len(PLAIN)]
     files = program.text()

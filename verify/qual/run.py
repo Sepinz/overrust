@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import argparse
+import shlex
 import collections
 import hashlib
 import importlib
@@ -31,7 +32,7 @@ WORKERS = 6
 # The seeds of each check in the fast and the deep mode.
 CHECKS = {"known": (1, 1), "isolation": (24, 400), "carry": (20, 400), "tested": (30, 400), "packages": (12, 250),
           "termination": (40, 800), "equivalence": (40, 1500),
-          "live": (60, 1500), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
+          "live": (60, 1500), "order": (40, 800), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
           "determinism": (5, 100), "sweep": (1, 1)}
 LIMITS = (6, 20)            # seconds for one command, fast and deep
 LEFT = 3                    # seconds a killed process has to go
@@ -52,6 +53,9 @@ def options(argv):
     p.add_argument("--workers", type=int, default=WORKERS, help=f"processes at once, at most {WORKERS}")
     p.add_argument("--out", help="where to write findings and the summary (default: a folder under the temp folder)")
     p.add_argument("--budget", type=float, help=f"seconds the whole run may take (default {BUDGET[0]}, deep {BUDGET[1]})")
+    p.add_argument("--flags", help="compiler flags added after every case's own to each compile, test, check, stats "
+                   "and explain of --exe and the baseline, e.g. --flags=\"--experimental all\" (with `=`); checks that compare flag "
+                   "sets then compare less")
     p.add_argument("--no-reduce", action="store_true", help="do not look for smaller programs")
     p.add_argument("--self-test", action="store_true", help="test the harness itself, without a build")
     return p.parse_args(argv)
@@ -66,8 +70,10 @@ def self_test():
 def context(o):
     limit = LIMITS[o.deep]
     baseline = o.baseline or beside(o)
-    exe = Build(o.exe, limit)
-    return Context(exe, Build(o.sim, limit) if o.sim else exe, Build(baseline, limit) if baseline else None,
+    extra = shlex.split(o.flags or "")
+    exe = Build(o.exe, limit, extra)
+    sim = Build(o.sim, limit) if o.sim else exe
+    return Context(exe, sim, Build(baseline, limit, extra) if baseline else None,
                    REPO, o.deep)
 
 
@@ -99,7 +105,7 @@ def save(out, o, case, f, number):
     """Write a finding's program, its smaller form, and how to see it again."""
     folder = os.path.join(out, case.check, f"{number:03}-{slug(f.signature)}")
     again = f'python -I verify/qual/run.py --exe "{o.exe}" --check {case.check} --case {case.id}'
-    again += "".join(f' --{n} "{getattr(o, n)}"' for n in ("sim", "baseline") if getattr(o, n))
+    again += "".join(f' --{n}="{getattr(o, n)}"' for n in ("sim", "baseline", "flags") if getattr(o, n))
     again += " --deep" if o.deep else ""
     parts = {"program": f.files}
     small = None
@@ -247,7 +253,7 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
                      "message": first["message"], "cases": [c.id for c, _ in members], "folder": first["folder"], "repeat": first["repeat"]})
     real = [r for r in rows if not r["note"]]
     summary = {"exe": os.path.abspath(o.exe), "sha256": hash_of(o.exe),
-               "version": o.version, "sim": ctx.sim.exe,
+               "version": o.version, "sim": ctx.sim.exe, "flags": list(ctx.exe.extra),
                "baseline": ctx.baseline and ctx.baseline.exe, "harness": head(), "mode": "deep" if o.deep else "fast",
                "start": o.start, "seeds": o.seeds, "seconds": round(seconds, 1), "checks": figures,
                "passed": not real and not errors and not skipped, "findings": sum(r["count"] for r in real),
