@@ -188,11 +188,15 @@ with the newest simulator. `(note)` rows do not fail a build.
 | N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X | X |
 | N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . | . |
 | N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X | . |
+| N3c | with default flags, a function nobody calls changes how the mode's loop is compiled | X | X | X | X | X | X | X | X |
 | N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . | . |
 | N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . | . |
 | N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X | . |
 | N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . | . |
 | N6b | a given argument is read after a missing default that comes before it in the parameters | X | X | X | X | X | X | X | . |
+| R7-1 | under `--experimental const-tables` a test is refused as not testing what ships | . | . | . | . | . | . | X | X |
+| R7-2 | under `--goal size` an empty test is refused as not testing what ships | . | . | . | . | . | . | X | X |
+| R7-3 | with default flags, a test that writes a global the mode reads is refused as not testing what ships | . | . | . | . | . | . | X | X |
 
 R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
@@ -272,6 +276,8 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | R6-1 | MEDIUM | 27445ad3 only: under `--experimental inspector-off`, `#[test] fn t() { }` beside any rule is "not run: ... not compiled as `overrust compile` compiles it" |
 | R7-1 | MEDIUM | 27445ad3 and f478721f: under `--experimental const-tables`, a right test is refused ("not run: ... not compiled as `overrust compile` compiles it"). Repro: `fn f(n: Number) -> Number { let w = [2]; for x in w { wait(0.1); } return n; }` called by a player variable's initial value, a `left` rule and a test |
 | R7-2 | MEDIUM | 27445ad3 and f478721f: under `--goal size`, an empty test is refused the same way. 33 lines (a trait's provided method, a subroutine with a default, a player initial value), in corpus.py |
+| R7-3 | MEDIUM | 27445ad3 and f478721f, default flags: a test that only does `cfg = 5;` is refused ("not run: ... rule 2 of the mode is not compiled as `overrust compile` compiles it") when the mode reads `cfg` through struct methods and a trait's provided method; 8ceda13a runs it. 34 lines, in corpus.py. Deep isolation on f478721f finds 15 such tests, 7 of them with default flags |
+| N3c | MEDIUM | open in f478721f, default flags: a helper only tests call turns a mode's `For Player Variable` loop into an array (5 deep isolation cases); text only |
 | R6-2 | MEDIUM | 27445ad3 only: a test calling a subroutine whose dead code (after a `return`) recurses is failed as "does not compile", with no message; 8ceda13a passes it. 26 lines, in corpus.py |
 | N3b | MEDIUM | open in 27445ad3: with `--experimental all`, a plain function nobody calls (`fn only_tests() { let mut r = 0; r += 1; }`) renames the mode's slots (`f2_self_v` becomes `_tmp0`); text only |
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
@@ -304,9 +310,9 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 
 ## The candidate, f478721f
 
-Fixes R6-1, R6-2, N3b, N5b and N6b (and the generated `order`). Open: N1, N2, and R7-1 and R7-2, which
-only flags show: fast runs under `--flags="--experimental all"` and `--flags="--goal size"` each find
-right tests refused. Nothing found is BLOCKER or HIGH.
+Fixes R6-1, R6-2, N3b, N5b and N6b (and the generated `order`). Open: N1, N2, R7-1 and R7-2 (fast runs
+under `--flags="--experimental all"` and `--flags="--goal size"` find right tests refused), R7-3 (the deep
+run finds the same with default flags) and N3c. Nothing found is BLOCKER or HIGH.
 
 ## The candidate, 27445ad3
 
@@ -335,6 +341,7 @@ Six workers, 16 December, Windows 11, other builds sometimes compiling on the sa
 | e9b7832f | 81 s | |
 | 8ceda13a | 50 s | 1,400 s: isolation 824, equivalence 153, carry 135 |
 | 27445ad3 | 42 s | 1,510 s: isolation 891, equivalence 154, carry 120 |
+| f478721f | 46 s; 47 s with `--experimental all`, 58 s with `--goal size` | 1,569 s: isolation 1,042, equivalence 132, carry 115 |
 
 The fast times are from the 16 December evening run (seven builds one after another, the old ones simulated
 with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.

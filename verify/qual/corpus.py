@@ -604,3 +604,119 @@ player pinit_3: Number = ((S { v: (2 % 6) }).f1((max(0, (event_player().slot_of(
 #[test]
 fn writes() {
 }""", test_runs("--goal", "size"))
+known("R7-3", "with default flags, a test that writes a global the mode reads is refused as not testing what ships", """
+struct S { v: Number }
+global ready: Number;
+global cfg: Number = 3;
+global tab: [Number] = [2, 7, 1, 8];
+trait Val {
+    fn val(self) -> Number;
+    fn f1(self) -> Number {
+        return (max((0 * cfg), tab[(self.val() % 4)]) % 47);
+    }
+}
+impl Val for S { fn val(self) -> Number { self.v } }
+impl S {
+    fn f0(self) -> Number {
+        let mut b = [((self.v + tab[(self.v % 4)]) % 47)];
+        return (1 % 47);
+    }
+    fn f2(self) -> Number {
+        if 4 < cfg {
+            return (((abs(self.v - self.v) % 7) + (S { v: ((self.v + self.v) % 6) }).f0()) % 47);
+        }
+        let mut w = (5 % 47);
+        let mut r = ((abs((if (w + self.v) >= self.v { self.v } else { w }) - (3 + 5)) + S::f0(S { v: ((self.v % 6) % 6) })) % 47);
+        return (((5 + r) + 4) % 47);
+    }
+}
+rule "r0" on received_knockback(team: All, player: All) when ready == 1 {
+    let got = ((S { v: (S { v: 0 }).f1() }).f2() + (S { v: (0 % 6) }).f1());
+}
+rule "driver" {
+    ready = 1;
+}
+#[test(seconds: 20)]
+fn writes() {
+    cfg = 5;
+}""", test_runs())
+known("N3c", "with default flags, a function nobody calls changes how the mode's loop is compiled", """
+struct S { v: Number }
+struct W<Q> { v: Q }
+struct P2 { a: Number, b: Number }
+global ready: Number;
+global cfg: Number = 3;
+global zero: Number;
+global tab: [Number] = [2, 7, 1, 8];
+global acc: Number = 1;
+trait Val {
+    fn val(self) -> Number;
+    fn f0(self, m: Number) -> Number {
+        let mut r = (abs(min(2, m) - (self.val() % 5)) % 47);
+        let mut a = [(m % 47), ((if (m + r) < 4 { 4 } else { 3 }) % 47)];
+        for acc2 in a {
+        }
+        return (((m + self.val()) % 2) % 47);
+    }
+    fn f3(self, m: Number) -> Number {
+        let mut g3 = (((tab[(1 % 4)] * (m % 2)) + (S { v: 2 }).f0((self.val() % 6))) % 47);
+        return (((5 + f2(n: (abs(1 - self.val()) % 6))) + 2) % 47);
+    }
+}
+impl Val for S { fn val(self) -> Number { self.v } }
+impl Val for Number { fn val(self) -> Number { self } }
+impl S {
+}
+impl<Q> W<Q> {
+    fn of(v: Q) -> Self { W { v } }
+}
+fn f2(n: Number) -> Number {
+    return (tab[((1 + cfg) % 4)] % 47);
+}
+global ok_0: Number;
+global bad_0: Number;
+global got_0: Number;
+rule "r0" on dealt_damage(team: All, player: All) when ready == 1 {
+    let me = (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }));
+    let got = (f2(0) + ((3 % 6) + 0).f3(5));
+    if got == [11, 11, 11, 11, 11, 11, 11, 11, 11, 11][me] {
+        ok_0 += 1;
+    } else {
+        bad_0 += 1;
+        got_0 = got;
+    }
+}
+fn job_1() {
+    let me = (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }));
+    if got == [11, 11, 11, 11, 11, 11, 11, 11, 11, 11][me] {
+        ok_1 += 1;
+    } else {
+        bad_1 += 1;
+        got_1 = got;
+    }
+}
+rule "r1" on received_knockback(team: All, player: All) when ready == 1 {
+}
+fn job_2() {
+    let me = seen_2;
+    seen_2 += 1;
+    if got == [2, 2, 2, 2, 2, 2, 2, 2, 2, 2][me] {
+        ok_2 += 1;
+    } else {
+        bad_2 += 1;
+        got_2 = got;
+    }
+}
+rule "r2" on left(team: All, player: All) {
+}
+rule "driver" {
+    wait(2);
+    create_dummy_bot(Hero::Ana, Team::Team1, 4, vector(0, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, Team::Team2, 4, vector(0, 0, 0), vector(0, 0, 1));
+    wait(2);
+    ready = 1;
+    wait(2);
+    destroy_dummy_bot(Team::Team1, 4);
+    wait(4);
+    destroy_dummy_bot(Team::Team2, 4);
+}""", lambda p: _differs_not(p, "fn only_tests() { let mut r = 0; r += 1; }"))
