@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 WORKERS = 6
 # The seeds of each check in the fast and the deep mode.
-CHECKS = {"known": (1, 1), "isolation": (24, 400), "carry": (20, 400), "packages": (12, 250),
+CHECKS = {"known": (1, 1), "isolation": (24, 400), "carry": (20, 400), "tested": (30, 400), "packages": (12, 250),
           "termination": (40, 800), "equivalence": (40, 1500),
           "live": (60, 1500), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
           "determinism": (5, 100), "sweep": (1, 1)}

@@ -201,9 +201,10 @@ def picked(ctx, tests, seed):
     return sets[:2] + [rest[(seed + k) % len(rest)] for k in (0, 4)]
 
 
-# Not a test: an ordinary function beside them that only tests call. Accepted for now (coordinator, 16 Dec)
-# that it may change the mode, so what it changes is recorded and does not fail a build. N3 is one such.
-ACCEPTED = {"a helper function"}
+# Variants whose changes are accepted for now and recorded as notes. Only a helper that names a package may
+# bring that package's rules in (coordinator, 16 Dec); no variant here names one, so none is accepted: a plain
+# function that only tests call changing the mode is N3.
+ACCEPTED = set()
 
 
 def against(ctx, w, mode, name, lines):

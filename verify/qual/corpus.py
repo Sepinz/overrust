@@ -374,3 +374,35 @@ global o: Number; global gi: Number = w(3);
 #[subroutine] fn w(n: Number) -> Number { let a = n * 2; wait(5); o += 1; return a * a + n; }
 rule "d" on died(team: All, player: All) { o = w(2); }
 #[test(seconds: 30)] fn t() { let x = w(4); assert_eq(x, 68); wait(6); assert_eq(gi, 39); }""", right_or_warned)
+
+
+# --- Round 5: a test that passes on another mode, and what a declared type proves ---
+
+def test_agrees(name, seconds, **shipped):
+    """`overrust test` passes exactly when the shipped mode, simulated, has these values."""
+    def judge(p):
+        got = p.finals(seconds, None)
+        ships = all(got.get(n) == v for n, v in shipped.items())
+        r = p.command("test", "main.ovr", "-q")
+        if (r.code == 0) != ships:
+            raise Wrong(f"`overrust test` {'passes' if r.code == 0 else 'fails'}, but the mode that ships has "
+                        f"{ {n: got.get(n) for n in shipped} }")
+    return judge
+
+
+SLOTS = """global slots: [Any]; global shown: Any; global hid: Any; global runs: Number;
+fn flags() -> [Bool] { return slots; }
+"""
+known("R5-1", "falsepass: a test passes on a mode other than the one that ships", SLOTS + """
+rule "fill" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }
+rule "when empty" when !slots[2] { runs += 1; }
+#[test(seconds: 5)] fn t() { let _q = !flags()[2]; wait(3); assert_eq(runs, 1); }""", test_agrees("t", 4, runs=1))
+known("R5-2", "a function declared `-> [Bool]` makes `!!x` into `x` for a value that is no Bool", SLOTS + """
+rule "fill" { slots = [0, 5, [0]]; wait(1); shown = !!flags()[1]; hid = !flags()[2]; }""",
+      gives(3, shown="True", hid="False"))
+VECTOR = """global o: Number;
+rule "r" on each_player(team: All, slot: All) { let v = vector(1, 2, 3) + up(); teleport(event_player(), v * -1); }"""
+known("R5-3", "leak-b: a test that uses `std::vec` changes how the mode's vectors are folded", VECTOR,
+      same_with("#[test] fn t() { assert(std::vec::flat(vector(1, 2, 3)) == vector(1, 0, 3)); }"))
+known("R5-4", "leak-c: a function nobody calls changes how the mode's vectors are folded", VECTOR,
+      lambda p: _same(p, "fn unused(v: Vector) -> Vector { vector(v.x, 0, v.z) }"))

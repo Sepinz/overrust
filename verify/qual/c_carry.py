@@ -59,7 +59,13 @@ def typed(seed):
     value = lambda: r.choice(VALUES)
     mode += ['rule "fill" {', f"    cells = [{', '.join(value() for _ in range(4))}];", f"    one = {value()};",
              f"    two = {value()};", f"    box = Box9 {{ v: {value()} }};", "    wait(1);"]
-    mode += ["    " + put(r.choice(ASKS), e=r.choice(used), f=r.choice(used)) for _ in range(6)] + ["}"]
+    for _ in range(6):
+        ask = r.choice(ASKS)
+        # A function with statements cannot stand in a condition (E0460), and a Bool is no number (E0416).
+        typed_ok = ask.startswith("shown.push(") and "== 0" not in ask and "== {f}" not in ask
+        pick = (lambda: through(r, r.choice(used))) if typed_ok else (lambda: r.choice(used))
+        mode.append("    " + put(ask, e=pick(), f=pick()))
+    mode += ["}"]
     for i in range(3):
         mode += [f'rule "when {i}" when {put(r.choice(WHENS), e=r.choice(used))} {{', f"    marks += {10_000 * (i + 1)};", "}"]
     tests = []
@@ -67,6 +73,16 @@ def typed(seed):
         tests += ["#[test]", f"fn claims_{i}() {{"]
         tests += ["    " + claim(r, used, tail) for _ in range(r.randint(1, 5))] + ["}"]
     return mode, tests
+
+
+def through(r, e):
+    """An expression of the mode, as it is or read through a function that declares it a Bool: the
+    declaration proves nothing of the value, so `!!` and `!` must still be computed."""
+    if r.random() < 0.6:
+        return e
+    if e.startswith("cells[") and r.random() < 0.6:
+        return f"all_bool(){e[5:]}"
+    return f"as_bool({e})"
 
 
 def claim(r, used, tail):
@@ -119,12 +135,42 @@ def run(ctx, program, seed):
             if r.out != s.out:
                 found.append(changed(ctx, a, r, s, tested, flags))
                 break
+        found += optimised(ctx, a, files)
         flags = FLAGS[seed % len(FLAGS)]
         first = {"main.ovr": len(mode) + 1}
         if not found:
             m = Mode(r.out, messages(ctx, a, flags, first), outputs(ctx, a, flags, seed), files, first, flags)
             found += beside(ctx, b, m, "the tests")
     return found
+
+
+def optimised(ctx, work, files):
+    """Without tests: the optimised mode does what the unoptimised one does. A function that declares an
+    `Any` a Bool must not let `!!x` become `x`."""
+    ends = []
+    for flags in ((), ("--no-opt",)):
+        r = patient(ctx, work, flags)
+        if r.code != 0:
+            return [verdict(ctx, r, files, flags)[1]]
+        ends.append(simulate(ctx.sim, work.path, r.out, 4, None)[0] or {})
+    ctx.count("carry: optimised and unoptimised runs compared")
+    other = [f"{n} is {ends[0].get(n)} optimised, {ends[1][n]} not" for n in ends[1]
+             if not n.startswith("_") and ends[1][n] != ends[0].get(n)]
+    if not other:
+        return []
+    return [Finding("carry", "the optimiser changes what the mode does", "; ".join(other[:3]), files,
+                    "overrust compile main.ovr, and with --no-opt, simulated 4 s", "", unoptimised_differs(ctx))]
+
+
+def unoptimised_differs(ctx):
+    def shows(files):
+        with Work(files) as w:
+            outs = [ctx.exe.compile(w.path, *f, "-q", "--no-analysis", limit=3) for f in ((), ("--no-opt",))]
+            if any(x.code for x in outs):
+                return False
+            ends = [simulate(ctx.sim, w.path, x.out, 4, None)[0] for x in outs]
+        return None not in ends and any(ends[1][n] != ends[0].get(n) for n in ends[1] if not n.startswith("_"))
+    return shows
 
 
 def changed(ctx, work, r, s, tested, flags):
