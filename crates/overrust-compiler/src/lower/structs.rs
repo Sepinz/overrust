@@ -1026,7 +1026,7 @@ impl<'a> Lowerer<'a> {
             if self.struct_vars[k as usize].global {
                 return Some(self.struct_var_leaves(k, None));
             }
-            if self.ctx != Context::Player {
+            if !self.has_player() {
                 let n = self.name(id.sym).to_string();
                 self.err(
                     "E0407",
@@ -1427,7 +1427,7 @@ impl<'a> Lowerer<'a> {
                         self.note_item(id.span, ItemRef::StructVar(k));
                         let p = if self.struct_vars[k as usize].global {
                             None
-                        } else if self.ctx != Context::Player {
+                        } else if !self.has_player() {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",

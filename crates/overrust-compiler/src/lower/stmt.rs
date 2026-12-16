@@ -625,7 +625,7 @@ impl<'a> Lowerer<'a> {
                         })
                     }
                     Some(ItemRef::Player(p)) => {
-                        if self.ctx != Context::Player {
+                        if !self.has_player() {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",

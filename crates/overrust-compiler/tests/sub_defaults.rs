@@ -1,0 +1,84 @@
+//! Subroutine calls: defaults after the arguments given (qualification
+//! N6), and copies with no player to read (N5).
+
+use overrust_compiler::{Options, compile_str};
+
+fn out(src: &str) -> String {
+    let c = compile_str("t.ovr", src, Options::default()).0;
+    c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list))
+}
+
+fn codes(src: &str) -> Vec<&'static str> {
+    let c = compile_str("t.ovr", src, Options::default()).0;
+    c.diags.list.iter().map(|d| d.code).collect()
+}
+
+const HEAD: &str = "global acc: Number = 1;\nglobal r1: Number;\n\
+    fn bump() -> Number { acc += 10; return 0; }\n";
+
+/// `f2(n: acc)` takes `acc` before the default `bump()` adds to it, as
+/// `f2(acc, bump())` does: left to right (docs/language.md).
+#[test]
+fn a_default_runs_after_the_arguments_given() {
+    let src = format!(
+        "{HEAD}#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number {{ return n + m; }}\n\
+         rule \"go\" {{ wait(1); r1 = f2(n: acc); }}"
+    );
+    let o = out(&src);
+    assert!(!o.contains("Global.f2_n = Global.acc;"), "{o}");
+    let take = o.find("= Global.acc;").expect(&o);
+    let bump = o.find("Global.acc += 10;").expect(&o);
+    assert!(take < bump, "{o}");
+}
+
+/// A default, and an argument given after it, are taken in parameter
+/// order too: `a` and `z` read `acc` before `bump()` runs.
+#[test]
+fn defaults_and_later_arguments_keep_their_order() {
+    let src = format!(
+        "{HEAD}#[subroutine] fn f3(n: Number, a: Number = acc, m: Number = bump(), z: Number = 5) -> Number {{ return n * 1000 + a * 100 + m + z; }}\n\
+         rule \"go\" {{ wait(1); r1 = f3(n: acc, z: acc); }}"
+    );
+    let o = out(&src);
+    let bump = o.find("Global.acc += 10;").expect(&o);
+    assert_eq!(o[..bump].matches("= Global.acc;").count(), 3, "{o}");
+    assert!(!o[bump..].contains("= Global.acc;"), "{o}");
+}
+
+const KILLS: &str = "player kills: Number = 0;\nglobal o: Number;\n\
+    #[subroutine] fn score() -> Number { return kills * 2; }\n\
+    rule \"p\" on each_player(team: All, slot: All) { kills = score(); }\n";
+
+/// The initial value of a global runs a copy with no player: a bare
+/// player variable there is E0407, as without the player rule.
+#[test]
+fn a_copy_for_initial_values_has_no_player() {
+    assert!(codes(&format!("{KILLS}global g: Number = score();")).contains(&"E0407"));
+}
+
+/// A copy run from inside the initial value's copy has no player either.
+#[test]
+fn a_copy_an_initial_value_reaches_has_no_player() {
+    let src = "player kills: Number = 0;\n\
+        #[subroutine] fn inner() -> Number { return kills; }\n\
+        #[subroutine] fn score() -> Number { return inner() * 2; }\n\
+        global g: Number = score();\n\
+        rule \"p\" on each_player(team: All, slot: All) { kills = score(); }\n";
+    assert!(codes(src).contains(&"E0407"));
+}
+
+/// A test that calls such a subroutine is not refused: it reads the
+/// variables of no player (0), as before.
+#[test]
+fn a_test_is_not_refused_for_it() {
+    assert!(!codes(&format!("{KILLS}#[test] fn t() {{ o = score(); }}")).contains(&"E0407"));
+}
+
+/// A `left` rule's copy reads the leaver's (W0113), not E0407.
+#[test]
+fn a_copy_for_left_rules_reads_the_leaver() {
+    let got = codes(&format!(
+        "{KILLS}rule \"l\" on left(team: All, slot: All) {{ o = score(); }}"
+    ));
+    assert!(!got.contains(&"E0407") && got.contains(&"W0113"), "{got:?}");
+}

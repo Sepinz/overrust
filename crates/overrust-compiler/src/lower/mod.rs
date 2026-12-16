@@ -137,6 +137,9 @@ pub struct FnInfo {
     pub test_copy: Option<usize>,
     /// A copy made for the test being run ([`Lowerer::test_copy`]).
     pub for_test: bool,
+    /// A copy the initial value of a global runs, directly or not: there
+    /// is no player there.
+    pub for_init: bool,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -2325,6 +2328,7 @@ impl<'a> Lowerer<'a> {
                         left_copy: None,
                         test_copy: None,
                         for_test: false,
+                        for_init: false,
                         copy_of: None,
                         runs_on_left: false,
                     });
@@ -2899,6 +2903,21 @@ impl<'a> Lowerer<'a> {
         }
         self.in_condition = false;
         out
+    }
+
+    /// Whether a bare player variable has a player to read: in a player
+    /// rule, or a subroutine run with one. The copy the initial values of
+    /// globals run has none, unless a `left` rule runs it too (its leaver
+    /// is one): there it is E0407, as in a global rule. (A test reads the
+    /// variables of no player, 0, as before.)
+    pub(crate) fn has_player(&self) -> bool {
+        if self.ctx != Context::Player {
+            return false;
+        }
+        match self.cur_sub.map(|f| &self.fns[f]) {
+            Some(f) => !(f.for_init && !f.runs_on_left),
+            None => true,
+        }
     }
 
     /// Binds `name` to the value `e`, declared as `ty`.

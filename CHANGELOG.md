@@ -14,6 +14,11 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Fixed: wrong in game
 
+* **Fixed: a subroutine's default argument ran before the arguments
+  given.** `f(n: acc)` with a default `m: Number = bump()` that changes
+  `acc` passed the changed `acc`, unlike `f(acc, bump())` and plain
+  functions. Arguments and defaults are now taken in parameter order, as
+  docs/language.md says (in 1.0.0-rc.4 too).
 * **Fixed: a declared type counted as proof that a value is a Bool.** A
   function declared `-> Bool` or `-> [Bool]`, a `Bool` parameter, field,
   variable or `let` holding an `Any` let the optimiser treat the value as a
@@ -65,6 +70,11 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Now refused
 
+* E0407 in a `#[subroutine]` that player rules run, where the initial
+  value of a global runs it too (directly or through another subroutine)
+  and it reads a bare player variable: the copy the initial value runs
+  has no player, and read `Event Player`'s variable with none (in
+  1.0.0-rc.4 too). Without the player rule this was already E0407.
 * A rule or function of the mode that calls a `#[test]` function (E0477).
 * **Fixed: the type of a vector plus or minus a number.** The game gives
   the number, the vector counted as 0 (2026-12-13), but `add(v, 1)` and

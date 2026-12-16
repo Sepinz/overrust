@@ -322,7 +322,14 @@ impl<'a> Lowerer<'a> {
         if !self.apart || !self.fns[fi].player_code || self.fns[fi].left_code {
             return fi;
         }
+        // Run by an initial value: directly, or from a copy one runs.
+        let init = !self.in_test
+            && match self.cur_sub {
+                Some(c) => self.fns[c].for_init,
+                None => self.root & super::callers::root::ASIDE != 0,
+            };
         if let Some(copy) = self.fns[fi].left_copy {
+            self.fns[copy].for_init |= init;
             return copy;
         }
         if self.subroutine_names.len() >= MAX_SUBROUTINES {
@@ -356,8 +363,10 @@ impl<'a> Lowerer<'a> {
             runs_on_left: f.runs_on_left,
             test_copy: None,
             for_test: false,
+            for_init: false,
         });
         self.fns[fi].left_copy = Some(copy);
+        self.fns[copy].for_init = init;
         let mut sig = self.sub_sigs[fi].clone();
         let slots = sig.iter_mut().flat_map(|s| {
             let params = s
@@ -422,6 +431,7 @@ impl<'a> Lowerer<'a> {
             runs_on_left: false,
             test_copy: None,
             for_test: true,
+            for_init: false,
         });
         self.fns[fi].test_copy = Some(copy);
         let passed = vec![Passed::Varies; self.fn_decl(fi).params.len()];
@@ -739,19 +749,24 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         let (vals, _) = self.call_args(fi, recv, args, span, Default::default());
-        // Defaults are evaluated without the caller's locals.
-        let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
+        // Defaults are evaluated without the caller's locals, after the
+        // arguments given: what a default does (`acc += 1`) cannot change
+        // a value taken before it, which is settled where it was taken.
+        let given = self.mark();
+        let mut marks: Vec<super::order::Mark> = Vec::new();
+        let mut writes: Vec<(u32, ExprId, Type, usize)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
             let param = &sig.params[i];
-            let v = match &vals[i] {
-                Some((v, _)) => v.clone(),
+            let (v, at) = match &vals[i] {
+                Some((v, _)) => (v.clone(), None),
                 None => match p.default {
                     Some(d) => {
                         let saved = self.take_scopes();
                         self.push_scope();
                         let v = self.val(d, Some(param.ty));
                         self.put_scopes(saved);
-                        v
+                        marks.push(self.mark());
+                        (v, Some(marks.len() - 1))
                     }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
@@ -771,10 +786,21 @@ impl<'a> Lowerer<'a> {
                 if let Some(s) = slot {
                     let t = self.leaf_ty(l);
                     let e = self.leaf_read(l);
-                    writes.push((*s, e, t));
+                    writes.push((*s, e, t, at.map_or(0, |k| k + 1)));
                 }
             }
         }
+        marks.insert(0, given);
+        // Latest mark first: settling at a mark inserts statements there,
+        // which moves every later mark.
+        let mut order: Vec<usize> = (0..writes.len()).collect();
+        order.sort_by_key(|&k| std::cmp::Reverse(writes[k].3));
+        for k in order {
+            let (_, e, t, at) = writes[k];
+            writes[k].1 = self.settle(&mut marks[at], e, t);
+        }
+        let mut writes: Vec<(u32, ExprId, Type)> =
+            writes.into_iter().map(|(s, e, t, _)| (s, e, t)).collect();
         // A value reading a slot written before it is read first
         // (`f(b, a)` inside `f`).
         for k in 1..writes.len() {
