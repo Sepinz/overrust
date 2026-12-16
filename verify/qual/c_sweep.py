@@ -107,15 +107,18 @@ def optimiser(ctx, files, path, old, new):
     """The optimiser's choice only: without it the texts agree, and with it they end with the same values."""
     with Work(files) as w:
         a, b = (x.compile(w.path, "--no-opt", "-q", "--no-analysis", "--offline", file=path) for x in (ctx.baseline, ctx.exe))
-        if a.code or b.code or not (a.out == b.out or why_changed(a.out, b.out)):
+        if a.code or b.code:
             return None
+        lowered = not (a.out == b.out or why_changed(a.out, b.out))
         ends = [simulate(ctx.sim, w.path, ow, 20, None)[0] for ow in (old, new)]
     if None in ends:
         return None
     both = {n for n in ends[0] if n in ends[1] and not MADE.match(n)}
     # verify/verify.ovr shows its own number of elements, which is what the optimiser changes.
-    if any(SIZE.sub("", str(ends[0][n])) != SIZE.sub("", str(ends[1][n])) for n in both):
+    if not both or any(SIZE.sub("", str(ends[0][n])) != SIZE.sub("", str(ends[1][n])) for n in both):
         return None
+    if lowered:     # 27445ad3 folds locals before the optimiser (its fix of N3): listed, so a reader sees which
+        return "lowered otherwise, before the optimiser; the final values are the same"
     return "the optimiser chooses otherwise; the text without it, and the final values with it, are the same"
 
 

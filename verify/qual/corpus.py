@@ -406,3 +406,23 @@ known("R5-3", "leak-b: a test that uses `std::vec` changes how the mode's vector
       same_with("#[test] fn t() { assert(std::vec::flat(vector(1, 2, 3)) == vector(1, 0, 3)); }"))
 known("R5-4", "leak-c: a function nobody calls changes how the mode's vectors are folded", VECTOR,
       lambda p: _same(p, "fn unused(v: Vector) -> Vector { vector(v.x, 0, v.z) }"))
+
+
+def test_runs(*flags):
+    def judge(p):
+        r = p.command("test", "main.ovr", "-q", *flags)
+        if r.code != 0:
+            raise Wrong("the test does not pass: " + " ".join((r.out + r.err).split())[-160:])
+    return judge
+
+
+known("R6-1", "under `--experimental inspector-off` every test is refused as not testing what ships", """
+global o: Number;
+rule "d" { o = 1; }
+#[test] fn t() { }""", test_runs("--experimental", "inspector-off"))
+known("N5b", "N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid", """
+global total: Number; player kills: Number = 3;
+#[subroutine] fn s2() { let a = kills * 2; wait(0.1); total += a; }
+fn helper() -> Number { s2(); return 1; }
+global cold: Number = helper();
+rule "l" on left(team: All, player: All) { s2(); }""", refuses("E0407"))
