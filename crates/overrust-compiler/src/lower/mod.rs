@@ -246,6 +246,8 @@ pub struct Lowerer<'a> {
     /// if an initial value turns out to run that copy too, whichever
     /// caller made it first ([`Lowerer::no_player_in_init_copies`]).
     pub(crate) player_reads: std::cell::RefCell<FxHashMap<usize, (Sym, Span)>>,
+    /// See [`Lowered::mode_rules`].
+    pub(crate) mode_rules: Option<usize>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -607,6 +609,9 @@ pub struct Lowered {
     pub init_spans: Vec<Span>,
     /// Packed struct variables, by scope (each is one Workshop variable).
     pub struct_packed: [u32; 2],
+    /// In a test's build, how many rules are the mode's: the test's
+    /// copies and its rule come after them.
+    pub mode_rules: Option<usize>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -747,6 +752,7 @@ fn lower_by(
         b: Builder::new(),
         assigned: Default::default(),
         player_reads: Default::default(),
+        mode_rules: None,
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),
@@ -946,6 +952,7 @@ fn lower_by(
             fn_table,
             init_spans,
             struct_packed,
+            mode_rules: l.mode_rules,
         },
         index,
     ))
@@ -2929,7 +2936,7 @@ impl<'a> Lowerer<'a> {
         }
         // An initial value may reach this copy after its body is lowered
         // (a `left` rule made it first): checked once all are lowered.
-        if f.copy_of.is_some() && !f.for_test {
+        if (f.copy_of.is_some() || f.left_code) && !f.for_test {
             self.player_reads
                 .borrow_mut()
                 .entry(fi)

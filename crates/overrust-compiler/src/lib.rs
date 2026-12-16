@@ -68,7 +68,7 @@ pub struct Options {
     /// The `#[test]` function (by its index in [`Compilation::tests`]) to
     /// compile into a final rule; `None`: tests are left out.
     pub test: Option<usize>,
-    /// In a test's build, what `element_count!()` reads: the count of the
+    /// What `element_count!()` reads: in a test's build, the count of the
     /// mode as `compile` gives it, so the test sees the number the game
     /// will (`overrust test` sets it). `None`: this build's own count.
     pub mode_elements: Option<u32>,
@@ -542,6 +542,7 @@ pub fn compile(
     let t = Instant::now();
     let mut prog = std::mem::take(&mut lowered.b.prog);
     prog.rules = std::mem::take(&mut lowered.rules);
+    prog.mode_rules = lowered.mode_rules;
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
@@ -586,8 +587,7 @@ pub fn compile(
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
     let alloc = alloc.with_global_use(&prog, &names_before);
-    let shown = opts.mode_elements.filter(|_| opts.test.is_some());
-    fill_element_count(&mut prog, shown.unwrap_or(counts.elements));
+    fill_element_count(&mut prog, opts.mode_elements.unwrap_or(counts.elements));
     if counts.elements > ELEMENT_LIMIT {
         diags.push(
             Diagnostic::error(
@@ -1326,15 +1326,26 @@ fn optimize_passes(
     }
     let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
+    // A test's own rules are set aside: what is outlined in the mode, and
+    // where, is what `compile` decides.
+    let tail = match prog.mode_rules {
+        Some(n) if outlines && n <= prog.rules.len() => prog.rules.split_off(n),
+        _ => Vec::new(),
+    };
     if outlines {
         if rate > 0.0 {
-            let ps = profiles.unwrap_or_else(|| run(prog));
+            // In a test's build, measured on the mode alone, as `compile` is.
+            let ps = match profiles.filter(|_| tail.is_empty()) {
+                Some(ps) => ps,
+                None => run(prog),
+            };
             outline::outline(prog, envelope_of(&ps).as_ref(), rate);
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);
         }
     }
+    prog.rules.extend(tail);
     // Last: the shorter forms are not numbers any pass above can fold.
     if opts.experimental.pack_strings {
         packstrings::run(prog);

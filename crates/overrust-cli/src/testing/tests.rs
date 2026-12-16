@@ -703,3 +703,91 @@ fn a_build_that_changes_the_mode_is_not_run() {
         "{h}"
     );
 }
+
+/// Asserts that every test of `src` passes when compiled with `opts`.
+fn passes_with(src: &str, opts: Options) {
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", src, o)));
+    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len()));
+}
+
+/// Round 6 (R6-1): a test's build keeps the Inspector on, so with
+/// `inspector-off` (alone, or in `all`) its mode is compared with the
+/// mode compiled the same way, not reported as "not run".
+#[test]
+fn inspector_off_does_not_stop_tests() {
+    let src = "global o: Number;\nrule \"d\" { o = 1; }\n#[test] fn t() { assert_eq(o, 1); }\n";
+    let x = overrust_compiler::experimental::Experimental {
+        inspector_off: true,
+        ..Default::default()
+    };
+    passes_with(
+        src,
+        Options {
+            experimental: x,
+            ..Options::default()
+        },
+    );
+    let all = overrust_compiler::experimental::Experimental::all();
+    passes_with(
+        src,
+        Options {
+            experimental: all,
+            ..Options::default()
+        },
+    );
+}
+
+/// Round 6: at `--goal size` the mode's repeated code is outlined as
+/// `compile` outlines it; the test's own code, which repeats it, takes no
+/// part, so the test runs the mode that ships.
+#[test]
+fn outlining_leaves_the_test_out() {
+    let seq = "a += 1; b += a; a *= 2; b -= 3; a += b; b *= 2;";
+    let src = format!(
+        "global a: Number;\nglobal b: Number;\n\
+         rule \"one\" {{ {seq} }}\nrule \"two\" {{ wait(0.5); {seq} }}\n\
+         #[test] fn t() {{ wait(1); {seq} {seq} assert(b != 0.5); }}\n"
+    );
+    let size = Options {
+        goal: overrust_compiler::goal::Goal::parse("size").unwrap(),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, size);
+    assert!(c.output.as_deref().unwrap().contains("_outline0"));
+    passes_with(&src, size);
+}
+
+/// Round 6 (R6-2): a test's own copy of a method subroutine keeps `Self`
+/// for its body when it makes the copy of another (`Self::f1` before
+/// `Self::f2`, here in code after a `return`).
+#[test]
+fn a_test_copy_keeps_self() {
+    let src = "struct S { v: Number }\nimpl S {\n\
+        #[subroutine] fn f1(n: Number) -> Number { return n; }\n\
+        #[subroutine] fn f2(n: Number) -> Number { return 3; let w = Self::f1(n); let a = Self::f2(w); return a; }\n}\n\
+        #[test] fn t() { assert_eq(S::f2(5), 3); }\n";
+    passes(src);
+}
+
+/// A test whose build does not compile says why, where `check` would
+/// not (here: the test's copies are more subroutines than the Workshop
+/// allows).
+#[test]
+fn a_build_that_does_not_compile_says_why() {
+    let mut src = String::from("global o: Number;\n");
+    let calls: String = (0..126).map(|i| format!("s{i}(); ")).collect();
+    for i in 0..126 {
+        src.push_str(&format!("#[subroutine] fn s{i}() {{ o += {i}; }}\n"));
+    }
+    src.push_str(&format!(
+        "rule \"r\" {{ {calls}}}\n#[test] fn t() {{ {calls}}}\n"
+    ));
+    let (h, ok) = report(&src, None);
+    assert!(!ok);
+    assert!(
+        h.contains("does not compile") && h.contains("error[E0309]"),
+        "{h}"
+    );
+}

@@ -77,8 +77,8 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 * E0407 in a `#[subroutine]` that player rules run, where the initial
   value of a global runs it too (directly or through another subroutine,
-  and also when a `left` rule runs it) and it reads a bare player
-  variable: the copy the initial value runs
+  and also when a `left` rule runs it, or only `left` rules and initial
+  values run it) and it reads a bare player variable: the copy the initial value runs
   has no player, and read `Event Player`'s variable with none (in
   1.0.0-rc.4 too). Without the player rule this was already E0407.
 * A rule or function of the mode that calls a `#[test]` function (E0477).
@@ -158,7 +158,11 @@ initial value, in a parameter's default or as `Self::f(..)`.
   For this, a test's build decides the mode without the standard modules
   only tests use (their methods' names no longer change how a `let` is
   compiled), a struct `let` is judged by its own body alone, and
-  `element_count!()` reads the shipped mode's count there.
+  `element_count!()` reads the shipped mode's count there. With
+  `--experimental inspector-off` the comparison is with the mode compiled
+  with the Inspector on, as a test's build has it; at `--goal size` (or
+  with `outline`) the test's own code takes no part in outlining. A test
+  whose build does not compile now prints the errors and where they are.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
   free, so a mode uses fewer of them; and a move out of a loop that could

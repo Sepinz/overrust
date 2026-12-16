@@ -107,3 +107,16 @@ fn a_copy_made_first_by_a_left_rule_is_still_checked() {
         rule \"p\" on each_player(team: All, slot: All) { kills = score(); }\n";
     assert!(codes(src).contains(&"E0407"));
 }
+
+/// No player rule runs it: the subroutine itself (not a copy) runs in the
+/// `left` rule and, through an inlined helper, for the initial value
+/// (qualification N5b).
+#[test]
+fn a_subroutine_only_run_apart_has_no_player_for_initial_values() {
+    let src = "global total: Number; player kills: Number = 3;\n\
+        #[subroutine] fn s2() { let a = kills * 2; wait(0.1); total += a; }\n\
+        fn helper() -> Number { s2(); return 1; }\n\
+        global cold: Number = helper();\n\
+        rule \"l\" on left(team: All, player: All) { s2(); }\n";
+    assert!(codes(src).contains(&"E0407"));
+}

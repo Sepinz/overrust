@@ -17,6 +17,7 @@ use crate::json;
 use overrust_compiler::lower::{TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo};
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
+use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
@@ -99,7 +100,7 @@ pub fn run_one(
         )
     };
     let Some(text) = c.output.as_deref() else {
-        return fail("does not compile".into());
+        return fail(not_compiled(c, sm));
     };
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
@@ -377,6 +378,39 @@ fn newly_shared(c: &Compilation, mode: &Compilation) -> Vec<String> {
     of(c).into_iter().filter(|w| !known.contains(w)).collect()
 }
 
+/// "does not compile", with the errors of the test's build and where
+/// each is: a test's build can fail where `check` passes (a copy of a
+/// subroutine of its own, more subroutines), and saying nothing more
+/// would leave the user with no way on.
+fn not_compiled(c: &Compilation, sm: &SourceMap) -> String {
+    let mut out = String::from("does not compile");
+    let errors = c
+        .diags
+        .list
+        .iter()
+        .filter(|d| d.severity == Severity::Error);
+    for d in errors.take(5) {
+        let at = sm.lookup(d.span.lo).map(|id| {
+            let f = sm.file(id);
+            let (line, col) = f.line_col(d.span.lo - f.base);
+            let name = std::path::Path::new(&f.name)
+                .file_name()
+                .map_or(f.name.clone(), |n| n.to_string_lossy().into_owned());
+            format!(" ({name}:{}:{})", line + 1, col + 1)
+        });
+        out.push_str(&format!(
+            "\n      error[{}]: {}{}",
+            d.code,
+            d.message,
+            at.unwrap_or_default()
+        ));
+        for n in &d.notes {
+            out.push_str(&format!("\n        note: {n}"));
+        }
+    }
+    out
+}
+
 /// Why the build `c` of a test would not test what ships: its rules of
 /// the mode are not those of `mode` (a compiler fault; nothing is run).
 fn not_the_mode(mode: &Compilation, c: &Compilation) -> Option<String> {
@@ -400,6 +434,24 @@ pub fn run_all<'t>(
     opts: Options,
     compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
 ) -> Vec<Ran<'t>> {
+    let shown = Some(mode.counts.elements);
+    // A test's build keeps the Inspector on (O10): its mode is compared
+    // with the mode compiled the same way, which differs from what ships
+    // only in that documented, test-only setting.
+    let same_inspector;
+    let reference = if opts.experimental.inspector_off {
+        let mut x = opts.experimental;
+        x.inspector_off = false;
+        let ro = Options {
+            experimental: x,
+            mode_elements: shown,
+            ..opts
+        };
+        same_inspector = compile(ro).ok().map(|(c, _)| c);
+        same_inspector.as_ref()
+    } else {
+        Some(mode)
+    };
     chosen(&mode.tests, o)
         .into_iter()
         .map(|(i, t, run)| {
@@ -409,12 +461,16 @@ pub fn run_all<'t>(
             } else {
                 let opts = Options {
                     test: Some(i),
-                    mode_elements: Some(mode.counts.elements),
+                    mode_elements: shown,
                     ..opts
                 };
                 match compile(opts) {
                     Ok((c, sm)) => {
-                        if let Some(why) = not_the_mode(mode, &c) {
+                        let why = match reference {
+                            Some(r) => not_the_mode(r, &c),
+                            None => Some("not run: the mode does not compile with the Inspector on, as a test's build has it".to_string()),
+                        };
+                        if let Some(why) = why {
                             return Ran {
                                 test: t,
                                 verdict: Verdict::Failed {

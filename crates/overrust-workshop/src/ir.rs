@@ -246,6 +246,11 @@ pub struct Program {
     /// Write each rule's, condition's and action's elements as comments
     /// (OverPy's `#!debugElementCount`).
     pub element_comments: bool,
+    /// In a test's build, how many rules are the mode's (the test's copies
+    /// and rule follow): passes that decide over the whole program, such
+    /// as outlining, leave the test's out, so the mode is as `compile`
+    /// gives it.
+    pub mode_rules: Option<usize>,
     /// What reading Workshop text saw and the IR cannot show. Empty for a
     /// program that was not read from text, and stale once anything has
     /// changed the program: it describes the program as read.

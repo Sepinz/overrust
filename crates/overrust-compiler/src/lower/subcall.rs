@@ -319,7 +319,7 @@ impl<'a> Lowerer<'a> {
         if self.testing {
             return self.test_copy(fi, span);
         }
-        if !self.apart || !self.fns[fi].player_code || self.fns[fi].left_code {
+        if !self.apart {
             return fi;
         }
         // Run by an initial value: directly, or from a copy one runs.
@@ -328,6 +328,11 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.fns[c].for_init,
                 None => self.root & super::callers::root::ASIDE != 0,
             };
+        if !self.fns[fi].player_code || self.fns[fi].left_code {
+            // Only code with no player runs `fi` itself.
+            self.fns[fi].for_init |= init;
+            return fi;
+        }
         if let Some(copy) = self.fns[fi].left_copy {
             self.fns[copy].for_init |= init;
             return copy;
@@ -436,7 +441,11 @@ impl<'a> Lowerer<'a> {
         self.fns[fi].test_copy = Some(copy);
         let passed = vec![Passed::Varies; self.fn_decl(fi).params.len()];
         let owner = SUB_OWNER_BASE + copy as u32;
+        // Made while a body is lowered: what the signature sets for itself
+        // (`Self`) is put back for that body.
+        let saved_impl = self.cur_impl;
         let sig = self.sub_sig(fi, &passed, VarScope::Global, owner, "_test");
+        self.cur_impl = saved_impl;
         self.sub_sigs.push(Some(sig));
         copy
     }

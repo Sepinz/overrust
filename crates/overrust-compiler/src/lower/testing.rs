@@ -218,6 +218,7 @@ impl<'a> Lowerer<'a> {
         match items.get(want) {
             Some(item) => {
                 let rules = self.rules.len();
+                self.mode_rules = Some(rules);
                 self.lower_test(item);
                 // The copies the test runs; its rule stays the last.
                 let test = self.rules.split_off(rules);
