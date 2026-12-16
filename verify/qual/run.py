@@ -21,8 +21,10 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, wait
 
+import shutil
+
 from core import Context, Finding
-from proc import Stopped, stop_all, survivors
+from proc import Stopped, set_memory, stop_all, survivors
 from reduce import reduce
 from tool import Build, Starved
 
@@ -56,6 +58,12 @@ def options(argv):
     p.add_argument("--flags", help="compiler flags added after every case's own to each compile, test, check, stats "
                    "and explain of --exe and the baseline, e.g. --flags=\"--experimental all\" (with `=`); checks that compare flag "
                    "sets then compare less")
+    p.add_argument("--memory", type=int, default=2048, help="megabytes each child may commit (Job Object or "
+                   "RLIMIT_AS); 0 is no cap. Default 2048")
+    p.add_argument("--min-disk", type=float, default=5.0, help="gigabytes that must stay free where --out is: checked "
+                   "before the run and every two minutes; below it the run stops cleanly. Default 5")
+    p.add_argument("--resume", metavar="DIR", help="go on with the run that wrote DIR/checkpoint.jsonl: its "
+                   "finished cases are not run again (use the same options)")
     p.add_argument("--no-reduce", action="store_true", help="do not look for smaller programs")
     p.add_argument("--self-test", action="store_true", help="test the harness itself, without a build")
     return p.parse_args(argv)
@@ -143,35 +151,93 @@ def gather(check, ctx, o):
 def execute(ctx, o, checks):
     """Run the checks. Returns (findings in order, harness errors, per check figures)."""
     found, errors, figures = [], [], {}
-    for check in checks:
-        start = time.perf_counter()
-        cases = gather(check, ctx, o)
-        try:
-            done = parallel(o, lambda c: guarded(c, ctx), cases)
-        except Overrun as e:
-            errors.append({"check": check, "case": "(the rest)", "error": str(e)})
-            o.overrun = True
-            break
-        for case, (fs, error) in zip(cases, done):
-            found += [(case, f) for f in fs if f]
-            if error:
-                errors.append({"check": check, "case": case.id, "error": error})
-        figures[check] = {"cases": len(cases), "seconds": round(time.perf_counter() - start, 1)}
-        say(f"  {check}: {len(cases)} cases, {sum(c.check == check and not f.note for c, f in found)} findings, "
-            f"{figures[check]['seconds']} s")
+    book = Checkpoint(o.out, o.resume)
+    try:
+        for check in checks:
+            start = time.perf_counter()
+            cases = gather(check, ctx, o)
+            try:
+                done = parallel(o, lambda c: book.get(c) or guarded(c, ctx), cases, book.put)
+            except Overrun as e:
+                errors.append({"check": check, "case": "(the rest)", "error": str(e)})
+                o.overrun = True
+                o.stopped_by = getattr(e, "why", "time")
+                break
+            collect(check, cases, done, found, errors, figures, start)
+    finally:
+        book.close()
     return found, errors, figures
+
+
+def collect(check, cases, done, found, errors, figures, start):
+    for case, (fs, error) in zip(cases, done):
+        found += [(case, f) for f in fs if f]
+        if error:
+            errors.append({"check": check, "case": case.id, "error": error})
+    figures[check] = {"cases": len(cases), "seconds": round(time.perf_counter() - start, 1)}
+    say(f"  {check}: {len(cases)} cases, {sum(c.check == check and not f.note for c, f in found)} findings, "
+        f"{figures[check]['seconds']} s")
+
+
+class Checkpoint:
+    """checkpoint.jsonl in the output folder: one line per finished case, synced every EVERY cases, so that
+    a run stopped by time, disk, Ctrl+C or a crash goes on with `--resume` where it was. A resumed case's
+    findings come back without their reducer (it is not saved)."""
+    EVERY = 20
+
+    def __init__(self, out, resume):
+        self.path, self.done, self.since, self.lock = os.path.join(out, "checkpoint.jsonl"), {}, 0, threading.Lock()
+        if resume and os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        x = json.loads(line)
+                    except ValueError:      # a line cut by the stop
+                        continue
+                    self.done[(x["check"], x["case"])] = x
+        self.f = open(self.path, "a" if resume else "w", encoding="utf-8", newline="\n")
+
+    def get(self, case):
+        x = self.done.get((case.check, case.id))
+        if x is None:
+            return None
+        return [Finding(**f) for f in x["findings"]], x["error"]
+
+    def put(self, case, result):
+        fs, error = result
+        if (case.check, case.id) in self.done:
+            return
+        line = {"check": case.check, "case": case.id, "error": error,
+                "findings": [{k: v for k, v in vars(f).items() if k != "shows"} for f in fs if f]}
+        with self.lock:
+            self.f.write(json.dumps(line) + "\n")
+            self.since += 1
+            if self.since >= self.EVERY:
+                self.f.flush()
+                os.fsync(self.f.fileno())
+                self.since = 0
+
+    def close(self):
+        with self.lock:
+            self.f.flush()
+            self.f.close()
+
+
+def free_gb(path):
+    return shutil.disk_usage(path).free / 2 ** 30
 
 
 class Overrun(Exception):
     """The run, or one case of it, took longer than it may. Its threads are left to die with the process."""
 
 
+DISK_EVERY = 120            # seconds between looks at the free disk
 BUDGET = (900, 7200)        # seconds a whole run may take: fast, deep
 CASE = (120, 600)           # seconds one case may take
 busy = {}                   # thread id: (case or item, start)
 
 
-def parallel(o, work, items):
+def parallel(o, work, items, done=None):
     """`work` of each item, in order, with a word every minute. Whatever ends this early, Ctrl+C too, an
     item or the run out of time, takes the children with it; a case out of time is named with its stack."""
     pool, out = ThreadPoolExecutor(max(1, min(o.workers, WORKERS))), []
@@ -183,10 +249,16 @@ def parallel(o, work, items):
         finally:
             busy.pop(threading.get_ident(), None)
     try:
-        heard = time.monotonic()
+        heard = looked = time.monotonic()
         for i, f in enumerate([pool.submit(timed, x) for x in items]):
             while not wait([f], 0.5).done:
                 now = time.monotonic()
+                if now - looked > DISK_EVERY and getattr(o, "out", None):
+                    looked = now
+                    if free_gb(o.out) < o.min_disk:
+                        e = Overrun(f"less than {o.min_disk} GB free at {o.out}: stopped cleanly")
+                        e.why = "disk"
+                        raise e
                 late = [(t, x) for t, (x, s) in list(busy.items()) if now - s > CASE[o.deep]]
                 if late or now > o.ends:
                     raise Overrun(stacks(late or [(t, x) for t, (x, _) in busy.items()],
@@ -195,6 +267,8 @@ def parallel(o, work, items):
                     heard = now
                     say(f"    {i} of {len(items)} done")
             out.append(f.result())
+            if done:
+                done(items[i], out[-1])
         return out
     except BaseException:
         stop_all()
@@ -250,21 +324,28 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
         first = saved[at]
         at += min(len(members), SAVED)
         rows.append({"check": check, "signature": signature, "count": len(members), "note": note,
+                     "known": members[0][1].known,
                      "message": first["message"], "cases": [c.id for c, _ in members], "folder": first["folder"], "repeat": first["repeat"]})
     real = [r for r in rows if not r["note"]]
+    new = [r for r in real if not r["known"]]
     summary = {"exe": os.path.abspath(o.exe), "sha256": hash_of(o.exe),
                "version": o.version, "sim": ctx.sim.exe, "flags": list(ctx.exe.extra),
                "baseline": ctx.baseline and ctx.baseline.exe, "harness": head(), "mode": "deep" if o.deep else "fast",
                "start": o.start, "seeds": o.seeds, "seconds": round(seconds, 1), "checks": figures,
-               "passed": not real and not errors and not skipped, "findings": sum(r["count"] for r in real),
+               "passed": not real and not errors and not skipped, "findings": sum(r["count"] for r in new),
+               "known_findings": sum(r["count"] for r in real if r["known"]),
+               "known_ids": sorted({r["known"] for r in real if r["known"]}),
                "groups": rows, "harness_errors": errors, "not_run": skipped,
                "counts": dict(sorted(ctx.counts.items())), "notes": ctx.notes}
     with open(os.path.join(out, "summary.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(summary, f, indent=1)
     lines = [f"{'PASSED' if summary['passed'] else 'FAILED'}: {summary['version']} {os.path.basename(o.exe)} "
-             f"({summary['mode']}, {summary['seconds']} s)"]
+             f"({summary['mode']}, {summary['seconds']} s): {summary['findings']} new findings, "
+             f"{summary['known_findings']} known findings ({', '.join(summary['known_ids']) or 'none'}), "
+             f"{len(errors)} harness errors"]
     for r in rows:
-        lines += [f"{'note   ' if r['note'] else 'FINDING'} {r['check']}: {r['signature']} (x{r['count']})",
+        tag = "note   " if r["note"] else f"KNOWN {r['known']}" if r["known"] else "FINDING"
+        lines += [f"{tag} {r['check']}: {r['signature']} (x{r['count']})",
                   f"        {r['message'][:400]}", f"        {r['folder']}", f"        {r['repeat']}"]
     for last, same in by_last_line(errors).items():
         lines += [f"HARNESS ERROR {same[0]['check']} {same[0]['case']} (x{len(same)}): {last}", same[0]["error"]]
@@ -322,8 +403,14 @@ def qualify(o):
     if not o.exe or not os.path.isfile(o.exe):
         print("run.py: --exe must name a compiler binary", file=sys.stderr)
         return 2
-    out = os.path.abspath(o.out or default_out(o.exe))
+    out = os.path.abspath(o.resume or o.out or default_out(o.exe))
     os.makedirs(out, exist_ok=True)
+    o.out = out
+    if free_gb(out) < o.min_disk:
+        print(f"run.py: only {free_gb(out):.1f} GB free at {out}, under --min-disk {o.min_disk}: not started",
+              file=sys.stderr)
+        return 2
+    set_memory(o.memory)
     ctx = context(o)
     o.version = ctx.exe("--version", cwd=out).out.strip()
     o.ends, o.overrun = time.monotonic() + (o.budget or BUDGET[o.deep]), False
@@ -338,7 +425,8 @@ def qualify(o):
     groups = group(found)
     if o.overrun:
         o.no_reduce = True                  # every child it would start is refused now
-        skipped += [f"{c}: the run ran out of time first" for c in checks if c not in figures]
+        why = {"disk": "the disk ran low"}.get(getattr(o, "stopped_by", ""), "the run ran out of time")
+        skipped += [f"{c}: {why} first (go on with --resume)" for c in checks if c not in figures]
     saved = record(out, o, groups)
     return report(o, ctx, out, groups, saved, errors, figures, time.perf_counter() - start, skipped)
 

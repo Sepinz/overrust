@@ -2,6 +2,7 @@
 
 Run with `python -I verify/qual/run.py --self-test`. No compiler is needed."""
 
+import os
 import re
 import sys
 import unittest
@@ -321,6 +322,53 @@ class Forced(unittest.TestCase):
         z = c_order.value(("read", 0, 0), state)
         c_order.value(("tick", 10, 0), state)
         self.assertEqual((z, state["acc"]), (1, 11))
+
+
+class Robust(unittest.TestCase):
+    def test_a_checkpoint_gives_back_finished_cases(self):
+        import tempfile
+        import run
+        from core import Case, Finding
+        with tempfile.TemporaryDirectory() as d:
+            book = run.Checkpoint(d, None)
+            case = Case("x", "1", None)
+            book.put(case, ([Finding("k", "sig", "msg", {"main.ovr": "a"}, known="N1")], None))
+            book.put(Case("x", "2", None), ([], "boom"))
+            book.close()
+            again = run.Checkpoint(d, d)
+            fs, error = again.get(case)
+            self.assertEqual((fs[0].signature, fs[0].known, error), ("sig", "N1", None))
+            self.assertEqual(again.get(Case("x", "2", None)), ([], "boom"))
+            self.assertIsNone(again.get(Case("x", "3", None)))
+            again.close()
+
+    def test_a_cut_last_line_is_skipped(self):
+        import tempfile
+        import run
+        from core import Case
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "checkpoint.jsonl"), "w") as f:
+                f.write('{"check": "x", "case": "1", "error": null, "findings": []}\n{"check": "x", "ca')
+            book = run.Checkpoint(d, d)
+            self.assertEqual(book.get(Case("x", "1", None)), ([], None))
+            book.close()
+
+
+class Shrinking(unittest.TestCase):
+    SRC = {"main.ovr": "global a: Number;\nglobal b: Number;\n#[subroutine]\nfn s() {\n    a = 1;\n}\n"
+                       "rule \"r\" {\n    s();\n    b = 2;\n}\nfn unused() { }\n", "overrust.toml": "[package]\n"}
+
+    def test_items_keep_attributes_with_their_item(self):
+        import reduce
+        lines = [(n, x) for n, t in self.SRC.items() for x in t.splitlines() if x.strip()]
+        self.assertEqual(reduce.items(lines)[2], [2, 3, 4, 5])
+
+    def test_items_go_before_lines_and_toml_stays(self):
+        import reduce
+        small = reduce.reduce(self.SRC, lambda f: "fn s()" in f["main.ovr"] and "s();" in f["main.ovr"], 5)
+        self.assertNotIn("unused", small["main.ovr"])
+        self.assertNotIn("global b", small["main.ovr"])
+        self.assertEqual(small["overrust.toml"], "[package]\n")
 
 if __name__ == "__main__":
     unittest.main()

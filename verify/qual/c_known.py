@@ -21,7 +21,8 @@ def run(ctx, k):
     ctx.notes.setdefault("known findings", {})[k.id] = why or "right"
     if why is None:
         return []
-    return [Finding("known", f"{k.id}: {k.title}", why, k.files, p.last and command_of(p.last), p.detail, None, k.note)]
+    return [Finding("known", f"{k.id}: {k.title}", why, k.files, p.last and command_of(p.last), p.detail, None, k.note,
+                    k.id)]
 
 
 class Probe:

@@ -49,6 +49,19 @@ class Processes(unittest.TestCase):
             c.end()
         self.check_gone([c.pid], 1)
 
+    def test_a_child_over_its_memory_cap_fails_and_is_gone(self):
+        before = proc.MEMORY
+        proc.set_memory(200)
+        try:
+            grab = "x = bytearray(600 * 2 ** 20)\nprint('got it')"
+            r = tool.run([sys.executable, "-c", grab], HERE, 30)
+        finally:
+            proc.MEMORY = before
+        self.assertNotEqual(r.code, 0)
+        self.assertNotIn("got it", r.out)
+        r = tool.run([sys.executable, "-c", "x = bytearray(50 * 2 ** 20)\nprint('fine')"], HERE, 30)
+        self.assertIn("fine", r.out)
+
     def test_a_hanging_child_dies_at_its_limit(self):
         r = tool.run([sys.executable, "-c", "import os\nprint('pids', os.getpid(), flush=True)\n" + HANG], HERE, 1.5)
         self.assertTrue(r.timed_out)

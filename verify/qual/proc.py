@@ -22,6 +22,13 @@ import time
 WINDOWS = os.name == "nt"
 _lock = threading.Lock()
 _live = set()
+MEMORY = 2048 * 2 ** 20     # bytes one child may commit; `set_memory` changes it, 0 is no cap
+
+
+def set_memory(megabytes):
+    """The cap on each child's memory from now on. The harness itself has none."""
+    global MEMORY
+    MEMORY = int(megabytes) * 2 ** 20
 _stopping = threading.Event()
 
 
@@ -52,7 +59,7 @@ if WINDOWS:
     class _Pids(ctypes.Structure):
         _fields_ = [("Assigned", w.DWORD), ("InList", w.DWORD), ("Ids", ctypes.c_size_t * MOST)]
 
-    _LIMITS, _PIDS, _KILL_ON_CLOSE, _SUSPENDED = 9, 3, 0x2000, 0x4
+    _LIMITS, _PIDS, _KILL_ON_CLOSE, _SUSPENDED, _MEMORY = 9, 3, 0x2000, 0x4, 0x100
     _QUERY, _SYNCHRONIZE, _RUNNING = 0x1000, 0x100000, 0x102
     _k32.CreateJobObjectW.restype = w.HANDLE
     _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, w.LPCWSTR]
@@ -75,10 +82,11 @@ if WINDOWS:
             raise OSError(ctypes.get_last_error(), f"{what} failed: no process is started that could be left behind")
         return ok
 
-    def _job():
+    def _job(memory=0):
         job = _need(_k32.CreateJobObjectW(None, None), "CreateJobObject")
         info = _Extended()
-        info.Basic.LimitFlags = _KILL_ON_CLOSE
+        info.Basic.LimitFlags = _KILL_ON_CLOSE | (_MEMORY if memory else 0)
+        info.ProcessMemoryLimit = memory
         _need(_k32.SetInformationJobObject(job, _LIMITS, ctypes.byref(info), ctypes.sizeof(info)),
               "SetInformationJobObject")
         return job
@@ -172,7 +180,7 @@ class Child(subprocess.Popen):
         _enclose()
         self._box = self.cpu = None
         if WINDOWS:
-            box = _job()
+            box = _job(MEMORY)
             try:
                 super().__init__(args, creationflags=_SUSPENDED, **more)
             except BaseException:
@@ -188,7 +196,13 @@ class Child(subprocess.Popen):
                 self.end()
                 raise
         else:
-            super().__init__(args, start_new_session=True, **more)
+            cap = MEMORY
+
+            def limit():
+                if cap:
+                    import resource
+                    resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+            super().__init__(args, start_new_session=True, preexec_fn=limit, **more)
             _groups[self.pid] = args[0]
             _note("+", self.pid)
         with _lock:

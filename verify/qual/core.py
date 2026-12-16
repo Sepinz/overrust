@@ -27,6 +27,7 @@ class Finding:
     detail: str = ""
     shows: Optional[Callable] = None        # shows(files): still there? For the reducer.
     note: bool = False                      # recorded, but does not fail the build
+    known: Optional[str] = None             # the id in corpus.py of a defect already known, if it is one
 
 
 @dataclass
