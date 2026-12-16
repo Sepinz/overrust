@@ -1,6 +1,7 @@
 """What the checks share: cases, findings, and compiling with the reasons a build may not."""
 
 import collections
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Callable, Optional
@@ -92,6 +93,10 @@ def verdict(ctx, r, files, flags=()):
                              r.err[-2000:], lambda f: broken(again(ctx, f, flags)) == how)
     if r.code != 0:
         code, text = first_error(r) or ("?", r.err.strip()[:200])
+        big = re.search(r"uses (\d+) elements, over the Workshop limit of 32768", text) if code == "E0501" else None
+        if big and int(big.group(1)) > 32768:   # the generator made it too big: rightly refused
+            return None, Finding("refused", "too big for the Workshop (E0501), rightly refused", f"{code}: {text}",
+                                 files, command_of(r), "", None, True)
         return None, Finding("refused", f"refused {code}", f"{code}: {text}", files, command_of(r),
                              r.err[:3000], refusal_stays(ctx, code, flags))
     return r.out, None

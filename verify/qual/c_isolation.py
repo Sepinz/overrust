@@ -201,8 +201,21 @@ def picked(ctx, tests, seed):
     return sets[:2] + [rest[(seed + k) % len(rest)] for k in (0, 4)]
 
 
+# Not a test: an ordinary function beside them that only tests call. Accepted for now (coordinator, 16 Dec)
+# that it may change the mode, so what it changes is recorded and does not fail a build. N3 is one such.
+ACCEPTED = {"a helper function"}
+
+
 def against(ctx, w, mode, name, lines):
     """One set of tests against the mode without them: text, messages and reports."""
+    found = compared(ctx, w, mode, name, lines)
+    if name in ACCEPTED:
+        for f in found:
+            f.signature, f.note = f"{f.signature} (by a plain function, accepted)", True
+    return found
+
+
+def compared(ctx, w, mode, name, lines):
     w.files = with_tests(mode.files, lines)
     w.put(w.files)
     r = patient(ctx, w, mode.flags)
@@ -222,9 +235,13 @@ def beside(ctx, w, mode, name, files=None):
     now = messages(ctx, w, mode.flags, mode.first)
     if now is not None and mode.told is not None and now != mode.told:
         extra = [f"{'added' if m in now else 'removed'}: {m[:200]}" for m in sorted(set(now) ^ set(mode.told))]
-        found.append(Finding("isolation", "a test changes the messages about the mode",
+        # Warnings a test only adds, about code no rule but a test reaches (a generic instantiated by a test,
+        # a function only a test calls): the docs say nothing of them. Recorded; anything else fails.
+        reached = set(now) >= set(mode.told) and all('"code": "W' in m for m in set(now) - set(mode.told))
+        found.append(Finding("isolation", "a test adds warnings about code only tests reach" if reached else
+                             "a test changes the messages about the mode",
                              f"{name}: " + "; ".join(extra[:3] or ["the same message, another count"]), files,
-                             "overrust check main.ovr --message-format json"))
+                             "overrust check main.ovr --message-format json", note=reached))
     seen = outputs(ctx, w, mode.flags, None, list(mode.seen))
     for what, a in mode.seen.items():
         b = seen.get(what, "(refused)")

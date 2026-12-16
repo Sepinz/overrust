@@ -297,6 +297,12 @@ fn f() -> Number { score(); return 1; }
 global first: Number = f();
 rule "d" on died(team: All, player: All) { score(); }""", refuses("E0407"))
 
+known("N6", "a subroutine's default argument runs before the arguments given before it are read", """
+global acc: Number = 1; global out: Number;
+fn bump() -> Number { acc = acc + 10; return 0; }
+#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }
+rule "r" { out = f2(n: acc); }""", gives(2, out=1))
+
 
 def _same(p, extra):
     if p.text() != p.text(extra=extra):

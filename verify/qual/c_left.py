@@ -93,8 +93,15 @@ def changed_rules(declared, with_left, without):
         else:
             same = b in mine.values()
         if not same:
-            out.append((r.title, mine.get(key, "(no rule of that name or text)"), b))
+            out.append((r.title, mine.get(key) or nearest(b, mine.values()), b))
     return out
+
+
+def nearest(text, others):
+    """A copy renamed and changed is shown with the most like it, so that `only_stores` can judge them."""
+    copies = [x for x in others if "?sub;" in x] if "?sub;" in text else []
+    best = max(copies, key=lambda x: difflib.SequenceMatcher(None, x, text).ratio(), default=None)
+    return best or "(no rule of that name or text)"
 
 
 def stays(ctx, flags):
