@@ -409,6 +409,7 @@ pub fn run_all<'t>(
             } else {
                 let opts = Options {
                     test: Some(i),
+                    mode_elements: Some(mode.counts.elements),
                     ..opts
                 };
                 match compile(opts) {

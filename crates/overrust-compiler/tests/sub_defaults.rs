@@ -31,8 +31,9 @@ fn a_default_runs_after_the_arguments_given() {
     assert!(take < bump, "{o}");
 }
 
-/// A default, and an argument given after it, are taken in parameter
-/// order too: `a` and `z` read `acc` before `bump()` runs.
+/// The arguments given (`n`, `z`) are taken first, then the defaults in
+/// parameter order (`a`, then `bump()`): three reads of `acc` before it
+/// changes. Every call form does the same (behaviour/arg_order.ovr).
 #[test]
 fn defaults_and_later_arguments_keep_their_order() {
     let src = format!(
@@ -81,4 +82,28 @@ fn a_copy_for_left_rules_reads_the_leaver() {
         "{KILLS}rule \"l\" on left(team: All, slot: All) {{ o = score(); }}"
     ));
     assert!(!got.contains(&"E0407") && got.contains(&"W0113"), "{got:?}");
+}
+
+/// A `left` rule that runs the subroutine too shares the copy with the
+/// initial value: there is still no player there (round 6; rc.4 refused
+/// it as E0504).
+#[test]
+fn a_copy_shared_with_a_left_rule_has_no_player_for_initial_values() {
+    let got = codes(&format!(
+        "{KILLS}global g: Number = score();\nrule \"l\" on left(team: All, player: All) {{ o = score(); }}"
+    ));
+    assert!(got.contains(&"E0407"), "{got:?}");
+}
+
+/// Whichever caller makes a copy first: a `left` rule makes `inner`'s
+/// before the initial value reaches it through `score`.
+#[test]
+fn a_copy_made_first_by_a_left_rule_is_still_checked() {
+    let src = "player kills: Number = 0;\nglobal o: Number;\n\
+        #[subroutine] fn inner() -> Number { return kills; }\n\
+        #[subroutine] fn score() -> Number { return inner() * 2; }\n\
+        rule \"l\" on left(team: All, player: All) { o = inner(); }\n\
+        global g: Number = score();\n\
+        rule \"p\" on each_player(team: All, slot: All) { kills = score(); }\n";
+    assert!(codes(src).contains(&"E0407"));
 }

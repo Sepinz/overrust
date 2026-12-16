@@ -1,0 +1,109 @@
+//! Qualification N6 (rc.5 round 6): the arguments a call gives are taken
+//! left to right, as written; then the defaults of the parameters it
+//! leaves out run, in parameter order. What a default does changes no
+//! value taken before it. Subroutines, plain functions, methods, trait
+//! methods and generic functions agree, named and positional.
+
+global checks: Number = 0;
+global failures: Number = 0;
+global acc: Number = 1;
+
+const EXPECTED: Number = 30;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn bump() -> Number {
+    acc += 10;
+    return 0;
+}
+
+fn bump2() -> Number {
+    acc += 100;
+    return acc;
+}
+
+fn plain(n: Number, _m: Number = bump(), z: Number = 5) -> Number {
+    n * 10000 + z
+}
+
+#[subroutine]
+fn sub(n: Number, _m: Number = bump(), z: Number = 5) -> Number {
+    return n * 10000 + z;
+}
+
+struct Box {
+    k: Number,
+}
+
+impl Box {
+    fn method(&self, n: Number, _m: Number = bump(), z: Number = 5) -> Number {
+        n * 10000 + z + self.k
+    }
+}
+
+trait Order {
+    fn ordered(self, n: Number, m: Number = bump(), z: Number = 5) -> Number;
+}
+
+impl Order for Number {
+    fn ordered(self, n: Number, _m: Number = bump(), z: Number = 5) -> Number {
+        n * 10000 + z + self
+    }
+}
+
+fn generic<T: Order>(x: T, n: Number, m: Number = bump(), z: Number = 5) -> Number {
+    x.ordered(n, m, z)
+}
+
+rule "Order" {
+    wait(0.5);
+    let b = Box { k: 0 };
+    // Each form, each call shape: the value, and `acc` after.
+    acc = 1; check(plain(n: acc) == 10005 && acc == 11, "plain n");
+    acc = 1; check(sub(n: acc) == 10005 && acc == 11, "sub n");
+    acc = 1; check(b.method(n: acc) == 10005 && acc == 11, "method n");
+    acc = 1; check(0.ordered(n: acc) == 10005 && acc == 11, "trait n");
+    acc = 1; check(generic(0, n: acc) == 10005 && acc == 11, "generic n");
+
+    acc = 1; check(plain(n: acc, z: acc) == 10001, "plain n z");
+    acc = 1; check(sub(n: acc, z: acc) == 10001, "sub n z");
+    acc = 1; check(b.method(n: acc, z: acc) == 10001, "method n z");
+    acc = 1; check(0.ordered(n: acc, z: acc) == 10001, "trait n z");
+    acc = 1; check(generic(0, n: acc, z: acc) == 10001, "generic n z");
+
+    acc = 1; check(plain(z: acc, n: acc) == 10001, "plain z n");
+    acc = 1; check(sub(z: acc, n: acc) == 10001, "sub z n");
+    acc = 1; check(b.method(z: acc, n: acc) == 10001, "method z n");
+    acc = 1; check(0.ordered(z: acc, n: acc) == 10001, "trait z n");
+    acc = 1; check(generic(0, z: acc, n: acc) == 10001, "generic z n");
+
+    acc = 1; check(plain(acc, bump(), acc) == 10011, "plain positional");
+    acc = 1; check(sub(acc, bump(), acc) == 10011, "sub positional");
+    acc = 1; check(b.method(acc, bump(), acc) == 10011, "method positional");
+    acc = 1; check(0.ordered(acc, bump(), acc) == 10011, "trait positional");
+    acc = 1; check(generic(0, acc, bump(), acc) == 10011, "generic positional");
+
+    acc = 1; check(plain(n: acc, z: bump2()) == 10101 && acc == 111, "plain n z call");
+    acc = 1; check(sub(n: acc, z: bump2()) == 10101 && acc == 111, "sub n z call");
+    acc = 1; check(b.method(n: acc, z: bump2()) == 10101 && acc == 111, "method n z call");
+    acc = 1; check(0.ordered(n: acc, z: bump2()) == 10101 && acc == 111, "trait n z call");
+    acc = 1; check(generic(0, n: acc, z: bump2()) == 10101 && acc == 111, "generic n z call");
+
+    acc = 1; check(plain(z: bump2(), n: acc) == 1010101, "plain z call n");
+    acc = 1; check(sub(z: bump2(), n: acc) == 1010101, "sub z call n");
+    acc = 1; check(b.method(z: bump2(), n: acc) == 1010101, "method z call n");
+    acc = 1; check(0.ordered(z: bump2(), n: acc) == 1010101, "trait z call n");
+    acc = 1; check(generic(0, z: bump2(), n: acc) == 1010101, "generic z call n");
+
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

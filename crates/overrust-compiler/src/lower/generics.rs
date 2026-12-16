@@ -779,6 +779,7 @@ impl Lowerer<'_> {
         for ms in self.plain_methods.values() {
             v.extend(ms.iter().filter(|(m, _)| *m == name).map(|(_, f)| *f));
         }
+        v.retain(|&f| !self.tests_only(self.ast.items[self.fns[f].item].span));
         v
     }
 

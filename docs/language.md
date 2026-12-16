@@ -669,7 +669,10 @@ Use one for code that is long or called from many places.
   sets the parameters, calls, and reads the result. Arguments are
   evaluated left to right, and anything read before a later call, or
   before a later `&mut self` method, in the same expression keeps the
-  value it had then. A parameter the body never
+  value it had then. The defaults of the parameters a call leaves out
+  run after the arguments it gives, in parameter order, and change no
+  value taken before them; every call (inlined function, method,
+  subroutine) does the same. A parameter the body never
   uses costs nothing; one that every call passes the same number or
   boolean is that constant inside.
 * `return v;` stores `v` and ends the subroutine (`Abort`, which returns

@@ -14,11 +14,16 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Fixed: wrong in game
 
-* **Fixed: a subroutine's default argument ran before the arguments
-  given.** `f(n: acc)` with a default `m: Number = bump()` that changes
-  `acc` passed the changed `acc`, unlike `f(acc, bump())` and plain
-  functions. Arguments and defaults are now taken in parameter order, as
-  docs/language.md says (in 1.0.0-rc.4 too).
+* **Fixed: a default argument could change an argument given before
+  it.** With a default `m: Number = bump()` that changes `acc`, a
+  subroutine call `f(n: acc)` passed the changed `acc`; a plain function,
+  method, trait method or generic call `f(z: bump2(), n: acc)` gave `z`
+  the changed value too, not what `bump2()` returned. Every call now
+  takes the arguments it gives left to right, as written, then runs the
+  defaults of the parameters it leaves out, in parameter order; what a
+  default does changes no value taken before it (docs/language.md; in
+  1.0.0-rc.4 too). tests/behaviour/arg_order.ovr checks five call forms
+  and six call shapes in the simulator.
 * **Fixed: a declared type counted as proof that a value is a Bool.** A
   function declared `-> Bool` or `-> [Bool]`, a `Bool` parameter, field,
   variable or `let` holding an `Any` let the optimiser treat the value as a
@@ -71,8 +76,9 @@ initial value, in a parameter's default or as `Self::f(..)`.
 ### Now refused
 
 * E0407 in a `#[subroutine]` that player rules run, where the initial
-  value of a global runs it too (directly or through another subroutine)
-  and it reads a bare player variable: the copy the initial value runs
+  value of a global runs it too (directly or through another subroutine,
+  and also when a `left` rule runs it) and it reads a bare player
+  variable: the copy the initial value runs
   has no player, and read `Event Player`'s variable with none (in
   1.0.0-rc.4 too). Without the player rule this was already E0407.
 * A rule or function of the mode that calls a `#[test]` function (E0477).
@@ -149,6 +155,10 @@ initial value, in a parameter's default or as `Self::f(..)`.
   build with what `overrust compile` gives (the compiler's own names
   apart). If they differ, the test is not run and fails, naming the rule,
   so a test never passes against a mode that is not the one shipped.
+  For this, a test's build decides the mode without the standard modules
+  only tests use (their methods' names no longer change how a `let` is
+  compiled), a struct `let` is judged by its own body alone, and
+  `element_count!()` reads the shipped mode's count there.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
   free, so a mode uses fewer of them; and a move out of a loop that could

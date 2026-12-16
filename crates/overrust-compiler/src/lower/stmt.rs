@@ -556,18 +556,7 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
-        // The innermost body that holds the `let`. A `let` is always in
-        // one; if none were found, every body counts, as before.
-        let bodies = self.all_bodies();
-        let holds = |b: &&&Block| b.span.lo <= at.lo && at.hi <= b.span.hi;
-        let own: Vec<&Block> = match bodies
-            .iter()
-            .filter(holds)
-            .min_by_key(|b| b.span.hi - b.span.lo)
-        {
-            Some(b) => vec![*b],
-            None => bodies,
-        };
+        let own = self.own_body(at);
         let key = own.first().map_or((0, 0), |b| (b.span.lo, b.span.hi));
         let key = if own.len() == 1 {
             key
@@ -625,7 +614,7 @@ impl<'a> Lowerer<'a> {
                         })
                     }
                     Some(ItemRef::Player(p)) => {
-                        if !self.has_player() {
+                        if !self.has_player(id.sym, span) {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",

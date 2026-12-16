@@ -1025,6 +1025,57 @@ impl<'a> Lowerer<'a> {
         self.build_string(pieces)
     }
 
+    /// The defaults of the parameters a call of `fi` leaves out, after
+    /// the arguments it gives (taken left to right, `call_args`), in
+    /// parameter order. What a default does changes no value taken before
+    /// it: each is settled where it was taken. Subroutine calls do the
+    /// same (`sub_call`).
+    fn take_defaults(
+        &mut self,
+        fi: usize,
+        vals: &mut [Option<(Val, Span)>],
+        recv: bool,
+        span: Span,
+    ) {
+        let f = self.fn_decl(fi);
+        let given = self.mark();
+        let mut marks: Vec<(usize, super::order::Mark)> = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let Some(d) = p.default else { continue };
+            let closure = p.ty.as_ref().is_some_and(super::closure::is_fn_type);
+            if vals[i].is_some() || closure || (i == 0 && recv) {
+                continue;
+            }
+            let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
+            // The function is on the stack meanwhile: a default that calls
+            // it (`fn f(x = f())`) is a recursive call, not an endless one.
+            self.inline_stack.push(fi);
+            let v = self.val(d, declared);
+            self.inline_stack.pop();
+            vals[i] = Some((v, span));
+            marks.push((i, self.mark()));
+        }
+        if marks.is_empty() {
+            return;
+        }
+        // Latest mark first: settling inserts statements at a mark, which
+        // moves every later one.
+        for (i, mut m) in marks.iter().rev().copied() {
+            if let Some((v, sp)) = vals[i].take() {
+                vals[i] = Some((self.settle_val(&mut m, v), sp));
+            }
+        }
+        let mut m = given;
+        for (i, slot) in vals.iter_mut().enumerate() {
+            if marks.iter().any(|&(k, _)| k == i) {
+                continue;
+            }
+            if let Some((v, sp)) = slot.take() {
+                *slot = Some((self.settle_val(&mut m, v), sp));
+            }
+        }
+    }
+
     pub fn signature(&self, f: &Func) -> String {
         let ps: Vec<String> = f
             .params
@@ -1603,6 +1654,7 @@ impl<'a> Lowerer<'a> {
 
         let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
         self.push_scope();
+        self.take_defaults(fi, &mut vals, recv_places.is_some(), span);
         for (i, p) in f.params.iter().enumerate() {
             if let Some(t) = p.ty.as_ref()
                 && super::closure::is_fn_type(t)

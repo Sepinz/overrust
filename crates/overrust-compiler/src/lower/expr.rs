@@ -216,7 +216,7 @@ impl<'a> Lowerer<'a> {
             Some(ItemRef::Player(i)) => {
                 let p = &self.players[i as usize];
                 let (idx, ty) = (p.idx, p.ty);
-                if !self.has_player() {
+                if !self.has_player(ident.sym, ident.span) {
                     let n = self.name(ident.sym).to_string();
                     self.err(
                         "E0407",

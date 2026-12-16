@@ -1026,7 +1026,7 @@ impl<'a> Lowerer<'a> {
             if self.struct_vars[k as usize].global {
                 return Some(self.struct_var_leaves(k, None));
             }
-            if !self.has_player() {
+            if !self.has_player(id.sym, id.span) {
                 let n = self.name(id.sym).to_string();
                 self.err(
                     "E0407",
@@ -1427,7 +1427,7 @@ impl<'a> Lowerer<'a> {
                         self.note_item(id.span, ItemRef::StructVar(k));
                         let p = if self.struct_vars[k as usize].global {
                             None
-                        } else if !self.has_player() {
+                        } else if !self.has_player(id.sym, span) {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",
@@ -1703,7 +1703,7 @@ impl<'a> Lowerer<'a> {
             self.let_packed(name, ty, leaves);
             return;
         }
-        let writes = self.struct_writes(name.sym);
+        let writes = self.struct_writes(name.sym, name.span);
         let paths = self.leaf_paths(ty);
         let mut out = Vec::with_capacity(leaves.len());
         let mut stores: Vec<(u32, Leaf)> = Vec::new();

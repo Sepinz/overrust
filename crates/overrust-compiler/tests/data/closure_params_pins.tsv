@@ -37,7 +37,7 @@ crates/overrust-compiler/tests/behaviour/option.ovr	4ef4900cb380563f:8573	f7eb24
 crates/overrust-compiler/tests/behaviour/option_direct.ovr	490acee0d8efaa28:11457	e632cc074cc04a85:11530
 crates/overrust-compiler/tests/behaviour/option_match.ovr	17adcd8897fa27c6:6019	87075926486e9aee:6026
 crates/overrust-compiler/tests/behaviour/option_try.ovr	8853afe909669772:11627	f77d087b578e819a:11641
-crates/overrust-compiler/tests/behaviour/payload_enums.ovr	f83ec487e374663d:26679	f8aee6b423f35bef:26707
+crates/overrust-compiler/tests/behaviour/payload_enums.ovr	26bdab9bfc99ce1c:25351	81a48d656bbd3842:25379
 crates/overrust-compiler/tests/behaviour/places.ovr	c8710199fb095ceb:7850	84f7f62170cb07c7:7864
 crates/overrust-compiler/tests/behaviour/places_v03.ovr	5503979389aa5c09:5361	8dd8bf3becc892f3:5375
 crates/overrust-compiler/tests/behaviour/recursion_flow.ovr	de7c835c51522bbd:6694	baa404ec647877f5:6729

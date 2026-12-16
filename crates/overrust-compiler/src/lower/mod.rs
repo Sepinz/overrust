@@ -242,6 +242,10 @@ pub struct Lowerer<'a> {
     /// (`Lowerer::assigned_later`), by the body's span, collected on first
     /// use.
     pub(crate) assigned: std::cell::RefCell<FxHashMap<(u32, u32), FxHashMap<Sym, ()>>>,
+    /// The first bare player variable each subroutine copy reads: E0407
+    /// if an initial value turns out to run that copy too, whichever
+    /// caller made it first ([`Lowerer::no_player_in_init_copies`]).
+    pub(crate) player_reads: std::cell::RefCell<FxHashMap<usize, (Sym, Span)>>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -742,6 +746,7 @@ fn lower_by(
         diags,
         b: Builder::new(),
         assigned: Default::default(),
+        player_reads: Default::default(),
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),
@@ -877,6 +882,7 @@ fn lower_by(
     l.lower_inits();
     l.lower_rules();
     let next = l.lower_subroutines(0);
+    l.no_player_in_init_copies();
     l.lower_tests(next);
     if let Some(calls) = l.recorded_calls(&used) {
         if !last {
@@ -2007,9 +2013,11 @@ impl<'a> Lowerer<'a> {
         if !self.ast.packages.any() {
             return self.items.get(&(0, sym));
         }
+        // A package only tests read is not there while the mode is
+        // decided (see `tests_only`).
         self.items
             .iter()
-            .find(|((_, s), _)| *s == sym)
+            .find(|((p, s), _)| *s == sym && !self.tests_only_package(*p))
             .map(|(_, r)| r)
     }
 
@@ -2910,13 +2918,45 @@ impl<'a> Lowerer<'a> {
     /// globals run has none, unless a `left` rule runs it too (its leaver
     /// is one): there it is E0407, as in a global rule. (A test reads the
     /// variables of no player, 0, as before.)
-    pub(crate) fn has_player(&self) -> bool {
+    pub(crate) fn has_player(&self, name: Sym, span: Span) -> bool {
         if self.ctx != Context::Player {
             return false;
         }
-        match self.cur_sub.map(|f| &self.fns[f]) {
-            Some(f) => !(f.for_init && !f.runs_on_left),
-            None => true,
+        let Some(fi) = self.cur_sub else { return true };
+        let f = &self.fns[fi];
+        if f.for_init {
+            return false;
+        }
+        // An initial value may reach this copy after its body is lowered
+        // (a `left` rule made it first): checked once all are lowered.
+        if f.copy_of.is_some() && !f.for_test {
+            self.player_reads
+                .borrow_mut()
+                .entry(fi)
+                .or_insert((name, span));
+        }
+        true
+    }
+
+    /// E0407 for each copy an initial value runs that reads a bare player
+    /// variable: there is no player there ([`Self::has_player`]).
+    fn no_player_in_init_copies(&mut self) {
+        let mut reads: Vec<(usize, (Sym, Span))> = self.player_reads.take().into_iter().collect();
+        reads.sort_unstable_by_key(|&(fi, _)| fi);
+        for (fi, (sym, span)) in reads {
+            if !self.fns[fi].for_init {
+                continue;
+            }
+            let n = self.name(sym).to_string();
+            self.err(
+                "E0407",
+                format!("player variable `{n}` used without a player"),
+                span,
+            )
+            .with_note(
+                "the initial value of a global runs this subroutine, where there is no player",
+            )
+            .with_help(format!("write `some_player.{n}`"));
         }
     }
 

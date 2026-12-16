@@ -68,6 +68,10 @@ pub struct Options {
     /// The `#[test]` function (by its index in [`Compilation::tests`]) to
     /// compile into a final rule; `None`: tests are left out.
     pub test: Option<usize>,
+    /// In a test's build, what `element_count!()` reads: the count of the
+    /// mode as `compile` gives it, so the test sees the number the game
+    /// will (`overrust test` sets it). `None`: this build's own count.
+    pub mode_elements: Option<u32>,
     /// The default passes that run when `optimize` is set (`--no-opt=NAME`
     /// turns one off).
     pub passes: passes::Passes,
@@ -121,6 +125,7 @@ impl Default for Options {
             goal: goal::Goal::default(),
             scenarios: ScenarioSet::default(),
             test: None,
+            mode_elements: None,
             passes: passes::Passes::default(),
             analysis: analysis::Level::default(),
             tick_budget: overrust_workshop::analysis::DEFAULT_TICK_BUDGET,
@@ -581,7 +586,8 @@ pub fn compile(
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
     let alloc = alloc.with_global_use(&prog, &names_before);
-    fill_element_count(&mut prog, counts.elements);
+    let shown = opts.mode_elements.filter(|_| opts.test.is_some());
+    fill_element_count(&mut prog, shown.unwrap_or(counts.elements));
     if counts.elements > ELEMENT_LIMIT {
         diags.push(
             Diagnostic::error(
@@ -820,6 +826,7 @@ fn parse_all(
     files.sort_unstable();
     if names.len() > 1 {
         ast.packages.files = files.clone();
+        ast.packages.tests_only_from = for_tests.and_then(|f| u16::try_from(f).ok());
         let pk = &ast.packages;
         let theirs = untested::Tests::find(&ast.items, int, |s| pk.of(s) != 0);
         theirs.remove_from(ast);
