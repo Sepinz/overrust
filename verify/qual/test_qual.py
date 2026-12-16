@@ -262,6 +262,14 @@ class Running(unittest.TestCase):
         self.assertIn("ZeroDivisionError", error)
 
 
+class Ends(unittest.TestCase):
+    def test_isolation_makes_every_program_in_bounded_time(self):
+        """Program 90 of `player` once kept drawing calls for ever: none fits the evaluator's limit."""
+        files, tests, _, _ = c_isolation.source("player", 90)
+        self.assertTrue(files)
+        self.assertLessEqual(len(tests), 4)
+
+
 class FromTests(unittest.TestCase):
     """The generators of c_carry and c_packages make what their checks rest on."""
 

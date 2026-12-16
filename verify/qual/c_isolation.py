@@ -39,6 +39,9 @@ def cases(ctx, seeds, start=0):
     yield Case("isolation", "helpers", helpers)
 
 
+TRIES = 50                  # calls drawn for one test, at most
+
+
 def source(mode, seed):
     """(files of the mode alone, its tests, whether the tests must pass, whether the mode is right)"""
     r = random.Random(f"isolation/{mode}/{seed}")
@@ -61,13 +64,15 @@ def source(mode, seed):
     g.fns = p.fns
     tests = []
     for i in range(3):
-        while True:
+        for _ in range(TRIES):              # a program whose every call is too big gets fewer tests
             e = g.call([], len(p.fns), lit=r.choice([None, 5]), f=r.choice([f for f in p.fns if f.sub]))
             try:
                 want = g.expect(e, {})
                 break
             except lang.TooBig:
                 continue
+        else:
+            continue
         tests.append(["#[test(seconds: 20)]", f"fn gives_{i}() {{",
                       "    wait(3);",       # the initialisers, which share a test's storage, are done by then
                       f"    let got = {w.expr(e)};",

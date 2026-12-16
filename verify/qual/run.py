@@ -247,7 +247,7 @@ def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
                      "message": first["message"], "cases": [c.id for c, _ in members], "folder": first["folder"], "repeat": first["repeat"]})
     real = [r for r in rows if not r["note"]]
     summary = {"exe": os.path.abspath(o.exe), "sha256": hash_of(o.exe),
-               "version": ctx.exe("--version", cwd=out).out.strip(), "sim": ctx.sim.exe,
+               "version": o.version, "sim": ctx.sim.exe,
                "baseline": ctx.baseline and ctx.baseline.exe, "harness": head(), "mode": "deep" if o.deep else "fast",
                "start": o.start, "seeds": o.seeds, "seconds": round(seconds, 1), "checks": figures,
                "passed": not real and not errors and not skipped, "findings": sum(r["count"] for r in real),
@@ -319,6 +319,7 @@ def qualify(o):
     out = os.path.abspath(o.out or default_out(o.exe))
     os.makedirs(out, exist_ok=True)
     ctx = context(o)
+    o.version = ctx.exe("--version", cwd=out).out.strip()
     o.ends, o.overrun = time.monotonic() + (o.budget or BUDGET[o.deep]), False
     start = time.perf_counter()
     say(f"{o.exe}: writing to {out}")

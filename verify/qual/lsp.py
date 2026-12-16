@@ -46,6 +46,8 @@ class Client:
         end = time.monotonic() + self.limit
         while True:
             try:
+                if time.monotonic() > end:      # chatter is no answer
+                    raise queue.Empty
                 m = self.inbox.get(timeout=max(0.01, end - time.monotonic()))
             except queue.Empty:
                 raise Silent(f"no answer to {what} in {self.limit} s") from None

@@ -94,6 +94,15 @@ class Processes(unittest.TestCase):
             lsp.session([sys.executable, "-c", HANG], HERE, "", "", 1)
         self.check_gone(made, 1)
 
+    def test_a_language_server_that_only_chatters_is_given_up(self):
+        chatter = ("import sys, time\nwhile True:\n    b = b'{\"jsonrpc\":\"2.0\",\"method\":\"x\"}'\n"
+                   "    sys.stdout.buffer.write(b'Content-Length: %d\\r\\n\\r\\n%s' % (len(b), b))\n"
+                   "    sys.stdout.flush()\n    time.sleep(0.005)")
+        start = time.monotonic()
+        with self.assertRaisesRegex(lsp.Silent, "no answer to initialize"):
+            lsp.session([sys.executable, "-c", chatter], HERE, "", "", 1)
+        self.assertLess(time.monotonic() - start, 10)
+
     def test_a_process_left_behind_is_reported(self):
         c = proc.Child([sys.executable, "-c", HANG])
         try:
