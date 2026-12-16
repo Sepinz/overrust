@@ -426,3 +426,131 @@ global total: Number; player kills: Number = 3;
 fn helper() -> Number { s2(); return 1; }
 global cold: Number = helper();
 rule "l" on left(team: All, player: All) { s2(); }""", refuses("E0407"))
+known("R6-2", "a test that calls a subroutine with dead recursive calls after a `return` is \"does not compile\", "
+      "with no message", """
+struct S { v: Number }
+global cfg: Number = 3;
+impl S {
+    #[subroutine]
+    fn f1(n: Number, m: Number) -> Number {
+        let mut r = 2;
+        let mut w = Self::f1(abs(n - 1), m);
+        return (((n % 47) + (r + w)) % 47);
+    }
+    #[subroutine]
+    fn f2(n: Number, m: Number) -> Number {
+        return (3 % 47);
+        return (((m + Self::f1(4, (min(n, cfg) % 6))) + 3) % 47);
+        let mut w = ((4 % 8) % 47);
+        let mut n1 = max(m, (if (cfg * 0) > w { 3 } else { cfg }));
+        let mut a = Self::f2(abs(n - 1), m);
+        return (((((n + f0(f0(3, |x| (x + cfg)), |x| (x + m))) + m) % 47) + (n1 + a)) % 47);
+    }
+}
+fn f0(n: Number, p: fn(Number) -> Number) -> Number {
+    let mut q = p(n);
+    let mut r = p((q % 5));
+    return ((q + (r * 2)) % 47);
+}
+#[test(seconds: 20)]
+fn gives_2() {
+    let got = S::f2(5, 5);
+}""", test_runs())
+
+
+N3B_MODE = """
+struct S { v: Number }
+struct W<Q> { v: Q }
+struct P2 { a: Number, b: Number }
+global ready: Number;
+global cfg: Number = 3;
+global zero: Number;
+global tab: [Number] = [2, 7, 1, 8];
+global acc: Number = 1;
+trait Val {
+    fn val(self) -> Number;
+    fn f0(self, m: Number = 1) -> Number {
+        return (m % 47);
+    }
+}
+impl Val for S { fn val(self) -> Number { self.v } }
+impl Val for Number { fn val(self) -> Number { self } }
+impl S {
+}
+impl<Q> W<Q> {
+    fn of(v: Q) -> Self { W { v } }
+}
+fn f1<Q>(_t: Q, n: Number) -> Number {
+    let mut r = P2 { a: (4 % 47), b: (((n + (S { v: ((n % 9) % 6) }).f0()) + 1) % 47) };
+    return (((if (0 + 2) <= 2 { 1 } else { r.b }) + (S { v: 2 }).f0()) % 47);
+}
+global ok_0: Number;
+global bad_0: Number;
+global got_0: Number;
+rule "r0" on received_healing(team: All, player: All) when ready == 1 {
+    let me = (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }));
+    let got = f1(7, (abs(2 - me) % 6));
+    if got == [2, 2, 2, 2, 2, 2, 2, 2, 2, 2][me] {
+        ok_0 += 1;
+    } else {
+        bad_0 += 1;
+        got_0 = got;
+    }
+}
+fn job_1() {
+    let me = (event_player().slot_of() * 2 + (if team_of(event_player()) == Team::Team2 { 1 } else { 0 }));
+    if got == [2, 3, 4, 5, 6, 7, 2, 3, 4, 5][me] {
+        ok_1 += 1;
+    } else {
+        bad_1 += 1;
+        got_1 = got;
+    }
+}
+rule "r1" on joined(team: All, player: All) {
+}
+global ok_2: Number;
+global bad_2: Number;
+global got_2: Number;
+rule "r2" {
+    wait(5.0);
+    let me = 4;
+    let got = (f1(7, 2) + f1(7, 2));
+    if got == [4, 4, 4, 4, 4, 4, 4, 4, 4, 4][me] {
+        ok_2 += 1;
+    } else {
+        bad_2 += 1;
+        got_2 = got;
+    }
+}
+fn job_4() {
+    let me = seen_4;
+    seen_4 += 1;
+    if got == [2, 2, 2, 2, 2, 2, 2, 2, 2, 2][me] {
+        ok_4 += 1;
+    } else {
+        bad_4 += 1;
+        got_4 = got;
+    }
+}
+rule "r4" on left(team: All, player: All) {
+}
+rule "driver" {
+    wait(2);
+    create_dummy_bot(Hero::Ana, Team::Team1, 4, vector(0, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, Team::Team2, 4, vector(0, 0, 0), vector(0, 0, 1));
+    wait(2);
+    ready = 1;
+    wait(2);
+    destroy_dummy_bot(Team::Team1, 4);
+    wait(4);
+    destroy_dummy_bot(Team::Team2, 4);
+}
+"""
+
+known("N3b", "a plain function only a test would call changes the mode's slots (27445ad3, --experimental all)", N3B_MODE,
+      lambda p: _differs_not(p, "fn only_tests() { let mut r = 0; r += 1; }", "--experimental", "all"))
+
+
+def _differs_not(p, extra, *flags):
+    if p.text(flags=flags) != p.text(extra=extra, flags=flags):
+        raise Wrong("the compiled text differs with a function nobody calls")

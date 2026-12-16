@@ -174,15 +174,17 @@ with the newest simulator. `(note)` rows do not fail a build.
 | R5-3 | leak-b: a test that uses `std::vec` changes how the mode's vectors are folded | X | X | X | X | X | X | . |
 | R5-4 | leak-c: a function nobody calls changes how the mode's vectors are folded | X | X | X | X | X | X | . |
 | R6-1 | under `--experimental inspector-off` every test is refused as not testing what ships | . | . | . | . | . | . | X |
+| R6-2 | a test that calls a subroutine with dead recursive calls after a `return` is "does not compile", with no message | . | . | . | . | . | . | X |
 | N1 | a provided trait method cannot assign its own local | X | X | X | X | X | X | X |
 | N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X |
 | N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . |
+| N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X |
 | N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . |
 | N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . |
 | N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X |
 | N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . |
 
-R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. The R5-1 probe
+R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
 simulation agree there; the generated form (`tested`) compiles the mode alone and finds it on every build but
 27445ad3.
@@ -257,6 +259,8 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | N5 | HIGH | a global initialiser runs a subroutine that reads `kills`: where a player rule runs it too, `Event Player.kills` is read with no player and nothing is said; without the player rule it is E0407 |
 | N5b | MEDIUM | as N5, with a `left` rule in place of the player rule: the initialiser reaches `Event Player.kills` through the copy it shares with the `left` rule; W0113 is said of the `left` rule only. Open in 27445ad3 |
 | R6-1 | MEDIUM | 27445ad3 only: under `--experimental inspector-off`, `#[test] fn t() { }` beside any rule is "not run: ... not compiled as `overrust compile` compiles it" |
+| R6-2 | MEDIUM | 27445ad3 only: a test calling a subroutine whose dead code (after a `return`) recurses is failed as "does not compile", with no message; 8ceda13a passes it. 26 lines, in corpus.py |
+| N3b | MEDIUM | open in 27445ad3: with `--experimental all`, a plain function nobody calls (`fn only_tests() { let mut r = 0; r += 1; }`) renames the mode's slots (`f2_self_v` becomes `_tmp0`); text only |
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
 
 ## False alarms, fixed
@@ -279,6 +283,12 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 * A deep run that never ended: `isolation` drew calls for program 90 of `player` until one fitted its
   evaluator's limit, and none ever did. It now draws at most 50, and every case has a time limit.
 
+## The candidate, 27445ad3
+
+Fixes N3 (the small form), N5 (player rules), N6, R4-3 and all of round 5; the sweep's 818 repository programs end with
+the same values. Open: N1, N2, N3b, N5b, and two new faults in its new test guard, R6-1 and R6-2, which
+make right tests fail (191 of 1601 deep isolation cases). Nothing found is BLOCKER or HIGH.
+
 ## The candidate, 8ceda13a
 
 Fast: fails on known N1, N2, N3, N5, N6 and R4-3, and on `equivalence`'s generated form of N5. Both test leaks
@@ -293,16 +303,25 @@ Six workers, 16 December, Windows 11, other builds sometimes compiling on the sa
 
 | Build | Fast | Deep |
 |---|---|---|
-| rc.4 | 64 s | |
+| rc.4 | 119 s | |
 | c6af4016 | 67 s | |
-| 87f20f3c | 58 s | |
-| 478ed004 | 143 s (its endless compiles wait out their limits) | |
-| e9b7832f | 47 s | |
-| 8ceda13a | 43 s | 1,400 s: isolation 824, equivalence 153, carry 135 |
+| 87f20f3c | 66 s | |
+| 478ed004 | 203 s (its endless compiles wait out their limits) | |
+| e9b7832f | 81 s | |
+| 8ceda13a | 50 s | 1,400 s: isolation 824, equivalence 153, carry 135 |
+| 27445ad3 | 42 s | 1,510 s: isolation 891, equivalence 154, carry 120 |
+
+The fast times are from the 16 December evening run (seven builds one after another, the old ones simulated
+with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.
 
 `--self-test`: 52 tests, 15 s, no compiler needed.
 
 ## What it cannot see
+
+- `tested` judges settled numbers of generated modes only; a test with its own players, events or seeds is not
+  compared with what ships.
+- R6-2 was found by isolation's "a right test fails" and reduced by hand; nothing generates dead code after a
+  `return` on purpose.
 
 * Anything where the simulator and the game differ: every result is the simulator's.
 * Element counts are the build's own; HUDs and effects are judged from the text, not from what they show.
