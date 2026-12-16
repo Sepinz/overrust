@@ -160,8 +160,15 @@ initial value, in a parameter's default or as `Self::f(..)`.
   compiled), a struct `let` is judged by its own body alone, and
   `element_count!()` reads the shipped mode's count there. With
   `--experimental inspector-off` the comparison is with the mode compiled
-  with the Inspector on, as a test's build has it; at `--goal size` (or
-  with `outline`) the test's own code takes no part in outlining. A test
+  with the Inspector on, as a test's build has it. The passes that decide
+  over the whole program (simulating it, moving code out of loops,
+  outlining, constant tables) see the mode's rules alone, so a test that
+  sets a global the mode only reads, or repeats the mode's code, no longer
+  changes them; outlining breaks a tie by where the code appears.
+  A trait's provided methods are bodies of their own when a `let` is
+  judged, so an uncalled function no longer changes them, and such a
+  method can assign its own local (`let mut t = 0; t += 1;` was refused
+  with E0475, as in 1.0.0-rc.4). A test
   whose build does not compile now prints the errors and where they are.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
@@ -379,20 +386,11 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Known issues
 
-None of these gives wrong output; each refuses or reports something it
-should not.
+It gives no wrong output; it refuses what it should not.
 
-* A provided trait method (one with a body in the `trait`) cannot assign
-  a local of its own: `let mut t = ..; t = ..;` there is refused (E0475).
-  Write the method in each `impl`. In 1.0.0-rc.4 too.
 * A struct named like a type parameter of a generic function or `impl`
   hides the parameter there, and calls through it are refused (E0440).
   Rename the struct or the parameter. In 1.0.0-rc.4 too.
-* `overrust test --experimental const-tables` (or `all`) reports a test
-  that uses a constant array as "not run": the test's table is set up in
-  the mode's rule of initial values, so its build is not the mode that
-  ships. Experimental only; the test is never passed wrongly. Run tests
-  without the flag.
 
 ## [1.0.0-rc.4] - 2026-12-12
 

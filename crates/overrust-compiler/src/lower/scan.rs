@@ -247,7 +247,9 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Rule(r) => out.push(&r.body),
                 ItemKind::Fn(_) if !self.tests_count() && it.attr(self.sym.test).is_some() => {}
                 ItemKind::Fn(f) => out.push(&f.body),
-                ItemKind::Impl { items, .. } => {
+                // A trait's provided methods too (a required one's body
+                // is empty).
+                ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } => {
                     for m in items {
                         if let ItemKind::Fn(f) = &m.kind {
                             out.push(&f.body);

@@ -234,7 +234,11 @@ fn best_candidate(
         if save <= 0.0 {
             continue;
         }
-        if best.is_none_or(|(b, _)| save > b) {
+        // A tie goes to the sequence met first: the map's order follows
+        // hashes, which subroutine numbers change (a test's build has its
+        // copies' too), and must not decide.
+        let first = |g: &Group| (g.block, g.start, g.end);
+        if best.is_none_or(|(b, bg)| save > b || (save == b && first(g) < first(bg))) {
             best = Some((save, g));
         }
     }

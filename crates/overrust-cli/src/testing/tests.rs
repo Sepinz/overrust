@@ -791,3 +791,43 @@ fn a_build_that_does_not_compile_says_why() {
         "{h}"
     );
 }
+
+fn goal(g: &str) -> Options {
+    Options {
+        goal: overrust_compiler::goal::Goal::parse(g).unwrap(),
+        ..Options::default()
+    }
+}
+
+/// Round 7 (R7-3): the test sets a global the mode only reads. Hoisting
+/// decides on a simulation of the mode alone, as `compile` does, so the
+/// test's write does not change what it moves out of the mode's loop.
+#[test]
+fn hoisting_leaves_the_test_out() {
+    passes_with(include_str!("cases/r7_3.ovr"), Options::default());
+}
+
+/// Round 7 (R7-2): two outlining candidates that save the same go by
+/// where they are first met, not by hash order, which the test's copies
+/// (more subroutines) change.
+#[test]
+fn outlining_ties_do_not_follow_the_test() {
+    passes_with(include_str!("cases/r7_2.ovr"), goal("size"));
+    // Two that start at the same place go by where they end.
+    passes_with(include_str!("cases/r7_4.ovr"), goal("size"));
+}
+
+/// Round 7 (R7-1): with constant tables, a test's own arrays are not put
+/// in the mode's table of initial values.
+#[test]
+fn constant_tables_leave_the_test_out() {
+    let x = overrust_compiler::experimental::Experimental {
+        const_tables: true,
+        ..Default::default()
+    };
+    let opts = Options {
+        experimental: x,
+        ..Options::default()
+    };
+    passes_with(include_str!("cases/r7_1.ovr"), opts);
+}

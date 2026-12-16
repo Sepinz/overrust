@@ -1203,7 +1203,31 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
 
 /// The passes on the final IR. The result is the program before outlining,
 /// if it was outlined.
+///
+/// In a test's build the test's own rules (its copies and its rule) are set
+/// aside meanwhile: these passes decide over the whole program (what to
+/// simulate, hoist, outline or put in a table), and the mode must come out
+/// as `compile` gives it. The test's rules keep the IR as lowered.
 fn optimize_ir(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    types: bool,
+    size_outlines: bool,
+) -> Option<overrust_workshop::Program> {
+    let tail = match prog.mode_rules {
+        Some(n) if n <= prog.rules.len() => prog.rules.split_off(n),
+        _ => Vec::new(),
+    };
+    let mut whole = optimize_mode(prog, opts, types, size_outlines);
+    if let Some(w) = whole.as_mut() {
+        w.rules.extend(tail.iter().cloned());
+    }
+    prog.rules.extend(tail);
+    whole
+}
+
+/// [`optimize_ir`] on the mode's rules.
+fn optimize_mode(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     types: bool,
@@ -1326,26 +1350,15 @@ fn optimize_passes(
     }
     let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
-    // A test's own rules are set aside: what is outlined in the mode, and
-    // where, is what `compile` decides.
-    let tail = match prog.mode_rules {
-        Some(n) if outlines && n <= prog.rules.len() => prog.rules.split_off(n),
-        _ => Vec::new(),
-    };
     if outlines {
         if rate > 0.0 {
-            // In a test's build, measured on the mode alone, as `compile` is.
-            let ps = match profiles.filter(|_| tail.is_empty()) {
-                Some(ps) => ps,
-                None => run(prog),
-            };
+            let ps = profiles.unwrap_or_else(|| run(prog));
             outline::outline(prog, envelope_of(&ps).as_ref(), rate);
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);
         }
     }
-    prog.rules.extend(tail);
     // Last: the shorter forms are not numbers any pass above can fold.
     if opts.experimental.pack_strings {
         packstrings::run(prog);

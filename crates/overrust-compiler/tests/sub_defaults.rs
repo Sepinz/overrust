@@ -120,3 +120,21 @@ fn a_subroutine_only_run_apart_has_no_player_for_initial_values() {
         rule \"l\" on left(team: All, player: All) { s2(); }\n";
     assert!(codes(src).contains(&"E0407"));
 }
+
+/// Qualification N3c: a function nobody calls that assigns a local `r`
+/// does not make the `r` of a trait's provided method count as assigned
+/// (the trait's bodies are bodies of their own).
+#[test]
+fn an_uncalled_function_does_not_change_a_trait_method() {
+    let src = include_str!("n3c_mode.ovr");
+    let with = format!("{src}\nfn only_tests() {{ let mut r = 0; r += 1; }}\n");
+    assert_eq!(out(src), out(&with));
+}
+
+/// Qualification N1: a trait's provided method assigns its own local.
+#[test]
+fn a_provided_method_assigns_its_own_local() {
+    let src = "trait V { fn f0(self) -> Number { let mut t = 0; t += 1; return t; } }\n\
+        impl V for Number { }\nglobal r: Number;\nrule \"g\" { r = r.f0(); }\n";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
