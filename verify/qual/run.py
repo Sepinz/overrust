@@ -15,6 +15,7 @@ import importlib
 import json
 import re
 import subprocess
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -50,6 +51,7 @@ def options(argv):
     p.add_argument("--deep", action="store_true", help="many more seeds, every variant and report")
     p.add_argument("--workers", type=int, default=WORKERS, help=f"processes at once, at most {WORKERS}")
     p.add_argument("--out", help="where to write findings and the summary (default: a folder under the temp folder)")
+    p.add_argument("--budget", type=float, help=f"seconds the whole run may take (default {BUDGET[0]}, deep {BUDGET[1]})")
     p.add_argument("--no-reduce", action="store_true", help="do not look for smaller programs")
     p.add_argument("--self-test", action="store_true", help="test the harness itself, without a build")
     return p.parse_args(argv)
@@ -138,7 +140,13 @@ def execute(ctx, o, checks):
     for check in checks:
         start = time.perf_counter()
         cases = gather(check, ctx, o)
-        for case, (fs, error) in zip(cases, parallel(o, lambda c: guarded(c, ctx), cases)):
+        try:
+            done = parallel(o, lambda c: guarded(c, ctx), cases)
+        except Overrun as e:
+            errors.append({"check": check, "case": "(the rest)", "error": str(e)})
+            o.overrun = True
+            break
+        for case, (fs, error) in zip(cases, done):
             found += [(case, f) for f in fs if f]
             if error:
                 errors.append({"check": check, "case": case.id, "error": error})
@@ -148,20 +156,52 @@ def execute(ctx, o, checks):
     return found, errors, figures
 
 
+class Overrun(Exception):
+    """The run, or one case of it, took longer than it may. Its threads are left to die with the process."""
+
+
+BUDGET = (900, 7200)        # seconds a whole run may take: fast, deep
+CASE = (120, 600)           # seconds one case may take
+busy = {}                   # thread id: (case or item, start)
+
+
 def parallel(o, work, items):
-    """`work` of each item, in order. Whatever ends this early, Ctrl+C too, takes the children with it."""
+    """`work` of each item, in order, with a word every minute. Whatever ends this early, Ctrl+C too, an
+    item or the run out of time, takes the children with it; a case out of time is named with its stack."""
     pool, out = ThreadPoolExecutor(max(1, min(o.workers, WORKERS))), []
+
+    def timed(x):
+        busy[threading.get_ident()] = (x, time.monotonic())
+        try:
+            return work(x)
+        finally:
+            busy.pop(threading.get_ident(), None)
     try:
-        for f in [pool.submit(work, x) for x in items]:
+        heard = time.monotonic()
+        for i, f in enumerate([pool.submit(timed, x) for x in items]):
             while not wait([f], 0.5).done:
-                pass                        # Windows does not interrupt a wait without an end
+                now = time.monotonic()
+                late = [(t, x) for t, (x, s) in list(busy.items()) if now - s > CASE[o.deep]]
+                if late or now > o.ends:
+                    raise Overrun(stacks(late or [(t, x) for t, (x, _) in busy.items()],
+                                         "a case ran out of time" if late else "the run ran out of time"))
+                if now - heard > 60:
+                    heard = now
+                    say(f"    {i} of {len(items)} done")
             out.append(f.result())
         return out
     except BaseException:
         stop_all()
+        pool.shutdown(wait=False, cancel_futures=True)
         raise
     finally:
-        pool.shutdown(wait=True, cancel_futures=True)
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def stacks(threads, why):
+    frames = sys._current_frames()
+    return why + "".join(f"\n--- {getattr(x, 'id', x)}\n" + "".join(traceback.format_stack(frames[t]))
+                         for t, x in threads if t in frames)
 
 
 def say(text):
@@ -257,7 +297,12 @@ def main(argv=None):
         for pid, exe in left:
             print(f"run.py: PROCESS LEFT BEHIND: {pid} {exe} (killed now). This is a fault of the harness: "
                   "see proc.py", file=sys.stderr, flush=True)
-    return 3 if left else code
+    code = 3 if left else code
+    if getattr(o, "overrun", False):        # a worker that never ends must not keep the process alive
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
 
 
 def beside(o):
@@ -274,6 +319,7 @@ def qualify(o):
     out = os.path.abspath(o.out or default_out(o.exe))
     os.makedirs(out, exist_ok=True)
     ctx = context(o)
+    o.ends, o.overrun = time.monotonic() + (o.budget or BUDGET[o.deep]), False
     start = time.perf_counter()
     say(f"{o.exe}: writing to {out}")
     checks = o.check or list(CHECKS)
@@ -283,6 +329,9 @@ def qualify(o):
         print(f"run.py: no case `{o.case}` in {', '.join(checks)}", file=sys.stderr)
         return 2
     groups = group(found)
+    if o.overrun:
+        o.no_reduce = True                  # every child it would start is refused now
+        skipped += [f"{c}: the run ran out of time first" for c in checks if c not in figures]
     saved = record(out, o, groups)
     return report(o, ctx, out, groups, saved, errors, figures, time.perf_counter() - start, skipped)
 

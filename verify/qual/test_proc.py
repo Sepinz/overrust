@@ -144,9 +144,9 @@ class Harness(unittest.TestCase):
 
     def test_ctrl_c_stops_the_workers_and_their_children(self):
         p = self.start(self.RUN + """
-        import _thread, types, run, core
+        import _thread, time, types, run, core
         case = lambda n: core.Case("x", n, lambda c: tool.run([sys.executable, "-c", sys.argv[1]], ".", 600))
-        o = types.SimpleNamespace(workers=2)
+        o = types.SimpleNamespace(workers=2, deep=False, ends=time.monotonic() + 600)
         threading.Timer(3, _thread.interrupt_main).start()
         try:
             run.parallel(o, lambda c: run.guarded(c, None), [case(str(i)) for i in range(9)])
@@ -162,6 +162,27 @@ class Harness(unittest.TestCase):
         self.assertIn("stopped []", out)
         for i in ids:
             self.assertTrue(gone(i), f"{i} outlived Ctrl+C")
+
+
+    def test_a_case_that_never_ends_ends_the_run_with_its_stack(self):
+        p = self.start(self.RUN + """
+        import time, types, run, core
+        run.CASE = (2, 2)
+        case = lambda n: core.Case("x", n, lambda c: tool.run([sys.executable, "-c", sys.argv[1]], ".", 600))
+        o = types.SimpleNamespace(workers=2, deep=False, ends=time.monotonic() + 600)
+        try:
+            run.parallel(o, lambda c: run.guarded(c, None), [case(str(i)) for i in range(4)])
+        except run.Overrun as e:
+            print("overrun", "in run" in str(e), "--- 0" in str(e), flush=True)
+            run.os._exit(0)
+        """)
+        try:
+            out, err = p.communicate(timeout=40)
+        finally:
+            p.kill()
+        self.assertIn("overrun True True", out, err)
+        for i in pids(out):
+            self.assertTrue(gone(i), f"{i} outlived the case's limit")
 
 
 if __name__ == "__main__":
