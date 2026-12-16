@@ -377,6 +377,23 @@ initial value, in a parameter's default or as `Self::f(..)`.
 * **Fixed:** `__removed_from_ow2__` is an unknown member outside `Map`,
   `Gamemode` and `Hero`, and W0653 names the depths it is about.
 
+### Known issues
+
+None of these gives wrong output; each refuses or reports something it
+should not.
+
+* A provided trait method (one with a body in the `trait`) cannot assign
+  a local of its own: `let mut t = ..; t = ..;` there is refused (E0475).
+  Write the method in each `impl`. In 1.0.0-rc.4 too.
+* A struct named like a type parameter of a generic function or `impl`
+  hides the parameter there, and calls through it are refused (E0440).
+  Rename the struct or the parameter. In 1.0.0-rc.4 too.
+* `overrust test --experimental const-tables` (or `all`) reports a test
+  that uses a constant array as "not run": the test's table is set up in
+  the mode's rule of initial values, so its build is not the mode that
+  ships. Experimental only; the test is never passed wrongly. Run tests
+  without the flag.
+
 ## [1.0.0-rc.4] - 2026-12-12
 
 The Phase II release: language and compiler work on top of 1.0.0-rc.3,
