@@ -133,6 +133,10 @@ pub struct FnInfo {
     pub copy_of: Option<usize>,
     /// A `left` rule runs it, directly or not (of a copy: the original).
     pub runs_on_left: bool,
+    /// The copy the test being run calls, once it calls it.
+    pub test_copy: Option<usize>,
+    /// A copy made for the test being run ([`Lowerer::test_copy`]).
+    pub for_test: bool,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -174,6 +178,10 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
+    /// Belongs to the test being run (its rule, or a copy it calls): never
+    /// shares a variable with the mode's, so the mode's are named and
+    /// placed as `compile` places them.
+    pub apart: bool,
     /// For a removed local whose value was a variable's reading: that
     /// variable, which holds the local's value wherever the local is read.
     pub alias: Option<crate::debuginfo::Alias>,
@@ -439,10 +447,6 @@ pub struct Lowerer<'a> {
     /// Extensions the settings block enables, and those warned about.
     extensions_on: Vec<String>,
     extensions_warned: Vec<&'static str>,
-    /// Expressions bound to a name with a declared type that is not their
-    /// own (an inline parameter, a `let` constant): their declared type
-    /// says nothing about the value, so they are never proven Bool.
-    loose: Vec<ExprId>,
     /// Inline-function call stack (recursion detection).
     inline_stack: Vec<usize>,
     /// Function calls inlined so far (see [`MAX_INLINED`]).
@@ -487,6 +491,9 @@ pub struct Lowerer<'a> {
     test: Option<usize>,
     /// Lowering a test: `assert` is allowed.
     pub(crate) in_test: bool,
+    /// Lowering the test being run, or a copy it calls: its calls run
+    /// copies of their own ([`Lowerer::test_copy`]).
+    pub(crate) testing: bool,
     /// What the bodies of tests do counts ([`Lowerer::all_bodies`]): a
     /// test is being run, or the mode is lowered and they are checked.
     pub(crate) count_tests: bool,
@@ -827,7 +834,6 @@ fn lower_by(
             })
             .unwrap_or_default(),
         extensions_warned: Vec::new(),
-        loose: Vec::new(),
         inline_stack: Vec::new(),
         inlined: 0,
         fn_calls: Vec::new(),
@@ -850,7 +856,8 @@ fn lower_by(
         owner_first_local: 0,
         test,
         in_test: false,
-        count_tests: mode.test.is_some(),
+        testing: false,
+        count_tests: false,
         sym,
     };
     if indexed {
@@ -1848,6 +1855,7 @@ impl<'a> Lowerer<'a> {
             start: self.pos,
             end: self.pos + 1,
             ephemeral: false,
+            apart: self.testing,
             call_yield: false,
             conv: false,
             reeval: false,
@@ -2315,6 +2323,8 @@ impl<'a> Lowerer<'a> {
                         left_code: false,
                         player_code: false,
                         left_copy: None,
+                        test_copy: None,
+                        for_test: false,
                         copy_of: None,
                         runs_on_left: false,
                     });
@@ -2891,25 +2901,8 @@ impl<'a> Lowerer<'a> {
         out
     }
 
-    /// Records that `e` is a Bool for the optimiser, when its type is
-    /// exactly `Bool` (an `Any` may hold anything).
-    /// Records `e` as always a Bool (for the optimiser) when its type `t`
-    /// is Bool and belongs to `e` itself. `Current Array Element` is one
-    /// node shared by every closure, whatever its array's type, and a
-    /// value bound under a declared type (`loose`) may hold anything.
-    pub fn proven_bool(&mut self, e: ExprId, t: Type) {
-        let shared =
-            matches!(self.b.get(e), Expr::Value(v, _) if *v == self.sp.current_array_element);
-        if t == Type::BOOL && !shared && !self.loose.contains(&e) {
-            self.b.prog.bools.push(e);
-        }
-    }
-
-    /// Binds `name` to the value `e` of type `own`, declared as `ty`.
-    pub fn bind_value(&mut self, name: Ident, e: ExprId, own: Type, ty: Type, inline: bool) {
-        if own != ty {
-            self.loose.push(e);
-        }
+    /// Binds `name` to the value `e`, declared as `ty`.
+    pub fn bind_value(&mut self, name: Ident, e: ExprId, ty: Type, inline: bool) {
         self.bind_at(name, Binding::Value(e, ty), inline);
     }
 

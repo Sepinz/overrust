@@ -973,6 +973,8 @@ impl Lowerer<'_> {
             left_code: false,
             player_code: false,
             left_copy: None,
+            test_copy: None,
+            for_test: false,
             copy_of: None,
             runs_on_left: false,
         });
@@ -1082,6 +1084,8 @@ impl Lowerer<'_> {
                 left_code: false,
                 player_code: false,
                 left_copy: None,
+                test_copy: None,
+                for_test: false,
                 copy_of: None,
                 runs_on_left: false,
             });

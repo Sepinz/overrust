@@ -1714,13 +1714,10 @@ impl<'a> Lowerer<'a> {
                     .iter()
                     .any(|w| path.starts_with(w) || w.starts_with(&path)),
             };
-            if let Leaf::V(e, vt) = l
+            if let Leaf::V(e, _) = l
                 && !written
                 && crate::opt::is_constant(&self.b, e)
             {
-                if vt != lt {
-                    self.loose.push(e);
-                }
                 out.push(Leaf::V(e, lt));
                 continue;
             }

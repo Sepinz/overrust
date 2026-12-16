@@ -516,7 +516,6 @@ impl<'a> Lowerer<'a> {
             UnOp::Not => {
                 let (x, t) = self.expr(operand, Some(Type::BOOL));
                 self.expect_bool(t, self.span_of(operand));
-                self.proven_bool(x, t);
                 let v = self.sp.not;
                 (self.b.value(v, &[x]), Type::BOOL)
             }
@@ -550,8 +549,6 @@ impl<'a> Lowerer<'a> {
                 let (b, bt) = self.expr(r, Some(Type::BOOL));
                 self.expect_bool(at, self.span_of(l));
                 self.expect_bool(bt, self.span_of(r));
-                self.proven_bool(a, at);
-                self.proven_bool(b, bt);
                 let rhs = self.take_since(&m);
                 if self.local_only_since(&rhs, &m) {
                     self.restore(rhs);

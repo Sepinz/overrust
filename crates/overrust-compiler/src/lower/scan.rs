@@ -212,6 +212,14 @@ pub fn target_path(ast: &Ast, e: AstExpr) -> Option<(Sym, Vec<Sym>)> {
 }
 
 impl<'a> Lowerer<'a> {
+    /// Whether the bodies of tests count in what the whole program does:
+    /// while the test being run (or a copy it calls) is lowered, or when
+    /// the mode was lowered apart and the tests are only checked. The
+    /// mode's own code in a test's build never sees them.
+    pub(crate) fn tests_count(&self) -> bool {
+        self.testing || (self.count_tests && self.test.is_none())
+    }
+
     /// Every body of the program: rules, functions and methods. Without
     /// the tests, unless one is being run or they are being checked: they
     /// do not shape the mode.
@@ -221,7 +229,7 @@ impl<'a> Lowerer<'a> {
         for it in &ast.items {
             match &it.kind {
                 ItemKind::Rule(r) => out.push(&r.body),
-                ItemKind::Fn(_) if !self.count_tests && it.attr(self.sym.test).is_some() => {}
+                ItemKind::Fn(_) if !self.tests_count() && it.attr(self.sym.test).is_some() => {}
                 ItemKind::Fn(f) => out.push(&f.body),
                 ItemKind::Impl { items, .. } => {
                     for m in items {

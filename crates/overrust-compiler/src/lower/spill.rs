@@ -293,6 +293,7 @@ impl Lowerer<'_> {
             start: 0,
             end: u32::MAX,
             ephemeral: false,
+            apart: self.testing,
             call_yield: false,
             conv: false,
             reeval: false,

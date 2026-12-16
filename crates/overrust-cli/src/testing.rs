@@ -377,6 +377,22 @@ fn newly_shared(c: &Compilation, mode: &Compilation) -> Vec<String> {
     of(c).into_iter().filter(|w| !known.contains(w)).collect()
 }
 
+/// Why the build `c` of a test would not test what ships: its rules of
+/// the mode are not those of `mode` (a compiler fault; nothing is run).
+fn not_the_mode(mode: &Compilation, c: &Compilation) -> Option<String> {
+    let (Some(m), Some(b)) = (&mode.output, &c.output) else {
+        return None;
+    };
+    overrust_compiler::mode_differs(m, b).map(|k| {
+        format!(
+            "not run: in this test's build, rule {} of the mode is not compiled as \
+             `overrust compile` compiles it, so the test would not test what ships \
+             (a compiler fault; please report it)",
+            k + 1
+        )
+    })
+}
+
 /// Runs the chosen tests of `mode`, each compiled with `opts` and `compile`.
 pub fn run_all<'t>(
     mode: &'t Compilation,
@@ -397,6 +413,18 @@ pub fn run_all<'t>(
                 };
                 match compile(opts) {
                     Ok((c, sm)) => {
+                        if let Some(why) = not_the_mode(mode, &c) {
+                            return Ran {
+                                test: t,
+                                verdict: Verdict::Failed {
+                                    why,
+                                    at: None,
+                                    trace: Vec::new(),
+                                },
+                                reliance: Reliance::default(),
+                                shared,
+                            };
+                        }
                         let ran = run_one(&c, &sm, t, o);
                         if matches!(ran.0, Verdict::Failed { .. }) {
                             shared = newly_shared(&c, mode);

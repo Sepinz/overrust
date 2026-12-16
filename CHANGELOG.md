@@ -14,6 +14,16 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Fixed: wrong in game
 
+* **Fixed: a declared type counted as proof that a value is a Bool.** A
+  function declared `-> Bool` or `-> [Bool]`, a `Bool` parameter, field,
+  variable or `let` holding an `Any` let the optimiser treat the value as a
+  Bool, turning `!!x` into `x` and `!x` into `x == False`. With a value
+  that is not a Bool (a number, an array) the rule then did something else
+  in game: `!!slots[1]` gave 5 instead of True, and a condition `!slots[2]`
+  on an array held true. Only values that are a Bool by what they are
+  count now (comparisons, `and`, `or`, `not`, actions' Bool results), in
+  1.0.0-rc.4 too. Some modes are a few characters longer: 30 of 792 public
+  compiles, at most 22 characters.
 * **Fixed: loops and locals in a `left` rule.** In game the player who left
   has no player variables any more: they read 0 and writes to them are
   lost (2026-12-13, facts pastes P8 and P9). The compiler kept a `left`
@@ -85,10 +95,12 @@ initial value, in a parameter's default or as `Self::f(..)`.
   and without the `#[test]` functions. Before, a package that only a test
   used put its rules and variables in the mode, also where the test was a
   dependency's, and a test that proved a value a Bool could change how a
-  rule read it. A failed test now names the variables its own build shares
-  between two runs (W0109 and the like). A standard module that only a
-  test names is no longer read for the mode. A test that calls a subroutine of
-  player rules runs a copy of it (docs/testing.md says what that covers).
+  rule read it. A standard module that only a test names is no longer read
+  for the mode. In a test's build the mode is compiled as `compile`
+  compiles it: the test calls copies of the subroutines it runs
+  (`name_test`), so its arguments no longer change what the mode's calls
+  decided and it shares no variable with them (docs/testing.md says what
+  that covers).
 * W0112 warns where such a local is read again later (after a wait, or by a
   text, an effect or a chase), which players leaving together would share,
   and W0113 where a `left` rule uses the leaver's own player variables.
@@ -123,15 +135,18 @@ initial value, in a parameter's default or as `Self::f(..)`.
   some programs use fewer variables and elements; of the public programs,
   only the two `closure_params` ones change, and they do the same in the
   simulator.
+* **Checked:** `overrust test` compares the mode's rules in each test's
+  build with what `overrust compile` gives (the compiler's own names
+  apart). If they differ, the test is not run and fails, naming the rule,
+  so a test never passes against a mode that is not the one shipped.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
   free, so a mode uses fewer of them; and a move out of a loop that could
   change at most 1% of the elements is decided without simulating the
   program. Many modes therefore compile to slightly different text than in
-  1.0.0-rc.4 (24 of 238 public sources and 30 of the 48 corpus programs;
-  -0.005% elements on the corpus in all, +8 at most in one program). Run
-  one after the other in the simulator, the old and the new text of these
-  do the same, but for `index_of` on rows (above) and a mode that prints
+  1.0.0-rc.4 (counted before the fixes below: 24 of 238 public sources
+  and 30 of the 48 corpus programs). Run one after the other in the
+  simulator, the old and the new text of these do the same, but for `index_of` on rows (above) and a mode that prints
   its own element count.
 * **Changed:** `--goal size` now outlines repeated action sequences into
   generated subroutines (`_outline0`, ...), as `--experimental outline`

@@ -474,7 +474,7 @@ impl<'a> Lowerer<'a> {
             // Bound as a constant: assigning to it later is E0475. (Not
             // `assigned_later`, which counts passing it to a call.)
             if matches!(self.b.get(v), Expr::Literal(..)) {
-                self.bind_value(name, v, t, ty, false);
+                self.bind_value(name, v, ty, false);
             } else {
                 let s = self.ty_str(ty);
                 self.err(
@@ -484,13 +484,13 @@ impl<'a> Lowerer<'a> {
                 )
                 .with_help("write the constant where it is used, or bind one constant with `let` and never assign it");
                 let null = self.b.null();
-                self.bind_value(name, null, Type::ERROR, Type::ERROR, false);
+                self.bind_value(name, null, Type::ERROR, false);
             }
             return;
         }
         // Immutable constants need no variable at all.
         if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym, name.span) {
-            self.bind_value(name, v, t, ty, false);
+            self.bind_value(name, v, ty, false);
             return;
         }
         let l = self.new_local(name.sym, ty);
@@ -572,7 +572,7 @@ impl<'a> Lowerer<'a> {
         let key = if own.len() == 1 {
             key
         } else {
-            (u32::MAX, u32::MAX)
+            (u32::MAX, u32::from(self.testing))
         };
         let mut cache = self.assigned.borrow_mut();
         cache

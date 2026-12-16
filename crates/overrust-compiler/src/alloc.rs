@@ -223,7 +223,7 @@ pub fn allocate(
         let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &(i, loc) in &locals {
-            if loc.ephemeral && !loc.pinned && !isolate {
+            if loc.ephemeral && !loc.pinned && !isolate && !loc.apart {
                 by_owner.entry(loc.owner).or_default().push(i);
             } else {
                 pers_owner.entry(loc.owner).or_default().push(i);
@@ -260,7 +260,9 @@ pub fn allocate(
         let mut next_pers = pool;
         let (mut rule_slots, mut sub_slots) = (0, 0);
         let mut owners: Vec<_> = pers_owner.keys().copied().collect();
-        owners.sort_unstable();
+        // The test's own come last: the mode's slots stay where they are.
+        let apart = |o: &u32| pers_owner[o].iter().any(|&i| l.locals[i].apart);
+        owners.sort_unstable_by_key(|o| (apart(o), *o));
         for o in owners {
             let list = &pers_owner[&o];
             // Pinned locals occupy their slot for the whole rule.

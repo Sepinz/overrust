@@ -148,9 +148,10 @@ fn the_mode_may_not_call_a_test() {
     );
 }
 
-/// An initialiser and a test share one copy of a subroutine.
+/// An initialiser and a test no longer share one copy of a subroutine:
+/// the test runs its own, so nothing is shared and nothing is warned.
 #[test]
-fn a_copy_run_twice_at_once_is_warned_about() {
+fn a_test_runs_its_own_copy() {
     let src = "global o: Number; global gi: Number = w(3);\n\
         #[subroutine] fn w(n: Number) -> Number { let a = n * 2; wait(5); o += 1; return a * a + n; }\n\
         rule \"d\" on died(team: All, player: All) { o = w(2); }\n\
@@ -161,7 +162,9 @@ fn a_copy_run_twice_at_once_is_warned_about() {
     };
     let c = compile_str("t.ovr", src, o).0;
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["W0109"], "{:#?}", c.diags.list);
+    assert!(codes.is_empty(), "{:#?}", c.diags.list);
+    let out = c.output.unwrap();
+    assert!(out.contains("Call Subroutine(w_test);"), "{out}");
 }
 
 /// A test that names every standard module, as a test of any mode could.
@@ -257,4 +260,123 @@ fn code_never_called_does_not_change_the_rest() {
     let unused = format!("{mode}\nfn unused(v: Vector) -> Vector {{ vector(v.x, 0, v.z) }}");
     let with = compile_str("t.ovr", &unused, Options::default()).0;
     assert_eq!(text(&with), out);
+}
+
+/// In the build that runs a test, the mode's rules are the rules `compile`
+/// gives, the same text: the test runs what ships.
+#[test]
+fn a_test_build_holds_the_mode_that_ships() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut stack = vec![root.clone()];
+    let mut files = Vec::new();
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let n = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !matches!(
+                    n.as_str(),
+                    "target" | "competitors" | "out" | ".git" | "node_modules"
+                ) {
+                    stack.push(p);
+                }
+            } else if n.ends_with(".ovr") {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    let (mut builds, mut bad) = (0, Vec::new());
+    for f in &files {
+        let src = std::fs::read_to_string(f).unwrap();
+        if !src.contains("#[test") {
+            continue;
+        }
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        let Some(mode) = compile_str(&name, &src, Options::default()).0.output else {
+            continue;
+        };
+        for i in 0.. {
+            let o = Options {
+                test: Some(i),
+                ..Options::default()
+            };
+            let c = compile_str(&name, &src, o).0;
+            let Some(out) = c.output else { break };
+            builds += 1;
+            if let Some(k) = overrust_compiler::mode_differs(&mode, &out) {
+                let f = f.strip_prefix(&root).unwrap().display();
+                bad.push(format!("{f} test {i}, rule {k}"));
+            }
+        }
+    }
+    assert!(builds > 20, "only {builds} test builds");
+    assert!(bad.is_empty(), "{} of {builds} differ: {bad:#?}", bad.len());
+}
+
+/// A declared type is no proof that a value is a Bool: an `Any` can be
+/// stored under any type, so `!!x` stays (round 5).
+#[test]
+fn a_declared_bool_is_not_proof() {
+    let head = "global slots: [Any];\nglobal shown: Any;\n";
+    for body in [
+        "fn flags() -> [Bool] { return slots; }\nrule \"r\" { shown = !!flags()[1]; }",
+        "fn one() -> Bool { slots[1] }\nrule \"r\" { shown = !!one(); }",
+        "fn id(x: Bool) -> Bool { x }\nrule \"r\" { shown = !!id(slots[1]); }",
+        "global b: Bool;\nrule \"r\" { b = slots[1]; shown = !!b; }",
+        "struct S { f: Bool }\nrule \"r\" { let s = S { f: slots[1] }; shown = !!s.f; }",
+        "rule \"r\" { let a: [Bool] = slots; for x in a { shown = !!x; } }",
+        "rule \"r\" { let a: Bool = slots[1]; shown = !!a; }",
+    ] {
+        let c = compile_str("t.ovr", &format!("{head}{body}"), Options::default()).0;
+        let out = text(&c);
+        assert!(out.contains("Global.shown = !(!"), "{body}\n{out}");
+    }
+}
+
+/// `mode_differs` finds a changed rule and a missing one, and not a name
+/// the compiler made.
+#[test]
+fn mode_differs_sees_rules_not_names() {
+    let mode = "variables\n{\n}\nrule(\"a\")\n{\n\tGlobal._tmp4 = 1;\n}\n";
+    let same = "variables\n{\n}\nrule(\"a\")\n{\n\tGlobal._tmp9 = 1;\n}\nrule(\"test: t\")\n{\n}\n";
+    let changed = same.replace("= 1;", "= 2;");
+    assert_eq!(overrust_compiler::mode_differs(mode, same), None);
+    assert_eq!(overrust_compiler::mode_differs(mode, &changed), Some(0));
+    assert_eq!(
+        overrust_compiler::mode_differs(mode, "rule(\"test: t\")\n{\n}\n"),
+        Some(0)
+    );
+    assert_eq!(overrust_compiler::mode_differs(mode, mode), Some(1));
+    let ret = mode.replace("_tmp4", "_ret_4");
+    assert_eq!(
+        overrust_compiler::mode_differs(&ret, &same.replace("_tmp9", "_ret_7")),
+        None
+    );
+}
+
+/// A `let` written in a nested block of its own body (a loop, an `if`, a
+/// `while`, after a closure read it) stays a variable: "its body" is the
+/// whole rule or function, not the innermost block.
+#[test]
+fn a_let_written_in_a_nested_block_stays_a_variable() {
+    let head = "global o: Any;\nglobal arr: [Number] = [1, 2];\n";
+    for body in [
+        "rule \"r\" { let v = 3; for x in arr { v += x; } o = v; }",
+        "rule \"r\" { let v = 3; if arr.len() > 1 { v = 7; } o = v; }",
+        "rule \"r\" { let v = 3; while arr.len() > 5 { if true { v = 9; } } o = v; }",
+        "rule \"r\" { let v = 3; o = arr.map(|x| x + v); v = 4; o = v; }",
+        "fn f() -> Number { let v = 3; for x in arr { if x > 1 { v = x; } } v }\nrule \"r\" { o = f(); }",
+    ] {
+        let c = compile_str("t.ovr", &format!("{head}{body}"), Options::default()).0;
+        let out = text(&c);
+        assert!(
+            !out.contains("Global.o = 3;") && !out.contains("+ 3)"),
+            "{body}\n{out}"
+        );
+        assert!(out.contains("Global.o = Global._tmp"), "{body}\n{out}");
+    }
 }

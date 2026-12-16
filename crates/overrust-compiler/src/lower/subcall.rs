@@ -206,92 +206,107 @@ impl<'a> Lowerer<'a> {
             if self.fns[fi].sub.is_none() {
                 continue;
             }
-            let f = self.fn_decl(fi);
             let scope = self.sub_scope(fi);
             let owner = SUB_OWNER_BASE + fi as u32;
-            self.cur_impl = self.fns[fi].of_struct;
-            let fname = self.name(f.name.sym).to_string();
-            let mut params = Vec::new();
-            for (i, p) in f.params.iter().enumerate() {
-                let ty = match (p.receiver, &p.ty) {
-                    (Some(r), _) => {
-                        if r == Receiver::RefMut {
-                            self.err(
-                                "E0337",
-                                "a `#[subroutine]` method cannot take `&mut self`",
-                                p.name.span,
-                            )
-                            .with_note("a subroutine works on a copy of its arguments")
-                            .with_help("take `self` and return the new value, or remove `#[subroutine]` to inline the method");
-                        }
-                        self.cur_impl
-                            .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
+            self.sub_sigs[fi] = Some(self.sub_sig(fi, passed, scope, owner, ""));
+        }
+    }
+
+    /// The parameter and result slots of subroutine `fi`, in `scope` and
+    /// owned by `owner`; a parameter every call passes the same literal
+    /// (`passed`) is that literal. Their names start with the function's
+    /// and `tag`.
+    fn sub_sig(
+        &mut self,
+        fi: usize,
+        passed: &[Passed],
+        scope: VarScope,
+        owner: u32,
+        tag: &str,
+    ) -> SubSig {
+        let f = self.fn_decl(fi);
+        self.cur_impl = self.fns[fi].of_struct;
+        let fname = format!("{}{tag}", self.name(f.name.sym));
+        let mut params = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let ty = match (p.receiver, &p.ty) {
+                (Some(r), _) => {
+                    if r == Receiver::RefMut {
+                        self.err(
+                            "E0337",
+                            "a `#[subroutine]` method cannot take `&mut self`",
+                            p.name.span,
+                        )
+                        .with_note("a subroutine works on a copy of its arguments")
+                        .with_help("take `self` and return the new value, or remove `#[subroutine]` to inline the method");
                     }
-                    (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
-                    (None, Some(t)) => self.resolve_type(t),
-                    (None, None) => Type::ANY,
-                };
-                // `format!("{n}")` reads `n` without a name expression.
-                let in_format = self.in_format_string(&f.body, p.name.sym);
-                let named = in_format || super::scan::mentions(self.ast, &f.body, p.name.sym);
-                let konst = match passed[i] {
-                    _ if ty.is_struct() || !named => None,
-                    _ if self.assigns_in(&f.body, p.name.sym) => None,
-                    Passed::Num(bits) => Some(self.b.num(f64::from_bits(bits))),
-                    Passed::Bool(b) => Some(self.b.bool(b)),
-                    _ => None,
-                };
-                // A struct parameter whose body reads only some fields
-                // needs slots for those leaves only.
-                let used = if ty.is_struct() && !in_format {
-                    super::scan::used_paths(self.ast, &f.body, p.name.sym)
-                } else {
-                    None
-                };
-                let slots = if !named || konst.is_some() {
-                    vec![None; self.leaf_types(ty).len()]
-                } else {
-                    let pname = self.name(p.name.sym).to_string();
-                    self.leaf_paths(ty)
-                        .into_iter()
-                        .map(|(path, lt)| {
-                            if let Some(u) = &used
-                                && !u.iter().any(|q| path.starts_with(q))
-                            {
-                                return None;
-                            }
-                            let mut n = format!("{fname}_{pname}");
-                            for s in &path {
-                                n.push('_');
-                                n.push_str(self.name(*s));
-                            }
-                            let sym = self.int.intern(&n);
-                            Some(self.new_slot(sym, lt, scope, owner))
-                        })
-                        .collect()
-                };
-                params.push(SubParam { ty, slots, konst });
-            }
-            let ret = f.ret.as_ref().map(|t| {
-                let ty = self.resolve_type(t);
-                let slots = self
-                    .leaf_paths(ty)
+                    self.cur_impl
+                        .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
+                }
+                (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
+                (None, Some(t)) => self.resolve_type(t),
+                (None, None) => Type::ANY,
+            };
+            // `format!("{n}")` reads `n` without a name expression.
+            let in_format = self.in_format_string(&f.body, p.name.sym);
+            let named = in_format || super::scan::mentions(self.ast, &f.body, p.name.sym);
+            let konst = match passed[i] {
+                _ if ty.is_struct() || !named => None,
+                _ if self.assigns_in(&f.body, p.name.sym) => None,
+                Passed::Num(bits) => Some(self.b.num(f64::from_bits(bits))),
+                Passed::Bool(b) => Some(self.b.bool(b)),
+                _ => None,
+            };
+            // A struct parameter whose body reads only some fields
+            // needs slots for those leaves only.
+            let used = if ty.is_struct() && !in_format {
+                super::scan::used_paths(self.ast, &f.body, p.name.sym)
+            } else {
+                None
+            };
+            let slots = if !named || konst.is_some() {
+                vec![None; self.leaf_types(ty).len()]
+            } else {
+                let pname = self.name(p.name.sym).to_string();
+                self.leaf_paths(ty)
                     .into_iter()
                     .map(|(path, lt)| {
-                        let mut n = format!("{fname}_ret");
+                        if let Some(u) = &used
+                            && !u.iter().any(|q| path.starts_with(q))
+                        {
+                            return None;
+                        }
+                        let mut n = format!("{fname}_{pname}");
                         for s in &path {
                             n.push('_');
                             n.push_str(self.name(*s));
                         }
                         let sym = self.int.intern(&n);
-                        self.new_slot(sym, lt, scope, owner)
+                        Some(self.new_slot(sym, lt, scope, owner))
                     })
-                    .collect();
-                (ty, slots)
-            });
-            self.cur_impl = None;
-            self.sub_sigs[fi] = Some(SubSig { params, ret });
+                    .collect()
+            };
+            params.push(SubParam { ty, slots, konst });
         }
+        let ret = f.ret.as_ref().map(|t| {
+            let ty = self.resolve_type(t);
+            let slots = self
+                .leaf_paths(ty)
+                .into_iter()
+                .map(|(path, lt)| {
+                    let mut n = format!("{fname}_ret");
+                    for s in &path {
+                        n.push('_');
+                        n.push_str(self.name(*s));
+                    }
+                    let sym = self.int.intern(&n);
+                    self.new_slot(sym, lt, scope, owner)
+                })
+                .collect();
+            (ty, slots)
+        });
+        self.cur_impl = None;
+        SubSig { params, ret }
     }
 
     /// The subroutine a call of `fi` runs. Where there is no player to
@@ -301,6 +316,9 @@ impl<'a> Lowerer<'a> {
     /// first such call. The other rules go on running `fi` itself, with
     /// their player's own.
     pub(crate) fn own_copy(&mut self, fi: usize, span: Span) -> usize {
+        if self.testing {
+            return self.test_copy(fi, span);
+        }
         if !self.apart || !self.fns[fi].player_code || self.fns[fi].left_code {
             return fi;
         }
@@ -336,6 +354,8 @@ impl<'a> Lowerer<'a> {
             left_copy: None,
             copy_of: Some(fi),
             runs_on_left: f.runs_on_left,
+            test_copy: None,
+            for_test: false,
         });
         self.fns[fi].left_copy = Some(copy);
         let mut sig = self.sub_sigs[fi].clone();
@@ -357,19 +377,79 @@ impl<'a> Lowerer<'a> {
         copy
     }
 
+    /// The copy of `fi` the test being run calls, and what it runs calls:
+    /// made at the first call, its parameters, result and locals global
+    /// variables of its own, every parameter passed. So the test's calls
+    /// change nothing the mode's calls decided: the mode in the test's
+    /// build is the mode `compile` gives.
+    fn test_copy(&mut self, fi: usize, span: Span) -> usize {
+        if self.fns[fi].for_test {
+            return fi;
+        }
+        let fi = self.fns[fi].copy_of.unwrap_or(fi);
+        if let Some(copy) = self.fns[fi].test_copy {
+            return copy;
+        }
+        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+            let n = self.name(self.fn_decl(fi).name.sym).to_string();
+            self.err(
+                "E0309",
+                format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
+                span,
+            )
+            .with_note(format!("the test calls a copy of `{n}` of its own, so that its calls leave the mode as it is"));
+            return fi;
+        }
+        let copy = self.fns.len();
+        let sub = SubIdx(self.subroutine_names.len() as u8);
+        let name = self.copy_name(fi, "test");
+        self.subroutine_names.push(Some(name));
+        let f = &self.fns[fi];
+        let ctx = f.ctx;
+        self.fns.push(FnInfo {
+            item: f.item,
+            inner: f.inner,
+            of_struct: f.of_struct,
+            self_ty: f.self_ty,
+            impl_at: f.impl_at,
+            sub: Some(sub),
+            ctx,
+            mixed: false,
+            left_code: true,
+            player_code: false,
+            left_copy: None,
+            copy_of: Some(fi),
+            runs_on_left: false,
+            test_copy: None,
+            for_test: true,
+        });
+        self.fns[fi].test_copy = Some(copy);
+        let passed = vec![Passed::Varies; self.fn_decl(fi).params.len()];
+        let owner = SUB_OWNER_BASE + copy as u32;
+        let sig = self.sub_sig(fi, &passed, VarScope::Global, owner, "_test");
+        self.sub_sigs.push(Some(sig));
+        copy
+    }
+
     /// A subroutine name for the copy of `fi`: `name_left` (`name_global`
     /// if no `left` rule runs it), cut to what a Workshop name may hold and
     /// numbered if it is taken.
     fn left_name(&self, fi: usize) -> String {
-        let of = self.fns[fi]
-            .sub
-            .and_then(|s| self.subroutine_names[s.0 as usize].as_deref())
-            .unwrap_or("sub");
         let kind = if self.fns[fi].runs_on_left {
             "left"
         } else {
             "global"
         };
+        self.copy_name(fi, kind)
+    }
+
+    /// `name_kind` for a copy of `fi`, cut to what a Workshop name may hold
+    /// and numbered if it is taken.
+    fn copy_name(&self, fi: usize, kind: &str) -> String {
+        let of = self.fns[fi]
+            .sub
+            .and_then(|s| self.subroutine_names[s.0 as usize].as_deref())
+            .unwrap_or("sub");
         (1..)
             .map(|k| {
                 let end = if k == 1 {
@@ -393,6 +473,7 @@ impl<'a> Lowerer<'a> {
             start: 0,
             end: 1,
             ephemeral: false,
+            apart: self.testing,
             call_yield: false,
             conv: true,
             reeval: false,
@@ -791,6 +872,7 @@ impl<'a> Lowerer<'a> {
             self.begin_body(ctx);
             self.local_scope = self.sub_scope(fi);
             self.apart = self.fns[fi].left_code;
+            self.testing = self.fns[fi].for_test;
             self.owner = SUB_OWNER_BASE + fi as u32;
             let fname = match self.fns[fi].copy_of.is_some() {
                 true => self.subroutine_names[sub.0 as usize]
@@ -832,6 +914,7 @@ impl<'a> Lowerer<'a> {
             });
         }
         self.cur_item = None;
+        self.testing = false;
         next
     }
 
@@ -851,7 +934,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             if let Some(k) = sp.konst {
-                self.bind_value(p.name, k, sp.ty, sp.ty, true);
+                self.bind_value(p.name, k, sp.ty, true);
                 continue;
             }
             let tys = self.leaf_types(sp.ty);
@@ -879,7 +962,7 @@ impl<'a> Lowerer<'a> {
                     }) => self.bind_at(p.name, Binding::Local(s), true),
                     _ => {
                         let null = self.b.null();
-                        self.bind_value(p.name, null, sp.ty, sp.ty, true)
+                        self.bind_value(p.name, null, sp.ty, true)
                     }
                 }
             }

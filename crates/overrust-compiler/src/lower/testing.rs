@@ -273,6 +273,7 @@ impl<'a> Lowerer<'a> {
         let run = self.test.is_some();
         self.root = if run { callers::root::ASIDE } else { 0 };
         self.apart = run;
+        self.testing = run;
         self.in_subroutine = false;
         self.in_test = true;
         self.rule_event = Some(global);
@@ -297,6 +298,7 @@ impl<'a> Lowerer<'a> {
         }
         self.cur_src = Src::NONE;
         self.in_test = false;
+        self.testing = false;
         let actions = self.end_body();
         self.rules.push(Rule {
             name: format!("{TEST_RULE}{name}"),

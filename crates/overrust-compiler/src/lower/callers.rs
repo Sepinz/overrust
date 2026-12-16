@@ -136,8 +136,8 @@ impl<'a> Lowerer<'a> {
     /// Records a call of subroutine `fi` the lowerer resolved, with its
     /// arguments (`None`: run by name, or as a method of a value).
     pub(crate) fn note_sub_call(&mut self, fi: usize, args: Option<&[Arg]>) {
-        if self.cur_sub.is_none() && self.root == 0 {
-            return; // a test that is only checked
+        if (self.cur_sub.is_none() && self.root == 0) || self.testing {
+            return; // a test: only checked, or run on copies of its own
         }
         let passed = match args {
             Some(args) => self.passed_by(fi, args),
@@ -177,7 +177,7 @@ impl<'a> Lowerer<'a> {
         let n = got.roots.len();
         for l in self.locals.iter().filter(|l| !l.removed) {
             let of = l.owner.checked_sub(SUB_OWNER_BASE).map(|f| f as usize);
-            if let Some(f) = of.filter(|&f| f < self.fns.len()) {
+            if let Some(f) = of.filter(|&f| f < self.fns.len() && !self.fns[f].for_test) {
                 got.keeps[self.fns[f].copy_of.unwrap_or(f)] = true;
             }
         }

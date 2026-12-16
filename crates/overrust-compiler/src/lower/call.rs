@@ -1687,7 +1687,7 @@ impl<'a> Lowerer<'a> {
                     }
                     let by_value = if twice || late { no_locals } else { expr_fn };
                     if by_value || crate::opt::is_constant(&self.b, e) {
-                        self.bind_value(p.name, e, t, ty, true);
+                        self.bind_value(p.name, e, ty, true);
                     } else {
                         let l = self.new_local(p.name.sym, ty);
                         self.write_local(l, e);

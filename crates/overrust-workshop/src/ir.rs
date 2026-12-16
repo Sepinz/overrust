@@ -238,10 +238,10 @@ pub struct Program {
     pub rules: Vec<Rule>,
     /// Where statements came from (see [`Src`]).
     pub origins: Vec<Origin>,
-    /// Expressions a type checker proved to be a Bool where they are an
-    /// operand of `Not`, `And` or `Or` (OverRust source). Workshop and
-    /// OverPy input carry any type there, so their programs leave it empty
-    /// and the optimiser keeps `!!x`, `True && x` and `!x` as conditions.
+    /// Expressions known to hold a Bool where they are an operand of `Not`,
+    /// `And` or `Or`, beyond values that return one by the catalog. Every
+    /// front end leaves it empty: a declared type is no proof, since an
+    /// `Any` may be stored under any type (rc.5 round 5).
     pub bools: Vec<ExprId>,
     /// Write each rule's, condition's and action's elements as comments
     /// (OverPy's `#!debugElementCount`).

@@ -38,6 +38,7 @@ mod tables;
 pub mod types;
 mod unnest;
 mod untested;
+pub use untested::mode_differs;
 pub mod viewer;
 
 use overrust_syntax::ast::{Ast, ExprKind, ItemKind};

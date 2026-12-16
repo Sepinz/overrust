@@ -660,17 +660,46 @@ fn strict_passes_a_test_that_holds_at_either_join_tick() {
     assert!(ok, "{r}");
 }
 
-/// The test and the initial value share one copy of `w`; the mode alone has
-/// one caller of it, so only the test's build can say so.
+/// The test runs a copy of `w` of its own: the initial value's call and
+/// the test's share nothing, and the test passes.
 #[test]
-fn a_failed_test_says_what_its_own_build_shares() {
+fn a_test_shares_nothing_with_the_mode() {
     let src = "global o: Number;\nglobal gi: Number = w(3);\n\
          #[subroutine]\nfn w(n: Number) -> Number { wait(2); o += 1; return n; }\n\
          #[test(seconds: 20)]\nfn t() { let x = w(4); assert_eq(x, 4); wait(3); assert_eq(gi, 3); }\n";
     let (r, ok) = report(src, None);
-    assert!(!ok, "{r}");
+    assert!(ok, "{r}");
+    assert!(!r.contains("in this test's build"), "{r}");
+}
+
+/// Round 5: a function declared `-> [Bool]` over an `[Any]` made the
+/// test's build fold `!slots[2]` in the mode, and the test passed against
+/// a mode that is not the one shipped (there `runs` stays 0).
+#[test]
+fn a_test_sees_the_mode_that_ships() {
+    let src = "global slots: [Any];\nglobal shown: Any;\nglobal runs: Number;\n\
+        fn flags() -> [Bool] { return slots; }\n\
+        rule \"fill\" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }\n\
+        rule \"when empty\" when !slots[2] { runs += 1; }\n\
+        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; wait(3); assert_eq(runs, 0); }\n";
+    passes(src);
+}
+
+/// A build whose rules of the mode are not those `compile` gives is not
+/// run: the test fails, naming the rule.
+#[test]
+fn a_build_that_changes_the_mode_is_not_run() {
+    let (c, _) = compile_str("t.ovr", GAME, Options::default());
+    let ran = run_all(&c, &RUN, Options::default(), &|opts| {
+        let (mut b, sm) = compile_str("t.ovr", GAME, opts);
+        let out = b.output.take().unwrap();
+        b.output = Some(out.replace("Global.score = 6;", "Global.score = 7;"));
+        Ok((b, sm))
+    });
+    let h = human(&ran, c.tests.len());
+    assert!(!all_passed(&ran), "{h}");
     assert!(
-        r.contains("in this test's build, W0109: `w` reads `n`"),
-        "{r}"
+        h.contains("not run: in this test's build, rule 1 of the mode"),
+        "{h}"
     );
 }

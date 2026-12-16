@@ -582,7 +582,7 @@ impl Lowerer<'_> {
                     || crate::opt::is_constant(&self.b, e)
                     || (reads <= 1 && !body_emits && !random && !reads_guard);
                 if by_value {
-                    self.bind_value(p, e, t, ty, true);
+                    self.bind_value(p, e, ty, true);
                 } else {
                     let l = self.new_local(p.sym, ty);
                     self.write_local(l, e);

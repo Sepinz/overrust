@@ -1,4 +1,4 @@
-bench/modes/koth/koth.ovr	a3dec6941671ea50:10384	c043b66752f780e8:10405
+bench/modes/koth/koth.ovr	b0dd22d4b1ba44ff:10386	041e1917d0340d3d:10407
 bench/v0.3/structs.ovr	c2936be4b48fcff0:1352	c2936be4b48fcff0:1352
 bench/v0.3/structs_v2.ovr	e6b4eba56337350b:1352	e6b4eba56337350b:1352
 bench/v0.3/sub_params.ovr	8085eb17e8442903:1137	8085eb17e8442903:1137
@@ -18,7 +18,7 @@ crates/overrust-compiler/std/tests/zone.ovr	eef3349056f1291f:819	eef3349056f1291
 crates/overrust-compiler/std/timer.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/vec.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
-crates/overrust-compiler/tests/behaviour/checks.ovr	7f96d474ca9e07d6:23358	367b836b88cb4268:23490
+crates/overrust-compiler/tests/behaviour/checks.ovr	34e1ec6b6df0cad1:23380	1c69795ca892d89b:23512
 crates/overrust-compiler/tests/behaviour/closure_params.ovr	b769339426f4a201:7698	3b9d943f571a634b:7712
 crates/overrust-compiler/tests/behaviour/const_tables.ovr	2b51b764963eb5a9:2403	ad867b7fb5358b67:2424
 crates/overrust-compiler/tests/behaviour/control.ovr	fd86828cab56f7c6:2532	5a6bbe0baee28468:2546
