@@ -489,7 +489,7 @@ impl<'a> Lowerer<'a> {
             return;
         }
         // Immutable constants need no variable at all.
-        if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
+        if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym, name.span) {
             self.bind_value(name, v, t, ty, false);
             return;
         }
@@ -498,13 +498,15 @@ impl<'a> Lowerer<'a> {
         self.bind_at(name, Binding::Local(l), false);
     }
 
-    /// Conservative: is `sym` the target of any assignment in the current body?
-    /// We don't track positions, so any assignment anywhere in the enclosing
-    /// item disables constant binding.
-    fn assigned_later(&self, sym: Sym) -> bool {
-        // The answer depends on the name only, so every assigned name is
-        // collected once: scanning every body for each `let` was quadratic
-        // in a long rule.
+    /// Conservative: is `sym` the target of any assignment, or passed to a
+    /// call, in the body that declares it at `at`? Positions are not
+    /// tracked, so any such statement anywhere in that body disables
+    /// constant binding. Only that body: what another body (one never
+    /// called, too) does with a name of its own must not change this one.
+    fn assigned_later(&self, sym: Sym, at: Span) -> bool {
+        // The answer depends on the name and the body only, so every
+        // assigned name of a body is collected once: scanning the body for
+        // each `let` was quadratic in a long rule.
         type Names = overrust_syntax::FxHashMap<Sym, ()>;
         fn scan(ast: &Ast, b: &Block, out: &mut Names) {
             b.stmts.iter().for_each(|s| scan_stmt(ast, s, out));
@@ -554,12 +556,30 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
-        self.assigned
-            .get_or_init(|| {
+        // The innermost body that holds the `let`. A `let` is always in
+        // one; if none were found, every body counts, as before.
+        let bodies = self.all_bodies();
+        let holds = |b: &&&Block| b.span.lo <= at.lo && at.hi <= b.span.hi;
+        let own: Vec<&Block> = match bodies
+            .iter()
+            .filter(holds)
+            .min_by_key(|b| b.span.hi - b.span.lo)
+        {
+            Some(b) => vec![*b],
+            None => bodies,
+        };
+        let key = own.first().map_or((0, 0), |b| (b.span.lo, b.span.hi));
+        let key = if own.len() == 1 {
+            key
+        } else {
+            (u32::MAX, u32::MAX)
+        };
+        let mut cache = self.assigned.borrow_mut();
+        cache
+            .entry(key)
+            .or_insert_with(|| {
                 let mut out = Names::default();
-                self.all_bodies()
-                    .iter()
-                    .for_each(|b| scan(self.ast, b, &mut out));
+                own.iter().for_each(|b| scan(self.ast, b, &mut out));
                 out
             })
             .contains_key(&sym)

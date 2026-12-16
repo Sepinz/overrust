@@ -86,7 +86,8 @@ initial value, in a parameter's default or as `Self::f(..)`.
   used put its rules and variables in the mode, also where the test was a
   dependency's, and a test that proved a value a Bool could change how a
   rule read it. A failed test now names the variables its own build shares
-  between two runs (W0109 and the like). A test that calls a subroutine of
+  between two runs (W0109 and the like). A standard module that only a
+  test names is no longer read for the mode. A test that calls a subroutine of
   player rules runs a copy of it (docs/testing.md says what that covers).
 * W0112 warns where such a local is read again later (after a wait, or by a
   text, an effect or a chase), which players leaving together would share,
@@ -115,6 +116,13 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Compiled output
 
+* **Fixed:** whether a `let` of a constant stays a constant no longer
+  depends on other functions. A `v.x` passed to a call, or an assignment
+  to a `v`, anywhere in the program (in a function never called, too) made
+  every `let v` a variable. Now only the body that declares it counts, so
+  some programs use fewer variables and elements; of the public programs,
+  only the two `closure_params` ones change, and they do the same in the
+  simulator.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
   free, so a mode uses fewer of them; and a move out of a loop that could

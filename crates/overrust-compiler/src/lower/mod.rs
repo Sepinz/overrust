@@ -227,9 +227,10 @@ pub struct Lowerer<'a> {
     pub sm: &'a SourceMap,
     pub diags: &'a mut Diagnostics,
     pub b: Builder,
-    /// Every name some statement assigns or passes to a call
-    /// (`Lowerer::assigned_later`), collected on first use.
-    pub(crate) assigned: std::cell::OnceCell<FxHashMap<Sym, ()>>,
+    /// Every name some statement of a body assigns or passes to a call
+    /// (`Lowerer::assigned_later`), by the body's span, collected on first
+    /// use.
+    pub(crate) assigned: std::cell::RefCell<FxHashMap<(u32, u32), FxHashMap<Sym, ()>>>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -730,7 +731,7 @@ fn lower_by(
         sm,
         diags,
         b: Builder::new(),
-        assigned: std::cell::OnceCell::new(),
+        assigned: Default::default(),
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),

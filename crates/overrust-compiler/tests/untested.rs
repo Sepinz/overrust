@@ -163,3 +163,98 @@ fn a_copy_run_twice_at_once_is_warned_about() {
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["W0109"], "{:#?}", c.diags.list);
 }
+
+/// A test that names every standard module, as a test of any mode could.
+const EVERY_MODULE: &str = r#"
+#[test]
+fn zz_every_std_module() {
+    let n = std::array::count_where([1, 2], |x| x > 1);
+    std::hud::match_time();
+    let c = std::math::clamp(n, 0, 1);
+    let e = std::players::living_enemies(all_players(Team::AllTeams)[0]);
+    let r = std::round::Round::new();
+    let t = std::timer::Countdown::of(3);
+    let h = std::ui::top(|| "x");
+    let v = std::vec::flat(vector(1, 2, 3));
+    let z = std::zone::Circle::at(v, 3);
+    let f = std::entity::Fx::none();
+    assert(c + e.len() + r.number() + t.remaining() + z.holders(Team::AllTeams) >= 0);
+    assert(f.is_none() && !h.is_none());
+}
+"#;
+
+/// The public programs that compile on their own, compiled with and without
+/// a test naming every standard module: the text is the same, byte for
+/// byte (default goal, and without optimisation).
+#[test]
+fn every_public_program_is_the_same_with_a_test_of_every_module() {
+    assert_eq!(
+        stdlib::MODULES.len(),
+        10,
+        "name the new module in EVERY_MODULE"
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dirs = [
+        "examples",
+        "verify",
+        "crates/overrust-compiler/tests/behaviour",
+        "crates/overrust-compiler/tests/cases",
+        "crates/overrust-compiler/std/tests",
+    ];
+    let mut files = Vec::new();
+    let mut stack: Vec<PathBuf> = dirs.iter().map(|d| root.join(d)).collect();
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "ovr") {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    let mut compared = 0;
+    for f in &files {
+        let src = std::fs::read_to_string(f).unwrap();
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        for optimize in [true, false] {
+            let o = Options {
+                optimize,
+                ..Options::default()
+            };
+            let Some(without) = compile_str(&name, &src, o).0.output else {
+                continue;
+            };
+            let with = compile_str(&name, &format!("{src}\n{EVERY_MODULE}"), o).0;
+            let with = with
+                .output
+                .unwrap_or_else(|| panic!("{}: {:?}", f.display(), with.diags.list));
+            assert!(
+                with == without,
+                "{} (optimised: {optimize}) differs",
+                f.display()
+            );
+            compared += 1;
+        }
+    }
+    assert!(compared > 200, "only {compared} compared");
+}
+
+/// What a body never called does with a name of its own does not change
+/// how another body compiles (round 5: `v.x` passed to a call counted as a
+/// write of every `v`).
+#[test]
+fn code_never_called_does_not_change_the_rest() {
+    let mode = "global o: Number;\n\
+        rule \"r\" on each_player(team: All, slot: All) { let v = vector(1, 2, 3) + up(); teleport(event_player(), v * -1); }";
+    let lone = compile_str("t.ovr", mode, Options::default()).0;
+    let out = text(&lone);
+    assert!(
+        out.contains("Teleport(Event Player, Vector(-1, -3, -3));"),
+        "{out}"
+    );
+    let unused = format!("{mode}\nfn unused(v: Vector) -> Vector {{ vector(v.x, 0, v.z) }}");
+    let with = compile_str("t.ovr", &unused, Options::default()).0;
+    assert_eq!(text(&with), out);
+}

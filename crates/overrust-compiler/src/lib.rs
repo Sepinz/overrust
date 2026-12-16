@@ -40,7 +40,7 @@ mod unnest;
 mod untested;
 pub mod viewer;
 
-use overrust_syntax::ast::{Ast, ItemKind};
+use overrust_syntax::ast::{Ast, ExprKind, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
 use overrust_workshop::emit::emit_checked;
@@ -706,6 +706,8 @@ fn parse_all(
     let mut loaded: Vec<PathBuf> = vec![PathBuf::from(&sm.file(root).name)];
     let mut next_dep = 0;
     let mut next_std = 0;
+    // The first package read only because a test names it.
+    let mut for_tests: Option<usize> = None;
     loop {
         let Some((fid, pkg)) = queue.pop() else {
             // Files of the next dependency, then the standard modules
@@ -737,6 +739,8 @@ fn parse_all(
             let new = |m: &String| !names.contains(&format!("std::{m}"));
             if !wanted.iter().any(|m| new(m) && stdlib::source(m).is_some()) {
                 wanted = stdlib::mentioned(ast, int, next_std, |s| tests.hold(s));
+                // From here on, only the tests need what is read.
+                for_tests.get_or_insert(names.len());
             }
             let mut any = false;
             for m in wanted {
@@ -812,9 +816,9 @@ fn parse_all(
             }
         }
     }
+    files.sort_unstable();
     if names.len() > 1 {
-        files.sort_unstable();
-        ast.packages.files = files;
+        ast.packages.files = files.clone();
         let pk = &ast.packages;
         let theirs = untested::Tests::find(&ast.items, int, |s| pk.of(s) != 0);
         theirs.remove_from(ast);
@@ -823,10 +827,56 @@ fn parse_all(
     let mut mode = (plain && !tests.is_empty()).then(|| {
         let mut mode = ast.clone();
         tests.remove_from(&mut mode);
+        if let Some(first) = for_tests {
+            without_packages_from(&mut mode, first, &files);
+        }
         mode
     });
+    if let Some(mode) = &mut mode {
+        let n = for_tests.unwrap_or(names.len());
+        resolve_packages(mode, int, &names[..n], &visible[..n], diags);
+    }
+    resolve_packages(ast, int, &names, &visible, diags);
+    mode
+}
+
+/// The program as if packages from `first` on (read only for tests) had
+/// never been read: their items gone, their expressions saying nothing,
+/// and no record of their files.
+fn without_packages_from(ast: &mut Ast, first: usize, files: &[(u32, u32, u16)]) {
+    let theirs = |s: Span| {
+        (files.iter()).any(|&(lo, hi, p)| usize::from(p) >= first && s.lo >= lo && s.lo < hi)
+    };
+    for e in &mut ast.exprs {
+        if theirs(e.span) {
+            e.kind = ExprKind::Error;
+        }
+    }
+    let keep: Vec<bool> = ast.items.iter().map(|it| !theirs(it.span)).collect();
+    untested::retain_items(ast, &keep);
+    ast.packages.files = if first > 1 {
+        files
+            .iter()
+            .filter(|f| usize::from(f.2) < first)
+            .copied()
+            .collect()
+    } else {
+        Vec::new()
+    };
+}
+
+/// Resolves names across `names`, each package seeing `visible` and the
+/// standard modules read ([`packages::isolate`]); nothing for a program
+/// of one package.
+fn resolve_packages(
+    ast: &mut Ast,
+    int: &mut Interner,
+    names: &[String],
+    visible: &[Vec<String>],
+    diags: &mut Diagnostics,
+) {
     if names.len() <= 1 {
-        return mode;
+        return;
     }
     let std_names: Vec<(String, u16)> = names
         .iter()
@@ -848,12 +898,7 @@ fn parse_all(
                 .collect()
         })
         .collect();
-    let visible = packages::Visible { deps };
-    if let Some(mode) = &mut mode {
-        packages::isolate(mode, int, &names, &visible, diags);
-    }
-    packages::isolate(ast, int, &names, &visible, diags);
-    mode
+    packages::isolate(ast, int, names, &packages::Visible { deps }, diags);
 }
 
 /// Compiles a program that is already Workshop IR (read from Workshop text
