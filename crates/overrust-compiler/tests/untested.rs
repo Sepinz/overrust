@@ -307,9 +307,9 @@ fn a_test_build_holds_the_mode_that_ships() {
             let c = compile_str(&name, &src, o).0;
             let Some(out) = c.output else { break };
             builds += 1;
-            if let Some(k) = overrust_compiler::mode_differs(&mode, &out) {
+            if let Some(at) = overrust_compiler::mode_differs(&mode, &out) {
                 let f = f.strip_prefix(&root).unwrap().display();
-                bad.push(format!("{f} test {i}, rule {k}"));
+                bad.push(format!("{f} test {i}, {at}"));
             }
         }
     }
@@ -337,24 +337,103 @@ fn a_declared_bool_is_not_proof() {
     }
 }
 
-/// `mode_differs` finds a changed rule and a missing one, and not a name
-/// the compiler made.
+/// `mode_differs` is exact: every planted difference between the mode and
+/// a test's build is caught, and the mode with a test's rules and
+/// variables added after it is not (round 9; the cases of the round 7
+/// review). Nothing real reaches the guard now that a test's build is put
+/// together on the frozen mode, so this is what keeps it working.
 #[test]
-fn mode_differs_sees_rules_not_names() {
-    let mode = "variables\n{\n}\nrule(\"a\")\n{\n\tGlobal._tmp4 = 1;\n}\n";
-    let same = "variables\n{\n}\nrule(\"a\")\n{\n\tGlobal._tmp9 = 1;\n}\nrule(\"test: t\")\n{\n}\n";
-    let changed = same.replace("= 1;", "= 2;");
-    assert_eq!(overrust_compiler::mode_differs(mode, same), None);
-    assert_eq!(overrust_compiler::mode_differs(mode, &changed), Some(0));
-    assert_eq!(
-        overrust_compiler::mode_differs(mode, "rule(\"test: t\")\n{\n}\n"),
-        Some(0)
+fn mode_differs_catches_every_planted_difference() {
+    use overrust_compiler::mode_differs;
+    fn rule(name: &str, body: &str) -> String {
+        format!(
+            "rule(\"{name}\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{body}\n\t}}\n}}\n"
+        )
+    }
+    fn vars(globals: &[&str], subs: &[&str]) -> String {
+        let g: String = (globals.iter().enumerate())
+            .map(|(i, n)| format!("\t\t{i}: {n}\n"))
+            .collect();
+        let s: String = (subs.iter().enumerate())
+            .map(|(i, n)| format!("\t{i}: {n}\n"))
+            .collect();
+        format!("variables\n{{\n\tglobal:\n{g}}}\n\nsubroutines\n{{\n{s}}}\n\n")
+    }
+    let test = rule("test: t", "\t\tGlobal.t = 1;");
+    let rules = [
+        rule(
+            "a",
+            "\t\tGlobal._tmp0 = 1;\n\t\tGlobal._tmp1 = 2;\n\t\tCall Subroutine(_outline0);",
+        ),
+        rule("b", "\t\tGlobal.x = Global._tmp0;\n\t\tGlobal._score1 = 5;"),
+        rule("_outline0", "\t\tGlobal.x = 1;"),
+        rule("_outline1", "\t\tGlobal.x = 2;"),
+    ];
+    let globals = ["_tmp0", "_tmp1", "x", "_score1"];
+    let subs = ["_outline0", "_outline1"];
+    let mode = format!("{}{}", vars(&globals, &subs), rules.join("\n"));
+    // The test's build: the mode, then the test's variables and rule.
+    let mut more = globals.to_vec();
+    more.push("t");
+    let mut more_subs = subs.to_vec();
+    more_subs.push("copy");
+    let same = format!("{}{}\n{test}", vars(&more, &more_subs), rules.join("\n"));
+    assert_eq!(mode_differs(&mode, &same), None);
+    let planted = |what: &str, build: String| {
+        assert!(
+            mode_differs(&mode, &build).is_some(),
+            "not caught: {what}\n{build}"
+        );
+    };
+    planted(
+        "a changed constant",
+        same.replacen("Global.x = 1;", "Global.x = 3;", 1),
     );
-    assert_eq!(overrust_compiler::mode_differs(mode, mode), Some(1));
-    let ret = mode.replace("_tmp4", "_ret_4");
-    assert_eq!(
-        overrust_compiler::mode_differs(&ret, &same.replace("_tmp9", "_ret_7")),
-        None
+    let mut swapped = rules.clone();
+    swapped.swap(2, 3);
+    planted(
+        "another rule order",
+        format!("{}{}\n{test}", vars(&more, &more_subs), swapped.join("\n")),
+    );
+    planted(
+        "another outline called",
+        same.replacen(
+            "Call Subroutine(_outline0);",
+            "Call Subroutine(_outline1);",
+            1,
+        ),
+    );
+    planted(
+        "another temporary read",
+        same.replacen("Global.x = Global._tmp0;", "Global.x = Global._tmp1;", 1),
+    );
+    planted(
+        "another user global",
+        same.replacen("Global._score1 = 5;", "Global._score2 = 5;", 1),
+    );
+    planted(
+        "a changed variables block",
+        same.replacen("\t\t3: _score1\n", "\t\t3: _score2\n", 1),
+    );
+    planted(
+        "a changed subroutines block",
+        same.replacen("\t1: _outline1\n", "\t1: _outline2\n", 1),
+    );
+    planted(
+        "a variable moved",
+        same.replacen(
+            "\t\t0: _tmp0\n\t\t1: _tmp1\n",
+            "\t\t0: _tmp1\n\t\t1: _tmp0\n",
+            1,
+        ),
+    );
+    planted(
+        "no test rule",
+        format!("{}{}", vars(&more, &more_subs), rules.join("\n")),
+    );
+    planted(
+        "a test rule before the mode's",
+        format!("{}{test}\n{}", vars(&more, &more_subs), rules.join("\n")),
     );
 }
 

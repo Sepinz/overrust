@@ -427,3 +427,135 @@ fn a_test_only_package_does_not_count_against_the_mode() {
         "{out}"
     );
 }
+
+/// N8: a dependency the mode does not use (declared only, or used only by
+/// a test) does not change how the mode compiles, here through a method of
+/// the same name as one of the mode's.
+#[test]
+fn an_unused_dependency_leaves_the_mode_as_it_is() {
+    let s = Sandbox::new("n8");
+    std::fs::create_dir_all(s.path("tk")).unwrap();
+    std::fs::create_dir_all(s.path("app")).unwrap();
+    s.write(
+        "tk/overrust.toml",
+        "[package]\nname = \"tk\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\nentry = \"lib.ovr\"\n",
+    );
+    s.write(
+        "tk/lib.ovr",
+        "pub struct TkC { n: Number }\n\
+         impl TkC { pub fn get(&mut self) -> Number { self.n += 1; return self.n; } }\n\
+         pub fn mk() -> Number { let mut c = TkC { n: 1 }; return c.get(); }\n",
+    );
+    let mode = "global o: Number;\nstruct S { n: Number }\n\
+                impl S { fn get(self) -> Number { return self.n * 2; } }\n\
+                rule \"r\" { let a = S { n: 3 }; o = a.get() + a.n; }\n";
+    let manifest = |deps: &str| {
+        format!(
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\n\
+             entry = \"main.ovr\"\n\n[dependencies]\n{deps}"
+        )
+    };
+    let build = |deps: &str, src: &str| {
+        s.write("app/overrust.toml", &manifest(deps));
+        s.write("app/main.ovr", src);
+        s.ok("app", &["compile", "-q", "--offline", "-o", "out.ow"]);
+        s.read("app/out.ow")
+    };
+    let alone = build("", mode);
+    let dep = "tk = { path = \"../tk\" }\n";
+    assert_eq!(build(dep, mode), alone, "declared, used by nothing");
+    let tested = format!("{mode}#[test]\nfn t() {{ assert_eq(tk::mk(), 2); }}\n");
+    assert_eq!(build(dep, &tested), alone, "used by a test only");
+    assert!(s.ok("app", &["test"]).contains("1 passed"));
+}
+
+/// Dropping a package the build does not use (N8) keeps every way a mode
+/// can reach one (rc.5 review, round 9): each of these compiles and its
+/// test passes.
+#[test]
+fn every_way_to_reach_a_package_keeps_it() {
+    let tk_toml =
+        "[package]\nname = \"tk\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\nentry = \"lib.ovr\"\n";
+    let dbl = "pub trait Dbl { fn dbl(self) -> Number; }\n\
+               impl Dbl for Number { fn dbl(self) -> Number { return self * 2; } }\n";
+    let fg = "pub fn f() -> Number { return 7; }\npub fn g() -> Number { return 1; }\n";
+    let cases: [(&str, &str, &str); 9] = [
+        (
+            "trait impl, imported",
+            dbl,
+            "use tk::Dbl;\nglobal o: Number;\nrule \"r\" { o = (4).dbl(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 8); }\n",
+        ),
+        (
+            "trait impl for Number, not named",
+            dbl,
+            "global o: Number;\nrule \"r\" { o = (4).dbl(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 8); }\n",
+        ),
+        (
+            "package trait, mode impl",
+            "pub trait Area { fn area(self) -> Number; }\n",
+            "use tk::Area;\nstruct Sq { s: Number }\nimpl Area for Sq { fn area(self) -> Number { return self.s * self.s; } }\nglobal o: Number;\nrule \"r\" { let q = Sq { s: 3 }; o = q.area(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 9); }\n",
+        ),
+        (
+            "use tk::f",
+            fg,
+            "use tk::f;\nglobal o: Number;\nrule \"r\" { o = f(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 7); }\n",
+        ),
+        (
+            "use tk::*",
+            fg,
+            "use tk::*;\nglobal o: Number;\nrule \"r\" { o = f() + g(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 8); }\n",
+        ),
+        (
+            "a type in a field only",
+            "pub struct P { x: Number }\n",
+            "use tk::P;\nstruct Holder { p: P }\nfn take(h: Holder) -> Number { return 2; }\nglobal o: Number;\nrule \"r\" { o = 2; }\n#[test] fn t() { wait(0.1); assert_eq(o, 2); }\n",
+        ),
+        (
+            "through another package",
+            "pub fn f() -> Number { return inner::h() + 1; }\n",
+            "global o: Number;\nrule \"r\" { o = tk::f(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 6); }\n",
+        ),
+        (
+            "a default argument",
+            "global dflt: Number = 4;\n#[subroutine] pub fn bump() { wait(0.1); dflt += 1; }\npub fn f(n: Number = dflt) -> Number { return n + 1; }\n",
+            "global o: Number;\nrule \"r\" { o = tk::f(); }\n#[test] fn t() { wait(0.1); assert_eq(o, 5); }\n",
+        ),
+        (
+            "std modules",
+            fg,
+            "use std::math::clamp;\nuse std::vec::*;\nglobal o: Number;\nrule \"r\" { o = clamp(15, 0, 10) + flat_distance(vector(0, 0, 0), vector(3, 9, 4)); }\n#[test] fn t() { wait(0.1); assert_eq(o, 15); }\n",
+        ),
+    ];
+    for (k, (what, lib, main)) in cases.iter().enumerate() {
+        let s = Sandbox::new(&format!("reach{k}"));
+        for d in ["tk", "inner", "app"] {
+            std::fs::create_dir_all(s.path(d)).unwrap();
+        }
+        s.write(
+            "tk/overrust.toml",
+            &format!("{tk_toml}\n[dependencies]\ninner = {{ path = \"../inner\" }}\n"),
+        );
+        s.write("tk/lib.ovr", lib);
+        s.write(
+            "inner/overrust.toml",
+            &tk_toml.replace("\"tk\"", "\"inner\""),
+        );
+        s.write(
+            "inner/lib.ovr",
+            "global hv: Number = 5;\npub fn h() -> Number { return hv; }\n",
+        );
+        s.write(
+            "app/overrust.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\nentry = \"main.ovr\"\n\n\
+             [dependencies]\ntk = { path = \"../tk\" }\n",
+        );
+        s.write("app/main.ovr", main);
+        let o = s.run("app", &["test"]);
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(
+            o.status.success() && out.contains("1 passed"),
+            "{what}:\n{out}\n{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
+}

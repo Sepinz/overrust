@@ -79,52 +79,42 @@ fn rule_blocks(ow: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `ow` with each compiler-made name (`_tmp3`, `_hoist21`, `_ret_4`) numbered anew
-/// by where it first appears.
-fn names_apart(ow: &str) -> String {
-    let (mut out, mut seen) = (String::new(), Vec::<String>::new());
-    let mut rest = ow;
-    while let Some(i) = rest.find('_') {
-        out.push_str(&rest[..i]);
-        let tail = &rest[i + 1..];
-        let letters = tail
-            .find(|c: char| !c.is_ascii_lowercase())
-            .unwrap_or(tail.len());
-        // `_ret_4` as well as `_tmp4`.
-        let sep = usize::from(tail[letters..].starts_with('_'));
-        let digits = tail[letters + sep..]
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(tail.len() - letters - sep);
-        let before = out.chars().last().is_some_and(|c| c.is_alphanumeric());
-        if letters == 0 || digits == 0 || before {
-            out.push('_');
-            rest = tail;
-            continue;
+/// The entries of the `variables` and `subroutines` lists of a Workshop
+/// text, each with its section and scope: `global 3: x`, `sub 0: s`.
+fn name_entries(ow: &str) -> Vec<String> {
+    let head = ow.find("\nrule(").map_or(ow, |i| &ow[..i]);
+    let (mut out, mut scope) = (Vec::new(), "");
+    for line in head.lines().map(str::trim) {
+        match line {
+            "variables" | "global:" => scope = "global",
+            "player:" => scope = "player",
+            "subroutines" => scope = "sub",
+            l if l.contains(": ") => out.push(format!("{scope} {l}")),
+            _ => {}
         }
-        let letters = letters + sep;
-        let name = &tail[..letters + digits];
-        let k = match seen.iter().position(|n| n == name) {
-            Some(k) => k,
-            None => {
-                seen.push(name.to_string());
-                seen.len() - 1
-            }
-        };
-        out.push_str(&format!("_{}#{k}", &tail[..letters]));
-        rest = &tail[letters + digits..];
     }
-    out.push_str(rest);
     out
 }
 
-/// Where the rules of `mode`, the text `compile` gives, are not the first
-/// rules of `build`, the build of one of its tests, the compiler's own
-/// names apart: the index of the first rule that differs, or `None` when
-/// the test runs the mode that ships.
-pub fn mode_differs(mode: &str, build: &str) -> Option<usize> {
-    let ours: Vec<String> = rule_blocks(mode).into_iter().map(names_apart).collect();
-    let theirs: Vec<String> = rule_blocks(build).into_iter().map(names_apart).collect();
-    (0..ours.len())
-        .find(|&k| theirs.get(k) != Some(&ours[k]))
-        .or_else(|| (theirs.len() <= ours.len()).then_some(ours.len()))
+/// Where the mode `mode`, the text `compile` gives, is not in `build`, the
+/// build of one of its tests: a rule of the mode (`rule 3`) that is not the
+/// same rule there, byte for byte, or a variable or subroutine of the mode
+/// that does not keep its number and name there. `None` when the test runs
+/// the mode that ships. A test's build is the mode as `compile` gives it
+/// with the test's own rules after it, and its variables and subroutines in
+/// what the mode leaves free (`crate::stitch`), so nothing is let pass.
+pub fn mode_differs(mode: &str, build: &str) -> Option<String> {
+    let ours = rule_blocks(mode);
+    let theirs = rule_blocks(build);
+    if let Some(k) = (0..ours.len()).find(|&k| theirs.get(k) != Some(&ours[k])) {
+        return Some(format!("rule {}", k + 1));
+    }
+    if theirs.len() <= ours.len() {
+        return Some(format!("rule {}", ours.len() + 1));
+    }
+    let names = name_entries(build);
+    name_entries(mode)
+        .into_iter()
+        .find(|e| !names.contains(e))
+        .map(|e| format!("`{e}` of its variables and subroutines"))
 }

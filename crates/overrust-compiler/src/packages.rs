@@ -455,7 +455,7 @@ fn restrict(pass: &mut Pass, it: &Item) {
 
 /// Keeps every item of the program's own package, the rules of packages it
 /// uses, and what those reach; drops the other dependency variables,
-/// rules and subroutines.
+/// rules and subroutines, and everything of a package it does not use.
 fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<(u16, Sym), bool>) {
     if ast.packages.names.len() <= 1 {
         return;
@@ -517,14 +517,40 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
         })
         .map(|(i, _)| i)
         .collect();
+    // An `impl Trait for T` of a type the package does not declare
+    // (`Number`, a std type, another package's) can be called by method
+    // syntax without naming the package: kept, with its trait, even when
+    // the package is not used.
+    for (i, it) in ast.items.iter().enumerate() {
+        let p = pk.of(it.span);
+        if let ItemKind::Impl {
+            ty,
+            trait_: Some(tr),
+            ..
+        } = &it.kind
+            && p != 0
+            && !used[usize::from(p)]
+            && !by_name.contains_key(&(p, ty.sym))
+        {
+            stack.push(i);
+            stack.extend(resolve(*tr));
+        }
+    }
     while let Some(i) = stack.pop() {
         if std::mem::replace(&mut keep[i], true) {
             continue;
         }
         stack.extend(refs[i].iter().copied());
     }
+    // A package the build does not use keeps nothing, functions and
+    // `impl`s included: nothing can name them, and decisions made over
+    // every body (a method matched by its name) must not see them (N8: a
+    // dependency only tests use changed how the mode compiles).
     let keep: Vec<bool> = (ast.items.iter().zip(&keep))
-        .map(|(it, &k)| k || pk.of(it.span) == 0 || !costly(it, subroutine))
+        .map(|(it, &k)| {
+            let p = usize::from(pk.of(it.span));
+            k || p == 0 || (used[p] && !costly(it, subroutine))
+        })
         .collect();
     crate::untested::retain_items(ast, &keep);
 }

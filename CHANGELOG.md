@@ -186,6 +186,14 @@ initial value, in a parameter's default or as `Self::f(..)`.
   whole, and now says so when it starts.
   A package only tests use no longer counts against the mode's variable
   limit in `compile` (it gave E0306, as in 1.0.0-rc.4; review N7).
+  A dependency the mode does not use (declared only, or used by tests
+  only) no longer changes how the mode compiles: nothing of it is kept,
+  so a method of the same name as one of the mode's no longer changes a
+  `let` (text only; also in 1.0.0-rc.4; review N8).
+  The check that a test's build holds the mode as shipped is now exact:
+  every rule byte for byte, and every variable and subroutine of the mode
+  with its number and name (compiler-made names were numbered anew in
+  each rule, so a read of `_tmp1` for `_tmp0` passed).
 * **Fixed:** `std::players::nearest_enemy` could return a dead enemy, as
   the game's `Closest Player To` counts dead players (G6, verified in
   game). It now gives the nearest living enemy, as documented (also in

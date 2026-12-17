@@ -425,12 +425,11 @@ fn not_the_mode(mode: &Compilation, c: &Compilation) -> Option<String> {
     let (Some(m), Some(b)) = (&mode.output, &c.output) else {
         return None;
     };
-    overrust_compiler::mode_differs(m, b).map(|k| {
+    overrust_compiler::mode_differs(m, b).map(|at| {
         format!(
-            "not run: in this test's build, rule {} of the mode is not compiled as \
-             `overrust compile` compiles it, so the test would not test what ships \
-             (a compiler fault; please report it)",
-            k + 1
+            "not run: in this test's build, {at} of the mode is not as \
+             `overrust compile` gives it, so the test would not test what ships \
+             (a compiler fault; please report it)"
         )
     })
 }
