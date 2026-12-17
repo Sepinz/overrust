@@ -516,3 +516,246 @@ fn no_beacons_when_an_entity_is_missing() {
     assert_eq(beacon_icons.len(), 0);
     assert_eq(beacon_bars.len(), 0);
 }
+
+// ------------------------------------------- what re-qualification asked
+//
+// Tests for the behaviour behind the faults the second qualification (200
+// faults, 08c48b53) left uncaught: the surge win, overtime at level
+// scores, Team 2's side of the line rule, links, the capture threshold,
+// time on beacons, the HUD made once, B standing still between rounds and
+// the aura's last free slot.
+
+/// Gives every beacon to `o`, so that its line is full and surges.
+fn give_all(o: Owner) {
+    give(0, o);
+    give(1, o);
+    give(2, o);
+}
+
+#[test(players: 2, seconds: 20)]
+fn team_2_surges_to_a_round_win_while_behind_on_points() {
+    start_play(ROUND_TIME);
+    give_all(Owner::Team2);
+    sides[0].score = 100;
+    sides[1].surge = 92;
+    wait(1.1);
+    assert(round.is_playing(), "96 is not a full surge");
+    wait(1);
+    assert(round.is_over(), "a full surge ends the round");
+    assert(last_winner == Owner::Team2, "the surging team wins, not the one ahead on points");
+    assert_eq(sides[1].rounds, 1);
+    assert_eq(sides[0].rounds, 0);
+    assert_eq(sides[1].surge, 100, "the surge stops at 100");
+}
+
+#[test(players: 2, seconds: 20)]
+fn team_1_surges_to_a_round_win_while_behind_on_points() {
+    start_play(ROUND_TIME);
+    give_all(Owner::Team1);
+    sides[1].score = 100;
+    sides[0].surge = 92;
+    wait(2.1);
+    assert(round.is_over());
+    assert(last_winner == Owner::Team1, "the surging team wins, not the one ahead on points");
+    assert_eq(sides[0].rounds, 1);
+    assert_eq(sides[1].rounds, 0);
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_surge_short_of_100_wins_nothing() {
+    start_play(ROUND_TIME);
+    // Lines of one: no surge grows, and the scores stay level.
+    give(0, Owner::Team1);
+    give(2, Owner::Team2);
+    sides[0].surge = 99;
+    sides[1].surge = 99;
+    wait(1.6);
+    assert(round.is_playing(), "a surge of 99 is not full");
+    // A round won on points goes to the leader, whatever the surges.
+    sides[0].score = ROUND_TARGET;
+    wait(0.5);
+    assert(round.is_over());
+    assert(last_winner == Owner::Team1, "won on points");
+    assert_eq(sides[1].rounds, 0);
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_full_surge_beats_a_surge_of_99() {
+    start_play(ROUND_TIME);
+    give_all(Owner::Team2);
+    sides[0].surge = 99;
+    sides[1].surge = 96;
+    wait(1.1);
+    assert(round.is_over());
+    assert(last_winner == Owner::Team2, "only a surge of 100 wins");
+    assert_eq(sides[0].rounds, 0);
+}
+
+#[test(players: 2, seconds: 30)]
+fn level_scores_go_to_overtime_when_team_1_alone_presses() {
+    start_play(1);
+    sides[0].score = 10;
+    sides[1].score = 10;
+    teleport(t1(0), A_SPOT);
+    wait(1.2);
+    assert(overtime, "level scores: either side pressing holds overtime");
+    assert(round.is_playing());
+    teleport(t1(0), AWAY);
+    wait(OVERTIME_GRACE + 1.2);
+    assert(round.is_over());
+    assert(last_winner == Owner::Neutral, "level after overtime: a draw");
+}
+
+#[test(players: 2, seconds: 30)]
+fn level_scores_go_to_overtime_when_team_2_alone_presses() {
+    start_play(1);
+    sides[0].score = 10;
+    sides[1].score = 10;
+    teleport(t2(0), C_SPOT);
+    wait(1.2);
+    assert(overtime, "level scores: either side pressing holds overtime");
+    wait(3);
+    assert(overtime, "and holds while it presses");
+}
+
+#[test(players: 2, seconds: 30)]
+fn the_leader_pressing_does_not_hold_overtime() {
+    start_play(1);
+    sides[0].score = 12;
+    sides[1].score = 10;
+    // Team 2 trails and presses: overtime.
+    teleport(t2(0), A_SPOT);
+    wait(1.2);
+    assert(overtime);
+    // Team 2 lets go; only the leader presses now.
+    teleport(t2(0), AWAY);
+    teleport(t1(0), C_SPOT);
+    wait(OVERTIME_GRACE + 1.2);
+    assert(round.is_over(), "only the trailing side's pressing holds overtime");
+    assert(last_winner == Owner::Team1);
+}
+
+#[test(players: 2, seconds: 20)]
+fn team_2_takes_its_line_in_order_c_then_b_then_a() {
+    start_play(ROUND_TIME);
+    // B before C: out of reach.
+    teleport(t2(0), beacons[1].zone.center);
+    wait(1.1);
+    assert_eq(beacons[1].progress, 0, "B is beyond Team 2's line while C is not held");
+    assert(sides[1].pressing);
+    // With C held, B is next to the line.
+    give(2, Owner::Team2);
+    teleport(t2(0), beacons[1].zone.center);
+    wait(1.1);
+    assert(beacons[1].progress > 0, "B is next to a line of one");
+    assert(beacons[1].capturer == Owner::Team2);
+    // A is two beyond a line of one.
+    teleport(t2(0), A_SPOT);
+    wait(1.1);
+    assert_eq(beacons[0].progress, 0, "A is beyond a line of one");
+    give(1, Owner::Team2);
+    wait(1.1);
+    assert(beacons[0].progress > 0, "A is next to a line of two");
+}
+
+#[test(players: 2, seconds: 20)]
+fn team_1_line_does_not_open_team_2_beacons() {
+    start_play(ROUND_TIME);
+    // Team 1's full line is no line of Team 2's.
+    give(0, Owner::Team1);
+    give(1, Owner::Team1);
+    teleport(t2(0), beacons[1].zone.center);
+    wait(1.1);
+    assert_eq(beacons[1].progress, 0, "B is beyond Team 2's empty line");
+    assert_eq(sides[1].line, 0);
+}
+
+/// Owners of A, B and C, then the links between them.
+fn links_for(a: Owner, b: Owner, c: Owner) -> Number {
+    beacons[0].owner = a;
+    beacons[1].owner = b;
+    beacons[2].owner = c;
+    draw_links();
+    links.len()
+}
+
+#[test(players: 2, seconds: 10)]
+fn links_join_neighbours_of_one_owner() {
+    assert_eq(links_for(Owner::Team1, Owner::Team1, Owner::Neutral), 1, "A-B");
+    assert_eq(links_for(Owner::Neutral, Owner::Team2, Owner::Team2), 1, "B-C");
+    assert_eq(links_for(Owner::Team1, Owner::Team1, Owner::Team1), 2, "A-B and B-C");
+    assert_eq(links_for(Owner::Team2, Owner::Team2, Owner::Team2), 2);
+    assert_eq(links_for(Owner::Team1, Owner::Team2, Owner::Team2), 1, "only B-C");
+    assert_eq(links_for(Owner::Team1, Owner::Neutral, Owner::Team1), 0, "not across a gap");
+    assert_eq(links_for(Owner::Team1, Owner::Team2, Owner::Team1), 0);
+    assert_eq(links_for(Owner::Neutral, Owner::Neutral, Owner::Neutral), 0, "nobody's");
+    assert_eq(entity_count(), 2 * BEACONS, "redrawing leaves no beams behind");
+}
+
+#[test(players: 2, seconds: 20)]
+fn a_beacon_is_captured_at_100_and_not_before() {
+    start_play(ROUND_TIME);
+    beacons[0].capturer = Owner::Team1;
+    beacons[0].progress = 91;
+    teleport(t1(0), A_SPOT);
+    // One capturer adds 4 a check: 95, 99, then 100.
+    wait_until(beacons[0].progress >= 99, 2);
+    assert_eq(beacons[0].progress, 99);
+    assert(beacons[0].owner == Owner::Neutral, "99 is not a capture");
+    wait_until(beacons[0].owner == Owner::Team1, 1);
+    assert(beacons[0].owner == Owner::Team1, "100 is");
+    assert_eq(beacons[0].progress, 0, "the capture empties the bar");
+    assert(beacons[0].capturer == Owner::Neutral);
+}
+
+#[test(players: 2, seconds: 20)]
+fn time_on_a_beacon_counts_whole_seconds() {
+    start_play(ROUND_TIME);
+    teleport(t1(0), A_SPOT);
+    wait(5.5);
+    assert(t1(0).node_time >= 4 && t1(0).node_time <= 5, "a second a second");
+    teleport(t1(0), AWAY);
+    let off = t1(0).node_time;
+    wait(3);
+    assert_eq(t1(0).node_time, off, "nothing off the beacons");
+    assert_eq(t2(0).node_time, 0);
+}
+
+#[test(players: 2, seconds: 20)]
+fn the_hud_is_made_once_even_when_text_room_comes_back() {
+    wait(1.1);
+    assert(hud_made);
+    let before = text_count();
+    let fillers = [];
+    while text_count() < TEXT_CAP {
+        create_hud_text(visible_to: all_players(), header: "Filler");
+        fillers.push(last_text_id());
+    }
+    wait(0.5);
+    for id in fillers {
+        destroy_hud_text(id);
+    }
+    wait(1);
+    assert_eq(text_count(), before, "no second HUD");
+}
+
+#[test(players: 2, seconds: 30)]
+fn b_stands_still_between_rounds() {
+    to_intermission();
+    let at = beacons[1].zone.center;
+    wait(4);
+    assert(round.is_over());
+    assert(
+        distance_between(beacons[1].zone.center, at) < 0.01,
+        "B does not move in the intermission",
+    );
+}
+
+#[test(players: 2, seconds: 20)]
+fn an_aura_takes_the_last_free_slot() {
+    let p = t1(0);
+    fill_entities(ENTITY_CAP - ENTITY_RESERVE - 1 - entity_count());
+    grant_momentum(p);
+    assert_eq(auras.len(), 1, "one slot over the reserve is enough for an aura");
+    assert_eq(entity_count(), ENTITY_CAP - ENTITY_RESERVE);
+}

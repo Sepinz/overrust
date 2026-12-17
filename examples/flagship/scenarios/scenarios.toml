@@ -55,6 +55,10 @@ scenario = "HUD"
 what = "the test cannot read a living text's current string (flagship-friction.md, T3): the log checks the strings each text is created with, and the assertions check the counts and the state the texts show"
 
 [[gap]]
+scenario = "links"
+what = "draw_links looping one beacon too far (`0..BEACONS + 1`, beacons.ovr:190) cannot be told apart in any world: past the end of `beacons` the game reads 0, which is Owner::Neutral, and the loop makes a link only between two beacons of one owner that is not Neutral, so the extra passes make nothing. The links the loop is for are tested (links_join_neighbours_of_one_owner, scen_links)"
+
+[[gap]]
 scenario = "cleanup"
 what = "dummy bots stand in for players leaving; a human leaving mid-capture over the game's join spread is not modelled"
 
@@ -86,10 +90,29 @@ count = 3
 action = "Big Message"
 text = "lit beacon"
 max = 0
+# Where A's icon, bar and label stand: 3, 4 and 2 m over its centre (-32, 0, 0).
+[[scenario.log]]
+action = "Create Icon"
+text = "(-32, 3, 0)"
+count = 1
+[[scenario.log]]
+action = "Create Progress Bar In-World Text"
+text = "(-32, 4, 0)"
+count = 1
+[[scenario.log]]
+action = "Create In-World Text"
+text = "(-32, 2, 0)"
+count = 1
 
 [[scenario]]
 test = "scen_round_clock_leader"
 covers = "phases: the round clock ends the round for the leader"
+# The intermission puts everybody back to normal speed.
+[[scenario.log]]
+action = "Set Move Speed"
+text = "| 100"
+thread = "Intermission"
+count = 2
 [[scenario.log]]
 action = "Big Message"
 text = "Team 2 wins round 1"
@@ -237,6 +260,16 @@ before = 47.2
 test = "scen_capture_and_score"
 covers = "scoring: a capture, momentum and a line's points"
 max_entities = 9
+# The capture's burst: twice the beacon's radius, at its centre.
+[[scenario.log]]
+action = "Play Effect"
+text = "Ring Explosion | Team 1 | (-32, 0, 0) | 10"
+count = 1
+# Each aura follows its player with a radius of 1.
+[[scenario.log]]
+action = "Create Effect"
+text = "| 1 | Visible To Position and Radius"
+count = 3
 [[scenario.log]]
 action = "Big Message"
 text = "Team 1 lit beacon A"
@@ -463,3 +496,22 @@ count = 3
 [[scenario.log]]
 action = "Destroy Effect"
 max = 0
+
+# ------------------------------------------------------------------- links
+
+[[scenario]]
+test = "scen_links"
+covers = "a line's links: a beam from beacon to beacon, 1.5 m up"
+max_entities = 7
+[[scenario.log]]
+action = "Create Beam Effect"
+count = 2
+# A-B starts over A; B-C ends over C (B moves, so its end is not given).
+[[scenario.log]]
+action = "Create Beam Effect"
+text = "| (-32, 1.50, 0) |"
+count = 1
+[[scenario.log]]
+action = "Create Beam Effect"
+text = "| (32, 1.50, 0) |"
+count = 1
