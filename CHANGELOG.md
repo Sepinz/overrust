@@ -38,6 +38,14 @@ version may change the language.
   the board's ranks, every sort order, each panel's player, and a beacon's
   ring and label following its owner (docs/testing.md, "What a text or
   effect shows"; fidelity entry `entity.shown`).
+* **`overrust stats` gives each rule's estimated size** against the game's
+  98 KB per rule (flagship friction T6), from the provisional model W0503
+  uses (`overrust_workshop::rule_size`): the text lists the ten largest
+  (`largest rules, estimated KB ...`, the flagship's `lay_out_round` 15.0),
+  and `--json` gains `rule_sizes` (`{"limit_kb":98,"provisional":true,
+  "rules":[{"name":"lay_out_round","kb":15.00},...]}`, every rule, largest
+  first; the JSON `schema` stays 1, as only a key is added). Source and the
+  Workshop text it compiles to give the same sizes.
 
 ### Changed
 

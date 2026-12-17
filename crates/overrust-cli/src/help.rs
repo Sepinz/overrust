@@ -307,7 +307,11 @@ overrust stats <FILE> [OPTIONS]
 
 Prints the resources FILE consumes: its element counts (against the game's
 limit), the rules, conditions and actions, the variables and subroutines
-it declares and uses, its strings, and the heaviest rules. The first line,
+it declares and uses, its strings, the heaviest rules by elements, and
+the largest by estimated size against the game's limit of 98 KB per rule
+(the model W0503 uses: fitted to readings of the game, provisional, and
+up to 15% low for rules made mostly of variable reads, comments or
+subroutine calls; `--json` has every rule in `rule_sizes`). The first line,
 `mode`, says what was measured:
 
     as written          Workshop text (.ow, .txt, .workshop, or text that

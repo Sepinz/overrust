@@ -535,7 +535,8 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   (Script Diagnostics, "size of largest rule"; on import the game says
   "CUSTOM GAME SETTINGS TOO LARGE", and Script Diagnostics repeats it with
   no figure). That measure is not the rule's text: the outline probe's
-  largest rule is 29 KB of text and measured 72 KB.
+  largest rule is 29 KB of text and measured 72 KB. `overrust stats`
+  lists the largest rules by this estimate (`--json`: every rule).
   `crates/overrust-workshop/src/rule_size.rs` estimates it per kind:
   about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. The estimate is fitted to 22 in-game readings (2026-12-12)
   and is within 2% of each. It warns when 1.05 times the estimate reaches

@@ -259,6 +259,9 @@ pub struct Compilation {
     pub timings: Timings,
     /// The most expensive rules by element count, heaviest first (at most 10).
     pub heaviest: Vec<(String, u32)>,
+    /// Every rule's estimated size in the game's KB, largest first
+    /// (`overrust_workshop::rule_size::by_rule`; provisional).
+    pub rule_sizes: Vec<(String, f64)>,
     /// Names of the experimental optimisations that were enabled.
     pub experimental: Vec<&'static str>,
     /// For each emitted rule, in order: its name and the source item it
@@ -481,6 +484,7 @@ fn compile_full(
             alloc: Default::default(),
             timings,
             heaviest: Vec::new(),
+            rule_sizes: Vec::new(),
             experimental: opts.experimental.enabled(),
             rules: Vec::new(),
             lines: Vec::new(),
@@ -668,6 +672,7 @@ fn compile_full(
     let kept_text = opts.account.then(|| output.clone());
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let rule_sizes = overrust_workshop::rule_size::by_rule(&prog);
     let packages = package_costs(&prog, &lowered, &ast);
     let account = opts.account.then(|| account::Data {
         fns: std::mem::take(&mut lowered.fn_table),
@@ -694,6 +699,7 @@ fn compile_full(
         alloc,
         timings,
         heaviest,
+        rule_sizes,
         experimental: opts.experimental.enabled(),
         rules,
         lines,
@@ -1115,6 +1121,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let rule_sizes = overrust_workshop::rule_size::by_rule(&prog);
     let rules = prog
         .rules
         .iter()
@@ -1127,6 +1134,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         alloc: alloc::AllocStats::default().with_global_use(&prog, &names_before),
         timings,
         heaviest,
+        rule_sizes,
         experimental: opts.experimental.enabled(),
         rules,
         lines,

@@ -853,6 +853,7 @@ fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
         alloc: Default::default(),
         timings: Default::default(),
         heaviest: Vec::new(),
+        rule_sizes: Vec::new(),
         experimental: Vec::new(),
         rules: Vec::new(),
         lines: Vec::new(),
@@ -1291,6 +1292,7 @@ fn print_stats(c: &Compilation, mode: &str, total: Duration) {
             println!("    {n:>7}  {name}");
         }
     }
+    print!("{}", accounting::sizes_text(&c.rule_sizes));
     let t = &c.timings;
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     println!(

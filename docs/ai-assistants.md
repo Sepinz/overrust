@@ -76,7 +76,7 @@ are told apart by their rules (`rule "..." {` against `rule("...")`);
 |---|---|---|
 | `overrust_check` | every diagnostic, with the lines they point at | `no_opt` |
 | `overrust_compile` | the Workshop text to paste, then diagnostics | `no_opt`, `portable`, `test` |
-| `overrust_stats` | element count against the limit, variables and subroutines declared and used, heaviest rules; Workshop text as written (its `mode` line says so) | `optimise` (Workshop text: after the optimiser) |
+| `overrust_stats` | element count against the limit, variables and subroutines declared and used, heaviest rules, each rule's estimated size against 98 KB (provisional); Workshop text as written (its `mode` line says so) | `optimise` (Workshop text: after the optimiser) |
 | `overrust_analyze` | server crashes, infinite loops, leaks, races | `simulate`, `all`, `seconds` |
 | `overrust_test` | runs the `#[test]` functions in the simulator | `filter`, `seed`, `ignored` |
 | `overrust_simulate` | runs the program and lists what it does to the game | `seconds`, `test`, `scenario` (one world), `json`, `limit` (with `json`) |

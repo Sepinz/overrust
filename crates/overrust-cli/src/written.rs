@@ -168,6 +168,7 @@ pub(crate) fn print(
             println!("    {n:>7}  {name}");
         }
     }
+    print!("{}", crate::accounting::sizes_text(&w.sizes));
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     match compiled {
         Some(c) => println!(
