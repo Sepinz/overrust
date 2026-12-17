@@ -379,7 +379,19 @@ counter, and it keeps its last value after the loop.
 * Vectors: `vector(1, 2, 3)`, `.x/.y/.z`, constant arithmetic is folded,
   and `vector(0, 1, 0)` becomes `Up`.
 * Casts: `e as T` type-checks `e` as `T` and does nothing at run time (the
-  Workshop is untyped): `[] as Number`, `x as Any`. It binds tighter than
+  Workshop is untyped): `[] as Number`, `x as Any`. A Bool cast to Number
+  still holds False or True: it reads as 0 or 1 in arithmetic but a False
+  orders below every number (`false as Number < 0` is true in the game,
+  F1q, 2026-12-12).
+* `rows.index_of(row)` on an array of arrays gives the position of the
+  first equal row, or -1. The game's own `Index Of Array Value` would look
+  for the row's first element in the rows laid end to end (R4, 2026-12-12),
+  so each row is asked with `Array Contains`; the needle must not be the
+  element of an enclosing closure or a draw in a condition (E0549). This
+  holds whenever the needle is an array, whatever the array's static type
+  (`[Any]` included); a number needle on an array of arrays is a type error.
+  An `Any` needle in a `[Any]` gets W0439: if both are arrays at run time
+  the game's search is flat; type them to get the row search. It binds tighter than
   `*` and looser than unary `-`.
 * Raw identifiers: `r#loop()` calls the Workshop's `Loop` action, whose
   name is a keyword (likewise `r#break()`, `r#continue()`).
@@ -394,8 +406,12 @@ and leaves it with `Break`. That costs three actions, so a `return` in the
 function's own loop is an error (E0461): `Break` leaves only the
 innermost loop. `#[subroutine]` functions become Workshop subroutines
 (next section). Their parameters, result and locals live in player
-variables if every caller is a player rule, otherwise in globals.
+variables if every caller is a player rule (or the initial value of a
+player variable), otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
+A `left` rule runs a copy that keeps them in globals, whatever is set: a
+player who has left has no player variables (W0112, W0113). So do the
+initial value of a global variable and a test, which have no player.
 
 ## Closure parameters
 
@@ -653,7 +669,10 @@ Use one for code that is long or called from many places.
   sets the parameters, calls, and reads the result. Arguments are
   evaluated left to right, and anything read before a later call, or
   before a later `&mut self` method, in the same expression keeps the
-  value it had then. A parameter the body never
+  value it had then. The defaults of the parameters a call leaves out
+  run after the arguments it gives, in parameter order, and change no
+  value taken before them; every call (inlined function, method,
+  subroutine) does the same. A parameter the body never
   uses costs nothing; one that every call passes the same number or
   boolean is that constant inside.
 * `return v;` stores `v` and ends the subroutine (`Abort`, which returns
@@ -680,7 +699,7 @@ Use one for code that is long or called from many places.
   `return` that always follows the call does not count. A recursive
   subroutine that waits and runs from two rules at once mixes their
   saved values (W0110). The game nests at least 1,001 calls (check C6,
-  2026-12-01).
+  2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   are not per call: if another rule calls it during the wait, a
   parameter read after the wait has the second caller's value (W0109).
@@ -988,8 +1007,14 @@ The compiler checks these limits the game enforces:
   calibration paste;
 * 1,000 elements in an array literal (E0414).
 
-Not checked: the game's limit on one rule's size as it measures it
-(under 98 KB); a very large rule can be refused when it is pasted.
+The game's limit on one rule's size, as its Script Diagnostics measures it
+(under 98 KB; a paste over it is refused with "CUSTOM GAME SETTINGS TOO
+LARGE"), is estimated, not checked: a rule's size is not its text but
+about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string (fitted to 22 in-game readings within 2%). W0503 warns when
+the estimate, 5% over, reaches the limit. A rule made mostly of a kind
+with few readings (global or player variable reads, comments, subroutine
+calls) can be up to 15% over the estimate, so a rule the compiler does not warn
+of may still be refused.
 
 `overrust stats` shows how close a program is, and `overrust cost` where
 its elements and its server time go.

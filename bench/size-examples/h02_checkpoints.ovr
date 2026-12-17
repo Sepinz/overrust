@@ -1,0 +1,54 @@
+//! Parkour with checkpoints: a table of positions, a name for each stage
+//! and a timer per player. Development example.
+
+const STAGES: Number = 6;
+
+global gates: Array<Vector>;
+global stage_names: Array<String>;
+global best_time: Number;
+
+player stage: Number;
+player clock: Number;
+player running: Bool;
+
+rule "Course" {
+    gates = [vector(0, 0, 0), vector(12, 3, 8), vector(-6, 6, 20), vector(25, 9, 31), vector(40, 12, 12), vector(55, 15, 0)];
+    stage_names = ["Warm up", "The ledge", "Wall run", "Long gap", "Last climb", "Finish"];
+    best_time = 0;
+}
+
+rule "Start" on each_player(team: All, player: All) {
+    stage = 0;
+    clock = 0;
+    running = true;
+    teleport(event_player(), gates[0]);
+}
+
+rule "Tick the clock" on each_player(team: All, player: All) when running {
+    wait(1);
+    clock += 1;
+    loop_if_condition_is_true();
+}
+
+rule "Reach a gate" on each_player(team: All, player: All)
+    when running && stage < STAGES - 1
+      && distance_between(event_player().position(), gates[stage + 1]) < 2 {
+    stage += 1;
+    small_message(event_player(), format!("Stage {}: {}", stage, stage_names[stage]));
+}
+
+rule "Finish" on each_player(team: All, player: All) when running && stage == STAGES - 1 {
+    running = false;
+    big_message(all_players(), format!("{} finished in {} s", event_player(), clock));
+    if best_time == 0 {
+        best_time = clock;
+    }
+    if clock < best_time {
+        best_time = clock;
+    }
+}
+
+rule "Fell off" on each_player(team: All, player: All) when running && event_player().position().y_component() < -5 {
+    teleport(event_player(), gates[stage]);
+    set_gravity(event_player(), 100);
+}

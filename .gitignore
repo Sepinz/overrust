@@ -14,3 +14,4 @@
 /editors/vscode/bin
 site/node_modules/
 site/dist/
+/verify/rulesize/__pycache__

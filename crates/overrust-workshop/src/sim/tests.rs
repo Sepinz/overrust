@@ -519,8 +519,8 @@ fn equality_holds_check_a16() {
     ));
     assert_eq!(global(&o, "a"), "{True, True, True}");
     assert_eq!(global(&o, "b"), "{False, False}");
-    // The band is an assumption until X9 measures it: each comparison in
-    // it is reported.
+    // Where the band ends is known only to a hair, and only at 1 (num-b.ow
+    // Q9): each comparison in it is reported.
     assert_eq!(relied(&o), ["num.eq-tolerance"]);
     assert_eq!(o.reliance.items[0].count, 3);
 }
@@ -584,17 +584,17 @@ fn unmeasured_arithmetic_is_reported() {
         } }"#,
     ));
     // The simulator's choices: truncated modulo, an array is its first
-    // element. The game contradicts the other two (numerics.ow N3, N4,
-    // 2026-12-09), and the simulator keeps them, reported, until it is
-    // measured what the game gives: the argument clamped to [-1, 1], exact,
-    // and an overflow 0.
-    assert_eq!(global(&o, "a"), "{1, 90, 0}");
+    // element. The game's arcsine of 2 is 89.99982, shown 90.00 (n-ledger.ow
+    // N3, 2026-12-12) and a result beyond the ceiling is M, shown
+    // 100000000 (N4); what M is, is not measured (`num.ceiling-value`).
+    assert_eq!(global(&o, "a"), "{1, 90.00, 100000000}");
     assert_eq!(global(&o, "b"), "{6}");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(
         ids,
         [
+            "num.ceiling-value",
             "num.coercion",
             "num.modulo-negative-divisor",
             "num.overflow",
@@ -657,8 +657,9 @@ fn a_fractional_index_rounds_to_the_nearest() {
 
 #[test]
 fn unmeasured_array_operations_are_reported() {
-    // A slice past its bounds, a search comparing arrays, and an array of
-    // arrays holding more than 1,000 numbers in fewer than 1,000 rows.
+    // A slice past its bounds, a search of arrays (measured since
+    // 2026-12-12: the game flattens), and an array of arrays holding more
+    // than 1,000 numbers in fewer than 1,000 rows.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.a = Array Slice(Array(10, 20, 30, 40), -1, 2);
@@ -679,17 +680,18 @@ fn unmeasured_array_operations_are_reported() {
     ));
     // A slice is the part of [start, start + length) inside the array
     // (arrays.ow R5, 2026-12-09, derived for other starts); the simulator's
-    // choices: arrays compared element by element (the game's Index Of
-    // differs, arrays.ow R4), and only rows counted against the limit (20
-    // rows of 51 numbers, 1,020 in all, kept).
+    // choices: only rows counted against the limit (20 rows of 51 numbers,
+    // 1,020 in all, kept). The row [5, 6] is found at 2: `Index Of Array
+    // Value` looks for its first element in the flat [1, 2, 5, 6] (n-ledger.ow
+    // R4a, `array.index-of-flat`).
     assert_eq!(global(&o, "a"), "{10}");
-    assert_eq!(global(&o, "b"), "1");
+    assert_eq!(global(&o, "b"), "2");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(
         ids,
         [
-            "array.compare-arrays",
+            "array.index-of-flat",
             "array.nested-cap",
             "array.slice-bounds"
         ]
@@ -699,8 +701,8 @@ fn unmeasured_array_operations_are_reported() {
 #[test]
 fn a_slice_keeps_the_part_inside_the_array() {
     // arrays.ow R5, 2026-12-09: of 4 elements, slice(-1, 2) has 1, slice(2,
-    // 10) has 2, slice(1.5, 1) begins at index 2. A fractional length is
-    // not measured.
+    // 10) has 2, slice(1.5, 1) begins at index 2. arrays.ow Q8d,
+    // 2026-12-13: a length of 1.5 is 2.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.a = Array(10, 20, 30, 40);
@@ -709,7 +711,7 @@ fn a_slice_keeps_the_part_inside_the_array() {
         } }"#,
     ));
     assert_eq!(global(&o, "b"), "{1, 2, 30, 0}");
-    assert_eq!(global(&o, "c"), "{20}");
+    assert_eq!(global(&o, "c"), "{20, 30}");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(ids, ["array.slice-bounds", "array.slice-count"]);
@@ -747,7 +749,7 @@ fn unchecked_array_indices_are_reported() {
         [
             "array.fractional-index",
             "array.negative-index",
-            "array.negative-write",
+            "array.negative-write-other",
             "array.set-past-end"
         ]
     );
@@ -977,6 +979,49 @@ fn being_on_the_objective_changes_without_an_event() {
         assert!(!d.has_errors(), "{cond}: {:?}", d.list);
         let s = onchange::Sampling::of(&p, eval::ops(), &p.rules[0].conditions);
         assert!(matches!(s, onchange::Sampling::Unmeasured), "{cond}");
+    }
+}
+
+#[test]
+fn a_distance_the_on_change_count_keeps_is_found() {
+    // The strict count makes one check of each of the first five and then
+    // none; in game such conditions cost load (S12, L2:S12_distance).
+    for (cond, want) in [
+        ("Distance Between(Global.a, Global.b) == -1", 1),
+        (
+            "Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) == -1",
+            1,
+        ),
+        ("(1 + Distance Between(Global.a, Global.b)) > 3", 1),
+        (
+            "Is Alive(Event Player) == (Distance Between(Global.a, Global.b) > 3)",
+            1,
+        ),
+        ("Distance Between(Event Player, Global.a) < 10", 1),
+        // Counted every tick already.
+        (
+            "Distance Between(Position Of(Event Player), Global.a) < 10",
+            0,
+        ),
+        (
+            "Distance Between(Global.a, Global.b) < Total Time Elapsed",
+            0,
+        ),
+        // No distance: unchanged sums and vectors cost nothing in game.
+        ("Vector(Global.a, 2, 3) == Vector(4, 5, 6)", 0),
+    ] {
+        for (disabled, want) in [("", want), ("disabled ", 0)] {
+            let mut d = Diagnostics::new();
+            let p = parse_workshop(
+                &prog(&format!(
+                    "{disabled}rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a = 1; }} }}"
+                )),
+                0,
+                &mut d,
+            );
+            assert!(!d.has_errors(), "{cond}: {:?}", d.list);
+            assert_eq!(onchange::unchanged_distances(&p), want, "{disabled}{cond}");
+        }
     }
 }
 
@@ -1386,6 +1431,53 @@ fn in_the_bot_world_a_dummy_bot_joins_runs_its_rules_and_leaves() {
     );
 }
 
+/// Every death counts twice: once by its `Player Died` rule (`d`) and
+/// once by a rule on `Is Dead` (`e`). The bot (slot 4 of team 2, free at
+/// the start) is killed twice, long after its respawn.
+const BOT_DEATHS: &str = r#"variables { global: 0: bot player: 0: d 1: e }
+    rule("make") { event { Ongoing - Global; } actions {
+        Create Dummy Bot(Hero(Ana), Team 2, 4, Vector(0, 0, 0), Vector(0, 0, 1));
+        Wait(10, Ignore Condition);
+        Global.bot = Players In Slot(4, Team 2);
+        Kill(Global.bot, Null);
+        Wait(10, Ignore Condition);
+        Kill(Global.bot, Null);
+    } }
+    rule("died") { event { Player Died; All; All; } actions {
+        Modify Player Variable(Event Player, d, Add, 1);
+    } }
+    rule("dead") { event { Ongoing - Each Player; All; All; }
+        conditions { Is Dead(Event Player) == True; }
+        actions { Modify Player Variable(Event Player, e, Add, 1); } }"#;
+
+fn pvar(o: &Outcome, k: usize, name: &str) -> f64 {
+    let (_, v) = o.players[k].iter().find(|(n, _)| n == name).unwrap();
+    v.to_string().parse().unwrap()
+}
+
+/// F2 (entity qualification, 2026-12-13): the stand-in world's random
+/// deaths killed a dummy bot the program had made, and no `Player Died`
+/// rule fired for it. Only actions kill a bot (`world.bot-behaviour`),
+/// and every death in the bot world fires `Player Died`.
+#[test]
+fn in_the_bot_world_only_actions_kill_a_bot_and_every_death_fires_player_died() {
+    let cfg = Config {
+        ticks: 2000,
+        death_period: 200,
+        ..bot_world()
+    };
+    let o = run_cfg(BOT_DEATHS, &cfg);
+    assert_eq!(o.players.len(), 5);
+    for k in 0..o.players.len() {
+        let (d, e) = (pvar(&o, k, "d"), pvar(&o, k, "e"));
+        assert_eq!(d, e, "player {k}: died {d}, deaths seen {e}");
+        if k < 4 {
+            assert!(d > 0.0, "the world never killed player {k}");
+        }
+    }
+    assert_eq!(pvar(&o, 4, "d"), 2.0, "the bot dies by its two kills only");
+}
+
 /// Row 2j D4 and D9 (2026-12-07): a player's `Player Joined Match` rules
 /// run before its `Ongoing - Each Player` rules, wherever they are in the
 /// list. In game an init on `Ongoing - Each Player` listed first wiped
@@ -1780,9 +1872,8 @@ fn a_bot_in_another_players_slot_gives_way() {
     // O measured that a bot in player 1's slot (Team 1 slot 1) or in a
     // Team 2 slot gives way as the host's does (`sched.join-slot-other`),
     // and that it fires `Player Left Match` (`sched.join-slot-left`) with
-    // an `Event Player` that is already a missing entity. The game removes
-    // it a tick or two after the join; here it goes in the join's tick
-    // (`sched.join-slot-tick`).
+    // an `Event Player` that is already a missing entity. The game keeps
+    // it for the join tick; it is gone after (`sched.join-slot-tick`, JF).
     let make = r#"rule("fill") { event { Ongoing - Global; } actions {
             Create Dummy Bot(Hero(Ana), Team 1, 1, Vector(0, 0, 0), Vector(0, 0, 1));
             Global.a = Last Created Entity;
@@ -1831,7 +1922,7 @@ fn a_bot_in_another_players_slot_gives_way() {
                 handled,
                 "{join:?}: {r:?}"
             );
-            assert!(r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
+            assert!(!r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
             if handled {
                 assert_eq!(global(&o, "left"), "2", "{join:?}");
                 // Each of the two events reads a missing entity.

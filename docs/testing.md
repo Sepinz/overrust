@@ -75,7 +75,63 @@ Tests are left out of every other build: `compile`, `stats` and the rest
 never emit them, and they cost the mode no elements. Their errors are
 still errors of every build: `check`, `compile` and the language server
 report a type error or an unknown name inside a test as they would
-anywhere else.
+anywhere else. A build without a test is the same, byte for byte, as if
+the program had no tests: what only a test uses, such as a package of test
+helpers with its rules and variables, is in that test's build alone. A
+rule or function of the mode cannot call a test (E0477); one test can call
+another. The tests of a package are that package's own: they are not read
+when a program uses it.
+
+Only `#[test]` functions are left out this way. An ordinary function that
+only tests call, or a `use` that only they need, is part of the program: if
+it names a package, that package's rules and the variables they use are in
+the mode. Name the package by its path inside the test itself
+(`kit::twice(2)`) to keep it out.
+
+A test calls a copy of each `#[subroutine]` it runs (`name_test`), with
+its parameters, result and locals in global variables of its own; the
+mode's rules of the test build still run `name` itself, compiled exactly as
+`overrust compile` compiles it. So what the test passes changes nothing in
+the mode (a parameter every rule passes the same literal stays that
+literal there), and the test shares no variable with the mode's calls.
+Calling a subroutine from a test therefore covers what it computes, not
+that several players can be in it at once. To cover that, let the test
+cause the event whose rule runs it (`kill`, `damage`, ...) and check the
+result. The copies take subroutines and variables of the test build only.
+
+A test's build is the mode exactly as `overrust compile` gives it, then
+the test's own rules: its rule, its copies of subroutines, and the rules of
+packages only tests use (helpers the mode never reads). The mode is compiled
+on its own first and left as it is; nothing the test adds is seen while it
+is compiled. The test's rules share with the mode only the variables the
+source declares, by name. Everything else they need (the copies'
+parameters and locals, the test's locals, the variables of a helper
+package the mode does not use) takes variables the mode leaves free, and
+subroutine numbers after the mode's. A helper's initial values are set by a
+rule of the test's that runs first, not in the mode's rules. A test that
+needs more variables or subroutines than the mode leaves fails before it
+runs, saying how many it needs and how many are left (E0476). Its
+elements do not count against the Workshop's limit: a test's build is only
+simulated, never pasted into the game, so a mode near 32,768 elements can
+still be tested. Only declared variables are shared by name: the names the
+compiler makes (`_tmp0`, `_hoist0`, a subroutine's parameters) never are.
+
+So a test checks two things differently. What it calls (a function, or
+its copy of a subroutine) is compiled into the test's own rules, without
+the passes that work over the whole mode (moving code out of loops,
+outlining, constant tables): it checks what that code computes, not the
+optimised form the mode ships. What it watches the mode do (a rule that
+runs on an event the test causes, a variable the mode sets) is the
+shipped code itself.
+
+`overrust test` still compares the mode's rules in each test's build with
+what `overrust compile` gives, the names the compiler makes apart. Should
+they ever differ, the test is not run and fails, naming the rule: a test
+never passes against a mode that is not the one shipped.
+
+The debugger (`overrust debug --test`) runs a test's build compiled as a
+whole, with its debug information, not put together this way, and says so
+when it starts: the mode's rules there may differ from what ships.
 
 ### Settings
 
@@ -127,10 +183,13 @@ every run and sees exactly what its own actions cause:
   Left Match`; there `Hero Of` and `Slot Of` of `Event Player` read 0
   and `Team Of` reads `All Teams` (`sched.join-slot-left`). All of that
   is measured, for a bot that gave way; the simulator reads any player
-  who has left the same way. In game the bot
-  leaves a tick or two after the player joins; here it leaves in the
-  same tick (`sched.join-slot-tick`, assumed). A player's
-  `Player Joined Match` rules run before its `Ongoing - Each Player`
+  who has left the same way. A bot that gave way stays for the tick the
+  player joins and leaves at the start of the next (`sched.join-slot-tick`,
+  JF); only a `Player Left Match` rule with no filter sees its leave
+  (`sched.join-slot-left`, JF). A bot a `Destroy Dummy Bot` removes fires it
+  too, in `simulate --scenario bots` as in `test` (`sched.destroy-left`:
+  an unfiltered rule measured, T8; a filtered one assumed).
+  A player's `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
 * `damage(victim, damager, amount)` lowers health and fires `Player Took

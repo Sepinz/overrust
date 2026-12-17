@@ -455,7 +455,7 @@ fn restrict(pass: &mut Pass, it: &Item) {
 
 /// Keeps every item of the program's own package, the rules of packages it
 /// uses, and what those reach; drops the other dependency variables,
-/// rules and subroutines.
+/// rules and subroutines, and everything of a package it does not use.
 fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<(u16, Sym), bool>) {
     if ast.packages.names.len() <= 1 {
         return;
@@ -517,27 +517,68 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
         })
         .map(|(i, _)| i)
         .collect();
+    // An `impl Trait for T` of a type the package does not declare
+    // (`Number`, a std type, another package's) can be called by method
+    // syntax without naming the package: kept, with its trait and the
+    // functions they name, even when the package is not used. They are
+    // visible, not shipped: what they name of variables, subroutines and
+    // rules is kept only if the mode reaches it otherwise, as in
+    // 1.0.0-rc.4 (round 9: a dependency used by nothing shipped them).
+    let mut visible: Vec<usize> = Vec::new();
+    for (i, it) in ast.items.iter().enumerate() {
+        let p = pk.of(it.span);
+        if let ItemKind::Impl {
+            ty,
+            trait_: Some(tr),
+            ..
+        } = &it.kind
+            && p != 0
+            && !used[usize::from(p)]
+            && !by_name.contains_key(&(p, ty.sym))
+        {
+            // Only for a type the build can have: a built-in one (`Number`,
+            // `Vector`), or one of a package the build uses, std modules
+            // included. A type of an unused package or std module is not
+            // kept, and an impl for it would not compile (round 10).
+            let item = pk.resolve(ty.sym, ty.span, |q, s| by_name.contains_key(&(q, s)));
+            let can_have = match item.and_then(|k| by_name.get(&k)) {
+                Some(&t) => {
+                    let q = usize::from(pk.of(ast.items[t].span));
+                    q == 0 || used[q]
+                }
+                None => crate::types::builtin_type(int.resolve(ty.sym)).is_some(),
+            };
+            if !can_have {
+                continue;
+            }
+            visible.push(i);
+            visible.extend(resolve(*tr));
+        }
+    }
     while let Some(i) = stack.pop() {
         if std::mem::replace(&mut keep[i], true) {
             continue;
         }
         stack.extend(refs[i].iter().copied());
     }
-    let mut i = 0;
-    // Where each kept item moves to, for what is keyed by item index.
-    let mut moved: FxHashMap<usize, usize> = FxHashMap::default();
-    ast.items.retain(|it| {
-        let k = keep[i] || pk.of(it.span) == 0 || !costly(it, subroutine);
-        if k {
-            moved.insert(i, moved.len());
+    while let Some(i) = visible.pop() {
+        if keep[i] || costly(&ast.items[i], subroutine) {
+            continue;
         }
-        i += 1;
-        k
-    });
-    ast.expanded = std::mem::take(&mut ast.expanded)
-        .into_iter()
-        .filter_map(|(at, e)| moved.get(&at).map(|&to| (to, e)))
+        keep[i] = true;
+        visible.extend(refs[i].iter().copied());
+    }
+    // A package the build does not use keeps nothing, functions and
+    // `impl`s included: nothing can name them, and decisions made over
+    // every body (a method matched by its name) must not see them (N8: a
+    // dependency only tests use changed how the mode compiles).
+    let keep: Vec<bool> = (ast.items.iter().zip(&keep))
+        .map(|(it, &k)| {
+            let p = usize::from(pk.of(it.span));
+            k || p == 0 || (used[p] && !costly(it, subroutine))
+        })
         .collect();
+    crate::untested::retain_items(ast, &keep);
 }
 
 /// Workshop names for what a dependency keeps: `kit_timer` for `timer` of

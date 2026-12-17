@@ -4,11 +4,13 @@
 //! expression is checked and lowered to (hash-consed) IR at once, which keeps
 //! the compiler a single fast pass over the source.
 //!
-//! Locals are lowered to *virtual* variables (index >= 128) and assigned real
+//! Locals are lowered to *virtual* variables (index >= 256) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
+pub mod aliases;
 mod bare;
 pub(crate) mod call;
+pub(crate) mod callers;
 mod closure;
 mod cont;
 mod effects;
@@ -23,7 +25,7 @@ pub(crate) mod spill;
 pub(crate) mod stmt;
 mod struct_arrays;
 pub(crate) mod structs;
-mod subcall;
+pub(crate) mod subcall;
 mod sum;
 mod testing;
 
@@ -49,10 +51,15 @@ use overrust_workshop::{
 
 pub const MAX_VARS: usize = 128;
 pub const MAX_SUBROUTINES: usize = 128;
+/// The variables and subroutines a test's build may use: past the
+/// Workshop's limits, for only the test's own part is kept, on the mode
+/// compiled apart, and that is where the limits are judged
+/// (`crate::stitch`). Subroutine numbers are one byte.
+pub const TEST_ROOM: usize = 255;
 pub const MAX_NAME_LEN: usize = 32;
 pub const MAX_RULE_NAME_LEN: usize = 128;
 /// Virtual (unallocated) variable indices start here.
-pub const VIRTUAL_BASE: u16 = 128;
+pub const VIRTUAL_BASE: u16 = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub enum ItemRef {
@@ -90,6 +97,9 @@ pub struct UserEnum {
     pub variants: Vec<(Sym, f64)>,
 }
 
+/// The catalog's name of the `left` event.
+pub(crate) const LEFT_EVENT: &str = "player_left_match";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Context {
     Global,
@@ -115,6 +125,26 @@ pub struct FnInfo {
     /// Called from a player rule, but its locals are inferred global
     /// (it is also called from a global rule).
     pub mixed: bool,
+    /// Run by `left` rules alone, or the copy made for them of one that
+    /// other rules run too: its locals are global variables, since a
+    /// player who left has none ([`Lowerer::sub_scope`]).
+    pub left_code: bool,
+    /// It, or a subroutine it runs, keeps locals on the event player: a
+    /// `left` rule runs a copy ([`Lowerer::own_copy`]).
+    pub player_code: bool,
+    /// The copy for `left` rules, once one calls it.
+    pub left_copy: Option<usize>,
+    /// The subroutine this is such a copy of.
+    pub copy_of: Option<usize>,
+    /// A `left` rule runs it, directly or not (of a copy: the original).
+    pub runs_on_left: bool,
+    /// The copy the test being run calls, once it calls it.
+    pub test_copy: Option<usize>,
+    /// A copy made for the test being run ([`Lowerer::test_copy`]).
+    pub for_test: bool,
+    /// A copy the initial value of a global runs, directly or not: there
+    /// is no player there.
+    pub for_init: bool,
 }
 
 /// Scopes taken by [`Lowerer::take_scopes`].
@@ -156,6 +186,10 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
+    /// Belongs to the test being run (its rule, or a copy it calls): never
+    /// shares a variable with the mode's, so the mode's are named and
+    /// placed as `compile` places them.
+    pub apart: bool,
     /// For a removed local whose value was a variable's reading: that
     /// variable, which holds the local's value wherever the local is read.
     pub alias: Option<crate::debuginfo::Alias>,
@@ -209,9 +243,16 @@ pub struct Lowerer<'a> {
     pub sm: &'a SourceMap,
     pub diags: &'a mut Diagnostics,
     pub b: Builder,
-    /// Every name some statement assigns or passes to a call
-    /// (`Lowerer::assigned_later`), collected on first use.
-    pub(crate) assigned: std::cell::OnceCell<FxHashMap<Sym, ()>>,
+    /// Every name some statement of a body assigns or passes to a call
+    /// (`Lowerer::assigned_later`), by the body's span, collected on first
+    /// use.
+    pub(crate) assigned: std::cell::RefCell<FxHashMap<(u32, u32), FxHashMap<Sym, ()>>>,
+    /// The first bare player variable each subroutine copy reads: E0407
+    /// if an initial value turns out to run that copy too, whichever
+    /// caller made it first ([`Lowerer::no_player_in_init_copies`]).
+    pub(crate) player_reads: std::cell::RefCell<FxHashMap<usize, (Sym, Span)>>,
+    /// See [`Lowered::mode_rules`].
+    pub(crate) mode_rules: Option<usize>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -300,6 +341,9 @@ pub struct Lowerer<'a> {
     /// `--experimental packed-structs`: every struct-typed global and
     /// player variable is packed (A5).
     pub(crate) packed_all: bool,
+    /// Variables of each scope, and subroutines, this build may use:
+    /// [`MAX_VARS`], or [`TEST_ROOM`] in a test's build.
+    pub(crate) room: usize,
     /// The table `tr!` reads (`Options::translation`).
     pub(crate) translation: Option<&'static crate::po::Translation>,
     /// The tables `tr!` chooses among per player (`Options::per_player`).
@@ -323,6 +367,30 @@ pub struct Lowerer<'a> {
     /// Output blocks; statements are appended to the last one.
     blocks: Vec<Vec<Stmt>>,
     pub ctx: Context,
+    /// Where the body being lowered keeps its locals: its context's
+    /// variables, but global ones in a `left` rule ([`Lowerer::is_left`]).
+    pub(crate) local_scope: VarScope,
+    /// The body being lowered has no player to keep anything on (a `left`
+    /// rule, the initial value of a global, a test, or a copy those run):
+    /// subroutines it calls are such copies ([`Lowerer::own_copy`]).
+    pub(crate) apart: bool,
+    /// Vectors plus or minus a number, which are numbers: said where a
+    /// vector was expected.
+    pub(crate) vector_sums: std::collections::HashSet<Span>,
+    /// What runs the body being lowered, when it is no subroutine's
+    /// ([`callers::root`]).
+    pub(crate) root: u8,
+    /// The subroutine calls resolved so far.
+    pub(crate) resolved: callers::Calls,
+    /// The owners of the `left` rules, with their events' spans.
+    pub(crate) left_owners: Vec<(u32, Span)>,
+    /// Locals a loop reads again on its next turn (W0106, W0112).
+    pub(crate) loop_kept: std::collections::HashSet<u32>,
+    /// Locals an action goes on reading after it ran (W0112): those
+    /// [`Self::pin_locals_in`] pins, but for a reevaluation of `None`.
+    pub(crate) read_later: std::collections::HashSet<u32>,
+    /// The player variables W0113 named, by rule.
+    pub(crate) left_vars: std::collections::HashSet<(u32, Sym)>,
     owner: u32,
     /// Statement position counter within the current body.
     pos: u32,
@@ -396,14 +464,16 @@ pub struct Lowerer<'a> {
     /// Extensions the settings block enables, and those warned about.
     extensions_on: Vec<String>,
     extensions_warned: Vec<&'static str>,
-    /// Expressions bound to a name with a declared type that is not their
-    /// own (an inline parameter, a `let` constant): their declared type
-    /// says nothing about the value, so they are never proven Bool.
-    loose: Vec<ExprId>,
     /// Inline-function call stack (recursion detection).
     inline_stack: Vec<usize>,
     /// Function calls inlined so far (see [`MAX_INLINED`]).
     inlined: u32,
+    /// With accounting: how often each function was called while lowering
+    /// (`overrust stats --by-function`), by function index.
+    fn_calls: Vec<u32>,
+    account: bool,
+    /// With accounting: the items that declare globals and players.
+    init_spans: Vec<Span>,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Set by `block` before a `let Some(..) = .. else`: whether the rest
@@ -438,6 +508,12 @@ pub struct Lowerer<'a> {
     test: Option<usize>,
     /// Lowering a test: `assert` is allowed.
     pub(crate) in_test: bool,
+    /// Lowering the test being run, or a copy it calls: its calls run
+    /// copies of their own ([`Lowerer::test_copy`]).
+    pub(crate) testing: bool,
+    /// What the bodies of tests do counts ([`Lowerer::all_bodies`]): a
+    /// test is being run, or the mode is lowered and they are checked.
+    pub(crate) count_tests: bool,
     // Cached symbols
     sym: Syms,
 }
@@ -524,8 +600,28 @@ pub struct Lowered {
     /// What each owner of locals is in the source (`rule "x"`, `fn f`)
     /// and where, for diagnostics that name the locals of a body.
     pub owners: FxHashMap<u32, (String, Span)>,
+    /// The bodies that are copies of a subroutine made for `left` rules,
+    /// with its name.
+    pub left_copies: Vec<(u32, String)>,
     /// Re-entering calls that save values on a stack (A3).
     pub spills: Vec<spill::Spill>,
+    /// Variables the struct variables take, and how many there are, by
+    /// scope (global, player): for `stats --variables`.
+    pub struct_leaves: [u32; 2],
+    pub struct_vars: [u32; 2],
+    /// Each function and how often it was called, when asked for
+    /// ([`With::account`]).
+    pub fn_table: Vec<crate::account::FnRow>,
+    /// The items that declare a global or player variable, when asked for:
+    /// the statements that set their initial values have their origin.
+    pub init_spans: Vec<Span>,
+    /// Packed struct variables, by scope (each is one Workshop variable).
+    pub struct_packed: [u32; 2],
+    /// Variables of each scope this build may use (see `Lowerer::room`).
+    pub room: usize,
+    /// In a test's build, how many rules are the mode's: the test's
+    /// copies and its rule come after them.
+    pub mode_rules: Option<usize>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -547,8 +643,10 @@ pub fn lower_with_test(
         test: with.test,
         debug_info: with.debug_info,
         packed_all: with.packed_all,
+        roomy: with.roomy,
         translation: with.translation,
         per_player: with.per_player,
+        account: with.account,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
@@ -567,6 +665,11 @@ pub struct With {
     pub translation: Option<&'static crate::po::Translation>,
     /// The tables `tr!` chooses among per player.
     pub per_player: Option<&'static crate::viewer::PerPlayer>,
+    /// Record what `overrust stats --by-function` needs ([`Lowered::fn_table`]).
+    pub account: bool,
+    /// A test's build whose own part is kept on the mode compiled apart:
+    /// it may use [`TEST_ROOM`] variables and subroutines.
+    pub roomy: bool,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -592,8 +695,10 @@ struct Mode {
     test: Option<usize>,
     debug_info: bool,
     packed_all: bool,
+    roomy: bool,
     translation: Option<&'static crate::po::Translation>,
     per_player: Option<&'static crate::viewer::PerPlayer>,
+    account: bool,
 }
 
 fn lower_impl(
@@ -603,13 +708,40 @@ fn lower_impl(
     diags: &mut Diagnostics,
     mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
+    let mut calls: Option<callers::Calls> = None;
+    loop {
+        let last = (calls.as_ref()).is_some_and(|c| c.round >= callers::MAX_LOWERINGS);
+        let mut said = diags.clone();
+        match lower_by(ast, int, sm, &mut said, mode, calls, last) {
+            Ok(done) => {
+                *diags = said;
+                return done;
+            }
+            Err(found) => calls = Some(found),
+        }
+    }
+}
+
+/// Lowers by `calls`, or by a guess of them; gives the calls there are if
+/// it must be done again by those (see [`callers`]).
+fn lower_by(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    mode: Mode,
+    calls: Option<callers::Calls>,
+    last: bool,
+) -> Result<(Lowered, Option<crate::index::Index>), callers::Calls> {
     let Mode {
         indexed,
         test,
         debug_info,
         packed_all,
+        roomy,
         translation,
         per_player,
+        account,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -634,7 +766,9 @@ fn lower_impl(
         sm,
         diags,
         b: Builder::new(),
-        assigned: std::cell::OnceCell::new(),
+        assigned: Default::default(),
+        player_reads: Default::default(),
+        mode_rules: None,
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),
@@ -685,6 +819,7 @@ fn lower_impl(
         vis: Vec::new(),
         debug_info,
         packed_all,
+        room: if roomy { TEST_ROOM } else { MAX_VARS },
         translation,
         per_player,
         per_player_noted: false,
@@ -694,6 +829,15 @@ fn lower_impl(
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
+        local_scope: VarScope::Global,
+        apart: false,
+        vector_sums: Default::default(),
+        root: 0,
+        resolved: Default::default(),
+        left_owners: Vec::new(),
+        left_vars: Default::default(),
+        loop_kept: Default::default(),
+        read_later: Default::default(),
         owner: 0,
         pos: 0,
         cur_src: Src::NONE,
@@ -721,9 +865,11 @@ fn lower_impl(
             })
             .unwrap_or_default(),
         extensions_warned: Vec::new(),
-        loose: Vec::new(),
         inline_stack: Vec::new(),
         inlined: 0,
+        fn_calls: Vec::new(),
+        init_spans: Vec::new(),
+        account,
         emits_memo: Default::default(),
         let_rest: None,
         loop_depth: 0,
@@ -741,6 +887,8 @@ fn lower_impl(
         owner_first_local: 0,
         test,
         in_test: false,
+        testing: false,
+        count_tests: false,
         sym,
     };
     if indexed {
@@ -749,13 +897,27 @@ fn lower_impl(
     l.collect();
     l.check_attrs();
     l.index_declarations();
-    l.infer_subroutine_contexts();
+    let used = calls.unwrap_or_else(|| l.guess_calls());
+    l.apply_calls(&used);
+    l.resolved = l.no_calls();
     l.scan_sub_calls();
-    l.declare_sub_sigs();
+    l.declare_sub_sigs(&used);
     l.lower_inits();
     l.lower_rules();
-    l.lower_subroutines();
-    l.lower_tests();
+    let next = l.lower_subroutines(0);
+    l.no_player_in_init_copies();
+    l.lower_tests(next);
+    if let Some(calls) = l.recorded_calls(&used) {
+        if !last {
+            return Err(calls);
+        }
+        l.err(
+            "E0505",
+            "internal error: who runs each subroutine is not settled",
+            Span::DUMMY,
+        )
+        .with_note("please report this, with the program if you can");
+    }
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
@@ -771,7 +933,23 @@ fn lower_impl(
     } else {
         Visibility::default()
     };
-    (
+    let mut struct_packed = [0; 2];
+    let (mut struct_leaves, mut struct_vars) = ([0; 2], [0; 2]);
+    for sv in &l.struct_vars {
+        let i = usize::from(!sv.global);
+        struct_packed[i] += u32::from(sv.packed);
+        struct_leaves[i] += sv.leaves.len() as u32;
+        struct_vars[i] += 1;
+    }
+    let fn_table = if account { l.fn_table() } else { Vec::new() };
+    let init_spans = std::mem::take(&mut l.init_spans);
+    let left_copies = (l.fns.iter().enumerate())
+        .filter_map(|(fi, f)| {
+            let of = l.fn_decl(f.copy_of?).name.sym;
+            Some((subcall::SUB_OWNER_BASE + fi as u32, l.name(of).to_string()))
+        })
+        .collect();
+    Ok((
         Lowered {
             rules: l.rules,
             b: l.b,
@@ -784,10 +962,18 @@ fn lower_impl(
             local_slots: Vec::new(),
             calls: l.nonwaiting_calls,
             owners: l.owners,
+            left_copies,
             spills: l.spills,
+            struct_leaves,
+            struct_vars,
+            fn_table,
+            init_spans,
+            struct_packed,
+            mode_rules: l.mode_rules,
+            room: l.room,
         },
         index,
-    )
+    ))
 }
 
 impl<'a> Lowerer<'a> {
@@ -803,7 +989,9 @@ impl<'a> Lowerer<'a> {
         msg: impl Into<String>,
         span: Span,
     ) -> &mut Diagnostic {
+        let n = self.diags.list.len();
         self.diags.push(Diagnostic::error(code, msg, span));
+        self.left_copy_note(n);
         self.copy_note()
     }
 
@@ -813,8 +1001,28 @@ impl<'a> Lowerer<'a> {
         msg: impl Into<String>,
         span: Span,
     ) -> &mut Diagnostic {
+        let n = self.diags.list.len();
         self.diags.push(Diagnostic::warning(code, msg, span));
+        self.left_copy_note(n);
         self.copy_note()
+    }
+
+    /// Says of a diagnostic just added (there were `before`) that it is
+    /// about the copy of a subroutine made for `left` rules: the author
+    /// wrote only one.
+    fn left_copy_note(&mut self, before: usize) {
+        let of = self.cur_sub.and_then(|f| self.fns[f].copy_of);
+        if let Some(f) = of
+            && self.diags.list.len() > before
+        {
+            let n = self.name(self.fn_decl(f).name.sym);
+            let note = format!(
+                "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
+            );
+            if let Some(d) = self.diags.list.last_mut() {
+                d.notes.push(note);
+            }
+        }
     }
 
     /// The diagnostic just pushed, noting the alternatives of the
@@ -843,6 +1051,60 @@ impl<'a> Lowerer<'a> {
         d.notes.extend(note);
         d.notes.extend(inst);
         d
+    }
+
+    /// Counts a call of function `fi` (inlined or a subroutine's call
+    /// site), for the accounting.
+    pub(crate) fn note_call(&mut self, fi: usize) {
+        if self.account {
+            if self.fn_calls.len() <= fi {
+                self.fn_calls.resize(self.fns.len().max(fi + 1), 0);
+            }
+            self.fn_calls[fi] += 1;
+        }
+    }
+
+    /// Every function with its qualified name (`std::timer::Countdown::start`),
+    /// where it is declared and how often it was called.
+    pub(crate) fn fn_table(&self) -> Vec<crate::account::FnRow> {
+        let mut out = Vec::with_capacity(self.fns.len());
+        for fi in 0..self.fns.len() {
+            if self.fns[fi].copy_of.is_some() {
+                break; // copies come last
+            }
+            let item = self.fn_item(fi);
+            let ItemKind::Fn(f) = &item.kind else {
+                continue;
+            };
+            let info = &self.fns[fi];
+            let owner = match (&self.ast.items[info.item].kind, info.inner) {
+                (ItemKind::Impl { ty, .. }, Some(_)) => Some(ty.sym),
+                (ItemKind::Trait { name, .. }, Some(_)) => Some(name.sym),
+                _ => None,
+            };
+            let package = match self.ast.packages.of(item.span) {
+                0 => String::new(),
+                p => self.ast.packages.names[usize::from(p)].clone(),
+            };
+            let mut name = String::new();
+            if !package.is_empty() {
+                name.push_str(&package);
+                name.push_str("::");
+            }
+            if let Some(o) = owner {
+                name.push_str(self.name(o));
+                name.push_str("::");
+            }
+            name.push_str(self.name(f.name.sym));
+            out.push(crate::account::FnRow {
+                name,
+                package,
+                span: item.span,
+                calls: self.fn_calls.get(fi).copied().unwrap_or(0),
+                subroutine: info.sub.is_some(),
+            });
+        }
+        out
     }
 
     /// The item declaring function `fi` (for a method, its own item in
@@ -1391,7 +1653,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Pins every local read (transitively) by expression `e`.
-    pub fn pin_locals_in(&mut self, e: ExprId) {
+    pub fn pin_locals_in(&mut self, e: ExprId, later: bool) {
         let mut stack = vec![e];
         while let Some(id) = stack.pop() {
             match self.b.get(id) {
@@ -1403,6 +1665,9 @@ impl<'a> Lowerer<'a> {
                     if let Some(l) = self.locals.get_mut(local) {
                         l.pinned = true;
                         l.reeval = true;
+                        if later {
+                            self.read_later.insert(local as u32);
+                        }
                     }
                 }
                 Expr::Player(p, _) => stack.push(*p),
@@ -1417,6 +1682,14 @@ impl<'a> Lowerer<'a> {
         let pos = self.pos + 1;
         let l = &mut self.locals[id as usize];
         l.end = l.end.max(pos);
+    }
+
+    /// [`Self::touch_local`] for what a `for` itself reads between turns
+    /// (its counter, the array it runs over), once its body is lowered: a
+    /// wait that ends the body is crossed too.
+    pub(crate) fn touch_loop_local(&mut self, id: u32) {
+        self.touch_local(id);
+        self.loop_kept.insert(id);
     }
 
     /// Marks the start of a loop (before its condition is lowered).
@@ -1434,9 +1707,10 @@ impl<'a> Lowerer<'a> {
         };
         // Called after the loop statement is emitted: `pos` is one past it.
         let end = self.pos;
-        for l in &mut self.locals[self.owner_first_local..] {
+        for (i, l) in (self.locals.iter_mut().enumerate()).skip(self.owner_first_local) {
             if l.start < ls && l.end > ls {
                 l.end = l.end.max(end);
+                self.loop_kept.insert(i as u32);
             }
         }
         // A subroutine's parameters are created before its body.
@@ -1448,6 +1722,7 @@ impl<'a> Lowerer<'a> {
             let l = &mut self.locals[id as usize];
             if l.start < ls && l.end > ls {
                 l.end = l.end.max(end);
+                self.loop_kept.insert(id);
             }
         }
     }
@@ -1605,10 +1880,7 @@ impl<'a> Lowerer<'a> {
     /// Creates a new local in the current body's storage context.
     pub fn new_local(&mut self, name: Sym, ty: Type) -> u32 {
         let id = self.locals.len() as u32;
-        let scope = match self.ctx {
-            Context::Global => VarScope::Global,
-            Context::Player => VarScope::Player,
-        };
+        let scope = self.local_scope;
         self.locals.push(Local {
             name,
             ty,
@@ -1617,6 +1889,7 @@ impl<'a> Lowerer<'a> {
             start: self.pos,
             end: self.pos + 1,
             ephemeral: false,
+            apart: self.testing,
             call_yield: false,
             conv: false,
             reeval: false,
@@ -1669,6 +1942,15 @@ impl<'a> Lowerer<'a> {
         self.owner_counter += 1;
         self.owner = self.owner_counter;
         self.ctx = ctx;
+        self.apart = false;
+        self.root = match ctx {
+            Context::Global => callers::root::GLOBAL,
+            Context::Player => callers::root::PLAYER,
+        };
+        self.local_scope = match ctx {
+            Context::Global => VarScope::Global,
+            Context::Player => VarScope::Player,
+        };
         self.pos = 0;
         self.yields.clear();
         self.call_pos.clear();
@@ -1756,9 +2038,11 @@ impl<'a> Lowerer<'a> {
         if !self.ast.packages.any() {
             return self.items.get(&(0, sym));
         }
+        // A package only tests read is not there while the mode is
+        // decided (see `tests_only`).
         self.items
             .iter()
-            .find(|((_, s), _)| *s == sym)
+            .find(|((p, s), _)| *s == sym && !self.tests_only_package(*p))
             .map(|(_, r)| r)
     }
 
@@ -1868,6 +2152,7 @@ impl<'a> Lowerer<'a> {
                     let n = self.name(id.sym).to_string();
                     overrust_workshop::analysis::CODES
                         .iter()
+                        .chain(&[overrust_workshop::rule_size::WARNING_CODE])
                         .find(|c| c.eq_ignore_ascii_case(&n))
                         .copied()
                 }
@@ -1876,10 +2161,14 @@ impl<'a> Lowerer<'a> {
             match code {
                 Some(c) => self.allows.push((span, c)),
                 None => {
-                    let list = overrust_workshop::analysis::CODES.join(", ");
+                    let list = format!(
+                        "{}, {}",
+                        overrust_workshop::analysis::CODES.join(", "),
+                        overrust_workshop::rule_size::WARNING_CODE
+                    );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis",
+                        "`#[allow]` takes the codes of the static analysis, or W0503",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
@@ -1906,8 +2195,8 @@ impl<'a> Lowerer<'a> {
         let ast = self.ast;
         self.collect_struct_names();
         // Pinned indices first so automatic allocation can avoid them.
-        let mut used_g = [false; MAX_VARS];
-        let mut used_p = [false; MAX_VARS];
+        let mut used_g = [false; TEST_ROOM];
+        let mut used_p = [false; TEST_ROOM];
         let mut pending_vars: Vec<(usize, bool, Option<u16>)> = Vec::new();
         // Variables of a struct type get their leaves' variables after
         // every other variable, which keeps those where they were.
@@ -1955,10 +2244,10 @@ impl<'a> Lowerer<'a> {
                     } else {
                         (&mut used_p, &mut next_p)
                     };
-                    while *next < MAX_VARS && used[*next] {
+                    while *next < self.room && used[*next] {
                         *next += 1;
                     }
-                    if *next >= MAX_VARS {
+                    if *next >= self.room {
                         self.err(
                             "E0306",
                             format!(
@@ -2039,7 +2328,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Fn(f) => {
                     let sub = if item.attr(self.sym.subroutine).is_some() && f.generics.is_empty() {
                         self.check_ident_name(f.name, "subroutine");
-                        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+                        if self.subroutine_names.len() >= self.room {
                             self.err(
                                 "E0309",
                                 format!(
@@ -2067,6 +2356,14 @@ impl<'a> Lowerer<'a> {
                         sub,
                         ctx: Context::Global,
                         mixed: false,
+                        left_code: false,
+                        player_code: false,
+                        left_copy: None,
+                        test_copy: None,
+                        for_test: false,
+                        for_init: false,
+                        copy_of: None,
+                        runs_on_left: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
@@ -2173,70 +2470,8 @@ impl<'a> Lowerer<'a> {
 
     // ------------------------------------------------------- subroutines
 
-    /// Decides whether each subroutine stores its locals on the event player.
-    /// A subroutine called only from player contexts uses player variables.
-    fn infer_subroutine_contexts(&mut self) {
-        let n = self.fns.len();
-        // calls[f] = set of contexts that call fn f (bit 0 = global, bit 1 = player).
-        let mut calls = vec![0u8; n];
-        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n]; // caller fn -> callees
-        let ast = self.ast;
-        for item in &ast.items {
-            if let ItemKind::Rule(r) = &item.kind {
-                let ctx = self.rule_context(r);
-                let mut found = Vec::new();
-                self.scan_calls_block(&r.body, &mut found, &mut Vec::new());
-                if let Some(c) = r.cond {
-                    self.scan_calls_expr(c, &mut found, &mut Vec::new());
-                }
-                for f in found {
-                    calls[f] |= if ctx == Context::Player { 2 } else { 1 };
-                }
-            }
-        }
-        for (fi, e) in edges.iter_mut().enumerate() {
-            if self.fns[fi].sub.is_some() {
-                let f = self.fn_decl(fi);
-                let mut found = Vec::new();
-                self.scan_calls_block(&f.body, &mut found, &mut Vec::new());
-                *e = found;
-            }
-        }
-        // Fixpoint propagation through subroutine-to-subroutine calls.
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for f in 0..n {
-                for &g in &edges[f] {
-                    let new = calls[g] | calls[f];
-                    if new != calls[g] {
-                        calls[g] = new;
-                        changed = true;
-                    }
-                }
-            }
-        }
-        for (fi, c) in calls.iter().enumerate() {
-            let item = self.fn_item(fi);
-            let explicit = item
-                .attr(self.sym.subroutine)
-                .and_then(|a| a.args.first())
-                .and_then(|a| match self.ast.expr(a.value).kind {
-                    ExprKind::Name(id) if id.sym == self.sym.player => Some(Context::Player),
-                    ExprKind::Name(id) if id.sym == self.sym.global => Some(Context::Global),
-                    _ => None,
-                });
-            self.fns[fi].ctx = explicit.unwrap_or(if *c == 2 {
-                Context::Player
-            } else {
-                Context::Global
-            });
-            self.fns[fi].mixed = explicit.is_none() && *c == 3;
-        }
-    }
-
     /// Collects subroutine fns called (directly or through inline fns).
-    fn scan_calls_block(&self, b: &Block, out: &mut Vec<usize>, seen: &mut Vec<usize>) {
+    pub(super) fn scan_calls_block(&self, b: &Block, out: &mut Vec<usize>, seen: &mut Vec<usize>) {
         for s in &b.stmts {
             self.scan_calls_stmt(s, out, seen);
         }
@@ -2294,28 +2529,44 @@ impl<'a> Lowerer<'a> {
             _ => {}
         }
     }
-    fn scan_calls_expr(
+    pub(super) fn scan_calls_expr(
         &self,
         e: overrust_syntax::ast::ExprId,
         out: &mut Vec<usize>,
         seen: &mut Vec<usize>,
     ) {
         let ex = self.ast.expr(e);
-        let visit_fn = |id: Ident, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
-            if let Some(ItemRef::Fn(fi)) = self.item(&id) {
-                let fi = *fi as usize;
-                if self.fns[fi].sub.is_some() {
-                    out.push(fi);
-                } else if !seen.contains(&fi) {
-                    seen.push(fi);
+        let visit = |fi: usize, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
+            let sub = self.fns[fi].sub.is_some();
+            if sub {
+                out.push(fi);
+            }
+            if !seen.contains(&fi) {
+                seen.push(fi);
+                // The caller evaluates the defaults, of a subroutine too.
+                for d in self.fn_decl(fi).params.iter().filter_map(|p| p.default) {
+                    self.scan_calls_expr(d, out, seen);
+                }
+                if !sub {
                     self.scan_calls_block(&self.fn_decl(fi).body, out, seen);
                 }
             }
         };
+        let visit_fn = |id: Ident, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
+            if let Some(ItemRef::Fn(fi)) = self.item(&id) {
+                visit(*fi as usize, out, seen);
+            }
+        };
         match &ex.kind {
             ExprKind::Call { callee, args } => {
-                if let ExprKind::Name(id) = self.ast.expr(*callee).kind {
-                    visit_fn(id, out, seen);
+                match &self.ast.expr(*callee).kind {
+                    ExprKind::Name(id) => visit_fn(*id, out, seen),
+                    ExprKind::Path(segs) => {
+                        if let Some(fi) = self.path_fn(segs) {
+                            visit(fi, out, seen);
+                        }
+                    }
+                    _ => {}
                 }
                 for a in args {
                     // `start_rule(foo)` passes a subroutine by name.
@@ -2404,6 +2655,40 @@ impl<'a> Lowerer<'a> {
         match self.event_id(r) {
             Some(e) if self.cat.event(e).player => Context::Player,
             _ => Context::Global,
+        }
+    }
+
+    /// Whether `r` runs on `left`. The game drops every write to the
+    /// leaver's player variables there, and each reads 0 (in game,
+    /// 2026-12-13, facts pastes P8 and P9): such a rule's locals are
+    /// global variables.
+    fn is_left(&self, r: &RuleDecl) -> bool {
+        self.event_id(r)
+            .is_some_and(|e| self.cat.event(e).ident == LEFT_EVENT)
+    }
+
+    /// W0113: the leaver's own player variable `id`, used in a `left` rule
+    /// on the player `pl`. Said once for each variable in a rule.
+    pub(crate) fn warn_left_var(&mut self, pl: ExprId, id: Ident) {
+        let left = self.left_owners.last().is_some_and(|l| l.0 == self.owner);
+        let leaver = matches!(self.b.get(pl), Expr::Value(f, a)
+            if *f == self.sp.event_player && a.is_empty());
+        if !left || !leaver || !self.left_vars.insert((self.owner, id.sym)) {
+            return;
+        }
+        let n = self.name(id.sym).to_string();
+        self.warn("W0113", crate::leftcheck::message(&n), id.span)
+            .with_note(crate::leftcheck::LEAVER_NOTE)
+            .with_help(crate::leftcheck::LEAVER_HELP);
+    }
+
+    /// Where subroutine `fi` keeps its locals, parameters and results.
+    pub(crate) fn sub_scope(&self, fi: usize) -> VarScope {
+        let f = &self.fns[fi];
+        if f.ctx == Context::Global || f.left_code {
+            VarScope::Global
+        } else {
+            VarScope::Player
         }
     }
 
@@ -2567,6 +2852,13 @@ impl<'a> Lowerer<'a> {
                 p => format!("{}: {name}", self.ast.packages.names[usize::from(p)]),
             };
             self.begin_body(ctx);
+            if self.is_left(r) {
+                self.local_scope = VarScope::Global;
+                self.apart = true;
+                self.root = callers::root::LEFT;
+                let at = r.event.as_ref().map_or(item.span, |e| e.name.span);
+                self.left_owners.push((self.owner, at));
+            }
             self.owners
                 .insert(self.owner, (format!("rule \"{name}\""), item.span));
             self.in_subroutine = false;
@@ -2646,25 +2938,55 @@ impl<'a> Lowerer<'a> {
         out
     }
 
-    /// Records that `e` is a Bool for the optimiser, when its type is
-    /// exactly `Bool` (an `Any` may hold anything).
-    /// Records `e` as always a Bool (for the optimiser) when its type `t`
-    /// is Bool and belongs to `e` itself. `Current Array Element` is one
-    /// node shared by every closure, whatever its array's type, and a
-    /// value bound under a declared type (`loose`) may hold anything.
-    pub fn proven_bool(&mut self, e: ExprId, t: Type) {
-        let shared =
-            matches!(self.b.get(e), Expr::Value(v, _) if *v == self.sp.current_array_element);
-        if t == Type::BOOL && !shared && !self.loose.contains(&e) {
-            self.b.prog.bools.push(e);
+    /// Whether a bare player variable has a player to read: in a player
+    /// rule, or a subroutine run with one. The copy the initial values of
+    /// globals run has none, unless a `left` rule runs it too (its leaver
+    /// is one): there it is E0407, as in a global rule. (A test reads the
+    /// variables of no player, 0, as before.)
+    pub(crate) fn has_player(&self, name: Sym, span: Span) -> bool {
+        if self.ctx != Context::Player {
+            return false;
+        }
+        let Some(fi) = self.cur_sub else { return true };
+        let f = &self.fns[fi];
+        if f.for_init {
+            return false;
+        }
+        // An initial value may reach this copy after its body is lowered
+        // (a `left` rule made it first): checked once all are lowered.
+        if (f.copy_of.is_some() || f.left_code) && !f.for_test {
+            self.player_reads
+                .borrow_mut()
+                .entry(fi)
+                .or_insert((name, span));
+        }
+        true
+    }
+
+    /// E0407 for each copy an initial value runs that reads a bare player
+    /// variable: there is no player there ([`Self::has_player`]).
+    fn no_player_in_init_copies(&mut self) {
+        let mut reads: Vec<(usize, (Sym, Span))> = self.player_reads.take().into_iter().collect();
+        reads.sort_unstable_by_key(|&(fi, _)| fi);
+        for (fi, (sym, span)) in reads {
+            if !self.fns[fi].for_init {
+                continue;
+            }
+            let n = self.name(sym).to_string();
+            self.err(
+                "E0407",
+                format!("player variable `{n}` used without a player"),
+                span,
+            )
+            .with_note(
+                "the initial value of a global runs this subroutine, where there is no player",
+            )
+            .with_help(format!("write `some_player.{n}`"));
         }
     }
 
-    /// Binds `name` to the value `e` of type `own`, declared as `ty`.
-    pub fn bind_value(&mut self, name: Ident, e: ExprId, own: Type, ty: Type, inline: bool) {
-        if own != ty {
-            self.loose.push(e);
-        }
+    /// Binds `name` to the value `e`, declared as `ty`.
+    pub fn bind_value(&mut self, name: Ident, e: ExprId, ty: Type, inline: bool) {
         self.bind_at(name, Binding::Value(e, ty), inline);
     }
 
@@ -2686,6 +3008,10 @@ impl<'a> Lowerer<'a> {
                 Context::Player
             };
             self.begin_body(ctx);
+            if global {
+                self.root = callers::root::ASIDE;
+                self.apart = true;
+            }
             let mut any = false;
             for (at, item) in ast.items.iter().enumerate() {
                 self.cur_item = Some(at);
@@ -2693,6 +3019,10 @@ impl<'a> Lowerer<'a> {
                     (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
                     _ => continue,
                 };
+                if self.account {
+                    self.init_spans.push(item.span);
+                    self.cur_src = self.origin_at(item.span);
+                }
                 let Some(init) = d.init else {
                     // A packed struct variable is an array from the start.
                     if let Some(ItemRef::StructVar(k)) = self.item(&d.name).copied() {
@@ -2744,6 +3074,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.emit(s);
             }
+            self.cur_src = Src::NONE;
             self.item_at = None;
             self.cur_item = None;
             let actions = self.end_body();
@@ -2788,6 +3119,7 @@ impl<'a> Lowerer<'a> {
         if expected.accepts(actual) {
             return true;
         }
+        let lost = self.vector_sums.contains(&span);
         let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
         let d = self.err(
             "E0313",
@@ -2796,6 +3128,11 @@ impl<'a> Lowerer<'a> {
         );
         if let Some(h) = option::unwrap_help(expected, actual) {
             d.help.push(h.into());
+        }
+        if expected == Type::VECTOR && lost {
+            d.notes.push("a vector plus or minus a number is a number in the game, with the vector counted as 0 (measured in game, 2026-12-13)".into());
+            d.help
+                .push("add a vector instead: `v + vector(1, 1, 1)`".into());
         }
         false
     }

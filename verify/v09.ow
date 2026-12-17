@@ -76,7 +76,6 @@ variables
 		58: as_zen
 		59: _hoist59
 		60: _hoist60
-		61: _hoist61
 }
 
 rule("OverRust: initialize globals")
@@ -426,9 +425,9 @@ rule("OverRust v0.9 behaviour checks")
 		Global.teams = Array(All Teams, Global.bot_team, Team Of(Global.host));
 		For Global Variable(left_ana_k, 0, 80, 1);
 			For Global Variable(_tmp0, 0, Count Of(Global.teams), 1);
-				Global._hoist61 = Global.teams[Global._tmp0];
-				Global.everyone = All Players(Global._hoist61);
-				Global._tmp1 = All Living Players(Global._hoist61);
+				Global._hoist59 = Global.teams[Global._tmp0];
+				Global.everyone = All Players(Global._hoist59);
+				Global._tmp1 = All Living Players(Global._hoist59);
 				Global._tmp2 = Filtered Array(Global.everyone, Is Alive(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -441,7 +440,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.living_wrong += Global._tmp3;
-				Global._tmp1 = All Dead Players(Global._hoist61);
+				Global._tmp1 = All Dead Players(Global._hoist59);
 				Global._tmp2 = Filtered Array(Global.everyone, Is Dead(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -454,7 +453,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.dead_wrong += Global._tmp3;
-				Global._tmp1 = All Players On Objective(Global._hoist61);
+				Global._tmp1 = All Players On Objective(Global._hoist59);
 				Global._tmp2 = Filtered Array(Global.everyone, Is On Objective(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -467,7 +466,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.objective_wrong += Global._tmp3;
-				Global._tmp1 = All Players Not On Objective(Global._hoist61);
+				Global._tmp1 = All Players Not On Objective(Global._hoist59);
 				Global._tmp2 = Filtered Array(Global.everyone, !Is On Objective(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -480,7 +479,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.not_objective_wrong += Global._tmp3;
-				Global._tmp1 = Players On Hero(Hero(Zenyatta), Global._hoist61);
+				Global._tmp1 = Players On Hero(Hero(Zenyatta), Global._hoist59);
 				Global._tmp2 = Filtered Array(Global.everyone, Hero Of(Current Array Element) == Hero(Zenyatta));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));

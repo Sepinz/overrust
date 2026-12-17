@@ -1,0 +1,84 @@
+variables
+{
+	global:
+		0: v
+		1: _tmp0
+		2: _tmp1
+
+	player:
+		0: k
+}
+
+rule("probe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create HUD Text(Host Player, Custom String("T1"), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create HUD Text(Host Player, Null, Custom String("L{0}", Global.v), Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create HUD Text(Host Player, Null, Null, Custom String("R1"), Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create HUD Text(Host Player, Custom String("P1"), Custom String("P2"), Custom String("P3"), Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create Progress Bar HUD Text(All Players(All Teams), Global.v, Custom String("B1"), Top, 0, Color(White), Color(White), Visible To and Values, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create Progress Bar In-World Text(All Players(All Teams), Global.v, Custom String("B2"), Vector(1, 2, 3), 1, Do Not Clip, Color(White), Color(White), Visible To Position and Values, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create In-World Text(All Players(All Teams), Custom String("W1"), Vector(4, 5, 6), 1.5, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+			End;
+		End;
+		Global._tmp0 = Text Count;
+		Global._tmp1 = Null;
+		If(Global._tmp0 < 128);
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0}. {1} {2}", 1, First Of(Sorted Array(All Players(All Teams), 0 - Current Array Element.k)), First Of(Sorted Array(All Players(All Teams), 0 - Current Array Element.k)).k), Right, 10, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Text Count == (Global._tmp0 + 1));
+				Global._tmp1 = Last Text ID;
+	}
+}

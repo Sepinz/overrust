@@ -16,6 +16,7 @@
 //! slot or an inlined `let` keeps a readable name but holds whatever the
 //! compiler left there, so its end value is not behaviour.
 
+use super::clip::Clip;
 use super::fidelity::Reliance;
 use super::scenario::Scenario;
 use super::value::Value;
@@ -52,17 +53,11 @@ fn is_state(declared: [Declared; 2], scope: VarScope, name: &str) -> bool {
     known.all(|d| d.iter().any(|(s, n)| *s == scope && n == name))
 }
 
-/// The first difference between two outcomes in a world, or `None`.
-pub fn difference(a: &Outcome, b: &Outcome) -> Option<String> {
-    difference_declared(a, b, [None, None])
-}
-
-/// [`difference`], comparing end values only of declared state.
-pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) -> Option<String> {
-    // Both runs cut off in the same tick (the game would stop the server
-    // there): what each did in that tick depends on how many actions it
-    // spends, not on what it means, so only the ticks before count.
-    let cut = match (a.stop, b.stop) {
+/// The tick both runs were cut off in alike (the action cap or the work
+/// budget in both, or the call depth in both): what is compared stops
+/// before it. `None`: no cut applies, whatever else stopped either run.
+pub fn cut_tick(a: &Outcome, b: &Outcome) -> Option<u32> {
+    match (a.stop, b.stop) {
         (
             Some(Stop::ActionLimit { tick: x } | Stop::WorkLimit { tick: x }),
             Some(Stop::ActionLimit { tick: y } | Stop::WorkLimit { tick: y }),
@@ -73,7 +68,20 @@ pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) ->
             Some(x)
         }
         _ => None,
-    };
+    }
+}
+
+/// The first difference between two outcomes in a world, or `None`.
+pub fn difference(a: &Outcome, b: &Outcome) -> Option<String> {
+    difference_declared(a, b, [None, None])
+}
+
+/// [`difference`], comparing end values only of declared state.
+pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) -> Option<String> {
+    // Both runs cut off in the same tick (the game would stop the server
+    // there): what each did in that tick depends on how many actions it
+    // spends, not on what it means, so only the ticks before count.
+    let cut = cut_tick(a, b);
     let before = |o: &'_ Outcome| -> usize {
         cut.map_or(o.effects.len(), |t| {
             o.effects.partition_point(|e| e.tick < t)
@@ -171,6 +179,21 @@ pub fn compare(
     compare_relying(a, b, worlds, ticks).difference
 }
 
+/// How a world's comparison was clipped.
+#[derive(Clone, Copy, Debug)]
+pub struct WorldClips {
+    pub world: &'static str,
+    /// Each side's clip.
+    pub clips: [Option<Clip>; 2],
+    /// The tick the comparison stopped before (`cut_tick`): `None` when no
+    /// cut applied, and everything both runs did was compared, through
+    /// `through`.
+    pub cut: Option<u32>,
+    /// The last tick the comparison covered when no cut applied: the
+    /// earliest tick a run stopped in (or the last tick asked for).
+    pub through: u32,
+}
+
 /// A comparison, and what each side's runs relied on that is not measured
 /// in game (`fidelity.rs`): a verdict is only as sure as that.
 pub struct Compared {
@@ -178,6 +201,10 @@ pub struct Compared {
     pub difference: Option<(&'static str, String)>,
     /// Over the worlds run (up to the first difference).
     pub reliance: [Reliance; 2],
+    /// The worlds in which a side was clipped by a cap (`clip.rs`), with
+    /// each side's clip: past the clipped tick nothing was compared, so a
+    /// verdict of "same" covers less than the ticks asked for.
+    pub clips: Vec<WorldClips>,
 }
 
 /// [`compare`], with what each side relied on.
@@ -195,11 +222,21 @@ pub fn compare_declared(
 ) -> Compared {
     let (mut ra, mut rb) = (Vec::new(), Vec::new());
     let mut first = None;
+    let mut clips = Vec::new();
     for w in worlds {
         // Same-tick join: see `Scenario::config_for_decisions`.
         let cfg = w.config_for_decisions(ticks);
         let (x, y) = (simulate(a, &cfg), simulate(b, &cfg));
         let d = difference_declared(&x, &y, declared);
+        if x.clip.is_some() || y.clip.is_some() {
+            let stop = |o: &Outcome| o.clip.map_or(ticks.saturating_sub(1), |c| c.tick);
+            clips.push(WorldClips {
+                world: w.name,
+                clips: [x.clip, y.clip],
+                cut: cut_tick(&x, &y),
+                through: stop(&x).min(stop(&y)),
+            });
+        }
         ra.push(x.reliance);
         rb.push(y.reliance);
         if let Some(d) = d {
@@ -210,5 +247,6 @@ pub fn compare_declared(
     Compared {
         difference: first,
         reliance: [Reliance::merge(&ra), Reliance::merge(&rb)],
+        clips,
     }
 }

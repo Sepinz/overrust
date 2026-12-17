@@ -23,6 +23,7 @@ use overrust_workshop::emit::emit_expr;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::prices::Prices;
+use overrust_workshop::sim::prices::table::Table;
 use overrust_workshop::sim::scenario::{Scenario, ScenarioSet};
 use overrust_workshop::sim::{ConditionModel, Outcome, Profile, TICK, profile_on_change};
 use std::fmt::Write;
@@ -74,6 +75,16 @@ pub(crate) struct Run {
     pub(crate) outcome: Outcome,
     pub(crate) profile: Profile,
     pub(crate) seconds: f64,
+    /// Ticks the run was asked for (a clipped run covers fewer).
+    pub(crate) requested: u32,
+}
+
+impl Run {
+    /// The seconds the figures are rates over; `None` for a clipped run,
+    /// which has no rate: its ticks are the cap's, not the program's.
+    pub(crate) fn rate_seconds(&self) -> Option<f64> {
+        self.outcome.clip.is_none().then_some(self.seconds)
+    }
 }
 
 /// How to run and show the report.
@@ -86,14 +97,24 @@ pub struct Settings<'a> {
     /// The condition model the rankings and suggestions use.
     pub conditions: ConditionModel,
     pub prices: Option<&'a Prices>,
+    /// `--prices fitted-2026-12-13`: that fitted table's load estimate too.
+    pub fitted: Option<Table>,
     /// The report as JSON.
     pub json: bool,
+    /// What the figures measure: Workshop text `as written` or `after
+    /// optimisation`, or source as `compiled` (see `written.rs`).
+    pub mode: &'a str,
 }
 
 /// What the rankings need from the settings.
 struct Ctx<'a> {
     model: ConditionModel,
     prices: Option<&'a Prices>,
+    fitted: Option<Table>,
+    /// Entity kinds the text uses that `fitted-2026-12` never measured.
+    kinds: String,
+    /// Rules the refit is known to charge too little for.
+    distances: usize,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -113,7 +134,9 @@ pub fn report(
         set,
         conditions: model,
         prices,
+        fitted,
         json,
+        mode,
     } = *settings;
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
@@ -136,57 +159,121 @@ pub fn report(
         .list()
         .into_iter()
         .map(|scenario| {
-            let (outcome, profile) = profile_on_change(&p, &scenario.config_for_decisions(ticks));
+            let mut cfg = scenario.config_for_decisions(ticks);
+            if fitted.is_some() {
+                // Per-tick records carry the counts of the work the fitted
+                // table leaves unpriced; they change no count of work.
+                cfg.series = Some(Vec::new());
+            }
+            let (outcome, profile) = profile_on_change(&p, &cfg);
             let seconds = profile.seconds;
             Run {
                 scenario,
                 outcome,
                 profile,
                 seconds,
+                requested: ticks,
             }
         })
         .collect();
     if json {
-        let elements = overrust_workshop::count::count(&p).elements;
+        let elements = elements(&p);
         let place = |i: usize| places.of(i).to_string();
         let j = cost_load::Json {
+            mode,
             goal,
             elements,
             conditions: model,
             prices,
+            fitted,
             places: &place,
         };
         return Ok(cost_load::json(&p, &runs, &j));
     }
-    let cx = Ctx { model, prices };
+    let cx = Ctx {
+        model,
+        prices,
+        fitted,
+        kinds: if fitted == Some(Table::Dec2026) {
+            unmeasured_entities(text)
+        } else {
+            String::new()
+        },
+        distances: overrust_workshop::sim::unchanged_distances(&p),
+    };
     let mut s = String::new();
-    summary(&mut s, &p, &runs, goal, &cx);
+    summary(&mut s, &p, &runs, (goal, mode), &cx);
+    let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
+    // A clipped scenario has no rate, so it is out of the rankings.
+    let (clipped, runs): (Vec<Run>, Vec<Run>) =
+        runs.into_iter().partition(|r| r.outcome.clip.is_some());
+    if runs.is_empty() {
+        let _ = writeln!(
+            s,
+            "\nno rankings or suggestions: every scenario was clipped, so none has a rate"
+        );
+    } else if !clipped.is_empty() {
+        let _ = writeln!(
+            s,
+            "\n(the rankings and suggestions leave out the clipped scenarios: they have no rate)"
+        );
+    }
+    if runs.is_empty() {
+        return Ok(finish(s, &all));
+    }
     rules(&mut s, &p, &runs, &places, &cx);
     conditions(&mut s, &p, &runs, &places, &cx);
     actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs, &cx);
-    let all = Reliance::merge(runs.iter().map(|r| &r.outcome.reliance));
+    Ok(finish(s, &all))
+}
+
+/// The entity kinds in Workshop text that `fitted-2026-12` never measured
+/// (it has one row: HUD text), by their action names.
+fn unmeasured_entities(text: &str) -> String {
+    let kinds: Vec<&str> = [
+        ("Create Effect", "effects"),
+        ("Create Beam Effect", "beams"),
+        ("Create Icon", "icons"),
+        ("Create In-World Text", "in-world texts"),
+        ("Create Progress Bar", "progress bars"),
+    ]
+    .into_iter()
+    .filter(|(a, _)| text.contains(a))
+    .map(|(_, k)| k)
+    .collect();
+    kinds.join(", ")
+}
+
+/// The report's closing note on what its figures rest on.
+fn finish(mut s: String, all: &Reliance) -> String {
     if let Some(line) = all.line(4) {
         let _ = writeln!(
             s,
             "\nsimulated figures: {line}\n(not measured in game: `overrust simulate` lists where; see docs/fidelity.md)"
         );
     }
-    Ok(s)
+    s
 }
 
-fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str, cx: &Ctx) {
-    let elements = overrust_workshop::count::count(p).elements;
+/// The elements of Workshop text as written: what the game's editor counts
+/// (every `End` the text has, disabled conditions included).
+fn elements(p: &Program) -> u32 {
+    overrust_workshop::written::analyse(p).counts.elements
+}
+
+fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str), cx: &Ctx) {
+    let elements = elements(p);
     let _ = writeln!(s, "goal: {goal}");
+    let _ = writeln!(s, "mode: {mode}");
     let _ = writeln!(
         s,
         "conditions: {} (the model the rankings use; * below)",
         cx.model.name()
     );
-    let _ = writeln!(
-        s,
-        "elements {elements}   as the game's editor counts them\n"
-    );
+    let _ = writeln!(s, "elements {elements}   as the game's editor counts them");
+    cost_load::clip_warnings(s, runs);
+    let _ = writeln!(s);
     let _ = write!(s, "simulated work per second  ");
     for r in runs {
         let _ = write!(s, "{:>12}", r.scenario.name);
@@ -209,9 +296,13 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str, cx: &Ctx) {
     row(s, "busiest tick (actions)", &|r| {
         r.outcome.cost.peak_actions as f64
     });
+    cost_load::clip_row(s, runs);
     let _ = writeln!(s, "  ({})", cost_load::MODELS_NOTE);
     cost_load::class_table(s, runs);
     cost_load::load_lines(s, runs, cx.prices);
+    if let Some(t) = cx.fitted {
+        crate::cost_fitted::lines(s, t, runs, cx.model, &cx.kinds, cx.distances);
+    }
     for r in runs {
         let _ = writeln!(
             s,
@@ -730,7 +821,9 @@ rule("Poll")
             set: ScenarioSet::default(),
             conditions: ConditionModel::EveryTick,
             prices: None,
+            fitted: None,
             json: false,
+            mode: "compiled",
         }
     }
 
@@ -760,6 +853,113 @@ rule("Poll")
             assert!(r.contains(want), "missing `{want}` in\n{r}");
         }
         assert!(!r.contains("not estimated"), "{r}");
+    }
+
+    const SPIN: &str = "variables { global: 0: n }
+rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 1; End; } }
+";
+
+    #[test]
+    fn a_clipped_run_is_warned_of_in_the_text_and_counted_in_the_json() {
+        let none = SourceLines::default();
+        let text = report(SPIN, &[], &none, &settings()).unwrap();
+        for want in [
+            "WARNING: clipped in the skirmish scenario",
+            "by sched.action-cap (50000 actions in a tick)",
+            "must not be compared with another build's",
+            "clipped at tick",
+        ] {
+            assert!(
+                text.contains(want),
+                "missing `{want}` in
+{text}"
+            );
+        }
+        assert!(!text.contains("clipping: none"), "{text}");
+        // No rate for a clipped scenario, and nothing to rank.
+        assert!(
+            text.contains("every scenario was clipped, so none has a rate"),
+            "{text}"
+        );
+        assert!(!text.contains("busiest rules"), "{text}");
+        let out = report(
+            SPIN,
+            &[],
+            &none,
+            &Settings {
+                json: true,
+                ..settings()
+            },
+        )
+        .unwrap();
+        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        assert_eq!(j.get("clipped").as_bool(), Some(true));
+        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+            panic!("{out}")
+        };
+        for sc in scenarios {
+            let k = sc.get("clipped");
+            assert_eq!(k.get("clipped").as_bool(), Some(true));
+            assert_eq!(k.get("ticks").as_u32(), Some(1));
+            assert_eq!(k.get("cap").as_str(), Some("sched.action-cap"));
+            assert_eq!(k.get("first_tick").as_u32(), Some(0));
+            assert_eq!(k.at(&["by_cap", "sched.action-cap"]).as_u32(), Some(1));
+            assert_eq!(k.at(&["by_cap", "sched.tick-budget"]).as_u32(), Some(0));
+            assert_eq!(k.get("ticks_run").as_u32(), Some(1));
+            assert_eq!(k.get("ticks_requested").as_u32(), Some(313));
+            assert!(sc.get("per_second").is_null() && sc.get("load").is_null());
+            assert!(
+                sc.get("rate_unavailable")
+                    .as_str()
+                    .unwrap()
+                    .contains("sched.action-cap")
+            );
+            assert!(sc.at(&["peak", "action"]).as_f64().is_some());
+        }
+    }
+
+    #[test]
+    fn a_run_no_cap_cut_reports_no_clipping() {
+        let none = SourceLines::default();
+        let text = report(SRC, &[], &none, &settings()).unwrap();
+        assert!(
+            text.contains(
+                "
+clipping: none
+"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("WARNING"), "{text}");
+        assert!(!text.contains("clipped at tick"), "{text}");
+        let out = report(
+            SRC,
+            &[],
+            &none,
+            &Settings {
+                json: true,
+                ..settings()
+            },
+        )
+        .unwrap();
+        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        assert_eq!(j.get("clipped").as_bool(), Some(false));
+        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+            panic!("{out}")
+        };
+        for sc in scenarios {
+            let k = sc.get("clipped");
+            assert_eq!(k.get("clipped").as_bool(), Some(false));
+            assert_eq!(k.get("ticks").as_u32(), Some(0));
+            assert!(k.get("cap").is_null() && k.get("first_tick").is_null());
+            assert_eq!(k.get("ticks_run"), k.get("ticks_requested"));
+            assert!(sc.get("rate_unavailable").is_null());
+            assert!(
+                sc.at(&["per_second", "every-tick", "action"])
+                    .as_f64()
+                    .is_some()
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,375 @@
+settings
+{
+    main {
+        Description: "OverRust rule-size probe k-dcond-a: 333 disabled conditions. Import it, open Workshop > Script Diagnostics and read the size of the largest rule. Nothing runs."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: never
+	player:
+		0: x
+		1: y
+}
+
+rule("size k-dcond-a")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+		disabled Global.b == 1;
+	}
+
+	actions
+	{
+		Global.a = 1;
+	}
+}

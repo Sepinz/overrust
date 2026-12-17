@@ -1,0 +1,17 @@
+// std::ui (lib-ui-3 067ce5c): one call of every creating function, compiled. diff/librun.py's
+// `ui-text` oracle compares the compiled rule with diff/ui_text.expected.ow, which is the pristine build's
+// output, its Create lines checked against docs/std/ui.md (locations, fonts, re-evaluation, visible to).
+use std::entity::{Hud, HudBar, WorldBar, WorldText, Handle};
+use std::ui::{top_for, left_for, right_for, panel_left_for, bar_top, bar_at, label_at, score_row};
+global v: Number = 0;
+player k: Number;
+rule "probe" {
+    let _ = top_for(|| host_player(), || "T1");
+    let _ = left_for(|| host_player(), || format!("L{}", v));
+    let _ = right_for(|| host_player(), || "R1");
+    let _ = panel_left_for(|| host_player(), || "P1", || "P2", || "P3");
+    let _ = bar_top(|| v, || "B1");
+    let _ = bar_at(|| vector(1, 2, 3), || v, || "B2");
+    let _ = label_at(|| vector(4, 5, 6), || "W1");
+    let _ = score_row(0, |p| p.k);
+}

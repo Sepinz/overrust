@@ -132,6 +132,11 @@ impl ScenarioSet {
         Ok(ScenarioSet(bits))
     }
 
+    /// Whether no scenario was named (the set is the default set).
+    pub fn is_default(self) -> bool {
+        self.0 == 0
+    }
+
     /// The scenarios of the set.
     pub fn list(self) -> Vec<&'static Scenario> {
         if self.0 == 0 {

@@ -318,8 +318,8 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn collect_struct_vars(
         &mut self,
         list: &[usize],
-        used_g: &mut [bool; MAX_VARS],
-        used_p: &mut [bool; MAX_VARS],
+        used_g: &mut [bool; TEST_ROOM],
+        used_p: &mut [bool; TEST_ROOM],
         mut next_g: usize,
         mut next_p: usize,
     ) {
@@ -361,10 +361,10 @@ impl<'a> Lowerer<'a> {
                 } else {
                     (&mut *used_p, &mut next_p)
                 };
-                while *next < MAX_VARS && used[*next] {
+                while *next < self.room && used[*next] {
                     *next += 1;
                 }
-                if *next >= MAX_VARS {
+                if *next >= self.room {
                     self.err(
                         "E0306",
                         format!(
@@ -868,6 +868,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let n = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &n, span);
+                    self.warn_left_var(p, *field);
                     return Some(self.struct_var_leaves(k, Some(p)));
                 }
                 let (bt, leaves) = self.agg(*base, None)?;
@@ -1025,7 +1026,7 @@ impl<'a> Lowerer<'a> {
             if self.struct_vars[k as usize].global {
                 return Some(self.struct_var_leaves(k, None));
             }
-            if self.ctx != Context::Player {
+            if !self.has_player(id.sym, id.span) {
                 let n = self.name(id.sym).to_string();
                 self.err(
                     "E0407",
@@ -1038,6 +1039,7 @@ impl<'a> Lowerer<'a> {
                 return None;
             }
             let ep = self.b.value0(self.sp.event_player);
+            self.warn_left_var(ep, id);
             return Some(self.struct_var_leaves(k, Some(ep)));
         }
         let (_, t) = self.expr(e, expected);
@@ -1425,7 +1427,7 @@ impl<'a> Lowerer<'a> {
                         self.note_item(id.span, ItemRef::StructVar(k));
                         let p = if self.struct_vars[k as usize].global {
                             None
-                        } else if self.ctx != Context::Player {
+                        } else if !self.has_player(id.sym, span) {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",
@@ -1435,7 +1437,9 @@ impl<'a> Lowerer<'a> {
                             .with_help(format!("write `some_player.{n} = ...`"));
                             return None;
                         } else {
-                            Some(self.b.value0(self.sp.event_player))
+                            let ep = self.b.value0(self.sp.event_player);
+                            self.warn_left_var(ep, *id);
+                            Some(ep)
                         };
                         let (ty, leaves) = self.struct_var_leaves(k, p);
                         all(Some((ty, places_of(leaves))))
@@ -1455,6 +1459,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let fname = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &fname, self.span_of(*base));
+                    self.warn_left_var(p, *field);
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
                 }
@@ -1698,7 +1703,7 @@ impl<'a> Lowerer<'a> {
             self.let_packed(name, ty, leaves);
             return;
         }
-        let writes = self.struct_writes(name.sym);
+        let writes = self.struct_writes(name.sym, name.span);
         let paths = self.leaf_paths(ty);
         let mut out = Vec::with_capacity(leaves.len());
         let mut stores: Vec<(u32, Leaf)> = Vec::new();
@@ -1709,13 +1714,10 @@ impl<'a> Lowerer<'a> {
                     .iter()
                     .any(|w| path.starts_with(w) || w.starts_with(&path)),
             };
-            if let Leaf::V(e, vt) = l
+            if let Leaf::V(e, _) = l
                 && !written
                 && crate::opt::is_constant(&self.b, e)
             {
-                if vt != lt {
-                    self.loose.push(e);
-                }
                 out.push(Leaf::V(e, lt));
                 continue;
             }
@@ -2055,9 +2057,9 @@ impl<'a> Lowerer<'a> {
         self.bind_at(var, Binding::Agg(ab), false);
         self.read_decls.insert(var.span);
         let body = self.loop_body(body);
-        self.touch_local(i);
+        self.touch_loop_local(i);
         for t in temps {
-            self.touch_local(t);
+            self.touch_loop_local(t);
         }
         self.pop_scope();
         let (player, v) = self.for_var(i);

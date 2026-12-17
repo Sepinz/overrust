@@ -66,12 +66,22 @@ pub(crate) enum Fault {
 #[cfg(debug_assertions)]
 #[derive(Clone, Debug)]
 pub(crate) struct Seen {
-    /// [`super::Sim::world_print`].
+    /// What the condition read of the world (`Entry::wr`).
+    pub(crate) wr: [u64; 3],
+    /// [`super::Sim::world_print`] of what it read.
     pub(crate) world: u64,
     /// The values of the variables the condition reads, in `Reads` order
     /// (globals, the event player's, then every player's).
     pub(crate) vars: Vec<super::value::Value>,
 }
+
+/// What a condition may read of a player: who and what it is (slot, team,
+/// hero, life, whether it has left or is a bot).
+pub(crate) const ID: usize = 0;
+/// Its health and maximum health.
+pub(crate) const HEALTH: usize = 1;
+/// Where it stands.
+pub(crate) const POSITION: usize = 2;
 
 /// The variables a kept condition reads.
 struct Reads {
@@ -84,10 +94,13 @@ struct Reads {
 
 /// A kept result.
 pub(crate) struct Entry {
-    /// The write clock and the world generation when evaluated.
+    /// The write clock when evaluated.
     stamp: u64,
-    world: u64,
     pub(crate) truthy: bool,
+    /// The players its evaluation read the state of (`Sim::read_world`),
+    /// by group of what it read ([`ID`], [`HEALTH`], [`POSITION`]): a bit
+    /// per player below 63, the top bit for all of them.
+    wr: [u64; 3],
     /// Values evaluated.
     pub(crate) values: u64,
     pub(crate) echoes: Vec<Echo>,
@@ -109,6 +122,11 @@ pub(crate) struct Memo {
     players: Vec<Vec<u64>>,
     /// By variable: the last write for any player.
     any_player: Vec<u64>,
+    /// By player, then group: the clock when the world last changed it
+    /// (`Sim::sync_world`).
+    changed: Vec<[u64; 3]>,
+    /// By group: the clock of the last change of any player.
+    changed_any: [u64; 3],
     /// Results replayed (tests).
     #[cfg(test)]
     pub(crate) hits: u64,
@@ -134,6 +152,8 @@ impl Memo {
             globals: Vec::new(),
             players: Vec::new(),
             any_player: Vec::new(),
+            changed: Vec::new(),
+            changed_any: [0; 3],
             #[cfg(test)]
             hits: 0,
         })
@@ -172,18 +192,67 @@ impl Memo {
         self.any_player[i] = self.clock;
     }
 
+    /// Player `p` changed in the groups `groups` (bits of [`ID`], [`HEALTH`]
+    /// and [`POSITION`]).
+    pub(crate) fn world_changed(&mut self, p: usize, groups: [bool; 3]) {
+        self.clock += 1;
+        if self.changed.len() <= p {
+            self.changed.resize(p + 1, [0; 3]);
+        }
+        for (g, _) in groups.iter().enumerate().filter(|(_, c)| **c) {
+            self.changed[p][g] = self.clock;
+            self.changed_any[g] = self.clock;
+        }
+    }
+
+    /// Every player, `n` of them, changed in every group.
+    pub(crate) fn world_changed_all(&mut self, n: usize) {
+        self.clock += 1;
+        if self.changed.len() < n {
+            self.changed.resize(n, [0; 3]);
+        }
+        self.changed.fill([self.clock; 3]);
+        self.changed_any = [self.clock; 3];
+    }
+
+    /// Whether what `e` read of the world is as it was: no player it read
+    /// changed in a group it read since it was kept.
+    fn world_holds(changed: &[[u64; 3]], any: &[u64; 3], e: &Entry) -> bool {
+        for (g, &m) in e.wr.iter().enumerate() {
+            if m == 0 {
+                continue;
+            }
+            if m >> 63 != 0 {
+                if any[g] > e.stamp {
+                    return false;
+                }
+                continue;
+            }
+            // Each player read, lowest first.
+            let mut bits = m;
+            while bits != 0 {
+                let p = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                if changed.get(p).is_some_and(|c| c[g] > e.stamp) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// The kept result of condition `k` for instance `ev`, if its inputs
-    /// have not changed since: no variable it reads written, the world
-    /// still generation `world` (`Sim::world_gen`).
-    pub(crate) fn valid(&mut self, k: usize, ev: Option<u8>, world: u64) -> Option<&mut Entry> {
+    /// have not changed since: no variable it reads written, no player it
+    /// reads changed (`Sim::sync_world` has run).
+    pub(crate) fn valid(&mut self, k: usize, ev: Option<u8>) -> Option<&mut Entry> {
         let slot = ev.map_or(0, |p| usize::from(p) + 1);
         let e = self.entries.get_mut(k)?.get_mut(slot)?.as_mut()?;
-        if e.world != world {
-            return None;
-        }
         if e.stamp == self.clock {
-            // Nothing written since.
+            // Nothing written or changed since.
             return Some(e);
+        }
+        if !Self::world_holds(&self.changed, &self.changed_any, e) {
+            return None;
         }
         let r = self.reads[k].as_ref()?;
         let after = |s: &[u64], i: &u16| s.get(usize::from(*i)).is_some_and(|&w| w > e.stamp);
@@ -217,13 +286,13 @@ impl Memo {
     }
 
     /// Keeps condition `k`'s result for instance `ev`, evaluated with the
-    /// current inputs, in world generation `world`.
+    /// current inputs; `wr` is what it read of the world.
     pub(crate) fn keep(
         &mut self,
         k: usize,
         ev: Option<u8>,
-        world: u64,
         truthy: bool,
+        wr: [u64; 3],
         values: u64,
         echoes: Vec<Echo>,
     ) {
@@ -237,8 +306,8 @@ impl Memo {
         }
         row[slot] = Some(Entry {
             stamp,
-            world,
             truthy,
+            wr,
             values,
             echoes,
             #[cfg(debug_assertions)]
@@ -359,7 +428,7 @@ fn player(prog: &Program, ops: &[Op], who: ExprId, var: u16, r: &mut Lists) -> b
 fn kept(op: Op) -> bool {
     use Op::*;
     match op {
-        Number | First | Setting | Unary(_) | Abs | Arc(_) | Binary(_) | Round | Atan(_)
+        Number | First | Setting | Unary(_) | Abs | Arc(..) | Binary(_) | Round | Atan(_)
         | Bool(_) | Null | And | Or | Not | Compare | IfThenElse | EventPlayer | CurElem
         | CurIdx | ValueIn | Array | EmptyArray | Append | Remove | Contains | Slice | CountOf
         | FirstOf | LastOf | IndexOf | Filtered | Mapped | Sorted | ForAll | ForAny | Vector
@@ -545,26 +614,27 @@ rule("bot") { event { Ongoing - Each Player; All; All; } conditions { Is Dummy B
         let p = parse(BUSY);
         let mut m = Memo::new(&p, eval::ops()).unwrap();
         let k = m.index(1, 0).unwrap();
-        m.keep(k, None, 0, true, 3, Vec::new());
-        assert!(m.valid(k, None, 0).is_some());
+        m.keep(k, None, true, [u64::MAX; 3], 3, Vec::new());
+        assert!(m.valid(k, None).is_some());
         // Another variable, another player's: still kept.
         m.wrote_global(1);
         m.wrote_player(0, 0);
-        assert!(m.valid(k, None, 0).is_some());
+        assert!(m.valid(k, None).is_some());
         // Another instance: nothing kept.
-        assert!(m.valid(k, Some(0), 0).is_none());
-        // The world changed.
-        assert!(m.valid(k, None, 1).is_none());
+        assert!(m.valid(k, Some(0)).is_none());
+        // The world changed: a player it read, in a group it read.
+        m.world_changed(1, [false, true, false]);
+        assert!(m.valid(k, None).is_none());
         // The variable it reads.
         m.wrote_global(0);
-        assert!(m.valid(k, None, 0).is_none());
+        assert!(m.valid(k, None).is_none());
         // A player variable of the event player, not of another player.
         let mine = m.index(4, 1).unwrap();
-        m.keep(mine, Some(2), 0, true, 4, Vec::new());
+        m.keep(mine, Some(2), true, [u64::MAX; 3], 4, Vec::new());
         m.wrote_player(1, 0);
-        assert!(m.valid(mine, Some(2), 0).is_some());
+        assert!(m.valid(mine, Some(2)).is_some());
         m.wrote_player(2, 0);
-        assert!(m.valid(mine, Some(2), 0).is_none());
+        assert!(m.valid(mine, Some(2)).is_none());
     }
 
     #[test]

@@ -1097,3 +1097,28 @@ fn arguments_the_game_refuses() {
         assert_eq!(errors(body), want, "{body}");
     }
 }
+
+/// `__removed_from_ow2__` is OverPy's placeholder for a removed map, mode
+/// or hero (E0944, "removed from the game"); on any other enum it is an
+/// unknown member, as OverPy itself says.
+#[test]
+fn removed_placeholder_only_where_overpy_writes_it() {
+    let message = |body: &str| -> String {
+        let src = format!("globalvar x\nrule \"r\":\n    @Event eachPlayer\n{body}");
+        let (_, d) = compile(&[("main.opy", &src)]);
+        let e: Vec<_> = d
+            .list
+            .iter()
+            .filter(|x| x.code == "E0944")
+            .map(|x| x.message.clone())
+            .collect();
+        assert_eq!(e.len(), 1, "{body}: {e:?}");
+        e[0].clone()
+    };
+    for enm in ["Map", "Gamemode", "Hero"] {
+        let m = message(&format!("    x = {enm}.__removed_from_ow2__\n"));
+        assert!(m.contains("removed from the game"), "{enm}: {m}");
+    }
+    let m = message("    x = Button.__removed_from_ow2__\n");
+    assert!(m.contains("unknown member"), "{m}");
+}

@@ -1,0 +1,232 @@
+//! The guide-level examples of RFC 0001 (`entity`) and RFC 0002 (`ui`),
+//! as one small hill mode, checked with the current compiler:
+//!
+//!     cd docs/rfcs/sketches/demo && overrust check && overrust stats
+//!
+//! Glue rules are named `entity: ...` and `ui: ...` and numbered as in
+//! the RFCs (E1-E4, U1).
+
+use entity::{Fx, Marker, Hud, HudBar, WorldBar, WorldText, Pool, Throttle, Handle, drop, entities_free};
+
+const WIN_SCORE: Number = 100;
+const HILL_RADIUS: Number = 6;
+const TRAIL_MAX: Number = 48;
+/// Entity slots kept free for the mode's own effects and icons.
+const ENTITY_RESERVE: Number = 16;
+
+global hill_pos: Vector;
+global score1: Number;
+global score2: Number;
+global progress: Number;
+global capturer: Number;
+
+global hill_ring: Fx;
+global hill_flag: Marker;
+global hill_bar: WorldBar;
+global capture_bar: HudBar;
+global trails: Pool<Fx> = Pool::empty();
+global load: Throttle = Throttle::calm();
+
+player kills: Number;
+player best_streak: Number;
+player hill_time: Number;
+player aura: Fx;
+player tether: Fx;
+player personal: Hud;
+
+// ------------------------------------------------------------ entity examples
+
+fn place_hill(at: Vector) {
+    hill_ring.destroy();
+    hill_flag.destroy();
+    hill_pos = at;
+    // A catalog call (every argument by name, with the game's defaults),
+    // then adopt what it made.
+    create_effect(
+        visible_to: all_players(),
+        type: Effect::Ring,
+        color: Color::White,
+        position: hill_pos,
+        radius: HILL_RADIUS,
+        reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+    );
+    hill_ring = Fx::adopt();
+    // A shape helper: the position is a closure, so it stays a live read.
+    hill_flag = Marker::over(Icon::Flag, || hill_pos + vector(0, 3, 0), Color::White);
+}
+
+rule "Setup" {
+    place_hill(vector(0, 0, 0));
+    hill_bar = ui::bar_at(|| hill_pos + vector(0, 4, 0), || progress, || "Hill", Color::Yellow);
+    capture_bar = ui::bar_top(|| progress, || format!("Capturing: team {}", capturer), sort: 3);
+    let _ = ui::top(|| format!("Team 1: {} / {}", score1, WIN_SCORE), color: Color::Team1);
+    let _ = ui::top(|| format!("Team 2: {} / {}", score2, WIN_SCORE), sort: 1, color: Color::Team2);
+    // One text for the lobby: each player sees their own numbers.
+    let _ = ui::mine_left(
+        || format!("Kills: {}   Best streak: {}", local_player().kills, local_player().best_streak),
+    );
+    let _ = ui::panel_left(
+        || "Objective",
+        || "Hold the hill",
+        || format!("{} s on the hill", local_player().hill_time),
+        sort: 1,
+        color: Color::Yellow,
+    );
+    let _ = ui::score_row(0, |p| p.hill_time, Color::Orange);
+    let _ = ui::score_row(1, |p| p.hill_time);
+    let _ = ui::score_row(2, |p| p.hill_time);
+}
+
+rule "Move the hill" when is_button_held(host_player(), Button::Interact) {
+    place_hill(vector(10, 0, 10));
+}
+
+rule "Aura" on each_player(team: All, player: All)
+    when event_player().is_alive() && aura.is_none() {
+    aura = Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue);
+    // Created at the cap, it is none and the condition stays true: try
+    // again in a second (an Ongoing rule does not restart on its own).
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+rule "Tether" on each_player(team: All, player: All)
+    when event_player().is_alive() && tether.is_none() {
+    tether = Fx::beam(BeamEffect::GoodBeam, || event_player(), || hill_pos, Color::Yellow);
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+// The alternative to catalog + adopt: create and adopt in one call.
+global spark: Fx;
+
+rule "Spark (create and adopt in one call)"
+    when is_button_held(host_player(), Button::PrimaryFire) {
+    spark.destroy();
+    spark = Fx::effect(
+        || all_players(),
+        Effect::Sparkles,
+        Color::Yellow,
+        || hill_pos,
+        || 2,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+}
+
+// The pool is shared on purpose; W0608 is about values a rule expects to keep.
+#[allow(W0608)]
+rule "Trail" on each_player(team: All, player: All)
+    when event_player().is_alive() && load.allows(0) {
+    if entities_free(ENTITY_RESERVE) > 0 {
+        create_effect(
+            visible_to: all_players(),
+            type: Effect::Sphere,
+            color: Color::Red,
+            position: event_player().position(),
+            radius: 0.5,
+            reevaluation: EffectReevaluation::None,
+        );
+        trails.keep(Fx::adopt(), event_player(), TRAIL_MAX);
+    }
+    wait(0.5);
+    loop_if_condition_is_true();
+}
+
+rule "Kill removes the victim's tether" on final_blow(team: All, player: All) {
+    // `&mut` methods need a variable of this rule; another player's is dropped.
+    drop(victim().tether);
+    victim().tether = Fx::none();
+}
+
+// ------------------------------------------------------------ ui example: a text per player
+
+rule "Personal line (one text per player)" on each_player(team: All, player: All)
+    when personal.is_none() {
+    personal = ui::left_for(
+        || event_player(),
+        || format!("Time on hill: {} s", hill_time),
+        sort: 2,
+        color: Color::SkyBlue,
+    );
+}
+
+global free_texts: Number;
+global bonus: WorldText;
+
+rule "Text budget" when is_button_held(host_player(), Button::Reload) {
+    bonus.destroy();
+    if ui::texts_fit(12, reserve: 8) {
+        bonus = ui::label_at(|| hill_pos + vector(0, 2, 0), || "Bonus!");
+    }
+    free_texts = ui::texts_free(8);
+}
+
+// ------------------------------------------------------------ glue rules
+
+// E1: death destroys nothing in the game, so the mode decides what goes.
+// After "Kill removes the victim's tether" the tether is already none, so
+// this destroys Null: harmless only if in-game question 5 says so.
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    aura.destroy();
+    tether.destroy();
+    trails.release(event_player());
+}
+
+// E2: a player who leaves takes only an icon attached to them. A `left`
+// rule is a player rule, so the compiler keeps a loop's counters in the
+// leaver's own player variables: `release_gone` there depends on in-game
+// question 8. This version only raises a flag, and a global rule sweeps
+// the pool with global temporaries.
+global sweep: Bool;
+
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pool" when sweep {
+    sweep = false;
+    // Whether the leaver still exists during its own `left` tick is
+    // in-game question 2; a tick later it does not (facts paste F5e).
+    wait(0.016);
+    trails.release_gone();
+    // Another leave during the wait set the flag again: sweep again.
+    loop_if_condition_is_true();
+}
+
+// E2b: the leaver's own handles. Reading them at all depends on in-game
+// question 1 (the work packages' question 8); if no, keep these in pools.
+rule "entity: leaver's handles" on left(team: All, player: All) {
+    aura.destroy();
+    tether.destroy();
+}
+
+// U1: the per-player text, on leave (the game keeps it). Question 8 too.
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    personal.destroy();
+}
+
+// E3: a reset destroys what the round made: the pool and every player's
+// handles (another player's handle is dropped by value, then reset).
+rule "Round reset" when is_button_held(host_player(), Button::Ultimate) {
+    trails.clear();
+    for p in all_players() {
+        drop(p.aura);
+        p.aura = Fx::none();
+        drop(p.tether);
+        p.tether = Fx::none();
+    }
+}
+
+// E4: the throttle's one loop, and what this mode does with it.
+rule "entity: load" {
+    loop {
+        load.update(180, 240, 20);
+        wait(0.5);
+    }
+}
+
+rule "Slow motion when overloaded" when load.level() == 2 {
+    set_slow_motion(70);
+    wait_until(load.level() < 2, 99999);
+    set_slow_motion(100);
+}

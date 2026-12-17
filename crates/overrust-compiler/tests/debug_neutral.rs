@@ -171,21 +171,24 @@ fn random_programs_debug_info_and_observer_change_nothing() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(100);
-    let mut bad = Vec::new();
+    // The first `programs` seeds that render, then each judged in parallel.
+    let mut texts = Vec::new();
     let mut seed = 0;
-    let mut done = 0;
-    while done < programs {
+    while (texts.len() as u64) < programs {
         seed += 1;
         let p = v03::generate::program(seed);
-        let Ok(Some(text)) = std::panic::catch_unwind(|| v03::render::render(&p)) else {
-            continue;
-        };
-        done += 1;
+        if let Ok(Some(text)) = std::panic::catch_unwind(|| v03::render::render(&p)) {
+            texts.push((seed, text));
+        }
+    }
+    let judged = common::par_map(&texts, |(seed, text)| {
+        let (seed, text) = (*seed, text.as_str());
+        let mut bad = Vec::new();
         for (label, opts) in common::modes() {
-            let plain = compile_str("p.ovr", &text, opts).0;
+            let plain = compile_str("p.ovr", text, opts).0;
             let debug = compile_str(
                 "p.ovr",
-                &text,
+                text,
                 Options {
                     debug_info: true,
                     ..opts
@@ -210,7 +213,9 @@ fn random_programs_debug_info_and_observer_change_nothing() {
                 }
             }
         }
-    }
+        bad
+    });
+    let bad: Vec<String> = judged.into_iter().flatten().collect();
     assert!(
         bad.is_empty(),
         "{} differences:\n{}",

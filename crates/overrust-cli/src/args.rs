@@ -2,7 +2,13 @@
 
 use crate::help::{self, USAGE};
 use overrust_compiler::Options;
+use overrust_workshop::sim::prices::fitted;
+use overrust_workshop::sim::prices::table::Table;
 use std::path::PathBuf;
+
+/// How often `overrust watch` looks at its files, unless `--poll` says.
+/// Here, not in `watch`, which the wasm build leaves out.
+pub(crate) const WATCH_POLL_MS: u64 = 250;
 
 /// How long `analyze --simulate` runs each scenario without `--seconds`.
 pub(crate) const ANALYZE_SECONDS: f64 = 60.0;
@@ -17,6 +23,7 @@ pub(crate) enum Command {
     Explain,
     Test,
     Analyze,
+    Watch,
 }
 
 impl Command {
@@ -30,6 +37,7 @@ impl Command {
             Command::Explain => "explain",
             Command::Test => "test",
             Command::Analyze => "analyze",
+            Command::Watch => "watch",
         }
     }
 }
@@ -44,15 +52,36 @@ pub(crate) struct Args {
     pub(crate) opts: Options,
     pub(crate) color: Option<bool>,
     pub(crate) quiet: bool,
+    /// `--all-diagnostics`: print every diagnostic, not the first few of
+    /// each code.
+    pub(crate) all_diagnostics: bool,
+    /// `--copy`: put the output on the clipboard.
+    pub(crate) copy: bool,
+    /// `-o -`: the output goes to standard output even with `--copy`.
+    pub(crate) stdout: bool,
+    /// `watch --poll MS`: how often the files are looked at.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) poll_ms: u64,
     pub(crate) seconds: f64,
+    /// `simulate --json --limit N`: at most this many effects are written.
+    pub(crate) limit: Option<usize>,
     /// `--message-format json`.
     pub(crate) json: bool,
     /// `cost --conditions MODEL`: the condition model of the rankings.
     pub(crate) conditions: overrust_workshop::sim::ConditionModel,
     /// `cost --prices FILE`: prices measured in game.
     pub(crate) prices: Option<PathBuf>,
-    /// `cost --json`: the report as JSON.
+    /// `cost --prices fitted-2026-12-13`: a fitted price table, in load
+    /// units, in place of a prices file.
+    pub(crate) fitted: Option<Table>,
+    /// `cost --json`, `simulate --json`: the report as JSON.
     pub(crate) cost_json: bool,
+    /// `stats --by-function`: where the elements go, by source function.
+    pub(crate) by_function: bool,
+    /// `stats --variables`: where the variables go.
+    pub(crate) variables: bool,
+    /// `stats --top N`: rows of `--by-function` (0: every one).
+    pub(crate) top: usize,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
     /// `--exact`: the filter is a whole test name.
@@ -74,6 +103,9 @@ pub(crate) struct Args {
     pub(crate) fix: bool,
     /// `--fix-guesses`: `--fix`, with the fixes that are guesses too.
     pub(crate) fix_guesses: bool,
+    /// `--optimise`: measure Workshop text after the optimiser has been at
+    /// it, not as it is written.
+    pub(crate) optimise: bool,
     /// `--locked` and `--offline`, for a program in a project.
     pub(crate) flags: crate::project::Flags,
 }
@@ -329,11 +361,18 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut opts = Options::default();
     let mut color = None;
     let mut quiet = false;
+    let mut all_diagnostics = false;
+    let mut copy = false;
+    let mut stdout = false;
+    let mut poll_ms = WATCH_POLL_MS;
     let mut seconds = 10.0;
     let mut json = false;
     let mut conditions = overrust_workshop::sim::ConditionModel::default();
     let mut prices = None;
+    let mut fitted = None;
     let mut cost_json = false;
+    let (mut by_function, mut variables, mut top) = (false, false, STATS_TOP);
+    let mut top_set = false;
     let mut filter = None;
     let mut exact = false;
     let mut test = None;
@@ -345,6 +384,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut flags = crate::project::Flags::default();
     let (mut fix, mut fix_guesses) = (false, false);
     let mut simulate = false;
+    let mut optimise = false;
+    let mut limit = None;
     let mut seconds_set = false;
     let mut help = false;
     let mut tables: Vec<&'static overrust_compiler::po::Translation> = Vec::new();
@@ -360,14 +401,34 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
+                stdout = o == "-";
                 output = (o != "-").then(|| PathBuf::from(o));
-                only.push(("-o", &[Command::Compile]));
+                only.push(("-o", &[Command::Compile, Command::Watch]));
             }
             "--source-map" => {
                 let o = it.next().ok_or("`--source-map` needs a file name")?;
                 source_map = Some(PathBuf::from(o));
                 only.push(("--source-map", &[Command::Compile]));
             }
+            "--copy" => {
+                if cfg!(target_arch = "wasm32") {
+                    return Err("`--copy` is not available in the wasm build".into());
+                }
+                copy = true;
+                only.push(("--copy", &[Command::Compile, Command::Watch]));
+            }
+            "--poll" => {
+                let v = it.next().ok_or("`--poll` needs a number of milliseconds")?;
+                poll_ms = v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (10..=60_000).contains(n))
+                    .ok_or_else(|| {
+                        format!("`--poll` needs milliseconds from 10 to 60000, not `{v}`")
+                    })?;
+                only.push(("--poll", &[Command::Watch]));
+            }
+            "--all-diagnostics" => all_diagnostics = true,
             "--message-format" => {
                 json = match it.next().as_deref() {
                     Some("human") => false,
@@ -376,6 +437,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--no-opt" => opts.optimize = false,
+            "--optimise" | "--optimize" => {
+                optimise = true;
+                only.push(("--optimise", &[Command::Stats, Command::Cost]));
+            }
             s if s.starts_with("--no-opt=") => {
                 let list = &s["--no-opt=".len()..];
                 if list == "help" {
@@ -401,7 +466,16 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 let v = it
                     .next()
                     .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
+                // Every build takes it: profile-guided decisions use the list.
                 opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
+            }
+            "--limit" => {
+                let v = it.next().ok_or("`--limit` needs a number")?;
+                limit = Some(
+                    v.parse::<usize>()
+                        .map_err(|_| format!("`--limit` needs a whole number, not `{v}`"))?,
+                );
+                only.push(("--limit", &[Command::Simulate]));
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
@@ -443,14 +517,32 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 only.push(("--conditions", &[Command::Cost]));
             }
             "--prices" => {
-                prices = Some(PathBuf::from(
-                    it.next().ok_or("`--prices` needs a prices file")?,
-                ));
+                let v = it.next().ok_or("`--prices` needs a prices file")?;
+                (prices, fitted) = price_table(&v)?;
                 only.push(("--prices", &[Command::Cost]));
             }
             "--json" => {
                 cost_json = true;
-                only.push(("--json", &[Command::Cost]));
+                only.push((
+                    "--json",
+                    &[Command::Cost, Command::Simulate, Command::Stats],
+                ));
+            }
+            "--by-function" => {
+                by_function = true;
+                only.push(("--by-function", &[Command::Stats]));
+            }
+            "--variables" => {
+                variables = true;
+                only.push(("--variables", &[Command::Stats]));
+            }
+            "--top" => {
+                let v = it.next().ok_or("`--top` needs a number")?;
+                top = v
+                    .parse()
+                    .map_err(|_| format!("`--top` needs a whole number, not `{v}`"))?;
+                top_set = true;
+                only.push(("--top", &[Command::Stats]));
             }
             "--fix" => {
                 fix = true;
@@ -515,6 +607,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                         Command::Cost,
                         Command::Explain,
                         Command::Test,
+                        Command::Watch,
                     ],
                 ));
             }
@@ -550,6 +643,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     return Ok(Parsed::ExperimentalHelp);
                 }
                 for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if let Some(w) = overrust_compiler::experimental::deprecation(name) {
+                        eprintln!("warning: {w}");
+                    }
                     if !opts.experimental.enable(name) {
                         return Err(format!(
                             "unknown experimental flag `{name}` (try `--experimental help`)"
@@ -563,7 +659,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .next()
                     .ok_or("`--workshop-language` needs a language code or a table file")?;
                 opts.emit.lang = Some(workshop_language(&v)?);
-                only.push(("--workshop-language", &[Command::Compile]));
+                only.push(("--workshop-language", &[Command::Compile, Command::Watch]));
             }
             "--translation" => {
                 let v = it
@@ -598,6 +694,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "explain" => Command::Explain,
                     "test" => Command::Test,
                     "analyze" | "analyse" => Command::Analyze,
+                    "watch" if cfg!(target_arch = "wasm32") => {
+                        return Err("`watch` is not available in the wasm build".into());
+                    }
+                    "watch" => Command::Watch,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -621,6 +721,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
+    if optimise && !opts.optimize {
+        return Err("`--optimise` and `--no-opt` contradict each other".into());
+    }
     if exact && filter.is_none() {
         return Err("`--exact` needs `--filter`".into());
     }
@@ -639,6 +742,12 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             });
         }
     }
+    if top_set && !by_function {
+        eprintln!("warning: `--top` limits the rows of `--by-function`, which was not given");
+    }
+    if cmd == Command::Stats && (by_function || variables || cost_json) {
+        opts.account = true;
+    }
     Ok(Parsed::Run(Box::new(Args {
         cmd,
         input,
@@ -647,11 +756,20 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         opts,
         color,
         quiet,
+        all_diagnostics,
+        copy,
+        stdout,
+        poll_ms,
         seconds,
+        limit,
         json,
         conditions,
         prices,
+        fitted,
         cost_json,
+        by_function,
+        variables,
+        top,
         filter,
         exact,
         test,
@@ -662,6 +780,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         deny,
         fix,
         fix_guesses,
+        optimise,
         flags,
     })))
 }
@@ -683,6 +802,9 @@ fn passes_help() -> String {
     );
     s
 }
+
+/// Rows `stats --by-function` prints unless `--top` says otherwise.
+pub(crate) const STATS_TOP: usize = 20;
 
 /// The longest simulation `--seconds` asks for: ten million ticks.
 pub(crate) const MAX_SECONDS: f64 = 160_000.0;
@@ -798,6 +920,26 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
     Ok(Box::leak(Box::new(lang)))
 }
 
+/// What `cost --prices` names: a built-in table (`registered`, today's
+/// units, which print no load; a fitted table) or a prices file.
+fn price_table(v: &str) -> Result<(Option<PathBuf>, Option<Table>), String> {
+    if v == fitted::REGISTERED {
+        return Ok((None, None));
+    }
+    if let Some(t) = Table::parse(v) {
+        return Ok((None, Some(t)));
+    }
+    if v.starts_with("fitted-") {
+        return Err(format!(
+            "no price table `{v}`: the tables are `{}`, `{}` and the superseded `{}` (or give a prices file)",
+            fitted::REGISTERED,
+            Table::Dec2026Refit.name(),
+            Table::Dec2026.name()
+        ));
+    }
+    Ok((Some(PathBuf::from(v)), None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,5 +970,47 @@ mod tests {
         };
         assert!(a.opts.analysis != overrust_compiler::analysis::Level::Off);
         assert!(run(&["analyze", "x.ovr", "--no-analysis"]).is_err());
+    }
+
+    #[test]
+    fn copy_and_watch_options_belong_to_their_commands() {
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr", "--copy"]) else {
+            panic!("compile --copy");
+        };
+        assert!(a.copy && !a.stdout);
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr", "--copy", "-o", "-"]) else {
+            panic!("compile --copy -o -");
+        };
+        assert!(a.copy && a.stdout);
+        assert!(run(&["check", "x.ovr", "--copy"]).is_err());
+        let Ok(Parsed::Run(a)) = run(&["watch", "x.ovr", "--poll", "50", "-o", "out.txt"]) else {
+            panic!("watch");
+        };
+        assert!(a.cmd == Command::Watch && a.poll_ms == 50 && a.output.is_some());
+        assert!(run(&["compile", "x.ovr", "--poll", "50"]).is_err());
+        assert!(run(&["watch", "x.ovr", "--poll", "1"]).is_err());
+        let Ok(Parsed::Run(a)) = run(&["check", "x.ovr", "--all-diagnostics"]) else {
+            panic!("check --all-diagnostics");
+        };
+        assert!(a.all_diagnostics);
+    }
+
+    #[test]
+    fn price_tables_are_named_or_files() {
+        use std::path::PathBuf;
+        assert_eq!(price_table("registered"), Ok((None, None)));
+        assert_eq!(
+            price_table("fitted-2026-12"),
+            Ok((None, Some(Table::Dec2026)))
+        );
+        assert_eq!(
+            price_table("fitted-2026-12-13"),
+            Ok((None, Some(Table::Dec2026Refit)))
+        );
+        assert_eq!(
+            price_table("p.toml"),
+            Ok((Some(PathBuf::from("p.toml")), None))
+        );
+        assert!(price_table("fitted-2027-01").is_err());
     }
 }

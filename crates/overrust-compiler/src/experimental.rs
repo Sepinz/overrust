@@ -40,8 +40,6 @@ pub struct Experimental {
     pub operand_order: bool,
     /// Move hero, team and slot conditions of `Each Player` rules into the event filter (v0.9).
     pub event_filter: bool,
-    /// Turn `Each Player` rules that use no player value into one global rule, where proved (v0.9).
-    pub global_rules: bool,
     /// The full `loop-builtins` (O6): also loops over a global known to be
     /// an array only from the first rule. The conservative form is a
     /// default pass (`crate::passes`) since the v0.9 promotion audit.
@@ -65,6 +63,14 @@ pub struct Experimental {
     /// the start of the globals' initialisation, and read it there, where
     /// that saves elements (Phase II B6).
     pub const_tables: bool,
+    /// Write the numbers 0 and 1 as `False`/`True` where a parameter is
+    /// typed Number: one element less each (size study P1 prototype).
+    pub const_forms: bool,
+    /// Write a constant array of plain strings as one text split at run
+    /// time (size study P1 prototype).
+    pub pack_strings: bool,
+    /// Write an `If` of one action as `Skip If` (size study P1 prototype).
+    pub skip_if: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -98,11 +104,6 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "event-filter",
         "A22, load O3",
         "move hero, team and slot conditions of `Each Player` rules into the event filter",
-    ),
-    (
-        "global-rules",
-        "A23, load O4",
-        "turn `Each Player` rules that use no player value into one global rule (no case proved yet: a no-op)",
     ),
     (
         "loop-builtins",
@@ -139,17 +140,50 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "T1 to T7",
         "set each constant array written more than once in one global at the start, where that saves elements",
     ),
+    (
+        "const-forms",
+        "size study P1",
+        "write 0 and 1 as False and True where a parameter is typed Number (one element less each)",
+    ),
+    (
+        "pack-strings",
+        "size study P1",
+        "write a constant array of plain strings as one text split at run time",
+    ),
+    (
+        "skip-if",
+        "size study P1",
+        "write an `If` of one action as `Skip If` with the count `True` (one element less)",
+    ),
 ];
+
+/// Flags that were retired and are still accepted, so that scripts keep
+/// working: `(flag name, what to tell the user)`. Enabling one does
+/// nothing; the command line warns ([`deprecation`]).
+pub const RETIRED: &[(&str, &str)] = &[(
+    "global-rules",
+    "it did nothing (no case could be proved safe, see docs/optimisation.md) and has been removed; drop it from the command line",
+)];
+
+/// The warning for a retired flag, `None` for any other name.
+pub fn deprecation(name: &str) -> Option<String> {
+    RETIRED
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(n, why)| format!("`--experimental {n}` is deprecated: {why}"))
+}
 
 /// `(flag name, what is not yet known)`, in the order of [`FLAGS`]: why
 /// the flag is not a default. Shown by `--experimental help`.
 pub const LIMITS: &[(&str, &str)] = &[
     (
         "outline",
-        "Behaviour is verified (A10), but each run of an outlined sequence \
-         adds a Call Subroutine, and the server cost of a call is not yet \
-         measured: the price used (0.25 elements per call per second) is an \
-         estimate. It may raise server load in rules that run often.",
+        "Behaviour is verified (A10), and `--goal size` runs it by default \
+         (calls are free there). Each run of an outlined sequence adds a \
+         Call Subroutine, and the server cost of a call is not yet \
+         measured: the price used under other goals (0.25 elements per \
+         call per second) is an estimate. It may raise server load in \
+         rules that run often.",
     ),
     (
         "condition-order",
@@ -182,10 +216,6 @@ pub const LIMITS: &[(&str, &str)] = &[
         "Applied only to `Ongoing - Each Player` rules that cannot be running when a player changes hero, team or slot (no wait or loop) and never read their own conditions, so whether a filter stops a running rule does not matter. Assumes a player who comes to match the filter starts the rule as the condition turning true would (A22), and that the filter is cheaper than the condition (load experiment O3).",
     ),
     (
-        "global-rules",
-        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; and the global rules' first pass runs before any player is present, measured in game). See docs/optimisation.md.",
-    ),
-    (
         "loop-builtins",
         "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick: global rules run in list order (E9), and the global rules' first pass runs before any player is present, so before any player rule (`s1-init-order`, 2026-12-07). Both are measured, but the case has not been promoted; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
     ),
@@ -213,6 +243,18 @@ pub const LIMITS: &[(&str, &str)] = &[
         "const-tables",
         "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). T1 to T7 passed in game on 2026-12-10 (verify/const-tables.ovr). The in-game load A/B of the same day did not show the tables neutral, so the flag stays off by default (docs/qualification/phase2-B6.md). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
     ),
+    (
+        "const-forms",
+        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`). Check A11 measured `True`, `False` and `Null` in arithmetic and comparisons, not a Bool where a parameter wants a Number; until a check does, the flag stays off.",
+    ),
+    (
+        "pack-strings",
+        "A prototype of the size study (P1). An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16). The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. Assumes the parts of `String Split` equal the literals, which was measured for numbers' digits and punctuation, not for letter case or runs of spaces; and the load of splitting each time the array is evaluated is not measured.",
+    ),
+    (
+        "skip-if",
+        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`; not `Is Alive`/`Is Dead`, which A9 did not check for a Null player, one who left, or hero select; F5a, F5c, F5d of 2026-12-12 did (F5e unexplained), so they could be added). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
+    ),
 ];
 
 impl Experimental {
@@ -233,7 +275,6 @@ impl Experimental {
             "f32-fold" => &mut self.f32_fold,
             "operand-order" => &mut self.operand_order,
             "event-filter" => &mut self.event_filter,
-            "global-rules" => &mut self.global_rules,
             "loop-builtins" => &mut self.loop_builtins,
             "no-churn" => &mut self.no_churn,
             "reevaluation" => &mut self.reevaluation,
@@ -241,6 +282,9 @@ impl Experimental {
             "inspector-off" => &mut self.inspector_off,
             "packed-structs" => &mut self.packed_structs,
             "const-tables" => &mut self.const_tables,
+            "const-forms" => &mut self.const_forms,
+            "pack-strings" => &mut self.pack_strings,
+            "skip-if" => &mut self.skip_if,
             _ => return None,
         })
     }
@@ -256,8 +300,13 @@ impl Experimental {
     }
 
     /// Enables a flag by name (`all` enables every flag). Returns false for
-    /// an unknown name.
+    /// an unknown name. A retired flag ([`RETIRED`]) is accepted and does
+    /// nothing.
     pub fn enable(&mut self, name: &str) -> bool {
+        // A retired flag is accepted and does nothing.
+        if RETIRED.iter().any(|(n, _)| *n == name) {
+            return true;
+        }
         if name == "all" {
             *self = Self::all();
             return true;
@@ -295,7 +344,6 @@ impl Experimental {
             self.f32_fold,
             self.operand_order,
             self.event_filter,
-            self.global_rules,
             self.loop_builtins,
             self.no_churn,
             self.reevaluation,
@@ -303,6 +351,9 @@ impl Experimental {
             self.inspector_off,
             self.packed_structs,
             self.const_tables,
+            self.const_forms,
+            self.pack_strings,
+            self.skip_if,
         ];
         FLAGS
             .iter()
@@ -333,6 +384,12 @@ mod tests {
         }
         let mut x = Experimental::default();
         assert!(!x.enable("bogus"));
+        // A retired flag is accepted, changes nothing and is not listed.
+        assert!(x.enable("global-rules"));
+        assert!(x.enabled().is_empty());
+        assert!(deprecation("global-rules").unwrap().contains("deprecated"));
+        assert!(deprecation("outline").is_none());
+        assert!(!FLAGS.iter().any(|f| RETIRED.iter().any(|r| r.0 == f.0)));
         assert!(x.enable("all"));
         assert_eq!(x.enabled().len(), FLAGS.len());
         // `enabled` lists the fields in the order of FLAGS.

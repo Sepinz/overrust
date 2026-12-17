@@ -1,6 +1,6 @@
 //! Targeted tests of the server-load rewrites O3 (`event-filter`), O7
-//! (`no-churn`) and O8 (`reevaluation`), and of O4 (`global-rules`)
-//! staying a no-op: for each, programs that must be rewritten (the
+//! (`no-churn`) and O8 (`reevaluation`), and that the retired O4
+//! flag (`global-rules`) is still accepted and does nothing: for each, programs that must be rewritten (the
 //! Workshop text has the new form and the simulator sees the same
 //! behaviour in every world, including the test world where bots join
 //! late, leave, die and change hero and team), and near misses that must
@@ -647,7 +647,7 @@ fn event_filter_leaves_near_misses() {
 }
 
 // ---------------------------------------------------------------------
-// O4 global-rules: a documented no-op.
+// O4 global-rules: retired. The flag is still accepted, and does nothing.
 
 #[test]
 fn global_rules_changes_nothing() {

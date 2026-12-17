@@ -542,7 +542,7 @@ impl Item {
 }
 
 /// A parsed file.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Ast {
     pub exprs: Vec<Expr>,
     pub items: Vec<Item>,
@@ -593,6 +593,9 @@ pub struct Packages {
     pub globs: Vec<Vec<u16>>,
     /// The Workshop name of a dependency's variable or subroutine.
     pub workshop_names: FxHashMap<(u16, Sym), Sym>,
+    /// The first package read only for tests: it and those after it are
+    /// not in what `compile` gives, so they shape no part of the mode.
+    pub tests_only_from: Option<u16>,
 }
 
 impl Packages {

@@ -47,6 +47,7 @@
       "begin": "#!?\\[",
       "end": "\\]",
       "patterns": [
+        { "name": "storage.modifier.subroutine.overrust", "match": "\\bsubroutine\\b" },
         { "name": "entity.name.function.attribute.overrust", "match": "\\b[a-z_][a-z0-9_]*\\b" },
         { "include": "#numbers" },
         { "include": "#strings" }
@@ -95,6 +96,13 @@
           }
         },
         {
+          "match": "\\b(trait)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.trait.overrust" },
+            "2": { "name": "entity.name.type.trait.overrust" }
+          }
+        },
+        {
           "match": "\\b(global|player)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=:|=|;)",
           "captures": {
             "1": { "name": "storage.type.overrust" },
@@ -134,7 +142,8 @@
           "name": "keyword.other.overrust",
           "match": "\\b(rule|fn|let|mut|const|global|player|enum|mod|use|pub|settings|as|struct|impl)\\b"
         },
-        { "name": "variable.language.self.overrust", "match": "\\b(self|Self)\\b" }
+        { "name": "variable.language.self.overrust", "match": "\\b(self|Self)\\b" },
+        { "name": "variable.other.enummember.option.overrust", "match": "\\b(Some|None)\\b" }
       ]
     },
     "paths": {
@@ -157,7 +166,7 @@
       "patterns": [
         {
           "name": "support.type.primitive.overrust",
-          "match": "\\b(Any|Number|Num|Bool|String|Str|Vector|Vec3|Player|Team|Hero|Button|Color|Map|GameMode|EntityId|TextId|DamageModId|HealModId|DamageOverTimeId|DotId|HealOverTimeId|HotId|HealthPoolId|Array)\\b"
+          "match": "\\b(Any|Number|Num|Bool|String|Str|Vector|Vec3|Player|Team|Hero|Button|Color|Map|GameMode|EntityId|TextId|DamageModId|HealModId|DamageOverTimeId|DotId|HealOverTimeId|HotId|HealthPoolId|Array|Option)\\b"
         },
         { "name": "variable.other.constant.overrust", "match": "\\b[A-Z][A-Z0-9_]+\\b" },
         { "name": "entity.name.type.overrust", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" }

@@ -120,7 +120,11 @@ fn a_trait_method_is_the_method_of_the_type_it_is_called_on() {
 #[test]
 fn an_unmet_bound_is_e0541() {
     let src = format!("{TRAITS}rule \"R\" {{ out = best(true, false).len(); }}");
-    assert_eq!(codes(&src), ["E0541"]);
+    // The instantiation with `Bool` is lowered too, and its receivers are
+    // checked: `a.score()` finds no `Scored` method on a `Bool`.
+    let c = codes(&src);
+    assert_eq!(c[0], "E0541");
+    assert!(c[1..].iter().all(|c| *c == "E0451"), "{c:?}");
 }
 
 #[test]

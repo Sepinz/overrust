@@ -1,0 +1,356 @@
+settings
+{
+    main {
+        Description: "OverRust library facts P1: the text cap. Stand still; the report appears about 40 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: made
+		7: fresh
+		8: nulls
+		9: last_id
+		10: held
+		11: e0
+		12: t0
+		13: t0_kind
+		14: t1_kind
+		15: t1_count
+		16: t1_fill
+		17: t2_world
+		18: t2_bar
+		19: t2_wbar
+		20: t3_count
+		21: t4_hud
+		22: t4_bar
+		23: t4_world
+		24: t4_count
+		25: t4_one
+		26: t5_kind
+		27: t5_count
+		28: a
+		29: detail
+		30: detail_2
+		31: detail_3
+		32: detail_4
+		33: detail_5
+		34: detail_6
+		35: detail_7
+		36: detail_8
+		37: make_texts_n
+		38: _hoist38
+}
+
+subroutines
+{
+	0: make_effects
+	1: make_texts
+	2: make_bars
+	3: make_world
+	4: clear_all
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.last_id = Null;
+		Global.held = Null;
+		Global.a = Null;
+	}
+}
+
+rule("P1 text cap")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Call Subroutine(clear_all);
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("P1 T0: the entity cap"));
+		Call Subroutine(make_effects);
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Created Entity;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+		Global.t0_kind = (Last Created Entity == Null) ? 1 : ((Last Created Entity == Global.a) ? 0 : 2);
+		Call Subroutine(clear_all);
+		Global.stage = 2;
+		Small Message(All Players(All Teams), Custom String("P1 T1: a HUD text at the text cap"));
+		Global.t0 = Text Count;
+		Global.make_texts_n = 128;
+		Call Subroutine(make_texts);
+		Global.t1_fill = Text Count - Global.t0;
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Text ID;
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.t1_kind = (Last Text ID == Null) ? 1 : ((Last Text ID == Global.a) ? 0 : 2);
+		Wait(0.25, Ignore Condition);
+		Global.t1_count = Text Count - Global.t0;
+		Global.stage = 3;
+		Small Message(All Players(All Teams), Custom String("P1 T2: in-world text and bars at the cap"));
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Text ID;
+		Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+		Global.t2_world = (Last Text ID == Null) ? 1 : ((Last Text ID == Global.a) ? 0 : 2);
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Text ID;
+		Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Global.t2_bar = (Last Text ID == Null) ? 1 : ((Last Text ID == Global.a) ? 0 : 2);
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Text ID;
+		Create Progress Bar In-World Text(Null, 50, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Global.t2_wbar = (Last Text ID == Null) ? 1 : ((Last Text ID == Global.a) ? 0 : 2);
+		Global.stage = 4;
+		Small Message(All Players(All Teams), Custom String("P1 T3: destroy Last Text ID after a refusal"));
+		Wait(0.016, Ignore Condition);
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Destroy HUD Text(Last Text ID);
+		Wait(0.25, Ignore Condition);
+		Global.t3_count = Text Count - Global.t0;
+		Call Subroutine(clear_all);
+		Global.stage = 5;
+		Small Message(All Players(All Teams), Custom String("P1 T4: bars and in-world texts against the 128"));
+		Global.t0 = Text Count;
+		Create HUD Text(All Players(All Teams), Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Wait(0.25, Ignore Condition);
+		Global.t4_one = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Wait(0.25, Ignore Condition);
+		Global.t0 = Text Count;
+		Global.make_texts_n = 100;
+		Call Subroutine(make_texts);
+		Global.t4_hud = Global.fresh;
+		Call Subroutine(make_bars);
+		Global.t4_bar = Global.fresh;
+		Call Subroutine(make_world);
+		Global.t4_world = Global.fresh;
+		Global.t4_count = Text Count - Global.t0;
+		Call Subroutine(clear_all);
+		Global.stage = 6;
+		Small Message(All Players(All Teams), Custom String("P1 T5: a freed text slot in the same tick"));
+		Global.t0 = Text Count;
+		Global.make_texts_n = 128;
+		Call Subroutine(make_texts);
+		Wait(0.016, Ignore Condition);
+		Global.a = Last Text ID;
+		Destroy HUD Text(Global.held);
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.t5_kind = (Last Text ID == Null) ? 1 : ((Last Text ID == Global.a) ? 0 : 2);
+		Wait(0.25, Ignore Condition);
+		Global.t5_count = Text Count - Global.t0;
+		Global.stage = 90;
+		Call Subroutine(clear_all);
+		Create HUD Text(All Players(All Teams), Custom String("P1 textcap  {0} passed  {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}   INFO rows name the hypothesis each reading matches", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.detail = Custom String("kind {0} (1)   0 same id, 1 Null, 2 new id; repeats E3c", Global.t0_kind);
+		If(Global.t0_kind == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T0 refused effect: LCE Null"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T0 refused effect: LCE Null"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.detail_2 = Custom String("Text Count {0} after 128, {1} after one more (128, 128)", Global.t1_fill, Global.t1_count);
+		If((Global.t1_fill == 128) && (Global.t1_count == 128));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T1 128 HUD texts fill the pool"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T1 128 HUD texts fill the pool"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.detail_3 = Custom String("Last Text ID kind {0}: {1}   0 kept the previous id (L1), 1 Null, 2 new id", Global.t1_kind, (Global.t1_kind == 0) ? Custom String("keep") : ((Global.t1_kind == 1) ? Custom String("null") : Custom String("neither: no refusal")));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T1 HUD text at the cap (C11)"), Global.detail_3, Null, Right, 3, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_4 = Custom String("in-world {0}, bar {1}, in-world bar {2}   each 0 keep, 1 Null, 2 new (bars 2: C3 no)", Global.t2_world, Global.t2_bar, Global.t2_wbar);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T2 other texts at the cap (C11)"), Global.detail_4, Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist38 = Custom String("neither");
+		Global.detail_5 = Custom String("Text Count {0}: {1}   127 under C11 keep, 128 under null", Global.t3_count, (Global.t3_count == 127) ? Custom String("the hazard is live (another text went)") : ((Global.t3_count == 128) ? Custom String("nothing removed") : Global._hoist38));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T3 destroy LTI after a refusal"), Global.detail_5, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_6 = Custom String("Text Count +{0} (1); repeats E1b", Global.t4_one);
+		If(Global.t4_one == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  T4 one text for all counts 1"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  T4 one text for all counts 1"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.detail_7 = Custom String("new ids HUD {0}, bars {1}, in-world {2}", Global.t4_hud, Global.t4_bar, Custom String("{0}; Text Count {1}: {2}", Global.t4_world, Global.t4_count, ((Global.t4_bar == 28) && (Global.t4_count == 128)) ? Custom String("bars share (100 28 0, 128)") : ((Global.t4_bar == 100) ? Custom String("bars do not share (100 100 28, 228)") : Global._hoist38)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T4 bars against the 128 (C3)"), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_8 = Custom String("kind {0}, Text Count {1}: C9 {2}   yes: 2 and 128; no: 0 or 1 and 127", Global.t5_kind, Global.t5_count, ((Global.t5_kind == 2) && (Global.t5_count == 128)) ? Custom String("yes") : ((Global.t5_count == 127) ? Custom String("no") : Global._hoist38));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  T5 freed text slot, same tick"), Global.detail_8, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}
+
+rule("make_effects")
+{
+	event
+	{
+		Subroutine;
+		make_effects;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Created Entity;
+		While(Global.made < 128);
+			Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, None);
+			If(Last Created Entity == Null);
+				Global.nulls += 1;
+			Else If(Last Created Entity != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Created Entity;
+			End;
+			Global.last_id = Last Created Entity;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_texts")
+{
+	event
+	{
+		Subroutine;
+		make_texts;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.nulls = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < Global.make_texts_n);
+			Create HUD Text(Null, Custom String(""), Null, Null, Right, 60, Color(White), Color(White), Color(White), None, Default Visibility);
+			If(Last Text ID == Null);
+				Global.nulls += 1;
+			Else If(Last Text ID != Global.last_id);
+				Global.fresh += 1;
+				Global.held = Last Text ID;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_bars")
+{
+	event
+	{
+		Subroutine;
+		make_bars;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < 100);
+			Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("make_world")
+{
+	event
+	{
+		Subroutine;
+		make_world;
+	}
+
+	actions
+	{
+		Global.made = 0;
+		Global.fresh = 0;
+		Global.last_id = Last Text ID;
+		While(Global.made < 100);
+			Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+			If((Last Text ID != Null) && (Last Text ID != Global.last_id));
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 8) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.25, Ignore Condition);
+	}
+}
+
+rule("clear_all")
+{
+	event
+	{
+		Subroutine;
+		clear_all;
+	}
+
+	actions
+	{
+		Destroy All HUD Text;
+		Destroy All In-World Text;
+		Destroy All Progress Bar HUD Text;
+		Destroy All Progress Bar In-World Text;
+		Destroy All Effects;
+		Destroy All Icons;
+		Wait(0.5, Ignore Condition);
+	}
+}

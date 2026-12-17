@@ -779,6 +779,7 @@ impl Lowerer<'_> {
         for ms in self.plain_methods.values() {
             v.extend(ms.iter().filter(|(m, _)| *m == name).map(|(_, f)| *f));
         }
+        v.retain(|&f| !self.tests_only(self.ast.items[self.fns[f].item].span));
         v
     }
 
@@ -926,7 +927,7 @@ impl Lowerer<'_> {
                 "a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"
             ));
         }
-        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+        if self.subroutine_names.len() >= self.room {
             self.err(
                 "E0309",
                 format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
@@ -970,6 +971,14 @@ impl Lowerer<'_> {
             sub,
             ctx: Context::Global,
             mixed: false,
+            left_code: false,
+            player_code: false,
+            left_copy: None,
+            test_copy: None,
+            for_test: false,
+            for_init: false,
+            copy_of: None,
+            runs_on_left: false,
         });
         let fi = self.fns.len() - 1;
         match target.st {
@@ -1074,6 +1083,14 @@ impl Lowerer<'_> {
                 sub: None,
                 ctx: Context::Global,
                 mixed: false,
+                left_code: false,
+                player_code: false,
+                left_copy: None,
+                test_copy: None,
+                for_test: false,
+                for_init: false,
+                copy_of: None,
+                runs_on_left: false,
             });
             let fi = self.fns.len() - 1;
             match target.st {

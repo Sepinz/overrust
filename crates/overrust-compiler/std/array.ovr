@@ -21,6 +21,8 @@ pub fn all_where(arr, pred: fn(Any) -> Bool) -> Bool {
 }
 
 /// The sum of `key` over the elements of `arr` (0 for an empty array).
+/// The game's arrays hold at most 1,000 elements, so that is the most it
+/// adds.
 pub fn sum_by(arr, key: fn(Any) -> Number) -> Number {
     let total = 0;
     for x in arr {

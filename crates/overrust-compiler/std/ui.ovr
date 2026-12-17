@@ -1,0 +1,245 @@
+//! **Unstable.** HUD lines, panels, progress bars, in-world labels and
+//! scoreboard rows, one short call each, every call creating through
+//! `std::entity`'s checked creation. The API is provisional (RFC 0002) and
+//! may change in any release; see docs/std/ui.md, which also lists the
+//! rules a mode writes for it.
+//!
+//! What the game re-reads (who sees a text, what it says, a bar's value, a
+//! label's position) is a closure (`|| score`), so the text reads the
+//! mode's own variable and costs no variable; a plain value would be
+//! frozen at creation in a variable of its own. Sort order, colour and
+//! scale are plain values with defaults, given by name, and read once: no
+//! function re-evaluates them. Each function returns the text's handle (a
+//! `std::entity` type), none when no text was made. The text budget is
+//! `std::entity`'s `texts_free` and `texts_fit`. Like all of std, this
+//! module declares no variables and no rules.
+//!
+//! ```
+//! global score: Number;
+//! rule "HUD" {
+//!     let _ = std::ui::top(|| format!("Score: {}", score), color: Color::Yellow);
+//! }
+//! ```
+
+use std::entity::{Hud, HudBar, WorldBar, WorldText};
+
+// Every function creates through `Hud::create` and its kin, which run the
+// creating action only below the text cap and name the text only if
+// `Text Count` rose by exactly one (see `std::entity::checked_text`). The
+// compiler refuses (E0530) a closure whose actions would land inside that
+// check: a wait, a loop, a second text, a subroutine call and so on. That
+// no other rule's text lands between the count read and the check is
+// derived, not measured.
+
+// ------------------------------------------------------------ lines
+
+/// A line at the top, in the header font, for everyone.
+pub fn top(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    top_for(|| all_players(), text, sort, color)
+}
+
+/// A line at the top for `to`. `to` is re-evaluated; that the game then
+/// shows the text to players who join later is assumed, not measured.
+pub fn top_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: to(),
+            header: text(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}
+
+/// A line on the left, in the subheader font, for everyone.
+pub fn left(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    left_for(|| all_players(), text, sort, color)
+}
+
+/// A line on the left for `to`.
+pub fn left_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: to(),
+            header: null,
+            subheader: text(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            subheader_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}
+
+/// A line on the right, in the body font, for everyone.
+pub fn right(text: fn() -> Any, sort: Number = 0, color: Color = Color::White) -> Hud {
+    right_for(|| all_players(), text, sort, color)
+}
+
+/// A line on the right for `to`.
+pub fn right_for(
+    to: fn() -> Any,
+    text: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: to(),
+            header: null,
+            text: text(),
+            location: HudLocation::Right,
+            sort_order: sort,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}
+
+// ------------------------------------------------------------ panels
+
+/// A panel on the left for everyone: a title and two lines in one text
+/// (one slot), in the header, subheader and body fonts; `color` is the
+/// title's.
+pub fn panel_left(
+    title: fn() -> Any,
+    line1: fn() -> Any,
+    line2: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    panel_left_for(|| all_players(), title, line1, line2, sort, color)
+}
+
+/// A panel on the left for `to`.
+pub fn panel_left_for(
+    to: fn() -> Any,
+    title: fn() -> Any,
+    line1: fn() -> Any,
+    line2: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: to(),
+            header: title(),
+            subheader: line1(),
+            text: line2(),
+            location: HudLocation::Left,
+            sort_order: sort,
+            header_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}
+
+// ------------------------------------------------------------ bars
+
+/// A progress bar at the top for everyone: `value` from 0 to 100, with
+/// `label` beside it.
+pub fn bar_top(
+    value: fn() -> Number,
+    label: fn() -> Any,
+    sort: Number = 0,
+    color: Color = Color::White,
+) -> HudBar {
+    HudBar::create(
+        || create_progress_bar_hud_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            location: HudLocation::Top,
+            sort_order: sort,
+            progress_bar_color: color,
+            reevaluation: ProgressBarHudReevaluation::VisibleToAndValues,
+        ),
+    )
+}
+
+/// An objective bar in the world over `at`, for everyone, not hidden by
+/// walls: `value` from 0 to 100, with `label`.
+pub fn bar_at(
+    at: fn() -> Vector,
+    value: fn() -> Number,
+    label: fn() -> Any,
+    color: Color = Color::White,
+) -> WorldBar {
+    WorldBar::create(
+        || create_progress_bar_in_world_text(
+            visible_to: all_players(),
+            value: value(),
+            text: label(),
+            position: at(),
+            scale: 1,
+            clipping: Clipping::DoNotClip,
+            progress_bar_color: color,
+            reevaluation: ProgressBarInWorldReevaluation::VisibleToPositionAndValues,
+        ),
+    )
+}
+
+// ------------------------------------------------------------ in-world labels
+
+/// A label in the world over `at`, for everyone, hidden by walls.
+pub fn label_at(
+    at: fn() -> Vector,
+    text: fn() -> Any,
+    scale: Number = 1.5,
+    color: Color = Color::White,
+) -> WorldText {
+    WorldText::create(
+        || create_in_world_text(
+            visible_to: all_players(),
+            header: text(),
+            position: at(),
+            scale: scale,
+            clipping: Clipping::ClipAgainstSurfaces,
+            reevaluation: InWorldTextReevaluation::VisibleToPositionAndString,
+            text_color: color,
+        ),
+    )
+}
+
+// ------------------------------------------------------------ scoreboards
+
+/// Row `rank` (0 first; a constant, written out per row: in a loop every
+/// row would read the last rank) of a scoreboard on the right, for
+/// everyone: the player with that rank by `key`, highest first, and the
+/// key, in sort order `base + rank`. One text per row. Each row sorts the
+/// lobby twice whenever it is re-evaluated, and reads every player's key.
+pub fn score_row(
+    rank: Number,
+    key: fn(Player) -> Number,
+    color: Color = Color::White,
+    base: Number = 10,
+) -> Hud {
+    Hud::create(
+        || create_hud_text(
+            visible_to: all_players(),
+            header: null,
+            text: format!(
+                "{}. {} {}",
+                rank + 1,
+                all_players().sorted(|p| 0 - key(p))[rank],
+                key(all_players().sorted(|p| 0 - key(p))[rank]),
+            ),
+            location: HudLocation::Right,
+            sort_order: base + rank,
+            text_color: color,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        ),
+    )
+}

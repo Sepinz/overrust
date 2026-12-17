@@ -56,8 +56,11 @@ fn every_row_passes_in_the_simulator() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
-/// Where the game (2026-12-09) disagreed: kept visible, with the
-/// simulator's detail pinned, until the simulator is corrected.
+/// Where the game (2026-12-09, 2026-12-12) disagreed with the paste of
+/// those days: R4 compiled `index_of` to the bare Index Of Array Value,
+/// which searches the flattened rows (index 2). The compiler now searches
+/// row by row; the row stays pinned until the new paste is run (it is on
+/// the re-paste list), when it should pass and move to agreeing.
 const CONTRADICTIONS: &[observed::Contradiction] = &[("R4", "index 1 (1)   contains True (True)")];
 
 #[test]

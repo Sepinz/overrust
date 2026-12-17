@@ -49,7 +49,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0310 | (retired in 0.3: subroutines take parameters and return values) |
 | E0311 | constant depends on itself |
 | E0312 | constant value must be computable at compile time |
-| E0313 | mismatched types: expected `…`, found `…` |
+| E0313 | mismatched types: expected `…`, found `…`; also for the receiver of a method call, or the `self` argument of `Type::method(x)`, of the wrong type (`r.f()` is checked as `f(r)` is) |
 | E0320 | unknown event `…`, with the nearest event or short name |
 | E0321 | use `#[subroutine] fn name() { ... }` to declare a subroutine |
 | E0322 | event `…` takes no filters |
@@ -111,14 +111,14 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0441 | `…` is a variable, not a function |
 | E0442 | `…` is not a function |
 | E0443 | cannot find function `…` |
-| E0444 | no method `…` on type `…` |
+| E0444 | no method `…` on type `…`; also `push`, `remove` and `remove_at` on a value that is not an array |
 | E0445 | `…` is an action and does not produce a value |
 | E0446 | action `…` cannot be used in a condition |
 | E0447 | `…` has no parameter named `…` |
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values). Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
+| E0451 | a catalog function's argument of the wrong type, and so a method call's receiver, which is its first argument (`r.max()` with `r: Array<Number>` is refused as `max(r, 0)` is); argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values). Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |
@@ -140,8 +140,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
 | E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
 | E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
-| E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have |
-| E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]` |
+| E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have; or a test does not fit on the mode as `compile` gives it (more variables or subroutines of its own than the mode leaves, or an initial value only the test uses that calls a subroutine) |
+| E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]`, or that a rule or function of the mode calls |
 | E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
@@ -198,8 +198,10 @@ see [language.md](language.md#closure-parameters)).
 | E0500 | out of … variables: locals need … slots but only … of … are free |
 | E0501 | the program uses … elements, over the Workshop limit of …; or it inlines over 100000 function calls |
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
+| W0503 | a rule is near or over the game's size limit of 98 KB per rule (the game refuses it with "CUSTOM GAME SETTINGS TOO LARGE"): its estimated size as Script Diagnostics measures it, fitted to in-game readings and provisional |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0505 | internal error: `…` runs in a `left` rule and keeps a value on the player who left. The compiler checks its own output for this; please report it. |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
 | E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
@@ -212,10 +214,11 @@ see [language.md](language.md#closure-parameters)).
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
 | E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, a `settings` block holds a setting, value or list name the language's settings table lacks, or a decimal where that language's copies drop the decimal point, or the language gives the element the same name as another one that takes the same arguments (tr-TR `Hız` is both Speed Of and Velocity Of), so the text could not be read back as written; a Balanced Overwatch mode named like its base mode (de-DE `Eskorte`) reads back as the base mode, which the game holds it as, so it is refused and the base mode is written instead. The output would mix languages, or say something else, and the game would refuse it or misread it. A `settings` block is translated into the words the game's own copies write, except that a percentage is written `n%` in every language (the only form the game imports) and a mode or hero switch written `On` or `Off` takes the language's `On`/`Off` word, but only where a paste with that word has imported (fr-FR, it-IT, ko-KR, pl-PL, ru-RU); in the other languages such a switch is E0520 (the switch word is not proven to import). A switch written `Enabled` or `Disabled` is translated as copied, and the game refuses it on import wherever that word differs from its `Off`/`On` (English included). |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
-| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
+| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`) or W0503: `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | E0548 | a part that reads `Local Player` where the compiler would have to move it into a temporary global, to fix a nest (E0535) or a type the game refuses (E0536). The game accepts a local value only inside a visual or HUD action ("Local values may only be used in visual or HUD actions", seen 2026-12-10), never in a variable, so the compiler leaves it where it is written and refuses the statement. Compute the part that reads `local_player()` outside the nested or mistyped place, or write it directly in the HUD or visual action |
+| E0549 | `index_of` on an array of arrays whose needle is the element or index of an enclosing closure, or a value drawn at that place (a `random_*` in a condition): each row is asked in a closure of its own, which would name its own element, or draw again for each row. Search with a `for` loop, or give the needle a name outside the closure |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
 | W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
 | W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on each_player`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
@@ -333,10 +336,13 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
 | W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
+| W0112 | a local of a `left` rule, or of a subroutine one runs, is read again later: after a wait, or by a text, an effect or a chase that goes on reading it. It is a global variable, shared by the players who leave meanwhile |
+| W0113 | a `left` rule uses a player variable of the player who left: it reads 0, and a write to it is lost |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
 | W0438 | `--per-player-language`: what the run-time choice of a table cannot do as the tables say, said once per program: a ko-KR table is never chosen (ko-KR writes the game's strings in English, so nothing measured tells its players from en-US players; they see the `en` table, else the text as written), and a table is shown to players of a language it does not name that the test cannot tell from its own (ko-KR with `en`, es-MX with `es_ES`, zh-TW with `zh_CN`) |
+| W0439 | `index_of` of an `Any` in an array of `Any`: if both are arrays when the program runs, the game searches the rows laid end to end for the first element of the needle, not for an equal row. Type them (`[[Number]]` and `[Number]`) and each row is compared whole |
 
 ## Static analysis
 
@@ -353,8 +359,8 @@ between waits. In JSON each one has a `"confidence"`.
 | possible | happens on some runs, depending on the game | everywhere, as a warning |
 | heuristic | a pattern that is often a problem in practice, not a fact about this program | `analyze --all`; the editor as a faint hint |
 
-`#[allow(W0605)]` on a rule or function silences codes inside it (E0117
-if a code is not one of these). `analyze --deny possible` exits 1 when a
+`#[allow(W0605)]` on a rule or function silences codes inside it; on a
+rule it takes W0503 too (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
 
 A finding in a function is shown once, at the function's line. A label
@@ -385,7 +391,7 @@ places.
 | W0650 | a simulated tick hit the action limit (a loop that does not wait) | simulated |
 | W0651 | more than 128 texts at once, or entities that kept growing, in a simulated game | simulated |
 | W0652 | an array past 1,000 elements in a simulated game | simulated |
-| W0653 | calls nested deeper than the simulator allows | simulated |
+| W0653 | calls nested deeper than the simulator allows (10,000). The game allows at most 1,024 (patch notes of 2020-02-25; check C6 ran 1,001), so recursion between those depths runs in the simulator without a warning but not in the game | simulated |
 | W0654 | more than 20 heavy actions in one tick by one run of one rule (its subroutine calls included), in a simulated game | simulated |
 
 The limits behind W0606, W0651 and W0652 (128 texts, 1,000 array
@@ -486,7 +492,27 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   arms, or `_ => {}` when ignoring them is meant. Numbers, strings and
   catalog enums have no finite set of cases and are not checked. A
   `match` used as a value is E0489 instead.
-
+* **W0112**, **W0113**: in a `left` rule the player who left has no player
+  variables any more. Every read gives 0 and every write is lost, in the
+  rule itself and after a wait (in game, 2026-12-13, facts pastes P8 and
+  P9, a dummy bot). The compiler therefore keeps the locals, loop counters
+  and temporaries of such a rule in global variables. A subroutine it runs
+  that other rules run too is compiled twice: the `left` rule runs a copy
+  (`name_left`) that keeps its parameters, result and locals in global
+  variables, and the other rules keep their player's own. The copy costs
+  its elements and one of the 128 subroutines. A local that is read again
+  later is shared by the players who leave meanwhile (W0112): do the work
+  before the wait, or let a global rule wait. What the rule needs to know
+  about the leaver must be in a global variable already (W0113), such as
+  an array of players and one of their values. W0113 also follows the
+  leaver through a local, an inlined function or a subroutine; a player
+  read back from a declared global variable or an array is not followed.
+  A subroutine that keeps nothing in variables is not copied, and an error
+  that only the copy has says so. A copy (`name_global`) is made in the
+  same way for the initial value of a global variable and, in a test
+  build, for the test. A program near a limit can therefore get E0309 (128
+  subroutines), E0500 (variables) or E0455 (a chase of a local) from a
+  copy alone.
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.
@@ -504,6 +530,30 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **E0501**: the element count uses the cost model in
   `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
+* **W0503**: the game refuses a rule of 98 KB or more by its own measure
+  (Script Diagnostics, "size of largest rule"; on import the game says
+  "CUSTOM GAME SETTINGS TOO LARGE", and Script Diagnostics repeats it with
+  no figure). That measure is not the rule's text: the outline probe's
+  largest rule is 29 KB of text and measured 72 KB.
+  `crates/overrust-workshop/src/rule_size.rs` estimates it per kind:
+  about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. The estimate is fitted to 22 in-game readings (2026-12-12)
+  and is within 2% of each. It warns when 1.05 times the estimate reaches
+  98 KB, from an estimate of about 93 KB, so `promo-o9`'s rule, which loaded
+  at 95 KB, is flagged as near the limit. It is provisional: no reading
+  isolates a bare variable name, global reads rest on large rules and on
+  probes the game refused. Leaving one reading out of the fit predicts it
+  within 0.979 to 1.023, but a rule made mostly of a kind with few readings
+  can be up to 15% over the estimate (leaving out disabled actions, 0.845;
+  the large pastes C and D, 0.91): global variable reads, player variable
+  reads, comments and bare names rest on one reading or on mixed pastes, so
+  W0503 can miss a rule of about 2,500 global reads or 2,150 `Call
+  Subroutine` until the `k2` readings arrive. A rule that is not flagged may
+  still be refused. If the game's own figure for a rule is known,
+  `#[allow(W0503)]` on the rule silences the warning for it (as in
+  `verify/promo-o9.ovr`, 95 KB). Split the rule into several, or into
+  subroutines. The readings and the
+  probes that would settle the model are in `verify/rulesize/` and
+  `docs/design/phase3-work-packages.md` (question 9).
 * **W0601**: a Workshop loop that iterates many times without waiting
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not

@@ -150,8 +150,12 @@ rule "OverRust array verification" {
             back.len(), back[0], rows.len()));
 
     stage = 4;
-    // R4 (array.compare-arrays): Index Of Array Value and Array Contains
-    // compare a row with each row, element by element.
+    // R4 (array.index-of-flat, array.contains-rows): `contains` and
+    // `index_of` find an equal row. The game's own Index Of Array Value
+    // looks for the row's first element in the flat rows (2026-12-09 and
+    // 2026-12-12: index 2, not 1), so `index_of` on rows is compiled to a
+    // search of each row with Array Contains (the paste of 2026-12-12 and
+    // before was not).
     arr = [5 * one, 6];
     rows = [[1, 2], [5, 6], [7]];
     let at = rows.index_of(arr);

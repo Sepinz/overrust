@@ -1,0 +1,50 @@
+//! A bounce pad and a speed ring: arithmetic on constants and small ifs.
+//! Development example.
+
+const PAD_POWER: Number = 2.5 * 4;
+const RING_SPEED: Number = 100 + 25;
+const COOLDOWN: Number = 1 / 4;
+const SLOW: Number = 100 - 40;
+
+global pad: Vector;
+global ring: Vector;
+global uses: Number;
+
+player boosted: Bool;
+player bounces: Number;
+
+rule "Place" {
+    pad = vector(5, 0, 5);
+    ring = vector(-10, 1, 3);
+}
+
+rule "Bounce" on each_player(team: All, player: All)
+    when event_player().is_alive() && distance_between(event_player().position(), pad) < 1.5 && !boosted {
+    boosted = true;
+    bounces += 1;
+    uses += 1;
+    apply_impulse(event_player(), up(), PAD_POWER, Relative::ToWorld, Motion::CancelContraryMotion);
+    wait(COOLDOWN);
+    boosted = false;
+}
+
+rule "Ring boost" on each_player(team: All, player: All)
+    when event_player().is_alive() && distance_between(event_player().position(), ring) < 2 {
+    set_move_speed(event_player(), RING_SPEED);
+    wait(3);
+    set_move_speed(event_player(), 100);
+}
+
+rule "Mud" on each_player(team: All, player: All) when event_player().position().y_component() < 0.5 {
+    set_move_speed(event_player(), SLOW);
+    wait(0.5);
+    loop_if_condition_is_true();
+}
+
+rule "Too many bounces" on each_player(team: All, player: All) when bounces > 10 {
+    bounces = 0;
+    if uses > 100 {
+        uses = 0;
+    }
+    small_message(event_player(), "Careful, you are bouncing a lot");
+}

@@ -6,7 +6,10 @@
 //! rule "Contest" when point.held_by_one() { ... }
 //! ```
 
-/// A circle on the ground: who stands within `radius` of `center`.
+/// An area around `center`: who is within `radius` of it. The distance is
+/// measured in three dimensions (`distance_between`), so it is a sphere,
+/// not a column: a player who jumps, or stands on a floor above or below,
+/// counts by their straight-line distance to `center`.
 pub struct Circle {
     center: Vector,
     radius: Number,
@@ -23,11 +26,17 @@ impl Circle {
     }
     /// The living players of `team` inside.
     pub fn players(&self, team: Team) -> Array<Player> {
-        all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius)
+        all_living_players(team).filter(
+            |q| distance_between(position_of(q), self.center) <= self.radius,
+        )
     }
     /// How many living players of `team` are inside.
     pub fn holders(&self, team: Team) -> Number {
-        count_of(all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius))
+        count_of(
+            all_living_players(team).filter(
+                |q| distance_between(position_of(q), self.center) <= self.radius,
+            ),
+        )
     }
     /// Whether exactly one team has living players inside.
     pub fn held_by_one(&self) -> Bool {

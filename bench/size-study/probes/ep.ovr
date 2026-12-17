@@ -1,0 +1,22 @@
+#[index(0)] global h: Any;
+
+#[index(0)] player p: Any;
+
+rule "g" {
+    wait(1);
+    event_player().p = 5;
+    small_message(event_player(), "b");
+    small_message(event_player(), "c");
+}
+
+rule "e" on ongoing_each_player {
+    p = 5;
+    small_message(event_player(), "b");
+    small_message(event_player(), "c");
+}
+
+rule "crit" on player_dealt_damage when event_was_critical_hit() == true {
+    p = 5;
+    small_message(event_player(), "b");
+    small_message(event_player(), "c");
+}

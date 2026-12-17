@@ -641,6 +641,9 @@ fn command_line(name: &str, args: &Json) -> Option<Result<CommandLine, String>> 
         }
         "overrust_check" | "overrust_stats" | "overrust_explain" => {
             flag(&mut flags, args, "no_opt", "--no-opt");
+            if name == "overrust_stats" {
+                flag(&mut flags, args, "optimise", "--optimise");
+            }
         }
         "overrust_analyze" => {
             flag(&mut flags, args, "simulate", "--simulate");
@@ -655,6 +658,14 @@ fn command_line(name: &str, args: &Json) -> Option<Result<CommandLine, String>> 
         "overrust_simulate" | "overrust_cost" => {
             value(&mut flags, args, "seconds", "--seconds");
             value(&mut flags, args, "test", "--test");
+            if name == "overrust_cost" {
+                flag(&mut flags, args, "optimise", "--optimise");
+            }
+            if name == "overrust_simulate" {
+                value(&mut flags, args, "scenario", "--scenario");
+                flag(&mut flags, args, "json", "--json");
+                value(&mut flags, args, "limit", "--limit");
+            }
         }
         "overrust_compare" => {
             value(&mut flags, args, "seconds", "--seconds");
@@ -721,6 +732,16 @@ pub(crate) fn list() -> Json {
                     (
                         "description",
                         "The program's text, instead of `path`".into(),
+                    ),
+                ]),
+            ),
+            (
+                "file_name",
+                obj([
+                    ("type", "string".into()),
+                    (
+                        "description",
+                        "With `source`: a name such as main.ovr or mode.txt that settles whether the text is OverRust or Workshop text (letters, digits, `_`, `-`, `.`)".into(),
                     ),
                 ]),
             ),
@@ -805,8 +826,11 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_stats",
             "Element counts",
-            "Compile and report element counts (the game's size limit), variable use and compile time.",
-            vec![],
+            "Report the resources a program consumes: element counts (the game's size limit), rules, conditions, actions, variables and subroutines declared and used, strings. Workshop text (.ow, or text that is Workshop text) is counted exactly as written, without optimising it; `optimise` reports what the optimiser makes of it instead. OverRust and OverPy source is compiled and its output counted. The first line, `mode`, says which: `as written`, `after optimisation` or `compiled`.",
+            vec![(
+                "optimise",
+                b("For Workshop text: count it after the optimiser instead of as written"),
+            )],
             &[],
             true,
         ),
@@ -837,10 +861,28 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_simulate",
             "Simulate",
-            "Run the program in the simulator and list what it does to the game (messages, effects, damage...), each with its source line, then the work it took.",
+            "Run the program in the simulator and list what it does to the game (messages, effects, damage...), each with its source line, then the work it took (and a WARNING when a simulator cap cut the run short).",
             vec![
                 ("seconds", n("Seconds of game (default 10)")),
                 ("test", s("Run this #[test] build instead")),
+                (
+                    "scenario",
+                    s(
+                        "One world: skirmish, duel, full, brawl or bots (default: the plain world of four players, without deaths)",
+                    ),
+                ),
+                (
+                    "json",
+                    b(
+                        "The result as one JSON object (schema 2; `clipped` says whether a simulator cap cut the run short)",
+                    ),
+                ),
+                (
+                    "limit",
+                    n(
+                        "With `json`: at most this many effects are listed (`effects_total` counts all)",
+                    ),
+                ),
             ],
             &[],
             true,
@@ -848,8 +890,15 @@ pub(crate) fn list() -> Json {
         tool(
             "overrust_cost",
             "Profile",
-            "Profile elements, simulated work per rule and server load: where the program spends its budget.",
-            vec![("seconds", n("Seconds of game (default 10)"))],
+            "Profile elements, simulated work per rule and server load: where the program spends its budget. A scenario a simulator cap cut short is flagged (WARNING: clipped; `clipped` in the JSON): its work figures are the cap's, not comparable.",
+            vec![
+                ("seconds", n("Seconds of game (default 10)")),
+                ("test", s("Profile this #[test] build instead")),
+                (
+                    "optimise",
+                    b("For Workshop text: profile it after the optimiser instead of as written"),
+                ),
+            ],
             &[],
             true,
         ),
@@ -913,6 +962,12 @@ pub(crate) fn list() -> Json {
                 ("b", s("The second program's file")),
                 ("b_source", s("Or its text")),
                 ("seconds", n("Seconds each scenario runs")),
+                (
+                    "file_name",
+                    s(
+                        "With `a_source`/`b_source`: a name such as main.ovr that settles OverRust or Workshop text",
+                    ),
+                ),
             ],
             &[],
             true,

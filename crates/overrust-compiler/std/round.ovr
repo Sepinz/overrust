@@ -15,7 +15,9 @@ pub enum Phase {
 }
 
 /// The phase, the round number (1 for the first) and when the phase
-/// began.
+/// began. Make one with [`Round::new`]: a `Round` given no initial value
+/// is round 0, in setup since time 0; `begin` and `end` change its phase
+/// and when it began, and `next` makes it round 1.
 pub struct Round {
     phase: Phase,
     number: Number,

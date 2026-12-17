@@ -9,8 +9,10 @@ pub mod ir;
 pub mod numbers;
 pub mod parse;
 pub mod read;
+pub mod rule_size;
 pub mod sim;
 pub mod special;
+pub mod written;
 
 pub use emit::{EmitOptions, emit};
 pub use ir::*;

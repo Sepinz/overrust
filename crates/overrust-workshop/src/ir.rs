@@ -238,14 +238,54 @@ pub struct Program {
     pub rules: Vec<Rule>,
     /// Where statements came from (see [`Src`]).
     pub origins: Vec<Origin>,
-    /// Expressions a type checker proved to be a Bool where they are an
-    /// operand of `Not`, `And` or `Or` (OverRust source). Workshop and
-    /// OverPy input carry any type there, so their programs leave it empty
-    /// and the optimiser keeps `!!x`, `True && x` and `!x` as conditions.
+    /// Expressions known to hold a Bool where they are an operand of `Not`,
+    /// `And` or `Or`, beyond values that return one by the catalog. Every
+    /// front end leaves it empty: a declared type is no proof, since an
+    /// `Any` may be stored under any type (rc.5 round 5).
     pub bools: Vec<ExprId>,
     /// Write each rule's, condition's and action's elements as comments
     /// (OverPy's `#!debugElementCount`).
     pub element_comments: bool,
+    /// In a test's build, how many rules are the mode's (the test's copies
+    /// and rule follow): passes that decide over the whole program, such
+    /// as outlining, leave the test's out, so the mode is as `compile`
+    /// gives it.
+    pub mode_rules: Option<usize>,
+    /// What reading Workshop text saw and the IR cannot show. Empty for a
+    /// program that was not read from text, and stale once anything has
+    /// changed the program: it describes the program as read.
+    pub reading: Reading,
+}
+
+/// What the Workshop text said that the IR keeps no place for, so that the
+/// text can be counted as it was written ([`crate::written`]).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Reading {
+    /// Slots the text's `variables` block declares, global then player, and
+    /// those of its `subroutines` block.
+    pub declared_globals: Vec<u16>,
+    pub declared_players: Vec<u16>,
+    pub declared_subroutines: Vec<u16>,
+    /// One entry for each rule of the program as read, in order.
+    pub rules: Vec<RuleReading>,
+}
+
+/// One rule's [`Reading`].
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct RuleReading {
+    /// Blocks the rule's end closed, which have no `End` in the text.
+    pub implicit_ends: u32,
+    /// `End` actions with no block to close, which the IR drops.
+    pub stray_ends: u32,
+    /// Disabled conditions, which the IR drops.
+    pub disabled_conditions: Vec<ExprId>,
+    /// What the IR dropped: an `Else` with no `If` jumps to its `End`, so
+    /// the reader drops it, what it jumps over and the `End`. The text has
+    /// them all, counted and naming what they name.
+    pub lost: Vec<Stmt>,
+    /// Bare legacy constants (`White` for `Color(White)`) the reader
+    /// wrapped: the text has one element less for each.
+    pub bare_constants: u32,
 }
 
 impl Program {

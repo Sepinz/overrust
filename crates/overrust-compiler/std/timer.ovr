@@ -57,7 +57,9 @@ impl Countdown {
     pub fn is_done(&self) -> Bool {
         total_time_elapsed() >= self.end
     }
-    /// Adds `seconds` to a running countdown (subtracts, if negative).
+    /// Adds `seconds` to a running countdown (subtracts, if negative). It
+    /// moves the end whether or not the countdown is running, so on one
+    /// that has ended it starts it again if the new end lies ahead.
     pub fn extend(&mut self, seconds: Number) {
         self.end += seconds;
     }
@@ -68,7 +70,11 @@ impl Countdown {
     pub fn show(&self, label: String) {
         create_hud_text(
             visible_to: all_players(Team::AllTeams),
-            header: format!("{} {}", label, round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up)),
+            header: format!(
+                "{} {}",
+                label,
+                round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up),
+            ),
             location: HudLocation::Top,
             reevaluation: HudReevaluation::VisibleToAndString,
         );
@@ -102,7 +108,9 @@ impl Cooldown {
         max(0, self.until - total_time_elapsed())
     }
     /// How much of the cooldown is left as a fraction of `seconds` (1 just
-    /// used, 0 ready): for a progress bar.
+    /// used, 0 ready): for a progress bar. It is more than 1 when the
+    /// cooldown was used for longer than `seconds`, and `seconds` must not
+    /// be 0 (it is not checked).
     pub fn fraction(&self, seconds: Number) -> Number {
         max(0, self.until - total_time_elapsed()) / seconds
     }

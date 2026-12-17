@@ -13,7 +13,7 @@ const RUN: RunOptions = RunOptions {
 fn results(src: &str, o: RunOptions) -> (String, String, bool) {
     let (c, _) = compile_str("t.ovr", src, Options::default());
     assert!(c.output.is_some(), "{:?}", c.diags.list);
-    let ran = run_all(&c.tests, &o, Options::default(), &|opts| {
+    let ran = run_all(&c, &o, Options::default(), &|opts| {
         Ok(compile_str("t.ovr", src, opts))
     });
     (
@@ -432,7 +432,7 @@ fn json_lines_report_each_test_and_the_totals() {
 #[test]
 fn junit_report_has_a_case_per_test() {
     let (c, _) = compile_str("t.ovr", GAME, Options::default());
-    let ran = run_all(&c.tests, &RUN, Options::default(), &|opts| {
+    let ran = run_all(&c, &RUN, Options::default(), &|opts| {
         Ok(compile_str("t.ovr", GAME, opts))
     });
     let x = junit(&ran, "t.ovr");
@@ -658,4 +658,219 @@ fn strict_passes_a_test_that_holds_at_either_join_tick() {
         format!("{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 1.5);\n}}\n");
     let (r, ok) = strict(&src);
     assert!(ok, "{r}");
+}
+
+/// The test runs a copy of `w` of its own: the initial value's call and
+/// the test's share nothing, and the test passes.
+#[test]
+fn a_test_shares_nothing_with_the_mode() {
+    let src = "global o: Number;\nglobal gi: Number = w(3);\n\
+         #[subroutine]\nfn w(n: Number) -> Number { wait(2); o += 1; return n; }\n\
+         #[test(seconds: 20)]\nfn t() { let x = w(4); assert_eq(x, 4); wait(3); assert_eq(gi, 3); }\n";
+    let (r, ok) = report(src, None);
+    assert!(ok, "{r}");
+    assert!(!r.contains("in this test's build"), "{r}");
+}
+
+/// Round 5: a function declared `-> [Bool]` over an `[Any]` made the
+/// test's build fold `!slots[2]` in the mode, and the test passed against
+/// a mode that is not the one shipped (there `runs` stays 0).
+#[test]
+fn a_test_sees_the_mode_that_ships() {
+    let src = "global slots: [Any];\nglobal shown: Any;\nglobal runs: Number;\n\
+        fn flags() -> [Bool] { return slots; }\n\
+        rule \"fill\" { slots = [0, 5, [0]]; wait(1); shown = !!slots[1]; }\n\
+        rule \"when empty\" when !slots[2] { runs += 1; }\n\
+        #[test(seconds: 5)] fn t() { let _q = !flags()[2]; wait(3); assert_eq(runs, 0); }\n";
+    passes(src);
+}
+
+/// A build whose rules of the mode are not those `compile` gives is not
+/// run: the test fails, naming the rule.
+#[test]
+fn a_build_that_changes_the_mode_is_not_run() {
+    let (c, _) = compile_str("t.ovr", GAME, Options::default());
+    let ran = run_all(&c, &RUN, Options::default(), &|opts| {
+        let (mut b, sm) = compile_str("t.ovr", GAME, opts);
+        let out = b.output.take().unwrap();
+        b.output = Some(out.replace("Global.score = 6;", "Global.score = 7;"));
+        Ok((b, sm))
+    });
+    let h = human(&ran, c.tests.len());
+    assert!(!all_passed(&ran), "{h}");
+    assert!(
+        h.contains("not run: in this test's build, rule 1 of the mode"),
+        "{h}"
+    );
+}
+
+/// Asserts that every test of `src` passes when compiled with `opts`.
+fn passes_with(src: &str, opts: Options) {
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let ran = run_all(&c, &RUN, opts, &|o| Ok(compile_str("t.ovr", src, o)));
+    assert!(all_passed(&ran), "{}", human(&ran, c.tests.len()));
+}
+
+/// Round 6 (R6-1): a test's build keeps the Inspector on, so with
+/// `inspector-off` (alone, or in `all`) its mode is compared with the
+/// mode compiled the same way, not reported as "not run".
+#[test]
+fn inspector_off_does_not_stop_tests() {
+    let src = "global o: Number;\nrule \"d\" { o = 1; }\n#[test] fn t() { assert_eq(o, 1); }\n";
+    let x = overrust_compiler::experimental::Experimental {
+        inspector_off: true,
+        ..Default::default()
+    };
+    passes_with(
+        src,
+        Options {
+            experimental: x,
+            ..Options::default()
+        },
+    );
+    let all = overrust_compiler::experimental::Experimental::all();
+    passes_with(
+        src,
+        Options {
+            experimental: all,
+            ..Options::default()
+        },
+    );
+}
+
+/// Round 6: at `--goal size` the mode's repeated code is outlined as
+/// `compile` outlines it; the test's own code, which repeats it, takes no
+/// part, so the test runs the mode that ships.
+#[test]
+fn outlining_leaves_the_test_out() {
+    let seq = "a += 1; b += a; a *= 2; b -= 3; a += b; b *= 2;";
+    let src = format!(
+        "global a: Number;\nglobal b: Number;\n\
+         rule \"one\" {{ {seq} }}\nrule \"two\" {{ wait(0.5); {seq} }}\n\
+         #[test] fn t() {{ wait(1); {seq} {seq} assert(b != 0.5); }}\n"
+    );
+    let size = Options {
+        goal: overrust_compiler::goal::Goal::parse("size").unwrap(),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, size);
+    assert!(c.output.as_deref().unwrap().contains("_outline0"));
+    passes_with(&src, size);
+}
+
+/// Round 6 (R6-2): a test's own copy of a method subroutine keeps `Self`
+/// for its body when it makes the copy of another (`Self::f1` before
+/// `Self::f2`, here in code after a `return`).
+#[test]
+fn a_test_copy_keeps_self() {
+    let src = "struct S { v: Number }\nimpl S {\n\
+        #[subroutine] fn f1(n: Number) -> Number { return n; }\n\
+        #[subroutine] fn f2(n: Number) -> Number { return 3; let w = Self::f1(n); let a = Self::f2(w); return a; }\n}\n\
+        #[test] fn t() { assert_eq(S::f2(5), 3); }\n";
+    passes(src);
+}
+
+/// A test that does not fit on the mode says so plainly, where `check`
+/// would not (here: the test's copies are more subroutines than the mode
+/// leaves).
+#[test]
+fn a_build_that_does_not_fit_says_why() {
+    let mut src = String::from("global o: Number;\n");
+    let calls: String = (0..126).map(|i| format!("s{i}(); ")).collect();
+    for i in 0..126 {
+        src.push_str(&format!("#[subroutine] fn s{i}() {{ o += {i}; }}\n"));
+    }
+    src.push_str(&format!(
+        "rule \"r\" {{ {calls}}}\n#[test] fn t() {{ {calls}}}\n"
+    ));
+    let (h, ok) = report(&src, None);
+    assert!(!ok);
+    assert!(
+        h.contains("it needs 126 subroutines of its own, and the mode leaves 2")
+            && !h.contains("not run"),
+        "{h}"
+    );
+}
+
+fn goal(g: &str) -> Options {
+    Options {
+        goal: overrust_compiler::goal::Goal::parse(g).unwrap(),
+        ..Options::default()
+    }
+}
+
+/// Round 7 (R7-3): the test sets a global the mode only reads. Hoisting
+/// decides on a simulation of the mode alone, as `compile` does, so the
+/// test's write does not change what it moves out of the mode's loop.
+#[test]
+fn hoisting_leaves_the_test_out() {
+    passes_with(include_str!("cases/r7_3.ovr"), Options::default());
+}
+
+/// Round 7 (R7-2): two outlining candidates that save the same go by
+/// where they are first met, not by hash order, which the test's copies
+/// (more subroutines) change.
+#[test]
+fn outlining_ties_do_not_follow_the_test() {
+    passes_with(include_str!("cases/r7_2.ovr"), goal("size"));
+    // Two that start at the same place go by where they end.
+    passes_with(include_str!("cases/r7_4.ovr"), goal("size"));
+}
+
+/// Round 7 (R7-1): with constant tables, a test's own arrays are not put
+/// in the mode's table of initial values.
+#[test]
+fn constant_tables_leave_the_test_out() {
+    let x = overrust_compiler::experimental::Experimental {
+        const_tables: true,
+        ..Default::default()
+    };
+    let opts = Options {
+        experimental: x,
+        ..Options::default()
+    };
+    passes_with(include_str!("cases/r7_1.ovr"), opts);
+}
+
+/// Round 9: on the frozen mode, only declared variables are shared by
+/// name. A user global named like a compiler temporary (`_tmp0`) is the
+/// mode's; the test's own temporaries and its copy's parameters get slots
+/// of their own; a mode player variable and a mode subroutine are reached
+/// by name. With every flag set the build must stay the same.
+#[test]
+fn only_declared_names_are_shared_with_the_mode() {
+    let src = include_str!("cases/r9_names.ovr");
+    passes_with(src, Options::default());
+    passes_with(src, goal("size"));
+    let x = overrust_compiler::experimental::Experimental::all();
+    passes_with(
+        src,
+        Options {
+            experimental: x,
+            ..Options::default()
+        },
+    );
+}
+
+/// Round 9 (LOW 1): "does not fit" is reported at the test function, so
+/// editors and `--message-format json` can point at it.
+#[test]
+fn does_not_fit_is_at_the_test() {
+    let mut src = String::from("global o: Number;\n");
+    let calls: String = (0..126).map(|i| format!("s{i}(); ")).collect();
+    for i in 0..126 {
+        src.push_str(&format!("#[subroutine] fn s{i}() {{ o += {i}; }}\n"));
+    }
+    src.push_str(&format!("rule \"r\" {{ {calls}}}\n"));
+    let at = src.len();
+    src.push_str(&format!("#[test] fn t() {{ {calls}}}\n"));
+    let opts = Options {
+        test: Some(0),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    let d = (c.diags.list.iter().find(|d| d.code == "E0476")).expect("E0476");
+    let start = usize::try_from(d.span.lo).unwrap();
+    assert!(start >= at && start < src.len(), "{d:?}");
 }

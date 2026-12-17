@@ -161,6 +161,32 @@ impl Deps {
     }
 }
 
+/// Rules with a condition that holds a `Distance Between` the on-change
+/// model checks only when something they read changes: it counts the
+/// distance as a function of its arguments. In game such conditions cost
+/// load while nothing changed (checks S12 and L2:S12_distance), where
+/// unchanged variables, sums and vectors cost none (A18, L2:S12_sum,
+/// L2:S12_vector): the game does not treat a distance as this model does.
+/// Accounting only; what a rule does is the same either way.
+pub fn unchanged_distances(prog: &Program) -> usize {
+    fn holds(prog: &Program, ops: &[Op], e: ExprId) -> bool {
+        match prog.expr(e) {
+            Expr::Player(p, _) => holds(prog, ops, *p),
+            Expr::Value(v, args) => {
+                matches!(ops[usize::from(v.0)], Op::Distance)
+                    || args.iter().any(|&a| holds(prog, ops, a))
+            }
+            _ => false,
+        }
+    }
+    let ops = super::eval::ops();
+    prog.rules
+        .iter()
+        .filter(|r| !r.disabled && r.conditions.iter().any(|&c| holds(prog, ops, c)))
+        .filter(|r| !Deps::of(prog, ops, &r.conditions).volatile)
+        .count()
+}
+
 /// How the game notices a change in what a rule's conditions read, for
 /// values that change without an event (check A20).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]

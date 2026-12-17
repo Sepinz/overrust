@@ -17,6 +17,7 @@ use crate::json;
 use overrust_compiler::lower::{TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo};
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
+use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
@@ -99,7 +100,7 @@ pub fn run_one(
         )
     };
     let Some(text) = c.output.as_deref() else {
-        return fail("does not compile".into());
+        return fail(not_compiled(c, sm));
     };
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
@@ -357,27 +358,143 @@ pub struct Ran<'t> {
     pub test: &'t TestInfo,
     pub verdict: Verdict,
     pub reliance: Reliance,
+    /// Why values may have been shared in a failed test's own build.
+    pub shared: Vec<String>,
 }
 
-/// Runs the chosen tests, each compiled with `opts` and `compile`.
+/// Warnings that two runs of a body share what it stores. A test's own
+/// build can have one that the mode does not: there the test calls too.
+const SHARED: [&str; 4] = ["W0106", "W0109", "W0110", "W0112"];
+
+/// Those of `c` that `mode` does not have.
+fn newly_shared(c: &Compilation, mode: &Compilation) -> Vec<String> {
+    let of = |c: &Compilation| -> Vec<String> {
+        (c.diags.list.iter())
+            .filter(|d| SHARED.contains(&d.code))
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect()
+    };
+    let known = of(mode);
+    of(c).into_iter().filter(|w| !known.contains(w)).collect()
+}
+
+/// "does not compile", with the errors of the test's build and where
+/// each is: a test's build can fail where `check` passes (a copy of a
+/// subroutine of its own, more subroutines), and saying nothing more
+/// would leave the user with no way on.
+fn not_compiled(c: &Compilation, sm: &SourceMap) -> String {
+    let errors: Vec<_> = (c.diags.list.iter())
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    // The test's own part does not fit on the mode (E0476): said as it is.
+    if !errors.is_empty() && errors.iter().all(|d| d.code == "E0476") {
+        let said: Vec<&str> = errors.iter().map(|d| d.message.as_str()).collect();
+        return said.join("; ");
+    }
+    let mut out = String::from("does not compile");
+    let errors = c
+        .diags
+        .list
+        .iter()
+        .filter(|d| d.severity == Severity::Error);
+    for d in errors.take(5) {
+        let at = sm.lookup(d.span.lo).map(|id| {
+            let f = sm.file(id);
+            let (line, col) = f.line_col(d.span.lo - f.base);
+            let name = std::path::Path::new(&f.name)
+                .file_name()
+                .map_or(f.name.clone(), |n| n.to_string_lossy().into_owned());
+            format!(" ({name}:{}:{})", line + 1, col + 1)
+        });
+        out.push_str(&format!(
+            "\n      error[{}]: {}{}",
+            d.code,
+            d.message,
+            at.unwrap_or_default()
+        ));
+        for n in &d.notes {
+            out.push_str(&format!("\n        note: {n}"));
+        }
+    }
+    out
+}
+
+/// Why the build `c` of a test would not test what ships: its rules of
+/// the mode are not those of `mode` (a compiler fault; nothing is run).
+fn not_the_mode(mode: &Compilation, c: &Compilation) -> Option<String> {
+    let (Some(m), Some(b)) = (&mode.output, &c.output) else {
+        return None;
+    };
+    overrust_compiler::mode_differs(m, b).map(|at| {
+        format!(
+            "not run: in this test's build, {at} of the mode is not as \
+             `overrust compile` gives it, so the test would not test what ships \
+             (a compiler fault; please report it)"
+        )
+    })
+}
+
+/// Runs the chosen tests of `mode`, each compiled with `opts` and `compile`.
 pub fn run_all<'t>(
-    tests: &'t [TestInfo],
+    mode: &'t Compilation,
     o: &RunOptions,
     opts: Options,
     compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
 ) -> Vec<Ran<'t>> {
-    chosen(tests, o)
+    let shown = Some(mode.counts.elements);
+    // A test's build keeps the Inspector on (O10): its mode is compared
+    // with the mode compiled the same way, which differs from what ships
+    // only in that documented, test-only setting.
+    let same_inspector;
+    let reference = if opts.experimental.inspector_off {
+        let mut x = opts.experimental;
+        x.inspector_off = false;
+        let ro = Options {
+            experimental: x,
+            mode_elements: shown,
+            ..opts
+        };
+        same_inspector = compile(ro).ok().map(|(c, _)| c);
+        same_inspector.as_ref()
+    } else {
+        Some(mode)
+    };
+    chosen(&mode.tests, o)
         .into_iter()
         .map(|(i, t, run)| {
+            let mut shared = Vec::new();
             let (verdict, reliance) = if !run {
                 (Verdict::Ignored, Reliance::default())
             } else {
                 let opts = Options {
                     test: Some(i),
+                    mode_elements: shown,
                     ..opts
                 };
                 match compile(opts) {
-                    Ok((c, sm)) => run_one(&c, &sm, t, o),
+                    Ok((c, sm)) => {
+                        let why = match reference {
+                            Some(r) => not_the_mode(r, &c),
+                            None => Some("not run: the mode does not compile with the Inspector on, as a test's build has it".to_string()),
+                        };
+                        if let Some(why) = why {
+                            return Ran {
+                                test: t,
+                                verdict: Verdict::Failed {
+                                    why,
+                                    at: None,
+                                    trace: Vec::new(),
+                                },
+                                reliance: Reliance::default(),
+                                shared,
+                            };
+                        }
+                        let ran = run_one(&c, &sm, t, o);
+                        if matches!(ran.0, Verdict::Failed { .. }) {
+                            shared = newly_shared(&c, mode);
+                        }
+                        ran
+                    }
                     Err(e) => (
                         Verdict::Failed {
                             why: e,
@@ -392,6 +509,7 @@ pub fn run_all<'t>(
                 test: t,
                 verdict,
                 reliance,
+                shared,
             }
         })
         .collect()
@@ -435,6 +553,9 @@ pub fn human(ran: &[Ran], total: usize) -> String {
                     Some(p) => writeln!(s, "    {}: {why}", p.describe),
                     None => writeln!(s, "    {why}"),
                 };
+                for w in &r.shared {
+                    let _ = writeln!(s, "    in this test's build, {w}");
+                }
                 if let Some(line) = r.reliance.line(4) {
                     let _ = writeln!(s, "    {line}");
                 }

@@ -46,6 +46,8 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
+sys.path.insert(0, str(BENCH))
+import clipping  # noqa: E402
 COMP = Path(os.environ.get("OVERRUST_BENCH_HOME", BENCH)) / "competitors"
 OUTROOT = Path(os.environ.get("OVERRUST_BENCH_OUT", BENCH / "out"))
 OUT = OUTROOT / "opy_diff"
@@ -61,7 +63,7 @@ def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
 
 def elements(path: Path, *flags: str) -> int | None:
     r = run([str(EXE), "stats", str(path), "-q", *flags])
-    m = re.search(r"elements\s+(\d+)", r.stdout)
+    m = re.search(r"^elements\s+(\d+)", r.stdout, re.M)
     return int(m.group(1)) if m else None
 
 
@@ -74,8 +76,15 @@ def compiled(src: Path, out: Path) -> tuple[bool, str]:
 
 
 def same(a: Path, b: Path, seconds: float) -> tuple[bool, str]:
+    """Whether the two behave alike, and why not. A run a simulator cap cut
+    short is not "same" (`clipping.py`): the reason starts with `clipped:`."""
     r = run([str(EXE), "compare", str(a), str(b), "--seconds", str(seconds)])
-    return r.returncode == 0, r.stdout.strip().splitlines()[0] if r.stdout.strip() else r.stderr[:200]
+    try:
+        verdict = clipping.compare_verdict(r.returncode, r.stdout)
+    except clipping.OldBuild:
+        raise clipping.refuse_old(str(EXE)) from None
+    why = r.stdout.strip().splitlines()[0] if r.stdout.strip() else r.stderr[:200]
+    return verdict == "same", f"clipped: {why}" if verdict == "clipped" else why
 
 
 def main() -> int:
@@ -137,17 +146,20 @@ def main() -> int:
     OUTROOT.mkdir(exist_ok=True)
     (OUTROOT / "opy_diff.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
 
+    def is_clipped(row: dict, k: str) -> bool:
+        return str(row.get(k + "_why", "")).startswith("clipped:")
+
     def cell(row: dict, k: str) -> str:
         if f"{k}_error" in row:
             return "fail"
         if k not in row or row[k] is None:
             return "-"
-        return f"{row[k]}{'=' if row.get(k + '_same') else '!'}"
+        return f"{row[k]}{'=' if row.get(k + '_same') else '~' if is_clipped(row, k) else '!'}"
 
     def migrated(row: dict) -> str:
         if "m_error" in row:
             return "fail"
-        return "=" if row.get("m_same") else "!" if "m_same" in row else "-"
+        return "=" if row.get("m_same") else "~" if is_clipped(row, "m") else "!" if "m_same" in row else "-"
 
     print(f"{'program':58} {'opy':>6} {'ours':>6} {'W2':>7} {'W3':>7} {'M':>4}")
     for row in rows:
@@ -179,13 +191,15 @@ def write_table(doc: Path, rows: list[dict], cell, migrated) -> None:
         )
     n = len(ok)
     count = lambda k: sum(1 for r in ok if r.get(k))
+    nclip = sum(1 for r in ok for k in ("w2", "w3", "m") if str(r.get(k + "_why", "")).startswith("clipped:"))
     smaller = sum(1 for r in ok if r.get("w3") is not None and r["w3"] < r["opy"])
     lines += [
         "",
         f"{n} programs that OverPy compiles. Same behaviour: W2 {count('w2_same')}/{n},"
         f" W3 {count('w3_same')}/{n}, migrated {count('m_same')}/{n}."
+        f" Clipped, not counted as same: {nclip}."
         f" W3 is smaller than OverPy's output on {smaller}.",
-        "`=` is the same behaviour as W1, `!` a difference, `fail` does not compile.",
+        "`=` is the same behaviour as W1, `!` a difference, `~` a simulator cap clipped a run so only part was compared (not the same), `fail` does not compile.",
         "",
         "<!-- /opy-diff-table -->",
     ]

@@ -4,17 +4,19 @@
 //! (`use std::math::clamp;` or `std::math::clamp(x, 0, 1)`), and like any
 //! package it costs nothing the program does not reach.
 
-use overrust_syntax::Interner;
 use overrust_syntax::ast::{Ast, ExprKind, ItemKind};
+use overrust_syntax::{Interner, Span};
 
 /// Every module: its name and its source.
 pub const MODULES: &[(&str, &str)] = &[
     ("array", include_str!("../std/array.ovr")),
+    ("entity", include_str!("../std/entity.ovr")),
     ("hud", include_str!("../std/hud.ovr")),
     ("math", include_str!("../std/math.ovr")),
     ("players", include_str!("../std/players.ovr")),
     ("round", include_str!("../std/round.ovr")),
     ("timer", include_str!("../std/timer.ovr")),
+    ("ui", include_str!("../std/ui.ovr")),
     ("vec", include_str!("../std/vec.ovr")),
     ("zone", include_str!("../std/zone.ovr")),
 ];
@@ -25,8 +27,13 @@ pub fn source(name: &str) -> Option<&'static str> {
 }
 
 /// Standard modules named by `use std::m` or a path `std::m::x` in the
-/// items from `from` on, and in every expression.
-pub fn mentioned(ast: &Ast, int: &Interner, from: usize) -> Vec<String> {
+/// items from `from` on, and in every expression `read` takes.
+pub fn mentioned(
+    ast: &Ast,
+    int: &Interner,
+    from: usize,
+    read: impl Fn(Span) -> bool,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut note = |first: &str, second: Option<&str>| {
         if first == "std"
@@ -45,7 +52,9 @@ pub fn mentioned(ast: &Ast, int: &Interner, from: usize) -> Vec<String> {
         }
     }
     for e in &ast.exprs {
-        if let ExprKind::Path(segs) = &e.kind {
+        if let ExprKind::Path(segs) = &e.kind
+            && read(e.span)
+        {
             note(
                 int.resolve(segs[0].sym),
                 segs.get(1).map(|s| int.resolve(s.sym)),

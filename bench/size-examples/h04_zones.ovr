@@ -1,0 +1,61 @@
+//! Three capture zones that all behave the same way: the same actions
+//! repeat for each. Development example.
+
+const RADIUS: Number = 5;
+
+global zone_a: Vector;
+global zone_b: Vector;
+global zone_c: Vector;
+global owner_a: Number;
+global owner_b: Number;
+global owner_c: Number;
+global points1: Number;
+global points2: Number;
+
+rule "Zone positions" {
+    zone_a = vector(0, 0, 0);
+    zone_b = vector(30, 2, 10);
+    zone_c = vector(-30, 1, -10);
+}
+
+rule "Zone A" when number_of_players(Team::AllTeams) > 0 {
+    wait(1);
+    if players_within_radius(zone_a, RADIUS, Team::Team1, LosCheck::Off).len() > players_within_radius(zone_a, RADIUS, Team::Team2, LosCheck::Off).len() {
+        owner_a = 1;
+        points1 += 1;
+        small_message(all_players(), "Team 1 holds A");
+    } else if players_within_radius(zone_a, RADIUS, Team::Team2, LosCheck::Off).len() > players_within_radius(zone_a, RADIUS, Team::Team1, LosCheck::Off).len() {
+        owner_a = 2;
+        points2 += 1;
+        small_message(all_players(), "Team 2 holds A");
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Zone B" when number_of_players(Team::AllTeams) > 0 {
+    wait(1);
+    if players_within_radius(zone_b, RADIUS, Team::Team1, LosCheck::Off).len() > players_within_radius(zone_b, RADIUS, Team::Team2, LosCheck::Off).len() {
+        owner_b = 1;
+        points1 += 1;
+        small_message(all_players(), "Team 1 holds B");
+    } else if players_within_radius(zone_b, RADIUS, Team::Team2, LosCheck::Off).len() > players_within_radius(zone_b, RADIUS, Team::Team1, LosCheck::Off).len() {
+        owner_b = 2;
+        points2 += 1;
+        small_message(all_players(), "Team 2 holds B");
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Zone C" when number_of_players(Team::AllTeams) > 0 {
+    wait(1);
+    if players_within_radius(zone_c, RADIUS, Team::Team1, LosCheck::Off).len() > players_within_radius(zone_c, RADIUS, Team::Team2, LosCheck::Off).len() {
+        owner_c = 1;
+        points1 += 1;
+        small_message(all_players(), "Team 1 holds C");
+    } else if players_within_radius(zone_c, RADIUS, Team::Team2, LosCheck::Off).len() > players_within_radius(zone_c, RADIUS, Team::Team1, LosCheck::Off).len() {
+        owner_c = 2;
+        points2 += 1;
+        small_message(all_players(), "Team 2 holds C");
+    }
+    loop_if_condition_is_true();
+}

@@ -1,0 +1,561 @@
+//! **Unstable.** Typed handles for what the game caps (effects, beams,
+//! icons, texts), shape helpers that create and adopt in one call, pools
+//! that destroy by owner, budget checks read from the game's own counts,
+//! and a server-load throttle. The API is provisional (RFC 0001) and may change
+//! in any release; see docs/std/entity.md, which also lists the rules a
+//! mode writes for it.
+//!
+//! Like all of std, this module declares no variables and no rules: the
+//! mode declares every handle and pool with these types, and writes the
+//! short glue rules (cleanup on death, on leave, on reset) that call these
+//! functions. Nothing here runs unless a rule of the mode calls it.
+//!
+//! ```
+//! use std::entity::{Fx, Pool, Handle};
+//! global trails: Pool<Fx> = Pool::empty();
+//! rule "entity: cleanup on died" on died(team: All, player: All) {
+//!     trails.release(event_player());
+//! }
+//! ```
+
+/// The game's cap on effects, beams and icons together: one pool of 128
+/// (measured, pools.ow E2a, 2026-12-12). Texts are a separate pool of 128.
+pub const ENTITY_CAP: Number = 128;
+
+/// The game's cap on texts: 128 HUD and in-world texts together
+/// (measured, L1); that progress bar texts count in the same 128 is
+/// derived, not measured.
+pub const TEXT_CAP: Number = 128;
+
+/// What every handle can do.
+pub trait Handle {
+    /// A handle that names nothing.
+    fn none() -> Self;
+    /// Destroys what it names and forgets it (it is none afterwards). A
+    /// none handle issues no destroy (the game would ignore one).
+    fn destroy(&mut self);
+    /// Whether it names nothing: never set, destroyed through the library,
+    /// or made by a creation the game refused (an effect, beam or icon
+    /// adopted at the cap, or a text handle's `create` that made no text).
+    /// It assumes no live id equals Null, which is not measured (RFC 0001
+    /// question 3).
+    fn is_none(&self) -> Bool;
+    /// The bare id. For `Pool` and `discard` only: a copy of it is stale
+    /// after any destroy, and whether the game can give a destroyed id to
+    /// a new entity is not measured (RFC 0001 question 3).
+    fn raw(&self) -> Any;
+    /// Destroys a bare id of this kind. For `Pool` and `discard` only.
+    fn destroy_id(id: Any);
+}
+
+/// An effect or a beam. Both are destroyed with Destroy Effect: for a
+/// beam that is assumed, not measured (verify/lib C22; paste P3 D4).
+pub struct Fx {
+    id: EntityId,
+}
+
+/// An icon.
+pub struct Marker {
+    id: EntityId,
+}
+
+/// A HUD text.
+pub struct Hud {
+    id: TextId,
+}
+
+/// An in-world text.
+pub struct WorldText {
+    id: TextId,
+}
+
+/// A progress bar HUD text.
+pub struct HudBar {
+    id: TextId,
+}
+
+/// A progress bar in-world text.
+pub struct WorldBar {
+    id: TextId,
+}
+
+impl Fx {
+    /// The effect or beam the last create action made. None when the game
+    /// refused it at the cap (Last Created Entity reads Null, pools.ow E3c).
+    /// Call it straight after the creating action, with no wait between:
+    /// it takes whatever was created last.
+    pub fn adopt() -> Self {
+        Fx { id: last_created_entity() }
+    }
+    /// Creates an effect and adopts it in one call, so no wrong kind and
+    /// no wait can come between. Its arguments are in the catalog's order.
+    /// `visible_to`, `position` and `radius` are closures, so the game
+    /// re-reads the mode's own variables live. `kind` is an `Effect` and
+    /// `reevaluation` an `EffectReevaluation`; both are typed `Any` because
+    /// catalog options cannot be parameter types yet (E0301), and the
+    /// creating action checks the constant's option type (E0451).
+    pub fn effect(
+        visible_to: fn() -> Any,
+        kind: Any,
+        color: Color,
+        position: fn() -> Any,
+        radius: fn() -> Number,
+        reevaluation: Any,
+    ) -> Self {
+        create_effect(
+            visible_to: visible_to(),
+            type: kind,
+            color: color,
+            position: position(),
+            radius: radius(),
+            reevaluation: reevaluation,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// An effect for everyone that follows `target` (a player or a
+    /// position), re-read. `radius` is a plain value: a constant stays a
+    /// constant, anything else is frozen at the call into a variable of its
+    /// own. `kind` is an `Effect` (typed `Any`).
+    pub fn follow(kind: Any, target: fn() -> Any, radius: Number, color: Color) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color,
+            position: target(),
+            radius: radius,
+            reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// An effect for everyone that stays where it is made (nothing is
+    /// re-read). `kind` is an `Effect` (typed `Any`).
+    pub fn at(kind: Any, position: fn() -> Vector, radius: Number, color: Color) -> Self {
+        create_effect(
+            visible_to: all_players(),
+            type: kind,
+            color: color,
+            position: position(),
+            radius: radius,
+            reevaluation: EffectReevaluation::None,
+        );
+        Fx { id: last_created_entity() }
+    }
+    /// A beam for everyone from `start` to `end`, both re-read. `kind` is
+    /// a `BeamEffect` (typed `Any`).
+    pub fn beam(kind: Any, start: fn() -> Any, end: fn() -> Any, color: Color) -> Self {
+        create_beam_effect(
+            visible_to: all_players(),
+            type: kind,
+            start_position: start(),
+            end_position: end(),
+            color: color,
+            reevaluation: EffectReevaluation::VisibleToPositionAndRadius,
+        );
+        Fx { id: last_created_entity() }
+    }
+}
+
+impl Handle for Fx {
+    fn none() -> Self {
+        Fx { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_effect(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_effect(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl Marker {
+    /// The icon the last create action made; none when refused at the cap.
+    /// Call it straight after `create_icon`, with no wait between.
+    pub fn adopt() -> Self {
+        Marker { id: last_created_entity() }
+    }
+    /// The game's `Entity Exists` of the id. It informs in one measured
+    /// case only: an icon the game removed when its maker left reads False
+    /// (E5d), as does one destroyed (facts paste P3). Use `is_none()` for
+    /// whether the handle names something.
+    pub fn exists(&self) -> Bool {
+        entity_exists(self.id)
+    }
+    /// An icon for everyone over `target` (a player or a position), shown
+    /// off screen too, its position re-read. `icon` is an `Icon` (typed
+    /// `Any`: E0301).
+    pub fn over(icon: Any, target: fn() -> Any, color: Color) -> Self {
+        create_icon(
+            visible_to: all_players(),
+            position: target(),
+            icon: icon,
+            reevaluation: IconReevaluation::VisibleToAndPosition,
+            icon_color: color,
+            show_when_offscreen: true,
+        );
+        Marker { id: last_created_entity() }
+    }
+}
+
+impl Handle for Marker {
+    fn none() -> Self {
+        Marker { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_icon(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_icon(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl Hud {
+    /// Runs `make`, one action that creates a HUD text, if the text pool
+    /// has room, and names the text it made; none when it made none. See
+    /// `checked_text`, which does the work: there is no `adopt()` for texts,
+    /// because at the text cap the game keeps the previous Last Text ID
+    /// (L1), which names another, live text.
+    pub fn create(make: fn()) -> Self {
+        Hud { id: checked_text(make) }
+    }
+}
+
+impl Handle for Hud {
+    fn none() -> Self {
+        Hud { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_hud_text(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_hud_text(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl WorldText {
+    /// Runs `make`, one action that creates an in-world text, if the text pool
+    /// has room, and names the text it made; none when it made none (see
+    /// `checked_text`).
+    pub fn create(make: fn()) -> Self {
+        WorldText { id: checked_text(make) }
+    }
+}
+
+impl Handle for WorldText {
+    fn none() -> Self {
+        WorldText { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_in_world_text(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_in_world_text(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl HudBar {
+    /// Runs `make`, one action that creates a progress bar HUD text, if the text pool
+    /// has room, and names the text it made; none when it made none (see
+    /// `checked_text`).
+    pub fn create(make: fn()) -> Self {
+        HudBar { id: checked_text(make) }
+    }
+}
+
+impl Handle for HudBar {
+    fn none() -> Self {
+        HudBar { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_progress_bar_hud_text(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_progress_bar_hud_text(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+impl WorldBar {
+    /// Runs `make`, one action that creates a progress bar in-world text, if the text pool
+    /// has room, and names the text it made; none when it made none (see
+    /// `checked_text`).
+    pub fn create(make: fn()) -> Self {
+        WorldBar { id: checked_text(make) }
+    }
+}
+
+impl Handle for WorldBar {
+    fn none() -> Self {
+        WorldBar { id: null }
+    }
+    fn raw(&self) -> Any {
+        self.id
+    }
+    fn destroy_id(id: Any) {
+        destroy_progress_bar_in_world_text(id);
+    }
+    fn destroy(&mut self) {
+        if self.id != null {
+            destroy_progress_bar_in_world_text(self.id);
+            self.id = null;
+        }
+    }
+    fn is_none(&self) -> Bool {
+        self.id == null
+    }
+}
+
+/// Handles of one kind with the player each belongs to, so they can be
+/// destroyed by owner. Two variables where the mode declares it (the ids
+/// and the owners); the kind is the type parameter.
+pub struct Pool<H> {
+    ids: Array<Any>,
+    owners: Array<Player>,
+}
+
+impl<H: Handle> Pool<H> {
+    /// A pool with nothing in it.
+    pub fn empty() -> Self {
+        Pool { ids: [], owners: [] }
+    }
+    /// How many handles it keeps.
+    pub fn len(&self) -> Number {
+        self.owners.len()
+    }
+    /// Whether it keeps a handle for `owner`.
+    pub fn holds(&self, owner: Player) -> Bool {
+        self.owners.contains(owner)
+    }
+    /// Keeps `h` for `owner` if it names something and fewer than `max`
+    /// are kept; destroys it at once if the pool is full. A none handle (a
+    /// creation the game refused) is neither kept nor destroyed. `max` is
+    /// read at each call, not stored: every call site of one pool should
+    /// pass the same limit. An `owner` of `null` is kept (appending Null to
+    /// an array adds an element, measured, v09 A27) and never swept by
+    /// `release_gone`.
+    pub fn keep(&mut self, h: H, owner: Player, max: Number) {
+        if h.is_none() {} else if self.owners.len() >= max {
+            H::destroy_id(h.raw());
+        } else {
+            self.ids.push(h.raw());
+            self.owners.push(owner);
+        }
+    }
+    /// Destroys and forgets every handle `owner` has.
+    pub fn release(&mut self, owner: Player) {
+        let n = self.owners.len();
+        for k in 0..n {
+            let j = n - 1 - k;
+            if self.owners[j] == owner {
+                H::destroy_id(self.ids[j]);
+                self.ids.remove_at(j);
+                self.owners.remove_at(j);
+            }
+        }
+    }
+    /// Destroys and forgets the handles of players who are no longer in
+    /// the game. Run it from a global rule (glue rule E2), not a `left` rule.
+    /// An entry may name an entity the game itself removed on the leave
+    /// (E5d): destroying that id is safe only if a destroy of a dead id is
+    /// harmless (RFC 0001 question 5) and the id was not given to a new
+    /// entity meanwhile (question 3); neither is measured.
+    pub fn release_gone(&mut self) {
+        let n = self.owners.len();
+        for k in 0..n {
+            let j = n - 1 - k;
+            if self.owners[j] != null && !entity_exists(self.owners[j]) {
+                H::destroy_id(self.ids[j]);
+                self.ids.remove_at(j);
+                self.owners.remove_at(j);
+            }
+        }
+    }
+    /// Destroys and forgets the oldest handle, to make room. That the slot
+    /// is free again in the same tick is measured for effects (E3a, E3b),
+    /// assumed for beams, icons and texts.
+    pub fn recycle_oldest(&mut self) {
+        if self.owners.len() > 0 {
+            H::destroy_id(self.ids[0]);
+            self.ids.remove_at(0);
+            self.owners.remove_at(0);
+        }
+    }
+    /// Destroys and forgets them all, in one tick.
+    pub fn clear(&mut self) {
+        for id in self.ids {
+            H::destroy_id(id);
+        }
+        self.ids = [];
+        self.owners = [];
+    }
+}
+
+/// Destroys what `h` names and returns a none handle, for a handle that
+/// is not a variable of this rule (another player's, which cannot take a
+/// `&mut` method): `p.aura = discard(p.aura);`. A none `h` issues no
+/// destroy.
+pub fn discard<H: Handle>(h: H) -> H {
+    if !h.is_none() {
+        H::destroy_id(h.raw());
+    }
+    H::none()
+}
+
+/// Free slots in the effect, beam and icon pool, less `reserve`.
+pub fn entities_free(reserve: Number) -> Number {
+    ENTITY_CAP - reserve - entity_count()
+}
+
+/// Whether `n` more effects, beams or icons fit, keeping `reserve` free.
+pub fn entities_fit(n: Number, reserve: Number) -> Bool {
+    entity_count() + n <= ENTITY_CAP - reserve
+}
+
+/// Free slots in the text pool, less `reserve`: one argument, given
+/// explicitly (`texts_free(0)` for none kept back). This and `texts_fit`
+/// are std's only text-budget checks; other modules (`std::ui`) use them
+/// rather than defining their own.
+pub fn texts_free(reserve: Number) -> Number {
+    TEXT_CAP - reserve - text_count()
+}
+
+/// Whether `n` more texts fit, keeping `reserve` free: two arguments,
+/// both explicit (`texts_fit(3, 0)`).
+pub fn texts_fit(n: Number, reserve: Number) -> Bool {
+    text_count() + n <= TEXT_CAP - reserve
+}
+
+/// Runs `make`, which must be one action that creates one text, only when
+/// the text pool has room, and returns the id of the text it made, or
+/// null when it made none. The text handles' `create` calls it; it is
+/// public so that other code that adopts texts can use it too.
+///
+/// It reads `Text Count` before, and calls the creation a success only if
+/// the count is one higher after: the count is measured (pools.ow E1, L1,
+/// L2), and the test does not compare ids, so it rests nothing on whether
+/// ids are reused (not measured). Never `Last Text ID` alone: at the text
+/// cap the game keeps the previous one (L1), another feature's live text.
+///
+/// It assumes that no other rule creates or destroys a text between the
+/// count read and the check. That is derived, not measured: rules do not
+/// interleave without a wait (`sched.order-mixed`, derived), and the event
+/// of an action such as `Damage` runs a tick later (T12). So `make` must
+/// not wait, and must not contain an action that could run another rule
+/// at once: Create or Destroy Dummy Bot, Kill, Damage, Heal, Start Rule or
+/// a subroutine call. It must not create more than one text either: two
+/// would read as a failure, and neither would be named. The compiler
+/// enforces this (E0530): what `make` lowers to, its arguments and the
+/// functions they call included, may be one text-creating action, `if`s
+/// and variable assignments, and nothing else.
+pub fn checked_text(make: fn()) -> TextId {
+    let before = text_count();
+    let id: TextId = null;
+    if before < TEXT_CAP {
+        make();
+        if text_count() == before + 1 {
+            id = last_text_id();
+        }
+    }
+    id
+}
+
+/// A throttle level: calm.
+pub const CALM: Number = 0;
+/// A throttle level: busy.
+pub const BUSY: Number = 1;
+/// A throttle level: overloaded.
+pub const OVERLOADED: Number = 2;
+
+/// The server-load guard: `CALM`, `BUSY` or `OVERLOADED`, with `gap`
+/// of hysteresis so the level does not flicker at a threshold. One
+/// variable where the mode declares it. What a mode does at each level is
+/// its own rule.
+pub struct Throttle {
+    level: Number,
+}
+
+impl Throttle {
+    /// Calm.
+    pub fn calm() -> Self {
+        Throttle { level: CALM }
+    }
+    /// Reads `Server Load Average` once and moves the level (`observe`). Call
+    /// it from one global loop (glue rule E4). The thresholds are the
+    /// mode's: no value is measured to be right. Nothing checks that
+    /// `busy < over` or that `gap >= 0`.
+    pub fn update(&mut self, busy: Number, over: Number, gap: Number) {
+        self.observe(server_load_average(), busy, over, gap);
+    }
+    /// Moves the level for a load of `reading`: `OVERLOADED` from `over`
+    /// up, `CALM` below `busy - gap`, `BUSY` from `busy` up when calm, and
+    /// back to `BUSY` below `over - gap` when overloaded.
+    pub fn observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number) {
+        let l = reading;
+        if l >= over {
+            self.level = OVERLOADED;
+        } else if l < busy - gap {
+            self.level = CALM;
+        } else if l >= busy && self.level == CALM {
+            self.level = BUSY;
+        } else if l < over - gap && self.level == OVERLOADED {
+            self.level = BUSY;
+        }
+    }
+    /// `CALM` (0), `BUSY` (1) or `OVERLOADED` (2).
+    pub fn level(&self) -> Number {
+        self.level
+    }
+    /// Whether it is calm.
+    pub fn is_calm(&self) -> Bool {
+        self.level == CALM
+    }
+    /// Whether the level is at most `up_to`: work that may run while the
+    /// server is `CALM` only gates on `allows(CALM)`, work that stops only
+    /// when overloaded on `allows(BUSY)`.
+    pub fn allows(&self, up_to: Number) -> Bool {
+        self.level <= up_to
+    }
+}

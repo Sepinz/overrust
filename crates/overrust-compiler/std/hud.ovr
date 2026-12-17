@@ -26,14 +26,16 @@ pub fn players_alive() {
         header: format!(
             "{} v {}",
             number_of_living_players(Team::Team1),
-            number_of_living_players(Team::Team2)
+            number_of_living_players(Team::Team2),
         ),
         location: HudLocation::Top,
         reevaluation: HudReevaluation::VisibleToAndString,
     );
 }
 
-/// The match clock, in whole seconds, at the top right.
+/// A clock in whole seconds at the top right: the time since the game
+/// (the lobby's instance) began (`total_time_elapsed`), not since the
+/// match or a round began.
 pub fn match_time() {
     create_hud_text(
         visible_to: all_players(Team::AllTeams),

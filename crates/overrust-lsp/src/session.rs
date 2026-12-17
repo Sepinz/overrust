@@ -7,7 +7,11 @@
 //! * a request the client has cancelled is answered without being started;
 //! * a document change is applied at once, but the compile for its
 //!   diagnostics waits until the client has been quiet for the debounce
-//!   time, so a burst of keystrokes costs one compile;
+//!   time, so a burst of keystrokes costs one compile; the exception is the
+//!   change that follows a pause as long as the debounce (see
+//!   `Server::leads`): it is compiled at once, so an isolated edit is
+//!   answered in the time of one compile, and a burst costs one more when
+//!   a compile is faster than the debounce;
 //! * a request for the whole document (semantic tokens, hints, folding)
 //!   waits for a quiet moment too, and is dropped as stale when a change to
 //!   its program arrived in the meantime: the client asks again.
@@ -31,6 +35,13 @@ use std::time::Instant;
 /// The longest a whole-document request waits for quiet, in idle times:
 /// a client that never pauses still gets its answers.
 const MAX_WAIT: u32 = 10;
+
+/// Sizes of a document's text (bytes) up to which the debounce is a quarter
+/// and a half of the configured one.
+const SMALL: usize = 32 << 10;
+const MEDIUM: usize = 96 << 10;
+/// The least debounce of a program larger than that.
+const LARGE_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl<W: Write> Server<W> {
     /// Serves the messages of `rx` until `exit` or the end of the input.
@@ -109,7 +120,10 @@ impl<W: Write> Server<W> {
         match m {
             Incoming::Err(e) => Err(e),
             Incoming::Msg(body) => {
-                match parse(&body) {
+                let started = Instant::now();
+                let parsed = parse(&body);
+                crate::server::trace("json", started);
+                match parsed {
                     Ok(m) => inbox.push_back(m),
                     Err(e) => self.send(&obj([
                         ("jsonrpc", "2.0".into()),
@@ -176,11 +190,7 @@ impl<W: Write> Server<W> {
     /// When the next timer is due: a program's diagnostics after the
     /// debounce, the deferred requests after the idle time.
     fn deadline(&self, last: Instant) -> Option<Instant> {
-        let diags = self
-            .pending
-            .values()
-            .map(|(_, at)| *at + self.config.debounce)
-            .min();
+        let diags = self.pending.values().map(|(_, at)| *at).min();
         let idle = self.config.idle;
         let requests = self
             .deferred
@@ -199,7 +209,7 @@ impl<W: Write> Server<W> {
         let due: Vec<String> = self
             .pending
             .iter()
-            .filter(|(_, (_, at))| all || now >= *at + self.config.debounce)
+            .filter(|(_, (_, at))| all || now >= *at)
             .map(|(root, _)| root.clone())
             .collect();
         for root in due {
@@ -258,7 +268,9 @@ impl<W: Write> Server<W> {
     /// `didOpen` and `didChange`: the text is stored first, on its own, so
     /// that a failure while compiling can never lose what the user typed.
     fn serve_document(&mut self, msg: &Json, method: &str) -> io::Result<()> {
+        let started = Instant::now();
         let stored = catch_unwind(AssertUnwindSafe(|| self.store_doc(msg)));
+        crate::server::trace("store", started);
         let uri = match stored {
             Ok(u) => u,
             Err(p) => {
@@ -283,7 +295,15 @@ impl<W: Write> Server<W> {
 
     /// Compiles the program of `uri` and publishes its diagnostics, and
     /// survives a panic in the compiler: the diagnostics stay as they were.
-    fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
+    pub(crate) fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
+        let started = Instant::now();
+        let r = self.publish_caught(uri);
+        let root = self.root_of(&crate::server::name_of_uri(uri));
+        self.lead_cost.insert(root, started.elapsed());
+        r
+    }
+
+    fn publish_caught(&mut self, uri: &str) -> io::Result<()> {
         let r = catch_unwind(AssertUnwindSafe(|| {
             if let Some(hook) = &self.config.hook {
                 hook("publishDiagnostics");
@@ -317,6 +337,7 @@ impl<W: Write> Server<W> {
         ]);
         // The other files of the program lose theirs too, and the document is
         // recorded so that the next compile that succeeds replaces it.
+        self.sent += 1;
         let root = self.root_of(&crate::server::name_of_uri(uri));
         let mut all = self.published.remove(&root).unwrap_or_default();
         for u in all.iter().filter(|u| u.as_str() != uri) {
@@ -360,13 +381,72 @@ impl<W: Write> Server<W> {
         self.touched.insert(root, self.changes);
     }
 
+    /// Notes that the program of `uri` is being edited now.
+    pub(crate) fn note_edit(&mut self, uri: &str) {
+        let root = self.root_of(&name_of_uri(uri));
+        self.last_edit.insert(root, Instant::now());
+    }
+
+    /// Whether a change to `uri` comes after a pause as long as the debounce,
+    /// which is to say that it starts a burst of typing instead of continuing
+    /// one. Its diagnostics need not wait: a program typed into without a
+    /// pause pays for one more check at most (the change that starts the
+    /// burst), and an isolated edit pays for the same one check as before,
+    /// without the wait. That holds while a check is faster than the
+    /// debounce: after one that is not, nothing leads until a check is
+    /// (see `lead_cost`, the cost of the last check), and a burst costs the checks the debounce always
+    /// cost. Relies on the single-threaded loop: the pause is stamped here,
+    /// and again when the immediate check has ended. Notes the edit.
+    pub(crate) fn leads(&mut self, uri: &str) -> bool {
+        if self.shutdown {
+            return false;
+        }
+        let name = name_of_uri(uri);
+        let root = self.root_of(&name);
+        let now = Instant::now();
+        let debounce = self.debounce_for(&name);
+        let slow = self.lead_cost.get(&root).is_some_and(|c| *c >= debounce);
+        self.last_edit
+            .insert(root, now)
+            .is_some_and(|t| now.duration_since(t) >= debounce)
+            && !slow
+    }
+
     /// Asks for the diagnostics of the program of `uri` after the debounce.
     pub(crate) fn schedule(&mut self, uri: &str) {
         if self.shutdown {
             return;
         }
         let root = self.root_of(&name_of_uri(uri));
-        self.pending.insert(root, (uri.to_string(), Instant::now()));
+        let wait = self.debounce_for(&name_of_uri(uri));
+        self.pending
+            .insert(root, (uri.to_string(), Instant::now() + wait));
+    }
+
+    /// How long to wait for the typing to pause before compiling the program
+    /// of `name`. A compile takes time in proportion to the whole program
+    /// (as of its last compile; the document's own size before the first),
+    /// so a small program is compiled sooner. A large one waits at least
+    /// `LARGE_FLOOR`, so a typist does not start a compile of 40 ms or
+    /// more at every pause. Syntax errors do not wait at all (see
+    /// `publish_syntax`).
+    fn debounce_for(&self, name: &str) -> std::time::Duration {
+        let root = self.root_of(name);
+        let len = self
+            .sizes
+            .borrow()
+            .get(&root)
+            .copied()
+            .or_else(|| self.docs.get(name).map(|d| d.text.len()))
+            .unwrap_or(0);
+        let full = self.config.debounce;
+        if len <= SMALL {
+            full / 4
+        } else if len <= MEDIUM {
+            full / 2
+        } else {
+            full.max(LARGE_FLOOR)
+        }
     }
 
     /// Forgets a wait for diagnostics that are about to be published.

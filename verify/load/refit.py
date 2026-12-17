@@ -10,7 +10,9 @@ from published figures**, and it writes no prices file.
 Inputs:
 
 * `PUBLISHED` below, copied from v0.9.0.md: one row per experiment and
-  session, the difference in `Server Load Average` units and its interval.
+  session, the difference in `Server Load Average` units, its interval,
+  and the dose the game ran (`n=` per tick). The fit refuses a figure
+  whose committed paste, or whose P: series, is at another dose.
 * The simulator's work series of the same pastes, tick by tick, written by
   `crates/overrust-cli/tests/load_series.rs` (one `<section>-<id>.tsv`
   per paste). For each experiment, the work per tick of every class is
@@ -59,6 +61,7 @@ import argparse
 import csv
 import math
 import random
+import re
 import sys
 import warnings
 from dataclasses import dataclass
@@ -68,37 +71,48 @@ DROP = 250  # ticks dropped at the start of each block: two 2 s samples
 FLOOR = 0.5  # a B - A below this much work per tick is the harness's own: 0
 Z = 1.96
 
-# (experiment, session, B - A, low, high), from docs/qualification/v0.9.0.md.
-PUBLISHED: list[tuple[str, int, float, float, float]] = [
-    ("P-action", 1, 2.4, 1.6, 3.2),
-    ("P-value", 1, 12.6, 11.9, 13.4),
-    ("P-custom_string", 1, 5.5, 4.7, 6.3),
-    ("P-call_subroutine", 1, 0.5, -0.3, 1.2),
-    ("P-start_rule", 1, -0.3, -1.0, 0.5),
-    ("P-raycast", 1, 9.8, 9.1, 10.6),
-    ("P-array_element", 1, 30.5, 27.6, 33.5),
-    ("P-entity_pair", 1, 22.6, 21.9, 23.4),
-    ("P-condition_check", 1, 34.2, 33.0, 35.4),
-    ("P-condition_value", 1, 31.7, 30.9, 32.5),
-    ("X-team", 1, -0.5, -1.3, 0.3),
-    ("A18", 1, -0.2, -1.0, 0.6),
-    ("A19s", 1, 0.8, 0.1, 1.6),
-    ("A19n", 1, 29.6, 28.9, 30.4),
-    ("S12", 1, 6.9, 6.1, 7.7),
-    ("S13", 1, 4.5, 3.7, 5.4),
-    ("S14", 1, 30.4, 29.5, 31.2),
-    ("O2", 1, 0.4, -0.4, 1.2),
-    ("O3", 1, -0.5, -2.5, 1.5),
-    ("O4", 1, -9.6, -11.0, -8.2),
-    ("O4", 2, -6.8, -9.2, -4.5),
-    ("O6", 1, -3.8, -4.6, -3.0),
-    ("O6", 2, -4.3, -5.5, -3.0),
-    ("O7", 1, -91.8, -93.2, -90.3),
-    ("O7", 2, -108.8, -111.1, -106.4),
-    ("O8", 1, -0.1, -0.9, 0.7),
-    ("O9", 1, -17.4, -18.8, -15.9),
-    ("O9", 2, -18.2, -20.6, -15.9),
-    ("O10", 1, -0.2, -1.0, 0.6),
+# A figure: (experiment, session, B - A, low, high, dose). The dose is the
+# `n=` per tick the game ran, or None for a fixed workload (a paste that
+# shows no `n=`). The simulated work of a figure must be its paste's at that
+# dose: `check_doses` refuses a paste whose `n=` differs, and a P: series
+# whose priced class does not move by the dose.
+Figure = tuple[str, int, float, float, float, float | None]
+
+# From docs/qualification/v0.9.0.md. Doses: P:entity_pair's n=9 is written
+# there (its first guess, n=96, was stopped by the load guard: see
+# docs/qualification/errata-entity-pair-dose.md). The 2026-12-01 screen
+# lines with the other doses were lost; those are the committed pastes',
+# the same at 9b551fa, 3348257 and 1c5f5d2 (O7: 8 re-issues every 4 ticks).
+PUBLISHED: list[Figure] = [
+    ("P-action", 1, 2.4, 1.6, 3.2, 1000),
+    ("P-value", 1, 12.6, 11.9, 13.4, 3200),
+    ("P-custom_string", 1, 5.5, 4.7, 6.3, 144),
+    ("P-call_subroutine", 1, 0.5, -0.3, 1.2, 640),
+    ("P-start_rule", 1, -0.3, -1.0, 0.5, 320),
+    ("P-raycast", 1, 9.8, 9.1, 10.6, 160),
+    ("P-array_element", 1, 30.5, 27.6, 33.5, 1600),
+    ("P-entity_pair", 1, 22.6, 21.9, 23.4, 9),
+    ("P-condition_check", 1, 34.2, 33.0, 35.4, 544),
+    ("P-condition_value", 1, 31.7, 30.9, 32.5, 1760),
+    ("X-team", 1, -0.5, -1.3, 0.3, None),
+    ("A18", 1, -0.2, -1.0, 0.6, None),
+    ("A19s", 1, 0.8, 0.1, 1.6, None),
+    ("A19n", 1, 29.6, 28.9, 30.4, None),
+    ("S12", 1, 6.9, 6.1, 7.7, None),
+    ("S13", 1, 4.5, 3.7, 5.4, None),
+    ("S14", 1, 30.4, 29.5, 31.2, None),
+    ("O2", 1, 0.4, -0.4, 1.2, 80),
+    ("O3", 1, -0.5, -2.5, 1.5, 352),
+    ("O4", 1, -9.6, -11.0, -8.2, 544),
+    ("O4", 2, -6.8, -9.2, -4.5, 544),
+    ("O6", 1, -3.8, -4.6, -3.0, 8),
+    ("O6", 2, -4.3, -5.5, -3.0, 8),
+    ("O7", 1, -91.8, -93.2, -90.3, 2),
+    ("O7", 2, -108.8, -111.1, -106.4, 2),
+    ("O8", 1, -0.1, -0.9, 0.7, None),
+    ("O9", 1, -17.4, -18.8, -15.9, 320),
+    ("O9", 2, -18.2, -20.6, -15.9, 320),
+    ("O10", 1, -0.2, -1.0, 0.6, 496),
 ]
 
 # Figures the price fit leaves out: (why, whether the choice was made after
@@ -433,9 +447,11 @@ def quantile(xs: list[float], q: float) -> float:
 # ------------------------------------------------------------ the report
 
 
-def read_figures(path: Path) -> list[tuple[str, int, float, float, float]]:
+def read_figures(path: Path) -> list[Figure]:
     """Figures written by decode.py --figures: exp, session, diff, low,
-    high (tab-separated; more columns and `#` lines ignored)."""
+    high, pairs, how, n (tab-separated; `#` lines and later columns
+    ignored). n is the dose as the screen showed it, or `fixed`; a file
+    written before that column gives NOT_RECORDED."""
     rows = []
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -444,20 +460,86 @@ def read_figures(path: Path) -> list[tuple[str, int, float, float, float]]:
         try:
             exp, session = parts[0], int(parts[1])
             y, lo, hi = (float(v) for v in parts[2:5])
+            raw = parts[7].strip() if len(parts) > 7 else ""
+            dose = NOT_RECORDED if not raw else None if raw == "fixed" else float(raw)
         except (IndexError, ValueError) as e:
-            raise ValueError(f"{path}:{n}: not exp, session, diff, low, high ({e})") from None
+            raise ValueError(f"{path}:{n}: not exp, session, diff, low, high, pairs, how, n ({e})") from None
         if not lo <= y <= hi:
             raise ValueError(f"{path}:{n}: {exp}: {y} is not inside [{lo}, {hi}]")
-        rows.append((exp, session, y, lo, hi))
+        rows.append((exp, session, y, lo, hi, dose))
     return rows
 
 
+# ------------------------------------------------------------ doses
+
+# A figure whose dose was not written with it (a figures file from before
+# the n column): its paste's dose is assumed, and the report says so.
+NOT_RECORDED = math.nan
+PASTES = Path(__file__).resolve().parent
+SECTIONS = ("calibration", "optimisations", "load2")
+DOSE_TOLERANCE = 0.01  # a P: series' priced class may move by the dose +- 1%
+
+
+def paste_dose(text: str) -> float | None:
+    """The `n=` a paste shows for its experiment, None if it shows none."""
+    m = re.search(r'Custom String\("[\w:]+ n=([\d.]+)"\)', text)
+    return float(m.group(1)) if m else None
+
+
+def pastes_of(exp: str) -> list[tuple[str, float | None]]:
+    """(section/file, dose) of every committed paste of `exp`."""
+    out = []
+    for s in SECTIONS:
+        p = PASTES / s / f"{exp}.ow"
+        if p.exists():
+            out.append((f"{s}/{p.name}", paste_dose(p.read_text(encoding="utf-8"))))
+    return out
+
+
+def dose_text(d: float | None) -> str:
+    return "a fixed workload (no n=)" if d is None else f"n={d:g}"
+
+
+def check_doses(figures: list[Figure], dws: dict[str, dict[str, float]]) -> list[str]:
+    """Every way a figure's simulated work can be at another dose than the
+    game ran: a committed paste whose `n=` is not the figure's, and a P:
+    series (every-tick `dws`) whose priced class does not move by it."""
+    out = []
+    for exp, session, _, _, _, dose in figures:
+        if dose is not None and math.isnan(dose):
+            continue
+        found = pastes_of(exp)
+        if not found:
+            out.append(f"{exp}, session {session}: no committed paste")
+        for name, n in found:
+            if (n is None) != (dose is None) or (n is not None and dose is not None and n != dose):
+                out.append(f"{exp}, session {session}: measured at {dose_text(dose)}, "
+                           f"but {name} is {dose_text(n)}")
+        key = exp[2:]
+        if exp.startswith("P-") and dose and exp in dws and key in dws[exp]:
+            got = dws[exp][key]
+            if abs(got - dose) > DOSE_TOLERANCE * dose:
+                out.append(f"{exp}, session {session}: measured at n={dose:g}, but the series' {key} "
+                           f"moves by {got:g} a tick (a series of another paste: rerun load_series.rs)")
+    return out
+
+
+def dose_summary(figures: list[Figure]) -> str:
+    sized = sum(1 for f in figures if f[5] is not None and not math.isnan(f[5]))
+    fixed = sum(1 for f in figures if f[5] is None)
+    unknown = sorted({f[0] for f in figures if f[5] is not None and math.isnan(f[5])})
+    return (f"Doses: {sized} figures at a recorded n per tick, each its paste's and its series'; "
+            f"{fixed} fixed workloads"
+            + (f"; not recorded with {len(unknown)} figures, their pastes' assumed: {', '.join(unknown)}"
+               if unknown else "") + ".")
+
+
 def observations(dws: dict[str, dict[str, float]],
-                 figures: list[tuple[str, int, float, float, float]] | None = None
+                 figures: list[Figure] | None = None
                  ) -> tuple[list[Obs], list[str]]:
     used, notes = [], []
     seen = set()
-    for exp, session, y, lo, hi in PUBLISHED + (figures or []):
+    for exp, session, y, lo, hi, _ in PUBLISHED + (figures or []):
         if (exp, session) in seen:
             raise ValueError(f"{exp}, session {session}: two figures")
         seen.add((exp, session))
@@ -469,8 +551,14 @@ def observations(dws: dict[str, dict[str, float]],
 
 
 def report(series: Path, draws: int, seed: int,
-           figures: list[tuple[str, int, float, float, float]] | None = None,
+           figures: list[Figure] | None = None,
            proposed: bool = False) -> str:
+    """The refit's report; ValueError if a figure's dose is not its
+    paste's or its series' (see check_doses)."""
+    every = PUBLISHED + (figures or [])
+    wrong = check_doses(every, differences(series, "every-tick"))
+    if wrong:
+        raise ValueError("doses do not match:\n  " + "\n  ".join(wrong))
     out: list[str] = []
     w = out.append
     w("# S7a refit from the published figures of 2026-12-01")
@@ -482,6 +570,7 @@ def report(series: Path, draws: int, seed: int,
           f"{', '.join(str(s) for s in sorted({f[1] for f in figures}))}).")
     w(f"Series: {series.name}; kept window: each block after its first {DROP} ticks.")
     w(f"Bootstrap: {draws} parametric draws, seed {seed}, centred on the published figures.")
+    w(dose_summary(every))
     w("Condition counting on-change-strict is the simulator's assumption, supported only")
     w("qualitatively by A18/A19; both condition models are reported. chi2 ranks models;")
     w("a model with chi2 far above its degrees of freedom is rejected by these figures.")
@@ -667,10 +756,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         figures = [row for path in a.figures for row in read_figures(path)]
+        text = report(a.series, a.draws, a.seed, figures, a.proposed)
     except (OSError, ValueError) as e:
         print(f"refit.py: {e}", file=sys.stderr)
         return 1
-    print(report(a.series, a.draws, a.seed, figures, a.proposed))
+    print(text)
     return 0
 
 

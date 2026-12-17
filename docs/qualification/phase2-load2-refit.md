@@ -1,5 +1,7 @@
 # Load sitting 2: the refit with its figures
 
+> **Erratum (2026-12-13):** the entity_pair column was fitted at the wrong dose (n=96, not the measured n=9) and is about 17-39 times low; nothing else in the tables changes. See [errata-entity-pair-dose.md](errata-entity-pair-dose.md).
+
 The load model refitted (`verify/load/refit.py`, S7a) with the figures of
 load sitting 2 (sitting of 2026-12-09, decoded by `decode.py --figures`
 after the parser fix `24eb5b0`). Nothing in the simulator changes here:

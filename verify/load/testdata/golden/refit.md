@@ -4,6 +4,7 @@ Provisional: refit from the B - A figures and intervals published in
 docs/qualification/v0.9.0.md; the raw readings were lost. No prices file.
 Series: SERIES; kept window: each block after its first 250 ticks.
 Bootstrap: 40 parametric draws, seed 7, centred on the published figures.
+Doses: 21 figures at a recorded n per tick, each its paste's and its series'; 8 fixed workloads.
 Condition counting on-change-strict is the simulator's assumption, supported only
 qualitatively by A18/A19; both condition models are reported. chi2 ranks models;
 a model with chi2 far above its degrees of freedom is rejected by these figures.
@@ -18,8 +19,8 @@ Simulated B - A work per tick (classes that move):
 | O6 | -488.0 | -968.0 |  |  |  |  |  |  | 400.0 |  |  |  |
 | O7 | -4.0 | -24.0 |  |  |  |  |  |  |  |  |  |  |
 | P-action | 1000.0 | 1000.0 |  |  |  |  |  |  |  |  |  |  |
-| P-condition_value |  |  |  | 2000.0 |  |  |  |  |  |  |  |  |
-| P-raycast |  | 800.0 |  |  |  |  |  | 800.0 |  |  |  |  |
+| P-condition_value |  |  |  | 1760.0 |  |  |  |  |  |  |  |  |
+| P-raycast |  | 800.0 |  |  |  |  |  | 160.0 |  |  |  |  |
 | P-value |  | 3200.0 |  |  |  |  |  |  |  |  |  |  |
 | S12 |  |  |  | 1200.0 |  |  |  |  |  |  |  |  |
 | S13 |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -49,17 +50,17 @@ Simulated B - A work per tick (classes that move):
 ### generic+surcharge
 
 Figures used: 8 of 11 (left out: O7, S13).
-chi2 3257.6 on 5 degrees of freedom; 26920.0 with the left-out figures kept.
-Leave-one-experiment-out RMS error 33.4 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
+chi2 3600.3 on 5 degrees of freedom; 27264.4 with the left-out figures kept.
+Leave-one-experiment-out RMS error 34.0 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
 
 | Term | Price per 1000 per tick | 95% | Moved by |
 |---|---|---|---|
-| generic | 5.696 | [5.502, 5.833] bootstrap | A18, O6, P-action, P-condition_value, P-raycast, P-value, S12 |
+| generic | 5.576 | [5.376, 5.711] bootstrap | A18, O6, P-action, P-condition_value, P-raycast, P-value, S12 |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 6.553 | [5.592, 7.344] bootstrap | P-raycast |
-| array_element | 10.872 | [9.114, 12.394] bootstrap | O6 |
+| raycast | 33.367 | [28.540, 37.305] bootstrap | P-raycast |
+| array_element | 10.435 | [8.696, 11.925] bootstrap | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
 | nearest_walkable | unpriced | | no experiment moves it |
@@ -67,12 +68,12 @@ Leave-one-experiment-out RMS error 33.4 s.e. over 5 figures; not predictable whe
 
 | Exp | Session | Published | Predicted | (y - pred) / s.e. |
 |---|---|---|---|---|
-| P-action | 1 | +2.4 | +11.4 | -22.0 |
-| P-value | 1 | +12.6 | +18.2 | -14.7 |
+| P-action | 1 | +2.4 | +11.2 | -21.4 |
+| P-value | 1 | +12.6 | +17.8 | -13.7 |
 | P-raycast | 1 | +9.8 | +9.8 | +0.0 |
-| P-condition_value | 1 | +31.7 | +11.4 | +49.8 |
-| A18 | 1 | -0.2 | +3.5 | -8.9 |
-| S12 | 1 | +6.9 | +6.8 | +0.2 |
+| P-condition_value | 1 | +31.7 | +9.8 | +53.6 |
+| A18 | 1 | -0.2 | +3.4 | -8.8 |
+| S12 | 1 | +6.9 | +6.7 | +0.5 |
 | O6 | 1 | -3.8 | -3.9 | +0.4 |
 | O6 | 2 | -4.3 | -3.9 | -0.6 |
 | S13 (left out) | 1 | +4.5 | +0.0 | +10.4 |
@@ -82,20 +83,20 @@ Leave-one-experiment-out RMS error 33.4 s.e. over 5 figures; not predictable whe
 ### per-class
 
 Figures used: 8 of 11 (left out: O7, S13).
-chi2 1033.3 on 5 degrees of freedom; 24728.4 with the left-out figures kept.
-Leave-one-experiment-out RMS error 28.9 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
+chi2 1320.4 on 5 degrees of freedom; 25015.5 with the left-out figures kept.
+Leave-one-experiment-out RMS error 31.0 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
 
 | Term | Price per 1000 per tick | 95% | Moved by |
 |---|---|---|---|
-| action | 0, not identified (at the bound) | <= 8.629 profile | A18, O6, P-action |
+| action | 0, not identified (at the bound) | <= 9.927 profile | A18, O6, P-action |
 | value | 3.839 | [3.591, 4.062] bootstrap | A18, O6, P-action, P-raycast, P-value |
 | condition_check | unpriced | | no experiment moves it |
-| condition_value | 12.337 | [12.048, 12.658] bootstrap | A18, P-condition_value, S12 |
+| condition_value | 13.056 | [12.732, 13.401] bootstrap | A18, P-condition_value, S12 |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 8.411 | [7.910, 9.061] bootstrap | P-raycast |
-| array_element | 0, not identified (at the bound) | <= 21.806 profile | O6 |
+| raycast | 42.055 | [39.551, 45.308] bootstrap | P-raycast |
+| array_element | 0, not identified (at the bound) | <= 24.870 profile | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
 | nearest_walkable | unpriced | | no experiment moves it |
@@ -105,10 +106,10 @@ Leave-one-experiment-out RMS error 28.9 s.e. over 5 figures; not predictable whe
 |---|---|---|---|---|
 | P-action | 1 | +2.4 | +3.8 | -3.5 |
 | P-value | 1 | +12.6 | +12.3 | +0.8 |
-| P-raycast | 1 | +9.8 | +9.8 | +0.0 |
-| P-condition_value | 1 | +31.7 | +24.7 | +17.2 |
-| A18 | 1 | -0.2 | +7.4 | -18.7 |
-| S12 | 1 | +6.9 | +14.8 | -19.4 |
+| P-raycast | 1 | +9.8 | +9.8 | -0.0 |
+| P-condition_value | 1 | +31.7 | +23.0 | +21.4 |
+| A18 | 1 | -0.2 | +7.8 | -19.7 |
+| S12 | 1 | +6.9 | +15.7 | -21.5 |
 | O6 | 1 | -3.8 | -3.7 | -0.2 |
 | O6 | 2 | -4.3 | -3.7 | -0.9 |
 | S13 (left out) | 1 | +4.5 | +0.0 | +10.4 |
@@ -118,20 +119,20 @@ Leave-one-experiment-out RMS error 28.9 s.e. over 5 figures; not predictable whe
 ### per-class+bots
 
 Figures used: 9 of 11 (left out: O7).
-chi2 1033.3 on 5 degrees of freedom; 24620.7 with the left-out figures kept.
-Leave-one-experiment-out RMS error 28.9 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast, S13.
+chi2 1320.4 on 5 degrees of freedom; 24907.8 with the left-out figures kept.
+Leave-one-experiment-out RMS error 31.0 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast, S13.
 
 | Term | Price per 1000 per tick | 95% | Moved by |
 |---|---|---|---|
-| action | 0, not identified (at the bound) | <= 8.629 profile | A18, O6, P-action |
+| action | 0, not identified (at the bound) | <= 9.927 profile | A18, O6, P-action |
 | value | 3.839 | [3.677, 3.984] bootstrap | A18, O6, P-action, P-raycast, P-value |
 | condition_check | unpriced | | no experiment moves it |
-| condition_value | 12.337 | [12.076, 12.555] bootstrap | A18, P-condition_value, S12 |
+| condition_value | 13.056 | [12.788, 13.302] bootstrap | A18, P-condition_value, S12 |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 8.411 | [7.626, 9.296] bootstrap | P-raycast |
-| array_element | 0, not identified (at the bound) | <= 21.806 profile | O6 |
+| raycast | 42.055 | [38.132, 46.481] bootstrap | P-raycast |
+| array_element | 0, not identified (at the bound) | <= 24.870 profile | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
 | nearest_walkable | unpriced | | no experiment moves it |
@@ -142,10 +143,10 @@ Leave-one-experiment-out RMS error 28.9 s.e. over 5 figures; not predictable whe
 |---|---|---|---|---|
 | P-action | 1 | +2.4 | +3.8 | -3.5 |
 | P-value | 1 | +12.6 | +12.3 | +0.8 |
-| P-raycast | 1 | +9.8 | +9.8 | +0.0 |
-| P-condition_value | 1 | +31.7 | +24.7 | +17.2 |
-| A18 | 1 | -0.2 | +7.4 | -18.7 |
-| S12 | 1 | +6.9 | +14.8 | -19.4 |
+| P-raycast | 1 | +9.8 | +9.8 | -0.0 |
+| P-condition_value | 1 | +31.7 | +23.0 | +21.4 |
+| A18 | 1 | -0.2 | +7.8 | -19.7 |
+| S12 | 1 | +6.9 | +15.7 | -21.5 |
 | S13 | 1 | +4.5 | +4.5 | +0.0 |
 | O6 | 1 | -3.8 | -3.7 | -0.2 |
 | O6 | 2 | -4.3 | -3.7 | -0.9 |
@@ -162,8 +163,8 @@ Simulated B - A work per tick (classes that move):
 | O6 | -488.0 | -968.0 |  |  |  |  |  |  | 400.0 |  |  |  |
 | O7 | -4.0 | -24.0 |  |  |  |  |  |  |  |  |  |  |
 | P-action | 1000.0 | 1000.0 |  |  |  |  |  |  |  |  |  |  |
-| P-condition_value |  |  |  | 2000.0 |  |  |  |  |  |  |  |  |
-| P-raycast |  | 800.0 |  |  |  |  |  | 800.0 |  |  |  |  |
+| P-condition_value |  |  |  | 1760.0 |  |  |  |  |  |  |  |  |
+| P-raycast |  | 800.0 |  |  |  |  |  | 160.0 |  |  |  |  |
 | P-value |  | 3200.0 |  |  |  |  |  |  |  |  |  |  |
 | S12 |  |  |  |  |  |  |  |  |  |  |  |  |
 | S13 |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -193,17 +194,17 @@ Simulated B - A work per tick (classes that move):
 ### generic+surcharge
 
 Figures used: 8 of 11 (left out: O7, S13).
-chi2 3462.3 on 5 degrees of freedom; 27123.2 with the left-out figures kept.
-Leave-one-experiment-out RMS error 35.7 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
+chi2 3808.1 on 5 degrees of freedom; 27470.7 with the left-out figures kept.
+Leave-one-experiment-out RMS error 36.3 s.e. over 5 figures; not predictable when held out (the only figure moving a term): O6, P-raycast.
 
 | Term | Price per 1000 per tick | 95% | Moved by |
 |---|---|---|---|
-| generic | 5.805 | [5.653, 5.974] bootstrap | A18, O6, P-action, P-condition_value, P-raycast, P-value |
+| generic | 5.679 | [5.527, 5.854] bootstrap | A18, O6, P-action, P-condition_value, P-raycast, P-value |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 6.445 | [5.719, 7.228] bootstrap | P-raycast |
-| array_element | 11.267 | [9.405, 13.530] bootstrap | O6 |
+| raycast | 32.856 | [29.228, 36.763] bootstrap | P-raycast |
+| array_element | 10.807 | [8.943, 13.092] bootstrap | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
 | nearest_walkable | unpriced | | no experiment moves it |
@@ -211,10 +212,10 @@ Leave-one-experiment-out RMS error 35.7 s.e. over 5 figures; not predictable whe
 
 | Exp | Session | Published | Predicted | (y - pred) / s.e. |
 |---|---|---|---|---|
-| P-action | 1 | +2.4 | +11.6 | -22.6 |
-| P-value | 1 | +12.6 | +18.6 | -15.6 |
+| P-action | 1 | +2.4 | +11.4 | -21.9 |
+| P-value | 1 | +12.6 | +18.2 | -14.6 |
 | P-raycast | 1 | +9.8 | +9.8 | -0.0 |
-| P-condition_value | 1 | +31.7 | +11.6 | +49.2 |
+| P-condition_value | 1 | +31.7 | +10.0 | +53.2 |
 | A18 | 1 | -0.2 | +0.0 | -0.6 |
 | S12 | 1 | +6.9 | +0.0 | +16.9 |
 | O6 | 1 | -3.8 | -3.9 | +0.4 |
@@ -234,11 +235,11 @@ Leave-one-experiment-out RMS error 9.1 s.e. over 4 figures; not predictable when
 | action | 0, not identified (at the bound) | <= 4.107 profile | A18, O6, P-action |
 | value | 3.840 | [3.676, 4.099] bootstrap | A18, O6, P-action, P-raycast, P-value |
 | condition_check | unpriced | | no experiment moves it |
-| condition_value | 15.850 | [15.430, 16.201] bootstrap | P-condition_value |
+| condition_value | 18.011 | [17.534, 18.410] bootstrap | P-condition_value |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 8.409 | [7.561, 9.141] bootstrap | P-raycast |
+| raycast | 42.047 | [37.806, 45.704] bootstrap | P-raycast |
 | array_element | 0, not identified (at the bound) | <= 11.110 profile | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
@@ -250,7 +251,7 @@ Leave-one-experiment-out RMS error 9.1 s.e. over 4 figures; not predictable when
 | P-action | 1 | +2.4 | +3.8 | -3.5 |
 | P-value | 1 | +12.6 | +12.3 | +0.8 |
 | P-raycast | 1 | +9.8 | +9.8 | +0.0 |
-| P-condition_value | 1 | +31.7 | +31.7 | +0.0 |
+| P-condition_value | 1 | +31.7 | +31.7 | -0.0 |
 | A18 | 1 | -0.2 | +0.0 | -0.5 |
 | S12 | 1 | +6.9 | +0.0 | +16.9 |
 | O6 | 1 | -3.8 | -3.7 | -0.2 |
@@ -270,11 +271,11 @@ Leave-one-experiment-out RMS error 9.1 s.e. over 4 figures; not predictable when
 | action | 0, not identified (at the bound) | <= 4.107 profile | A18, O6, P-action |
 | value | 3.840 | [3.665, 4.088] bootstrap | A18, O6, P-action, P-raycast, P-value |
 | condition_check | unpriced | | no experiment moves it |
-| condition_value | 15.850 | [15.505, 16.229] bootstrap | P-condition_value |
+| condition_value | 18.011 | [17.619, 18.442] bootstrap | P-condition_value |
 | custom_string | unpriced | | no experiment moves it |
 | call_subroutine | unpriced | | no experiment moves it |
 | start_rule | unpriced | | no experiment moves it |
-| raycast | 8.409 | [7.514, 9.519] bootstrap | P-raycast |
+| raycast | 42.047 | [37.569, 47.596] bootstrap | P-raycast |
 | array_element | 0, not identified (at the bound) | <= 11.110 profile | O6 |
 | entity_pair | unpriced | | no experiment moves it |
 | reevaluation | unpriced | | no experiment moves it |
@@ -287,7 +288,7 @@ Leave-one-experiment-out RMS error 9.1 s.e. over 4 figures; not predictable when
 | P-action | 1 | +2.4 | +3.8 | -3.5 |
 | P-value | 1 | +12.6 | +12.3 | +0.8 |
 | P-raycast | 1 | +9.8 | +9.8 | +0.0 |
-| P-condition_value | 1 | +31.7 | +31.7 | +0.0 |
+| P-condition_value | 1 | +31.7 | +31.7 | -0.0 |
 | A18 | 1 | -0.2 | +0.0 | -0.5 |
 | S12 | 1 | +6.9 | +0.0 | +16.9 |
 | S13 | 1 | +4.5 | +4.5 | +0.0 |

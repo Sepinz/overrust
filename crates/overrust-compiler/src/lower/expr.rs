@@ -216,7 +216,7 @@ impl<'a> Lowerer<'a> {
             Some(ItemRef::Player(i)) => {
                 let p = &self.players[i as usize];
                 let (idx, ty) = (p.idx, p.ty);
-                if self.ctx != Context::Player {
+                if !self.has_player(ident.sym, ident.span) {
                     let n = self.name(ident.sym).to_string();
                     self.err(
                         "E0407",
@@ -229,6 +229,7 @@ impl<'a> Lowerer<'a> {
                     return (self.b.null(), Type::ERROR);
                 }
                 let ep = self.b.value0(self.sp.event_player);
+                self.warn_left_var(ep, ident);
                 return (self.b.add(Expr::Player(ep, idx)), ty);
             }
             Some(ItemRef::Const(c)) => return self.const_value(c, ident.span),
@@ -515,7 +516,6 @@ impl<'a> Lowerer<'a> {
             UnOp::Not => {
                 let (x, t) = self.expr(operand, Some(Type::BOOL));
                 self.expect_bool(t, self.span_of(operand));
-                self.proven_bool(x, t);
                 let v = self.sp.not;
                 (self.b.value(v, &[x]), Type::BOOL)
             }
@@ -549,8 +549,6 @@ impl<'a> Lowerer<'a> {
                 let (b, bt) = self.expr(r, Some(Type::BOOL));
                 self.expect_bool(at, self.span_of(l));
                 self.expect_bool(bt, self.span_of(r));
-                self.proven_bool(a, at);
-                self.proven_bool(b, bt);
                 let rhs = self.take_since(&m);
                 if self.local_only_since(&rhs, &m) {
                     self.restore(rhs);
@@ -658,7 +656,8 @@ impl<'a> Lowerer<'a> {
                         Type::NUMBER
                     })
                 } else if vec(a) && vec(b) {
-                    Some(Type::VECTOR)
+                    let other = if a.is_any() { a } else { b };
+                    Some(super::call::vector_sum_type(other))
                 } else {
                     None
                 }
@@ -735,6 +734,7 @@ impl<'a> Lowerer<'a> {
             self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);
+            self.warn_left_var(b, field);
             return (self.b.add(Expr::Player(b, idx)), ty);
         }
         let (b, bt) = self.expr(base, None);

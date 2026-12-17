@@ -340,19 +340,18 @@ impl<'a> Lowerer<'a> {
             .map(|((_, k), _)| self.name(*k).to_string())
             .collect();
         cands.extend(user.iter().map(String::as_str));
-        let s = suggest(n, cands).map(str::to_string);
-        // Also find catalog entries whose Workshop name matches loosely.
-        let wn = self
-            .cat
-            .values
-            .iter()
-            .chain(self.cat.actions.iter())
-            .find(|f| f.wname.eq_ignore_ascii_case(&n.replace('_', " ")))
-            .map(|f| f.ident);
+        // A Workshop or OverPy spelling that reads alike is the surest
+        // answer (`getAllPlayers`, `All Players`); a near miss of the names
+        // here comes next, then a near miss of those spellings.
+        let exact = aliases::alias_of_exact(self.cat, n, stmt);
+        let s = exact
+            .map(str::to_string)
+            .or_else(|| suggest(n, cands).map(str::to_string))
+            .or_else(|| aliases::alias_of(self.cat, n, stmt).map(str::to_string));
         let d = self
             .err("E0443", format!("cannot find function `{n}`"), span)
             .with_label("not found");
-        if let Some(s) = s.or(wn.map(str::to_string)) {
+        if let Some(s) = s {
             d.did_you_mean(&s);
         }
     }
@@ -431,7 +430,14 @@ impl<'a> Lowerer<'a> {
                 self.note_callee(method.span, callee);
                 let r = self.recv_expr(recv, Some(expected));
                 let arr_ty = r.1;
-                let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                let out = self.catalog_call(
+                    callee,
+                    Some((r, self.span_of(recv))),
+                    args,
+                    span,
+                    method.span,
+                    stmt,
+                );
                 if matches!(m.as_str(), "with" | "without") {
                     return out.map(|(e, t)| (self.one_element_arg(e, arr_ty), t));
                 }
@@ -490,7 +496,14 @@ impl<'a> Lowerer<'a> {
         let expected =
             Type::from_catalog(self.cat.value(self.cat.value_by_ident(by)?).params[0].ty);
         let r = self.expr(recv, Some(expected));
-        let (sel, t) = self.catalog_call(callee, Some(r), args, span, name_span, stmt)?;
+        let (sel, t) = self.catalog_call(
+            callee,
+            Some((r, self.span_of(recv))),
+            args,
+            span,
+            name_span,
+            stmt,
+        )?;
         Some((self.b.value(of, &[sel]), t.elem()))
     }
 
@@ -569,7 +582,7 @@ impl<'a> Lowerer<'a> {
     fn catalog_call(
         &mut self,
         callee: Callee,
-        recv: Option<(ExprId, Type)>,
+        recv: Option<((ExprId, Type), Span)>,
         args: &[Arg],
         span: Span,
         name_span: Span,
@@ -607,9 +620,16 @@ impl<'a> Lowerer<'a> {
         let mut slots: Vec<Option<(ExprId, Type)>> = vec![None; n];
         let mut extra: Vec<(ExprId, Type)> = Vec::new();
         let mut next = 0usize;
+        let recv_span = recv.map_or(Span::DUMMY, |r| r.1);
+        let recv = recv.map(|r| r.0);
         if let Some(r) = recv
             && n > 0
         {
+            // The receiver is the first argument, and is checked as one.
+            if f.params[0].ty.base != BaseTy::Var {
+                let expected = Type::from_catalog(f.params[0].ty);
+                self.check_arg(f, 0, expected, r.1, r.0, recv_span);
+            }
             slots[0] = Some(r);
             next = 1;
         }
@@ -771,8 +791,9 @@ impl<'a> Lowerer<'a> {
                     self.mark_yield();
                 }
                 if reevaluates(f) {
+                    let later = !out.iter().any(|&e| self.never_reevaluates(e));
                     for &e in &out {
-                        self.pin_locals_in(e);
+                        self.pin_locals_in(e, later);
                     }
                 }
                 self.emit(action(a, &out));
@@ -793,9 +814,115 @@ impl<'a> Lowerer<'a> {
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
+                let sum = v == self.sp.add || v == self.sp.subtract;
+                if sum && ret == Type::NUMBER && tys.contains(&Type::VECTOR) {
+                    self.vector_sums.insert(span);
+                }
+                if f.ident == "index_of_array_value" && out.len() == 2 {
+                    let (hay, needle) = (tys[0], tys[1]);
+                    // An array of arrays: the needle must be one of its rows.
+                    if hay.depth >= 2 && !self.check_assign(hay.elem(), needle, span) {
+                        return None;
+                    }
+                    // Searching for an array means searching for a row,
+                    // whatever the haystack's static type (`[Any]` too).
+                    if hay.depth >= 2 || needle.depth >= 1 {
+                        let at = self.index_of_row(out[0], out[1], needle, span)?;
+                        return Some((at, ret));
+                    }
+                    // An `Any` needle in an `[Any]`: a row at run time would
+                    // be searched flat by the game.
+                    if hay.depth == 1 && hay.elem().is_any() && needle.is_any() && !hay.is_error() {
+                        self.warn(
+                            "W0439",
+                            "`index_of` of an `Any` in an array of `Any`: if both are arrays when the program runs, the game searches the rows laid end to end, not for an equal row",
+                            span,
+                        )
+                        .with_help("give the needle (or the array) a type that says it is an array, so each row is compared whole: `[[Number]]` and `[Number]`");
+                    }
+                }
                 Some((self.b.value(v, &out), ret))
             }
         }
+    }
+
+    /// Whether `e` reads the element or index of the closure being lowered:
+    /// a `Current Array Element` or `Current Array Index` that is not inside
+    /// a closure of `e`'s own (those read their own element).
+    fn reads_enclosing_element(&self, e: ExprId) -> bool {
+        use overrust_workshop::Expr;
+        match self.b.get(e) {
+            Expr::Value(v, args) => {
+                if *v == self.sp.current_array_element || *v == self.sp.current_array_index {
+                    return true;
+                }
+                // The array of a closure value is read here, its closure
+                // (the second argument) in its own element.
+                let own = if is_lambda_value(self.sp, *v) {
+                    1
+                } else {
+                    args.len()
+                };
+                args.iter()
+                    .take(own)
+                    .any(|&a| self.reads_enclosing_element(a))
+            }
+            Expr::Player(p, _) => self.reads_enclosing_element(*p),
+            _ => false,
+        }
+    }
+
+    /// `Index Of Array Value(rows, row)` on an array of arrays: the position
+    /// of the first row equal to `row`, or -1.
+    ///
+    /// The game's own value does not search rows. It looks for the first
+    /// element of `row` in the rows laid end to end and gives the position
+    /// in that flat list: `[5, 6]` in `[[1, 2, 3], [5, 6]]` is 3, and in
+    /// `[[1, 2], [6, 5]]` 3 as well, though there is no such row (n-ledger.ow
+    /// R4a to R4h, 2026-12-12, game 2.26.0.0). `Array Contains` does compare
+    /// whole rows, so each row is asked in turn: `Index Of Array Value(
+    /// Mapped Array(rows, Array Contains(Array(Current Array Element),
+    /// row)), True)`. The row is read for every element, so it is copied
+    /// first when it is an expression that gives another value each time or
+    /// reads another closure's element (E0549).
+    fn index_of_row(
+        &mut self,
+        rows: ExprId,
+        row: ExprId,
+        row_ty: Type,
+        span: Span,
+    ) -> Option<ExprId> {
+        if self.reads_enclosing_element(row) {
+            self.err(
+                "E0549",
+                "`index_of` on an array of arrays cannot search for the element of an enclosing closure",
+                span,
+            )
+            .with_note(
+                "the game's `Index Of Array Value` looks for a row's first element in the rows laid end to end, so a row is found by asking each row in a closure of its own, which would name its own element",
+            )
+            .with_help("search with a `for` loop over the rows, or give the row a name outside the closure");
+            return None;
+        }
+        let row = self.snapshot(row, row_ty);
+        if crate::opt::nondeterministic(&self.b, row) {
+            self.err(
+                "E0549",
+                "`index_of` on an array of arrays cannot search for a value drawn here",
+                span,
+            )
+            .with_note("each row is compared in turn, and a draw would be made again for each")
+            .with_help("store the draw in a `let` first (`let r = ..; rows.index_of(r)`)");
+            return None;
+        }
+        let contains = self.cat.value_by_ident("array_contains")?;
+        let index_of = self.cat.value_by_ident("index_of_array_value")?;
+        let element = self.b.value0(self.sp.current_array_element);
+        let one_row = self.b.value(self.sp.array, &[element]);
+        let same = self.b.value(contains, &[one_row, row]);
+        let asked = self.b.value(self.sp.mapped_array, &[rows, same]);
+        let yes = self.b.bool(true);
+        Some(self.b.value(index_of, &[asked, yes]))
     }
 
     /// `custom_string("{0} of {1}", a, b)`: the game's own placeholders,
@@ -898,6 +1025,57 @@ impl<'a> Lowerer<'a> {
         self.build_string(pieces)
     }
 
+    /// The defaults of the parameters a call of `fi` leaves out, after
+    /// the arguments it gives (taken left to right, `call_args`), in
+    /// parameter order. What a default does changes no value taken before
+    /// it: each is settled where it was taken. Subroutine calls do the
+    /// same (`sub_call`).
+    fn take_defaults(
+        &mut self,
+        fi: usize,
+        vals: &mut [Option<(Val, Span)>],
+        recv: bool,
+        span: Span,
+    ) {
+        let f = self.fn_decl(fi);
+        let given = self.mark();
+        let mut marks: Vec<(usize, super::order::Mark)> = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let Some(d) = p.default else { continue };
+            let closure = p.ty.as_ref().is_some_and(super::closure::is_fn_type);
+            if vals[i].is_some() || closure || (i == 0 && recv) {
+                continue;
+            }
+            let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
+            // The function is on the stack meanwhile: a default that calls
+            // it (`fn f(x = f())`) is a recursive call, not an endless one.
+            self.inline_stack.push(fi);
+            let v = self.val(d, declared);
+            self.inline_stack.pop();
+            vals[i] = Some((v, span));
+            marks.push((i, self.mark()));
+        }
+        if marks.is_empty() {
+            return;
+        }
+        // Latest mark first: settling inserts statements at a mark, which
+        // moves every later one.
+        for (i, mut m) in marks.iter().rev().copied() {
+            if let Some((v, sp)) = vals[i].take() {
+                vals[i] = Some((self.settle_val(&mut m, v), sp));
+            }
+        }
+        let mut m = given;
+        for (i, slot) in vals.iter_mut().enumerate() {
+            if marks.iter().any(|&(k, _)| k == i) {
+                continue;
+            }
+            if let Some((v, sp)) = slot.take() {
+                *slot = Some((self.settle_val(&mut m, v), sp));
+            }
+        }
+    }
+
     pub fn signature(&self, f: &Func) -> String {
         let ps: Vec<String> = f
             .params
@@ -946,6 +1124,32 @@ impl<'a> Lowerer<'a> {
                 "E0451",
                 format!(
                     "argument `{}` of `{}` must be a `{es}` constant, written as one",
+                    p.name, f.ident
+                ),
+                span,
+            );
+            return;
+        }
+        // A constant that reached the slot through a parameter typed `Any`
+        // (std's shape helpers take catalog options that way, as option
+        // types cannot be parameter types, E0301) must be of the slot's own
+        // option type, as a typed argument must be (`Type::accepts`): a
+        // `BeamEffect` in `Create Effect` would paste as an option of
+        // unknown effect.
+        if let Base::Literal(want) = expected.base
+            && expected.depth == 0
+            && actual.is_any()
+            && !actual.is_error()
+            && let Expr::Literal(got, _) = self.b.get(e)
+            && got.0 != want
+        {
+            let p = &f.params[idx];
+            let es = self.ty_str(expected);
+            let gs = self.ty_str(Type::of(Base::Literal(got.0)));
+            self.err(
+                "E0451",
+                format!(
+                    "argument `{}` of `{}` must be a `{es}` constant, found `{gs}`",
                     p.name, f.ident
                 ),
                 span,
@@ -1052,8 +1256,17 @@ impl<'a> Lowerer<'a> {
         }
         if (v == sp.add || v == sp.subtract || v == sp.multiply || v == sp.divide) && tys.len() == 2
         {
-            if tys[0] == Type::VECTOR || tys[1] == Type::VECTOR {
-                return Type::VECTOR;
+            let other = match (tys[0] == Type::VECTOR, tys[1] == Type::VECTOR) {
+                (true, _) => Some(tys[1]),
+                (_, true) => Some(tys[0]),
+                _ => None,
+            };
+            if let Some(other) = other {
+                return if v == sp.add || v == sp.subtract {
+                    vector_sum_type(other)
+                } else {
+                    Type::VECTOR
+                };
             }
             if tys[0] == Type::NUMBER && tys[1] == Type::NUMBER {
                 return Type::NUMBER;
@@ -1158,11 +1371,14 @@ impl<'a> Lowerer<'a> {
         let player_family = f.wname.contains("Player Variable");
         if f.ident == "call_subroutine" || f.ident == "start_rule" {
             if let Some(ItemRef::Fn(fi)) = self.item(&id).copied()
-                && let Some(s) = self.fns[fi as usize].sub
+                && self.fns[fi as usize].sub.is_some()
             {
-                let takes = self.sub_sigs[fi as usize]
-                    .as_ref()
-                    .is_some_and(|g| g.takes_values());
+                self.note_sub_call(fi as usize, None);
+                let fi = self.own_copy(fi as usize, sp_);
+                let Some(s) = self.fns[fi].sub else {
+                    return (self.b.null(), Type::ERROR);
+                };
+                let takes = self.sub_sigs[fi].as_ref().is_some_and(|g| g.takes_values());
                 if takes {
                     let n = self.name(id.sym).to_string();
                     self.err(
@@ -1260,6 +1476,14 @@ impl<'a> Lowerer<'a> {
         let targs = self.pending_targs.take();
         let struct_targs = self.pending_struct_targs.take();
         let expected = self.call_expected.take();
+        if !self.in_test && self.fn_item(fi).attr(self.sym.test).is_some() {
+            let n = self.name(f.name.sym).to_string();
+            let msg = format!("`{n}` is a test: only `overrust test` runs it");
+            self.err("E0477", msg, span)
+                .with_help("move what both need into a function without `#[test]`");
+            return None;
+        }
+        self.note_call(fi);
         if self.fns[fi].sub.is_some() {
             if targs.is_some() {
                 let n = self.name(f.name.sym).to_string();
@@ -1430,6 +1654,7 @@ impl<'a> Lowerer<'a> {
 
         let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
         self.push_scope();
+        self.take_defaults(fi, &mut vals, recv_places.is_some(), span);
         for (i, p) in f.params.iter().enumerate() {
             if let Some(t) = p.ty.as_ref()
                 && super::closure::is_fn_type(t)
@@ -1514,7 +1739,7 @@ impl<'a> Lowerer<'a> {
                     }
                     let by_value = if twice || late { no_locals } else { expr_fn };
                     if by_value || crate::opt::is_constant(&self.b, e) {
-                        self.bind_value(p.name, e, t, ty, true);
+                        self.bind_value(p.name, e, ty, true);
                     } else {
                         let l = self.new_local(p.name.sym, ty);
                         self.write_local(l, e);
@@ -1934,6 +2159,7 @@ fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
 impl<'a> Lowerer<'a> {
     /// `arr.push(x)`, `arr.remove(x)`, `arr.remove_at(i)` on a variable.
     fn array_mutation(&mut self, recv: AstExpr, m: &str, args: &[Arg], span: Span) {
+        let m_name = m;
         let op = match m {
             "push" => "AppendToArray",
             "remove" => "RemoveFromArrayByValue",
@@ -1961,6 +2187,9 @@ impl<'a> Lowerer<'a> {
             let (v, vt) = self.expr(args[0].value, None);
             self.settle_nested(&mut m, &mut n);
             let target_ty = n.last_ty();
+            if !self.array_receiver(m_name, target_ty, self.span_of(recv)) {
+                return;
+            }
             self.check_element(op, target_ty, vt, self.span_of(args[0].value));
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
@@ -1975,10 +2204,25 @@ impl<'a> Lowerer<'a> {
         let mut m = self.mark();
         let (v, vt) = self.expr(args[0].value, None);
         self.settle_place(&mut m, &mut place);
+        if !self.array_receiver(m_name, place.ty, self.span_of(recv)) {
+            return;
+        }
         self.check_element(op, place.ty, vt, self.span_of(args[0].value));
         let lit = self.b.literal(opid, vi);
         let v = self.one_element(op, place.ty, v);
         self.modify_place(&place, lit, v);
+    }
+
+    /// The receiver of `push`, `remove` and `remove_at` must be an array:
+    /// the same check a catalog method makes of its first argument.
+    fn array_receiver(&mut self, m: &str, ty: Type, span: Span) -> bool {
+        if ty.depth >= 1 || ty.is_any() || ty.is_error() {
+            return true;
+        }
+        let ts = self.ty_str(ty);
+        self.err("E0444", format!("no method `{m}` on type `{ts}`"), span)
+            .with_note("it changes an array, and this is not one");
+        false
     }
 
     /// `Append To Array` and `Remove From Array By Value` take an array
@@ -2029,6 +2273,29 @@ impl Lowerer<'_> {
             v.0 = self.settle(m, v.0, v.1);
         }
         self.settle_all(m, extra);
+    }
+}
+
+impl Lowerer<'_> {
+    /// Whether `e` is the `None` of a reevaluation argument.
+    fn never_reevaluates(&self, e: ExprId) -> bool {
+        matches!(self.b.get(e), Expr::Literal(en, v) if {
+            let en = self.cat.enum_(*en);
+            en.name.contains("Reevaluation") && en.variants[usize::from(*v)].wname == "None"
+        })
+    }
+}
+
+/// The type of a vector plus or minus a value of type `other`. With a
+/// number (or a Bool) the game gives a number, the vector counted as 0
+/// (num-a.ow Q1, 2026-12-13); with an `Any` it may be either.
+pub(super) fn vector_sum_type(other: Type) -> Type {
+    if other.is_any() {
+        Type::ANY
+    } else if other.is_numeric() || other == Type::BOOL {
+        Type::NUMBER
+    } else {
+        Type::VECTOR
     }
 }
 

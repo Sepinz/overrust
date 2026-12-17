@@ -36,8 +36,6 @@ variables
 		18: _hoist18
 		19: _hoist19
 		20: _hoist20
-		21: _hoist21
-		22: _hoist22
 
 	player:
 		0: p_done
@@ -187,11 +185,11 @@ rule("OverRust packed struct verification")
 		Global.ring[3] = Vector(1 * Global.one, 2, 3);
 		Global.ring[4] = Global.ring[2] + 1;
 		Global._tmp0 = Array(First Of(Global.ring), Global.ring[1], Global.ring[2]);
-		Global._hoist20 = Global.ring[3];
-		Global._hoist21 = Global.ring[4];
-		Global._hoist22 = Global._tmp0[2];
-		Global.detail_6 = Custom String("c.x {0} c.r {1} (0 5)   at {2}", First Of(Global.ring), Global.ring[2], Custom String("{0} ((1.00, 2.00, 3.00))   n {1} (6)   copied c.r {2} (5)", Global._hoist20, Global._hoist21, Global._hoist22));
-		If((((((First Of(Global.ring) == 0) && (Global.ring[2] == 5)) && (Y Component Of(Global._hoist20) == 2)) && (Z Component Of(Global._hoist20) == 3)) && (Global._hoist21 == 6)) && (Global._hoist22 == 5));
+		Global._hoist18 = Global.ring[3];
+		Global._hoist19 = Global.ring[4];
+		Global._hoist20 = Global._tmp0[2];
+		Global.detail_6 = Custom String("c.x {0} c.r {1} (0 5)   at {2}", First Of(Global.ring), Global.ring[2], Custom String("{0} ((1.00, 2.00, 3.00))   n {1} (6)   copied c.r {2} (5)", Global._hoist18, Global._hoist19, Global._hoist20));
+		If((((((First Of(Global.ring) == 0) && (Global.ring[2] == 5)) && (Y Component Of(Global._hoist18) == 2)) && (Z Component Of(Global._hoist18) == 3)) && (Global._hoist19 == 6)) && (Global._hoist20 == 5));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   P6  nested and vector fields of a packed struct"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

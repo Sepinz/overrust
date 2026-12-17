@@ -31,6 +31,8 @@ import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
+sys.path.insert(0, str(BENCH))
+import clipping  # noqa: E402
 ROOT = BENCH.parent
 OUT = BENCH / "out" / "opy_snippets"
 EXE = ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")
@@ -139,9 +141,14 @@ def main() -> int:
             else:
                 c = run([str(EXE), "compare", r["out"], str(OUT / f"{i}.w3.ow"),
                          "--seconds", "2"])
-                same = c.returncode == 0
+                try:
+                    verdict = clipping.compare_verdict(c.returncode, c.stdout)
+                except clipping.OldBuild:
+                    raise clipping.refuse_old(str(EXE)) from None
+                same = verdict == "same"
                 res["status"] = (
-                    "same behaviour" if same
+                    "clipped" if verdict == "clipped"
+                    else "same behaviour" if same
                     else "documented difference" if "!differs" in flags
                     else "DIFF"
                 )

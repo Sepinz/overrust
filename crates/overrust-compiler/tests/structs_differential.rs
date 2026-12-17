@@ -194,10 +194,11 @@ fn struct_programs_run_as_rust_does() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(500);
+    let seeds: Vec<u64> = (1..=programs).collect();
+    let judged = common::par_map(&seeds, |&seed| judge(seed, &program(seed).1));
     let mut bad = Vec::new();
     let mut first = None;
-    for seed in 1..=programs {
-        let lines = judge(seed, &program(seed).1);
+    for (&seed, lines) in seeds.iter().zip(judged) {
         if !lines.is_empty() && first.is_none() {
             first = Some(seed);
         }
@@ -227,13 +228,18 @@ fn packed_struct_programs_run_as_rust_does() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(100);
     let (mut bad, mut ran, mut refused) = (Vec::new(), 0, 0);
-    for seed in 1..=programs {
+    let seeds: Vec<u64> = (1..=programs).collect();
+    let judged = common::par_map(&seeds, |&seed| {
         let text = program(seed).1;
-        if !text.contains("\nstruct ") {
+        text.contains("\nstruct ").then(|| {
+            let packed = text.replace("\nstruct ", "\n#[packed]\nstruct ");
+            judge(seed, &packed)
+        })
+    });
+    for lines in judged {
+        let Some(lines) = lines else {
             continue;
-        }
-        let packed = text.replace("\nstruct ", "\n#[packed]\nstruct ");
-        let lines = judge(seed, &packed);
+        };
         // Refused in every mode for E0464 only: an array live across
         // recursion (E0500/E0501 are skipped by `judge` itself).
         if !lines.is_empty() && lines.iter().all(|l| l.contains("rejected: E0464 ")) {

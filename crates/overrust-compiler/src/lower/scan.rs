@@ -212,15 +212,44 @@ pub fn target_path(ast: &Ast, e: AstExpr) -> Option<(Sym, Vec<Sym>)> {
 }
 
 impl<'a> Lowerer<'a> {
-    /// Every body of the program: rules, functions and methods.
+    /// Whether the bodies of tests count in what the whole program does:
+    /// while the test being run (or a copy it calls) is lowered, or when
+    /// the mode was lowered apart and the tests are only checked. The
+    /// mode's own code in a test's build never sees them.
+    pub(crate) fn tests_count(&self) -> bool {
+        self.testing || (self.count_tests && self.test.is_none())
+    }
+
+    /// Whether `span` is in a package read only for tests, while what the
+    /// mode does is decided: `compile` has no such package, so the mode's
+    /// decisions in a test's build cannot read it either.
+    pub(crate) fn tests_only(&self, span: Span) -> bool {
+        self.tests_only_package(self.ast.packages.of(span))
+    }
+
+    /// [`Self::tests_only`] for a whole package.
+    pub(crate) fn tests_only_package(&self, p: u16) -> bool {
+        let from = self.ast.packages.tests_only_from;
+        !self.tests_count() && from.is_some_and(|f| p >= f)
+    }
+
+    /// Every body of the program: rules, functions and methods. Without
+    /// the tests and the packages only they read, unless one is being run
+    /// or they are being checked: they do not shape the mode.
     pub(crate) fn all_bodies(&self) -> Vec<&'a Block> {
         let ast: &'a Ast = self.ast;
         let mut out = Vec::new();
         for it in &ast.items {
+            if self.tests_only(it.span) {
+                continue;
+            }
             match &it.kind {
                 ItemKind::Rule(r) => out.push(&r.body),
+                ItemKind::Fn(_) if !self.tests_count() && it.attr(self.sym.test).is_some() => {}
                 ItemKind::Fn(f) => out.push(&f.body),
-                ItemKind::Impl { items, .. } => {
+                // A trait's provided methods too (a required one's body
+                // is empty).
+                ItemKind::Impl { items, .. } | ItemKind::Trait { items, .. } => {
                     for m in items {
                         if let ItemKind::Fn(f) = &m.kind {
                             out.push(&f.body);
@@ -233,10 +262,24 @@ impl<'a> Lowerer<'a> {
         out
     }
 
-    /// The fields of a struct-valued name written anywhere in the program
-    /// (`None`: the whole value may be written). Assignments, `for`
-    /// variables and methods that mutate their receiver count.
-    pub(crate) fn struct_writes(&self, sym: Sym) -> Option<Vec<Vec<Sym>>> {
+    /// The body (rule, function or method, whole) that holds `at`: what a
+    /// `let` there can be written by, since a local is its body's alone.
+    /// Every body if none holds it, which a `let` never is outside of.
+    pub(crate) fn own_body(&self, at: Span) -> Vec<&'a Block> {
+        let bodies = self.all_bodies();
+        let own = (bodies.iter())
+            .filter(|b| b.span.lo <= at.lo && at.hi <= b.span.hi)
+            .min_by_key(|b| b.span.hi - b.span.lo);
+        match own {
+            Some(b) => vec![*b],
+            None => bodies,
+        }
+    }
+
+    /// The fields of a struct-valued `let` written in the body that holds
+    /// it, at `at` (`None`: the whole value may be written). Assignments,
+    /// `for` variables and methods that mutate their receiver count.
+    pub(crate) fn struct_writes(&self, sym: Sym, at: Span) -> Option<Vec<Vec<Sym>>> {
         let ast = self.ast;
         let mut paths: Vec<Vec<Sym>> = Vec::new();
         let mut whole = false;
@@ -253,7 +296,7 @@ impl<'a> Lowerer<'a> {
                 _ => false,
             }
         };
-        for b in self.all_bodies() {
+        for b in self.own_body(at) {
             let mut stmts = Vec::new();
             collect_stmts(b, &mut stmts);
             for s in stmts {
@@ -383,6 +426,32 @@ impl<'a> Lowerer<'a> {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Every expression that can call something: the bodies of
+    /// [`Self::all_bodies`], the conditions of rules, the initial values
+    /// of variables and the defaults of parameters.
+    pub(crate) fn all_exprs(&self) -> Vec<AstExpr> {
+        let mut out = Vec::new();
+        for b in self.all_bodies() {
+            block_exprs(self.ast, b, &mut out);
+        }
+        for it in &self.ast.items {
+            let e = match &it.kind {
+                ItemKind::Rule(r) => r.cond,
+                ItemKind::Global(d) | ItemKind::Player(d) => d.init,
+                _ => None,
+            };
+            if let Some(e) = e {
+                expr_tree(self.ast, e, &mut out);
+            }
+        }
+        for fi in 0..self.fns.len() {
+            for d in self.fn_decl(fi).params.iter().filter_map(|p| p.default) {
+                expr_tree(self.ast, d, &mut out);
+            }
+        }
+        out
     }
 
     /// `Struct::method` (or `Self::method` inside an `impl`).

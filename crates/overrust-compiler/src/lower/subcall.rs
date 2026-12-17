@@ -81,12 +81,23 @@ impl SubSig {
 }
 
 /// What the call sites pass for one parameter.
-#[derive(Clone, Copy, PartialEq)]
-enum Passed {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Passed {
     Nothing,
     Num(u64),
     Bool(bool),
     Varies,
+}
+
+impl Passed {
+    /// What two sets of calls pass, taken together.
+    pub(crate) fn merge(self, other: Passed) -> Passed {
+        match (self, other) {
+            (Passed::Nothing, p) | (p, Passed::Nothing) => p,
+            (a, b) if a == b => a,
+            _ => Passed::Varies,
+        }
+    }
 }
 
 impl<'a> Lowerer<'a> {
@@ -130,163 +141,346 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// What every call site of each subroutine passes each parameter.
-    fn passed_literals(&self) -> Vec<Vec<Passed>> {
+    /// What a call of `fi` with `args` passes each parameter.
+    pub(crate) fn passed_by(&self, fi: usize, args: &[Arg]) -> Vec<Passed> {
+        let f = self.fn_decl(fi);
+        let mut given: Vec<Option<AstExpr>> = vec![None; f.params.len()];
+        let mut next = 0;
+        for a in args {
+            let idx = match a.name {
+                Some(n) => f.params.iter().position(|p| p.name.sym == n.sym),
+                None => {
+                    while next < given.len() && given[next].is_some() {
+                        next += 1;
+                    }
+                    (next < given.len()).then_some(next)
+                }
+            };
+            if let Some(i) = idx {
+                given[i] = Some(a.value);
+            }
+        }
+        (f.params.iter().zip(given))
+            .map(|(p, given)| match given.or(p.default) {
+                Some(x) => self.literal_of(x),
+                None => Passed::Varies,
+            })
+            .collect()
+    }
+
+    /// What the call sites of each subroutine pass each parameter, as far
+    /// as the names show (see `callers.rs`).
+    pub(crate) fn passed_literals(&self) -> Vec<Vec<Passed>> {
         let mut out: Vec<Vec<Passed>> = (0..self.fns.len())
             .map(|fi| vec![Passed::Nothing; self.fn_decl(fi).params.len()])
             .collect();
-        let merge = |slot: &mut Passed, p: Passed| {
-            *slot = match (*slot, p) {
-                (Passed::Nothing, p) => p,
-                (a, b) if a == b => a,
-                _ => Passed::Varies,
-            }
-        };
-        for body in self.all_bodies() {
-            let mut es = Vec::new();
-            super::scan::block_exprs(self.ast, body, &mut es);
-            for e in es {
-                match &self.ast.expr(e).kind {
-                    ExprKind::Call { args, .. } => {
-                        for fi in self.callees_of(e) {
-                            if self.fns[fi].sub.is_none() {
-                                continue;
-                            }
-                            let f = self.fn_decl(fi);
-                            let mut given: Vec<Option<AstExpr>> = vec![None; f.params.len()];
-                            let mut next = 0;
-                            for a in args {
-                                let idx = match a.name {
-                                    Some(n) => f.params.iter().position(|p| p.name.sym == n.sym),
-                                    None => {
-                                        while next < given.len() && given[next].is_some() {
-                                            next += 1;
-                                        }
-                                        (next < given.len()).then_some(next)
-                                    }
-                                };
-                                if let Some(i) = idx {
-                                    given[i] = Some(a.value);
-                                }
-                            }
-                            for (i, p) in f.params.iter().enumerate() {
-                                let v = match (given[i], p.default) {
-                                    (Some(x), _) | (None, Some(x)) => self.literal_of(x),
-                                    (None, None) => Passed::Varies,
-                                };
-                                merge(&mut out[fi][i], v);
+        if self.fns.iter().all(|f| f.sub.is_none()) {
+            return out;
+        }
+        for e in self.all_exprs() {
+            match &self.ast.expr(e).kind {
+                ExprKind::Call { args, .. } => {
+                    for fi in self.callees_of(e) {
+                        if self.fns[fi].sub.is_some() {
+                            for (slot, p) in out[fi].iter_mut().zip(self.passed_by(fi, args)) {
+                                *slot = slot.merge(p);
                             }
                         }
                     }
-                    ExprKind::MethodCall { .. } => {
-                        for fi in self.callees_of(e) {
-                            out[fi].fill(Passed::Varies);
-                        }
-                    }
-                    _ => {}
                 }
+                ExprKind::MethodCall { .. } => {
+                    for fi in self.callees_of(e) {
+                        out[fi].fill(Passed::Varies);
+                    }
+                }
+                _ => {}
             }
         }
         out
     }
 
     /// Creates the slots of every subroutine's parameters and result.
-    pub(crate) fn declare_sub_sigs(&mut self) {
-        let passed = self.passed_literals();
+    pub(crate) fn declare_sub_sigs(&mut self, calls: &super::callers::Calls) {
         self.sub_sigs = vec![None; self.fns.len()];
-        for (fi, passed) in passed.iter().enumerate() {
+        for (fi, passed) in calls.passed.iter().enumerate() {
             if self.fns[fi].sub.is_none() {
                 continue;
             }
-            let f = self.fn_decl(fi);
-            let scope = match self.fns[fi].ctx {
-                Context::Global => VarScope::Global,
-                Context::Player => VarScope::Player,
-            };
+            let scope = self.sub_scope(fi);
             let owner = SUB_OWNER_BASE + fi as u32;
-            self.cur_impl = self.fns[fi].of_struct;
-            let fname = self.name(f.name.sym).to_string();
-            let mut params = Vec::new();
-            for (i, p) in f.params.iter().enumerate() {
-                let ty = match (p.receiver, &p.ty) {
-                    (Some(r), _) => {
-                        if r == Receiver::RefMut {
-                            self.err(
-                                "E0337",
-                                "a `#[subroutine]` method cannot take `&mut self`",
-                                p.name.span,
-                            )
-                            .with_note("a subroutine works on a copy of its arguments")
-                            .with_help("take `self` and return the new value, or remove `#[subroutine]` to inline the method");
-                        }
-                        self.cur_impl
-                            .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
+            self.sub_sigs[fi] = Some(self.sub_sig(fi, passed, scope, owner, ""));
+        }
+    }
+
+    /// The parameter and result slots of subroutine `fi`, in `scope` and
+    /// owned by `owner`; a parameter every call passes the same literal
+    /// (`passed`) is that literal. Their names start with the function's
+    /// and `tag`.
+    fn sub_sig(
+        &mut self,
+        fi: usize,
+        passed: &[Passed],
+        scope: VarScope,
+        owner: u32,
+        tag: &str,
+    ) -> SubSig {
+        let f = self.fn_decl(fi);
+        self.cur_impl = self.fns[fi].of_struct;
+        let fname = format!("{}{tag}", self.name(f.name.sym));
+        let mut params = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let ty = match (p.receiver, &p.ty) {
+                (Some(r), _) => {
+                    if r == Receiver::RefMut {
+                        self.err(
+                            "E0337",
+                            "a `#[subroutine]` method cannot take `&mut self`",
+                            p.name.span,
+                        )
+                        .with_note("a subroutine works on a copy of its arguments")
+                        .with_help("take `self` and return the new value, or remove `#[subroutine]` to inline the method");
                     }
-                    (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
-                    (None, Some(t)) => self.resolve_type(t),
-                    (None, None) => Type::ANY,
-                };
-                // `format!("{n}")` reads `n` without a name expression.
-                let in_format = self.in_format_string(&f.body, p.name.sym);
-                let named = in_format || super::scan::mentions(self.ast, &f.body, p.name.sym);
-                let konst = match passed[i] {
-                    _ if ty.is_struct() || !named => None,
-                    _ if self.assigns_in(&f.body, p.name.sym) => None,
-                    Passed::Num(bits) => Some(self.b.num(f64::from_bits(bits))),
-                    Passed::Bool(b) => Some(self.b.bool(b)),
-                    _ => None,
-                };
-                // A struct parameter whose body reads only some fields
-                // needs slots for those leaves only.
-                let used = if ty.is_struct() && !in_format {
-                    super::scan::used_paths(self.ast, &f.body, p.name.sym)
-                } else {
-                    None
-                };
-                let slots = if !named || konst.is_some() {
-                    vec![None; self.leaf_types(ty).len()]
-                } else {
-                    let pname = self.name(p.name.sym).to_string();
-                    self.leaf_paths(ty)
-                        .into_iter()
-                        .map(|(path, lt)| {
-                            if let Some(u) = &used
-                                && !u.iter().any(|q| path.starts_with(q))
-                            {
-                                return None;
-                            }
-                            let mut n = format!("{fname}_{pname}");
-                            for s in &path {
-                                n.push('_');
-                                n.push_str(self.name(*s));
-                            }
-                            let sym = self.int.intern(&n);
-                            Some(self.new_slot(sym, lt, scope, owner))
-                        })
-                        .collect()
-                };
-                params.push(SubParam { ty, slots, konst });
-            }
-            let ret = f.ret.as_ref().map(|t| {
-                let ty = self.resolve_type(t);
-                let slots = self
-                    .leaf_paths(ty)
+                    self.cur_impl
+                        .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
+                }
+                (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
+                (None, Some(t)) => self.resolve_type(t),
+                (None, None) => Type::ANY,
+            };
+            // `format!("{n}")` reads `n` without a name expression.
+            let in_format = self.in_format_string(&f.body, p.name.sym);
+            let named = in_format || super::scan::mentions(self.ast, &f.body, p.name.sym);
+            let konst = match passed[i] {
+                _ if ty.is_struct() || !named => None,
+                _ if self.assigns_in(&f.body, p.name.sym) => None,
+                Passed::Num(bits) => Some(self.b.num(f64::from_bits(bits))),
+                Passed::Bool(b) => Some(self.b.bool(b)),
+                _ => None,
+            };
+            // A struct parameter whose body reads only some fields
+            // needs slots for those leaves only.
+            let used = if ty.is_struct() && !in_format {
+                super::scan::used_paths(self.ast, &f.body, p.name.sym)
+            } else {
+                None
+            };
+            let slots = if !named || konst.is_some() {
+                vec![None; self.leaf_types(ty).len()]
+            } else {
+                let pname = self.name(p.name.sym).to_string();
+                self.leaf_paths(ty)
                     .into_iter()
                     .map(|(path, lt)| {
-                        let mut n = format!("{fname}_ret");
+                        if let Some(u) = &used
+                            && !u.iter().any(|q| path.starts_with(q))
+                        {
+                            return None;
+                        }
+                        let mut n = format!("{fname}_{pname}");
                         for s in &path {
                             n.push('_');
                             n.push_str(self.name(*s));
                         }
                         let sym = self.int.intern(&n);
-                        self.new_slot(sym, lt, scope, owner)
+                        Some(self.new_slot(sym, lt, scope, owner))
                     })
-                    .collect();
-                (ty, slots)
-            });
-            self.cur_impl = None;
-            self.sub_sigs[fi] = Some(SubSig { params, ret });
+                    .collect()
+            };
+            params.push(SubParam { ty, slots, konst });
         }
+        let ret = f.ret.as_ref().map(|t| {
+            let ty = self.resolve_type(t);
+            let slots = self
+                .leaf_paths(ty)
+                .into_iter()
+                .map(|(path, lt)| {
+                    let mut n = format!("{fname}_ret");
+                    for s in &path {
+                        n.push('_');
+                        n.push_str(self.name(*s));
+                    }
+                    let sym = self.int.intern(&n);
+                    self.new_slot(sym, lt, scope, owner)
+                })
+                .collect();
+            (ty, slots)
+        });
+        self.cur_impl = None;
+        SubSig { params, ret }
+    }
+
+    /// The subroutine a call of `fi` runs. Where there is no player to
+    /// keep anything on (a `left` rule, the initial value of a global, a
+    /// test, and what those run), it is a copy of `fi` that keeps its
+    /// parameters, result and locals in global variables, made at the
+    /// first such call. The other rules go on running `fi` itself, with
+    /// their player's own.
+    pub(crate) fn own_copy(&mut self, fi: usize, span: Span) -> usize {
+        if self.testing {
+            return self.test_copy(fi, span);
+        }
+        if !self.apart {
+            return fi;
+        }
+        // Run by an initial value: directly, or from a copy one runs.
+        let init = !self.in_test
+            && match self.cur_sub {
+                Some(c) => self.fns[c].for_init,
+                None => self.root & super::callers::root::ASIDE != 0,
+            };
+        if !self.fns[fi].player_code || self.fns[fi].left_code {
+            // Only code with no player runs `fi` itself.
+            self.fns[fi].for_init |= init;
+            return fi;
+        }
+        if let Some(copy) = self.fns[fi].left_copy {
+            self.fns[copy].for_init |= init;
+            return copy;
+        }
+        if self.subroutine_names.len() >= self.room {
+            let n = self.name(self.fn_decl(fi).name.sym).to_string();
+            self.err(
+                "E0309",
+                format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
+                span,
+            )
+            .with_note(format!("this call runs a copy of `{n}` of its own: here (a `left` rule, the initial value of a global, a test) there is no player to keep its locals on"));
+            return fi;
+        }
+        let copy = self.fns.len();
+        let sub = SubIdx(self.subroutine_names.len() as u8);
+        let name = self.left_name(fi);
+        self.subroutine_names.push(Some(name));
+        let f = &self.fns[fi];
+        self.fns.push(FnInfo {
+            item: f.item,
+            inner: f.inner,
+            of_struct: f.of_struct,
+            self_ty: f.self_ty,
+            impl_at: f.impl_at,
+            sub: Some(sub),
+            ctx: Context::Player,
+            mixed: false,
+            left_code: true,
+            player_code: false,
+            left_copy: None,
+            copy_of: Some(fi),
+            runs_on_left: f.runs_on_left,
+            test_copy: None,
+            for_test: false,
+            for_init: false,
+        });
+        self.fns[fi].left_copy = Some(copy);
+        self.fns[copy].for_init = init;
+        let mut sig = self.sub_sigs[fi].clone();
+        let slots = sig.iter_mut().flat_map(|s| {
+            let params = s
+                .params
+                .iter_mut()
+                .flat_map(|p| p.slots.iter_mut().flatten());
+            params.chain(s.ret.iter_mut().flat_map(|r| r.1.iter_mut()))
+        });
+        for slot in slots {
+            let (name, ty) = (
+                self.locals[*slot as usize].name,
+                self.locals[*slot as usize].ty,
+            );
+            *slot = self.new_slot(name, ty, VarScope::Global, SUB_OWNER_BASE + copy as u32);
+        }
+        self.sub_sigs.push(sig);
+        copy
+    }
+
+    /// The copy of `fi` the test being run calls, and what it runs calls:
+    /// made at the first call, its parameters, result and locals global
+    /// variables of its own, every parameter passed. So the test's calls
+    /// change nothing the mode's calls decided: the mode in the test's
+    /// build is the mode `compile` gives.
+    fn test_copy(&mut self, fi: usize, span: Span) -> usize {
+        if self.fns[fi].for_test {
+            return fi;
+        }
+        let fi = self.fns[fi].copy_of.unwrap_or(fi);
+        if let Some(copy) = self.fns[fi].test_copy {
+            return copy;
+        }
+        if self.subroutine_names.len() >= self.room {
+            let n = self.name(self.fn_decl(fi).name.sym).to_string();
+            self.err(
+                "E0309",
+                format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
+                span,
+            )
+            .with_note(format!("the test calls a copy of `{n}` of its own, so that its calls leave the mode as it is"));
+            return fi;
+        }
+        let copy = self.fns.len();
+        let sub = SubIdx(self.subroutine_names.len() as u8);
+        let name = self.copy_name(fi, "test");
+        self.subroutine_names.push(Some(name));
+        let f = &self.fns[fi];
+        let ctx = f.ctx;
+        self.fns.push(FnInfo {
+            item: f.item,
+            inner: f.inner,
+            of_struct: f.of_struct,
+            self_ty: f.self_ty,
+            impl_at: f.impl_at,
+            sub: Some(sub),
+            ctx,
+            mixed: false,
+            left_code: true,
+            player_code: false,
+            left_copy: None,
+            copy_of: Some(fi),
+            runs_on_left: false,
+            test_copy: None,
+            for_test: true,
+            for_init: false,
+        });
+        self.fns[fi].test_copy = Some(copy);
+        let passed = vec![Passed::Varies; self.fn_decl(fi).params.len()];
+        let owner = SUB_OWNER_BASE + copy as u32;
+        // Made while a body is lowered: what the signature sets for itself
+        // (`Self`) is put back for that body.
+        let saved_impl = self.cur_impl;
+        let sig = self.sub_sig(fi, &passed, VarScope::Global, owner, "_test");
+        self.cur_impl = saved_impl;
+        self.sub_sigs.push(Some(sig));
+        copy
+    }
+
+    /// A subroutine name for the copy of `fi`: `name_left` (`name_global`
+    /// if no `left` rule runs it), cut to what a Workshop name may hold and
+    /// numbered if it is taken.
+    fn left_name(&self, fi: usize) -> String {
+        let kind = if self.fns[fi].runs_on_left {
+            "left"
+        } else {
+            "global"
+        };
+        self.copy_name(fi, kind)
+    }
+
+    /// `name_kind` for a copy of `fi`, cut to what a Workshop name may hold
+    /// and numbered if it is taken.
+    fn copy_name(&self, fi: usize, kind: &str) -> String {
+        let of = self.fns[fi]
+            .sub
+            .and_then(|s| self.subroutine_names[s.0 as usize].as_deref())
+            .unwrap_or("sub");
+        (1..)
+            .map(|k| {
+                let end = if k == 1 {
+                    format!("_{kind}")
+                } else {
+                    format!("_{kind}{k}")
+                };
+                let keep = MAX_NAME_LEN - end.len();
+                format!("{}{end}", of.chars().take(keep).collect::<String>())
+            })
+            .find(|n| !self.subroutine_names.iter().flatten().any(|s| s == n))
+            .unwrap_or_default()
     }
 
     fn new_slot(&mut self, name: Sym, ty: Type, scope: VarScope, owner: u32) -> u32 {
@@ -298,6 +492,7 @@ impl<'a> Lowerer<'a> {
             start: 0,
             end: 1,
             ephemeral: false,
+            apart: self.testing,
             call_yield: false,
             conv: true,
             reeval: false,
@@ -396,6 +591,24 @@ impl<'a> Lowerer<'a> {
         if let Some(v) = recv
             && !vals.is_empty()
         {
+            // The receiver is the first argument, and is checked as one.
+            if let Some(t) = f.params[0].ty.as_ref()
+                && !super::closure::is_fn_type(t)
+            {
+                let saved_impl = self.cur_impl;
+                self.cur_impl = self.fns[fi].of_struct;
+                let expected = match &infer {
+                    Some(inf) => self.expected_param(inf, t),
+                    None => Some(self.resolve_type(t)),
+                };
+                self.cur_impl = saved_impl;
+                if let Some(et) = expected {
+                    self.check_val(et, &v, span);
+                }
+                if let Some(inf) = infer.as_mut() {
+                    self.infer_from(t, v.ty(), inf);
+                }
+            }
             let rest = self.value_args(args);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
@@ -457,6 +670,8 @@ impl<'a> Lowerer<'a> {
             let expected = match (&infer, f.params[idx].ty.as_ref()) {
                 (Some(inf), Some(t)) => self.expected_param(inf, t),
                 (None, Some(t)) => Some(self.resolve_type(t)),
+                // `Type::method(x)`: `x` is the receiver.
+                (_, None) if f.params[idx].receiver.is_some() => self.plain_self_type(fi),
                 _ => None,
             };
             self.cur_impl = saved_impl;
@@ -486,6 +701,18 @@ impl<'a> Lowerer<'a> {
         (vals, closures)
     }
 
+    /// The type `self` has in `fi`, when it is one fixed type: an `impl`
+    /// of a built-in type or of a struct with no type parameters.
+    fn plain_self_type(&self, fi: usize) -> Option<Type> {
+        if let Some(t) = self.fns[fi].self_ty {
+            return Some(t);
+        }
+        let s = self.fns[fi].of_struct?;
+        self.impl_params(fi)
+            .is_empty()
+            .then(|| Type::of(Base::Struct(s)))
+    }
+
     /// The arguments that are evaluated where the call is: not a closure,
     /// which is lowered where the function calls it.
     fn value_args(&self, args: &[Arg]) -> Vec<AstExpr> {
@@ -509,6 +736,8 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<Val> {
+        self.note_sub_call(fi, recv.is_none().then_some(args));
+        let fi = self.own_copy(fi, span);
         let f = self.fn_decl(fi);
         let sub = self.fns[fi].sub?;
         let n = self.name(f.name.sym).to_string();
@@ -529,19 +758,24 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         let (vals, _) = self.call_args(fi, recv, args, span, Default::default());
-        // Defaults are evaluated without the caller's locals.
-        let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
+        // Defaults are evaluated without the caller's locals, after the
+        // arguments given: what a default does (`acc += 1`) cannot change
+        // a value taken before it, which is settled where it was taken.
+        let given = self.mark();
+        let mut marks: Vec<super::order::Mark> = Vec::new();
+        let mut writes: Vec<(u32, ExprId, Type, usize)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
             let param = &sig.params[i];
-            let v = match &vals[i] {
-                Some((v, _)) => v.clone(),
+            let (v, at) = match &vals[i] {
+                Some((v, _)) => (v.clone(), None),
                 None => match p.default {
                     Some(d) => {
                         let saved = self.take_scopes();
                         self.push_scope();
                         let v = self.val(d, Some(param.ty));
                         self.put_scopes(saved);
-                        v
+                        marks.push(self.mark());
+                        (v, Some(marks.len() - 1))
                     }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
@@ -561,10 +795,21 @@ impl<'a> Lowerer<'a> {
                 if let Some(s) = slot {
                     let t = self.leaf_ty(l);
                     let e = self.leaf_read(l);
-                    writes.push((*s, e, t));
+                    writes.push((*s, e, t, at.map_or(0, |k| k + 1)));
                 }
             }
         }
+        marks.insert(0, given);
+        // Latest mark first: settling at a mark inserts statements there,
+        // which moves every later mark.
+        let mut order: Vec<usize> = (0..writes.len()).collect();
+        order.sort_by_key(|&k| std::cmp::Reverse(writes[k].3));
+        for k in order {
+            let (_, e, t, at) = writes[k];
+            writes[k].1 = self.settle(&mut marks[at], e, t);
+        }
+        let mut writes: Vec<(u32, ExprId, Type)> =
+            writes.into_iter().map(|(s, e, t, _)| (s, e, t)).collect();
         // A value reading a slot written before it is read first
         // (`f(b, a)` inside `f`).
         for k in 1..writes.len() {
@@ -645,8 +890,13 @@ impl<'a> Lowerer<'a> {
 
     // ---------------------------------------------------------- callee side
 
-    pub(crate) fn lower_subroutines(&mut self) {
-        for fi in 0..self.fns.len() {
+    /// Lowers the subroutines from index `next` on, and gives the index
+    /// after the last.
+    pub(crate) fn lower_subroutines(&mut self, mut next: usize) -> usize {
+        // Lowering one may make the copy of another, which comes last.
+        while next < self.fns.len() {
+            let fi = next;
+            next += 1;
             let Some(sub) = self.fns[fi].sub else {
                 continue;
             };
@@ -655,8 +905,16 @@ impl<'a> Lowerer<'a> {
             let ctx = self.fns[fi].ctx;
             self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
+            self.local_scope = self.sub_scope(fi);
+            self.apart = self.fns[fi].left_code;
+            self.testing = self.fns[fi].for_test;
             self.owner = SUB_OWNER_BASE + fi as u32;
-            let fname = self.name(f.name.sym).to_string();
+            let fname = match self.fns[fi].copy_of.is_some() {
+                true => self.subroutine_names[sub.0 as usize]
+                    .clone()
+                    .unwrap_or_default(),
+                false => self.name(f.name.sym).to_string(),
+            };
             self.owners
                 .insert(self.owner, (format!("fn {fname}"), item.span));
             self.in_subroutine = true;
@@ -691,6 +949,8 @@ impl<'a> Lowerer<'a> {
             });
         }
         self.cur_item = None;
+        self.testing = false;
+        next
     }
 
     fn bind_sub_params(&mut self, fi: usize) {
@@ -709,7 +969,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             if let Some(k) = sp.konst {
-                self.bind_value(p.name, k, sp.ty, sp.ty, true);
+                self.bind_value(p.name, k, sp.ty, true);
                 continue;
             }
             let tys = self.leaf_types(sp.ty);
@@ -737,7 +997,7 @@ impl<'a> Lowerer<'a> {
                     }) => self.bind_at(p.name, Binding::Local(s), true),
                     _ => {
                         let null = self.b.null();
-                        self.bind_value(p.name, null, sp.ty, sp.ty, true)
+                        self.bind_value(p.name, null, sp.ty, true)
                     }
                 }
             }
@@ -972,9 +1232,11 @@ impl<'a> Lowerer<'a> {
             }
         }
         for (fi, first, last) in std::mem::take(&mut self.sub_checks) {
+            let span = self.fn_decl(fi).name.span;
             if self.fns[fi].mixed {
-                let span = self.fn_decl(fi).name.span;
                 self.warn_shared_locals(first..last, fi, span);
+            } else if self.fns[fi].left_code && self.fns[fi].runs_on_left {
+                self.warn_left_locals(SUB_OWNER_BASE + fi as u32, Some(fi), span);
             } else {
                 let waiting = self.params_across_waits(fi);
                 if !waiting.is_empty() {
@@ -982,7 +1244,98 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
+        for (owner, span) in self.left_owners.clone() {
+            self.warn_left_locals(owner, None, span);
+        }
         reach
+    }
+
+    /// The locals among `ids` that live across a wait, as "`name`".
+    fn locals_across_waits(&self, ids: std::ops::Range<usize>) -> Vec<String> {
+        ids.filter(|&i| !self.locals[i].ephemeral && self.crosses_wait(i))
+            .map(|i| format!("`{}`", self.name(self.locals[i].name)))
+            .collect()
+    }
+
+    /// Whether local `i` is read on both sides of a real wait.
+    fn crosses_wait(&self, i: usize) -> bool {
+        let l = &self.locals[i];
+        // A range ends two past the statement that reads last (the
+        // allocator's margin), one past it for a loop's next turn. A wait
+        // that is that statement, or follows it, is not crossed.
+        let margin = match () {
+            () if l.reeval => 0,
+            () if self.loop_kept.contains(&(i as u32)) => 1,
+            () => 2,
+        };
+        let end = l.end.saturating_sub(margin);
+        !l.removed && self.real_waits_within(l.owner, l.start, end)
+    }
+
+    /// W0112: a `left` rule (or the subroutine `fi` that one runs), whose
+    /// body is `owner`, keeps its locals in global variables. One read
+    /// after a wait, or for as long as a text, an effect or a chase reads
+    /// it again, is shared by the players who leave meanwhile.
+    fn warn_left_locals(&mut self, owner: u32, fi: Option<usize>, span: Span) {
+        let params: Vec<(u32, Sym)> = fi
+            .and_then(|fi| Some((self.fn_decl(fi), self.sub_sigs[fi].as_ref()?)))
+            .map(|(f, sig)| {
+                let named = f.params.iter().zip(&sig.params);
+                named
+                    .flat_map(|(p, sp)| sp.slots.iter().flatten().map(|&s| (s, p.name.sym)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let results: Vec<u32> = fi
+            .and_then(|fi| self.sub_sigs[fi].as_ref()?.ret.clone())
+            .map_or(Vec::new(), |r| r.1);
+        let mut shared: Vec<String> = Vec::new();
+        for (i, l) in self.locals.iter().enumerate() {
+            let id = i as u32;
+            let param = params.iter().find(|p| p.0 == id);
+            let later = (self.read_later.contains(&id) && !l.removed)
+                || ((param.is_some() || !l.ephemeral) && self.crosses_wait(i));
+            if l.owner != owner || results.contains(&id) || !later {
+                continue;
+            }
+            let n = format!("`{}`", self.name(param.map_or(l.name, |p| p.1)));
+            if !shared.contains(&n) {
+                shared.push(n);
+            }
+        }
+        if shared.is_empty() {
+            return;
+        }
+        let what = if fi.is_some() {
+            "this subroutine runs in a `left` rule, where its locals are global variables"
+        } else {
+            "the locals of a `left` rule are global variables"
+        };
+        let (are, them) = if shared.len() == 1 {
+            ("is", "it")
+        } else {
+            ("are", "them")
+        };
+        let mut d = self
+            .warn(
+                "W0112",
+                format!(
+                    "{what}, and {} {are} read again later (after a wait, or by a text, an effect or a chase): players who leave meanwhile share {them}",
+                    shared.join(", "),
+                ),
+                span,
+            )
+            .clone();
+        d = d.with_note("a player who has left has no player variables to keep them in");
+        if fi.is_some() {
+            d = d.with_note(
+                "other rules that run it are not affected: they keep their player's own",
+            );
+        }
+        d = d.with_help("do the work before the first wait, or raise a global flag and let a global rule wait and do it");
+        if let Some(last) = self.diags.list.last_mut() {
+            *last = d;
+        }
     }
 
     /// Whether a wait (or a call of a subroutine that may wait) of `owner`
@@ -1066,13 +1419,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn warn_shared_locals(&mut self, locals: std::ops::Range<usize>, fi: usize, span: Span) {
-        let mut shared: Vec<String> = self.locals[locals]
-            .iter()
-            .filter(|l| {
-                !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, l.end)
-            })
-            .map(|l| format!("`{}`", self.name(l.name)))
-            .collect();
+        let mut shared = self.locals_across_waits(locals);
         shared.extend(self.params_across_waits(fi));
         if shared.is_empty() {
             return;

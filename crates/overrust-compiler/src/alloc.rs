@@ -29,6 +29,81 @@ pub struct AllocStats {
     pub player_slots: u32,
     pub shared_global: u32,
     pub shared_player: u32,
+    /// Global variables the finished program declares, and how many of
+    /// them are `_hoist` temporaries the optimiser added.
+    pub declared_global: u32,
+    pub hoisted_global: u32,
+    /// Where each scope's variables go (`overrust stats --variables`).
+    pub global: VarSplit,
+    pub player: VarSplit,
+}
+
+/// Where one scope's Workshop variables go, before the optimiser adds its
+/// temporaries: the categories add up to the scope's variables
+/// ([`AllocStats::global_slots`], [`AllocStats::player_slots`]). Report
+/// only: nothing here decides anything.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VarSplit {
+    /// Declared by the author (or a library) as one variable each.
+    pub declared: u32,
+    /// Variables the leaves of struct variables take (one per field).
+    pub struct_fields: u32,
+    /// Packed struct variables (`#[packed]`): one variable holds all the
+    /// fields of each, so they are not in `struct_fields`.
+    pub packed: u32,
+    /// Slots shared by every rule's locals that live across no wait.
+    pub pooled: u32,
+    /// Slots of locals that live across a wait or are shown by a HUD: the
+    /// rules' own.
+    pub rule_locals: u32,
+    /// Slots of a subroutine's parameters, results and locals that are not
+    /// in the shared pool.
+    pub subroutine: u32,
+    /// Struct variables declared (each takes one variable per field).
+    pub struct_vars: u32,
+    /// Locals that went to the shared pool, to a slot of their own, and
+    /// that needed no slot (their only read took the value).
+    pub locals_pooled: u32,
+    pub locals_exclusive: u32,
+    pub locals_removed: u32,
+}
+
+impl VarSplit {
+    /// The variables the categories add up to.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.declared
+            + self.struct_fields
+            + self.packed
+            + self.pooled
+            + self.rule_locals
+            + self.subroutine
+    }
+}
+
+impl AllocStats {
+    /// The counts of `prog`'s global variables, given its names before the
+    /// optimiser ran.
+    #[must_use]
+    pub fn with_global_use(
+        mut self,
+        prog: &overrust_workshop::Program,
+        before: &[Option<String>],
+    ) -> Self {
+        let named = |names: &[Option<String>], i: usize| names.get(i).is_some_and(Option::is_some);
+        let mut declared = 0;
+        let mut hoisted = 0;
+        for (i, n) in prog.global_names.iter().enumerate() {
+            let Some(n) = n else { continue };
+            declared += 1;
+            if !named(before, i) && n.starts_with("_hoist") {
+                hoisted += 1;
+            }
+        }
+        self.declared_global = declared;
+        self.hoisted_global = hoisted;
+        self
+    }
 }
 
 /// Greedy interval colouring; returns a colour per input (in input order).
@@ -120,8 +195,8 @@ pub fn allocate(
     diags: &mut Diagnostics,
 ) -> AllocStats {
     let mut stats = AllocStats::default();
-    let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
-    let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
+    let mut global_names: Vec<Option<String>> = vec![None; l.room];
+    let mut player_names: Vec<Option<String>> = vec![None; l.room];
     for g in &l.globals {
         global_names[g.idx.0 as usize] = Some(int.resolve(g.name).to_string());
     }
@@ -148,7 +223,7 @@ pub fn allocate(
         let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &(i, loc) in &locals {
-            if loc.ephemeral && !loc.pinned && !isolate {
+            if loc.ephemeral && !loc.pinned && !isolate && !loc.apart {
                 by_owner.entry(loc.owner).or_default().push(i);
             } else {
                 pers_owner.entry(loc.owner).or_default().push(i);
@@ -183,8 +258,11 @@ pub fn allocate(
         // Persistent: per-owner colouring, exclusive slots.
         let mut pers_slot: FxHashMap<usize, u32> = FxHashMap::default();
         let mut next_pers = pool;
+        let (mut rule_slots, mut sub_slots) = (0, 0);
         let mut owners: Vec<_> = pers_owner.keys().copied().collect();
-        owners.sort_unstable();
+        // The test's own come last: the mode's slots stay where they are.
+        let apart = |o: &u32| pers_owner[o].iter().any(|&i| l.locals[i].apart);
+        owners.sort_unstable_by_key(|o| (apart(o), *o));
         for o in owners {
             let list = &pers_owner[&o];
             // Pinned locals occupy their slot for the whole rule.
@@ -208,10 +286,15 @@ pub fn allocate(
                 pers_slot.insert(i, next_pers + c[k]);
             }
             next_pers += n;
+            if o >= crate::lower::subcall::SUB_OWNER_BASE {
+                sub_slots += n;
+            } else {
+                rule_slots += n;
+            }
         }
         let total = next_pers;
         // Map logical slots to free Workshop indices.
-        let free: Vec<u16> = (0..MAX_VARS as u16)
+        let free: Vec<u16> = (0..names.len() as u16)
             .filter(|&i| names[i as usize].is_none())
             .collect();
         if total as usize > free.len() {
@@ -277,14 +360,46 @@ pub fn allocate(
             mapping.insert(VIRTUAL_BASE + *i as u16, free[*slot as usize]);
         }
         let shared = pool;
+        let (declared_all, leaves, struct_vars, packed) = match scope {
+            VarScope::Global => (
+                l.globals.len() as u32,
+                l.struct_leaves[0],
+                l.struct_vars[0],
+                l.struct_packed[0],
+            ),
+            VarScope::Player => (
+                l.players.len() as u32,
+                l.struct_leaves[1],
+                l.struct_vars[1],
+                l.struct_packed[1],
+            ),
+        };
+        let split = VarSplit {
+            declared: declared_all.saturating_sub(leaves),
+            struct_fields: leaves.saturating_sub(packed),
+            packed,
+            pooled: pool,
+            rule_locals: rule_slots,
+            subroutine: sub_slots,
+            struct_vars,
+            locals_pooled: by_owner.values().map(|v| v.len() as u32).sum(),
+            locals_exclusive: pers_owner.values().map(|v| v.len() as u32).sum(),
+            locals_removed: l
+                .locals
+                .iter()
+                .filter(|x| x.scope == scope && x.removed)
+                .count() as u32,
+        };
         match scope {
             VarScope::Global => {
-                stats.global_slots = l.globals.len() as u32 + total;
+                stats.global_slots = declared_all + total;
                 stats.shared_global = shared;
+                stats.global = split;
             }
             VarScope::Player => {
-                stats.player_slots = l.players.len() as u32 + total;
+                stats.player_slots = declared_all + total;
                 stats.shared_player = shared;
+                stats.player = split;
             }
         }
     }
@@ -439,6 +554,16 @@ fn out_of_variables(
         d = d.with_note(format!(
             "{body} keeps {n} slots of its own: {}{tail}",
             names.join(", ")
+        ));
+    }
+    let copies: Vec<String> = (l.left_copies.iter())
+        .filter(|(o, _)| pers_owner.contains_key(o))
+        .map(|(_, n)| format!("`{n}`"))
+        .collect();
+    if !copies.is_empty() {
+        d = d.with_note(format!(
+            "copies of {} keep their locals in global variables, for calls where there is no player to keep them on (a `left` rule, the initial value of a global, a test)",
+            copies.join(", ")
         ));
     }
     d.with_help(

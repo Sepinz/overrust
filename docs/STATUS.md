@@ -1,6 +1,10 @@
 # Status
 
-_Last updated: 2026-12-12, for 1.0.0-rc.4 (released 2026-12-12): Phase II, on top of
+_Last updated: 2026-12-17, for 1.0.0-rc.5 (released 2026-12-17): the first
+Phase III work, on top of 1.0.0-rc.4 ([plan](design/phase3.md); how it was
+checked: [qualification/v1.0.0-rc.5.md](qualification/v1.0.0-rc.5.md);
+what it changes: the [CHANGELOG](../CHANGELOG.md)). 1.0.0-rc.4
+(2026-12-12) released Phase II, on top of
 1.0.0-rc.3. How Phase II was qualified, with every accepted limitation,
 deferred feature and trade-off:
 [qualification/phase2-final.md](qualification/phase2-final.md); the
@@ -20,6 +24,14 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.5 (Phase III, first release): programs that were wrong
+  in game fixed (default arguments, `left` rules, subroutine arguments,
+  `index_of` on nested arrays, folding at the number ceiling); tests no
+  longer change the mode they test, and a test runs against the mode
+  exactly as `compile` gives it; `--goal size` outlines repeated code
+  into subroutines; the unstable libraries `std::entity` and `std::ui`
+  (provisional APIs, explicit glue rules); W0503 for rules near the
+  game's size limit.
 * New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
   generic functions and structs, traits with default methods, and `impl`
   on built-in types ([F](qualification/phase2-F-generics.md)); `Option`
@@ -90,7 +102,7 @@ counter live across a recursive call in the loop is now E0464
     stretches of work between waits. `compile`, `check` and the editor
     show the proven and possible findings; the editor shows heuristic
     ones as hints. `#[allow(W06xx)]` silences a code in a rule or
-    function.
+    function, and `#[allow(W0503)]` the rule-size warning of a rule.
   * `text_count()`, `entity_count()` and the modification counts follow
     what create and destroy actions do, in `simulate` and `test`.
   * The limits the analysis uses (128 texts, 1,000 array elements) are
@@ -195,6 +207,7 @@ counter live across a recursive call in the loop is now E0464
   moves that pay are made. With the substitution above, King of the Hill
   786 → 777 elements, verify mode 2,210 → 2,145, the 87,602-element
   stress program → 86,102.
+  Reproducibility: for a program whose hoisting is profile-driven (a stake over 1% of its elements, or a hot loop), the default goal's output depends on the simulator's version, so any simulator change can change its compiled output (behaviour-preserving, as `compare` shows).
 * Optimisation goals (`--goal size|balanced|speed|<rate>`, `src/goal.rs`):
   the exchange rate between elements and simulated work, in elements per
   action per second. `size` takes every element saving, `speed` no
@@ -281,8 +294,7 @@ counter live across a recursive call in the loop is now E0464
   -17.4 / -18.2 load units); in real modes it is not measured.
 * Experimental optimisations (`--experimental`):
   * v0.9's server-load passes, each alone with `--experimental NAME`:
-    `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
-    documented no-op), `no-churn` (O7, never `Start Accelerating` or
+    `operand-order` (O2), `event-filter` (O3), `no-churn` (O7, never `Start Accelerating` or
     `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
     `packed-structs` (Phase II A5) keeps each struct variable in one
     array variable, as `#[packed]` does for one struct; `const-tables`
@@ -306,6 +318,9 @@ counter live across a recursive call in the loop is now E0464
     +24% against 1,867 and +44%. King of the Hill 786 → 785. A property
     test outlines random programs, inlines the calls back and requires the
     original program.
+    Since P1b step 1 `--goal size` runs it (rate 0, no profile): 3.00% fewer
+    elements on the corpus than the default goal; see
+    [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
@@ -605,6 +620,15 @@ on either.
 
 ## Known limitations
 
+* 1.0.0-rc.5's known issues (none gives wrong output; the CHANGELOG has
+  each with its workaround): a struct named like a type parameter hides
+  it (E0440); an unused package's trait method for a type it does not
+  declare is refused if it reads the package's globals (E0410); two
+  traits giving one type methods of the same name are refused (E0303);
+  an unused dependency's method can change how a `let` is written, not
+  what it does; and with `--goal size` a mode near the 128-subroutine
+  limit can leave a test too few subroutines (E0476, where rc.4 ran it).
+  `--goal size` compiles 2.2 times slower than in rc.4.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
@@ -628,8 +652,10 @@ on either.
   is still an error (E0464). Two rules running a subroutine that waits
   share its parameters (W0109), and its stack if it recurses (W0110).
   The stack holds 1,000 values; only simulated games check the depth
-  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01);
-  the simulator stops a program at 10,000.
+  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01),
+  and the patch notes of 2020-02-25 give a limit of 1,024. The simulator
+  stops a program only at 10,000 (W0653), so a depth between the two
+  passes in the simulator but not in the game.
 * Fixed: 1.0.0-rc.1 miscompiled a `for` loop whose counter is live
   across a recursive call in its body (rc.2 refused it, E0464); since
   Phase II A3 the counter is saved.
@@ -677,25 +703,46 @@ on either.
   * `Texture` names, OverPy's game strings and string entities are
     deferred: `Texture.NAME` stays E0949 (D1).
   * Lowercase letters in `createCasedProgressBarIwt` are refused (E0977).
-  * The game refuses a rule over about 98 KB as it measures it; the
-    compiler does not check this.
+  * The game refuses a rule of 98 KB or more as it measures it ("CUSTOM
+    GAME SETTINGS TOO LARGE" on import). The compiler estimates the figure
+    (about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string, fitted to 22 in-game readings within 2%) and warns with
+    W0503 when the estimate, 5% over, reaches 98 KB. The model is
+    provisional: no reading isolates a bare variable name, global
+    reads rest on large rules and refused probes, and a rule made mostly
+    of such a kind can be up to 15% over the estimate (`rule_size`,
+    `verify/rulesize/`).
   * Compile time is 4-22% and memory 3-8% above 1.0.0-rc.1, accepted as
     the new baseline ([bench/results/2026-12-11-phase2.md](../bench/results/2026-12-11-phase2.md)).
-  * Not yet read in game, so resting on the simulator and tests: the
-    recursion stack (`recursion-spill.ow`, on by default), `sum` on arrays
-    of structs, `Option` (`nulls.ow`) and two clients in different
-    languages (`translations.ow`).
+  * Not yet read in game, so resting on the simulator and tests: `sum` on
+    arrays of structs (its rows came after the 2026-12-10 paste) and two
+    clients in different languages (`translations.ow`). Read since: the
+    recursion stack (`recursion-spill.ow`, 0 failures, 2026-12-09) and the
+    Null readings (`nulls.ow`, 2026-12-09 and 2026-12-10,
+    `verify/nulls-observed.txt`). Both pastes are byte for byte as read
+    (checked 2026-12-12).
 * `E0500` (out of variables) names the bodies and the locals that hold
   the variables (Phase II A2). Folding the hoisting pool into the shared
   pool, and refining liveness, are deferred: the first could save at most
   60 temporaries over 1,068 programs.
 * The Workshop parser drops disabled conditions (with a warning): the IR
-  has no place for them. The game counts them, so an imported mode with
-  disabled conditions counts a few elements fewer than the editor shows.
+  has no place for them, so the optimiser and the simulator do not see
+  them. The game counts them; `stats` and `cost` of Workshop text as
+  written do too, `compile` does not.
   Workshop text in the 15 languages is read back (Phase II C3).
-* `overrust stats` on Workshop text reports the program as OverRust would
-  write it (recompiled), not the pasted text as it is: a trailing `End`
-  the paste has is not counted, for example.
+* `overrust stats` and `overrust cost` on Workshop text report the text as
+  written (since Phase III, `phase3/stats-as-written`): read and counted,
+  with the disabled conditions, stray `End`s and trailing `End`s the IR
+  keeps no place for counted from what the reader noted of them
+  ([`Reading`](../crates/overrust-workshop/src/ir.rs)), and `--optimise`
+  measures the optimiser's output instead. Before, they recompiled the
+  text through the optimiser (and with `--no-opt` through the lowering
+  again, which dropped a trailing `End` the paste had and counted no
+  player variables). A legacy bare constant (`White` without `Color(...)`)
+  is counted as the bare word (1 element), as the text has it, though the
+  reader makes `Color(White)` of it (2); whether the game charges the
+  wrapped value after a paste is not measured (see
+  `docs/design/phase3-work-packages.md`, the in-game list).
+  See `docs/qualification/errata-stats-as-written.md`.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
@@ -745,7 +792,8 @@ on either.
 ## Roadmap (in priority order)
 
 The initial development roadmap is concluded with 1.0.0-rc.1; see
-[ROADMAP.md](ROADMAP.md) for the priorities until 1.0.
+[ROADMAP.md](ROADMAP.md) for the priorities until 1.0. Phase III's plan
+is [design/phase3.md](design/phase3.md).
 
 The plan after v0.1.0 (testing, optimisation reports, subroutine
 parameters, structs, static analysis, server stability, debugging, MCP)

@@ -74,3 +74,13 @@ test('words are classified as the grammar names them', () => {
   assert.match(html, /<span class="t-type">Number<\/span>/);
   assert.match(html, /<span class="t-string">&quot;x&quot;<\/span>/);
 });
+
+test('traits and options are highlighted, as in the VS Code grammar', () => {
+  const html = highlightOvr('trait Scored { fn f(self) -> Option<Player> { Some(p) } } let trait = None;');
+  assert.match(html, /<span class="t-keyword">trait<\/span> <span class="t-type">Scored<\/span>/);
+  assert.match(html, /<span class="t-type">Option<\/span>/);
+  assert.match(html, /<span class="t-literal">Some<\/span>/);
+  assert.match(html, /<span class="t-literal">None<\/span>/);
+  // Not before a name, `trait` is an ordinary word.
+  assert.doesNotMatch(html, /let <span class="t-keyword">trait<\/span>/);
+});

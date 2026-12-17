@@ -1,0 +1,42 @@
+//! Tutorial hints: a table of lines shown one after another to each new
+//! player, and a table of rewards. Development example.
+
+global tips: Array<String>;
+global rewards: Array<Number>;
+global hints_shown: Number;
+
+player tip_index: Number;
+player coins: Number;
+player seen_all: Bool;
+
+rule "Tables" {
+    tips = ["Hold jump to glide", "Crouch to slide", "Shoot the target", "Use your ability", "Reload with R", "Capture the zone", "Heal your team", "Watch the clock"];
+    rewards = [10, 10, 25, 25, 50, 50, 100, 100];
+}
+
+rule "Show tips" on each_player(team: All, player: All) {
+    tip_index = 0;
+    coins = 0;
+    seen_all = false;
+    wait(2);
+    small_message(event_player(), tips[tip_index]);
+    coins += rewards[tip_index];
+    tip_index += 1;
+    hints_shown += 1;
+    wait(6);
+    if tip_index >= 8 {
+        seen_all = true;
+        abort();
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Thank the reader" on each_player(team: All, player: All) when seen_all {
+    big_message(event_player(), format!("You earned {} coins", coins));
+    heal(event_player(), null, 100);
+}
+
+rule "Skip tips" on each_player(team: All, player: All) when is_button_held(event_player(), Button::Interact) && !seen_all {
+    seen_all = true;
+    small_message(event_player(), "Tips skipped");
+}

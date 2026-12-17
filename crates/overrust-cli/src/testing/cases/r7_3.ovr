@@ -1,0 +1,36 @@
+
+struct S { v: Number }
+global ready: Number;
+global cfg: Number = 3;
+global tab: [Number] = [2, 7, 1, 8];
+trait Val {
+    fn val(self) -> Number;
+    fn f1(self) -> Number {
+        return (max((0 * cfg), tab[(self.val() % 4)]) % 47);
+    }
+}
+impl Val for S { fn val(self) -> Number { self.v } }
+impl S {
+    fn f0(self) -> Number {
+        let mut b = [((self.v + tab[(self.v % 4)]) % 47)];
+        return (1 % 47);
+    }
+    fn f2(self) -> Number {
+        if 4 < cfg {
+            return (((abs(self.v - self.v) % 7) + (S { v: ((self.v + self.v) % 6) }).f0()) % 47);
+        }
+        let mut w = (5 % 47);
+        let mut r = ((abs((if (w + self.v) >= self.v { self.v } else { w }) - (3 + 5)) + S::f0(S { v: ((self.v % 6) % 6) })) % 47);
+        return (((5 + r) + 4) % 47);
+    }
+}
+rule "r0" on received_knockback(team: All, player: All) when ready == 1 {
+    let got = ((S { v: (S { v: 0 }).f1() }).f2() + (S { v: (0 % 6) }).f1());
+}
+rule "driver" {
+    ready = 1;
+}
+#[test(seconds: 20)]
+fn writes() {
+    cfg = 5;
+}

@@ -2,97 +2,141 @@ line 0 (Entry)
   in rule "OverRust: initialize globals" :0
     Globals.log = 0
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 0
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 26 (Step)
   in kinds :26
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 0
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 27 (Step)
   in kinds :27
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 0
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 28 (Step)
   in kinds :28
     Locals.n = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 0
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 29 (Step)
   in kinds :29
     Locals.n = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 0
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 28 (Step)
   in kinds :28
     Locals.n = 1
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 1
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 29 (Step)
   in kinds :29
     Locals.n = 1
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 1
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 28 (Step)
   in kinds :28
     Locals.n = 2
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 2
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 29 (Step)
   in kinds :29
     Locals.n = 2
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 2
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 28 (Step)
   in kinds :28
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 31 (Step)
   in kinds :31
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 32 (Step)
   in kinds :32
@@ -100,9 +144,13 @@ line 32 (Step)
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 35 (Step)
   in kinds :35
@@ -110,9 +158,13 @@ line 35 (Step)
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 38 (Step)
   in kinds :38
@@ -120,9 +172,13 @@ line 38 (Step)
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 14 (Step)
   in twice :14
@@ -130,9 +186,13 @@ line 14 (Step)
     Locals.x = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 0
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 7 (Step)
   in first_even :7
@@ -142,9 +202,13 @@ line 7 (Step)
     Locals.a = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 8 (Step)
   in first_even :8
@@ -154,9 +218,13 @@ line 8 (Step)
     Locals.a = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 38 (Step)
   in kinds :38
@@ -164,9 +232,13 @@ line 38 (Step)
     Locals.n = 3
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 20 (Step)
   in record :20
@@ -174,9 +246,13 @@ line 20 (Step)
     Locals.v = 0
     Globals.log = [] (0 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 21 (Step)
   in record :21
@@ -184,9 +260,13 @@ line 21 (Step)
     Locals.v = 0
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 22 (Step)
   in record :22
@@ -194,9 +274,13 @@ line 22 (Step)
     Locals.v = 0
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 0
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 32 (Step)
   in kinds :32
@@ -204,9 +288,13 @@ line 32 (Step)
     Locals.n = 3
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 1
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 32 (Step)
   in kinds :32
@@ -214,9 +302,13 @@ line 32 (Step)
     Locals.n = 3
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 35 (Step)
   in kinds :35
@@ -224,9 +316,13 @@ line 35 (Step)
     Locals.n = 3
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 38 (Step)
   in kinds :38
@@ -234,9 +330,13 @@ line 38 (Step)
     Locals.n = 3
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 0
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 14 (Step)
   in twice :14
@@ -244,9 +344,13 @@ line 14 (Step)
     Locals.x = 2
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 2
+    Globals.a = 0
+    Globals.b = 1
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 7 (Step)
   in first_even :7
@@ -256,9 +360,13 @@ line 7 (Step)
     Locals.a = 2
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 8 (Step)
   in first_even :8
@@ -268,9 +376,13 @@ line 8 (Step)
     Locals.a = 2
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 38 (Step)
   in kinds :38
@@ -278,9 +390,13 @@ line 38 (Step)
     Locals.n = 3
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 0
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 0
     Globals.(compiler) = variables the compiler made
 line 20 (Step)
   in record :20
@@ -288,9 +404,13 @@ line 20 (Step)
     Locals.v = 4
     Globals.log = [0] (1 element)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 21 (Step)
   in record :21
@@ -298,9 +418,13 @@ line 21 (Step)
     Locals.v = 4
     Globals.log = [0, 4] (2 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 22 (Step)
   in record :22
@@ -308,9 +432,13 @@ line 22 (Step)
     Locals.v = 4
     Globals.log = [0, 4] (2 elements)
     Globals.total = 0
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 2
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 32 (Step)
   in kinds :32
@@ -318,9 +446,13 @@ line 32 (Step)
     Locals.n = 3
     Globals.log = [0, 4] (2 elements)
     Globals.total = 4
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 35 (Step)
   in kinds :35
@@ -328,43 +460,63 @@ line 35 (Step)
     Locals.n = 3
     Globals.log = [0, 4] (2 elements)
     Globals.total = 4
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 40 (Step)
   in kinds :40
     Locals.n = 3
     Globals.log = [0, 4] (2 elements)
     Globals.total = 4
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 41 (Step)
   in kinds :41
     Locals.n = 3
     Globals.log = [0, 4] (2 elements)
     Globals.total = 4
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 45 (Step)
   in kinds :45
     Locals.n = 3
     Globals.log = [0, 4] (2 elements)
     Globals.total = 5
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 line 46 (Step)
   in kinds :46
     Globals.log = [0, 4] (2 elements)
     Globals.total = 5
+    Globals.record_v = 0
     Globals.n = 3
     Globals.i = 3
-    Globals.record_v = 4
+    Globals.x = 2
+    Globals.a = 2
+    Globals.b = 3
+    Globals.record_test_v = 4
     Globals.(compiler) = variables the compiler made
 ended

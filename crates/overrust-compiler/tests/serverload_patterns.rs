@@ -19,6 +19,7 @@
 //! `SERVERLOAD_SEED=n` runs one and prints it.
 
 use overrust_compiler::experimental::{Experimental, FLAGS};
+use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
@@ -413,6 +414,19 @@ fn modes() -> Vec<(String, Options)> {
             ..Options::default()
         },
     ));
+    for (label, experimental) in [
+        ("--goal size", Experimental::default()),
+        ("--goal size --experimental all", Experimental::all()),
+    ] {
+        v.push((
+            label.into(),
+            Options {
+                goal: Goal::Size,
+                experimental,
+                ..Options::default()
+            },
+        ));
+    }
     v
 }
 

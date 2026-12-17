@@ -11,12 +11,13 @@ USAGE:
 COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
     check     Report diagnostics only
-    stats     Compile and print element counts, variable use and timings
+    stats     Print element counts, variable use and timings (Workshop text as written)
     simulate  Compile and run in the simulator
     cost      Profile elements, simulated work and server load
     explain   Show what optimisation saved or spent on each source line
     test      Run the program's #[test] functions in the simulator
     analyze   Find infinite loops, leaks, races and other server hazards
+    watch     Compile again each time the program's files change
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -53,9 +54,11 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
-                          size (fewest elements), balanced (default),
-                          speed (least work), or a number: elements one
-                          simulated action per second is worth
+                          size (fewest elements: also outlines repeated
+                          action sequences into subroutines), balanced
+                          (default), speed (least work), or a number:
+                          elements one simulated action per second is
+                          worth
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
                           (comma-separated; default skirmish,full,brawl),
@@ -69,7 +72,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           tr-TR, zh-CN, zh-TW, or a language table (.tsv)
     --translation <FILE>  Write `tr!` texts (and OverPy's translated
                           strings) with a gettext table (.po)
-    --per-player-language Show each player the `--translation` table of
+    --per-player-language
+                          Show each player the `--translation` table of
                           their text language, chosen at run time (give
                           one or more tables); the text as written for
                           other languages. Pending an in-game check
@@ -88,6 +92,9 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --color <WHEN>        auto | always | never (default: auto; NO_COLOR turns auto off)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
+    --all-diagnostics     Print every diagnostic. By default only the first
+                          3 of each code are printed, then a count of the
+                          rest (JSON output and editors always list all)
     -q, --quiet           Suppress warnings
 ";
 
@@ -99,6 +106,12 @@ Paste Rule Set). Writes to standard output unless `-o` names a file.
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+    --copy                Copy the Workshop text to the clipboard, ready to
+                          paste in the game, instead of printing it (`-o -`
+                          prints it too). Uses the system's tool: PowerShell
+                          or clip.exe, pbcopy, wl-copy, xclip or xsel; set
+                          OVERRUST_CLIPBOARD to another program that reads
+                          the text from standard input
     --test <NAME>         Build with the test NAME compiled in, as `test`
                           runs it (its asserts log to the Inspector)
     --source-map <FILE>   Write where each output line came from to FILE,
@@ -136,7 +149,8 @@ OPTIONS:
     --seed <N>            Run every test with random seed N
     --ignored             Run the `#[ignore]` tests too
     --junit <FILE>        Also write a JUnit XML report to FILE
-    --message-format json One JSON object per test, then a summary
+    --message-format json
+                          One JSON object per test, then a summary
 ";
 
 const EXPLAIN: &str = "\
@@ -231,6 +245,24 @@ OPTIONS:
                           for a misspelt one
 ";
 
+const WATCH: &str = "overrust watch [FILE] [-o FILE] [--copy] [--poll MS] [OPTIONS]
+
+Compiles FILE (or the package around the current folder), prints the
+diagnostics, and does it again each time a file of the program changes: the
+file itself, its `mod` files and its packages. It runs until interrupted
+(Ctrl-C). A change is found by looking at each file's modification time
+and size, every 250 ms unless `--poll` says. With neither `-o` nor
+`--copy` it only checks the program; with them, each round that compiles
+without error writes the file or fills the clipboard. A round that fails
+leaves the last good output in place.
+
+OPTIONS:
+    -o, --output <FILE>   Write the Workshop text to FILE after each good round
+    --copy                Copy the Workshop text to the clipboard after each
+                          good round (see `overrust help compile`)
+    --poll <MS>           How often to look for changes, 10 to 60000 (default 250)
+";
+
 const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
 
 Compiles FILE and reports what the static analysis finds in the program
@@ -273,29 +305,94 @@ OPTIONS:
 const STATS: &str = "\
 overrust stats <FILE> [OPTIONS]
 
-Compiles FILE and prints its element counts (against the game's limit),
-the variables used, the heaviest rules and the time each phase took.
+Prints the resources FILE consumes: its element counts (against the game's
+limit), the rules, conditions and actions, the variables and subroutines
+it declares and uses, its strings, and the heaviest rules. The first line,
+`mode`, says what was measured:
+
+    as written          Workshop text (.ow, .txt, .workshop, or text that
+                        is Workshop text without an extension). It is
+                        counted exactly as it is: nothing is optimised,
+                        lowered again, renumbered or dropped, so redundant
+                        code, unused variables and a trailing `End` count.
+                        `--no-opt` changes nothing for it.
+    after optimisation  Workshop text with --optimise: compiled through the
+                        optimiser, and the output counted.
+    compiled            OverRust (.ovr) and OverPy (.opy) source: compiled
+                        (optimised unless --no-opt), and the output counted.
+
+`cost` measures Workshop text the same way.
 
 OPTIONS:
+    --optimise            Measure Workshop text after the optimiser has been
+                          at it (also --optimize); not with --no-opt
+    --by-function         After the report, where the elements go: each
+                          source function (std ones too) and rule with its
+                          own elements (its statements, every inlined
+                          copy), its total (with what it calls) and its
+                          calls, then a row for the initial values of the
+                          globals, a row for each subroutine the size goal
+                          outlined (with its callers), and a glue row for
+                          code with no source. The rows and the glue add up to the
+                          program. A function whose body is one expression
+                          is inlined into its caller's statement, so its
+                          elements are the caller's: docs/std-costs.md
+                          prices a call of each std function. OverRust
+                          source only
+    --variables           After the report, where the variables go, global
+                          and player against the 128 limits: declared,
+                          struct fields, pooled locals (shared by rules),
+                          a rule's own locals, subroutine slots and the
+                          optimiser's hoist temporaries. OverRust source
+                          only
+    --top <N>             Rows of --by-function (default 20; 0: all)
+    --json                Write the report as one JSON object instead:
+                          `schema` (1), `mode`, `elements`, `rules`, `conditions`,
+                          `actions`, `variables` (by scope, with the
+                          categories above), `subroutines`,
+                          `heaviest_rules`, and for source `by_function`
+                          (every row, `glue`, `attributed`, `program`).
+                          Workshop text gives the figures its report has.
+                          (`variables` has `limit` and `total` per scope,
+                          and `subroutines` `declared`, `used` and
+                          `limit`, in both; source adds the categories,
+                          text its used, unused and undeclared.)
+                          `-q` keeps its meaning
 ";
 
 const SIMULATE: &str = "\
-overrust simulate <FILE> [--seconds N] [OPTIONS]
+overrust simulate <FILE> [--seconds N] [--scenario NAME] [--json] [OPTIONS]
 
 Compiles FILE and runs it in the simulator: prints every action on the
 game (messages, HUDs, ...), the final variables and the work done per
 tick. It runs one world of four players whose events fire every few
-ticks; `cost` and `compare` run the named scenarios. The simulator models
-the Workshop, not the whole game.
+ticks (or, with --scenario, one named world); `cost` and `compare` run
+several. The simulator models the Workshop, not the whole game.
+
+A run stops at the first tick that passes one of the simulator's caps: 50,000
+actions, the provisional work budget of 100,000 units (an action 1, a value
+0.25), 10,000 nested calls, or its memory bounds. The text report then prints
+a `WARNING: clipped` line, and `clipped` in the JSON names the cap and the
+tick. The work totals of such a run cover only the ticks that ran, and it has
+no per-tick rate (null in the JSON, `ticks_run` beside it): do not compare it
+with another run's.
 
 OPTIONS:
     --seconds <N>         How long to run (default 10)
+    --scenario <NAME>     Run in one named world (skirmish, duel, full,
+                          brawl, bots) instead of the default one
+    --json                Write the result as JSON on standard output:
+                          configuration, stop reason, every action, final
+                          global and player variables at full precision,
+                          the work, and `clipped` (schema 2:
+                          docs/getting-started.md)
 ";
 
 const COST: &str = "\
 overrust cost <FILE> [--seconds N] [--scenario LIST] [OPTIONS]
 
-Profiles FILE: its elements, the simulated work in each scenario and the
+Profiles FILE (Workshop text as it is written, unless --optimise; the
+report says which in its `mode`): its elements, the simulated work in each scenario and the
 server load, kept apart; the costliest rules, conditions and actions; and
 suggested changes.
 
@@ -322,7 +419,8 @@ the same value; every-tick counts every check. The simulator itself
 always checks every tick, so the model never changes what a program
 does.
 
-The server load is estimated only from prices measured in game.
+The server load is estimated only from prices measured in game: a prices
+file, or the built-in fitted table `fitted-2026-12-13` (below).
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
@@ -334,10 +432,54 @@ OPTIONS:
                           Load added per scenario and per rule, with its
                           95% interval, and names the classes without a
                           price
+    --prices fitted-2026-12-13
+                          The fitted price table (opt-in, experimental and
+                          NOT validated on independent data; the default,
+                          `registered`, is today's work units and prints
+                          no load): load in `Server Load Average` with an
+                          interval (priced classes only: 3.18 s.d. of the
+                          fit's covariance and a 12.4% session term; with a
+                          whole sitting left out, such intervals held about
+                          90% of its readings), and a second one with the
+                          assumed-0 classes at their fit bounds. A rule with
+                          a condition on `Distance Between` whose inputs do
+                          not change is charged too little; the report counts
+                          them. Work it cannot price (Nearest
+                          Walkable Position, progress bars, player state
+                          re-issues, array copies, bots present) is
+                          counted and reported
+                          as not priced, never as 0; actions, condition
+                          checks, calls, Start Rule and reevaluation are
+                          reported as assumed 0. The JSON gains
+                          `load_estimate` only with this flag. The tick
+                          budget stays in the registered units (no fit).
+                          Entities are priced as create and destroy pairs,
+                          by kind, at the rates measured; the report says
+                          where a program's rate is extrapolated.
+    --prices fitted-2026-12
+                          The table it supersedes, kept to reproduce old
+                          figures: an in-game validation falsified its
+                          prices of effects, beams, destroys that find
+                          nothing and Destroy All
     --json                The report as one JSON object: per scenario, the
                           work by class per second under each condition
                           model, the busiest tick and the load; per rule,
-                          its work by class per second
+                          its work by class per second; each scenario has
+                          `clipped` (below), and the report has `clipped`
+
+CLIPPING: a scenario stops at the first tick that passes one of the
+simulator's caps (sched.action-cap: 50,000 actions; sched.tick-budget: the
+provisional 100,000 work units, an action 1 and a value 0.25; sim.call-depth,
+sim.array-len, sim.effects: the simulator's own bounds). Its figures then
+cover only the ticks that ran, whatever the program would do after, so two
+builds that both clip can report the same work. The report says so: a
+`WARNING: clipped in the NAME scenario` line (`clipping: none` when no
+scenario clipped), a `clipped at tick` row, and in `--json` each scenario's
+`clipped`: `clipped`, `ticks` (clipped), `by_cap`, `cap`, `limit`,
+`first_tick`, `ticks_run` and `ticks_requested`. A clipped scenario has no
+rate: its `per_second` and `load` are null (`rate_unavailable` says why), its
+cells in the text are `-`, and it is left out of the rankings. The bench
+scripts refuse or leave it out.
 ";
 
 const FMT: &str = "\
@@ -395,6 +537,11 @@ OPTIONS:
                           bots, the skirmish in which dummy bots join as
                           players, only when named
     --no-opt              Compile source files without optimising
+
+A `clipping:` line says `none` or which worlds a simulator cap cut short
+(see `overrust help cost`), then one line each names the world, the cap and
+the tick, and how much was compared: only before the cut tick when both runs
+were cut alike, else through the tick the first run stopped in.
 ";
 
 const LSP: &str = "\
@@ -482,6 +629,7 @@ pub fn command(cmd: &str) -> Option<String> {
         "explain" => (EXPLAIN, true),
         "test" => (TEST, true),
         "analyze" | "analyse" => (ANALYZE, true),
+        "watch" => (WATCH, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -500,24 +648,146 @@ pub fn command(cmd: &str) -> Option<String> {
         _ => return None,
     };
     let mut s = String::from(text);
-    if build && text == ANALYZE {
-        // `analyze` is the analysis: it has no `--no-analysis`.
-        s.extend(
-            BUILD_OPTIONS
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("--no-analysis"))
-                .map(|l| format!("{l}\n")),
-        );
-    } else if build {
-        s.push_str(BUILD_OPTIONS);
+    if build {
+        // What the command does not take, or says itself.
+        let mut not: Vec<&str> = Vec::new();
+        if text == ANALYZE {
+            // `analyze` is the analysis.
+            not.push("--no-analysis");
+        }
+        if text == SIMULATE {
+            not.push("--scenario");
+        }
+        if text != COMPILE && text != WATCH {
+            not.push("--workshop-language");
+        }
+        s.push_str(&without(BUILD_OPTIONS, &not));
     }
     s.push_str("    -h, --help            Show this help\n");
     Some(s)
 }
 
+/// `options` without the entries of the flags in `not`.
+fn without(options: &str, not: &[&str]) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for line in options.lines() {
+        // A flag starts an entry; deeper lines go on with it.
+        if line.starts_with("    -") {
+            let flag = line.split_whitespace().next().unwrap_or_default();
+            skip = not.contains(&flag);
+        }
+        if !skip {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The flags `help` lists for a command, each with the value written
+    /// after it (`<N>`, or a literal one).
+    fn listed(help: &str) -> Vec<(String, Option<String>)> {
+        let mut out = Vec::new();
+        for line in help.lines().filter(|l| l.starts_with("    -")) {
+            // The entry itself ends at two spaces.
+            let entry = line.trim_start().split("  ").next().unwrap();
+            // `-o, --output <FILE>`: the value is written once.
+            let last = entry.rsplit(", ").next().unwrap();
+            let value = last.split_once(' ').map(|e| e.1);
+            for part in entry.split(", ") {
+                let flag = part.split(' ').next().unwrap().replace("<LIST>", "fold");
+                if flag.len() > 1 {
+                    out.push((flag, value.map(str::to_string)));
+                }
+            }
+        }
+        out
+    }
+
+    /// What `help <command>` lists, the command takes. (`--scenario` was
+    /// refused by `compile` while its help listed it.)
+    #[test]
+    fn every_listed_flag_is_accepted() {
+        let po = std::env::temp_dir().join(format!("overrust-help-{}.po", std::process::id()));
+        let po_text = "msgid \"\"\nmsgstr \"Language: de\\n\"\n\nmsgid \"a\"\nmsgstr \"b\"\n";
+        std::fs::write(&po, po_text).unwrap();
+        let value = |cmd: &str, flag: &str| -> String {
+            match flag {
+                "--goal" => "size",
+                "--scenario" => "duel",
+                "--workshop-language" => "de-DE",
+                "--translation" => return po.display().to_string(),
+                "--experimental" => "all",
+                "--color" => "never",
+                "--message-format" => "json",
+                "--seconds" | "--seed" | "--limit" | "--top" | "--tick-budget" | "--from" => "5",
+                "--poll" => "100",
+                "--deny" => "proven",
+                "--conditions" => "on-change",
+                "--prices" => "fitted-2026-12-13",
+                "--line" => "a.ovr:3",
+                "--version" if cmd == "add" => "1.2",
+                "--rev" => "0123456789abcdef",
+                _ => "name",
+            }
+            .to_string()
+        };
+        let mut n = 0;
+        for (cmd, files) in [
+            ("compile", 1),
+            ("check", 1),
+            ("stats", 1),
+            ("simulate", 1),
+            ("cost", 1),
+            ("explain", 1),
+            ("test", 1),
+            ("analyze", 1),
+            ("watch", 1),
+            ("fmt", 1),
+            ("decompile", 1),
+            ("migrate", 1),
+            ("compare", 2),
+            ("debug", 1),
+            ("trace", 1),
+        ] {
+            let flags = listed(&command(cmd).unwrap());
+            assert!(!flags.is_empty(), "{cmd}");
+            let mut names: Vec<&String> = flags.iter().map(|f| &f.0).collect();
+            names.sort();
+            let all = names.len();
+            names.dedup();
+            // Two forms of `--prices`, and what `test` writes as JSON.
+            let twice = matches!(cmd, "cost" | "test");
+            assert!(twice || names.len() == all, "{cmd} lists a flag twice");
+            for (flag, takes) in flags {
+                let mut argv = vec![cmd.to_string()];
+                argv.extend((0..files).map(|_| "a.ovr".to_string()));
+                argv.push(flag.clone());
+                if let Some(v) = takes {
+                    let literal = !v.contains('<');
+                    argv.push(if literal { v } else { value(cmd, &flag) });
+                }
+                // Flags that only go with another one.
+                match flag.as_str() {
+                    "--exact" => argv.extend(["--filter".into(), "x".into()]),
+                    "--per-player-language" => {
+                        argv.extend(["--translation".into(), po.display().to_string()]);
+                    }
+                    _ => {}
+                }
+                let r = crate::args::parse_args(argv.clone());
+                assert!(r.is_ok(), "{argv:?}: {:?}", r.err());
+                n += 1;
+            }
+        }
+        assert!(n > 150, "{n}");
+        let _ = std::fs::remove_file(&po);
+    }
 
     #[test]
     fn every_command_in_the_usage_has_help() {
@@ -537,7 +807,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 23);
+        assert_eq!(n, 24);
         assert!(command("nope").is_none());
     }
 }

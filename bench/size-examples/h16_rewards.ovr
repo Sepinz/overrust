@@ -1,0 +1,57 @@
+//! A shop of rewards: the same purchase written for each item. Development example.
+
+global prices: Array<Number>;
+global item_names: Array<String>;
+global stock: Number;
+
+player gold: Number;
+player owned: Number;
+
+rule "Shop" {
+    prices = [50, 75, 100, 150, 200];
+    item_names = ["Boots", "Charm", "Cloak", "Blade", "Crown"];
+    stock = 5;
+}
+
+rule "Income" on each_player(team: All, player: All) {
+    gold = 0;
+    owned = 0;
+    wait(1);
+    gold += 5;
+    loop_if_condition_is_true();
+}
+
+rule "Buy boots" on each_player(team: All, player: All) when gold >= prices[0] && owned == 0 && is_button_held(event_player(), Button::Crouch) {
+    gold -= prices[0];
+    owned += 1;
+    set_move_speed(event_player(), 110);
+    small_message(event_player(), item_names[0]);
+}
+
+rule "Buy charm" on each_player(team: All, player: All) when gold >= prices[1] && owned == 1 && is_button_held(event_player(), Button::Crouch) {
+    gold -= prices[1];
+    owned += 1;
+    set_max_health(event_player(), 120);
+    small_message(event_player(), item_names[1]);
+}
+
+rule "Buy cloak" on each_player(team: All, player: All) when gold >= prices[2] && owned == 2 && is_button_held(event_player(), Button::Crouch) {
+    gold -= prices[2];
+    owned += 1;
+    set_gravity(event_player(), 90);
+    small_message(event_player(), item_names[2]);
+}
+
+rule "Buy blade" on each_player(team: All, player: All) when gold >= prices[3] && owned == 3 && is_button_held(event_player(), Button::Crouch) {
+    gold -= prices[3];
+    owned += 1;
+    set_damage_dealt(event_player(), 130);
+    small_message(event_player(), item_names[3]);
+}
+
+rule "Buy crown" on each_player(team: All, player: All) when gold >= prices[4] && owned == 4 && is_button_held(event_player(), Button::Crouch) {
+    gold -= prices[4];
+    owned += 1;
+    stock -= 1;
+    big_message(all_players(), format!("{} bought the {}", event_player(), item_names[4]));
+}

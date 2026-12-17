@@ -1,0 +1,161 @@
+//! std::ui (unstable): HUD lines, a panel per player, scoreboard rows,
+//! bars, an in-world label, the text budget, and the rules a mode writes
+//! for it.
+//!
+//! Two team scores at the top, a scoreboard of the three longest on the
+//! hill, a capture bar at the top and over the hill, a panel per player
+//! with their own time on the hill, and a label the host can put up when
+//! the text budget allows. The rules named `ui: ...` are the glue rules of
+//! docs/std/ui.md, copied verbatim: the library has no rules of its own,
+//! so the mode writes them.
+
+use std::entity::{Hud, HudBar, WorldBar, WorldText, Pool, Handle, texts_fit, texts_free};
+use std::ui::{top, panel_left_for, score_row, bar_top, bar_at, label_at};
+
+const WIN_SCORE: Number = 100;
+const HILL_RADIUS: Number = 6;
+/// The shared texts the "HUD" rule makes: two lines, three rows, two bars.
+const HUD_TEXTS: Number = 7;
+/// One panel per player: a lobby has at most 12.
+const PANELS_MAX: Number = 12;
+/// Text slots kept free for texts the mode must always be able to show.
+const TEXT_RESERVE: Number = 8;
+
+global hill_pos: Vector = vector(0, 0, 0);
+global score1: Number;
+global score2: Number;
+global progress: Number;
+global hud_made: Bool;
+global team1_line: Hud;
+global team2_line: Hud;
+global first_row: Hud;
+global second_row: Hud;
+global third_row: Hud;
+global capture_bar: HudBar;
+global hill_bar: WorldBar;
+global bonus: WorldText;
+global free_texts: Number;
+global personal: Pool<Hud> = Pool::empty();
+
+player hill_time: Number;
+
+// All or nothing: the shared HUD is made only when all of it fits. The
+// rule runs again whenever its condition turns true again, so a lobby
+// that was short of room gets its HUD once texts are freed.
+rule "HUD" when !hud_made && texts_fit(HUD_TEXTS, 0) {
+    team1_line = top(|| format!("Team 1: {} / {}", score1, WIN_SCORE), color: Color::Team1);
+    team2_line = top(
+        || format!("Team 2: {} / {}", score2, WIN_SCORE),
+        sort: 1,
+        color: Color::Team2,
+    );
+    // The rank is a constant, written out per row.
+    first_row = score_row(0, |p| p.hill_time, Color::Orange);
+    second_row = score_row(1, |p| p.hill_time);
+    third_row = score_row(2, |p| p.hill_time);
+    capture_bar = bar_top(|| progress, || "Capture", sort: 3);
+    hill_bar = bar_at(|| hill_pos + vector(0, 4, 0), || progress, || "Hill", Color::Yellow);
+    hud_made = true;
+}
+
+rule "Capture" {
+    loop {
+        if progress < 100 {
+            progress += 10;
+        } else {
+            progress = 0;
+            score1 += 1;
+        }
+        wait(1);
+    }
+}
+
+rule "Time on the hill" on each_player(team: All, player: All)
+    when distance_between(event_player().position(), hill_pos) < HILL_RADIUS {
+    hill_time += 1;
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+// A panel per player, made by this global rule rather than the player's
+// own: the game removes a text the player's own rule made when the player
+// leaves (measured for a bot's HUD text), so U1 would destroy an id the
+// game had already removed. `evaluate_once(p)` keeps each panel's player:
+// without it every panel would read the loop's last player. At the text
+// cap a panel is not made (none is not kept), and the next pass tries
+// again.
+rule "Panels" {
+    loop {
+        for p in all_players() {
+            if !personal.holds(p) && personal.len() < PANELS_MAX {
+                personal.keep(
+                    panel_left_for(
+                        || evaluate_once(p),
+                        || "You",
+                        || hero_of(evaluate_once(p)),
+                        || format!("Time on the hill: {} s", evaluate_once(p).hill_time),
+                        sort: 2,
+                        color: Color::SkyBlue,
+                    ),
+                    p,
+                    PANELS_MAX,
+                );
+            }
+        }
+        wait(1);
+    }
+}
+
+rule "Bonus label" when is_button_held(host_player(), Button::Reload) {
+    bonus.destroy();
+    if texts_fit(1, TEXT_RESERVE) {
+        bonus = label_at(|| hill_pos + vector(0, 2, 0), || "Bonus!");
+    }
+    free_texts = texts_free(TEXT_RESERVE);
+}
+
+rule "New round" when is_button_held(host_player(), Button::Ultimate) {
+    ui_reset = true;
+}
+
+// ------------------------------------------------------------ glue rules
+
+// U1: the `left` rule only raises a flag, and a global rule sweeps the
+// pool of per-player texts a second later. It cannot use the leaver's
+// own variables: in a `left` rule they read 0 and writes to them are
+// lost (facts pastes P8 and P9).
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    // A bot no longer existed one second after it left (facts paste F5e);
+    // sooner is not measured, so the sweep waits that second.
+    wait(1);
+    personal.release_gone();
+    // Another leave during the wait raised the flag again: sweep again,
+    // a second later.
+    loop_if_condition_is_true();
+}
+
+// U2: a reset destroys the texts the round made; the rules that make them
+// make them again (the body names this mode's own handles and pools). Its
+// flag is its own, so another library's reset rule cannot clear it first;
+// the mode's round start raises every library's reset flag.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
+    team1_line.destroy();
+    team2_line.destroy();
+    first_row.destroy();
+    second_row.destroy();
+    third_row.destroy();
+    capture_bar.destroy();
+    hill_bar.destroy();
+    hud_made = false;
+    personal.clear();
+}

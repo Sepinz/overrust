@@ -71,6 +71,21 @@ fn here() -> Result<PathBuf, String> {
 const MAIN: &str = r#"//! A mode. `overrust check` checks it, `overrust compile -o mode.txt`
 //! builds it, `overrust test` runs its tests.
 
+// The lobby settings, copied to the game as written, in the Workshop's own
+// format. Mode, map and hero names are checked; setting keys are not.
+settings {
+    main {
+        Description: "NAME, made with OverRust."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
 global eliminations: Number = 0;
 
 rule "Count eliminations" on elimination {
@@ -100,6 +115,50 @@ fn bounded_keeps_values_in_range() {
 }
 "#;
 
+const GITIGNORE: &str = "# Built Workshop code (`overrust compile -o mode.txt`).
+/mode.txt
+";
+
+const README_MODE: &str = "# NAME
+
+A Workshop mode written in [OverRust](https://github.com/Sepinz/overrust).
+
+* `overrust check` reports errors and warnings.
+* `overrust test` runs the `#[test]` functions in the simulator.
+* `overrust compile -o mode.txt` builds the mode. Copy all of `mode.txt`,
+  then in a custom game open the **Workshop** and choose
+  **Paste Rule Set**.
+
+The source starts in `main.ovr`; `overrust.toml` names the package and its
+dependencies.
+";
+
+const README_LIB: &str = "# NAME
+
+An [OverRust](https://github.com/Sepinz/overrust) library. A mode adds it
+with `overrust add` and uses it as `NAME::item`.
+
+* `overrust check` reports errors and warnings.
+* `overrust test` runs the `#[test]` functions in the simulator.
+
+The source starts in `lib.ovr`. Publish a version by tagging a commit
+`vX.Y.Z`.
+";
+
+/// The files `overrust new` writes, besides `overrust.toml`.
+fn template(name: &str, lib: bool) -> [(&'static str, String); 3] {
+    let (file, text, readme) = if lib {
+        ("lib.ovr", LIB, README_LIB)
+    } else {
+        ("main.ovr", MAIN, README_MODE)
+    };
+    [
+        (file, text.replace("NAME", name)),
+        ("README.md", readme.replace("NAME", name)),
+        (".gitignore", GITIGNORE.to_string()),
+    ]
+}
+
 fn new(name: &str, lib: bool) -> Result<String, String> {
     validate_name(name)?;
     let dir = PathBuf::from(name);
@@ -112,15 +171,14 @@ fn new(name: &str, lib: bool) -> Result<String, String> {
             .map_err(|e| format!("cannot write `{name}/{file}`: {e}"))
     };
     write(MANIFEST, &new_manifest(name, lib))?;
-    let (file, text) = if lib {
-        ("lib.ovr", LIB.replace("NAME", name))
-    } else {
-        ("main.ovr", MAIN.to_string())
-    };
-    write(file, &text)?;
+    let files = template(name, lib);
+    for (file, text) in &files {
+        write(file, text)?;
+    }
     Ok(format!(
-        "created {} `{name}`: {name}/{MANIFEST} and {name}/{file}",
-        if lib { "library" } else { "mode" }
+        "created {} `{name}`: {name}/{MANIFEST}, {name}/{}, {name}/README.md and {name}/.gitignore",
+        if lib { "library" } else { "mode" },
+        files[0].0
     ))
 }
 

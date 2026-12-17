@@ -155,11 +155,20 @@ impl<'a> Printer<'a> {
                 doc: self.verbatim(c),
                 lo: c.lo,
                 hi: c.hi,
-                trailing: self.same_line(*prev, c.lo),
+                // A doc comment starts its own line, even where an earlier
+                // formatter left one after an opening brace
+                // (`impl R {/// Doc.`).
+                trailing: self.same_line(*prev, c.lo) && !self.is_doc_comment(c),
                 decl: None,
             });
             *prev = c.hi;
         }
+    }
+
+    /// Whether the comment `c` is a `///` doc comment.
+    fn is_doc_comment(&self, c: Span) -> bool {
+        self.between(c.lo, c.hi)
+            .is_some_and(|t| t.starts_with("///"))
     }
 
     /// Skips the comments inside `sp` (it was written verbatim).
@@ -197,11 +206,24 @@ impl<'a> Printer<'a> {
     /// Joins pieces one per line. At the top level (`top`) a blank line
     /// separates items; elsewhere only the blank lines of the source stay.
     fn join(&self, pieces: Vec<Piece>, top: bool) -> Doc {
+        self.join_items(pieces, top, !top)
+    }
+
+    /// [`join`](Self::join) for the items of an `impl` or `trait` block:
+    /// spaced like a file's items, but after an opening brace, so the first
+    /// starts on a line of its own (or, for a comment on the brace's line,
+    /// stays there).
+    fn join_block(&self, pieces: Vec<Piece>) -> Doc {
+        self.join_items(pieces, true, true)
+    }
+
+    /// `lead`: the pieces follow an opening brace.
+    fn join_items(&self, pieces: Vec<Piece>, top: bool, lead: bool) -> Doc {
         let mut v = Vec::with_capacity(pieces.len() * 2);
         let mut prev: Option<(u32, Option<u8>)> = None;
         for p in pieces {
             // A comment on the line of the opening brace stays there.
-            if p.trailing && (prev.is_some() || !top) {
+            if p.trailing && (prev.is_some() || lead) {
                 v.push(text(" "));
             } else {
                 if let Some((hi, decl)) = prev {
@@ -214,7 +236,7 @@ impl<'a> Printer<'a> {
                     if blank {
                         v.push(Doc::Hard);
                     }
-                } else if !top {
+                } else if lead {
                     v.push(Doc::Hard);
                 }
             }
@@ -300,7 +322,7 @@ impl<'a> Printer<'a> {
         for a in &it.attrs {
             v.push(text(format!("#[{}", self.int.resolve(a.name.sym))));
             if !a.args.is_empty() {
-                let args = self.args(&a.args);
+                let args = self.attr_args(&a.args);
                 v.push(args);
             }
             if !a.each.is_empty() {
@@ -460,7 +482,7 @@ impl<'a> Printer<'a> {
         }
         concat(vec![
             text(head),
-            nest(self.join(pieces, true)),
+            nest(self.join_block(pieces)),
             Doc::Hard,
             text("}"),
         ])
@@ -1270,10 +1292,29 @@ impl<'a> Printer<'a> {
     }
 
     fn args(&mut self, args: &[Arg]) -> Doc {
+        self.args_of(args, false)
+    }
+
+    /// An attribute's arguments: a bare word is a name even when it is a
+    /// keyword (`#[subroutine(global)]`), so it is written without `r#`.
+    fn attr_args(&mut self, args: &[Arg]) -> Doc {
+        self.args_of(args, true)
+    }
+
+    fn args_of(&mut self, args: &[Arg], attr: bool) -> Doc {
         let docs = args
             .iter()
             .map(|a| {
-                let v = self.expr(a.value);
+                let word = match &self.ast.expr(a.value).kind {
+                    ExprKind::Name(id) if attr && a.name.is_none() => {
+                        Some(self.int.resolve(id.sym).to_string())
+                    }
+                    _ => None,
+                };
+                let v = match word {
+                    Some(w) => text(w),
+                    None => self.expr(a.value),
+                };
                 match a.name {
                     Some(n) => concat(vec![text(format!("{}: ", self.int.resolve(n.sym))), v]),
                     None => v,

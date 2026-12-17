@@ -474,7 +474,7 @@ impl<'a> Lowerer<'a> {
             // Bound as a constant: assigning to it later is E0475. (Not
             // `assigned_later`, which counts passing it to a call.)
             if matches!(self.b.get(v), Expr::Literal(..)) {
-                self.bind_value(name, v, t, ty, false);
+                self.bind_value(name, v, ty, false);
             } else {
                 let s = self.ty_str(ty);
                 self.err(
@@ -484,13 +484,13 @@ impl<'a> Lowerer<'a> {
                 )
                 .with_help("write the constant where it is used, or bind one constant with `let` and never assign it");
                 let null = self.b.null();
-                self.bind_value(name, null, Type::ERROR, Type::ERROR, false);
+                self.bind_value(name, null, Type::ERROR, false);
             }
             return;
         }
         // Immutable constants need no variable at all.
-        if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
-            self.bind_value(name, v, t, ty, false);
+        if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym, name.span) {
+            self.bind_value(name, v, ty, false);
             return;
         }
         let l = self.new_local(name.sym, ty);
@@ -498,13 +498,15 @@ impl<'a> Lowerer<'a> {
         self.bind_at(name, Binding::Local(l), false);
     }
 
-    /// Conservative: is `sym` the target of any assignment in the current body?
-    /// We don't track positions, so any assignment anywhere in the enclosing
-    /// item disables constant binding.
-    fn assigned_later(&self, sym: Sym) -> bool {
-        // The answer depends on the name only, so every assigned name is
-        // collected once: scanning every body for each `let` was quadratic
-        // in a long rule.
+    /// Conservative: is `sym` the target of any assignment, or passed to a
+    /// call, in the body that declares it at `at`? Positions are not
+    /// tracked, so any such statement anywhere in that body disables
+    /// constant binding. Only that body: what another body (one never
+    /// called, too) does with a name of its own must not change this one.
+    fn assigned_later(&self, sym: Sym, at: Span) -> bool {
+        // The answer depends on the name and the body only, so every
+        // assigned name of a body is collected once: scanning the body for
+        // each `let` was quadratic in a long rule.
         type Names = overrust_syntax::FxHashMap<Sym, ()>;
         fn scan(ast: &Ast, b: &Block, out: &mut Names) {
             b.stmts.iter().for_each(|s| scan_stmt(ast, s, out));
@@ -554,12 +556,19 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
-        self.assigned
-            .get_or_init(|| {
+        let own = self.own_body(at);
+        let key = own.first().map_or((0, 0), |b| (b.span.lo, b.span.hi));
+        let key = if own.len() == 1 {
+            key
+        } else {
+            (u32::MAX, u32::from(self.testing))
+        };
+        let mut cache = self.assigned.borrow_mut();
+        cache
+            .entry(key)
+            .or_insert_with(|| {
                 let mut out = Names::default();
-                self.all_bodies()
-                    .iter()
-                    .for_each(|b| scan(self.ast, b, &mut out));
+                own.iter().for_each(|b| scan(self.ast, b, &mut out));
                 out
             })
             .contains_key(&sym)
@@ -605,7 +614,7 @@ impl<'a> Lowerer<'a> {
                         })
                     }
                     Some(ItemRef::Player(p)) => {
-                        if self.ctx != Context::Player {
+                        if !self.has_player(id.sym, span) {
                             let n = self.name(id.sym).to_string();
                             self.err(
                                 "E0407",
@@ -617,6 +626,7 @@ impl<'a> Lowerer<'a> {
                         }
                         let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                         let ep = self.b.value0(self.sp.event_player);
+                        self.warn_left_var(ep, *id);
                         Some(Place {
                             base: PlaceBase::Player(ep, idx),
                             index: None,
@@ -674,6 +684,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
+                self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
                     base: PlaceBase::Player(pl, idx),
@@ -1275,7 +1286,7 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
-                self.touch_local(l);
+                self.touch_loop_local(l);
                 self.emit(Stmt::For {
                     player,
                     var: v,
@@ -1339,10 +1350,10 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
-                self.touch_local(i);
+                self.touch_loop_local(i);
                 let iter_sym = self.int.intern("__iter");
                 if let Some(Binding::Local(t)) = self.lookup(iter_sym) {
-                    self.touch_local(t);
+                    self.touch_loop_local(t);
                 }
                 self.pop_scope();
                 let (player, v) = self.for_var(i);

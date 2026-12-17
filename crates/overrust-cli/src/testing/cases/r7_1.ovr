@@ -1,0 +1,5 @@
+
+fn f(n: Number) -> Number { let w = [2]; for x in w { wait(0.1); } return n; }
+player p: Number = f(5);
+rule "r" on left(team: All, player: All) { let got = f(2); }
+#[test] fn t() { let got = f(5); }

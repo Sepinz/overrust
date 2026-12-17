@@ -1,12 +1,18 @@
 //! `overrust`: the OverRust command-line compiler.
 
+mod accounting;
 mod args;
+#[cfg(not(target_arch = "wasm32"))]
+mod clipboard;
+mod clipping;
 mod cost;
+mod cost_fitted;
 mod cost_load;
 mod debugging;
 mod explain;
 mod explain_code;
 mod fixwrite;
+mod group;
 mod help;
 mod json;
 mod mcp;
@@ -14,7 +20,11 @@ mod node;
 mod pkgcmd;
 mod project;
 mod simulate;
+mod simulate_json;
 mod testing;
+#[cfg(not(target_arch = "wasm32"))]
+mod watch;
+mod written;
 
 use args::{Args, Command, Parsed, parse_args};
 use overrust_compiler::experimental::{FLAGS, LIMITS};
@@ -146,6 +156,17 @@ fn compile_file(
     opts: Options,
     flags: project::Flags,
 ) -> Result<(Compilation, SourceMap), String> {
+    compile_input(path, None, opts, flags)
+}
+
+/// [`compile_file`] for a file whose text is already read (standard input
+/// can be read once).
+fn compile_input(
+    path: &std::path::Path,
+    preread: Option<String>,
+    opts: Options,
+    flags: project::Flags,
+) -> Result<(Compilation, SourceMap), String> {
     let stdin = path.as_os_str() == "-";
     let proj = if stdin {
         None
@@ -175,20 +196,11 @@ fn compile_file(
         }
         _ => path,
     };
-    let src = if stdin {
-        let mut s = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
-            .map(|_| s)
-            .map_err(|e| format!("cannot read standard input: {e}"))?
-    } else {
-        std::fs::read_to_string(path)
-            .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?
+    let src = match preread {
+        Some(s) => s,
+        None => read_text(path)?,
     };
-    let lang = if stdin {
-        Language::sniff(&src)
-    } else {
-        Language::of(path)
-    };
+    let lang = Language::detect(path, &src);
     let mut sm = SourceMap::new();
     let name = if stdin {
         "<stdin>".to_string()
@@ -210,6 +222,18 @@ fn compile_file(
         Language::OverPy => compile_overpy(&mut sm, root, path, opts),
     };
     Ok((c, sm))
+}
+
+/// The text of `path` (or of standard input, for `-`).
+fn read_text(path: &std::path::Path) -> Result<String, String> {
+    if path.as_os_str() == "-" {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
+            .map(|_| s)
+            .map_err(|e| format!("cannot read standard input: {e}"))
+    } else {
+        std::fs::read_to_string(path).map_err(|e| format!("cannot read `{}`: {e}", path.display()))
+    }
 }
 
 /// How many times `--fix` compiles again after writing fixes: a fix can
@@ -353,6 +377,12 @@ fn load_prices(
 }
 
 fn run(args: &Args) -> ExitCode {
+    if args.cmd == Command::Watch {
+        #[cfg(not(target_arch = "wasm32"))]
+        return watch::run(args);
+        #[cfg(target_arch = "wasm32")]
+        return ExitCode::from(2);
+    }
     let start = Instant::now();
     let mut opts = args.opts;
     if let Some(path) = &args.prices {
@@ -373,10 +403,44 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
+    // `stats` and `cost` measure Workshop text as it is written, unless
+    // `--optimise` asks for the optimiser's. (`simulate` reports behaviour,
+    // and runs the optimised text as `compile` writes it.)
+    let mut preread = None;
+    let mut mode = written::COMPILED;
+    if written::measures(args) {
+        match written::read(&args.input) {
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+            Ok(written::Input::Workshop(_)) if args.by_function || args.variables => {
+                eprintln!(
+                    "error: `--by-function` and `--variables` need OverRust source: Workshop text has no functions or locals to attribute"
+                );
+                return ExitCode::from(2);
+            }
+            Ok(written::Input::Workshop(text)) if !args.optimise => {
+                return written::run(args, &opts, text, start);
+            }
+            Ok(written::Input::Workshop(text)) => {
+                mode = written::workshop_mode(args);
+                preread = Some(text);
+            }
+            Ok(written::Input::Source(text)) => {
+                if args.optimise {
+                    eprintln!(
+                        "warning: `--optimise` changes nothing for source: it is always compiled"
+                    );
+                }
+                preread = text;
+            }
+        }
+    }
     let compiled = if args.fix {
         fix_and_compile(args, opts)
     } else {
-        compile_file(&args.input, opts, args.flags)
+        compile_input(&args.input, preread, opts, args.flags)
     };
     let (c, sm) = match compiled {
         Ok(r) => r,
@@ -390,20 +454,42 @@ fn run(args: &Args) -> ExitCode {
     let Some(out) = &c.output else {
         // Still useful when the only problem is the element limit.
         if args.cmd == Command::Stats && c.counts.elements > 0 {
-            print_stats(&c, start.elapsed());
+            if mode == written::OPTIMISED && !args.cost_json {
+                written::print_unwritten(&c, start.elapsed());
+            } else {
+                print_stats_for(args, &c, &sm, mode, start.elapsed());
+            }
         }
         return ExitCode::FAILURE;
     };
     match args.cmd {
-        Command::Check => {}
+        // `watch` returned above.
+        Command::Check | Command::Watch => {}
         Command::Compile => {
+            // With `--copy`, the output goes to the clipboard instead of
+            // the terminal, unless `-o -` asks for both.
             let res = match &args.output {
                 Some(p) => std::fs::write(p, out),
+                None if args.copy && !args.stdout => Ok(()),
                 None => std::io::stdout().lock().write_all(out.as_bytes()),
             };
             if let Err(e) = res {
                 eprintln!("error: cannot write output: {e}");
                 return ExitCode::from(2);
+            }
+            if args.copy {
+                #[cfg(not(target_arch = "wasm32"))]
+                match clipboard::copy(out) {
+                    Ok(tool) => eprintln!(
+                        "copied {} elements ({} bytes) to the clipboard with {tool}",
+                        c.counts.elements,
+                        out.len()
+                    ),
+                    Err(e) => {
+                        eprintln!("error: --copy: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
             }
             if let Some(p) = &args.source_map {
                 let file = args
@@ -417,7 +503,22 @@ fn run(args: &Args) -> ExitCode {
                 }
             }
         }
-        Command::Stats => print_stats(&c, start.elapsed()),
+        Command::Stats => {
+            // Workshop text after the optimiser is counted in the same
+            // terms as text as written.
+            if mode != written::OPTIMISED {
+                print_stats_for(args, &c, &sm, mode, start.elapsed());
+            } else if !written::print_optimised(&c, start.elapsed(), args.cost_json) {
+                if args.cost_json {
+                    print!(
+                        "{}",
+                        accounting::json_compiled(&c, None, mode, start.elapsed())
+                    );
+                } else {
+                    written::print_unwritten(&c, start.elapsed());
+                }
+            }
+        }
         Command::Analyze => {
             print!(
                 "{}",
@@ -439,7 +540,9 @@ fn run(args: &Args) -> ExitCode {
                 set: args.opts.scenarios,
                 conditions: args.conditions,
                 prices: opts.prices,
+                fitted: args.fitted,
                 json: args.cost_json,
+                mode,
             },
         ) {
             Ok(r) => print!("{r}"),
@@ -492,7 +595,7 @@ fn run(args: &Args) -> ExitCode {
                 ignored: args.ignored,
                 strict: args.strict,
             };
-            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| {
+            let ran = testing::run_all(&c, &o, args.opts, &|o| {
                 compile_file(&args.input, o, args.flags)
             });
             if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
@@ -520,11 +623,18 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        Command::Simulate => match simulate::report(
-            out,
-            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
-            args.seconds,
-        ) {
+        Command::Simulate => match simulate_world(args).and_then(|scenario| {
+            simulate::report_with(
+                out,
+                &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
+                &simulate::Opts {
+                    seconds: args.seconds,
+                    scenario,
+                    json: args.cost_json,
+                    limit: args.limit,
+                },
+            )
+        }) {
             Ok(r) => print!("{r}"),
             Err(e) => {
                 eprintln!("error: {e}");
@@ -533,6 +643,23 @@ fn run(args: &Args) -> ExitCode {
         },
     }
     ExitCode::SUCCESS
+}
+
+/// The world `simulate` runs in: the default one, or the one scenario
+/// `--scenario` names.
+fn simulate_world(
+    args: &Args,
+) -> Result<Option<&'static overrust_workshop::sim::scenario::Scenario>, String> {
+    if args.opts.scenarios.is_default() {
+        return Ok(None);
+    }
+    match args.opts.scenarios.list().as_slice() {
+        [one] => Ok(Some(one)),
+        more => Err(format!(
+            "`simulate` runs one world: `--scenario` names {} (use a single name)",
+            more.len()
+        )),
+    }
 }
 
 /// `overrust compare`: runs two programs in the simulator's worlds and
@@ -551,13 +678,14 @@ fn compare(
         // run as they would ship (optimised) unless `--no-opt`. OverRust
         // source says which variables it declares: only those are state
         // (a parameter or pooled slot ends as whatever the build left).
-        let lang = Language::of(p);
+        let text = read_text(p)?;
+        let lang = Language::detect(p, &text);
         let opts = Options {
             optimize: !no_opt && lang != Language::Workshop,
             debug_info: lang == Language::OverRust,
             ..Options::default()
         };
-        let (c, sm) = compile_file(p, opts, project::Flags::default())?;
+        let (c, sm) = compile_input(p, Some(text), opts, project::Flags::default())?;
         let Some(out) = c.output else {
             for d in &c.diags.list {
                 if d.severity == Severity::Error {
@@ -597,6 +725,31 @@ fn compare(
             ExitCode::FAILURE
         }
     };
+    // A run a cap cut short: the comparison covers the ticks before the cut
+    // when both runs were cut alike, else everything up to the first stop.
+    // The `clipping:` line is always there, for scripts to require.
+    if c.clips.is_empty() {
+        println!("clipping: none");
+    } else {
+        let worlds: Vec<&str> = c.clips.iter().map(|w| w.world).collect();
+        println!("clipping: clipped in {}", worlds.join(", "));
+    }
+    for w in &c.clips {
+        for (path, clip) in [a, b].iter().zip(&w.clips) {
+            let Some(k) = clip else { continue };
+            let covered = match w.cut {
+                Some(t) => format!("compared only before tick {t}"),
+                None => format!("compared through tick {}", w.through),
+            };
+            println!(
+                "`{}` was clipped in the {} world by {} at tick {} of {ticks}: {covered}",
+                path.display(),
+                w.world,
+                k.cap.id(),
+                k.tick
+            );
+        }
+    }
     // A verdict is only as sure as what the simulator relied on.
     for (path, r) in [a, b].iter().zip(&c.reliance) {
         if let Some(line) = r.line(4) {
@@ -627,25 +780,31 @@ impl Language {
         }
     }
 
-    /// The language of text read from stdin: Workshop text when it opens
-    /// as the game's exports do; OverRust otherwise (an OverPy project
-    /// needs its files on disk).
+    /// The language of text read from stdin: Workshop text when it is
+    /// ([`overrust_debug::prepare::is_workshop`]); OverRust otherwise (an
+    /// OverPy project needs its files on disk).
     fn sniff(text: &str) -> Language {
-        let t = text.trim_start_matches('\u{feff}').trim_start();
-        let word: String = t.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-        let rest = t[word.len()..].trim_start();
-        let workshop = match word.as_str() {
-            "settings" | "variables" | "subroutines" => rest.starts_with('{'),
-            "rule" => rest.starts_with('('),
-            "disabled" => rest.starts_with("rule") && rest[4..].trim_start().starts_with('('),
-            _ => false,
-        };
-        // An OverRust `settings { ... }` item reads the same; Workshop
-        // rules then follow as `rule(`.
-        if workshop && (word != "settings" || t.contains("\nrule(") || t.contains("\nvariables")) {
+        if overrust_debug::prepare::is_workshop("-", text) {
             Language::Workshop
         } else {
             Language::OverRust
+        }
+    }
+
+    /// The language of a file with this text: by its extension, and for a
+    /// file that is not `.ovr` and whose extension does not tell (none, or
+    /// `.bak`) by what the text is, as for standard input.
+    fn detect(path: &std::path::Path, text: &str) -> Language {
+        match Language::of(path) {
+            Language::OverRust
+                if !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ovr"))
+                    && Language::sniff(text) == Language::Workshop =>
+            {
+                Language::Workshop
+            }
+            lang => lang,
         }
     }
 }
@@ -658,28 +817,34 @@ fn from_ir(
     opts: Options,
 ) -> Compilation {
     if diags.has_errors() {
-        return Compilation {
-            output: None,
-            diags,
-            counts: Default::default(),
-            alloc: Default::default(),
-            timings: Default::default(),
-            heaviest: Vec::new(),
-            experimental: Vec::new(),
-            rules: Vec::new(),
-            lines: Vec::new(),
-            origins: Vec::new(),
-            tests: Vec::new(),
-            analysis: Default::default(),
-            debug: None,
-            packages: Vec::new(),
-        };
+        return nothing_compiled(diags);
     }
     let mut c = overrust_compiler::compile_program(prog, opts);
     let mut all = diags;
     all.extend(std::mem::take(&mut c.diags));
     c.diags = all;
     c
+}
+
+/// A compilation of nothing: no output, and the diagnostics only.
+fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
+    Compilation {
+        output: None,
+        diags,
+        counts: Default::default(),
+        alloc: Default::default(),
+        timings: Default::default(),
+        heaviest: Vec::new(),
+        experimental: Vec::new(),
+        rules: Vec::new(),
+        lines: Vec::new(),
+        origins: Vec::new(),
+        tests: Vec::new(),
+        analysis: Default::default(),
+        debug: None,
+        packages: Vec::new(),
+        account: None,
+    }
 }
 
 /// `overrust migrate`: an OverPy project to OverRust source, through the
@@ -1039,9 +1204,12 @@ fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
         }
         return;
     }
-    for d in &list {
-        let _ = writeln!(err, "{}", render(d, sm, RenderOptions { color }));
-    }
+    let limit = if args.all_diagnostics {
+        usize::MAX
+    } else {
+        group::PER_CODE
+    };
+    let _ = write!(err, "{}", group::render_list(&list, sm, color, limit));
     let (e, w) = (c.diags.error_count(), c.diags.warning_count());
     if e > 0 {
         let _ = writeln!(err, "error: compilation failed with {e} error{}", plural(e));
@@ -1050,10 +1218,36 @@ fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
     }
 }
 
-fn print_stats(c: &Compilation, total: Duration) {
+/// `stats` of a compiled program: the usual report, then what the flags ask
+/// for; or the JSON.
+fn print_stats_for(args: &Args, c: &Compilation, sm: &SourceMap, mode: &str, total: Duration) {
+    let report = overrust_compiler::account::by_function(c, sm);
+    if args.cost_json {
+        print!(
+            "{}",
+            accounting::json_compiled(c, report.as_ref(), mode, total)
+        );
+        return;
+    }
+    print_stats(c, mode, total);
+    if args.variables {
+        println!();
+        print!("{}", accounting::variables_text(c));
+    }
+    if args.by_function {
+        println!();
+        match &report {
+            Some(r) => print!("{}", accounting::by_function_text(r, args.top)),
+            None => println!("elements by function: none (the program produced no text)"),
+        }
+    }
+}
+
+fn print_stats(c: &Compilation, mode: &str, total: Duration) {
     use overrust_workshop::count::ELEMENT_LIMIT;
     let k = &c.counts;
     let pct = f64::from(k.elements) * 100.0 / ELEMENT_LIMIT as f64;
+    println!("mode        {mode}");
     println!(
         "elements    {:>7} / {ELEMENT_LIMIT} ({pct:.1}%)",
         k.elements
@@ -1063,8 +1257,8 @@ fn print_stats(c: &Compilation, total: Duration) {
     println!("actions     {:>7}", k.actions);
     let a = &c.alloc;
     println!(
-        "global vars {:>7} / 128 ({} shared temporaries)",
-        a.global_slots, a.shared_global
+        "global vars {:>7} / 128 ({} shared temporaries, {} hoisted)",
+        a.declared_global, a.shared_global, a.hoisted_global
     );
     println!(
         "player vars {:>7} / 128 ({} shared temporaries)",
@@ -1305,6 +1499,35 @@ mod tests {
     }
 
     #[test]
+    fn parses_simulate_json_with_the_other_options() {
+        let Ok(Parsed::Run(a)) = args(
+            "simulate a.ovr --json --seconds 2 --scenario duel --no-opt --experimental outline",
+        ) else {
+            panic!()
+        };
+        assert!(a.cost_json && !a.opts.optimize);
+        assert_eq!(a.seconds, 2.0);
+        assert_eq!(simulate_world(&a).unwrap().map(|s| s.name), Some("duel"));
+        let Ok(Parsed::Run(many)) = args("simulate a.ovr --scenario all") else {
+            panic!()
+        };
+        assert!(simulate_world(&many).is_err());
+        let Ok(Parsed::Run(plain)) = args("simulate a.ovr") else {
+            panic!()
+        };
+        assert!(simulate_world(&plain).unwrap().is_none());
+        assert!(args("compile a.ovr --json").is_err());
+        // Options only some commands take are refused by the others.
+        assert!(args("check a.ovr --limit 3").is_err());
+        let Ok(Parsed::Run(l)) = args("simulate a.ovr --json --limit 3") else {
+            panic!()
+        };
+        assert_eq!(l.limit, Some(3));
+        assert!(args("simulate a.ovr --limit x").is_err());
+        assert!(args("cost a.ovr --scenario duel").is_ok());
+    }
+
+    #[test]
     fn parses_cost() {
         use overrust_workshop::sim::ConditionModel;
         let Ok(Parsed::Run(a)) = args("cost a.ovr --conditions on-change --prices p.toml --json")
@@ -1478,7 +1701,9 @@ mod tests {
                 set: Default::default(),
                 conditions: Default::default(),
                 prices: None,
+                fitted: None,
                 json: false,
+                mode: "compiled",
             },
         )
         .unwrap();

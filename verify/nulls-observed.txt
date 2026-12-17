@@ -1,0 +1,44 @@
+# What the game showed for nulls.ow (rows U1 to U14). The rows only
+# show values. Nothing in them passes or fails.
+#
+# Transcribed on 2026-12-12 from the sitting notes, which record the
+# values as shown on screen. The 2026-12-12 transcription added nothing
+# else. Two readings:
+#   2026-12-09: Overwatch 2.26.0.0 - 135905.1, English client. Evidence is
+#     in C:\OverRust-durable\evidence\sitting-2026-12-09 (NOTES.md, row 2n;
+#     shots 2n-nulls-left, 2n-nulls-right, 2n-nulls-u1short). The full
+#     paste overlapped, so it was re-run as copies nulls-left.ow (U1-U7,
+#     U14), nulls-right.ow (U8-U13) and nulls-u1short.ow (U1's values sat
+#     under the match clock).
+#   2026-12-10: Overwatch 2.26.0.0.155905, Europe, English client, Invite
+#     Only lobby; pastes from phase2/main 5bd6247. Evidence is in
+#     C:\OverRust-durable\evidence\batch-2026-12-09b (NOTES.md, item
+#     05-nulls). The full paste was readable, with no overlap.
+# The two readings agree on every value except the effect's id number in
+# U3 (548 on 2026-12-09, or 395 in the U1-short run; 428 on 2026-12-10).
+#
+# Values are as shown (the HUD font writes text in capitals), in the
+# order of nulls.ovr. "== Null, == 0" pairs are what `null_zero` shows.
+# U14's order is: bot == Null, bot == 0, Entity Exists(bot); destroyed
+# effect == Null, == 0, Entity Exists(effect) (nulls.ovr line 130).
+#
+# INFO | row | question | 2026-12-09 | 2026-12-10
+INFO | U1  | the host == Null, == 0 | FALSE FALSE | FALSE FALSE
+INFO | U2  | a bot == Null, == 0 | FALSE FALSE | FALSE FALSE
+INFO | U3  | an effect's id == Null, == 0; its id as text | FALSE FALSE ENTITY 548 | FALSE FALSE ENTITY 428
+INFO | U4  | a text's id == Null, == 0; its id as text | FALSE FALSE 1 | FALSE FALSE 1
+INFO | U5  | damage, healing modification ids == Null, == 0 | FALSE FALSE FALSE FALSE | FALSE FALSE FALSE FALSE
+INFO | U6  | damage, heal over time ids == Null, == 0 | FALSE FALSE FALSE FALSE | FALSE FALSE FALSE FALSE
+INFO | U7  | a health pool's id == Null, == 0 | FALSE FALSE | FALSE FALSE
+INFO | U8  | heroes equal to Null, to 0, of All Heroes | 0 0 55 | 0 0 55
+INFO | U9  | All Teams, Team 1, Team 2 == Null | FALSE FALSE FALSE | FALSE FALSE FALSE
+INFO | U10 | Primary Fire, Interact, Jump == Null | FALSE FALSE FALSE | FALSE FALSE FALSE
+INFO | U11 | White, Red, Team 1 colour == Null | FALSE FALSE FALSE | FALSE FALSE FALSE
+INFO | U12 | vector(0,0,0), vector(1,0,0) == Null; the map, the mode == Null | FALSE FALSE FALSE FALSE | FALSE FALSE FALSE FALSE
+INFO | U13 | an empty and a non-empty Custom String == Null | FALSE FALSE | FALSE FALSE
+INFO | U14 | after leaving: bot == Null, == 0, exists; destroyed effect == Null, == 0, exists | FALSE FALSE FALSE FALSE FALSE TRUE | FALSE FALSE FALSE FALSE FALSE TRUE
+#
+# Where the notes (2026-12-09) differ from the README's prediction:
+# - A bot that has left is not == Null (the simulator gave Null).
+# - A destroyed effect still exists (`entity.exists-destroyed`).
+# - vector(0,0,0) == Null is FALSE.

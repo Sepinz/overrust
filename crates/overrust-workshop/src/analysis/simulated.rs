@@ -116,12 +116,13 @@ fn stops(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, out: &mut Vec<Finding>) {
             rule,
             o.stopped_at,
             format!(
-                "in a simulated {} game, subroutine calls nested 64 deep here at {:.2} s",
+                "in a simulated {} game, subroutine calls nested {} deep here at {:.2} s",
                 sc.name,
+                crate::sim::MAX_CALL_DEPTH,
                 seconds(tick)
             ),
         )
-        .note("the game's own call depth limit is not known (check C6)")
+        .note("the game allows at most 1,024 nested calls (patch notes of 2020-02-25; check C6 ran 1,001), fewer than the simulator")
         .help("stop the recursion sooner, or wait before calling again"),
         Stop::ResourceLimit { tick } => Finding::new(
             "W0652",
