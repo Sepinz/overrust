@@ -1485,7 +1485,10 @@ fn optimize_passes(
             profiles = None;
         }
     }
-    let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
+    // The user asked for `--goal size` (not the fallback of a program over
+    // the element limit, which is made as before).
+    let size_forms = size_outlines && opts.goal == goal::Goal::Size;
+    let outlines = opts.experimental.outline || size_forms;
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {
@@ -1500,8 +1503,13 @@ fn optimize_passes(
     if opts.experimental.pack_strings {
         packstrings::run(prog);
     }
+    // `--goal size`: the `slot` context alone (a Number parameter given
+    // True or False, measured: `num.bool-argument`). The flag keeps the
+    // contexts it always had.
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
+    } else if size_forms {
+        constforms::run(prog, constforms::SLOT);
     }
     whole
 }

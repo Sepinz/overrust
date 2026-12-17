@@ -90,3 +90,66 @@ fn skip_if_does_not_turn_is_alive_into_is_dead() {
     let o = out(ALIVE, "skip-if");
     assert!(!o.contains("Is Dead"), "{o}");
 }
+
+fn size_out(src: &str) -> String {
+    let (c, _) = compile_str(
+        "t.ovr",
+        src,
+        Options {
+            goal: overrust_compiler::goal::Goal::Size,
+            ..Options::default()
+        },
+    );
+    let d = format!("{:?}", c.diags.list);
+    c.output.unwrap_or_else(|| panic!("{d}"))
+}
+
+const FORMS: &str = r#"
+global x: Number = 0;
+global y: Number = 0;
+global mode: Number = 0;
+rule "S" when is_game_in_progress() {
+    wait(1);
+    y = vector(10, 0, 5).x;
+    if x < 1 { y = 2; }
+    if x == 0 { y = 3; }
+    for i in 0..1 step 1 { y += 1; }
+    mode = workshop_setting_integer("cat", "N", 0, 0, 1);
+    y = y + 1;
+    y = y * 0;
+}
+"#;
+
+#[test]
+fn goal_size_writes_number_slots_short_and_nothing_else() {
+    let o = size_out(FORMS);
+    assert!(o.contains("Wait(True,"), "{o}");
+    assert!(o.contains("Vector(10, False, 5)"), "{o}");
+    // Not an ordered comparison, an equality, a For bound, a setting, an
+    // operand, a stored number.
+    assert!(o.contains("Global.x < 1"), "{o}");
+    assert!(o.contains("Global.x == 0"), "{o}");
+    assert!(
+        o.contains(
+            "Workshop Setting Integer(Custom String(\"cat\"), Custom String(\"N\"), 0, 0, 1, 0"
+        ),
+        "{o}"
+    );
+    assert!(
+        o.contains("Global.y += 1;") && o.contains("Global.y *= 0;"),
+        "{o}"
+    );
+    for l in o.lines().filter(|l| l.trim().starts_with("For Global")) {
+        assert!(!l.contains("True") && !l.contains("False"), "{l}");
+    }
+}
+
+#[test]
+fn the_default_goal_keeps_its_numbers() {
+    let (c, _) = compile_str("t.ovr", FORMS, Options::default());
+    let o = c.output.expect("compiles");
+    assert!(
+        o.contains("Wait(1,") && !o.contains("Vector(10, False"),
+        "{o}"
+    );
+}
