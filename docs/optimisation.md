@@ -141,21 +141,21 @@ and none of which changes what the program does (the other goals leave them
 off; `--experimental const-forms`, `skip-if` and `pack-strings` still turn
 them on under any goal). They run last, after outlining.
 
-* **Numbers in Number slots** (`const-forms`, `slot` context). A literal 0 or
-  1 given to a parameter the catalog types Number is written `False` or
-  `True` (`Wait(1)` as `Wait(True)`, `Vector(10, 0, 5)` as `Vector(10,
-  False, 5)`, an array index): one element less each. The game reads a True,
-  False or Null in such a slot as 1, 0 and 0 (read in game for `Wait`,
-  `Vector`, `Random Integer`, array indexes, `Skip`, `Skip If`, `Set ... At
-  Index`, `String Slice`, `Absolute Value`, `Round To Integer`, `Set Match
-  Time`, `Set Move Speed`, `Players In Slot`, `Array Slice`; the rest are
-  taken alike). Never in an ordered comparison or a `For` bound (a False
-  does not order as 0: `False < 0` is True), an equality (`7 == True`), a
-  stored number, an operand, a `[literal]` value (Workshop settings), or the
-  slots left out for want of a reading: `Set Player Score`, `Min`, `Max`,
-  `Chase`, the effect actions, `Players Within Radius`, `Is In View Angle`,
-  `Wait Until`, `Ammo`, `Max Ammo`, `Objective Position`, `Direction From
-  Angles`.
+* **Numbers in Number slots** (`const-forms`, read slots only). A literal 0
+  or 1 in a slot that was read in game with `False` or `True` in it is written
+  short, one element less each: `Wait(1)` as `Wait(True)`, `Skip If(c, 1)`,
+  `Vector(x, 0, z)` as `Vector(x, False, z)` (the y component only), `Random
+  Integer(0, 1)` as `(False, True)`, an index of `Value In Array` or of `Set` and
+  `Modify Global Variable At Index`, `Create HUD Text`'s sort order 1,
+  `Absolute Value`, `Round To Integer(1, ..)`, `Set Match Time(1)`, `Set Move
+  Speed`, `Players In Slot`, and the start and length of `String Slice` and
+  `Array Slice` as the pairs read. The list is `read_slots::READ` with the
+  run of each; any other slot (`Wait(0)`, `Damage`, `Set Status`, `Random Real`,
+  the throttle and acceleration actions, ...) is written as it was. Never in an
+  ordered comparison or a `For` bound (a False does not order as 0: `False < 0`
+  is True), an equality (`7 == True`), a stored number, an operand or a
+  `[literal]` value (Workshop settings). `--experimental const-forms` is the
+  wide form: every slot not excluded.
 * **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
   A`, one element less, where the condition negates without a `Not`: `!x`,
   `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a
@@ -169,13 +169,17 @@ them on under any goal). They run last, after outlining.
   pieces of at most 128 characters, where that is smaller. The pieces equalled
   the literals, letter case and spaces included. Not for an array that is
   evaluated again and again (in a `While` or `For`, a closure of an array
-  function, a rule that loops, a subroutine called from those): the load of
-  splitting at every evaluation is not measured, so no price exists.
+  function, a rule that loops, a rule's conditions, a `Wait Until`, the
+  arguments of an action with a re-evaluation option, a subroutine called from
+  those): the load of splitting at every evaluation is not measured, so no
+  price exists. A table with a text of spaces only is not packed. Whether the
+  game's profanity filter sees a word formed across the `0` that joins the
+  pieces is not measured (Q-P1).
 
-On the 48 corpus programs `--goal size` is now 4.95% (28,860 elements)
+On the 48 corpus programs `--goal size` is now 3.74% (21,849 elements)
 smaller than the default goal, against 3.00% before; none is larger; the
 default goal's output is byte for byte what it was. Work moves by less than
-0.02%. The figures and the method are in
+0.03%. The figures and the method are in
 [size-study.md](research/phase3/size-study.md), section 10.
 
 ## `operand-order` (O2)

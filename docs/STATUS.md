@@ -321,8 +321,8 @@ counter live across a recursive call in the loop is now E0464
     original program.
     Since P1b step 1 `--goal size` runs it (rate 0, no profile): 3.00% fewer
     elements on the corpus than the default goal; since steps 2 to 4 it
-    also writes 0 and 1 in Number slots as `False`/`True`, a one-action `If`
-    as `Skip If` and constant string tables as one split text: 4.95% on the
+    also writes 0 and 1 in the Number slots read in game as `False`/`True`, a one-action `If`
+    as `Skip If` and constant string tables as one split text: 3.74% on the
     48 corpus programs. See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
