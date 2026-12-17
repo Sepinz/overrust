@@ -56,5 +56,5 @@ def run(exe: str, out: Path, bless: bool = False) -> dict:
             elif value < want.get(key, value):
                 report.setdefault("below_budget", []).append(f"{name}: {key} {value} < {want[key]}")
     if bless:
-        BUDGETS.write_text(json.dumps(report["modes"], indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        BUDGETS.write_text(json.dumps(report["modes"], indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return report
