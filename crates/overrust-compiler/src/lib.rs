@@ -1512,13 +1512,13 @@ fn optimize_passes(
     } else if size_forms {
         packstrings::run(prog, true);
     }
-    // `--goal size`: the `slot` context alone (a Number parameter given
-    // True or False, measured: `num.bool-argument`). The flag keeps the
-    // contexts it always had.
+    // `--goal size`: the `slot` context alone, in the slots and with the
+    // values read in game (`read_slots::READ`, `num.bool-argument`). The
+    // flag keeps the contexts it always had, in every slot.
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
     } else if size_forms {
-        constforms::run(prog, constforms::SLOT);
+        constforms::run_read(prog);
     }
     whole
 }

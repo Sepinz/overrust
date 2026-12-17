@@ -228,3 +228,46 @@ fn goal_size_packs_a_string_table_unless_it_is_evaluated_again_and_again() {
     let f = out(TABLES, "pack-strings");
     assert!(f.contains("While one0While two"), "{f}");
 }
+
+const UNREAD: &str = r#"
+global v: Vector;
+global n: Number = 0;
+rule "S" when is_game_in_progress() {
+    wait(0);
+    v = vector(0, 0, 0);
+    v = vector(1, 1, 1);
+    n = random_integer(1, 0);
+    n = random_integer(0, 1);
+    set_move_speed(host_player(), 0);
+    set_match_time(0);
+    set_match_time(1);
+    n = round_to_integer(0.0, Rounding::Up);
+    n = round_to_integer(1.0, Rounding::Up);
+    set_ammo(host_player(), 0, 1);
+    damage(host_player(), null, 1);
+    modify_player_score(host_player(), 1);
+    n = random_real(0, 1);
+    skip(0);
+}
+"#;
+
+#[test]
+fn goal_size_writes_short_only_what_was_read_in_game() {
+    let o = size_out(UNREAD);
+    // Read: Wait(True), Vector's y as False, Random Integer(False, True),
+    // Set Move Speed 0, Set Match Time(True), Round To Integer(True).
+    assert!(o.contains("Vector(0, False, 0)"), "{o}");
+    assert!(o.contains("Random Integer(False, True)"), "{o}");
+    assert!(o.contains("Set Match Time(True)"), "{o}");
+    assert!(o.contains("Set Move Speed(Host Player, False)"), "{o}");
+    // Not read, so as written: Wait(False), a True in Vector, Random
+    // Integer(1, 0), Set Match Time(False), Round To Integer(False), the
+    // ammo, damage, score and Random Real slots, Skip(False).
+    assert!(o.contains("Wait(0,"), "{o}");
+    assert!(o.contains("Vector(1, 1, 1)"), "{o}");
+    assert!(o.contains("Random Integer(1, 0)"), "{o}");
+    assert!(o.contains("Set Match Time(0)"), "{o}");
+    assert!(o.contains("Random Real(0, 1)"), "{o}");
+    assert!(o.contains("Modify Player Score(Host Player, 1)"), "{o}");
+    assert!(o.contains("Skip(0)"), "{o}");
+}
