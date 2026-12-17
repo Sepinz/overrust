@@ -30,7 +30,8 @@
 //!   `world.alive-left`);
 //! * `a < b` is `a >= b` and back, **only where both operands are numbers
 //!   by what they are**: a number literal or a value the catalog types
-//!   `Number` (the IR carries no proof that a variable holds one: a
+//!   `Number` that makes its own number (not `Min`, `Max` or `Number(x)`,
+//!   which pass an argument on) (the IR carries no proof that a variable holds one: a
 //!   declared type is none, see `Program::bools`). `1 < 1.00001` False and
 //!   `1 >= 1.00001` True were read (numerics.ow N8), so the pair is
 //!   complementary within the tolerance band too (`num.order-tolerance`).
@@ -170,9 +171,12 @@ fn block(b: &mut Builder, stmts: &mut Vec<Stmt>, flip: bool, n: &mut u32) {
 fn is_number(b: &Builder, e: ExprId) -> bool {
     match b.get(e) {
         Expr::Num(_) => true,
+        // `Min`, `Max` and `Number(x)` hand an argument on, which may be a
+        // Bool (a False does not order as 0: `False >= 0` was not read).
         Expr::Value(v, _) => {
-            let r = catalog().value(*v).ret;
-            r.base == BaseTy::Number && r.depth == 0
+            let f = catalog().value(*v);
+            let r = f.ret;
+            r.base == BaseTy::Number && r.depth == 0 && !matches!(f.ident, "min" | "max" | "number")
         }
         _ => false,
     }

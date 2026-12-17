@@ -321,3 +321,24 @@ fn goal_size_does_not_pack_what_a_condition_a_wait_until_or_a_reevaluation_evalu
         "{o}"
     );
 }
+
+// The review's repro (size2rev/adv/skipif.ovr): `Min` hands an argument on,
+// which may be a Bool, and `False >= 0` was not read.
+#[test]
+fn skip_if_does_not_flip_an_order_on_min_or_max() {
+    let o = size_out(
+        r#"
+global v: Number = 0;
+global r: Number = 0;
+rule "Order" when is_game_in_progress() {
+    if min(v, 5) < 0 { r += 1; }
+    if max(v, 5) < 0 { r += 2; }
+    if health(host_player()) < 0 { r += 3; }
+    small_message(all_players(), "x");
+}
+"#,
+    );
+    assert!(o.contains("If(Min(Global.v, 5) < 0)"), "{o}");
+    assert!(o.contains("If(Max(Global.v, 5) < 0)"), "{o}");
+    assert!(o.contains("Skip If(Health(Host Player) >= 0"), "{o}");
+}
