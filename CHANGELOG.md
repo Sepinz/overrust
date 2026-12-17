@@ -69,7 +69,11 @@ version may change the language.
   the value needs actions first (a `#[subroutine]`, a loop, a `let mut`,
   a call that changes a variable), it is computed once, when the action
   runs, as before; W0114 now names the argument and says it will not
-  update. Not reported in `evaluate_once(..)`, for an argument the
+  update. Only the compiler's own variables count: a variable the
+  program declares is read live whatever wrote it. Not reported for an
+  action without a re-evaluation option (other than `wait_until`; that
+  `create_projectile`, `start_camera` and the like go on evaluating is not
+  established), in `evaluate_once(..)`, for an argument the
   action's re-evaluation option leaves out, or under `#[allow(W0114)]`
   (which `#[allow]` now takes on rules and functions).
 

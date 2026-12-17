@@ -10,7 +10,8 @@
 //! The arguments re-evaluated under each default option are written out
 //! here by hand from the game's option names, apart from the compiler's
 //! own table (`lower/live.rs`), so the two check each other. An action
-//! without an option re-evaluates every value argument.
+//! without an option (other than `wait_until`) is not known to go on
+//! evaluating anything, so it never warns: `NO_OPTION` lists them.
 
 use overrust_catalog::{BaseTy, Func, catalog};
 use overrust_compiler::{Options, compile_str};
@@ -187,8 +188,40 @@ fn value_slots(f: &Func) -> Vec<usize> {
 fn reevaluated_by_default(f: &Func, name: &str) -> bool {
     match DEFAULTS.iter().find(|d| d.0 == f.ident) {
         Some((_, ps)) => ps.contains(&name),
-        None => true,
+        None => false,
     }
+}
+
+/// The actions OverRust keeps live that have no re-evaluation option:
+/// neither the catalog nor the simulator says they go on evaluating an
+/// argument (a projectile is fired once), so W0114 is not given for them.
+const NO_OPTION: &[&str] = &[
+    "create_projectile",
+    "create_homing_projectile",
+    "start_damage_over_time",
+    "start_heal_over_time",
+    "start_forcing_throttle",
+    "start_transforming_throttle",
+    "start_camera",
+    "start_holding_button",
+    "start_forcing_dummy_bot_name",
+    "start_forcing_player_to_be_hero",
+    "start_forcing_spawn_room",
+    "start_forcing_player_outlines",
+    "start_game_mode",
+];
+
+#[test]
+fn every_action_without_an_option_is_listed() {
+    let mut found: Vec<&str> = live_actions()
+        .into_iter()
+        .filter(|f| !DEFAULTS.iter().any(|d| d.0 == f.ident))
+        .map(|f| f.ident)
+        .collect();
+    found.sort_unstable();
+    let mut want = NO_OPTION.to_vec();
+    want.sort_unstable();
+    assert_eq!(found, want);
 }
 
 #[test]
@@ -530,6 +563,20 @@ fn substitution_does_not_multiply_the_expression() {
     assert_eq!(actions_of(&o.text.unwrap()).len(), 1);
 }
 
+/// A variable the program declares is read live whatever wrote it before
+/// the action: no W0114 (ADV-6).
+#[test]
+fn a_declared_variable_written_first_is_not_frozen() {
+    let o = compile(
+        "global counter: Number;\nfn bump() -> Number {\n    counter += 1;\n    counter\n}\n\
+         fn twice(x: Number) -> Number {\n    x + x\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), format!(\"{}\", twice(bump())));\n    \
+         create_hud_text(all_players(), format!(\"{}\", match bump() { 1 => 10, _ => 30 }));\n}\n",
+    );
+    assert!(o.frozen.is_empty(), "{:?}", o.frozen);
+    assert!(o.text.unwrap().contains("Global.counter + Global.counter"));
+}
+
 /// A computed argument of a helper in a loop (an element indexed by the
 /// loop's variable) that the helper reads twice is taken for each pass,
 /// as before C1, not read after the loop has moved on (W0114 says it does
@@ -548,4 +595,17 @@ fn a_loop_element_read_twice_is_taken_per_pass() {
         .unwrap();
     assert!(!hud.contains("Global.arr["), "{text}");
     assert_eq!(o.frozen.len(), 1, "{:?}", o.frozen);
+}
+
+/// An action with no re-evaluation option (a projectile is fired once) is
+/// not said to freeze its arguments (ADV-5).
+#[test]
+fn no_warning_for_an_action_without_an_option() {
+    let o = compile(
+        "global s: Number;\nfn slow(n: Number) -> Number {\n    let mut c = n;\n    c += 1;\n    c\n}\n\
+         rule \"r\" {\n    start_heal_over_time(host_player(), host_player(), slow(s), 10);\n    \
+         start_forcing_spawn_room(Team::Team1, slow(s));\n}\n",
+    );
+    assert!(o.errors.is_empty(), "{:?}", o.errors);
+    assert!(o.frozen.is_empty(), "{:?}", o.frozen);
 }

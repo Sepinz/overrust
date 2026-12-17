@@ -1021,10 +1021,16 @@ reads the current values:
   function with a loop, a `let mut` or other statements, a call with side
   effects, a `?`) is computed by those actions, once, when the action
   runs, and the argument reads what they computed: it will not update.
-  W0114 says so, naming the argument. Compute such a value into a
-  variable that a rule keeps up to date, or write it as an expression. An
-  argument in `evaluate_once(..)`, one the re-evaluation option leaves
-  out, and `#[allow(W0114)]` on the rule or function, give no warning.
+  W0114 says so, naming the argument. A variable the program declares is
+  still read live, whatever wrote it first: only the compiler's own
+  variables freeze a value. Compute such a value into a variable that a
+  rule keeps up to date, or write it as an expression. An argument in
+  `evaluate_once(..)`, one the re-evaluation option leaves out, and
+  `#[allow(W0114)]` on the rule or function, give no warning. Nor does
+  an action that has no re-evaluation option, other than `wait_until`:
+  that any of these (`create_projectile`, `start_camera`,
+  `start_heal_over_time`, ...) goes on evaluating an argument is not
+  established.
 
 ## Modules and packages
 

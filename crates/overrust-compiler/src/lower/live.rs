@@ -20,7 +20,7 @@
 use super::Lowerer;
 use super::structs::Val;
 use crate::types::Type;
-use overrust_catalog::{BaseTy, Func, catalog};
+use overrust_catalog::{Func, catalog};
 use overrust_syntax::ast::{Block, Else, ExprKind, MatchExprArm, Stmt, StmtKind};
 use overrust_syntax::{DiagExt, Span};
 use overrust_workshop::{Expr, ExprId};
@@ -130,8 +130,8 @@ pub(crate) fn keeps_live(f: &Func) -> bool {
 /// For each parameter of live action `f`, whether the game evaluates it
 /// again after the action runs, given the arguments `args` (by parameter;
 /// a re-evaluation option that is not a constant counts as every part).
-/// Without an option: `wait_until` its condition, any other action every
-/// argument that is not a variable name or a bare constant of an enum.
+/// Without an option: `wait_until` its condition (the catalog's
+/// `continue_condition`), and nothing for any other action (see below).
 pub(crate) fn reevaluated(
     b: &overrust_workshop::build::Builder,
     f: &Func,
@@ -192,10 +192,16 @@ pub(crate) fn reevaluated(
         }
         return out;
     }
-    // No option: every value argument.
-    for (i, p) in f.params.iter().enumerate() {
-        out[i] = Some(i) != opt && !matches!(p.ty.base, BaseTy::Var | BaseTy::Literal(_));
-    }
+    // No option. Neither the catalog nor the simulator's table says that
+    // any of these goes on evaluating an argument, so none is reported:
+    // `create_projectile` and `create_homing_projectile` (fired once),
+    // `start_damage_over_time`, `start_heal_over_time`,
+    // `start_forcing_throttle`, `start_transforming_throttle`,
+    // `start_camera`, `start_holding_button`, `start_forcing_dummy_bot_name`,
+    // `start_forcing_player_to_be_hero`, `start_forcing_spawn_room`,
+    // `start_forcing_player_outlines` and `start_game_mode`. Their
+    // arguments are still lowered as live reads (`keeps_live`); only the
+    // warning waits for a measurement.
     out
 }
 
@@ -663,8 +669,22 @@ impl Lowerer<'_> {
     /// statements `stmts`, run before its action, write: it is computed
     /// once and will not update. What `evaluate_once(..)` holds is not
     /// counted: the author asked for one value there.
+    /// Only the compiler's own variables count (locals, temporaries, a
+    /// subroutine's parameters and result): a variable the program
+    /// declares stays a live read whatever wrote it first.
     pub(crate) fn frozen_by(&self, e: ExprId, stmts: &[overrust_workshop::Stmt]) -> bool {
-        let written = self.vars_written(stmts);
+        use overrust_workshop::VarScope;
+        let written: Vec<_> = self
+            .vars_written(stmts)
+            .into_iter()
+            .filter(|&(scope, v)| {
+                let declared = match scope {
+                    VarScope::Global => &self.globals,
+                    VarScope::Player => &self.players,
+                };
+                !declared.iter().any(|d| d.idx == v)
+            })
+            .collect();
         self.reads_any(e, &written)
     }
 
