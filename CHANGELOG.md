@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [Unreleased]
+## [1.0.0-rc.6] - TBD
 
 ### Fixed: wrong in game
 
