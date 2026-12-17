@@ -1646,9 +1646,14 @@ impl<'a> Lowerer<'a> {
             && recv_places.is_none()
             && !self.has_closure_param(fi)
             && !self.fn_calls_sub.get(fi).copied().unwrap_or(false);
-        let live_body = live && !expr_fn && f.ret.is_some() && super::live::expressible(&f.body);
-        let body_emits = if live && (expr_fn || live_body) {
-            self.live_emits(fi)
+        // A body that needs actions first (a call with side effects, a
+        // `?`, a subroutine) keeps the lowering it has elsewhere: its lets
+        // and parameters must be read before those actions run.
+        let live_emits = live && self.live_emits(fi);
+        let live_body =
+            live && !expr_fn && !live_emits && f.ret.is_some() && super::live::expressible(&f.body);
+        let body_emits = if live && expr_fn {
+            live_emits
         } else {
             expr_fn && self.fn_emits_with(fi, &closure_args)
         };
@@ -1760,7 +1765,17 @@ impl<'a> Lowerer<'a> {
                         )
                         .with_help("loop over the array with `for` and call the function there");
                     }
-                    let by_value = if twice || late { no_locals } else { expr_fn };
+                    // In a live argument, a value that is not a plain read
+                    // and is read more than once is computed once (W0114):
+                    // substituting it would multiply its cost (`live.rs`).
+                    let costly = live_body
+                        && !no_locals
+                        && self.must_copy(e, self.uses(&f.body.stmts, p.name.sym).whole, true);
+                    let by_value = if twice || late || costly {
+                        no_locals
+                    } else {
+                        expr_fn
+                    };
                     if by_value || crate::opt::is_constant(&self.b, e) {
                         self.bind_value(p.name, e, ty, true);
                     } else {
@@ -1783,6 +1798,14 @@ impl<'a> Lowerer<'a> {
                         .with_help("loop over the array with `for` and call the function there");
                     }
                     let in_place = expr_fn && !late;
+                    // Bound in place, a random field read more than once is
+                    // drawn once (as a random scalar argument is), and in a
+                    // live argument so is a field that is not a plain read.
+                    let leaves = if in_place && !no_locals {
+                        self.live_copies(p.name.sym, &f.body.stmts, ty, leaves, live_body)
+                    } else {
+                        leaves
+                    };
                     let leaves = self.bind_struct_param(
                         p.name.sym,
                         &f.body,

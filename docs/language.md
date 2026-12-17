@@ -982,24 +982,34 @@ reads the current values:
 * No part of it is moved into a temporary variable: not an operand, not a
   `match` scrutinee (each arm's test reads it again), not the option of an
   `if let` or `match`.
-* A function called in it whose body can be written as one expression is
-  inlined as one: `let`s of values, early returns written
+* A function called in it whose body can be written as one expression,
+  and that runs no action (no call with side effects, no `?`, no
+  subroutine), is inlined as one: `let`s of values, early returns written
   `if c { return a; }`, and a final value, `if`/`else`, `match` or
   `if let` whose arms are values, become nested `If-Then-Else`. Its
-  parameters are read where the body reads them (substituted), never
-  copied into a variable, even a computed argument used twice: the game
-  computes it again, as it computes the whole argument again. So
+  parameters and `let`s are read where the body reads them
+  (substituted). So
   `fn owner_name(o: Owner) -> String { return match o { .. }; }` in
   `create_in_world_text(all_players(), owner_name(owner), ..)` follows
-  `owner`. Only a random argument (or `let`) read twice is drawn once
-  into a variable, as everywhere.
+  `owner`.
+* Substitution is bounded: a parameter or `let` whose value is not a
+  plain read (a variable, a constant, or a value such as
+  `event_player()` with no arguments) and that the body reads more than
+  once is computed once into a variable instead, and so is a random one.
+  A `match` or `if let` on it counts as more than one read; a struct
+  counts the reads of each field. So `owner_name(owner)` stays live, but
+  `owner_name(owner + 1)`, `clamp(clamp(x))` or a chain of `let`s that
+  each read the one before twice are computed once and do not update
+  (W0114): substituting them would repeat the computation each time it is
+  read, on every tick, for every player who sees it. Write the value into
+  a variable that a rule keeps up to date instead.
 * A value that needs actions before the action (a `#[subroutine]`, a
-  function with a loop, a `let mut` or other statements, a call that
-  changes a variable) is computed by those actions, once, when the action
+  function with a loop, a `let mut` or other statements, a call with side
+  effects, a `?`) is computed by those actions, once, when the action
   runs, and the argument reads what they computed: it will not update.
   W0114 says so, naming the argument. Compute such a value into a
-  variable that a rule keeps up to date, or write it as an expression.
-  An argument in `evaluate_once(..)`, one the re-evaluation option leaves
+  variable that a rule keeps up to date, or write it as an expression. An
+  argument in `evaluate_once(..)`, one the re-evaluation option leaves
   out, and `#[allow(W0114)]` on the rule or function, give no warning.
 
 ## Modules and packages

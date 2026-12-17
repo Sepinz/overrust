@@ -34,12 +34,19 @@ version may change the language.
   `if`/`else` of values or of structs, a `match` or `if let` of values) is
   now inlined
   there as one, reading its arguments in place; a `match` or `if let` in
-  such an argument reads its scrutinee in place too. Only a random value
-  read twice is still drawn once. Programs with such a helper in a HUD
-  text, an effect, a chase, a `start_*` action or a `wait_until`
-  condition compile differently there; others are unchanged.
-  tests/behaviour/live_helpers.ovr checks 7 cases in every mode, and
-  tests/live_args.rs every argument of every such action.
+  such an argument reads its scrutinee in place too. A helper that runs
+  an action (a call with side effects, a `?`) keeps its statements, so a
+  `let` read after such a call keeps the value from before it. A
+  parameter or `let` that is not a plain read (a variable, a constant)
+  and is read more than once, or is random, is still computed once, so
+  the inlined expression never repeats a computation (a field of a
+  struct counts its own reads; a random field read twice is drawn once
+  everywhere now, not only in live arguments). Programs with such a
+  helper in a HUD text, an effect, a chase, a `start_*` action or a
+  `wait_until` condition compile differently there; others are
+  unchanged. tests/behaviour/live_helpers.ovr and live_order.ovr check 13
+  cases in every mode, and tests/live_args.rs every argument of every
+  such action.
 
 ### Added: warnings
 
