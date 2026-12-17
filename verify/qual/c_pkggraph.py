@@ -3,11 +3,18 @@ are declared or not (taken out of overrust.toml and their folders deleted). An e
 finding. Round 10's escape: an unused `tk` whose `impl KT for KitS` names a struct of its own dependency `kit`
 makes `compile` fail with E0330 on a0489e1d and 0508e56b, where rc.4 and dec9ee20 compile it.
 
-Each difference is tried on the baseline (rc.4) too: one rc.4 has as well is known (N8b for a text difference:
+Each difference is tried on the baseline (the released build, rc.5 by default; rc.4 before 17 December) too:
+one the baseline has as well is known (N8b for a text difference:
 a dependency's method of a shared name, N8's class; N10 for E0303: two unused packages that give a built-in type
-methods of one name through different traits; `rc.4 too` for the rest), one rc.4 lacks is new.
+methods of one name through different traits; `rc.4 too` for the rest, a label kept from rc.4), one it lacks is new.
 Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the seeded cases (three of round 10,
-`visible-costly` for mutant M17).
+`visible-costly` for mutant M17, `calls-unused` for M16 and M18).
+
+A second oracle, for rows with `calls` = yes and the seeded `calls-unused`: the mode also calls, by method syntax,
+a method an unused dependency's impl gives Number. I1 cannot judge that (without the package the mode does not
+compile), so the declared project is judged alone: it must compile, and simulated it must give the value worked
+out in Python. A refusal the baseline (the released build) has too is known (`<baseline> too`); one it lacks, or a
+wrong value, is new.
 Cannot see: Git dependencies, more than four packages, packages that use each other's globals or rules (the
 language does not let them), and the order of dependencies in overrust.toml (always alphabetical here)."""
 
@@ -16,7 +23,7 @@ import threading
 
 import pkggraph
 from core import Case, Finding, broken, command_of
-from tool import Work, first_error
+from tool import Work, first_error, simulate
 
 ROWS = {}
 LOCK = threading.Lock()
@@ -61,12 +68,24 @@ FIXED = {
                                       "impl KT for Number { fn zz(self) -> Number { bump(); return self + base; } }\n"},
                        {"main.ovr": 'global o: Number; rule "r" { o = 3; }\n'}),
 }
+# rc5-final/mutants (M16 and M18 of mutate_src.py): the mode calls an unused package's impl for Number by method
+# syntax; the I1 pair is the package declared or not, the mode not calling it
+_TK_NUMBER = {"overrust.toml": '[package]\nname = "app"\n\n[dependencies]\ntk = { path = "tk" }\n',
+              "tk/overrust.toml": '[package]\nname = "tk"\n',
+              "tk/lib.ovr": "pub trait KT { fn zz(self) -> Number; }\n"
+                            "impl KT for Number { fn zz(self) -> Number { return self + 1; } }\n"}
+CALLED = {"calls-unused": ({"main.ovr": 'global o: Number; rule "r" { o = 9; }\n', **_TK_NUMBER},
+                           {"main.ovr": 'global o: Number; rule "r" { o = 9; }\n'},
+                           ({"main.ovr": 'global o: Number; rule "r" { o = 3.zz(); }\n', **_TK_NUMBER}, "o", 4))}
 
 
 def cases(ctx, seeds, start=0):
     if start == 0:
         for name, (tree, alone) in FIXED.items():
             yield Case("pkggraph", f"fixed/{name}", lambda c, t=tree, a=alone: run(c, pkggraph.from_tree(t, a)))
+        for name, (tree, alone, called) in CALLED.items():
+            yield Case("pkggraph", f"fixed/{name}",
+                       lambda c, t=tree, a=alone, k=called: run(c, pkggraph.from_tree(t, a, k)))
     key = (3 if ctx.deep else 2, start)
     if key not in ROWS:
         ROWS[key] = pkggraph.rows(*key)
@@ -122,18 +141,62 @@ def refused(ctx, g, r):
 
 
 def run(ctx, g):
+    found, declared = compare(ctx, g)
+    return found + calls(ctx, g, declared)
+
+
+def calls(ctx, g, declared):
+    """The second oracle: the mode that calls an unused package's impl compiles and gives its value. Not judged
+    when the declared project without the call is refused already (I1 has that)."""
+    if g.called is None:
+        return []
+    if declared is None or declared.code != 0:
+        ctx.count("pkggraph: calls not judged, the declared project is refused without the call")
+        return []
+    files, name, want = g.called
+    with Work(files) as w:
+        r = ctx.exe.compile(w.path, "-q", "--no-analysis")
+        how = broken(r)
+        if how:
+            return [Finding(how, f"{how}: compile", f"`{command_of(r)}`", files, command_of(r), r.err[-2000:])]
+        if r.code != 0:
+            code, text = first_error(r) or ("?", (r.err or r.out).strip()[:160])
+            known = None
+            if ctx.baseline is not None:
+                with Work(files) as v:
+                    if ctx.baseline.compile(v.path, "-q", "--no-analysis").code != 0:
+                        known = f"{ctx.baseline.name} too"
+            return [Finding("pkggraph", "a method of an unused package's impl is not found",
+                            f"{code}: {text} (row {g.row})", files, "overrust compile main.ovr", r.err[:4000],
+                            None, False, known)]
+        values, s, clipped = simulate(ctx.sim, w.path, r.out, 1, None)
+    ctx.count("pkggraph: calls of an unused impl judged")
+    if values is None or clipped:
+        return [Finding("pkggraph", "a method of an unused package's impl: no simulated result",
+                        f"{s.err[:200]} (row {g.row})", files, "overrust compile main.ovr; overrust simulate",
+                        s.out[-2000:])]
+    if values.get(name) != want:
+        return [Finding("pkggraph", "a method of an unused package's impl gives a wrong value",
+                        f"{name} = {values.get(name)}, not {want} (row {g.row})", files,
+                        "overrust compile main.ovr; overrust simulate", r.out[:4000])]
+    return []
+
+
+def compare(ctx, g):
+    """I1: (findings, the declared side's compile, or None when a side broke)."""
     a, b = both(ctx.exe, g)
     for r in (a, b):
         how = broken(r)
         if how:
-            return [Finding(how, f"{how}: compile", f"`{command_of(r)}`", g.files(True), command_of(r), r.err[-2000:])]
+            return [Finding(how, f"{how}: compile", f"`{command_of(r)}`", g.files(True), command_of(r),
+                            r.err[-2000:])], None
     if a.code and b.code:
         refused(ctx, g, b)
-        return []
+        return [], a
     d = differs(a, b)
     ctx.count("pkggraph: graphs compared")
     if d is None:
-        return []
+        return [], a
     known = None
     if ctx.baseline is not None:
         old = differs(*both(ctx.baseline, g))
@@ -148,4 +211,4 @@ def run(ctx, g):
     return [Finding("pkggraph", kind, f"{d[1]} (row {g.row})", g.files(True),
                     "overrust compile main.ovr, with and without the unused dependencies in overrust.toml",
                     f"declared:\n{(a.out or a.err)[:6000]}\n\nnot declared:\n{(b.out or b.err)[:6000]}",
-                    None, False, known)]
+                    None, False, known)], a

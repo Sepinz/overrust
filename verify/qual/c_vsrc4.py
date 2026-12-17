@@ -1,4 +1,5 @@
-"""Oracle (c): the candidate against rc.4 (the baseline): the mode alone, in the simulator's default and
+"""Oracle (c): the candidate against the baseline (the released build: rc.5 by default since 17 December, rc.4
+before; the check, its counts and its finding names keep rc.4's name): the mode alone, in the simulator's default and
 `bots` worlds, gives the same user globals; and the candidate gives the values its source computes.
 
 rc.4 compiles without the row's flags when it does not know them, and a program rc.4 refuses (traits with

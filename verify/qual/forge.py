@@ -10,6 +10,10 @@ with a margin of 0 to 3 below the limit, the shape of the test, a method name th
 tests reach (std::timer's `stop(&mut self)` named by a test, or a `&mut self` method of the test-only package:
 the scan of what may write a struct local must not see either), and the flags.
 
+A package with a rule also has `{name}seen()`, what the rule did, and a right test reads it (`right_tk_rule`,
+`right_kit_rule`): a rule of a package only tests use runs in the test's build. A test-only package with an
+initialised player variable has `tkmarks()`, the sum over all players, and `right_tk_player` (2 players) reads it.
+
 A program (`Program`) has the mode (main.ovr) with packages beside it, right tests named `right_*`,
 wrong tests named `wrong_*` (the same assertion off by one, or `assert(false)`), a helper only tests call,
 and the values (`want`) the mode's globals settle at, computed from the source here and not by any
@@ -110,10 +114,13 @@ def package(r, name, feat, below=None):
         lines.append(f"global {name}cfg: Number = {c};")
         cfg, extra = f" + {name}cfg", (lambda n, c=c: c)
     elif feat == "rule":
-        lines += [f"global {name}ticks: Number;", f'rule "{name} rule" {{', "    wait(0.3);", f"    {name}ticks += 1;", "}"]
+        lines += [f"global {name}ticks: Number;", f'rule "{name} rule" {{', "    wait(0.3);", f"    {name}ticks += 1;", "}",
+                  f"pub fn {name}seen() -> Number {{", f"    return {name}ticks;", "}"]     # what the rule did
     elif feat == "player":
         lines += [f"player {name}mark: Number = {r.randint(2, 9)};",
-                  f'rule "{name} each" on each_player(team: All, player: All) {{', f"    {name}mark += 1;", "}"]
+                  f'rule "{name} each" on each_player(team: All, player: All) {{', f"    {name}mark += 1;", "}",
+                  f"pub fn {name}marks() -> Number {{", "    let mut s = 0;", "    for p in all_players() {",
+                  f"        s += p.{name}mark;", "    }", "    return s;", "}"]    # every player's, summed
     call = ""
     if feat == "sub":
         d = r.randint(1, 5)
@@ -151,8 +158,10 @@ def program(row, seed):
         lines, kitf = package(r, "kit", feat, below)
         p.packages["kit"] = (lines, {"base": "../base"} if below else {})
         p.app_deps["kit"] = "kit"
+    tkfeat = None
     if kind in ("test_only", "nested"):
-        lines, tkf = package(r, "tk", feat if kind == "test_only" else r.choice(PKGFEAT))
+        tkfeat = feat if kind == "test_only" else r.choice(PKGFEAT)
+        lines, tkf = package(r, "tk", tkfeat)
         p.packages["tk"] = (lines, {})
         p.app_deps["tk"] = "tk"
         p.test_only.add("tk")
@@ -222,6 +231,18 @@ def program(row, seed):
         add_test(p, "right_uses_tk", ["    let x = tk::tkf(2);"], ("x", tkf(2)), True)
     if kitf and kind != "mode_only":
         add_test(p, "right_uses_kit", ["    let x = kit::kitf(1);"], ("x", kitf(1)), True)
+    # A package's rule the test relies on: it has run once by 1 s (0.3 s in). For the test-only package this is
+    # a helper's rule, which only the test's build has (mutant M21 of mutate_src.py leaves it out).
+    if tkfeat == "rule":
+        add_test(p, "right_tk_rule", ["    wait(1);", "    let x = tk::tkseen();"], ("x", 1), True)
+    # A player variable of the test-only package with an initial value, in a test with 2 players: its initial
+    # value is moved into the test, then the package's `each_player` rule adds 1 (mutant M26 does not move it).
+    if tkfeat == "player":
+        mark = next(int(x.split("= ")[1].rstrip(";")) for x in p.packages["tk"][0] if x.startswith("player tkmark"))
+        add_test(p, "right_tk_player", ["    wait(1);", "    let x = tk::tkmarks();"], ("x", 2 * (mark + 1)), True,
+                 players=2)
+    if kitf and kind != "mode_only" and feat == "rule":
+        add_test(p, "right_kit_rule", ["    wait(1);", "    let x = kit::kitseen();"], ("x", 1), True)
     if names == "std_method":
         add_test(p, "right_std_timer", ["    let c = std::timer::Countdown::of(3);"], ("min(c.remaining(), 2)", 2), True)
     elif names == "pkg_method":
@@ -262,8 +283,8 @@ def shape(test, p, a1, a2, h, tkf, kitf):
     return ["    let a = 1;"], ("a", 1)          # failing: the wrong one is `assert(false)`
 
 
-def add_test(p, name, body, value, right):
-    lines = ["#[test(seconds: 10)]", f"fn {name}() {{", *body]
+def add_test(p, name, body, value, right, players=None):
+    lines = [f"#[test(seconds: 10{f', players: {players}' if players else ''})]", f"fn {name}() {{", *body]
     if value is None:
         lines.append('    assert(false, "fails on purpose");')
     else:

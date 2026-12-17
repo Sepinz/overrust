@@ -153,6 +153,8 @@ def run(ctx, p):
     def shows(files):
         rr, v = fw.tests(ctx, p, files)
         return any(k == kind for k, _ in wrongs(p, v))
-    known = fw.attribute(ctx, p, still)
+    # The known labels (R8-x, R7-x, R6-3) are all right tests "not run": a test that runs and fails is never one of
+    # them (taking the packages away also takes away `right_tk_rule`, which would hide mutant M21 behind R8-2).
+    known = fw.attribute(ctx, p, still) if kind == "not run" else None
     return [Finding("verdict", SIGNATURES[kind], "; ".join(t for _, t in bad[:3]) + f" (row {p.row})", p.files(),
                     f"overrust test main.ovr {' '.join(p.flags)}", r.out[-3000:], shows, False, known)]

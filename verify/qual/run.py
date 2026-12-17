@@ -45,7 +45,7 @@ REDUCE = (6, 40)            # seconds to spend on making one finding smaller
 def options(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe", help="the build to qualify")
-    p.add_argument("--baseline", help="the released build, for what it accepts (default: rc4.exe beside --exe)")
+    p.add_argument("--baseline", help="the released build, for what it accepts (default: rc5.exe beside --exe; rc.4 by naming rc4.exe)")
     p.add_argument("--sim", help="the build whose simulator runs the compiled text (default: --exe)")
     p.add_argument("--seeds", type=int, help="seeds for each check, in place of the mode's own number")
     p.add_argument("--start", type=int, default=0, help="the first seed")
@@ -67,7 +67,7 @@ def options(argv):
     p.add_argument("--no-reduce", action="store_true", help="do not look for smaller programs")
     p.add_argument("--self-test", action="store_true", help="test the harness itself, without a build")
     p.add_argument("--candidate", action="store_true", help="the release gate: every check deep in every flag mode "
-                   "against rc.4, then verdict.json and verdict.txt in --out (see candidate.py)")
+                   "against the released build (rc.5 by default), then verdict.json and verdict.txt in --out (see candidate.py)")
     return p.parse_args(argv)
 
 
@@ -394,8 +394,11 @@ def main(argv=None):
     return code
 
 
+RELEASED = "rc5.exe"         # the default baseline beside --exe: the last release (1.0.0-rc.5 since 17 December)
+
+
 def beside(o):
-    path = os.path.join(os.path.dirname(os.path.abspath(o.exe)), "rc4.exe") if o.exe else ""
+    path = os.path.join(os.path.dirname(os.path.abspath(o.exe)), RELEASED) if o.exe else ""
     return path if os.path.exists(path) else None
 
 

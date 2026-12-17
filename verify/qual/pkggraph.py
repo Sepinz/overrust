@@ -3,7 +3,10 @@ package two others depend on, a single dependency, packages importing std), each
 with and without initial values, player variables, subroutines, rules, structs, traits, inherent impls and
 `impl Trait for X` where X is Number, Vector, a std struct (std::round::Round), its own struct or another package's struct, with methods taking
 `self` or `&mut self` whose names may be the mode's own (`get`). The mode calls a seeded subset of its direct
-dependencies by name, from none to all; the rest are unused.
+dependencies by name, from none to all; the rest are unused. With `calls` = yes an unused direct dependency also
+gives Number a method of its own trait (`{name}u`, adding a seeded K), which a second form of the mode calls by method
+syntax (`p = 3.tku();`): it must compile and give 3 + K (mutants M16 and M18 of mutate_src.py refuse it). Where the
+mode uses every direct dependency, an extra one, `tu`, is declared for it.
 
 `Graph.files(declared)` is the project with every dependency declared, or with the unused ones taken out of
 overrust.toml and their folders deleted (a package an used one depends on stays)."""
@@ -21,9 +24,11 @@ RECEIVER = ["self", "mut"]
 NAMES = ["collide", "own"]
 INHERENT = ["no", "yes"]
 USE = ["none", "some", "all"]
+CALLS = ["no", "yes"]       # a second form of the mode calls a method of an unused package's impl for Number
 
 DIMS = [("shape", SHAPE), ("globals", GLOBALS), ("code", CODE), ("trait_for", TRAIT_FOR), ("receiver", RECEIVER),
-        ("names", NAMES), ("inherent", INHERENT), ("use", USE)]
+        ("names", NAMES), ("inherent", INHERENT), ("use", USE),
+        ("calls", CALLS)]
 
 # (package, its dependencies); the app's direct dependencies are the packages no other package names first
 GRAPHS = {
@@ -56,6 +61,7 @@ class Graph:
     used: list = field(default_factory=list)        # those the mode names
     mode: list = field(default_factory=list)
     fixed: dict = None                              # a seeded case: {"with": files, "without": files}
+    called: tuple = None                            # (files, global, value): the mode calls an unused impl
 
     def files(self, declared=True):
         if self.fixed:
@@ -151,9 +157,33 @@ def graph(row, seed):
           "impl S { fn get(self) -> Number { return self.n * 2; } }"]
     calls = " + ".join(f"{d}::{d}f(1)" for d in g.used) or "0"
     m += ['rule "r" {', "    let a = S { n: 3 };", "    o = a.get() + a.n;", f"    q = {calls};", "}"]
+    if row.get("calls") == "yes":
+        calling(g, r, [n for n, _ in order if n in direct and n not in reach])
     return g
 
 
-def from_tree(tree, without):
-    """A seeded case: `tree` is the project as declared; `without` the files it has without the unused packages."""
-    return Graph({"fixed": True}, fixed={"with": tree, "without": without})
+def calling(g, r, unused):
+    """Give the first unused direct dependency a trait impl for Number and set `g.called`: the declared project
+    whose mode also calls it by method syntax, and the value that call must give. When the mode uses every direct
+    dependency, one more is declared for it, `tu`, which nothing names."""
+    if not unused:
+        g.packages["tu"] = (["pub fn tuf(n: Number) -> Number { return n + 1; }"], [])
+        g.direct.append("tu")
+        unused = ["tu"]
+    name = unused[0]
+    k = r.randint(1, 9)
+    lines, below = g.packages[name]
+    g.packages[name] = (lines + [f"pub trait {cap(name)}U {{ fn {name}u(self) -> Number; }}",
+                                 f"impl {cap(name)}U for Number {{ fn {name}u(self) -> Number {{ return self + {k}; }} }}"],
+                        below)
+    recv = r.choice(["3", "a.n", "(1 + 2)"])
+    files = g.files(True)
+    mode = g.mode[:-1] + [f"    p = {recv}.{name}u();", "}"]
+    files["main.ovr"] = "\n".join(["global p: Number;"] + mode) + "\n"
+    g.called = (files, "p", 3 + k)
+
+
+def from_tree(tree, without, called=None):
+    """A seeded case: `tree` is the project as declared; `without` the files it has without the unused packages;
+    `called` as `Graph.called`."""
+    return Graph({"fixed": True}, fixed={"with": tree, "without": without}, called=called)

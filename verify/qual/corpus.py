@@ -893,3 +893,31 @@ known("R10-2", "std-type: an unused dependency that impls a trait for `std::roun
       tree={"overrust.toml": package("app", tk="tk"), "tk/overrust.toml": package("tk"),
             "tk/lib.ovr": "use std::round::Round;\npub trait KT { fn zz(self) -> Number; }\n"
                           "impl KT for Round { fn zz(self) -> Number { return 1; } }\n"})
+
+# Guard probes of rc5-final/mutants, no fault so far: the gaps of mutate_src.py's M16, M18 and M21, closed.
+# P3: a method an unused dependency's impl gives Number, called by method syntax in the mode, is found (the build
+# gives `Global.o = 4;`; M16 and M18 refuse it with E0444). `pkggraph` has it too, generated (`calls`).
+known("P3", "a method of an unused dependency's impl for Number, called in the mode, is found", """
+global o: Number;
+rule "r" { o = 3.zz(); }""", every(compiles, gives(1, o=4)),
+      tree={"overrust.toml": package("app", tk="tk"), "tk/overrust.toml": package("tk"),
+            "tk/lib.ovr": "pub trait KT { fn zz(self) -> Number; }\n"
+                          "impl KT for Number { fn zz(self) -> Number { return self + 1; } }\n"})
+# P4: a rule of a package only tests use runs in the test's build, and the test sees what it did (M21 leaves the
+# helper's rules out: `th::get() == 7 (0 != 7)`). `verdicts` has it too, generated (`right_tk_rule`).
+known("P4", "a rule of a package only tests use runs in the test's build", """
+global o: Number;
+rule "r" { o = 3; }
+#[test] fn helper_rule_ran() { wait(0.5); assert_eq(th::get(), 7); }""", test_runs(),
+      tree={"overrust.toml": package("app", th="th"), "th/overrust.toml": package("th"),
+            "th/lib.ovr": "global seen: Number;\nrule \"th set\" { seen = 7; }\n"
+                          "pub fn get() -> Number { return seen; }\n"})
+# P5: a player variable of a package only tests use keeps its initial value in the test's build (mutant M26 of
+# mutate_src.py does not move it: `th::marks() == 10 (0 != 10)`). `verdicts` has it too, generated (`right_tk_player`).
+known("P5", "a player variable of a package only tests use has its initial value in the test", """
+global o: Number;
+rule "r" { o = 3; }
+#[test(players: 2)] fn helper_player_init() { wait(0.5); assert_eq(th::marks(), 10); }""", test_runs(),
+      tree={"overrust.toml": package("app", th="th"), "th/overrust.toml": package("th"),
+            "th/lib.ovr": "player mark: Number = 5;\npub fn marks() -> Number { let mut s = 0; "
+                          "for p in all_players() { s += p.mark; } return s; }\n"})

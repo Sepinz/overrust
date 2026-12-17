@@ -398,6 +398,34 @@ class Forge(unittest.TestCase):
             self.assertIn("#[test", full["main.ovr"])
             self.assertEqual(forgework.without_tests(full), alone, row)
 
+    def test_a_test_reads_what_a_test_only_package_rule_did(self):
+        import forge
+        rows = forge.rows(2, 0)
+        seen = 0
+        for i, row in enumerate(rows):
+            p = forge.program(row, i)
+            if row["pkg"] == "test_only" and row["pkgfeat"] == "rule":
+                seen += 1
+                self.assertIn("right_tk_rule", p.right)
+                self.assertIn("tk", p.test_only)
+                self.assertIn("pub fn tkseen() -> Number {", p.packages["tk"][0])
+                self.assertIn("    let x = tk::tkseen();", p.tests)
+            self.assertEqual("right_tk_rule" in p.right, any(x.startswith('rule "tk rule"')
+                                                             for x in p.packages.get("tk", ([], {}))[0]), row)
+        self.assertGreater(seen, 0)
+
+    def test_a_test_reads_a_test_only_package_player_variable(self):
+        import forge
+        seen = 0
+        for i, row in enumerate(forge.rows(2, 0)):
+            p = forge.program(row, i)
+            has = any(x.startswith("player tkmark") for x in p.packages.get("tk", ([], {}))[0])
+            self.assertEqual("right_tk_player" in p.right, has, row)
+            if has:
+                seen += 1
+                self.assertIn("#[test(seconds: 10, players: 2)]", p.tests)
+        self.assertGreater(seen, 0)
+
     def test_mode_mutants_change_the_mode_only(self):
         import c_mutants
         import forge
@@ -442,6 +470,26 @@ class Round10(unittest.TestCase):
             self.assertTrue(set(g.used) <= reached)
             for n in reached:       # nothing kept that no used package reaches
                 self.assertTrue(n in g.used or any(n in g.packages[u][1] for u in reached), (n, row))
+
+    def test_a_calls_row_calls_an_unused_package_by_method_syntax(self):
+        import re
+        import pkggraph
+        rows = pkggraph.rows(2, 0)
+        self.assertTrue(any(r["calls"] == "yes" for r in rows))
+        for i, row in enumerate(rows):
+            g = pkggraph.graph(row, i)
+            self.assertEqual(g.called is not None, row["calls"] == "yes", row)
+            if g.called is None:
+                continue
+            files, name, want = g.called
+            m = re.search(r"p = .*\.(\w+)u\(\);", files["main.ovr"])
+            pkg = m.group(1)
+            self.assertNotIn(pkg, g.used)                          # the package the call needs is an unused one
+            self.assertIn(f"{pkg} = ", files["overrust.toml"])
+            self.assertNotIn(f"{pkg} = ", g.files(False)["overrust.toml"])
+            self.assertNotIn(f"{pkg}::", files["main.ovr"])        # named by method syntax only
+            self.assertIn(f"return self + {want - 3};", files[f"{pkg}/lib.ovr"])
+            self.assertEqual(name, "p")
 
     def test_a_text_difference_and_a_one_sided_error_are_told_apart(self):
         import c_pkggraph

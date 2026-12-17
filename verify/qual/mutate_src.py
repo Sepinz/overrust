@@ -5,8 +5,12 @@ Black box still: the mutants are made in a scratch worktree of the compiler, bui
 when the harness reports a finding (new or known, in any case) that the unmutated build of the same commit
 does not report in that case.
 
-    python -I verify/qual/mutate_src.py --tree <worktree at the commit> --baseline rc4.exe [--only M3] [--keep]
-        [--seeds 30] [--budget 1500] [--out DIR]
+    python -I verify/qual/mutate_src.py --tree <worktree at the commit> [--baseline rc5.exe] [--only M3] [--keep]
+        [--seeds 30] [--budget 1500] [--out DIR] [--unit SECONDS]
+
+`--unit SECONDS` also runs the compiler's own workspace tests (`cargo test --release -j 4 --workspace`, the same
+profile as the build) on each mutant and on the unmutated tree, killed whole after SECONDS: a mutant the harness
+misses may still be killed by them (`unit` in mutants.json: passed, failed, or out of time).
 
 The tree must be a checkout of its own (never one another session uses). Builds use -j 4, a
 release profile without LTO and with incremental compiling; target/ is deleted at the end unless --keep.
@@ -31,6 +35,7 @@ C = "crates/overrust-compiler/src/"
 CHECKS = ("known", "verdicts", "frozen", "vsrc4", "pkggraph", "packages")
 BUILD_TIMEOUT = 3600       # seconds one build may take
 MIN_DISK = 5.0             # gigabytes that must stay free, at the tree and at --out
+DEFAULT_BASELINE = "C:/OverRust-durable/bin/left-rounds/rc5.exe"   # 1.0.0-rc.5, sha256 8f05f776...
 
 # (id, file, text, replacement, what it breaks)
 MUTANTS = [
@@ -84,18 +89,46 @@ MUTANTS = [
     ("M22", C + "stitch.rs", "n.as_ref() == Some(name) && declared.get(j) == Some(&true)",
      "n.as_ref() == Some(name) && declared.get(j) == Some(&false)",
      "a test's declared variables are never the mode's (each gets a fresh slot)"),
+    # Since rc.5 (17 December), the rest of `stitch.rs`: slot allocation, moving initial values, renumbering.
+    ("M23", C + "stitch.rs", ".filter(|&j| names.get(usize::from(j)).is_none_or(|n| n.is_none()))",
+     ".filter(|&j| names.get(usize::from(j)).is_none_or(|n| n.is_some()))",
+     "a test's own variables get the mode's taken slots, not its free ones"),
+    ("M24", C + "stitch.rs", "            if fresh.len() > free.len() {", "            if fresh.len() >= free.len() {",
+     "a test that needs exactly the slots the mode leaves does not fit (E0476 off by one)"),
+    ("M25", C + "stitch.rs", "        if inits[k].is_empty() {\n            continue;\n        }",
+     "        if k == 0 || inits[k].is_empty() {\n            continue;\n        }",
+     "the initial values of globals only the test has are not moved into the test"),
+    ("M26", C + "stitch.rs", "_ => args.get(1).and_then(|&a| match self.from.expr(a) {",
+     "_ => args.get(usize::MAX).and_then(|&a| match self.from.expr(a) {",
+     "a player variable only the test has is not seen as set by its initial value (not moved)"),
+    ("M27", C + "stitch.rs", "return Ok((self.mode_subs + k) as u8);", "return Ok(k as u8);",
+     "a call of the test's copy of a subroutine goes to the mode's subroutine of that number"),
 ]
 
 
+ENV = dict(CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16",
+           CARGO_PROFILE_RELEASE_INCREMENTAL="true", CARGO_PROFILE_RELEASE_OPT_LEVEL="2")
+
+
+def cargo():
+    return shutil.which("cargo") or os.path.expanduser("~/.cargo/bin/cargo.exe")
+
+
 def build(tree, log):
-    env = dict(os.environ, CARGO_PROFILE_RELEASE_LTO="false", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16",
-               CARGO_PROFILE_RELEASE_INCREMENTAL="true", CARGO_PROFILE_RELEASE_OPT_LEVEL="2")
-    cargo = shutil.which("cargo") or os.path.expanduser("~/.cargo/bin/cargo.exe")
     with open(log, "w", encoding="utf-8") as out:
-        code = bounded([cargo, "build", "--release", "-j", "4", "-p", "overrust-cli"], BUILD_TIMEOUT, cwd=tree,
-                       env=env, stdout=out, stderr=subprocess.STDOUT)
+        code = bounded([cargo(), "build", "--release", "-j", "4", "-p", "overrust-cli"], BUILD_TIMEOUT, cwd=tree,
+                       env=dict(os.environ, **ENV), stdout=out, stderr=subprocess.STDOUT)
     exe = os.path.join(tree, "target", "release", "overrust.exe" if os.name == "nt" else "overrust")
     return exe if code == 0 else None
+
+
+def unit(tree, log, seconds):
+    """The workspace's own tests on the tree as it is: "passed", "failed" (with the first failing tests in the
+    log) or "out of time"."""
+    with open(log, "w", encoding="utf-8") as out:
+        code = bounded([cargo(), "test", "--release", "-j", "4", "--workspace", "--no-fail-fast"], seconds,
+                       cwd=tree, env=dict(os.environ, **ENV), stdout=out, stderr=subprocess.STDOUT)
+    return "out of time" if code is None else "passed" if code == 0 else "failed"
 
 
 def bounded(args, seconds, **more):
@@ -159,8 +192,11 @@ def main():
     a.add_argument("--seeds", type=int, default=30)
     a.add_argument("--out", default=os.path.join(os.environ.get("TEMP", "/tmp"), "oqm"))
     a.add_argument("--keep", action="store_true")
-    a.add_argument("--baseline", required=True, help="the released build (rc4.exe)")
+    a.add_argument("--baseline", default=DEFAULT_BASELINE,
+                   help=f"the released build (default {DEFAULT_BASELINE}; rc4.exe beside it for rc.4)")
     a.add_argument("--budget", type=int, default=1500, help="seconds each harness run may take")
+    a.add_argument("--unit", type=int, default=0, help="also run the workspace's tests, at most this many seconds")
+    a.add_argument("--no-harness", action="store_true", help="with --unit: the workspace's tests only")
     o = a.parse_args()
     global o_baseline, o_budget
     o_baseline, o_budget = os.path.abspath(o.baseline), o.budget
@@ -171,10 +207,14 @@ def main():
         exe = build(o.tree, os.path.join(o.out, "base-build.log"))
         if exe is None:
             sys.exit("the unmutated tree does not build")
-        base = harness(exe, os.path.join(o.out, "base"), o.seeds)
+        base = set() if o.no_harness else harness(exe, os.path.join(o.out, "base"), o.seeds)
         if base is None:
             sys.exit("the harness gave no summary on the unmutated build")
         print(f"base: {len(base)} finding kinds", flush=True)
+        if o.unit:
+            base_unit = unit(o.tree, os.path.join(o.out, "base-unit.log"), o.unit)
+            print(f"base: workspace tests {base_unit}", flush=True)
+            results.append({"id": "base", "what": "the unmutated tree", "result": "reference", "unit": base_unit})
         for mid, rel, old, new, what in MUTANTS:
             if o.only and mid not in o.only:
                 continue
@@ -195,17 +235,20 @@ def main():
                 if exe is None:
                     results.append({"id": mid, "what": what, "result": "does not build"})
                     continue
-                got = harness(exe, os.path.join(o.out, mid), o.seeds)
+                got = set() if o.no_harness else harness(exe, os.path.join(o.out, mid), o.seeds)
                 if got is None:
                     results.append({"id": mid, "what": what, "result": "harness gave no summary"})
                     continue
                 new_kinds = sorted(map(list, got - base), key=str)
                 crashed = [k for k in new_kinds if k[1] == "harness error"]
                 new_kinds = [k for k in new_kinds if k[1] != "harness error"]
-                verdict = "killed" if new_kinds else "survived, harness errors" if crashed else "survived"
+                verdict = "not judged (--no-harness)" if o.no_harness else \
+                    "killed" if new_kinds else "survived, harness errors" if crashed else "survived"
                 results.append({"id": mid, "what": what, "result": verdict, "harness_errors": crashed,
                                 "count": len(new_kinds), "checks": sorted({k[0] for k in new_kinds}),
                                 "by": new_kinds[:6], "seconds": round(time.monotonic() - t)})
+                if o.unit:
+                    results[-1]["unit"] = unit(o.tree, os.path.join(o.out, f"{mid}-unit.log"), o.unit)
             finally:
                 with open(path, "w", encoding="utf-8", newline="") as f:
                     f.write(text)

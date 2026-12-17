@@ -1,7 +1,7 @@
 """`run.py --candidate`: the gate for a release candidate, in one command on one build.
 
-Every check, deep, once per flag mode (default, `--experimental all`, `--goal size`, `--no-opt`), each with rc.4 as
-the baseline; then one verdict file, `verdict.json` and `verdict.txt`, which says for each oracle what it covers
+Every check, deep, once per flag mode (default, `--experimental all`, `--goal size`, `--no-opt`), each with the
+released build as the baseline (rc.5 by default, rc5.exe beside --exe; `--baseline rc4.exe` for rc.4); then one verdict file, `verdict.json` and `verdict.txt`, which says for each oracle what it covers
 and what it found in each mode, and for every regression entry of `corpus.py` whether it held. It records no
 timing (a run's own summaries, in one folder per mode, still have theirs).
 
@@ -25,7 +25,8 @@ COVERS = {
     "known": "regression: every defect found so far, each with its right outcome (corpus.py)",
     "verdicts": "(b) every right test passes, every wrong one fails, no right test is \"not run\" (feature programs)",
     "frozen": "(a) `compile` byte-identical with and without tests, helper and test-only package (feature programs)",
-    "vsrc4": "(c) the mode alone against rc.4 and against its source's values, default and `bots` worlds",
+    "vsrc4": "(c) the mode alone against the baseline (rc.5; the name is rc.4's) and against its source's values, "
+             "default and `bots` worlds",
     "noopt": "(d) optimised against --no-opt, simulated",
     "diag": "(e) language server and MCP diagnostics and verdicts equal the CLI's",
     "repeat": "(f) repeat compiles byte-identical, repeat test runs identical",
@@ -42,7 +43,7 @@ COVERS = {
     "left": "a `left` rule computes what the documented model says, and changes no other rule",
     "released": "the faults released in rc.4 stay fixed",
     "budgets": "programs within the Workshop limits compile and run right; over them, refused",
-    "sweep": "every public program: newly refused, newly accepted and changed text against rc.4",
+    "sweep": "every public program: newly refused, newly accepted and changed text against the baseline",
 }
 
 
@@ -99,7 +100,7 @@ def mode_report(summary):
 
 def gate(o):
     if not o.baseline:
-        print("run.py --candidate: needs rc.4 (--baseline, or rc4.exe beside --exe)", file=sys.stderr)
+        print("run.py --candidate: needs the released build (--baseline, or rc5.exe beside --exe)", file=sys.stderr)
         return 2
     out = os.path.abspath(o.out)
     os.makedirs(out, exist_ok=True)

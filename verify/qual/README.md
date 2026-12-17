@@ -31,7 +31,7 @@ how far it is every minute.
 
 | Option | |
 |---|---|
-| `--baseline PATH` | the released build, for what it accepted. Default: `rc4.exe` beside `--exe`. Without one `sweep` is listed as not run, and the run fails |
+| `--baseline PATH` | the released build, for what it accepted. Default: `rc5.exe` beside `--exe` (1.0.0-rc.5, since 17 December; before, `rc4.exe`). `--baseline .../rc4.exe` still compares with rc.4. Without one `sweep` is listed as not run, and the run fails |
 | `--sim PATH` | the build whose simulator runs the compiled text. Default: `--exe`. Use one fixed, newer build to compare old ones: rc.4's simulator has no dummy bots, so its `left` rules never run |
 | `--out DIR` | `summary.json`, `summary.txt` and a folder for each of the first 10 findings of a kind; nothing is kept of what passed. Default: under the temp folder |
 | `--flags="..."` | compiler flags put last on every compile, test, check, stats and explain of `--exe` and the baseline (the compiler takes the last one given), e.g. `--flags="--experimental all"`. Write it with `=`. Checks that compare flag sets of one build (`carry`'s optimised against `--no-opt`, `known` probes with their own flags) compare less under it |
@@ -49,7 +49,9 @@ build: LOW findings still open, and refusals the release notes accept.
 
 ## The checks
 
-**known** tries every finding of the three rounds and of this harness (`corpus.py`).
+**known** tries every finding of the three rounds and of this harness (`corpus.py`), and the guard probes P1 to P5
+(each kills a compiler-source mutant nothing else did; P3 is M16's and M18's program, P4 M21's, P5 M26's). P3 to P5
+hold on rc.4, rc.5, 2526f6b0 and the round builds a0489e1d, 0508e56b and 9752708e; P5 is "not run" on 27445ad3 to dec9ee20.
 Cannot see: anything else.
 
 **isolation** (1). A mode, and the same mode with tests: one, all, reversed, repeated, ignored, with other
@@ -142,8 +144,17 @@ known (N8b for text, N10 for E0303, else `rc.4 too`), one it lacks is new. The t
 mutant M17) are seeded cases. A program both sides refuse is counted by the code of the
 side without the unused packages (`pkggraph: both refuse E0xxx`, one example kept under `out/pkggraph/refused/`);
 since 17 December the generator gives a shared method name on a built-in or std type to one reached package only,
-so none is refused both ways (it was 17 of 159, all E0303, the language's own rule); then pairwise rows in fast (30), 3-wise in deep (125). Cannot see: Git dependencies,
+so none is refused both ways (it was 17 of 159, all E0303, the language's own rule); then pairwise rows in fast (33), 3-wise in deep. Cannot see: Git dependencies,
 more than four packages, the order of dependencies in `overrust.toml`.
+
+A second oracle in `pkggraph` (since 17 December, for gaps G-M16 and G-M18): the dimension `calls` gives an unused
+direct dependency (or, when the mode uses them all, one more declared for it, `tu`) a trait impl for Number,
+`fn {name}u(self) -> Number { return self + K; }`, and a second form of the mode calls it by method syntax
+(`p = 3.tku();`, also on a local and on `(1 + 2)`). I1 cannot judge that: without the package the mode does not
+compile. So the declared project is judged alone: it must compile, and simulated (1 s, default world) `p` must be
+3 + K, worked out in Python. A refusal the baseline has too is labelled `<baseline> too`; one it lacks, or a wrong
+value, is new. The seeded case `fixed/calls-unused` is M16's program. Not judged (counted) when the declared
+project is refused without the call too (an N10 clash). Fast: 16 of 33 rows have `calls`, 15 judged on rc.5.
 
 **verdicts** and E0476 (since 0508e56b): a test that "does not fit on the mode" is accepted when it is true: N
 needed, M left, N > M, M equal to 128 less the slots of that kind in the mode's compiled text (in the row's flags),
@@ -176,11 +187,18 @@ source (`forge.py`), never from the compiler. Its tests are `right_*` (assert th
 (off by one, or `assert(false)` for the failing shape). The oracles are checks of their own:
 
 **verdicts** (b). Every right test passes and every wrong one fails; a right test must never be "not run".
+A package with a rule has `{name}seen()`, what its rule did, and a right test reads it after `wait(1)`
+(`right_tk_rule` for the test-only package, a helper whose rules only a test's build has, gap G-M21;
+`right_kit_rule` for a package the mode and the tests share). Fast: 5 programs have a helper rule a test relies on.
+A test-only package with an initialised player variable has `tkmarks()`, the sum over all players, read by
+`right_tk_player` in a test of 2 players: 2 × (initial + 1), its `each_player` rule adding 1 (gap G-M26; 8 fast programs).
 At a limit a test's build may be refused when the message says so (E0306, E0309, E0500 to E0503: round 8 accepts
 it); one that says only "does not compile" is a note. A failure is labelled with a known defect by taking one
 feature away at a time (packages, pressure, flags, test shape): the label is the feature whose removal makes it go
 (R8-1 or R8-2 for packages, R8-3 for pressure, R7-1/R7-2 for flags, R7-3 for a test that writes, R6-3 for a std
-method name; in `frozen`: R4-2a for packages, R5-3 and N8 for method names). A failure no single
+method name; in `frozen`: R4-2a for packages, R5-3 and N8 for method names). Each of these is a right test "not
+run", so only a "not run" is labelled (since 17 December): a right test that runs and fails is always new, never R8-x
+because taking the packages away also takes the test away. A failure no single
 feature explains is a new finding. Cannot see: a wrong label when two features together cause it (then it is
 reported as new, never hidden).
 
@@ -213,42 +231,58 @@ with their item, `overrust.toml` stays whole), then over lines (`reduce.py`).
 
 ### Compiler-source mutation
 
-`mutate_src.py --tree DIR --baseline rc4.exe` makes 22 targeted faults in the test-build and isolation code of a
+`mutate_src.py --tree DIR [--baseline rc5.exe]` makes 27 targeted faults in the test-build and isolation code of a
 scratch worktree (`lower/testing.rs`, `lower/scan.rs`, `lib.rs` `optimize_ir`, the mode tree and E0476's place,
 `packages.rs` `prune` and its visible impls, the not-run comparison `mode_differs` and its caller, `stitch.rs`),
 builds each with `-j 4` (release, no LTO, incremental) and runs `known`, `verdicts`, `frozen`, `vsrc4`, `pkggraph`
 and `packages`. A mutant is killed when some case has a finding the unmutated build does not have there; a case the
 harness itself crashes on is listed apart (never a kill). Each build and run is one process tree, killed whole at
-its time limit, and no mutant starts with less than 5 GB free.
+its time limit, and no mutant starts with less than 5 GB free. `--unit SECONDS` also runs the workspace's own tests
+(`cargo test --release -j 4 --workspace`) on the unmutated tree and each mutant; `--no-harness` runs only those.
+The baseline defaults to rc.5 (`C:/OverRust-durable/bin/left-rounds/rc5.exe`).
 
-On 9752708e (rc.5 candidate code), 17 December, `--seeds 400`: **9 of 22 killed**, then M17 too once
-`pkggraph` had its seeded case `visible-costly` (10 of 22). `--seeds 30` gives the same, but M20 (see below).
-Evidence: `rc5-final/mutants/` in the durable evidence folder.
+On 2526f6b0 (the 1.0.0-rc.5 release code), 17 December, `--seeds 30`, baseline rc.5: **18 of 27 killed** (M26 once
+`right_tk_player` and P5 were added, see below). The unmutated reference has 7 finding kinds, all known: N2, R8-3c
+and N8b in `known`; N8b (`fixed/differs`) and N10 in three generated rows (0/7, 0/9, 0/13) in `pkggraph`. rc.5's run
+had N10 in one row: the `calls` dimension reshuffled the covering array. Rows 0/9 and 0/13 are N10's class with
+one of the two packages used (both give a built-in type `get`: E0303); rc.4 refuses them the same way.
+Evidence: `phase3-qual/gaps-2026-12-17/` in the durable evidence folder (rc.5's: `phase3-sim/rc5-final/mutants/`).
 
-| | Mutant | 9752708e |
-|---|---|---|
-| M1 | the not-run comparison ignores a test build with fewer rules | survived (guard only) |
-| M2 | the not-run comparison compares only the number of rules | survived (guard only) |
-| M3 | the not-run guard off | survived (guard only) |
-| M4 | the first test-only package shapes the mode | survived (equivalent since 56bfc568) |
-| M5 | tests' bodies count in the mode's decisions in a test build | survived (equivalent since 56bfc568) |
-| M6 | test bodies scanned with the mode's | survived (equivalent since 56bfc568) |
-| M7 | the test rule optimised with the mode (`mode_rules` not set) | killed: known R7-1..R7-4, verdicts |
-| M8 | `optimize_ir` keeps the test's rules in the mode's passes for a mode of one rule | survived (equivalent since 56bfc568) |
-| M9 | `compile`'s mode keeps the test-only packages | killed: frozen, known, verdicts |
-| M10 | `compile`'s mode keeps the tests | killed: frozen, known, packages, verdicts |
-| M11 | `prune` keeps unused package subroutines | killed: packages |
-| M12 | tests checked in `compile` leave their rules | survived (equivalent) |
-| M13 | the not-run comparison ignores the mode's variables and subroutines | survived (guard only) |
-| M14 | a visible impl whatever its type (`can_have` always true) | killed: known R10-1, R10-2, pkggraph |
-| M15 | `used[q]` dropped: an impl for another unused package's type is visible | killed: known R10-1, R10-2, pkggraph |
-| M16 | an impl for a built-in type is not visible | survived: **gap** |
-| M17 | globals, variables, rules, subroutines kept through a visible impl | killed: pkggraph `fixed/visible-costly` (added for it) |
-| M18 | visible impls not kept at all | survived: **gap** (M16's repro) |
-| M19 | an unused package keeps its functions, types and impls (N8's class) | killed: frozen, known, pkggraph |
-| M20 | E0476 at `Span::DUMMY`, not at the test | killed: verdicts (`fit span`), once it no longer crashed on `"file": null` |
-| M21 | a test's build leaves out the rules of packages only tests use | survived: **gap** |
-| M22 | a test's declared variables never the mode's | killed: known, verdicts |
+| | Mutant | 9752708e (rc.5 run) | 2526f6b0 (17 Dec, 30 seeds) | workspace tests |
+|---|---|---|---|---|
+| M1 | the not-run comparison ignores a test build with fewer rules | survived (guard only) | survived (guard only) | killed: `untested.rs` `mode_differs_catches_every_planted_difference` |
+| M2 | the not-run comparison compares only the number of rules | survived (guard only) | survived (guard only) | killed: the same, and the CLI's `testing::tests::a_build_that_changes_the_mode_is_not_run` |
+| M3 | the not-run guard off | survived (guard only) | survived (guard only) | killed: the CLI's `a_build_that_changes_the_mode_is_not_run` |
+| M4 | the first test-only package shapes the mode | survived (equivalent since 56bfc568) | survived (equivalent) | pass |
+| M5 | tests' bodies count in the mode's decisions in a test build | survived (equivalent since 56bfc568) | survived (equivalent) | pass |
+| M6 | test bodies scanned with the mode's | survived (equivalent since 56bfc568) | survived (equivalent; see below) | pass |
+| M7 | the test rule optimised with the mode (`mode_rules` not set) | killed: known R7-1..R7-4, verdicts | killed (22): known, verdicts | |
+| M8 | `optimize_ir` keeps the test's rules in the mode's passes for a mode of one rule | survived (equivalent since 56bfc568) | survived (equivalent) | pass |
+| M9 | `compile`'s mode keeps the test-only packages | killed: frozen, known, verdicts | killed (23): frozen, known, verdicts | |
+| M10 | `compile`'s mode keeps the tests | killed: frozen, known, packages, verdicts | killed (69): frozen, known, packages, verdicts | |
+| M11 | `prune` keeps unused package subroutines | killed: packages | killed (38): packages, pkggraph | |
+| M12 | tests checked in `compile` leave their rules | survived (equivalent) | survived (equivalent) | pass |
+| M13 | the not-run comparison ignores the mode's variables and subroutines | survived (guard only) | survived (guard only) | killed: `mode_differs_catches_every_planted_difference` |
+| M14 | a visible impl whatever its type (`can_have` always true) | killed: known R10-1, R10-2, pkggraph | killed (7): known, pkggraph | |
+| M15 | `used[q]` dropped: an impl for another unused package's type is visible | killed: known R10-1, R10-2, pkggraph | killed (7): known, pkggraph | |
+| M16 | an impl for a built-in type is not visible | survived: **gap** | **killed (17): known P3, pkggraph `calls` (15 generated rows and `fixed/calls-unused`)** | |
+| M17 | globals, variables, rules, subroutines kept through a visible impl | killed: pkggraph `fixed/visible-costly` | killed (1): pkggraph `fixed/visible-costly` | |
+| M18 | visible impls not kept at all | survived: **gap** | **killed (18): known P3, pkggraph `calls`** | |
+| M19 | an unused package keeps its functions, types and impls (N8's class) | killed: frozen, known, pkggraph | killed (13): frozen, known, pkggraph | |
+| M20 | E0476 at `Span::DUMMY`, not at the test | killed: verdicts (`fit span`) | killed (4): verdicts `fit span` | |
+| M21 | a test's build leaves out the rules of packages only tests use | survived: **gap** | **killed (4): known P4, verdicts `right_tk_rule` (3 rows)** | |
+| M22 | a test's declared variables never the mode's | killed: known, verdicts | killed (13): known, verdicts | |
+| M23 | `stitch`: a test's own variables get the mode's taken slots, not its free ones | (new) | killed (37): known, verdicts | |
+| M24 | `stitch`: a test that needs exactly the slots the mode leaves does not fit (off by one) | (new) | killed (6): known, verdicts | |
+| M25 | `stitch`: initial values of globals only the test has are not moved into it | (new) | killed (3): known R8-1, verdicts | |
+| M26 | `stitch`: a player variable only the test has is not seen as set (`Set Player Variable` form): its initial value is not moved | (new) | survived, a **gap**; then **killed (4): known P5, verdicts `right_tk_player` (3 rows)** | |
+| M27 | `stitch`: a call of the test's copy of a subroutine goes to the mode's subroutine of that number | (new) | killed (6): known R2-1a, R4-3, R6-2, R8-3b, verdicts | |
+
+Workspace tests (`--unit 1200 --no-harness`, release profile as the build, about 5 minutes a run): the
+unmutated tree passes; they kill all four guard-only mutants (the compiler's own tests plant differences in
+`mode_differs` and run the guard on hand-made builds, which no black-box program can) and none of the five
+equivalent ones. Every mutant of the 27 is thus killed by the harness or by the workspace tests, except M4, M5, M6,
+M8 and M12, which are equivalent.
 
 Guard only (M1 to M3, M13): since 56bfc568 a test's build *is* the mode's text with the test's rules after it
 (`stitch`), so `mode_differs` never fires on a right build; a fault in it shows only together with a fault in
@@ -261,31 +295,39 @@ test's own rules, whose text never ships. M9 is now killed on its own: `compile`
 tree fails or differs (`frozen`: the tests decide whether the mode compiles). M12 stays equivalent, for the same
 reason as before.
 
-Gaps, each with a program that kills the mutant (the unmutated build and rc.4 agree on it):
+M6 came out "killed" once in the full run, by one `packages` case (`tree/17`, "tests everywhere: refused": an
+`overrust.lock` with no `version = 1`) and 5 harness errors, all "waiting" (other sessions' `cargo` builds shared
+the machine). Run again alone it survives with no harness error: the refusal was a lock file left half written by a
+compile killed while it waited, not the mutant. M10's 35 harness errors in the same run are of the same kind; its kill
+(69 finding kinds) does not depend on them.
+
+The gaps of rc.5, closed (each program behaves rightly on rc.4, rc.5 and every round build since; the mutants get
+it wrong):
 - M16, M18: an unused dependency `tk` with `pub trait KT { fn zz(self) -> Number; } impl KT for Number { fn
-  zz(self) -> Number { return self + 1; } }` and the mode `global o: Number; rule "r" { o = 3.zz(); }`: compiles to
-  `Global.o = 4;`; the mutants refuse it (E0444). No oracle compiles a mode that calls a method of an unused
-  package's impl: `pkggraph` cannot (without the package the mode does not compile), so it belongs in `known` or a
-  `pkggraph` dimension that compares against rc.4 instead.
+  zz(self) -> Number { return self + 1; } }` and the mode `global o: Number; rule "r" { o = 3.zz(); }`: `Global.o = 4;`;
+  the mutants refuse it (E0444). Now `known` P3 and `pkggraph`'s `calls` dimension (judged by compiling and
+  simulating the declared project, against a value worked out in Python and against the baseline).
 - M21: a dependency `th` with `global seen: Number; rule "th set" { seen = 7; } pub fn get() -> Number { return
   seen; }`, named only in a test: `#[test] fn t() { wait(0.5); assert_eq(th::get(), 7); }` passes; the mutant fails
-  it. `verdicts` (forge) has no helper package with rules a test depends on, and `packages` has no test that reads
-  what a helper's rule does.
-- M20 was a gap in the harness, not the generator: `verdicts`' E0476 place oracle crashed on a diagnostic with
-  `"file": null`, so the fault came out as 4 harness errors and not as a finding (fixed: `c_verdicts.inside`).
+  it. Now `known` P4 and `verdicts`' generated `right_tk_rule` (forge: every package with a rule has `{name}seen()`).
+  `verdicts` labels only "not run" failures, so M21's failures are new findings, not R8-2.
+- M26 (found by the new `stitch` mutants): a dependency `th` with `player mark: Number = 5;` and `marks()`, the sum
+  over all players, named only in `#[test(players: 2)] fn t() { wait(0.5); assert_eq(th::marks(), 10); }`: passes on
+  rc.4, rc.5 and 2526f6b0; the mutant gives 0. Now `known` P5 and `verdicts`' generated `right_tk_player` (forge's
+  test-only package with an initialised player variable and its `each_player` rule: 2 × (initial + 1)).
 
 ### Open gaps (tracked until closed)
 
-The owner accepted these three for 1.0.0-rc.5 (2026-12-17) because their programs behave correctly on the
-released build (`rc5-2526f6b0.exe`: `Global.o = 4;`, and the M21 test passes). They stay open until an oracle
-kills each mutant, and must be resolved in Phase III. Close one by adding the check, rerunning
-`mutate_src.py --only Mxx` to a kill, and moving the row from here to the kill matrix.
+None. G-M16, G-M18 and G-M21, accepted for 1.0.0-rc.5 (2026-12-17), are closed on phase3/qual (17 December) by the
+checks above, each shown by `mutate_src.py --only Mxx` on 2526f6b0 and by the full 30-seed run. G-M26, found the
+same day, is closed the same way. A gap found later goes here: its program, the mutant, and the check it needs.
 
-| Gap | What is unguarded | The check it needs | Status |
+| Gap | What was unguarded | Closed by | Mutant run |
 |---|---|---|---|
-| G-M16 | a method of an unused package's impl for a built-in type, called in the mode | a seeded `known` case that must compile (M16's program), or a `pkggraph` dimension judged against rc.4 | open |
-| G-M18 | visible impls of an unused package kept at all | the same case as G-M16 | open |
-| G-M21 | the rules of a package only tests use, which a test relies on | a `verdicts` (forge) helper package whose rule a test reads, or a `packages` test that reads a helper's rule | open |
+| G-M16 | a method of an unused package's impl for a built-in type, called in the mode | `known` P3; `pkggraph` `calls` | killed, 17 cases |
+| G-M18 | visible impls of an unused package kept at all | the same | killed, 18 cases |
+| G-M21 | the rules of a package only tests use, which a test relies on | `known` P4; `verdicts` `right_tk_rule` | killed, 4 cases |
+| G-M26 | the initial value of a player variable only a test's package has | `known` P5; `verdicts` `right_tk_player` | killed, 4 cases |
 
 ## The release gate
 
@@ -384,6 +426,9 @@ with the newest simulator. `(note)` rows do not fail a build.
 | P1 | guard probe, no fault: a test-only package's uncalled vector function must not shape the test's build | . | . | . | . | . | . | . | . | . |
 | N8 | a dependency's `&mut self` method named like the mode's stops a struct local being folded | X | X | X | X | X | X | X | X | X |
 | P2 | guard probe for M4: a std method only a test reaches must not shape the test's build | . | . | . | . | . | . | X | . | . |
+| P3 | guard probe for M16, M18: a method of an unused dependency's impl for Number, called in the mode, is found | . | . | . | . | . | . | . | . | . |
+| P4 | guard probe for M21: a rule of a package only tests use runs in the test's build | . | . | . | . | . | . | . | . | . |
+| P5 | guard probe for M26: a player variable of a package only tests use has its initial value in a test (27445ad3 to dec9ee20: "not run", R8's class) | . | . | . | . | . | . | X | X | X |
 
 R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
@@ -562,7 +607,7 @@ Six workers, 16 December, Windows 11, other builds sometimes compiling on the sa
 The fast times are from the 16 December evening run (seven builds one after another, the old ones simulated
 with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.
 
-`--self-test`: 63 tests, 16 s, no compiler needed.
+`--self-test`: 70 tests, 17 s, no compiler needed.
 
 The dec9ee20 runs (17 December) are not measurements: other sessions' builds shared the machine. On a quieter
 machine later that day fast took 71 s with every oracle at its full fast size, so nothing was moved to deep.
@@ -587,8 +632,9 @@ machine later that day fast took 71 s with every oracle at its full fast size, s
 * `verdicts` labels by single-feature ablation; a fault that needs two features is reported as new, and a new
   fault that happens to vanish with one feature taken away gets that feature's known label. The labels say which
   feature, not which commit.
-* Compiler-source mutation (9752708e): 10 of 22 killed, five equivalent, four guard only (see above); three gaps
-  left: an unused package's impl called by method syntax (M16, M18) and a helper package's rule a test relies on (M21).
+* Compiler-source mutation (2526f6b0): 18 of 27 killed by the harness; the four guard-only survivors are killed by
+  the workspace's own tests, the five others are equivalent (see above). No open gap. `stitch.rs` is mutated in its
+  allocation, moving of initial values and renumbering (M21 to M27), not in its source map (`src`) or names.
 * Evaluation order is judged only where the evaluator and the program agree on it: N6 was found only by deep
   `solo` callers, so similar faults elsewhere may need deep mode.
 
