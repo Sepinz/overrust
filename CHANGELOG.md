@@ -49,6 +49,11 @@ version may change the language.
 
 ### Changed
 
+- `overrust help stats`, `help cost`, the command list and
+  docs/reference/README.md say why Workshop text is measured as written by
+  default (rc.5): the figures are those of the text the game will count when
+  pasted, and `--optimise` measures the text `compile` would write from it.
+  `help cost` lists `--optimise`, which it lacked. The default is unchanged.
 - `overrust cost` runs each scenario for 60 s unless `--seconds` says
   otherwise (it was 10 s, the default of `simulate` and `test`, which stay
   10 s): the flagship's 15 s warmup took the whole default run, which then

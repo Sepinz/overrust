@@ -13,7 +13,7 @@ COMMANDS:
     check     Report diagnostics only
     stats     Print element counts, variable use and timings (Workshop text as written)
     simulate  Compile and run in the simulator
-    cost      Profile elements, simulated work and server load
+    cost      Profile elements, simulated work and server load (Workshop text as written)
     explain   Show what optimisation saved or spent on each source line
     test      Run the program's #[test] functions in the simulator
     analyze   Find infinite loops, leaks, races and other server hazards
@@ -325,7 +325,14 @@ subroutine calls; `--json` has every rule in `rule_sizes`). The first line,
     compiled            OverRust (.ovr) and OverPy (.opy) source: compiled
                         (optimised unless --no-opt), and the output counted.
 
-`cost` measures Workshop text the same way.
+Workshop text is measured as written by default because that is the text
+the game will count when it is pasted: the figures are those of the file
+named, not of another text OverRust would write from it. `--optimise`
+measures that other text, the one `overrust compile FILE` writes, so the
+two can differ (redundant code folded or removed, a trailing `End`
+dropped). Before rc.5 the default was the optimised count; the change is
+explained in docs/qualification/errata-stats-as-written.md. `cost`
+measures Workshop text the same way.
 
 OPTIONS:
     --optimise            Measure Workshop text after the optimiser has been
@@ -395,8 +402,9 @@ OPTIONS:
 const COST: &str = "\
 overrust cost <FILE> [--seconds N] [--scenario LIST] [OPTIONS]
 
-Profiles FILE (Workshop text as it is written, unless --optimise; the
-report says which in its `mode`): its elements, the simulated work in each scenario and the
+Profiles FILE (Workshop text as it is written, unless --optimise, as
+`stats` does and for the same reason; the report says which in its
+`mode`): its elements, the simulated work in each scenario and the
 server load, kept apart; the costliest rules, conditions and actions; and
 suggested changes.
 
@@ -427,6 +435,10 @@ The server load is estimated only from prices measured in game: a prices
 file, or the built-in fitted table `fitted-2026-12-13` (below).
 
 OPTIONS:
+    --optimise            Profile Workshop text after the optimiser (also
+                          --optimize), as `overrust compile FILE` writes it;
+                          by default it is profiled as written. Source is
+                          always compiled
     --seconds <N>         How long each scenario runs (default 60: past a
                           warmup. A run that ends inside a wait begun at
                           the start, as a warmup's is, says so)
