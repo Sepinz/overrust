@@ -195,8 +195,8 @@ pub fn allocate(
     diags: &mut Diagnostics,
 ) -> AllocStats {
     let mut stats = AllocStats::default();
-    let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
-    let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
+    let mut global_names: Vec<Option<String>> = vec![None; l.room];
+    let mut player_names: Vec<Option<String>> = vec![None; l.room];
     for g in &l.globals {
         global_names[g.idx.0 as usize] = Some(int.resolve(g.name).to_string());
     }
@@ -294,7 +294,7 @@ pub fn allocate(
         }
         let total = next_pers;
         // Map logical slots to free Workshop indices.
-        let free: Vec<u16> = (0..MAX_VARS as u16)
+        let free: Vec<u16> = (0..names.len() as u16)
             .filter(|&i| names[i as usize].is_none())
             .collect();
         if total as usize > free.len() {

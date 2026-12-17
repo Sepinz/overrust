@@ -153,7 +153,7 @@ elements are in the caller's: price those calls with this table.
 |---|---:|---:|---:|---:|---:|---|
 | `fn living_enemies(p: Player) -> Array<Player>` | 5 | 0 | 0 | 0 | 0 | fixed |
 | `fn living_allies(p: Player) -> Array<Player>` | 7 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
-| `fn nearest_enemy(p: Player) -> Player` | 8 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
+| `fn nearest_enemy(p: Player) -> Player` | 13 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
 | `fn enemies_near(p: Player, radius: Number) -> Array<Player>` | 16 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |
 | `fn allies_near(p: Player, radius: Number) -> Array<Player>` | 18 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 3 times |
 | `fn last_alive(p: Player) -> Bool` | 12 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 2 times |

@@ -11,12 +11,14 @@ pub fn lerp(a: Number, b: Number, t: Number) -> Number {
     a + (b - a) * t
 }
 
-/// How far `x` is from `a` towards `b`: 0 at `a`, 1 at `b`.
+/// How far `x` is from `a` towards `b`: 0 at `a`, 1 at `b`. It divides
+/// by `b - a` without checking it: `a` must differ from `b`.
 pub fn inverse_lerp(a: Number, b: Number, x: Number) -> Number {
     (x - a) / (b - a)
 }
 
-/// `x` moved from the range `a`..`b` to the range `c`..`d`.
+/// `x` moved from the range `a`..`b` to the range `c`..`d`. It divides by
+/// `b - a` without checking it: `a` must differ from `b`.
 pub fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number {
     c + (x - a) * (d - c) / (b - a)
 }
@@ -47,7 +49,8 @@ pub fn sign(x: Number) -> Number {
     }
 }
 
-/// `x` rounded to the nearest multiple of `amount`.
+/// `x` rounded to the nearest multiple of `amount`, which must not be 0
+/// (it is not checked).
 pub fn snap(x: Number, amount: Number) -> Number {
     round_to_integer(x / amount, Rounding::ToNearest) * amount
 }

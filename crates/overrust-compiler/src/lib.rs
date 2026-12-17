@@ -32,6 +32,7 @@ mod skipif;
 pub mod srcmap;
 pub mod stdcosts;
 pub mod stdlib;
+mod stitch;
 pub mod strmerge;
 mod substitute;
 mod tables;
@@ -445,6 +446,23 @@ pub fn compile(
     loader: &dyn FileLoader,
     opts: Options,
 ) -> Compilation {
+    compile_full(sm, root, loader, opts, false).0
+}
+
+/// The final IR of a compilation, the packages its rules come from, and
+/// which of its variable slots (globals, players) hold a variable the
+/// source declares.
+type Kept = (overrust_workshop::Program, Vec<u16>, [Vec<bool>; 2]);
+
+/// [`compile`], and with `keep` the final IR it emitted, when it
+/// succeeded.
+fn compile_full(
+    sm: &mut SourceMap,
+    root: FileId,
+    loader: &dyn FileLoader,
+    opts: Options,
+    keep: bool,
+) -> (Compilation, Option<Kept>) {
     let mut diags = Diagnostics::new();
     let mut timings = Timings::default();
     let mut int = Interner::new();
@@ -475,7 +493,7 @@ pub fn compile(
         }
     };
     if diags.has_errors() {
-        return fail(diags, timings);
+        return (fail(diags, timings), None);
     }
 
     let t = Instant::now();
@@ -487,6 +505,7 @@ pub fn compile(
         translation: opts.translation,
         per_player: opts.per_player,
         account: opts.account,
+        roomy: opts.test.is_some() && !opts.debug_info,
     };
     // The mode never sees its tests; they are checked on their own.
     let mut tests_said = None;
@@ -496,10 +515,18 @@ pub fn compile(
     };
     if let Some(tested) = tested {
         let mut said = diags.clone();
-        lower::lower_with_test(&tested, &mut int, sm, &mut said, with);
+        // Checked for errors only. Whether a test fits in what the mode
+        // leaves is judged when it runs (`stitch`), so what only tests
+        // bring in (a helper package's variables) counts against no limit
+        // here: the mode compiles as if there were no tests (N7).
+        let checked = lower::With {
+            roomy: true,
+            ..with
+        };
+        lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
         // Errors are told once, as of the whole program.
         if said.has_errors() {
-            return fail(said, timings);
+            return (fail(said, timings), None);
         }
         tests_said = Some(said);
     }
@@ -510,7 +537,7 @@ pub fn compile(
     }
     timings.lower = t.elapsed();
     if diags.has_errors() {
-        return fail(diags, timings);
+        return (fail(diags, timings), None);
     }
 
     let t = Instant::now();
@@ -529,18 +556,20 @@ pub fn compile(
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {
-        return fail(diags, timings);
+        return (fail(diags, timings), None);
     }
 
     let t = Instant::now();
     let alloc = alloc::allocate(&mut lowered, &int, opts.isolate_locals, &mut diags);
     timings.alloc = t.elapsed();
     if diags.has_errors() {
-        return fail(diags, timings);
+        return (fail(diags, timings), None);
     }
 
     let t = Instant::now();
     let mut prog = std::mem::take(&mut lowered.b.prog);
+    // In a test's build, the test's own rules: they follow the mode's.
+    let tail = lowered.mode_rules.map(|n| lowered.rules.len() - n);
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.mode_rules = lowered.mode_rules;
     prog.subroutine_names = lowered.subroutine_names.clone();
@@ -561,7 +590,7 @@ pub fn compile(
         skipif::run(&mut prog);
     }
     let declared = |list: &[lower::VarInfo]| {
-        let mut v = vec![false; lower::MAX_VARS];
+        let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
             if let Some(x) = v.get_mut(usize::from(g.idx.0)) {
                 *x = true;
@@ -588,7 +617,29 @@ pub fn compile(
     let counts = count(&prog);
     let alloc = alloc.with_global_use(&prog, &names_before);
     fill_element_count(&mut prog, opts.mode_elements.unwrap_or(counts.elements));
-    if counts.elements > ELEMENT_LIMIT {
+    // A test runs on the mode as `compile` gives it (see `stitch`). The
+    // debugger's builds keep the program as lowered, whose debug
+    // information names the slots of this build.
+    let stitched = match tail {
+        Some(tail) if !opts.debug_info && !diags.has_errors() => {
+            let pk = &ast.packages;
+            match onto_mode(sm, root, loader, &opts, &prog, tail, &lowered, pk) {
+                Ok(p) => {
+                    prog = p;
+                    true
+                }
+                Err(why) => {
+                    diags.push(Diagnostic::error("E0476", why, Span::DUMMY));
+                    false
+                }
+            }
+        }
+        _ => false,
+    };
+    // The mode's limits were judged when it was compiled on its own; the
+    // test's rules run only in the simulator.
+    if stitched {
+    } else if counts.elements > ELEMENT_LIMIT {
         diags.push(
             Diagnostic::error(
                 "E0501",
@@ -601,7 +652,9 @@ pub fn compile(
             .with_help("run `overrust stats` to see which rules are heaviest"),
         );
     }
-    check_rule_sizes(&prog, &lowered.allows, &mut diags);
+    if !stitched {
+        check_rule_sizes(&prog, &lowered.allows, &mut diags);
+    }
     let debug = opts
         .debug_info
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
@@ -623,7 +676,13 @@ pub fn compile(
         .map(|r| (r.name.clone(), r.origin))
         .collect();
     diags.dedup();
-    Compilation {
+    let origins = if keep {
+        prog.origins.clone()
+    } else {
+        std::mem::take(&mut prog.origins)
+    };
+    let ok = output.is_some();
+    let c = Compilation {
         output,
         diags,
         counts,
@@ -633,13 +692,86 @@ pub fn compile(
         experimental: opts.experimental.enabled(),
         rules,
         lines,
-        origins: std::mem::take(&mut prog.origins),
+        origins,
         tests,
         analysis: summary,
         debug,
         packages,
         account,
-    }
+    };
+    let kept = (keep && ok).then(|| {
+        let mut pkgs: Vec<u16> = (prog.rules.iter())
+            .filter_map(|r| r.origin)
+            .map(|at| ast.packages.of(at))
+            .collect();
+        pkgs.sort_unstable();
+        pkgs.dedup();
+        let declared = [&lowered.globals, &lowered.players].map(|list| {
+            let mut v = vec![false; lower::TEST_ROOM];
+            for g in list.iter() {
+                if let Some(x) = v.get_mut(usize::from(g.idx.0)) {
+                    *x = true;
+                }
+            }
+            v
+        });
+        (prog, pkgs, declared)
+    });
+    (c, kept)
+}
+
+/// The test's build `prog`, whose last `tail` rules are the test's own,
+/// on the mode compiled as `compile` compiles it (with the Inspector on,
+/// as every test's build has it).
+#[allow(clippy::too_many_arguments)]
+fn onto_mode(
+    sm: &mut SourceMap,
+    root: FileId,
+    loader: &dyn FileLoader,
+    opts: &Options,
+    prog: &overrust_workshop::Program,
+    tail: usize,
+    lowered: &lower::Lowered,
+    pk: &overrust_syntax::ast::Packages,
+) -> Result<overrust_workshop::Program, String> {
+    let mut x = opts.experimental;
+    x.inspector_off = false;
+    let mode_opts = Options {
+        test: None,
+        debug_info: false,
+        account: false,
+        experimental: x,
+        ..*opts
+    };
+    let (c, mode) = compile_full(sm, root, loader, mode_opts, true);
+    let Some((mode, in_mode, declared)) = mode else {
+        let first = c
+            .diags
+            .list
+            .iter()
+            .find(|d| d.severity == overrust_syntax::diag::Severity::Error);
+        return Err(match first {
+            Some(d) => format!(
+                "the mode itself does not compile ({}: {})",
+                d.code, d.message
+            ),
+            None => "the mode itself does not compile".into(),
+        });
+    };
+    // A package's rules are in a build when that build uses the package:
+    // those of one the mode does not use are the test's helpers.
+    let helper = |at: Span| {
+        let p = pk.of(at);
+        p != 0 && !in_mode.contains(&p)
+    };
+    stitch::onto_mode(
+        mode,
+        prog,
+        tail,
+        [&lowered.globals, &lowered.players],
+        declared,
+        helper,
+    )
 }
 
 /// E0504: a value of a player event (`Event Player`, `Victim`, ...) in an

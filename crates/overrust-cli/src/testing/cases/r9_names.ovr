@@ -1,0 +1,18 @@
+global _tmp0: Number = 5;
+global o: Number;
+player pv: Number = 3;
+#[subroutine] fn bump() { wait(0.1); o += 1; }
+fn heavy(a: Number, b: Number) -> Number { let t = a * b + a; wait(0.1); return t + b * 2 + _tmp0; }
+rule "r" { wait(0.5); o = heavy(o + 1, 2) + heavy(3, o); bump(); }
+#[test(players: 1)]
+fn names_stay_apart() {
+    wait(1);
+    let before = _tmp0;
+    let x = heavy(2, 3);
+    assert_eq(x, 2 * 3 + 2 + 6 + 5);
+    assert_eq(_tmp0, before);
+    assert_eq(all_players(Team::AllTeams)[0].pv, 3);
+    let o0 = o;
+    bump();
+    assert_eq(o, o0 + 1);
+}

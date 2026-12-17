@@ -32,7 +32,9 @@ pub fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool {
     p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y && p.z >= lo.z && p.z <= hi.z
 }
 
-/// `v` turned by `degrees` around the vertical axis.
+/// `v` turned by `degrees` around the vertical axis. Positive degrees
+/// turn +x towards -z: `rotate_y(vector(1, 0, 0), 90)` is (0, 0, -1),
+/// the opposite way round from [`on_circle`].
 pub fn rotate_y(v: Vector, degrees: Number) -> Vector {
     vector(
         v.x * cos_deg(degrees) + v.z * sin_deg(degrees),
@@ -42,7 +44,8 @@ pub fn rotate_y(v: Vector, degrees: Number) -> Vector {
 }
 
 /// The point on a circle of `radius` around `center`, at `degrees`
-/// around it: for rings of spawn points or effects.
+/// around it: for rings of spawn points or effects. 0 degrees is +x from
+/// `center` and 90 is +z, the opposite way round from [`rotate_y`].
 pub fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector {
     center + vector(radius * cos_deg(degrees), 0, radius * sin_deg(degrees))
 }

@@ -318,8 +318,8 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn collect_struct_vars(
         &mut self,
         list: &[usize],
-        used_g: &mut [bool; MAX_VARS],
-        used_p: &mut [bool; MAX_VARS],
+        used_g: &mut [bool; TEST_ROOM],
+        used_p: &mut [bool; TEST_ROOM],
         mut next_g: usize,
         mut next_p: usize,
     ) {
@@ -361,10 +361,10 @@ impl<'a> Lowerer<'a> {
                 } else {
                     (&mut *used_p, &mut next_p)
                 };
-                while *next < MAX_VARS && used[*next] {
+                while *next < self.room && used[*next] {
                     *next += 1;
                 }
-                if *next >= MAX_VARS {
+                if *next >= self.room {
                     self.err(
                         "E0306",
                         format!(

@@ -328,3 +328,102 @@ fn path_dependencies_and_errors_name_the_manifest() {
             .contains("ext::")
     );
 }
+
+/// A package only tests use (helpers): its globals' and player variables'
+/// initial values, its subroutine and its rule are in the test's build,
+/// on the mode as `compile` gives it (rc.5 review, round 8). A mode that
+/// leaves too little room says how much the test needs.
+#[test]
+fn a_test_only_helper_package_runs_on_the_mode() {
+    let s = Sandbox::new("helper");
+    std::fs::create_dir_all(s.path("tk")).unwrap();
+    std::fs::create_dir_all(s.path("m")).unwrap();
+    let toml = |name: &str, entry: &str, deps: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\n\
+             entry = \"{entry}\"\n\n[dependencies]\n{deps}"
+        )
+    };
+    s.write("tk/overrust.toml", &toml("tk", "lib.ovr", ""));
+    s.write(
+        "tk/lib.ovr",
+        "global tcfg: Number = 10;\nplayer tp: Number = 7;\nglobal ticks: Number;\n\
+         #[subroutine] pub fn twice(n: Number) -> Number { wait(0.1); return n * 2 + tcfg; }\n\
+         pub fn cfg() -> Number { return tcfg; }\n\
+         pub fn tp_of(p: Player) -> Number { return p.tp; }\n\
+         pub fn ticked() -> Number { return ticks; }\n\
+         rule \"tk ticks\" { wait(0.3); ticks = 1; }\n",
+    );
+    s.write(
+        "m/overrust.toml",
+        &toml("m", "main.ovr", "tk = { path = \"../tk\" }\n"),
+    );
+    let test = "#[test(players: 2)]\nfn helper() {\n    wait(1);\n    assert_eq(tk::cfg(), 10);\n\
+                assert_eq(tk::twice(3), 16);\n\
+                assert_eq(tk::tp_of(all_players(Team::AllTeams)[0]), 7);\n\
+                assert_eq(tk::ticked(), 1);\n    assert_eq(o, 3);\n}\n";
+    s.write(
+        "m/main.ovr",
+        &format!("global o: Number;\nrule \"r\" {{ wait(0.5); o = 3; }}\n{test}"),
+    );
+    let out = s.ok("m", &["test"]);
+    assert!(out.contains("1 passed"), "{out}");
+    // Near the limit: the mode leaves two globals (the helper's three count
+    // when it is declared).
+    let globals: String = (0..122)
+        .map(|i| format!("global g{i}: Number = {i};\n"))
+        .collect();
+    let reads: String = (0..122).map(|i| format!("o += g{i}; ")).collect();
+    s.write(
+        "m/main.ovr",
+        &format!("global o: Number;\n{globals}rule \"r\" {{ wait(0.5); {reads}}}\n{test}"),
+    );
+    s.ok("m", &["compile", "-q", "--offline", "-o", "out.ow"]);
+    let o = s.run("m", &["test"]);
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(!o.status.success());
+    assert!(
+        out.contains("does not fit on the mode") && !out.contains("not run"),
+        "{out}"
+    );
+}
+
+/// N7: a package only tests use does not count against the mode's limits
+/// in `compile`; a test that does not fit in what the mode leaves says so.
+#[test]
+fn a_test_only_package_does_not_count_against_the_mode() {
+    let s = Sandbox::new("n7");
+    std::fs::create_dir_all(s.path("tk")).unwrap();
+    std::fs::create_dir_all(s.path("app")).unwrap();
+    s.write(
+        "tk/overrust.toml",
+        "[package]\nname = \"tk\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\nentry = \"lib.ovr\"\n",
+    );
+    s.write(
+        "tk/lib.ovr",
+        "global tkticks: Number;\npub fn tkf(n: Number) -> Number { tkticks += 1; return n + 1; }\n",
+    );
+    s.write(
+        "app/overrust.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\nentry = \"main.ovr\"\n\n\
+         [dependencies]\ntk = { path = \"../tk\" }\n",
+    );
+    let globals: String = (0..128)
+        .map(|i| format!("global g{i}: Number;\n"))
+        .collect();
+    let sets: String = (0..128).map(|i| format!("g{i} = {i}; ")).collect();
+    s.write(
+        "app/main.ovr",
+        &format!(
+            "{globals}rule \"r\" {{ {sets}}}\n#[test]\nfn t() {{ assert_eq(tk::tkf(2), 3); }}\n"
+        ),
+    );
+    s.ok("app", &["compile", "-q", "--offline", "-o", "out.ow"]);
+    let o = s.run("app", &["test"]);
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(!o.status.success());
+    assert!(
+        out.contains("it needs 1 global variable of its own, and the mode leaves 0"),
+        "{out}"
+    );
+}

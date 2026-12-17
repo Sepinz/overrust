@@ -131,7 +131,8 @@ struct Unnest<'a> {
 /// moved into temporaries.
 pub fn unnest(p: &mut Program, diags: &mut Diagnostics, types: bool) -> usize {
     let c = catalog();
-    let free: Vec<u16> = (0..128u16)
+    // A test's build may have more (`lower::TEST_ROOM`).
+    let free: Vec<u16> = (0..p.global_names.len().max(128) as u16)
         .filter(|&i| {
             p.global_names
                 .get(usize::from(i))

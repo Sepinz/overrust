@@ -99,10 +99,39 @@ that several players can be in it at once. To cover that, let the test
 cause the event whose rule runs it (`kill`, `damage`, ...) and check the
 result. The copies take subroutines and variables of the test build only.
 
-`overrust test` compares the mode's rules in each test's build with what
-`overrust compile` gives, the names the compiler makes apart. Should they
-ever differ, the test is not run and fails, naming the rule: a test never
-passes against a mode that is not the one shipped.
+A test's build is the mode exactly as `overrust compile` gives it, then
+the test's own rules: its rule, its copies of subroutines, and the rules of
+packages only tests use (helpers the mode never reads). The mode is compiled
+on its own first and left as it is; nothing the test adds is seen while it
+is compiled. The test's rules share with the mode only the variables the
+source declares, by name. Everything else they need (the copies'
+parameters and locals, the test's locals, the variables of a helper
+package the mode does not use) takes variables the mode leaves free, and
+subroutine numbers after the mode's. A helper's initial values are set by a
+rule of the test's that runs first, not in the mode's rules. A test that
+needs more variables or subroutines than the mode leaves fails before it
+runs, saying how many it needs and how many are left (E0476). Its
+elements do not count against the Workshop's limit: a test's build is only
+simulated, never pasted into the game, so a mode near 32,768 elements can
+still be tested. Only declared variables are shared by name: the names the
+compiler makes (`_tmp0`, `_hoist0`, a subroutine's parameters) never are.
+
+So a test checks two things differently. What it calls (a function, or
+its copy of a subroutine) is compiled into the test's own rules, without
+the passes that work over the whole mode (moving code out of loops,
+outlining, constant tables): it checks what that code computes, not the
+optimised form the mode ships. What it watches the mode do (a rule that
+runs on an event the test causes, a variable the mode sets) is the
+shipped code itself.
+
+`overrust test` still compares the mode's rules in each test's build with
+what `overrust compile` gives, the names the compiler makes apart. Should
+they ever differ, the test is not run and fails, naming the rule: a test
+never passes against a mode that is not the one shipped.
+
+The debugger (`overrust debug --test`) runs a test's build compiled as a
+whole, with its debug information, not put together this way, and says so
+when it starts: the mode's rules there may differ from what ships.
 
 ### Settings
 

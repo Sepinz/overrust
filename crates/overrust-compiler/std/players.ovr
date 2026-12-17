@@ -12,8 +12,15 @@ pub fn living_allies(p: Player) -> Array<Player> {
 }
 
 /// The living enemy nearest to `p`, or `null` when there is none.
+/// The game's `Closest Player To` counts dead players too (verified in
+/// game, G6), so this sorts the living enemies by distance and takes the
+/// first: 5 elements more than `Closest Player To` (see std-costs). Which
+/// of two enemies at the same distance it gives is not specified.
 pub fn nearest_enemy(p: Player) -> Player {
-    closest_player_to(position_of(p), opposite_team_of(team_of(p)))
+    first_of(
+        all_living_players(opposite_team_of(team_of(p)))
+            .sorted(|q| distance_between(position_of(q), position_of(p))),
+    )
 }
 
 /// Living enemies of `p` within `radius` of it.

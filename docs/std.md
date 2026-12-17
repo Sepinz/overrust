@@ -51,7 +51,7 @@ single value (not structs).
 * `fn count_where(arr, pred: fn(Any) -> Bool) -> Number`: How many elements of `arr` satisfy `pred`.
 * `fn any_where(arr, pred: fn(Any) -> Bool) -> Bool`: Whether `pred` holds for at least one element of `arr`.
 * `fn all_where(arr, pred: fn(Any) -> Bool) -> Bool`: Whether `pred` holds for every element of `arr` (true for an empty array).
-* `fn sum_by(arr, key: fn(Any) -> Number) -> Number`: The sum of `key` over the elements of `arr` (0 for an empty array).
+* `fn sum_by(arr, key: fn(Any) -> Number) -> Number`: The sum of `key` over the elements of `arr` (0 for an empty array). The game's arrays hold at most 1,000 elements, so that is the most it adds.
 
 <a id="stdmod-entity"></a>
 ## `std::entity`
@@ -144,7 +144,7 @@ variable itself, or write `create_hud_text` in your rule.
 
 * `fn team_scores()`: The two teams' scores at the top of the screen, for everyone: `3 - 1`.
 * `fn players_alive()`: Each team's living players, at the top of the screen: `4 v 2`.
-* `fn match_time()`: The match clock, in whole seconds, at the top right.
+* `fn match_time()`: A clock in whole seconds at the top right: the time since the game (the lobby's instance) began (`total_time_elapsed`), not since the match or a round began.
 
 <a id="stdmod-math"></a>
 ## `std::math`
@@ -154,12 +154,12 @@ inlined, and folds to a number when its arguments are constants.
 
 * `fn clamp(x: Number, lo: Number, hi: Number) -> Number`: `x` kept between `lo` and `hi`.
 * `fn lerp(a: Number, b: Number, t: Number) -> Number`: The value `t` of the way from `a` to `b` (`t` = 0 is `a`, 1 is `b`).
-* `fn inverse_lerp(a: Number, b: Number, x: Number) -> Number`: How far `x` is from `a` towards `b`: 0 at `a`, 1 at `b`.
-* `fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number`: `x` moved from the range `a`..`b` to the range `c`..`d`.
+* `fn inverse_lerp(a: Number, b: Number, x: Number) -> Number`: How far `x` is from `a` towards `b`: 0 at `a`, 1 at `b`. It divides by `b - a` without checking it: `a` must differ from `b`.
+* `fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number`: `x` moved from the range `a`..`b` to the range `c`..`d`. It divides by `b - a` without checking it: `a` must differ from `b`.
 * `fn approach(x: Number, target: Number, amount: Number) -> Number`: `x` moved towards `target` by at most `amount`, never past it.
 * `fn wrap(x: Number, n: Number) -> Number`: `x` wrapped into `0`..`n`, also when it is negative (the Workshop's `Modulo` keeps the sign of `x`).
 * `fn sign(x: Number) -> Number`: -1, 0 or 1, as `x` is negative, zero or positive.
-* `fn snap(x: Number, amount: Number) -> Number`: `x` rounded to the nearest multiple of `amount`.
+* `fn snap(x: Number, amount: Number) -> Number`: `x` rounded to the nearest multiple of `amount`, which must not be 0 (it is not checked).
 * `fn percent(part: Number, whole: Number) -> Number`: `part` as a whole-number percentage of `whole` (0 when `whole` is 0).
 * `fn between(x: Number, lo: Number, hi: Number) -> Bool`: Whether `x` lies between `lo` and `hi`, both included.
 
@@ -171,7 +171,7 @@ inlined where it is asked.
 
 * `fn living_enemies(p: Player) -> Array<Player>`: The living players of the team `p` is not on.
 * `fn living_allies(p: Player) -> Array<Player>`: The living players on `p`'s team, `p` left out.
-* `fn nearest_enemy(p: Player) -> Player`: The living enemy nearest to `p`, or `null` when there is none.
+* `fn nearest_enemy(p: Player) -> Player`: The living enemy nearest to `p`, or `null` when there is none. The game's `Closest Player To` counts dead players too (verified in game, G6), so this sorts the living enemies by distance and takes the first: 5 elements more than `Closest Player To` (see std-costs). Which of two enemies at the same distance it gives is not specified.
 * `fn enemies_near(p: Player, radius: Number) -> Array<Player>`: Living enemies of `p` within `radius` of it.
 * `fn allies_near(p: Player, radius: Number) -> Array<Player>`: Living allies of `p` within `radius` of it, `p` left out.
 * `fn last_alive(p: Player) -> Bool`: Whether `p` is the only living player of its team.
@@ -192,7 +192,7 @@ rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); 
 ```
 
 * `enum Phase`: Setup (before play), playing, or over.
-* `struct Round`: The phase, the round number (1 for the first) and when the phase began.
+* `struct Round`: The phase, the round number (1 for the first) and when the phase began. Make one with [`Round::new`]: a `Round` given no initial value is round 0, in setup since time 0, until `next` is called.
 * `Round::fn new() -> Self`: Round 1, in setup from now.
 * `Round::fn begin(&mut self)`: Starts play.
 * `Round::fn end(&mut self)`: Ends the round.
@@ -233,7 +233,7 @@ not free. Read it after something else that rules a player out first.
 * `Countdown::fn seconds_left(&self) -> Number`: Whole seconds until it ends, rounded up, for showing: 3, 2, 1, 0. A thousandth of a second (under a tick) is dropped first: the clock is a float, so a countdown started for 1 second can read a hair over 1, which would round up to 2.
 * `Countdown::fn is_running(&self) -> Bool`: Whether it is still running.
 * `Countdown::fn is_done(&self) -> Bool`: Whether it has ended.
-* `Countdown::fn extend(&mut self, seconds: Number)`: Adds `seconds` to a running countdown (subtracts, if negative).
+* `Countdown::fn extend(&mut self, seconds: Number)`: Adds `seconds` to a running countdown (subtracts, if negative). It moves the end whether or not the countdown is running, so on one that has ended it starts it again if the new end lies ahead.
 * `Countdown::fn show(&self, label: String)`: Shows `label` and the whole seconds left to everyone, at the top of the screen, for as long as the match lasts. It reads the countdown itself, so it follows every `start`, `stop` and `extend`, and the match clock does the counting: no rule runs each second.
 * `struct Cooldown`: An ability cooldown: ready, or cooling down until a moment.
 * `Cooldown::fn ready() -> Self`: A cooldown that is ready now.
@@ -241,7 +241,7 @@ not free. Read it after something else that rules a player out first.
 * `Cooldown::fn reset(&mut self)`: Makes it ready now.
 * `Cooldown::fn is_ready(&self) -> Bool`: Whether it is ready.
 * `Cooldown::fn remaining(&self) -> Number`: Seconds until it is ready; 0 when it is.
-* `Cooldown::fn fraction(&self, seconds: Number) -> Number`: How much of the cooldown is left as a fraction of `seconds` (1 just used, 0 ready): for a progress bar.
+* `Cooldown::fn fraction(&self, seconds: Number) -> Number`: How much of the cooldown is left as a fraction of `seconds` (1 just used, 0 ready): for a progress bar. It is more than 1 when the cooldown was used for longer than `seconds`, and `seconds` must not be 0 (it is not checked).
 * `Cooldown::fn show_bar(&self, label: String, seconds: Number)`: A progress bar on the left of the event player's screen, full when the cooldown is ready and refilling over `seconds` after it is used. For a player cooldown: call it once per player, on the variable itself, from an `on each_player` rule (`rule "Bars" on each_player { dash.show_bar("Dash", 6); }`).
 * `struct Stopwatch`: A stopwatch: the time since it was started.
 * `Stopwatch::fn started() -> Self`: A stopwatch started now.
@@ -299,8 +299,8 @@ shapes. All inlined.
 * `fn midpoint(a: Vector, b: Vector) -> Vector`: The point halfway between `a` and `b`.
 * `fn within(p: Vector, center: Vector, radius: Number) -> Bool`: Whether `p` is within `radius` of `center`.
 * `fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool`: Whether `p` is inside the box with opposite corners `lo` and `hi` (`lo` the smaller on every axis).
-* `fn rotate_y(v: Vector, degrees: Number) -> Vector`: `v` turned by `degrees` around the vertical axis.
-* `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector`: The point on a circle of `radius` around `center`, at `degrees` around it: for rings of spawn points or effects.
+* `fn rotate_y(v: Vector, degrees: Number) -> Vector`: `v` turned by `degrees` around the vertical axis. Positive degrees turn +x towards -z: `rotate_y(vector(1, 0, 0), 90)` is (0, 0, -1), the opposite way round from [`on_circle`].
+* `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector`: The point on a circle of `radius` around `center`, at `degrees` around it: for rings of spawn points or effects. 0 degrees is +x from `center` and 90 is +z, the opposite way round from [`rotate_y`].
 
 <a id="stdmod-zone"></a>
 ## `std::zone`
@@ -313,7 +313,7 @@ global point: Circle = Circle::at(vector(0, 0, 0), 8);
 rule "Contest" when point.held_by_one() { ... }
 ```
 
-* `struct Circle`: A circle on the ground: who stands within `radius` of `center`.
+* `struct Circle`: An area around `center`: who is within `radius` of it. The distance is measured in three dimensions (`distance_between`), so it is a sphere, not a column: a player who jumps, or stands on a floor above or below, counts by their straight-line distance to `center`.
 * `Circle::fn at(center: Vector, radius: Number) -> Self`: The circle of `radius` around `center`.
 * `Circle::fn contains(&self, p: Player) -> Bool`: Whether `p` is inside.
 * `Circle::fn players(&self, team: Team) -> Array<Player>`: The living players of `team` inside.

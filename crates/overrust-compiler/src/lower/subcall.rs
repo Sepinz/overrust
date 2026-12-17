@@ -337,7 +337,7 @@ impl<'a> Lowerer<'a> {
             self.fns[copy].for_init |= init;
             return copy;
         }
-        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+        if self.subroutine_names.len() >= self.room {
             let n = self.name(self.fn_decl(fi).name.sym).to_string();
             self.err(
                 "E0309",
@@ -404,7 +404,7 @@ impl<'a> Lowerer<'a> {
         if let Some(copy) = self.fns[fi].test_copy {
             return copy;
         }
-        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+        if self.subroutine_names.len() >= self.room {
             let n = self.name(self.fn_decl(fi).name.sym).to_string();
             self.err(
                 "E0309",

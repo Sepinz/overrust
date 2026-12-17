@@ -771,11 +771,11 @@ fn a_test_copy_keeps_self() {
     passes(src);
 }
 
-/// A test whose build does not compile says why, where `check` would
-/// not (here: the test's copies are more subroutines than the Workshop
-/// allows).
+/// A test that does not fit on the mode says so plainly, where `check`
+/// would not (here: the test's copies are more subroutines than the mode
+/// leaves).
 #[test]
-fn a_build_that_does_not_compile_says_why() {
+fn a_build_that_does_not_fit_says_why() {
     let mut src = String::from("global o: Number;\n");
     let calls: String = (0..126).map(|i| format!("s{i}(); ")).collect();
     for i in 0..126 {
@@ -787,7 +787,8 @@ fn a_build_that_does_not_compile_says_why() {
     let (h, ok) = report(&src, None);
     assert!(!ok);
     assert!(
-        h.contains("does not compile") && h.contains("error[E0309]"),
+        h.contains("it needs 126 subroutines of its own, and the mode leaves 2")
+            && !h.contains("not run"),
         "{h}"
     );
 }
@@ -830,4 +831,24 @@ fn constant_tables_leave_the_test_out() {
         ..Options::default()
     };
     passes_with(include_str!("cases/r7_1.ovr"), opts);
+}
+
+/// Round 9: on the frozen mode, only declared variables are shared by
+/// name. A user global named like a compiler temporary (`_tmp0`) is the
+/// mode's; the test's own temporaries and its copy's parameters get slots
+/// of their own; a mode player variable and a mode subroutine are reached
+/// by name. With every flag set the build must stay the same.
+#[test]
+fn only_declared_names_are_shared_with_the_mode() {
+    let src = include_str!("cases/r9_names.ovr");
+    passes_with(src, Options::default());
+    passes_with(src, goal("size"));
+    let x = overrust_compiler::experimental::Experimental::all();
+    passes_with(
+        src,
+        Options {
+            experimental: x,
+            ..Options::default()
+        },
+    );
 }

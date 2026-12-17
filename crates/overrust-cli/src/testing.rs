@@ -383,6 +383,14 @@ fn newly_shared(c: &Compilation, mode: &Compilation) -> Vec<String> {
 /// subroutine of its own, more subroutines), and saying nothing more
 /// would leave the user with no way on.
 fn not_compiled(c: &Compilation, sm: &SourceMap) -> String {
+    let errors: Vec<_> = (c.diags.list.iter())
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    // The test's own part does not fit on the mode (E0476): said as it is.
+    if !errors.is_empty() && errors.iter().all(|d| d.code == "E0476") {
+        let said: Vec<&str> = errors.iter().map(|d| d.message.as_str()).collect();
+        return said.join("; ");
+    }
     let mut out = String::from("does not compile");
     let errors = c
         .diags

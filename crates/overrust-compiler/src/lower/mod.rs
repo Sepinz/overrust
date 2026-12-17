@@ -4,7 +4,7 @@
 //! expression is checked and lowered to (hash-consed) IR at once, which keeps
 //! the compiler a single fast pass over the source.
 //!
-//! Locals are lowered to *virtual* variables (index >= 128) and assigned real
+//! Locals are lowered to *virtual* variables (index >= 256) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
 pub mod aliases;
@@ -51,10 +51,15 @@ use overrust_workshop::{
 
 pub const MAX_VARS: usize = 128;
 pub const MAX_SUBROUTINES: usize = 128;
+/// The variables and subroutines a test's build may use: past the
+/// Workshop's limits, for only the test's own part is kept, on the mode
+/// compiled apart, and that is where the limits are judged
+/// (`crate::stitch`). Subroutine numbers are one byte.
+pub const TEST_ROOM: usize = 255;
 pub const MAX_NAME_LEN: usize = 32;
 pub const MAX_RULE_NAME_LEN: usize = 128;
 /// Virtual (unallocated) variable indices start here.
-pub const VIRTUAL_BASE: u16 = 128;
+pub const VIRTUAL_BASE: u16 = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub enum ItemRef {
@@ -336,6 +341,9 @@ pub struct Lowerer<'a> {
     /// `--experimental packed-structs`: every struct-typed global and
     /// player variable is packed (A5).
     pub(crate) packed_all: bool,
+    /// Variables of each scope, and subroutines, this build may use:
+    /// [`MAX_VARS`], or [`TEST_ROOM`] in a test's build.
+    pub(crate) room: usize,
     /// The table `tr!` reads (`Options::translation`).
     pub(crate) translation: Option<&'static crate::po::Translation>,
     /// The tables `tr!` chooses among per player (`Options::per_player`).
@@ -609,6 +617,8 @@ pub struct Lowered {
     pub init_spans: Vec<Span>,
     /// Packed struct variables, by scope (each is one Workshop variable).
     pub struct_packed: [u32; 2],
+    /// Variables of each scope this build may use (see `Lowerer::room`).
+    pub room: usize,
     /// In a test's build, how many rules are the mode's: the test's
     /// copies and its rule come after them.
     pub mode_rules: Option<usize>,
@@ -633,6 +643,7 @@ pub fn lower_with_test(
         test: with.test,
         debug_info: with.debug_info,
         packed_all: with.packed_all,
+        roomy: with.roomy,
         translation: with.translation,
         per_player: with.per_player,
         account: with.account,
@@ -656,6 +667,9 @@ pub struct With {
     pub per_player: Option<&'static crate::viewer::PerPlayer>,
     /// Record what `overrust stats --by-function` needs ([`Lowered::fn_table`]).
     pub account: bool,
+    /// A test's build whose own part is kept on the mode compiled apart:
+    /// it may use [`TEST_ROOM`] variables and subroutines.
+    pub roomy: bool,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -681,6 +695,7 @@ struct Mode {
     test: Option<usize>,
     debug_info: bool,
     packed_all: bool,
+    roomy: bool,
     translation: Option<&'static crate::po::Translation>,
     per_player: Option<&'static crate::viewer::PerPlayer>,
     account: bool,
@@ -723,6 +738,7 @@ fn lower_by(
         test,
         debug_info,
         packed_all,
+        roomy,
         translation,
         per_player,
         account,
@@ -803,6 +819,7 @@ fn lower_by(
         vis: Vec::new(),
         debug_info,
         packed_all,
+        room: if roomy { TEST_ROOM } else { MAX_VARS },
         translation,
         per_player,
         per_player_noted: false,
@@ -953,6 +970,7 @@ fn lower_by(
             init_spans,
             struct_packed,
             mode_rules: l.mode_rules,
+            room: l.room,
         },
         index,
     ))
@@ -2177,8 +2195,8 @@ impl<'a> Lowerer<'a> {
         let ast = self.ast;
         self.collect_struct_names();
         // Pinned indices first so automatic allocation can avoid them.
-        let mut used_g = [false; MAX_VARS];
-        let mut used_p = [false; MAX_VARS];
+        let mut used_g = [false; TEST_ROOM];
+        let mut used_p = [false; TEST_ROOM];
         let mut pending_vars: Vec<(usize, bool, Option<u16>)> = Vec::new();
         // Variables of a struct type get their leaves' variables after
         // every other variable, which keeps those where they were.
@@ -2226,10 +2244,10 @@ impl<'a> Lowerer<'a> {
                     } else {
                         (&mut used_p, &mut next_p)
                     };
-                    while *next < MAX_VARS && used[*next] {
+                    while *next < self.room && used[*next] {
                         *next += 1;
                     }
-                    if *next >= MAX_VARS {
+                    if *next >= self.room {
                         self.err(
                             "E0306",
                             format!(
@@ -2310,7 +2328,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Fn(f) => {
                     let sub = if item.attr(self.sym.subroutine).is_some() && f.generics.is_empty() {
                         self.check_ident_name(f.name, "subroutine");
-                        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+                        if self.subroutine_names.len() >= self.room {
                             self.err(
                                 "E0309",
                                 format!(

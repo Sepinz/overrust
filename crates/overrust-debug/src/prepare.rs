@@ -214,6 +214,12 @@ fn settings_only(text: &str) -> bool {
     false
 }
 
+/// What the debugger says when it runs a test: its build is not the one
+/// `overrust test` runs.
+pub const TEST_BUILD_NOTE: &str = "note: the debugger runs this test compiled with the whole program, \
+     with debug information; `overrust test` runs it on the mode exactly as `compile` gives it, \
+     so the mode's rules here may differ from what ships";
+
 /// Compiles (or reads) a program for debugging.
 pub fn prepare(
     path: &str,
@@ -277,13 +283,16 @@ pub fn prepare(
         None => None,
     };
     let map = DebugMap::new(&c, &sm, &prog);
-    let warnings = c
+    let mut warnings: Vec<String> = c
         .diags
         .list
         .iter()
         .filter(|d| d.severity != Severity::Error)
         .map(|d| render(d, &sm, RenderOptions { color: false }))
         .collect();
+    if target.test.is_some() {
+        warnings.push(TEST_BUILD_NOTE.to_string());
+    }
     Ok(Prepared {
         launch: Launch {
             map: Arc::new(map),

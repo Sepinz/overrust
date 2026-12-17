@@ -927,7 +927,7 @@ impl Lowerer<'_> {
                 "a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"
             ));
         }
-        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+        if self.subroutine_names.len() >= self.room {
             self.err(
                 "E0309",
                 format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),

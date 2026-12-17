@@ -170,6 +170,34 @@ initial value, in a parameter's default or as `Self::f(..)`.
   method can assign its own local (`let mut t = 0; t += 1;` was refused
   with E0475, as in 1.0.0-rc.4). A test
   whose build does not compile now prints the errors and where they are.
+* **Changed:** a test's build is now the mode exactly as `compile` gives
+  it, compiled on its own and left as it is, then the test's own rules
+  (its rule, its copies of subroutines and the rules of packages only
+  tests use). These share only the declared variables with the mode, by
+  name; what else they need takes variables and subroutine numbers the
+  mode leaves free, and the initial values of a helper package the mode
+  does not use are set by a rule of the test's. So nothing a test adds can
+  change the mode, near the Workshop's limits included, and a test using
+  a helper package with initial values is no longer refused as "not run"
+  (rc.5 review, rounds 7 and 8). A test that needs more than the mode
+  leaves fails before it runs, saying how much it needs (E0476); a
+  test's elements do not count against the element limit, as its build
+  is only simulated. The debugger still runs a test's build compiled as a
+  whole, and now says so when it starts.
+  A package only tests use no longer counts against the mode's variable
+  limit in `compile` (it gave E0306, as in 1.0.0-rc.4; review N7).
+* **Fixed:** `std::players::nearest_enemy` could return a dead enemy, as
+  the game's `Closest Player To` counts dead players (G6, verified in
+  game). It now gives the nearest living enemy, as documented (also in
+  1.0.0-rc.4; rc.5 review). It costs 5 elements more (13 where it took 8
+  in docs/std-costs.md).
+* **Docs:** the standard library now says what some functions did
+  without saying: `zone::Circle` measures in three dimensions (a sphere);
+  `vec::rotate_y` and `vec::on_circle` turn opposite ways; `Countdown::extend`
+  restarts an ended countdown; `Cooldown::fraction` can exceed 1;
+  `inverse_lerp`, `remap` and `snap` do not check for division by zero;
+  `hud::match_time` counts from when the game began; a `Round` with no
+  initial value is round 0; `sum_by` adds at most 1,000 elements.
 * **Changed output at the default goal.** Values hoisted into temporaries
   now share global variables by lifetime, and the pass leaves one global
   free, so a mode uses fewer of them; and a move out of a loop that could
@@ -386,11 +414,20 @@ initial value, in a parameter's default or as `Self::f(..)`.
 
 ### Known issues
 
-It gives no wrong output; it refuses what it should not.
+None of these gives wrong output.
 
 * A struct named like a type parameter of a generic function or `impl`
   hides the parameter there, and calls through it are refused (E0440).
   Rename the struct or the parameter. In 1.0.0-rc.4 too.
+* The debugger (`overrust debug --test`, and editors through the debug
+  adapter) runs a test compiled with the whole program, with debug
+  information, not on the mode as `compile` gives it as `overrust test`
+  does, so the mode's rules it steps through may differ from what ships.
+  It says so when it starts.
+* A test's build is only simulated, never pasted: its own elements and
+  rule sizes are not counted against the Workshop's limits (E0501 and the
+  rule size check), so a mode near the limit can still be tested. Only
+  the mode, as `compile` gives it, is checked against them.
 
 ## [1.0.0-rc.4] - 2026-12-12
 
