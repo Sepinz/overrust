@@ -32,6 +32,10 @@ pub struct Target {
     pub stop_on_entry: bool,
     /// Compiler options (as `compile` takes them).
     pub optimize: bool,
+    /// `--goal`, as `compile` takes it.
+    pub goal: overrust_compiler::goal::Goal,
+    /// `--experimental`, as `compile` takes it.
+    pub experimental: overrust_compiler::experimental::Experimental,
 }
 
 /// A program ready to debug.
@@ -235,6 +239,8 @@ pub fn prepare(
     let root = sm.add(path.to_string(), text);
     let opts = |test| Options {
         optimize: target.optimize,
+        goal: target.goal,
+        experimental: target.experimental,
         debug_info: true,
         test,
         ..Options::default()

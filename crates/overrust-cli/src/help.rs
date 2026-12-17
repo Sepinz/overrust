@@ -590,6 +590,8 @@ OPTIONS:
     --stop-on-entry       Stop before the first action
     --commands <FILE>     Read the commands from FILE (`-`: stdin)
     --no-opt              Debug the unoptimised build
+    --goal <GOAL>         Debug the build of this goal, as `compile --goal`
+    --experimental <LIST> Debug the build with these flags (as `compile`)
 ";
 
 const TRACE: &str = "\
@@ -615,6 +617,9 @@ OPTIONS:
     --top <N>             Rows of each summary table (default 20)
     --message-format <F>  human (default) or json
     --no-opt              Trace the unoptimised build
+    --goal <GOAL>         Trace the build of this goal (size, balanced,
+                          speed or a number), as `compile --goal`
+    --experimental <LIST> Trace the build with these flags (as `compile`)
 ";
 
 const DAP: &str = "\

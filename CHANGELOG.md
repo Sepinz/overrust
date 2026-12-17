@@ -49,6 +49,10 @@ version may change the language.
 
 ### Changed
 
+- `overrust trace` and `overrust debug` take `--goal` and `--experimental`,
+  as `compile` does, and run that build (`trace game.ovr --goal size` lists
+  the `Skip If` the size goal writes for a one-action `If`). They took only
+  `--no-opt` before, so a trace of a size build was not possible.
 - `overrust help stats`, `help cost`, the command list and
   docs/reference/README.md say why Workshop text is measured as written by
   default (rc.5): the figures are those of the text the game will count when

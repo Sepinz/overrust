@@ -405,6 +405,7 @@ fn start_session(path: &std::path::Path, args: &Json) -> Result<(Repl, String), 
             // the entry, then go on unless asked to stay there.
             stop_on_entry: entry || !watches.is_empty(),
             optimize: args.get("optimize").as_bool().unwrap_or(true),
+            ..Target::default()
         },
     };
     let p = load(&run)?;

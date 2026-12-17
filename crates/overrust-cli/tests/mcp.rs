@@ -406,3 +406,61 @@ fn trace_prints_actions_and_changes() {
         "{text}"
     );
 }
+
+#[test]
+fn trace_builds_the_goal_and_flags_it_is_given() {
+    // A one-action `If` is a `Skip If` under `--goal size`.
+    let dir = std::env::temp_dir().join(format!("overrust-cli-{}-goal", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("goal.ovr");
+    std::fs::write(
+        &path,
+        "global n: Number = 0;\nglobal k: Number = 0;\n\
+         rule \"r\" {\n    if k == 0 {\n        n = 1;\n    }\n    wait(1);\n    k = 1;\n}\n",
+    )
+    .unwrap();
+    let path = path.to_string_lossy().into_owned();
+    let trace = |extra: &[&str]| {
+        let out = Command::new(EXE)
+            .args(["trace", &path, "--seconds", "0.1"])
+            .args(extra)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            out.status.success(),
+            "{extra:?}: {text}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        text
+    };
+    let default = trace(&[]);
+    assert!(
+        default.contains("  If\n") && !default.contains("Skip If"),
+        "{default}"
+    );
+    let size = trace(&["--goal", "size"]);
+    assert!(size.contains("  Skip If\n"), "{size}");
+    assert!(trace(&["--experimental", "outline"]).contains("ran 0.10 s"));
+    for (bad, want) in [
+        (
+            ["--goal", "tiny"],
+            "`--goal` takes size, balanced, speed or a number",
+        ),
+        (
+            ["--experimental", "nope"],
+            "unknown experimental flag `nope`",
+        ),
+    ] {
+        let out = Command::new(EXE)
+            .args(["trace", &path])
+            .args(bad)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(want),
+            "{bad:?}"
+        );
+    }
+}

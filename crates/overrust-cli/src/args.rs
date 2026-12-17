@@ -459,14 +459,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     }
                 }
             }
-            "--goal" => {
-                let v = it
-                    .next()
-                    .ok_or("`--goal` needs size, balanced, speed or a number")?;
-                opts.goal = overrust_compiler::goal::Goal::parse(&v).ok_or_else(|| {
-                    format!("`--goal` takes size, balanced, speed or a number, not `{v}`")
-                })?;
-            }
+            "--goal" => opts.goal = goal_arg(it.next())?,
             "--scenario" => {
                 let v = it
                     .next()
@@ -641,21 +634,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 only.push(("--tick-budget", &[Command::Analyze, Command::Check]));
             }
             "--experimental" => {
-                let list = it
-                    .next()
-                    .ok_or("`--experimental` needs a flag list (try `help`)")?;
-                if list == "help" {
+                if !experimental_arg(it.next(), &mut opts.experimental)? {
                     return Ok(Parsed::ExperimentalHelp);
-                }
-                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                    if let Some(w) = overrust_compiler::experimental::deprecation(name) {
-                        eprintln!("warning: {w}");
-                    }
-                    if !opts.experimental.enable(name) {
-                        return Err(format!(
-                            "unknown experimental flag `{name}` (try `--experimental help`)"
-                        ));
-                    }
                 }
             }
             "--verbose-syntax" => opts.emit.infix = false,
@@ -813,6 +793,36 @@ fn passes_help() -> String {
 
 /// Rows `stats --by-function` prints unless `--top` says otherwise.
 pub(crate) const STATS_TOP: usize = 20;
+
+/// The value of `--goal`.
+pub(crate) fn goal_arg(v: Option<String>) -> Result<overrust_compiler::goal::Goal, String> {
+    let v = v.ok_or("`--goal` needs size, balanced, speed or a number")?;
+    overrust_compiler::goal::Goal::parse(&v)
+        .ok_or_else(|| format!("`--goal` takes size, balanced, speed or a number, not `{v}`"))
+}
+
+/// Turns on the flags `--experimental` lists in `e`; false for
+/// `--experimental help`, which asks for the list instead.
+pub(crate) fn experimental_arg(
+    list: Option<String>,
+    e: &mut overrust_compiler::experimental::Experimental,
+) -> Result<bool, String> {
+    let list = list.ok_or("`--experimental` needs a flag list (try `help`)")?;
+    if list == "help" {
+        return Ok(false);
+    }
+    for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        if let Some(w) = overrust_compiler::experimental::deprecation(name) {
+            eprintln!("warning: {w}");
+        }
+        if !e.enable(name) {
+            return Err(format!(
+                "unknown experimental flag `{name}` (try `--experimental help`)"
+            ));
+        }
+    }
+    Ok(true)
+}
 
 /// The longest simulation `--seconds` asks for: ten million ticks.
 pub(crate) const MAX_SECONDS: f64 = 160_000.0;
