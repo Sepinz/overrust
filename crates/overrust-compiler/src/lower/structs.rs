@@ -131,6 +131,15 @@ impl Val {
             Val::S(_, t) | Val::A(t, _) => *t,
         }
     }
+
+    /// The single value, or `null` of the error type for a struct (one
+    /// was not asked for, so an error has been reported).
+    pub fn scalar_or_error(self, null: ExprId) -> (ExprId, Type) {
+        match self {
+            Val::S(e, t) => (e, t),
+            Val::A(..) => (null, Type::ERROR),
+        }
+    }
 }
 
 /// Workshop variable names are at most 32 characters.
@@ -915,14 +924,31 @@ impl<'a> Lowerer<'a> {
                 let v = self.method_call_val(*recv, *method, args, span, false)?;
                 self.expect_agg(v, expected, span)
             }
-            ExprKind::If { bind: Some(_), .. } | ExprKind::If { pat: Some(_), .. } => {
-                self.err(
-                    "E0335",
-                    "an `if let` cannot produce a struct value yet",
-                    span,
-                )
-                .with_help("use an `if let` statement that assigns a variable");
-                None
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind,
+                pat,
+            } if bind.is_some() || pat.is_some() => {
+                if self.refuse_merge_here("an `if let`", span) {
+                    return None;
+                }
+                let want = expected
+                    .filter(|t| t.is_struct())
+                    .or_else(|| self.peek_struct(*then))
+                    .or_else(|| self.peek_struct(*els));
+                let v = match (bind, pat) {
+                    (Some(name), _) => self.if_let_val(*name, *cond, *then, *els, want, span, true),
+                    (None, Some(pat)) => {
+                        self.enum_if_let_val(*pat, *cond, *then, *els, want, span, true)
+                    }
+                    (None, None) => unreachable!("an `if let` has a pattern"),
+                };
+                match v {
+                    Val::A(t, l) => Some((t, l)),
+                    Val::S(..) => None,
+                }
             }
             ExprKind::If {
                 cond,
@@ -958,10 +984,17 @@ impl<'a> Lowerer<'a> {
                 Some((tt, out))
             }
             ExprKind::Array(elems) => self.struct_array_literal(elems, expected, span),
-            ExprKind::Match { .. } => {
-                self.err("E0335", "a `match` cannot produce a struct value yet", span)
-                    .with_help("use `if` / `else`, or a `match` statement that assigns a variable");
-                None
+            ExprKind::Match { scrutinee, arms } => {
+                if self.refuse_merge_here("a `match`", span) {
+                    return None;
+                }
+                let want = expected
+                    .filter(|t| t.is_struct())
+                    .or_else(|| arms.iter().find_map(|a| self.peek_struct(a.value)));
+                match self.match_val(*scrutinee, arms, want, span, true) {
+                    Val::A(t, l) => Some((t, l)),
+                    Val::S(..) => None,
+                }
             }
             _ => {
                 let (_, t) = self.expr(e, expected);
@@ -973,6 +1006,37 @@ impl<'a> Lowerer<'a> {
                 }
                 None
             }
+        }
+    }
+
+    /// A `match` or an `if let` that produces a struct, or an enum, needs
+    /// statements to run only the arm taken (E0335 where there is no place
+    /// for one: a condition, which the game evaluates again and again, or
+    /// a closure). True if it was refused.
+    fn refuse_merge_here(&mut self, what: &str, span: Span) -> bool {
+        if !self.in_condition && self.lambda_depth == 0 {
+            return false;
+        }
+        self.err(
+            "E0335",
+            format!("{what} that produces a struct or enum value cannot be used in a condition or a closure"),
+            span,
+        )
+        .with_note("its fields are chosen by statements before this one, and a condition or a closure has none")
+        .with_help("store the value in a `let` first, outside the condition or closure");
+        true
+    }
+
+    /// An arm's value of a `match` or `if let`: the fields of a struct
+    /// when `agg`, else a single value.
+    pub(crate) fn arm_val(&mut self, e: AstExpr, expected: Option<Type>, agg: bool) -> Val {
+        if !agg {
+            let (x, t) = self.expr(e, expected);
+            return Val::S(x, t);
+        }
+        match self.agg(e, expected.filter(|t| t.is_struct())) {
+            Some((t, l)) => Val::A(t, l),
+            None => Val::S(self.b.null(), Type::ERROR),
         }
     }
 
