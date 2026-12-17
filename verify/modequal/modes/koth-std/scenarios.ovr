@@ -269,3 +269,23 @@ fn scen_bot_churn() {
     }
     assert_eq(text_count(), before, "a leaver's HUD text is not left behind");
 }
+
+#[test(players: 2, seconds: 30)]
+fn scen_time_up_lead() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(b, FAR);
+    place(a, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 1);
+    // A final blow on the hill counts two seconds of hill time.
+    let before = a.hill_time;
+    kill(b, a);
+    wait(0.5);
+    assert(a.hill_time >= before + 2, "a kill on the hill adds hill time");
+    wait(2);
+    assert(score1 > score2);
+    set_match_time(1);
+    wait(3);
+    assert(round.is_over(), "time up ends the round");
+}

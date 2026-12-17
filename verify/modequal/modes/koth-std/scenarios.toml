@@ -211,3 +211,14 @@ max_texts = 8
 action = "Create HUD Text"
 text = "Time on hill"
 count = 7
+
+[[scenario]]
+test = "scen_time_up_lead"
+covers = "match end (time up, a team ahead)"
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+count = 1
+[[scenario.log]]
+action = "Declare Round Draw"
+max = 0

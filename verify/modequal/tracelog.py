@@ -56,7 +56,7 @@ def actions(trace):
 def match(log, expect):
     """How many actions of the log an expectation names, and whether the count is allowed.
     An expectation: action (exact name), text (a substring of its arguments), thread (a substring of its
-    thread), after / before (seconds), and min / max / count (count sets both); min is 1 by default."""
+    thread), after / before (seconds), and min / max / count (count sets both); min is 1 by default, 0 when only max is given."""
     n = 0
     for t, action, args, thread in log:
         if expect.get("action") and action != expect["action"]:
@@ -70,7 +70,7 @@ def match(log, expect):
         if "before" in expect and t > expect["before"]:
             continue
         n += 1
-    lo = expect.get("count", expect.get("min", 1))
+    lo = expect.get("count", expect.get("min", 0 if "max" in expect else 1))
     hi = expect.get("count", expect.get("max"))
     return n, n >= lo and (hi is None or n <= hi)
 
@@ -86,7 +86,7 @@ def describe(expect):
     if "count" in expect:
         parts.append(f'exactly {expect["count"]} time(s)')
     else:
-        lo, hi = expect.get("min", 1), expect.get("max")
+        lo, hi = expect.get("min", 0 if "max" in expect else 1), expect.get("max")
         parts.append(f"{lo} to {hi} time(s)" if hi is not None else f"at least {lo} time(s)")
     return " ".join(parts)
 
