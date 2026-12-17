@@ -924,8 +924,10 @@ it runs, so the compiler keeps this order itself:
 * When a later operand calls a function with statements, an earlier
   operand those statements could change is stored in a temporary first.
 * When the right side of `&&`/`||` or a branch of `if`/`match` calls a
-  function that changes anything outside its own locals, the value is
-  computed by an `If` action, so the call runs only when it is taken.
+  function that changes anything outside its own locals, or whose
+  statements loop or branch, the value is computed by an `If` action, so
+  the call runs only when it is taken. Only straight-line statements that
+  write the branch's own locals run whether it is taken or not.
 * An expression function that reads a parameter twice gets a random
   argument in a temporary, so it is drawn once. Conditions and closures
   cannot hold temporaries, so there it is an error (E0460).

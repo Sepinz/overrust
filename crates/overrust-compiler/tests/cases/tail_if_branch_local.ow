@@ -6,7 +6,8 @@ variables
 		2: flag
 		3: _tmp0
 		4: _tmp1
-		5: _hoist5
+		5: _tmp2
+		6: _tmp3
 }
 
 rule("OverRust: initialize globals")
@@ -31,11 +32,16 @@ rule("if value")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 4, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 1);
+			Global._tmp0 = 0;
+			For Global Variable(_tmp2, 0, 4, 1);
+				Global._tmp0 += Global._tmp2;
+			End;
+			Global._tmp1 = Global._tmp0;
+		Else;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+		Global.out = Global._tmp1;
 	}
 }
 
@@ -63,11 +69,16 @@ rule("tail if")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 4, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 1);
+			Global._tmp0 = 0;
+			For Global Variable(_tmp2, 0, 4, 1);
+				Global._tmp0 += Global._tmp2;
+			End;
+			Global._tmp1 = Global._tmp0;
+		Else;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+		Global.out = Global._tmp1;
 	}
 }
 
@@ -95,11 +106,16 @@ rule("and")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 4, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 1);
+			Global._tmp0 = 0;
+			For Global Variable(_tmp2, 0, 4, 1);
+				Global._tmp0 += Global._tmp2;
+			End;
+			Global._tmp1 = Global._tmp0 > 3;
+		Else;
+			Global._tmp1 = False;
 		End;
-		Global.flag = (Global.c == 1) && (Global._tmp0 > 3);
+		Global.flag = Global._tmp1;
 	}
 }
 
@@ -112,11 +128,16 @@ rule("or")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 4, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 0);
+			Global._tmp1 = True;
+		Else;
+			Global._tmp0 = 0;
+			For Global Variable(_tmp2, 0, 4, 1);
+				Global._tmp0 += Global._tmp2;
+			End;
+			Global._tmp1 = Global._tmp0 > 3;
 		End;
-		Global.flag = (Global.c == 0) || (Global._tmp0 > 3);
+		Global.flag = Global._tmp1;
 	}
 }
 
@@ -129,12 +150,18 @@ rule("struct if")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 3, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 1);
+			Global._tmp0 = 0;
+			For Global Variable(_tmp3, 0, 3, 1);
+				Global._tmp0 += Global._tmp3;
+			End;
+			Global._tmp1 = Global._tmp0;
+			Global._tmp2 = 1;
+		Else;
+			Global._tmp1 = 0;
+			Global._tmp2 = 2;
 		End;
-		Global._hoist5 = Global.c == 1;
-		Global.out = (Global._hoist5 ? Global._tmp0 : 0) + (Global._hoist5 ? 1 : 2);
+		Global.out = Global._tmp1 + Global._tmp2;
 	}
 }
 
@@ -147,11 +174,17 @@ rule("struct tail if")
 
 	actions
 	{
-		Global._tmp0 = 0;
-		For Global Variable(_tmp1, 0, 3, 1);
-			Global._tmp0 += Global._tmp1;
+		If(Global.c == 1);
+			Global._tmp0 = 0;
+			For Global Variable(_tmp3, 0, 3, 1);
+				Global._tmp0 += Global._tmp3;
+			End;
+			Global._tmp1 = Global._tmp0;
+			Global._tmp2 = 1;
+		Else;
+			Global._tmp1 = 0;
+			Global._tmp2 = 2;
 		End;
-		Global._hoist5 = Global.c == 1;
-		Global.out = (Global._hoist5 ? Global._tmp0 : 0) + (Global._hoist5 ? 1 : 2);
+		Global.out = Global._tmp1 + Global._tmp2;
 	}
 }

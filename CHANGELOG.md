@@ -31,6 +31,16 @@ version may change the language.
   element's fields are now read before a later element's statements run,
   as struct-literal fields and function arguments already were.
   tests/behaviour/array_literal_order.ovr checks 7 cases in every mode.
+* **Fixed: a branch not taken could run a loop.** A value `match`, `if`,
+  `&&` or `||` ran every branch's statements when they wrote only the
+  branch's own locals, so in `match k { 0 => 0, _ => halvings(k) }` the
+  loop in `halvings` ran for `k == 0`, never ended, and the server crashed
+  (too many actions in one tick). Only straight-line writes of a branch's
+  own locals still run whether it is taken or not; a branch with a loop or
+  an `If` is an `If` statement and runs only when taken, for struct values
+  too. tests/behaviour/untaken_arms.ovr checks 7 cases in every mode.
+  Programs with such a branch compile to an `If` there (a few elements
+  more: tests/behaviour/checks.ovr grows by 8).
 
 ## [1.0.0-rc.5] - 2026-12-17
 
