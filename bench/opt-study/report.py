@@ -132,14 +132,14 @@ def main() -> int:
 
     # Prototypes.
     print("\n### prototypes on the default build (against its round trip)")
-    print("| variant | programs changed | elements | vs | globals freed | players freed | work units | "
-          "behaviour same / checked |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|")
+    print("| variant | programs changed | elements | vs | globals freed | players freed | subroutines freed |"
+          " work units | fitted load | behaviour same / checked |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     have = [v for v in ok.values() if (v.get("proto") or {}).get("roundtrip", {}).get("stats")]
     eb = sum(v["proto"]["roundtrip"]["stats"]["elements"] for v in have)
     for p in PROTOS:
-        de = dg = dp = 0
-        dw = 0.0
+        de = dg = dp = ds = 0
+        dw = dl = 0.0
         changed = same = checked = 0
         diff_worlds = Counter()
         for v in have:
@@ -151,14 +151,18 @@ def main() -> int:
             de += e["stats"]["elements"] - b["stats"]["elements"]
             dg += (b["stats"]["globals"] or 0) - (e["stats"]["globals"] or 0)
             dp += (b["stats"]["players"] or 0) - (e["stats"]["players"] or 0)
+            ds += (b["stats"]["subs"] or 0) - (e["stats"]["subs"] or 0)
             wb, we = b.get("work"), e.get("work")
             if wb and we and not wb["clipped"] and not we["clipped"]:
                 dw += we["units"] - wb["units"]
+                if we.get("fitted_load") is not None and wb.get("fitted_load") is not None:
+                    dl += we["fitted_load"] - wb["fitted_load"]
             if "same" in e:
                 checked += 1
                 same += bool(e["same"])
                 diff_worlds.update(e.get("differs_in", []))
-        print(f"| {p} | {changed} | {de:+,} | {pct(eb + de, eb)} | {dg} | {dp} | {dw:+,.1f} | {same}/{checked} |"
+        print(f"| {p} | {changed} | {de:+,} | {pct(eb + de, eb)} | {dg} | {dp} | {ds} | {dw:+,.1f} | {dl:+.3f} |"
+              f" {same}/{checked} |"
               + (f" differs in {dict(diff_worlds)}" if diff_worlds else ""))
     print(f"(base: {len(have)} programs, {eb:,} elements)")
 
