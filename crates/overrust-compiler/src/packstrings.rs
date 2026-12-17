@@ -62,9 +62,14 @@ fn allowed(c: char) -> bool {
 /// `String Split` is not in the simulator's work model). That is any
 /// expression inside a `While` or `For` (condition, bounds and body), a
 /// closure of an array function (`Filtered Array`, `Mapped Array`, ...), a
-/// rule that jumps back with `Loop` or `Loop If`, and, when any of these
-/// calls or starts a subroutine, every subroutine's rules. An expression
-/// shared between such a place and another stays as written in both.
+/// rule that jumps back with `Loop` or `Loop If`, a rule's conditions (each
+/// check evaluates them), the condition and timeout of `Wait Until`, the
+/// arguments of an action with a re-evaluation option (HUD and in-world
+/// text, effects, icons, chases, facing, throttle, acceleration, damage and
+/// healing modifications: the game evaluates them again while they last),
+/// and, when any of these calls or starts a subroutine, every subroutine's
+/// rules. An expression shared between such a place and another stays as
+/// written in both.
 pub fn run(prog: &mut Program, skip_hot: bool) -> usize {
     let hot = if skip_hot {
         hot_exprs(prog)
@@ -96,9 +101,24 @@ fn hot_exprs(prog: &Program) -> Set<ExprId> {
                 .collect()
         })
         .collect();
+    // Actions whose arguments the game evaluates again and again: a
+    // parameter named `reevaluation`, or typed by an enum that is one.
+    let reeval: Vec<bool> = cat
+        .actions
+        .iter()
+        .map(|f| {
+            f.params.iter().any(|p| {
+                p.name.contains("reevaluation")
+                    || matches!(p.ty.base, overrust_catalog::BaseTy::Literal(e)
+                        if cat.enum_(e).name.ends_with("Reevaluation"))
+            })
+        })
+        .collect();
     let mut cx = Hot {
         prog,
         closures,
+        reeval,
+        wait_until: cat.must_action("wait_until"),
         hot: Set::default(),
         seen: Set::default(),
         calls: false,
@@ -106,7 +126,7 @@ fn hot_exprs(prog: &Program) -> Set<ExprId> {
     for r in &prog.rules {
         let looping = has_loop(&r.actions);
         for &c in &r.conditions {
-            cx.expr(c, false);
+            cx.expr(c, true);
         }
         cx.block(&r.actions, looping);
     }
@@ -147,6 +167,9 @@ fn has_loop(stmts: &[Stmt]) -> bool {
 struct Hot<'a> {
     prog: &'a Program,
     closures: Vec<Vec<usize>>,
+    /// By action: it has a re-evaluation option.
+    reeval: Vec<bool>,
+    wait_until: overrust_catalog::ActionId,
     hot: Set<ExprId>,
     /// Visited as (expression, hot), so each is walked once each way.
     seen: Set<(ExprId, bool)>,
@@ -162,8 +185,9 @@ impl Hot<'_> {
                     if hot && (*id == sp.call_subroutine || *id == sp.start_rule) {
                         self.calls = true;
                     }
+                    let again = hot || self.reeval[usize::from(id.0)] || *id == self.wait_until;
                     for &a in args.iter() {
-                        self.expr(a, hot);
+                        self.expr(a, again);
                     }
                 }
                 Stmt::If {
@@ -320,7 +344,7 @@ fn pack(b: &mut Builder, e: ExprId) -> Option<ExprId> {
 }
 
 /// The text of `Custom String("text")` with no arguments, if it is one
-/// written with the characters the packing keeps.
+/// written with the characters the packing keeps, and not only spaces.
 fn plain(b: &overrust_workshop::build::Builder, e: ExprId) -> Option<String> {
     let sp = Special::get();
     let Expr::Value(v, args) = b.get(e) else {
@@ -338,5 +362,93 @@ fn plain(b: &overrust_workshop::build::Builder, e: ExprId) -> Option<String> {
             _ => return None,
         }
     }
-    (!t.is_empty() && t.chars().all(allowed)).then(|| t.to_string())
+    // A text of spaces only was not read (F2 read spaces at the start,
+    // the end and in the middle of a text with letters).
+    (t.chars().any(|c| c != ' ') && t.chars().all(allowed)).then(|| t.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use overrust_catalog::BaseTy;
+
+    /// Each action of the catalog with a re-evaluation option, given a
+    /// table of strings in an argument that takes anything: under
+    /// `skip_hot` none is packed, and without it the table is (so the test
+    /// can tell).
+    #[test]
+    fn the_arguments_of_every_reevaluating_action_are_left_alone() {
+        let cat = catalog();
+        let mut seen = 0;
+        for f in &cat.actions {
+            let reeval = f.params.iter().any(|p| {
+                p.name.contains("reevaluation")
+                    || matches!(p.ty.base, BaseTy::Literal(e)
+                        if cat.enum_(e).name.ends_with("Reevaluation"))
+            });
+            let Some(at) = f
+                .params
+                .iter()
+                .position(|p| p.ty.base == BaseTy::Any && p.ty.depth == 0)
+            else {
+                continue;
+            };
+            if !reeval {
+                continue;
+            }
+            let table = "Array(Custom String(\"Alpha one\"), Custom String(\"Bravo two\"), \
+                         Custom String(\"Charlie three\"), Custom String(\"Delta four\"))";
+            let args: Vec<String> = f
+                .params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    if i == at {
+                        table.to_string()
+                    } else {
+                        p.default.unwrap_or("Null").to_string()
+                    }
+                })
+                .collect();
+            let src = format!(
+                "rule(\"t\") {{ event {{ Ongoing - Global; }} actions {{ {}({}); }} }}",
+                f.wname,
+                args.join(", ")
+            );
+            let parse = || {
+                let mut d = overrust_syntax::Diagnostics::new();
+                let p = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
+                (!d.has_errors()).then_some(p)
+            };
+            let (Some(mut hot), Some(mut cold)) = (parse(), parse()) else {
+                continue;
+            };
+            let shown = |p: &Program| format!("{:?}", p.exprs);
+            assert_eq!(
+                run(&mut cold, false),
+                1,
+                "{}: the table is packed without the guard",
+                f.ident
+            );
+            assert!(shown(&cold).contains("Alpha one0"), "{}", f.ident);
+            assert_eq!(
+                run(&mut hot, true),
+                0,
+                "{} packs a table in its arguments",
+                f.ident
+            );
+            seen += 1;
+        }
+        assert!(seen >= 8, "only {seen} actions tried");
+    }
+
+    #[test]
+    fn a_text_of_spaces_only_stops_the_packing() {
+        let src = "variables { global: 0: A }\nrule(\"t\") { event { Ongoing - Global; } actions { \
+            Global.A = Array(Custom String(\"Alpha one\"), Custom String(\"  \"), Custom String(\"Charlie three\")); } }";
+        let mut d = overrust_syntax::Diagnostics::new();
+        let mut p = overrust_workshop::parse::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(run(&mut p, false), 0);
+    }
 }

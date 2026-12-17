@@ -271,3 +271,53 @@ fn goal_size_writes_short_only_what_was_read_in_game() {
     assert!(o.contains("Modify Player Score(Host Player, 1)"), "{o}");
     assert!(o.contains("Skip(0)"), "{o}");
 }
+
+// The review's repros (size2rev/adv/pack.ovr, pack2.ovr): an array in a
+// rule's condition, in the arguments of a HUD text that re-evaluates, and in
+// a `Wait Until` is evaluated again and again.
+const PACK_HOT: &str = r#"
+global name: String;
+global x: Number = 0;
+global t1: Array<String>;
+global t5: Array<String>;
+global hit: Number = 0;
+
+rule "Cond" on each_player(team: All, player: All)
+    when ["Red team", "Blue team", "Green team", "Gold team"].contains(name) {
+    hit += 1;
+}
+
+rule "Hud" on each_player(team: All, player: All) {
+    create_hud_text(visible_to: all_players(), header: ["North wing", "South wing", "East wing", "West wing"][x], location: HudLocation::Top, sort_order: 1, header_color: Color::White, reevaluation: HudReevaluation::VisibleToAndString);
+}
+
+rule "WU" {
+    wait_until(["Alpha one", "Bravo two", "Charlie three", "Delta four"].contains(name), 99);
+    small_message(all_players(), "done");
+}
+
+rule "Tables" {
+    t1 = [" ", "A1", "2B", "  "];
+    t5 = ["Ab one", "aB two", "AB three", "ab four"];
+    name = "Blue team";
+}
+"#;
+
+#[test]
+fn goal_size_does_not_pack_what_a_condition_a_wait_until_or_a_reevaluation_evaluates_again() {
+    let o = size_out(PACK_HOT);
+    for k in ["Red team", "North wing", "Alpha one"] {
+        assert!(o.contains(&format!("Custom String(\"{k}\")")), "{k}: {o}");
+    }
+    assert!(!o.contains("Red team0"), "{o}");
+    assert!(!o.contains("North wing0"), "{o}");
+    assert!(!o.contains("Alpha one0"), "{o}");
+    // A table of a rule that runs once is packed, with its letter case; one
+    // with a text of spaces only is not.
+    assert!(o.contains("Ab one0aB two0AB three0ab four"), "{o}");
+    assert!(!o.contains("A10") && !o.contains("0 0"), "{o}");
+    assert!(
+        o.contains("Custom String(\" \")") || o.contains("Custom String(\"  \")"),
+        "{o}"
+    );
+}
