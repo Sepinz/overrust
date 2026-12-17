@@ -7,6 +7,19 @@ version may change the language.
 
 ## [1.0.0-rc.6] - TBD
 
+A corrective release for 1.0.0-rc.5: three fixes of programs that were
+wrong in game, a fourth found while reviewing one of them, and the
+warning W0114. It is built from 1.0.0-rc.5 (`v1.0.0-rc.5`) with these
+fixes only; no other Phase III development is in it. Compile and paste a
+mode again if it calls a function in a HUD or in-world text, an effect,
+a chase, a `start_*` action or a `wait_until` condition, builds an array
+of structs whose later element calls a function, or has a value
+`match`, `if`, `&&` or `||` whose branch calls a function with a loop.
+A helper that ends with an `if let`, or with a `match` nested in its
+tail, is now accepted in an argument the game keeps evaluating, and is
+still refused elsewhere (E0462). How this release was checked:
+[docs/qualification/v1.0.0-rc.6.md](docs/qualification/v1.0.0-rc.6.md).
+
 ### Fixed: wrong in game
 
 * **Fixed: an array literal of structs read an earlier element after a
@@ -74,6 +87,26 @@ version may change the language.
   established), in `evaluate_once(..)`, for an argument the
   action's re-evaluation option leaves out, or under `#[allow(W0114)]`
   (which `#[allow]` now takes on rules and functions).
+
+### Known issues
+
+None of these gives wrong output. Those of 1.0.0-rc.5 remain, each with
+its workaround as given there: a struct named like a type parameter hides
+it (E0440); N9, an unused package's trait method for a type it does not
+declare is refused if it reads the package's globals (E0410); N10, two
+traits giving one type methods of the same name are refused (E0303);
+R8-3c, with `--goal size` a mode near the 128-subroutine limit can leave
+a test too few subroutines (E0476); the debugger runs a test compiled
+with the whole program; and a test's build is not counted against the
+Workshop's limits. New:
+
+* A function that gives an enum with payloads through a `match` or an
+  `if let` is refused in an argument the game keeps evaluating (E0335),
+  and when that value is passed on to another function, the parameter it
+  is bound to reports a second error, E0313 ("expected a struct, found
+  `St`"). The second error follows from the first and goes with it.
+  Outside such an argument the same program gives E0462 and follow-on
+  errors, as in 1.0.0-rc.5.
 
 ## [1.0.0-rc.5] - 2026-12-17
 
