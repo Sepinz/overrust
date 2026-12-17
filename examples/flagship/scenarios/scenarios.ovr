@@ -1,0 +1,375 @@
+// Qualification scenarios for examples/flagship, run by verify/modequal (C3).
+//
+// The harness appends this file to a copy of the mode's entry file, so the
+// scenarios read and write the mode's globals and player variables by name;
+// the mode is not edited. scenarios.toml beside it holds what the event log
+// of each one must show. The mode's own tests (tests.ovr) come with the copy,
+// so every helper here has a `sc_` name of its own.
+//
+// Round 1's layout: A at (-32, 0, 0), B on a circle of 12 around the origin,
+// C at (32, 0, 0). The test world seats everybody at the origin, which is on
+// no beacon, and nobody moves unless a scenario teleports them.
+
+const SC_A: Vector = vector(-32, 0, 0);
+const SC_C: Vector = vector(32, 0, 0);
+const SC_AWAY: Vector = vector(0, 0, 60);
+
+fn sc_t1(slot: Number) -> Player {
+    players_in_slot(slot, Team::Team1)
+}
+
+fn sc_t2(slot: Number) -> Player {
+    players_in_slot(slot, Team::Team2)
+}
+
+/// Skips the warmup: play starts now with the round clock at `seconds`.
+fn sc_live(seconds: Number) {
+    round.begin();
+    round_clock.start(seconds);
+}
+
+/// Gives beacon `i` to `o` and works the lines out, as a capture does.
+fn sc_give(i: Number, o: Owner) {
+    beacons[i].owner = o;
+    sides[0].line = line_of(Owner::Team1);
+    sides[1].line = line_of(Owner::Team2);
+}
+
+// ------------------------------------------------------------------ phases
+
+#[test(players: 2, seconds: 20)]
+fn scen_warmup_then_play() {
+    assert(round.in_setup(), "the match opens in the warmup");
+    assert(warmup_clock.is_running());
+    assert_eq(beacons.len(), BEACONS, "the round is laid out in the warmup");
+    // Standing on a beacon in the warmup captures nothing.
+    teleport(sc_t1(0), SC_A);
+    wait(5);
+    assert_eq(beacons[0].progress, 0);
+    assert_eq(sc_t1(0).node_time, 0);
+    wait(WARMUP_TIME - 4.5);
+    assert(round.is_playing(), "play starts WARMUP_TIME after the round is laid out");
+    assert(round_clock.remaining() > ROUND_TIME - 2);
+    wait(3);
+    assert(beacons[0].progress > 0, "a capture starts once play has");
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_round_clock_leader() {
+    sc_live(2);
+    sides[0].score = 4;
+    sides[1].score = 9;
+    wait(2.2);
+    assert(round.is_over(), "the round ends when its clock runs out");
+    assert(!overtime, "nobody presses: no overtime");
+    assert(last_winner == Owner::Team2, "the leader wins the round");
+    assert_eq(sides[1].rounds, 1);
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_round_clock_draw() {
+    sc_live(2);
+    sides[0].score = 6;
+    sides[1].score = 6;
+    wait(2.2);
+    assert(round.is_over());
+    assert(last_winner == Owner::Neutral, "a level round is a draw");
+    assert_eq(sides[0].rounds + sides[1].rounds, 0);
+}
+
+#[test(players: 2, seconds: 40)]
+fn scen_next_round() {
+    wait(1.1);
+    sc_live(ROUND_TIME);
+    sides[0].score = ROUND_TARGET;
+    wait(0.5);
+    assert(round.is_over(), "the round ends at ROUND_TARGET");
+    assert_eq(sides[0].rounds, 1);
+    wait(INTERMISSION_TIME);
+    assert(round.in_setup(), "the next round opens in its warmup");
+    assert_eq(round.number(), 2);
+    assert(distance_between(beacons[0].zone.center, vector(-26, 0, 22)) < 0.1, "round 2's layout");
+    wait(WARMUP_TIME + 0.5);
+    assert(round.is_playing());
+    assert_eq(sides[0].rounds, 1, "rounds won are kept");
+    assert_eq(sides[0].score, 0, "the score starts again");
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_match_end() {
+    sc_live(ROUND_TIME);
+    sides[0].rounds = 1;
+    sc_give(0, Owner::Team1);
+    sc_give(1, Owner::Team1);
+    sc_give(2, Owner::Team1);
+    sides[0].surge = 90;
+    wait(4);
+    assert(round.is_over(), "a full surge ends the round");
+    assert(match_over, "a second round won ends the match");
+    assert_eq(sides[0].rounds, ROUNDS_TO_WIN);
+    wait(INTERMISSION_TIME + 1);
+    assert_eq(round.number(), 1, "no next round after the match");
+}
+
+// ---------------------------------------------------------------- overtime
+
+#[test(players: 2, seconds: 30)]
+fn scen_overtime_settles() {
+    sc_live(2);
+    sc_give(0, Owner::Team1);
+    sides[0].score = 20;
+    sides[1].score = 12;
+    teleport(sc_t2(0), SC_A);
+    wait(2.2);
+    assert(overtime, "the trailing side presses on the leader's beacon when time runs out");
+    assert(round.is_playing());
+    wait(6);
+    assert(overtime, "overtime lasts while the trailer presses");
+    teleport(sc_t2(0), SC_AWAY);
+    wait(OVERTIME_GRACE - 1);
+    assert(overtime, "overtime has a grace before it settles");
+    wait(2.2);
+    assert(round.is_over());
+    assert(!overtime);
+    assert(last_winner == Owner::Team1);
+}
+
+#[test(players: 2, seconds: 70)]
+fn scen_overtime_limit() {
+    sc_live(1);
+    sc_give(0, Owner::Team1);
+    sides[0].score = 20;
+    sides[1].score = 12;
+    teleport(sc_t2(0), SC_A);
+    wait(1.2);
+    assert(overtime);
+    wait(OVERTIME_MAX - 1);
+    assert(overtime, "overtime holds for OVERTIME_MAX while pressed");
+    wait(1.3);
+    assert(round.is_over(), "overtime ends at its limit");
+    assert(last_winner == Owner::Team1);
+}
+
+// ----------------------------------------------------------------- scoring
+
+#[test(players: 6, seconds: 20)]
+fn scen_capture_and_score() {
+    sc_live(ROUND_TIME);
+    teleport(sc_t1(0), SC_A);
+    teleport(sc_t1(1), SC_A);
+    teleport(sc_t1(2), SC_A);
+    wait(5);
+    assert(beacons[0].owner == Owner::Team1, "three capturers light A in 4.5 s");
+    assert_eq(sides[0].line, 1);
+    assert_eq(sc_t1(0).captures, 1);
+    assert(sc_t1(1).boosted, "the capturers get momentum");
+    let s = sides[0].score;
+    wait(3.1);
+    assert(sides[0].score >= s + 2, "a line of one scores a point a second");
+    assert_eq(sides[1].score, 0);
+    assert(sc_t1(0).node_time >= 7);
+}
+
+#[test(players: 6, seconds: 30)]
+fn scen_line_and_contest() {
+    sc_live(ROUND_TIME);
+    // C is beyond Team 1's line: standing on it does nothing.
+    teleport(sc_t1(0), SC_C);
+    wait(4);
+    assert(beacons[2].owner == Owner::Neutral);
+    assert_eq(beacons[2].progress, 0, "a beacon beyond the line cannot be captured");
+    // Both teams on A: contested, nothing moves.
+    teleport(sc_t1(0), SC_A);
+    wait(1);
+    teleport(sc_t2(0), SC_A);
+    wait(1);
+    assert(beacons[0].contested);
+    let held = beacons[0].progress;
+    wait(3);
+    assert_eq(beacons[0].progress, held, "nothing moves while contested");
+    teleport(sc_t2(0), SC_AWAY);
+    wait(12);
+    assert(beacons[0].owner == Owner::Team1, "the capture goes on once it is not contested");
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_line_scores_and_surges() {
+    sc_live(ROUND_TIME);
+    sc_give(0, Owner::Team1);
+    sc_give(1, Owner::Team2);
+    sc_give(2, Owner::Team2);
+    assert_eq(sides[0].line, 1);
+    assert_eq(sides[1].line, 2);
+    wait(5.1);
+    assert_eq(sides[1].score, sides[0].score * 2, "each beacon of a line scores a point a second");
+    sc_give(0, Owner::Team2);
+    assert_eq(sides[1].line, BEACONS);
+    wait(2.1);
+    assert(sides[1].surge > 0, "a full line surges");
+    sides[1].surge = 96;
+    wait(2.1);
+    assert(round.is_over());
+    assert(last_winner == Owner::Team2, "a full surge wins the round");
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_denial() {
+    sc_live(ROUND_TIME);
+    teleport(sc_t2(0), SC_A);
+    wait(0.2);
+    kill(sc_t2(0), sc_t1(0));
+    wait(0.3);
+    assert_eq(sc_t1(0).kills, 1);
+    assert_eq(sc_t1(0).denials, 1, "a final blow on a beacon is a denial");
+    assert_eq(sides[0].score, DENIAL_POINTS);
+    // Off the beacons a final blow is only a kill.
+    teleport(sc_t1(0), SC_AWAY);
+    wait(0.2);
+    kill(sc_t1(0), sc_t2(0));
+    wait(0.3);
+    assert_eq(sc_t2(0).kills, 1);
+    assert_eq(sc_t2(0).denials, 0);
+    assert_eq(sides[1].score, 0);
+}
+
+// ----------------------------------------------------------------- cleanup
+
+#[test(players: 2, seconds: 20)]
+fn scen_death_cleanup() {
+    sc_live(ROUND_TIME);
+    let p = sc_t1(0);
+    teleport(p, SC_A);
+    wait(13);
+    assert(beacons[0].owner == Owner::Team1, "one capturer lights A");
+    assert(p.boosted);
+    assert_eq(auras.len(), 1);
+    let entities = entity_count();
+    kill(p, null);
+    wait(0.3);
+    assert(!p.boosted, "death ends momentum");
+    assert_eq(auras.len(), 0);
+    assert_eq(entity_count(), entities - 1, "the aura is destroyed");
+    // Team 1's line is longer: Team 2's players come back sooner.
+    kill(sc_t2(0), null);
+    wait(0.3);
+    assert(!sc_t2(0).is_alive());
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_momentum_runs_out() {
+    sc_live(ROUND_TIME);
+    let p = sc_t2(0);
+    grant_momentum(p);
+    let entities = entity_count();
+    wait(MOMENTUM_TIME + 0.3);
+    assert(!p.boosted);
+    assert_eq(auras.len(), 0);
+    assert_eq(entity_count(), entities - 1);
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_leaver_cleanup() {
+    wait(1.1);
+    let texts = text_count();
+    let entities = entity_count();
+    for n in 0..4 {
+        create_dummy_bot(Hero::Reinhardt, Team::Team1, 3, SC_AWAY, vector(0, 0, 1));
+        let bot = last_created_entity() as Player;
+        wait(1.5);
+        assert(panels.holds(bot), "a joiner gets a panel");
+        grant_momentum(bot);
+        destroy_dummy_bot(Team::Team1, 3);
+        wait(2.5);
+        assert(!panels.holds(bot));
+    }
+    assert_eq(auras.len(), 0, "a leaver's aura goes");
+    assert_eq(panels.len(), 2);
+    assert_eq(text_count(), texts, "leavers' panels do not pile up");
+    assert_eq(entity_count(), entities, "leavers' auras do not pile up");
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_round_reset_cleanup() {
+    wait(1.1);
+    sc_live(ROUND_TIME);
+    sc_give(0, Owner::Team1);
+    sc_give(1, Owner::Team1);
+    draw_links();
+    grant_momentum(sc_t1(0));
+    let texts = text_count();
+    let entities = entity_count();
+    sides[0].score = ROUND_TARGET;
+    wait(0.5);
+    assert(round.is_over());
+    assert_eq(beacon_rings.len(), 0);
+    assert_eq(beacon_icons.len(), 0);
+    assert_eq(links.len(), 0);
+    assert_eq(auras.len(), 0);
+    assert_eq(beacon_bars.len(), 0);
+    assert_eq(beacon_labels.len(), 0);
+    assert_eq(text_count(), texts - 2 * BEACONS, "the beacons' bars and labels go");
+    assert_eq(entity_count(), entities - 2 * BEACONS - 2, "rings, icons, the link and the aura go");
+    assert(!sc_t1(0).boosted, "the intermission ends momentum");
+    wait(INTERMISSION_TIME);
+    assert(round.in_setup());
+    assert_eq(text_count(), texts, "the next round makes its texts again");
+    assert_eq(entity_count(), entities - 2, "and its rings and icons");
+}
+
+// --------------------------------------------------------------------- HUD
+
+#[test(players: 12, seconds: 20)]
+fn scen_hud_full_lobby() {
+    wait(1.1);
+    assert_eq(number_of_players(Team::AllTeams), 12);
+    assert(hud_made);
+    assert_eq(panels.len(), 12, "a panel for each of 12 players");
+    // 8 shared texts, a bar and a label per beacon, a panel per player.
+    assert_eq(text_count(), HUD_TEXTS + 2 * BEACONS + 12);
+    sc_live(ROUND_TIME);
+    for i in 0..6 {
+        teleport(players_in_slot(i, Team::Team1), SC_A);
+    }
+    wait(5);
+    assert(beacons[0].owner == Owner::Team1, "MAX_CAPTURERS count: 6 capture as fast as 3");
+    assert_eq(auras.len(), 6);
+    assert(entity_count() <= 2 * BEACONS + AURA_MAX + LINK_MAX);
+    assert_eq(text_count(), HUD_TEXTS + 2 * BEACONS + 12, "texts do not grow in play");
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_hud_reads_the_state() {
+    wait(1.1);
+    sc_live(ROUND_TIME);
+    teleport(sc_t2(0), SC_C);
+    wait(3);
+    assert(beacons[2].capturer == Owner::Team2);
+    assert(beacons[2].progress > 0, "the beacon's bar has progress to show");
+    assert_eq(text_count(), HUD_TEXTS + 2 * BEACONS + 2);
+    assert(!team1_line.is_none());
+    assert(!clock_line.is_none());
+    assert(!surge1_bar.is_none());
+    assert(!first_row.is_none());
+}
+
+// ------------------------------------------------------------------- zones
+
+#[test(players: 2, seconds: 30)]
+fn scen_orbit() {
+    sc_live(ROUND_TIME);
+    sc_give(0, Owner::Team1);
+    let start = beacons[1].zone.center;
+    let entities = entity_count();
+    wait(ORBIT_TIME / 4);
+    let now = beacons[1].zone.center;
+    assert(distance_between(start, now) > ORBIT_RADIUS, "a quarter turn moves B");
+    assert(distance_between(now, orbit_center) > ORBIT_RADIUS - 0.1);
+    assert(distance_between(now, orbit_center) < ORBIT_RADIUS + 0.1);
+    assert_eq(entity_count(), entities, "B's ring and icon follow it; nothing is remade");
+    teleport(sc_t1(0), now);
+    wait(1.5);
+    assert(
+        beacons[1].progress > 0 || beacons[1].owner != Owner::Neutral,
+        "B is captured where it is now",
+    );
+}
