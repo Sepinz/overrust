@@ -385,6 +385,23 @@ clearing and remaking the round (E3, U2, layout 2, scores reset, rounds
 kept); a second round win ending the match; a denial; B circling its
 point.
 
+Qualification scenarios for `verify/modequal` (phase3/e1-qual) are in
+`examples/flagship/scenarios/`: 18 `scen_*` tests with event-log
+expectations, covering the phases, overtime, scoring, cleanup and the HUD.
+Checked without the harness, by its own method: the folder copied without
+`scenarios/`, `scenarios.ovr` appended to `main.ovr`, then `overrust test`
+on the copy (36 passed with default flags, `--goal size`, `--no-opt` and
+`--experimental all`) and every log expectation matched against `trace
+--test NAME --values --message-format json` with and without `--no-opt`
+(0 mismatches) using the harness's `tracelog.py` read from 08c23125.
+Removing the died cleanup (E1) from the copy fails `scen_death_cleanup`
+and its log expectations. Writing them added two observations: the
+helpers need names of their own (`sc_*`) because the copy carries
+`tests.ovr` and its helpers along; and round 1's banner goes out at 0 s,
+before anybody has joined, so it reaches nobody (round 2's reaches
+everybody). T3 again limits the HUD scenarios to the strings each text is
+created with.
+
 ## Recipe
 
 Each copy is `examples/flagship` with `tests.ovr` emptied (tests never
