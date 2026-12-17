@@ -10,6 +10,7 @@ actions, rules and subroutines with `stats`, and `compare` the original text wit
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -53,6 +54,10 @@ def one(binary, name, text, out, goals, seconds, timeout):
             r["error"] = err or p.stderr.strip()[-600:]
             row["goals"][g] = r
             continue
+        defs = re.findall(r"event\s*\{\s*Subroutine;\s*(\w+);", build.read_text(encoding="utf-8"))
+        dup = sorted({x for x in defs if defs.count(x) > 1})
+        if dup:
+            r["duplicate_subroutine_rules"] = dup  # the game refuses this at import
         p, _, err = run([binary, "stats", str(build), "--json"], timeout)
         if not err and p.returncode == 0:
             s = json.loads(p.stdout)
@@ -92,14 +97,15 @@ def main(argv):
     for name, text in todo.items():
         row = one(a.overrust, name, text, a.out, goals, a.seconds, a.timeout)
         rows.append(row)
-        bad = [g for g, r in row["goals"].items() if r.get("compare") != "same"]
+        bad = [g for g, r in row["goals"].items() if r.get("compare") != "same" or r.get("duplicate_subroutine_rules")]
         print(f"{name}: check {row['check'] if row['check'] == 'ok' else 'FAILED'}; "
               + "; ".join(f"{g} {r.get('elements', '?')} el {(r.get('subroutines') or {}).get('used', '?')} subs "
                           f"{r.get('compile_s')} s {'same' if r.get('compare') == 'same' else 'DIFFERS'}"
                           for g, r in row["goals"].items())
               + (f"  <-- {bad}" if bad else ""), flush=True)
     (a.out / "results.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
-    fails = sum(1 for r in rows for g in r["goals"].values() if g.get("compare") != "same")
+    fails = sum(1 for r in rows for g in r["goals"].values()
+                if g.get("compare") != "same" or g.get("duplicate_subroutine_rules"))
     print(f"{len(rows)} cases, {fails} builds differ or failed")
     return 1 if fails else 0
 
