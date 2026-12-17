@@ -35,8 +35,23 @@ def sh(argv: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
                           timeout=timeout)
 
 
+_OPT: dict[str, bool] = {}
+
+
+def opt(exe: Path, src: Path) -> list[str]:
+    """From rc.5 on, `stats` and `cost` count Workshop text as written unless `--optimise` is given;
+    the registered measure is the compiled program, so Workshop-text inputs need the flag where the
+    build has it (found 2026-12-17: without it every build from rc.5 on measured 0%)."""
+    if src.suffix.lower() in (".opy", ".ovr"):
+        return []
+    key = str(exe)
+    if key not in _OPT:
+        _OPT[key] = "--optimise" in sh([str(exe), "help", "stats"]).stdout
+    return ["--optimise"] if _OPT[key] else []
+
+
 def elements(exe: Path, src: Path, size: bool) -> int | None:
-    r = sh([str(exe), "stats", str(src), "-q"] + (SIZE if size else []))
+    r = sh([str(exe), "stats", str(src), "-q"] + opt(exe, src) + (SIZE if size else []))
     if r.returncode != 0:
         return None
     for line in r.stdout.splitlines():
@@ -47,7 +62,7 @@ def elements(exe: Path, src: Path, size: bool) -> int | None:
 
 def work(exe: Path, src: Path, size: bool) -> dict | None:
     """common.work_figures of one run, or None if `cost` failed."""
-    r = sh([str(exe), "cost", str(src), "-q", "--json"] + (SIZE if size else []))
+    r = sh([str(exe), "cost", str(src), "-q", "--json"] + opt(exe, src) + (SIZE if size else []))
     if r.returncode != 0:
         return None
     return work_figures(json.loads(r.stdout))
