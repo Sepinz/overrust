@@ -76,7 +76,7 @@ class Graph:
         return out
 
 
-def package(r, row, name, below):
+def package(r, row, name, below, own_name=False):
     """The lines of one package's lib.ovr."""
     P = cap(name)
     out = [f"use {below[0]}::{cap(below[0])}S;"] if row["trait_for"] == "foreign" and below else []
@@ -115,6 +115,8 @@ def package(r, row, name, below):
         tm = f"{m}t" if row["inherent"] == "yes" else m     # not two methods of one name on one struct
         if t == "foreign" and name == "kb":
             tm += "kb"                              # the diamond's other side impls the same struct
+        if own_name and target in ("Number", "Vector", "Round"):
+            tm += name      # two packages the mode reaches may not give one built-in type a method of one name
         out += [f"pub trait {P}T {{ fn {tm}({recv}) -> Number; }}",
                 f"impl {P}T for {target} {{ fn {tm}({recv}) -> Number {{ {body} }} }}"]
     calls = " + ".join(f"{d}::{d}f(0)" for d in below) or "0"
@@ -128,11 +130,22 @@ def graph(row, seed):
     r = random.Random(f"pkggraph/{seed}/{sorted(row.items())}")
     order, direct = GRAPHS[row["shape"]]
     g = Graph(row, direct=list(direct))
-    for name, below in order:
-        g.packages[name] = (package(r, row, name, below), below)
     use = row["use"]
     g.used = [] if use == "none" else list(direct) if use == "all" else \
         sorted(r.sample(direct, max(1, len(direct) - 1)))
+    deps = dict(order)
+    reach, stack = set(), list(g.used)
+    while stack:
+        n = stack.pop()
+        if n not in reach:
+            reach.add(n)
+            stack += deps[n]
+    # Among the packages the mode reaches, a shared method name on a built-in or std type is the language's own
+    # refusal (E0303) on both sides, which judges nothing: only the first reached keeps the shared name. An
+    # unused package keeps it, so N10 (an unused package's clash) stays reachable.
+    first = next((n for n, _ in order if n in reach), None)
+    for name, below in order:
+        g.packages[name] = (package(r, row, name, below, own_name=name in reach and name != first), below)
     m = g.mode
     m += ["global o: Number;", "global q: Number;", "struct S { n: Number }",
           "impl S { fn get(self) -> Number { return self.n * 2; } }"]

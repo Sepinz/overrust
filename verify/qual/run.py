@@ -419,6 +419,7 @@ def qualify(o):
         return 2
     set_memory(o.memory)
     ctx = context(o)
+    ctx.out = out                           # for checks that keep example files beside the findings
     o.version = ctx.exe("--version", cwd=out).out.strip()
     o.ends, o.overrun = time.monotonic() + (o.budget or BUDGET[o.deep]), False
     start = time.perf_counter()

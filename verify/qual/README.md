@@ -138,7 +138,10 @@ named like the mode's (`get`) or not. The mode names a seeded subset of its depe
 `compile` with the unused dependencies taken out of `overrust.toml` and their folders deleted, then with them
 declared: the same bytes; an error on one side only is a finding. Each finding is tried on rc.4: one rc.4 has too is
 known (N8b for text, N10 for E0303, else `rc.4 too`), one it lacks is new. The three round-10 repros (`fails`,
-`differs`, `std-type`) are seeded cases; then pairwise rows in fast (30), 3-wise in deep (125). Cannot see: Git dependencies,
+`differs`, `std-type`)) are seeded cases. A program both sides refuse is counted by the code of the
+side without the unused packages (`pkggraph: both refuse E0xxx`, one example kept under `out/pkggraph/refused/`);
+since 17 December the generator gives a shared method name on a built-in or std type to one reached package only,
+so none is refused both ways (it was 17 of 159, all E0303, the language's own rule); then pairwise rows in fast (30), 3-wise in deep (125). Cannot see: Git dependencies,
 more than four packages, the order of dependencies in `overrust.toml`.
 
 **verdicts** and E0476 (since 0508e56b): a test that "does not fit on the mode" is accepted when it is true: N

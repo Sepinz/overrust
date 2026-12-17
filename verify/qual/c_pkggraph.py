@@ -10,11 +10,15 @@ Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the three s
 Cannot see: Git dependencies, more than four packages, packages that use each other's globals or rules (the
 language does not let them), and the order of dependencies in overrust.toml (always alphabetical here)."""
 
+import os
+import threading
+
 import pkggraph
 from core import Case, Finding, broken, command_of
 from tool import Work, first_error
 
 ROWS = {}
+LOCK = threading.Lock()
 
 KIT = {"kit/lib.ovr": "pub struct KitS { n: Number }\npub fn kmk() -> Number { return 1; }\n",
        "kit/overrust.toml": '[package]\nname = "kit"\n'}
@@ -84,6 +88,29 @@ def differs(a, b):
     return None                         # both refuse: the program is not this check's business
 
 
+def refused(ctx, g, r):
+    """Count a program both sides refuse by the code of the side without the unused packages, and keep the first
+    program of each code under out/pkggraph/refused/CODE/ (files only, no finding): a generator mistake shows
+    there as lost coverage."""
+    code = (first_error(r) or ("?",))[0]
+    ctx.count(f"pkggraph: both refuse {code}")
+    out = getattr(ctx, "out", None)
+    if not out:
+        return
+    folder = os.path.join(out, "pkggraph", "refused", code)
+    with LOCK:
+        if os.path.exists(folder):
+            return
+        os.makedirs(folder)
+    for name, text in g.files(True).items():
+        path = os.path.join(folder, "program", name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    with open(os.path.join(folder, "refusal.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"row {g.row}\n\nnot declared:\n{r.err[:4000]}\n")
+
+
 def run(ctx, g):
     a, b = both(ctx.exe, g)
     for r in (a, b):
@@ -91,7 +118,7 @@ def run(ctx, g):
         if how:
             return [Finding(how, f"{how}: compile", f"`{command_of(r)}`", g.files(True), command_of(r), r.err[-2000:])]
     if a.code and b.code:
-        ctx.count("pkggraph: both refuse")
+        refused(ctx, g, b)
         return []
     d = differs(a, b)
     ctx.count("pkggraph: graphs compared")
