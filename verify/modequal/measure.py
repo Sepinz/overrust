@@ -97,10 +97,12 @@ def warnings_of(ctx, code=None):
 # Performance -------------------------------------------------------------------------------------------
 
 def performance(ctx):
-    rows, bad = [], []
+    rows, bad, notes = [], [], []
     for name in ("default", "size"):
-        r = ctx.r.run(["cost", ctx.entry, "--json", "--scenario", "all,bots", "-q", *FLAGSETS[name]], limit=600)
-        rf = ctx.r.run(["cost", ctx.entry, "--json", "--scenario", "all,bots", "-q", "--prices",
+        secs = ["--seconds", str(ctx.cost_seconds)]   # explicit: cost's default moved from 10 s to 60 s
+        r = ctx.r.run(["cost", ctx.entry, "--json", "--scenario", "all,bots", "-q", *secs, *FLAGSETS[name]],
+                      limit=600)
+        rf = ctx.r.run(["cost", ctx.entry, "--json", "--scenario", "all,bots", "-q", *secs, "--prices",
                         "fitted-2026-12-13", *FLAGSETS[name]], limit=600)
         try:
             j = json.loads(r.out)
@@ -137,6 +139,10 @@ def performance(ctx):
                          "elements": j["elements"]})
             if clipped:
                 bad.append(f"{name} goal, {s['name']}: clipped by a simulator cap")
+            for wt in s.get("waiting") or []:     # compilers before M3-c do not report waits
+                notes.append(f"{name} goal, {s['name']}: the run ended inside rule \"{wt['rule']}\"'s wait "
+                             f"begun at the start (until {wt['until']:.1f} s); these figures are that wait's "
+                             f"only: give --cost-seconds past it")
     per_scenario = []
     for s in ctx.mode.scenarios:
         got = ctx.traces.get((s.test, "default"))
@@ -149,8 +155,9 @@ def performance(ctx):
                              "busiest_time": sm["busiest_time"], "busiest_actions": sm["busiest_actions"],
                              "top_thread": sm["top_thread"], "top_thread_actions": sm["top_thread_actions"],
                              "cmd": got[1]})
-    return {"verdict": FAIL if bad else PASS, "rows": rows, "scenarios": per_scenario, "failures": bad,
-            "method": f"registered work units (T1): actions + {WEIGHT} x (values + condition values) per second, "
+    return {"verdict": FAIL if bad else KNOWN if notes else PASS, "rows": rows, "scenarios": per_scenario,
+            "failures": bad, "notes": sorted(set(notes)), "seconds": ctx.cost_seconds,
+            "method": f"{ctx.cost_seconds} s runs (`cost --seconds`); registered work units (T1): actions + {WEIGHT} x (values + condition values) per second, "
                       f"conditions {MODEL}, from `cost --json` in the simulator's worlds; reevaluation is "
                       "shown apart (the provisional budget leaves it out until priced). The peak tick is a "
                       "bound: each class's busiest tick, added. The fitted table (fitted-2026-12-13, NOT "

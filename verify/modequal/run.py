@@ -67,6 +67,9 @@ def options(argv):
     p.add_argument("--fault-seed", type=int, default=None,
                    help="draw C6's faults at random with this seed (default: the fixed spread draw)")
     p.add_argument("--faults", type=int, default=60, help="faults planted for C6 (default 60, at least 15)")
+    p.add_argument("--cost-seconds", type=int, default=60,
+                   help="performance: seconds each `cost` run lasts, passed explicitly (default 60: past a "
+                        "15 s warmup; before M3-c, cost ran 10 s and measured only the warmup)")
     p.add_argument("--dx-runs", type=int, default=20, help="runs of compile and check timed (default 20)")
     p.add_argument("--quiet-machine", action="store_true", help="the machine is quiet: timings are a reference")
     p.add_argument("--lsp-latency", help="a built edit_latency example: measure the language server")
@@ -110,7 +113,7 @@ def main(argv=None):
     r.check_disk(force=True)
     ctx = Ctx(r, m, out, workers=o.workers, compare_exe=o.compare_exe, compare_source=o.compare_source,
               quiet_machine=o.quiet_machine,
-              dx_runs=o.dx_runs, faults=o.faults, fault_seed=o.fault_seed, lsp_latency=o.lsp_latency)
+              dx_runs=o.dx_runs, faults=o.faults, fault_seed=o.fault_seed, cost_seconds=o.cost_seconds, lsp_latency=o.lsp_latency)
     ctx.combined_dir = ctx.tmp("mode")
     modes.copy_mode(m, ctx.combined_dir)
     start = time.monotonic()

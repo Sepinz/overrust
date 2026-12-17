@@ -31,6 +31,7 @@ running).
 | `--scenarios DIR` | the folder with `scenarios.toml`; by default `<mode>/scenarios/`, then `verify/modequal/modes/<name>/` |
 | `--compare-exe PATH` | the other compiler for C5 (release identity); without it C5 is not run |
 | `--compare-source FILE` | C5: the mode's entry file as `--compare-exe` can build it, for when the mode's tests use newer language (an earlier `tests.ovr`, say). `--exe` must build it to the mode's own bytes, or C5 fails. Without it, a source the other compiler cannot build is KNOWN, not a failure |
+| `--cost-seconds N` | performance: how long each `cost` run lasts, passed explicitly (default 60). Before M3-c, `cost` ran 10 s, which for a mode with a 15 s warmup measured the warmup only. A run that ends inside a wait begun at the start makes Performance KNOWN, with a note |
 | `--faults N` | faults planted for C6 (default 60, at least 15) |
 | `--dx-runs N` | timed runs of `compile` and `check` (default 20) |
 | `--quiet-machine` | say the machine is quiet; otherwise the timings are marked "busy machine" |
