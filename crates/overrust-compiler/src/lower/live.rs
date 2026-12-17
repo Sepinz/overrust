@@ -490,8 +490,9 @@ impl Lowerer<'_> {
     }
 
     /// Binds `let name = v` in an [`expressible`] body: in place, as a
-    /// parameter is, unless it is random and read more than once (then it
-    /// is drawn once into a local).
+    /// parameter is, unless [`Self::live_copies`] says a part must be
+    /// computed once (then that part is drawn into a local, and W0114 says
+    /// the argument does not update).
     fn bind_live(
         &mut self,
         name: overrust_syntax::ast::Ident,
@@ -502,11 +503,8 @@ impl Lowerer<'_> {
         match v {
             Val::S(e, t) => {
                 let ty = declared.unwrap_or(t);
-                let reads: usize = rest
-                    .iter()
-                    .map(|s| super::order::reads_in_block(self.ast, &one(s), name.sym))
-                    .sum();
-                if crate::opt::nondeterministic(&self.b, e) && reads > 1 {
+                let reads = self.uses(rest, name.sym).whole;
+                if self.must_copy(e, reads, true) {
                     let l = self.new_local(name.sym, ty);
                     self.write_local(l, e);
                     self.bind_at(name, super::Binding::Local(l), false);
@@ -515,8 +513,148 @@ impl Lowerer<'_> {
                 }
             }
             Val::A(t, leaves) => {
-                let a = self.new_agg(declared.unwrap_or(t), leaves, true);
+                let ty = declared.unwrap_or(t);
+                let leaves = self.live_copies(name.sym, rest, ty, leaves, true);
+                let a = self.new_agg(ty, leaves, true);
                 self.bind_at(name, super::Binding::Agg(a), false);
+            }
+        }
+    }
+
+    /// Whether a value read `reads` times where it is substituted must be
+    /// computed once into a local instead: a random value read more than
+    /// once (each read would draw again), and, where `budget` holds (the
+    /// lets and parameters of an [`expressible`] body in a live argument),
+    /// any value that is not a plain read read more than once, so that
+    /// substitution never multiplies a computation (ADV-4).
+    pub(crate) fn must_copy(&self, e: ExprId, reads: usize, budget: bool) -> bool {
+        reads > 1 && (crate::opt::nondeterministic(&self.b, e) || (budget && !self.plain(e)))
+    }
+
+    /// The leaves of a struct `name` bound in place for a body `stmts`,
+    /// with each leaf that [`Self::must_copy`] picks (by the reads of its
+    /// field) drawn once into a local.
+    pub(crate) fn live_copies(
+        &mut self,
+        name: overrust_syntax::Sym,
+        stmts: &[Stmt],
+        ty: Type,
+        leaves: Vec<super::structs::Leaf>,
+        budget: bool,
+    ) -> Vec<super::structs::Leaf> {
+        use super::structs::Leaf;
+        let uses = self.uses(stmts, name);
+        let paths = self.leaf_paths(ty);
+        let mut out = Vec::with_capacity(leaves.len());
+        for (k, l) in leaves.into_iter().enumerate() {
+            let field = paths.get(k).and_then(|p| p.0.first().copied());
+            let reads = uses.whole + field.map_or(0, |f| uses.field(f));
+            let copy = match &l {
+                Leaf::V(e, _) => self.must_copy(*e, reads, budget),
+                Leaf::P(p) => p.index.is_some_and(|i| self.must_copy(i, reads, budget)),
+            };
+            if !copy {
+                out.push(l);
+                continue;
+            }
+            let t = self.leaf_ty(&l);
+            let v = self.leaf_read(&l);
+            let id = self.new_local(name, t);
+            self.write_local(id, v);
+            out.push(Leaf::P(super::stmt::Place {
+                base: super::stmt::PlaceBase::Local(id),
+                index: None,
+                ty: t,
+            }));
+        }
+        out
+    }
+
+    /// Whether `e` is a plain read: a constant, a variable (of a plain
+    /// player), or a value with no arguments that is not random. Reading
+    /// it again costs no more than reading a copy of it.
+    pub(crate) fn plain(&self, e: ExprId) -> bool {
+        match self.b.get(e) {
+            Expr::Global(_) => true,
+            Expr::Player(p, _) => self.plain(*p),
+            Expr::Value(_, args) if args.is_empty() => !crate::opt::nondeterministic(&self.b, e),
+            _ => crate::opt::is_constant(&self.b, e),
+        }
+    }
+
+    /// How often `stmts` read `name` once substituted: `name.f` counts
+    /// for field `f`, any other read for every field. A `match` or
+    /// `if let` on `name` reads it once per arm test and again for what
+    /// it binds, so it counts as many reads. Shadowing is not followed:
+    /// a shadowed name counts too, which only makes copies likelier.
+    pub(crate) fn uses(&self, stmts: &[Stmt], name: overrust_syntax::Sym) -> Uses {
+        let mut u = Uses::default();
+        let is_name = |l: &Self, e: overrust_syntax::ast::ExprId| match &l.ast.expr(e).kind {
+            ExprKind::Name(i) => i.sym == name,
+            ExprKind::Path(segs) => segs.len() == 1 && segs[0].sym == name,
+            ExprKind::Paren(x) => {
+                matches!(&l.ast.expr(*x).kind, ExprKind::Name(i) if i.sym == name)
+            }
+            _ => false,
+        };
+        self.stmts_any(stmts, &mut |l, e| {
+            match &l.ast.expr(e).kind {
+                ExprKind::Field { base, field } if is_name(l, *base) => {
+                    // Its base is visited next and counted as a whole read.
+                    u.whole = u.whole.wrapping_sub(1);
+                    u.add_field(field.sym);
+                }
+                ExprKind::Match { scrutinee, arms } if is_name(l, *scrutinee) => {
+                    u.whole += arms.len() + 1;
+                }
+                _ if is_name(l, e) => u.whole = u.whole.wrapping_add(1),
+                _ => {}
+            }
+            false
+        });
+        self.stmt_scrutinees(stmts, &mut |l, e, arms| {
+            if is_name(l, e) {
+                u.whole += arms + 1;
+            }
+        });
+        u
+    }
+
+    /// Calls `f` with the scrutinee of every `match` and `if let`
+    /// statement in `stmts`, and its number of arms.
+    fn stmt_scrutinees(
+        &self,
+        stmts: &[Stmt],
+        f: &mut dyn FnMut(&Self, overrust_syntax::ast::ExprId, usize),
+    ) {
+        for s in stmts {
+            match &s.kind {
+                StmtKind::Match { scrutinee, arms } => {
+                    f(self, *scrutinee, arms.len());
+                    for a in arms {
+                        self.stmt_scrutinees(&a.body.stmts, f);
+                    }
+                }
+                StmtKind::If {
+                    cond,
+                    then,
+                    els,
+                    bind,
+                    pat,
+                } => {
+                    if bind.is_some() || pat.is_some() {
+                        f(self, *cond, 2);
+                    }
+                    self.stmt_scrutinees(&then.stmts, f);
+                    match els {
+                        Some(Else::Block(b)) => self.stmt_scrutinees(&b.stmts, f),
+                        Some(Else::If(inner)) => {
+                            self.stmt_scrutinees(std::slice::from_ref(&**inner), f)
+                        }
+                        None => {}
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -598,10 +736,24 @@ impl Lowerer<'_> {
     }
 }
 
-/// A one-statement block, for [`super::order::reads_in_block`].
-fn one(s: &Stmt) -> Block {
-    Block {
-        stmts: vec![s.clone()],
-        span: s.span,
+/// The reads [`Lowerer::uses`] counts.
+#[derive(Default)]
+pub(crate) struct Uses {
+    /// Reads of the whole value (every field).
+    pub(crate) whole: usize,
+    /// Reads of one field, by its name.
+    fields: Vec<(overrust_syntax::Sym, usize)>,
+}
+
+impl Uses {
+    fn add_field(&mut self, f: overrust_syntax::Sym) {
+        match self.fields.iter_mut().find(|x| x.0 == f) {
+            Some(x) => x.1 += 1,
+            None => self.fields.push((f, 1)),
+        }
+    }
+
+    pub(crate) fn field(&self, f: overrust_syntax::Sym) -> usize {
+        self.fields.iter().find(|x| x.0 == f).map_or(0, |x| x.1)
     }
 }

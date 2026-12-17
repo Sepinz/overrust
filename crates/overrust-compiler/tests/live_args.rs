@@ -430,3 +430,122 @@ fn a_computed_scrutinee_is_read_in_place_and_a_random_one_warns() {
     assert!(r.text.unwrap().contains("_match"));
     assert_eq!(r.frozen.len(), 1, "{:?}", r.frozen);
 }
+
+/// The actions of a compiled program's rules (the lines between
+/// `actions {` and `}`).
+fn actions_of(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut lines = text.lines();
+    while let Some(l) = lines.next() {
+        if l.trim() == "actions" {
+            lines.next();
+            out.extend(lines.by_ref().take_while(|l| l.trim() != "}"));
+        }
+    }
+    out
+}
+
+/// A helper with `?` keeps the lowering it has elsewhere (W0114), instead
+/// of refusing the program (ADV-2 of the C1 review).
+#[test]
+fn a_helper_with_try_compiles_and_warns() {
+    let o = compile(
+        "global who: Option<Player>;\n\
+         fn tgt(o: Option<Player>) -> Option<Player> {\n    let p = o?;\n    Some(closest_player_to(position_of(p), Team::AllTeams))\n}\n\
+         fn hpof(o: Option<Player>) -> Option<Player> {\n    let p = o?;\n    if health(p) > 100 { return Some(p); }\n    None\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), format!(\"{}\", tgt(who).is_some()));\n    \
+         create_in_world_text(all_players(), \"x\", position_of(hpof(who).unwrap_or(host_player())), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);\n}\n",
+    );
+    assert!(o.errors.is_empty(), "{:?}", o.errors);
+    assert_eq!(o.frozen.len(), 2, "{:?}", o.frozen);
+}
+
+/// A `let` read after a later `let` whose call writes what it read is not
+/// substituted (it would read the written value): the helper runs as
+/// statements, and W0114 says so (ADV-1). tests/behaviour/live_order.ovr
+/// checks the values.
+#[test]
+fn a_let_before_a_side_effect_is_not_substituted() {
+    let o = compile(
+        "global g: Number;\nfn bump() -> Number {\n    g += 1;\n    g\n}\n\
+         fn lets() -> Number {\n    let a = g;\n    let b = bump();\n    a * 100 + b\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), format!(\"{}\", lets()));\n}\n",
+    );
+    let text = o.text.unwrap();
+    let actions = actions_of(&text);
+    assert!(actions.len() > 1, "{text}");
+    assert!(
+        !actions.last().unwrap().contains("Global.g * 100"),
+        "{text}"
+    );
+    assert_eq!(o.frozen.len(), 1, "{:?}", o.frozen);
+}
+
+/// Substitution is bounded: a value that is not a plain read and is read
+/// more than once is computed once (W0114), so the inlined expression
+/// stays about as large as the helper (ADV-4).
+#[test]
+fn substitution_does_not_multiply_the_expression() {
+    let chain = |n: usize| {
+        let names: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
+        let mut body = String::from("    let v0 = x * x + 1;\n");
+        for i in 1..n {
+            body.push_str(&format!(
+                "    let {} = {} * {} + 1;\n",
+                names[i],
+                names[i - 1],
+                names[i - 1]
+            ));
+        }
+        body.push_str(&format!("    {} * {}\n", names[n - 1], names[n - 1]));
+        format!(
+            "global g: Number;\nfn chain(x: Number) -> Number {{\n{body}}}\n\
+             rule \"r\" {{\n    create_hud_text(all_players(), format!(\"{{}}\", chain(g)));\n}}\n"
+        )
+    };
+    for n in [8, 13] {
+        let o = compile(&chain(n));
+        assert!(o.errors.is_empty(), "{n}: {:?}", o.errors);
+        let text = o.text.unwrap();
+        let hud = actions_of(&text)
+            .into_iter()
+            .find(|l| l.contains("Create HUD Text"))
+            .unwrap();
+        assert!(hud.len() < 250, "{n}: {hud}");
+        assert_eq!(o.frozen.len(), 1);
+    }
+    let o = compile(
+        "global g: Number;\nfn clampish(x: Number) -> Number {\n    if x > 100 { return 100; }\n    if x < 0 { return 0; }\n    x\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), format!(\"{}\", clampish(clampish(clampish(clampish(clampish(clampish(g + 1))))))));\n}\n",
+    );
+    let text = o.text.unwrap();
+    assert!(text.len() < 1500, "{text}");
+    assert_eq!(o.frozen.len(), 1);
+    // A plain argument read many times is still substituted.
+    let o = compile(
+        "global g: Number;\nfn clampish(x: Number) -> Number {\n    if x > 100 { return 100; }\n    if x < 0 { return 0; }\n    x\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), format!(\"{}\", clampish(g)));\n}\n",
+    );
+    assert!(o.frozen.is_empty());
+    assert_eq!(actions_of(&o.text.unwrap()).len(), 1);
+}
+
+/// A computed argument of a helper in a loop (an element indexed by the
+/// loop's variable) that the helper reads twice is taken for each pass,
+/// as before C1, not read after the loop has moved on (W0114 says it does
+/// not update).
+#[test]
+fn a_loop_element_read_twice_is_taken_per_pass() {
+    let o = compile(
+        "global arr: Array<Number>;\n\
+         fn lab(x: Number) -> String {\n    if x > 3 { return \"big\"; }\n    return format!(\"{}\", x);\n}\n\
+         rule \"r\" {\n    for i in 0..3 {\n        create_hud_text(all_players(), lab(arr[i]));\n    }\n}\n",
+    );
+    let text = o.text.unwrap();
+    let hud = actions_of(&text)
+        .into_iter()
+        .find(|l| l.contains("Create HUD Text"))
+        .unwrap();
+    assert!(!hud.contains("Global.arr["), "{text}");
+    assert_eq!(o.frozen.len(), 1, "{:?}", o.frozen);
+}

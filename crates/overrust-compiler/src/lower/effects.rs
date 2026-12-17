@@ -425,7 +425,11 @@ impl Lowerer<'_> {
     }
 
     /// [`Self::block_any`] for a run of statements.
-    fn stmts_any(&self, stmts: &[Stmt], f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+    pub(crate) fn stmts_any(
+        &self,
+        stmts: &[Stmt],
+        f: &mut dyn FnMut(&Self, AstExpr) -> bool,
+    ) -> bool {
         stmts.iter().any(|s| self.stmt_any(&s.kind, f))
     }
 
