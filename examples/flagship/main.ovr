@@ -175,27 +175,37 @@ fn owner_of(t: Team) -> Owner {
     }
 }
 
+// These three are `if` chains, not `match`: a `match` inlined into an
+// argument the game keeps re-evaluating (a ring's colour, a label's text)
+// is compiled with its scrutinee copied into a variable once, so the
+// colour or text would never change (flagship-friction.md, C1).
 fn team_of_owner(o: Owner) -> Team {
-    match o {
-        Owner::Team1 => Team::Team1,
-        Owner::Team2 => Team::Team2,
-        Owner::Neutral => Team::AllTeams,
+    if o == Owner::Team1 {
+        Team::Team1
+    } else if o == Owner::Team2 {
+        Team::Team2
+    } else {
+        Team::AllTeams
     }
 }
 
 fn owner_color(o: Owner) -> Color {
-    match o {
-        Owner::Team1 => Color::Team1,
-        Owner::Team2 => Color::Team2,
-        Owner::Neutral => Color::White,
+    if o == Owner::Team1 {
+        Color::Team1
+    } else if o == Owner::Team2 {
+        Color::Team2
+    } else {
+        Color::White
     }
 }
 
 fn owner_name(o: Owner) -> String {
-    match o {
-        Owner::Team1 => "Team 1",
-        Owner::Team2 => "Team 2",
-        Owner::Neutral => "Nobody",
+    if o == Owner::Team1 {
+        "Team 1"
+    } else if o == Owner::Team2 {
+        "Team 2"
+    } else {
+        "Nobody"
     }
 }
 
