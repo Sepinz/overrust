@@ -12,7 +12,7 @@ import json
 from collections import Counter, defaultdict
 
 CONFIGS = ["default", "size", "outline", "size-forms", "speed", "cond-order"]
-PROTOS = ["dead-vars", "zero-vars", "const-globals", "const-globals-all", "const-settings",
+PROTOS = ["dead-vars", "dead-vars-chase", "zero-vars", "const-globals", "const-globals-all", "const-settings",
           "dead-vars+zero-vars+const-globals", "inline-subs"]
 
 
@@ -67,15 +67,16 @@ def main() -> int:
     print(f"round trip identical: {sum(1 for x in rt if x)}/{len(rt)}")
 
     # Configurations: elements on programs compiling in every config.
-    every = [v for v in ok.values() if all(el(v, c) is not None for c in CONFIGS)]
+    configs = [c for c in CONFIGS if any(el(v, c) is not None for v in ok.values())]
+    every = [v for v in ok.values() if all(el(v, c) is not None for c in configs)]
     base = sum(el(v, "default") for v in every)
     print(f"\n### configurations ({len(every)} programs compiling under all; default = {base:,} elements)")
     print("| config | elements | vs default | programs smaller | larger | work units | vs default | calls/s |"
           " cond checks/s |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
-    unclipped = [v for v in every if all((v[c].get("work") or {}).get("clipped") is False for c in CONFIGS)]
+    unclipped = [v for v in every if all((v[c].get("work") or {}).get("clipped") is False for c in configs)]
     wbase = sum(v["default"]["work"]["units"] for v in unclipped)
-    for c in CONFIGS:
+    for c in configs:
         e = sum(el(v, c) for v in every)
         sm = sum(1 for v in every if el(v, c) < el(v, "default"))
         lg = sum(1 for v in every if el(v, c) > el(v, "default"))

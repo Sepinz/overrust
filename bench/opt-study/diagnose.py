@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import measure as M  # noqa: E402
 
-VARIANTS = ["dead-vars", "zero-vars", "const-settings"]
+VARIANTS = ["dead-vars", "dead-vars-chase", "zero-vars", "const-settings", "inline-subs"]
 
 
 def simj(exe, f, world):
@@ -95,6 +95,10 @@ def main() -> int:
                 d = sorted({first_diff(base[x], simj(exe, out, x)) for x in M.WORLDS})
                 if d != ["same"]:
                     line[v] = d
+                    line[v + ":stop"] = sorted({json.dumps((base[x] or {}).get("stop")) + " / "
+                                                + json.dumps((base[x] or {}).get("clipped", {}).get("cap"))
+                                                for x in M.WORLDS})
+                    line[v + ":kinds"] = {k: n for k, n in rep.items() if ":kind:" in k}
                     tally.update(f"{v}:{x}" for x in d)
             if not ident or any(v in line for v in VARIANTS):
                 print(json.dumps(line), flush=True)

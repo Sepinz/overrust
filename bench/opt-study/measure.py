@@ -39,6 +39,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 BENCH_HOME = Path(os.environ.get("BENCH_HOME", "C:/Projects/OverRust-bench/bench"))
 TIMEOUT = 600
+# `--fitted`: also the fitted price table's load (experimental, secondary).
+FITTED = False
 
 CONFIGS = {
     "default": [],
@@ -48,7 +50,7 @@ CONFIGS = {
     "speed": ["--goal", "speed"],
     "cond-order": ["--experimental", "condition-order"],
 }
-PROTOS = ["dead-vars", "zero-vars", "const-globals", "const-globals-all", "const-settings",
+PROTOS = ["dead-vars", "dead-vars-chase", "zero-vars", "const-globals", "const-globals-all", "const-settings",
           "dead-vars+zero-vars+const-globals", "inline-subs"]
 WORLDS = ["default", "duel", "skirmish", "full", "brawl"]
 
@@ -113,14 +115,15 @@ def stats(exe: str, f: Path, flags: list[str], extra=()):
 
 
 def work(exe: str, f: Path, flags: list[str]):
-    r = run([exe, "cost", str(f), "-q", "--json", *flags], cwd=f.parent)
+    prices = ["--prices", "fitted-2026-12-13"] if FITTED else []
+    r = run([exe, "cost", str(f), "-q", "--json", *flags, *prices], cwd=f.parent)
     if r is None or r.returncode != 0:
         return None
     try:
         j = json.loads(r.stdout)
     except json.JSONDecodeError:
         return None
-    a = v = cv = cc = calls = 0.0
+    a = v = cv = cc = calls = load = 0.0
     clipped = False
     for s in j["scenarios"]:
         if (s.get("clipped") or {}).get("clipped"):
@@ -132,7 +135,10 @@ def work(exe: str, f: Path, flags: list[str]):
             continue
         a += w["action"]; v += w["value"]; cv += w["condition_value"]; cc += w["condition_check"]
         calls += w["call_subroutine"]
-    return {"action": a, "value": v, "cond_value": cv, "cond_check": cc, "calls": calls,
+        if FITTED:
+            m = ((s.get("load_estimate") or {}).get("models") or {}).get("on-change-strict") or {}
+            load += m.get("load") or 0.0
+    return {"fitted_load": load if FITTED else None,"action": a, "value": v, "cond_value": cv, "cond_check": cc, "calls": calls,
             "units": a + 0.25 * (v + cv), "clipped": clipped}
 
 
@@ -245,6 +251,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--scratch", required=True)
     ap.add_argument("--sets", default="public,workloads,corpus")
+    ap.add_argument("--fitted", action="store_true", help="add the fitted table's load (secondary)")
     ap.add_argument("--no-work", dest="work", action="store_false")
     ap.add_argument("--no-behaviour", dest="behaviour", action="store_false")
     ap.add_argument("--base", default="default", help="configuration whose output the prototypes rewrite")
@@ -252,6 +259,8 @@ def main() -> int:
     ap.add_argument("--only", default="", help="substring filter on keys (testing)")
     ap.add_argument("-j", type=int, default=4)
     a = ap.parse_args()
+    global FITTED
+    FITTED = a.fitted
     a.overrust = str(Path(a.overrust).resolve())
     a.study = str(Path(a.study).resolve())
     progs: dict[str, Path] = {}

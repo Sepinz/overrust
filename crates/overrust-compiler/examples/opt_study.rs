@@ -20,8 +20,9 @@
 //! * `roundtrip`: parse and emit again, nothing changed (the baseline the
 //!   others are measured against, so emission differences cancel);
 //! * `dead-vars`: a global or player variable that nothing reads loses
-//!   every action that writes it (`Set`, `Modify`, at-index forms,
-//!   `Chase`, `Stop Chasing`) and its declaration; not in rules that jump
+//!   every action that writes it (`Set`, `Modify`, at-index forms)
+//!   and its declaration (`dead-vars-chase`: also `Chase` and `Stop
+//!   Chasing`, which the simulator lists as effects); not in rules that jump
 //!   by counting actions; a write whose value draws a random number is
 //!   kept (the game cannot tell, the simulator's random stream can);
 //! * `const-globals`: a global set exactly once, to a constant, at the top
@@ -64,6 +65,10 @@ fn main() {
                 match v {
                     "roundtrip" => {}
                     "dead-vars" => dead_vars(&mut p, &mut rep),
+                    "dead-vars-chase" => {
+                        CHASE.with(|c| c.set(true));
+                        dead_vars(&mut p, &mut rep);
+                    }
                     "const-globals" => const_globals(&mut p, Tier::Pure, true, &mut rep),
                     "const-globals-all" => const_globals(&mut p, Tier::Pure, false, &mut rep),
                     "const-settings" => const_globals(&mut p, Tier::Settings, false, &mut rep),
@@ -75,6 +80,7 @@ fn main() {
                     }
                 }
             }
+            KINDS.with(|m| rep.extend(m.borrow().iter().map(|(k, v)| (k.clone(), *v))));
             let text = emit(&p, EmitOptions::default());
             if std::fs::write(&args[3], text).is_err() {
                 eprintln!("cannot write the output");
@@ -466,10 +472,21 @@ fn removable_writer(id: overrust_catalog::ActionId) -> bool {
         || i.starts_with("set_player_var")
         || i.starts_with("modify_global_var")
         || i.starts_with("modify_player_var")
-        || i.starts_with("chase_global_var")
-        || i.starts_with("chase_player_var")
-        || i.starts_with("stop_chasing_global_var")
-        || i.starts_with("stop_chasing_player_var")
+        || (CHASE.with(std::cell::Cell::get)
+            && (i.starts_with("chase_global_var")
+                || i.starts_with("chase_player_var")
+                || i.starts_with("stop_chasing_global_var")
+                || i.starts_with("stop_chasing_player_var")))
+}
+
+thread_local! {
+    /// `dead-vars-chase`: `Chase` and `Stop Chasing` of a dead variable go
+    /// too (the simulator lists a chase among the effects, so the
+    /// differential check sees it; the game cannot).
+    static CHASE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// With OPT_STUDY_KINDS set: the catalog names of the values in the
+    /// writes `dead-vars` removed, for diagnosis.
+    static KINDS: std::cell::RefCell<BTreeMap<String, i64>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
 fn census(p: &Program) -> String {
@@ -788,6 +805,16 @@ fn prune(p: &Program, stmts: &mut Vec<Stmt>, dead: &[Vec<u16>; 2], kept: &mut [V
                 kept[k].push(v);
                 out.push(s);
             } else {
+                if std::env::var_os("OPT_STUDY_KINDS").is_some() {
+                    for &a in args.iter() {
+                        visit(p, a, &mut |_, e| {
+                            if let Expr::Value(v, _) = e {
+                                let k = format!("dead-vars:kind:{}", catalog().value(*v).wname);
+                                KINDS.with(|m| *m.borrow_mut().entry(k).or_insert(0) += 1);
+                            }
+                        });
+                    }
+                }
                 removed += 1;
             }
             continue;
