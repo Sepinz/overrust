@@ -1,0 +1,607 @@
+//! Arguments the game keeps evaluating (C1).
+//!
+//! A HUD text, an effect, a chase or a `wait_until` condition is evaluated
+//! again and again after its action runs, so its arguments must stay
+//! expressions that read the current values. Two things serve that:
+//!
+//! * An inlined function in such an argument whose body can be written as
+//!   one expression is lowered as one: `if c { return a; } b`,
+//!   `return match o { .. };`, `let` of a pure value, `if`/`else` and
+//!   `match`/`if let` tails become nested `If-Then-Else`, and the
+//!   parameters are read in place (substituted), never copied to a
+//!   variable. A random argument read twice is still drawn once into a
+//!   variable, as everywhere.
+//! * Where the value still needs actions before the action that holds it
+//!   (a subroutine, a loop, a call with side effects), the lowering stays
+//!   as it was and W0114 says the argument is computed once and will not
+//!   update. `evaluate_once(..)`, a re-evaluation option that leaves the
+//!   argument out and `#[allow(W0114)]` keep it quiet.
+
+use super::Lowerer;
+use super::structs::Val;
+use crate::types::Type;
+use overrust_catalog::{BaseTy, Func, catalog};
+use overrust_syntax::ast::{Block, Else, ExprKind, MatchExprArm, Stmt, StmtKind};
+use overrust_syntax::{DiagExt, Span};
+use overrust_workshop::{Expr, ExprId};
+
+/// The warning for an argument that is computed once.
+pub(crate) const FROZEN: &str = "W0114";
+
+/// Actions with a re-evaluation option that is not a creation's: the parts
+/// of the option's Workshop spelling and the parameters each covers.
+/// (Creations are read from the simulator's table, `sim/reeval.rs`.)
+type Part = (&'static str, &'static [&'static str]);
+const OPTIONS: &[(&str, &[Part])] = &[
+    (
+        // A HUD option: its sort order and colours are not this action's.
+        "set_objective_description",
+        &[
+            ("Visible To", &["visible_to"]),
+            ("String", &["header"]),
+            ("Sort Order", &[]),
+            ("Color", &[]),
+        ],
+    ),
+    (
+        "chase_global_var_at_rate",
+        &[("Destination", &["destination"]), ("Rate", &["rate"])],
+    ),
+    (
+        "chase_player_var_at_rate",
+        &[("Destination", &["destination"]), ("Rate", &["rate"])],
+    ),
+    (
+        "chase_global_var_over_time",
+        &[
+            ("Destination", &["destination"]),
+            ("Duration", &["duration"]),
+        ],
+    ),
+    (
+        "chase_player_var_over_time",
+        &[
+            ("Destination", &["destination"]),
+            ("Duration", &["duration"]),
+        ],
+    ),
+    (
+        "start_facing",
+        &[("Direction", &["direction"]), ("Turn Rate", &["turn_rate"])],
+    ),
+    (
+        "start_accelerating",
+        &[
+            ("Direction", &["direction"]),
+            ("Rate", &["rate"]),
+            ("Max Speed", &["max_speed"]),
+        ],
+    ),
+    (
+        "start_throttle_in_direction",
+        &[("Direction", &["direction"]), ("Magnitude", &["magnitude"])],
+    ),
+    (
+        "start_damage_modification",
+        &[
+            ("Receivers", &["receivers"]),
+            ("Damagers", &["damagers"]),
+            ("Damage Percent", &["damage_percent"]),
+        ],
+    ),
+    (
+        "start_healing_modification",
+        &[
+            ("Receivers", &["receivers"]),
+            ("Healers", &["healers"]),
+            ("Healing Percent", &["healing_percent"]),
+        ],
+    ),
+    (
+        "start_assist",
+        &[("Assisters", &["assisters"]), ("Targets", &["targets"])],
+    ),
+    (
+        "create_projectile_effect",
+        &[
+            ("Visible To", &["visible_to"]),
+            ("Friendly To", &["friendly_to"]),
+            ("Position", &["position"]),
+            ("Direction", &["direction"]),
+            ("Size", &["oversize"]),
+        ],
+    ),
+];
+
+/// Actions whose `reevaluation` is a `Bool`: what `True` re-evaluates.
+const SWITCHES: &[(&str, &[&str])] = &[
+    ("add_health_pool_to_player", &["max_health"]),
+    ("start_forcing_player_position", &["position"]),
+    ("start_scaling_player", &["scale"]),
+    ("start_scaling_barriers", &["scale"]),
+    ("start_modifying_hero_voice_lines", &["pitch_scalar"]),
+];
+
+/// Whether the arguments of action `f` are kept live (see `live_args`).
+pub(crate) fn keeps_live(f: &Func) -> bool {
+    f.reevaluates() || f.ident == "wait_until"
+}
+
+/// For each parameter of live action `f`, whether the game evaluates it
+/// again after the action runs, given the arguments `args` (by parameter;
+/// a re-evaluation option that is not a constant counts as every part).
+/// Without an option: `wait_until` its condition, any other action every
+/// argument that is not a variable name or a bare constant of an enum.
+pub(crate) fn reevaluated(
+    b: &overrust_workshop::build::Builder,
+    f: &Func,
+    args: &[ExprId],
+) -> Vec<bool> {
+    let n = f.params.len();
+    let idx = |name: &str| f.params.iter().position(|p| p.name == name);
+    let opt = idx("reevaluation");
+    let mut out = vec![false; n];
+    if f.ident == "wait_until" {
+        if let Some(i) = idx("continue_condition") {
+            out[i] = true;
+        }
+        return out;
+    }
+    let option = opt.and_then(|i| args.get(i)).map(|&e| b.get(e));
+    // A `Bool` option.
+    if let Some(&(_, ps)) = SWITCHES.iter().find(|s| s.0 == f.ident) {
+        let off = matches!(option, Some(Expr::Value(v, a))
+            if a.is_empty() && catalog().value(*v).ident == "false");
+        for p in ps {
+            if let Some(i) = idx(p) {
+                out[i] = !off;
+            }
+        }
+        return out;
+    }
+    let wname = match option {
+        Some(Expr::Literal(en, v)) => Some(catalog().enum_(*en).variants[usize::from(*v)].wname),
+        _ => None,
+    };
+    // A creation: the simulator's table of parts.
+    if let Some(id) = catalog().action_by_ident(f.ident)
+        && let Some(c) = overrust_workshop::sim::reeval::creation(id)
+    {
+        let bits = wname
+            .and_then(overrust_workshop::sim::reeval::parts)
+            .unwrap_or(u32::MAX);
+        for (bit, ps) in c.parts {
+            if bits & bit != 0 {
+                for &p in ps.iter() {
+                    out[p] = true;
+                }
+            }
+        }
+        return out;
+    }
+    if let Some(&(_, parts)) = OPTIONS.iter().find(|o| o.0 == f.ident) {
+        let named = wname.and_then(|w| option_parts(parts, w));
+        for (k, (_, ps)) in parts.iter().enumerate() {
+            if named.as_ref().is_none_or(|on| on[k]) {
+                for p in ps.iter() {
+                    if let Some(i) = idx(p) {
+                        out[i] = true;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+    // No option: every value argument.
+    for (i, p) in f.params.iter().enumerate() {
+        out[i] = Some(i) != opt && !matches!(p.ty.base, BaseTy::Var | BaseTy::Literal(_));
+    }
+    out
+}
+
+/// Which of `parts` an option spelled `wname` names (`None` for one with
+/// a part not known here, or `"None"`: nothing).
+fn option_parts(parts: &[Part], wname: &str) -> Option<Vec<bool>> {
+    let mut on = vec![false; parts.len()];
+    if wname == "None" {
+        return Some(on);
+    }
+    let mut rest = wname.trim();
+    while !rest.is_empty() {
+        // The longest part that starts here (`Turn Rate` before `Rate`).
+        let (k, name) = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, (n, _))| {
+                rest.starts_with(n) && rest[n.len()..].chars().next().is_none_or(|c| c == ' ')
+            })
+            .max_by_key(|(_, (n, _))| n.len())
+            .map(|(k, (n, _))| (k, *n))?;
+        on[k] = true;
+        rest = rest[name.len()..].trim_start();
+        rest = rest.strip_prefix("and ").unwrap_or(rest).trim_start();
+    }
+    Some(on)
+}
+
+/// Whether a function body can be written as one expression: `let`s of a
+/// value and `if c { return v; }` early returns, then a value (`v`,
+/// `return v;`, an `if`/`else` of such bodies, an `if let` or a `match`
+/// whose arms are each one value).
+pub(crate) fn expressible(body: &Block) -> bool {
+    value_block(&body.stmts)
+}
+
+fn value_block(stmts: &[Stmt]) -> bool {
+    let Some((last, init)) = stmts.split_last() else {
+        return false;
+    };
+    init.iter().all(prefix) && tail(last)
+}
+
+/// A statement before the value: a `let` with a value, or an `if` without
+/// `else` whose block always returns a value.
+fn prefix(s: &Stmt) -> bool {
+    match &s.kind {
+        StmtKind::Let { init: Some(_), .. } => true,
+        StmtKind::If {
+            then,
+            els: None,
+            bind: None,
+            pat: None,
+            ..
+        } => returns_block(&then.stmts),
+        _ => false,
+    }
+}
+
+/// The statement that gives the value.
+fn tail(s: &Stmt) -> bool {
+    match &s.kind {
+        StmtKind::Expr(_) | StmtKind::Return(Some(_)) => true,
+        StmtKind::If {
+            then,
+            els: Some(els),
+            bind: None,
+            pat: None,
+            ..
+        } => {
+            value_block(&then.stmts)
+                && match els {
+                    Else::Block(b) => value_block(&b.stmts),
+                    Else::If(inner) => tail(inner),
+                }
+        }
+        StmtKind::If {
+            then,
+            els: Some(Else::Block(b)),
+            ..
+        } => one_value(then).is_some() && one_value(b).is_some(),
+        StmtKind::Match { arms, .. } => {
+            !arms.is_empty() && arms.iter().all(|a| one_value(&a.body).is_some())
+        }
+        _ => false,
+    }
+}
+
+/// A block that always returns a value: a [`value_block`] whose values are
+/// all `return`s.
+fn returns_block(stmts: &[Stmt]) -> bool {
+    let Some((last, init)) = stmts.split_last() else {
+        return false;
+    };
+    init.iter().all(prefix)
+        && match &last.kind {
+            StmtKind::Return(Some(_)) => true,
+            StmtKind::If {
+                then,
+                els: Some(els),
+                bind: None,
+                pat: None,
+                ..
+            } => {
+                returns_block(&then.stmts)
+                    && match els {
+                        Else::Block(b) => returns_block(&b.stmts),
+                        Else::If(inner) => returns_block(std::slice::from_ref(&**inner)),
+                    }
+            }
+            _ => false,
+        }
+}
+
+/// The value of a block that is one value (`{ v }` or `{ return v; }`).
+fn one_value(b: &Block) -> Option<overrust_syntax::ast::ExprId> {
+    match b.stmts.as_slice() {
+        [s] => match s.kind {
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) => Some(e),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl Lowerer<'_> {
+    /// Whether inlining `fi` in a live argument, as [`expressible`] lets
+    /// it be, may still run actions first: it is a subroutine, a body that
+    /// is not one expression, a `?`, or a call to such a function.
+    pub(crate) fn live_emits(&self, fi: usize) -> bool {
+        self.live_emits_in(fi, &mut Vec::new())
+    }
+
+    fn live_emits_in(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
+        if seen.contains(&fi) || self.fns[fi].sub.is_some() || self.calls_own_closure(fi) {
+            return true;
+        }
+        let Some(f) = self.decl_of(fi) else {
+            return true;
+        };
+        let expression = f.body.stmts.len() == 1
+            && (matches!(f.body.stmts[0].kind, StmtKind::Expr(_))
+                || super::call::is_value_tail(&f.body.stmts[0]));
+        if f.ret.is_none() || !(expression || expressible(&f.body)) {
+            return true;
+        }
+        seen.push(fi);
+        let emits = self.block_any(&f.body, &mut |l, e| {
+            matches!(l.ast.expr(e).kind, ExprKind::Try(_))
+                || l.callee_of(e)
+                    .is_some_and(|g| l.live_emits_in(g, &mut seen.clone()))
+        });
+        seen.pop();
+        emits
+    }
+
+    /// The value of an [`expressible`] body, lowered as one expression.
+    pub(crate) fn live_body(&mut self, stmts: &[Stmt], ret: Option<Type>) -> Val {
+        match stmts {
+            [] => Val::S(self.b.null(), Type::ERROR),
+            [last] => self.live_tail(last, ret),
+            [first, rest @ ..] => {
+                let at = self.origin_at(first.span);
+                let outer = std::mem::replace(&mut self.cur_src, at);
+                let v = match &first.kind {
+                    StmtKind::Let {
+                        name,
+                        ty,
+                        init: Some(init),
+                        ..
+                    } => {
+                        let declared = ty.as_ref().map(|t| self.resolve_type(t));
+                        let v = self.val(*init, declared);
+                        if let Some(t) = declared {
+                            self.check_val(t, &v, first.span);
+                        }
+                        self.push_scope();
+                        self.bind_live(*name, v, declared, rest);
+                        let r = self.live_body(rest, ret);
+                        self.pop_scope();
+                        r
+                    }
+                    StmtKind::If { cond, then, .. } => {
+                        let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+                        self.expect_bool(ct, self.span_of(*cond));
+                        let m = self.mark();
+                        self.push_scope();
+                        let a = self.live_body(&then.stmts, ret);
+                        self.pop_scope();
+                        let then_stmts = self.take_since(&m);
+                        let b = self.live_body(rest, ret);
+                        let else_stmts = self.take_since(&m);
+                        self.live_choice(m, c, (then_stmts, a), (else_stmts, b), ret, first.span)
+                    }
+                    _ => unreachable!("checked by expressible"),
+                };
+                self.cur_src = outer;
+                v
+            }
+        }
+    }
+
+    /// The statement that gives an [`expressible`] body's value.
+    fn live_tail(&mut self, s: &Stmt, ret: Option<Type>) -> Val {
+        let at = self.origin_at(s.span);
+        let outer = std::mem::replace(&mut self.cur_src, at);
+        let agg = ret.is_some_and(|t| t.is_struct());
+        let v = match &s.kind {
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) => {
+                let v = self.val(*e, ret);
+                if let Some(t) = ret {
+                    self.check_val(t, &v, self.span_of(*e));
+                }
+                v
+            }
+            StmtKind::If {
+                cond,
+                then,
+                els: Some(els),
+                bind: None,
+                pat: None,
+            } => {
+                let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+                self.expect_bool(ct, self.span_of(*cond));
+                let m = self.mark();
+                self.push_scope();
+                let a = self.live_body(&then.stmts, ret);
+                self.pop_scope();
+                let then_stmts = self.take_since(&m);
+                self.push_scope();
+                let b = match els {
+                    Else::Block(b) => self.live_body(&b.stmts, ret),
+                    Else::If(inner) => self.live_tail(inner, ret),
+                };
+                self.pop_scope();
+                let else_stmts = self.take_since(&m);
+                self.live_choice(m, c, (then_stmts, a), (else_stmts, b), ret, s.span)
+            }
+            StmtKind::If {
+                cond,
+                then,
+                els: Some(Else::Block(b)),
+                bind,
+                pat,
+            } => {
+                let (Some(t), Some(e)) = (one_value(then), one_value(b)) else {
+                    unreachable!("checked by expressible")
+                };
+                match (bind, pat) {
+                    (Some(name), _) => self.if_let_val(*name, *cond, t, e, ret, s.span, agg),
+                    (None, Some(p)) => self.enum_if_let_val(*p, *cond, t, e, ret, s.span, agg),
+                    (None, None) => unreachable!("an if without a pattern is matched above"),
+                }
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let arms: Vec<MatchExprArm> = arms
+                    .iter()
+                    .map(|a| MatchExprArm {
+                        patterns: a.patterns.clone(),
+                        wildcard: a.wildcard,
+                        value: one_value(&a.body).expect("checked by expressible"),
+                        span: a.span,
+                    })
+                    .collect();
+                self.match_val(*scrutinee, &arms, ret, s.span, agg)
+            }
+            _ => unreachable!("checked by expressible"),
+        };
+        self.cur_src = outer;
+        v
+    }
+
+    /// `c ? a : b` for values of an [`expressible`] body (field by field
+    /// for a struct); a branch's statements run only when it is taken.
+    fn live_choice(
+        &mut self,
+        m: super::order::Mark,
+        c: ExprId,
+        a: (Vec<overrust_workshop::Stmt>, Val),
+        b: (Vec<overrust_workshop::Stmt>, Val),
+        ret: Option<Type>,
+        span: Span,
+    ) -> Val {
+        let ty = match ret {
+            Some(t) => t,
+            None => {
+                let (at, bt) = (a.1.ty(), b.1.ty());
+                self.unify(at, bt, span)
+            }
+        };
+        self.branch_val(m, vec![(c, a.0, a.1)], b, ty)
+    }
+
+    /// Binds `let name = v` in an [`expressible`] body: in place, as a
+    /// parameter is, unless it is random and read more than once (then it
+    /// is drawn once into a local).
+    fn bind_live(
+        &mut self,
+        name: overrust_syntax::ast::Ident,
+        v: Val,
+        declared: Option<Type>,
+        rest: &[Stmt],
+    ) {
+        match v {
+            Val::S(e, t) => {
+                let ty = declared.unwrap_or(t);
+                let reads: usize = rest
+                    .iter()
+                    .map(|s| super::order::reads_in_block(self.ast, &one(s), name.sym))
+                    .sum();
+                if crate::opt::nondeterministic(&self.b, e) && reads > 1 {
+                    let l = self.new_local(name.sym, ty);
+                    self.write_local(l, e);
+                    self.bind_at(name, super::Binding::Local(l), false);
+                } else {
+                    self.bind_value(name, e, ty, false);
+                }
+            }
+            Val::A(t, leaves) => {
+                let a = self.new_agg(declared.unwrap_or(t), leaves, true);
+                self.bind_at(name, super::Binding::Agg(a), false);
+            }
+        }
+    }
+
+    /// Whether the value `e` of a live argument reads a variable that the
+    /// statements `stmts`, run before its action, write: it is computed
+    /// once and will not update. What `evaluate_once(..)` holds is not
+    /// counted: the author asked for one value there.
+    pub(crate) fn frozen_by(&self, e: ExprId, stmts: &[overrust_workshop::Stmt]) -> bool {
+        let written = self.vars_written(stmts);
+        self.reads_any(e, &written)
+    }
+
+    fn reads_any(
+        &self,
+        e: ExprId,
+        vars: &[(overrust_workshop::VarScope, overrust_workshop::VarIdx)],
+    ) -> bool {
+        use overrust_workshop::VarScope;
+        match self.b.get(e) {
+            Expr::Global(v) => vars.contains(&(VarScope::Global, *v)),
+            Expr::Player(p, v) => {
+                vars.contains(&(VarScope::Player, *v)) || self.reads_any(*p, vars)
+            }
+            Expr::Value(v, args) => {
+                catalog().value(*v).ident != "evaluate_once"
+                    && args.iter().any(|&a| self.reads_any(a, vars))
+            }
+            _ => false,
+        }
+    }
+
+    /// W0114 for the arguments of live action `f` (by parameter, with
+    /// their source spans) whose values `frozen` found computed once,
+    /// where the game re-evaluates that parameter.
+    pub(crate) fn warn_frozen(&mut self, f: &Func, out: &[ExprId], frozen: &[(usize, Span)]) {
+        if frozen.is_empty() {
+            return;
+        }
+        let live = reevaluated(&self.b, f, out);
+        for &(i, span) in frozen {
+            if !live.get(i).copied().unwrap_or(false) || self.allowed(FROZEN, span) {
+                continue;
+            }
+            let p = f.params[i].name;
+            self.warn(
+                FROZEN,
+                format!(
+                    "the `{p}` argument of `{}` uses a value computed once, when the action runs: it will not update",
+                    f.ident
+                ),
+                span,
+            )
+            .with_note(format!(
+                "the game keeps evaluating `{p}`, but its value needs actions that run before `{}` (a subroutine, a loop, a `let mut`, a call that changes a variable), so it reads what they computed then",
+                f.ident
+            ))
+            .with_help("compute it into a variable that a rule keeps up to date, or write it as an expression (a function whose body is one `if`/`match` value); wrap it in `evaluate_once(..)` if one value is meant");
+        }
+    }
+
+    /// Whether the scrutinee `e` of a `match` or `if let` may be copied
+    /// into a local, to be computed once rather than once per arm: not in
+    /// a condition or a closure (no statement can run there), nor in an
+    /// argument the game keeps evaluating, where the copy would freeze it,
+    /// unless it is random (each arm would draw its own value; the copy
+    /// then makes W0114 say it does not update).
+    pub(crate) fn may_copy_scrutinee(&self, e: ExprId) -> bool {
+        !self.in_condition
+            && self.lambda_depth == 0
+            && (self.live_args == 0 || crate::opt::nondeterministic(&self.b, e))
+    }
+
+    /// Whether `#[allow(code)]` on an item holding `span` silences it.
+    fn allowed(&self, code: &str, span: Span) -> bool {
+        self.allows
+            .iter()
+            .any(|&(sp, c)| c == code && sp.lo <= span.lo && span.lo < sp.hi)
+    }
+}
+
+/// A one-statement block, for [`super::order::reads_in_block`].
+fn one(s: &Stmt) -> Block {
+    Block {
+        stmts: vec![s.clone()],
+        span: s.span,
+    }
+}

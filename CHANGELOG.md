@@ -41,6 +41,30 @@ version may change the language.
   too. tests/behaviour/untaken_arms.ovr checks 7 cases in every mode.
   Programs with such a branch compile to an `If` there (a few elements
   more: tests/behaviour/checks.ovr grows by 8).
+* **Fixed: a helper in an argument the game keeps evaluating froze it.**
+  `create_in_world_text(all_players(), owner_name(owner), ..)`, with
+  `owner_name` a `match` on its parameter (or an `if` with an early
+  `return`), copied `owner` into a variable once, before the action, so the
+  text never followed `owner`. A function whose body can be written as one
+  expression (`let`s of values, `if c { return a; }`, a final value, `if`,
+  `match` or `if let` of values, struct values included) is now inlined
+  there as one, reading its arguments in place; a `match` or `if let` in
+  such an argument reads its scrutinee in place too. Only a random value
+  read twice is still drawn once. Programs with such a helper in a HUD
+  text, an effect, a chase, a `start_*` action or a `wait_until`
+  condition compile differently there; others are unchanged.
+  tests/behaviour/live_helpers.ovr checks 7 cases in every mode, and
+  tests/live_args.rs every argument of every such action.
+
+### Added: warnings
+
+* **W0114: an argument the game keeps evaluating will not update.** Where
+  the value needs actions first (a `#[subroutine]`, a loop, a `let mut`,
+  a call that changes a variable), it is computed once, when the action
+  runs, as before; W0114 now names the argument and says it will not
+  update. Not reported in `evaluate_once(..)`, for an argument the
+  action's re-evaluation option leaves out, or under `#[allow(W0114)]`
+  (which `#[allow]` now takes on rules and functions).
 
 ## [1.0.0-rc.5] - 2026-12-17
 
