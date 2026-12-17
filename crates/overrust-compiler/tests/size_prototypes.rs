@@ -86,9 +86,36 @@ fn const_forms_never_touches_a_setting_s_arguments() {
 }
 
 #[test]
-fn skip_if_does_not_turn_is_alive_into_is_dead() {
+fn skip_if_turns_is_alive_into_is_dead_and_back() {
+    // `Is Alive == !Is Dead` held for Null, a number, a vector, hero select
+    // and bots (F5a, Q15).
     let o = out(ALIVE, "skip-if");
-    assert!(!o.contains("Is Dead"), "{o}");
+    assert!(o.contains("Skip If(Is Dead("), "{o}");
+    assert!(!o.contains("If(Is Alive("), "{o}");
+    let dead = ALIVE.replace("is_alive(target)", "is_dead(target)");
+    let o = out(&dead, "skip-if");
+    assert!(o.contains("Skip If(Is Alive("), "{o}");
+}
+
+const ORDER: &str = r#"
+global v: Number = 0;
+global n: Number = 0;
+rule "S" when is_game_in_progress() {
+    if health(host_player()) < 100 { n += 1; }
+    if v < 100 { n += 2; }
+    if health(host_player()) > 50 { n += 3; }
+    small_message(all_players(), "x");
+}
+"#;
+
+#[test]
+fn skip_if_flips_an_order_only_between_two_numbers_and_only_lt_ge() {
+    let o = size_out(ORDER);
+    // Two numbers by what they are: flipped.
+    assert!(o.contains("Skip If(Health(Host Player) >= 100"), "{o}");
+    // A variable may hold anything: kept; `>` is not a read pair: kept.
+    assert!(o.contains("If(Global.v < 100)"), "{o}");
+    assert!(o.contains("If(Health(Host Player) > 50)"), "{o}");
 }
 
 fn size_out(src: &str) -> String {
@@ -128,7 +155,8 @@ fn goal_size_writes_number_slots_short_and_nothing_else() {
     // Not an ordered comparison, an equality, a For bound, a setting, an
     // operand, a stored number.
     assert!(o.contains("Global.x < 1"), "{o}");
-    assert!(o.contains("Global.x == 0"), "{o}");
+    // `x == 0` is negated by `skip-if` and keeps its 0.
+    assert!(o.contains("Global.x != 0"), "{o}");
     assert!(
         o.contains(
             "Workshop Setting Integer(Custom String(\"cat\"), Custom String(\"N\"), 0, 0, 1, 0"

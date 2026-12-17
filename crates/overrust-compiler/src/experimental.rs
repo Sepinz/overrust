@@ -143,7 +143,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "const-forms",
         "size study P1",
-        "write 0 and 1 as False and True where a parameter is typed Number (one element less each)",
+        "write 0 and 1 as False and True where a parameter is typed Number (one element less each); `--goal size` runs its slot context",
     ),
     (
         "pack-strings",
@@ -153,7 +153,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "skip-if",
         "size study P1",
-        "write an `If` of one action as `Skip If` with the count `True` (one element less)",
+        "write an `If` of one action as `Skip If` with the count `True` (one element less); `--goal size` runs it",
     ),
 ];
 
@@ -245,7 +245,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "const-forms",
-        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`). Check A11 measured `True`, `False` and `Null` in arithmetic and comparisons, not a Bool where a parameter wants a Number; until a check does, the flag stays off.",
+        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`). A True, False or Null in a Number slot read as 1, 0 and 0 in every slot tried in game (2026-12-12 and 2026-12-13: `num.bool-argument`), and `--goal size` runs this `slot` context by default. Never an ordered comparison or a `For` bound (a False does not order as 0, F1q, F1r), nor a `[literal]` value (Workshop settings). The other contexts (`OVERRUST_CONST_FORMS`, study only) are not sound; a few slots stay as written: `Set Player Score` (F4i not read), `Min`, `Max`, `Chase`, the effect actions, and the oracle-drawn `Ammo` family (taken like the others by derivation only).",
     ),
     (
         "pack-strings",
@@ -253,7 +253,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "skip-if",
-        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`; not `Is Alive`/`Is Dead`, which A9 did not check for a Null player, one who left, or hero select; F5a, F5c, F5d of 2026-12-12 did (F5e unexplained), so they could be added). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
+        "`If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not`: `!x`, `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held in every row read: F5a, Q15) and `<`/`>=` between two numbers by what they are (a number literal or a value the catalog types Number; `>` and `<=` are not a read pair). One element less per `If` not at the end of its rule. `--goal size` runs it by default. The count `True` was read in game (F1e). `OVERRUST_SKIP_IF=ordered` (study only) flips every ordered comparison, which is not sound.",
     ),
 ];
 

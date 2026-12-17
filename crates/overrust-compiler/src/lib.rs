@@ -586,7 +586,7 @@ fn compile_full(
     nulldestroy::run(&mut prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
+    if opts.optimize && skip_ifs(&opts) {
         skipif::run(&mut prog);
     }
     let declared = |list: &[lower::VarInfo]| {
@@ -1081,7 +1081,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     unnest::verify(&prog, &mut diags);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
+    if opts.optimize && skip_ifs(&opts) {
         skipif::run(&mut prog);
     }
     let whole = whole.map(|p| finish_whole(p, &opts, false));
@@ -1164,6 +1164,12 @@ fn nest_out(
     }
 }
 
+/// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
+/// size` (the user's goal, not the fallback of a program over the limit).
+fn skip_ifs(opts: &Options) -> bool {
+    opts.experimental.skip_if || opts.goal == goal::Goal::Size
+}
+
 /// The program as it was before outlining, finished as the output is, for
 /// the static analysis. An outlined subroutine stands for code of several
 /// rules but has one place in the source, so in the output a finding in one
@@ -1178,7 +1184,7 @@ fn finish_whole(
     unnest::unnest(&mut prog, &mut Diagnostics::new(), types);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if opts.experimental.skip_if {
+    if skip_ifs(opts) {
         skipif::run(&mut prog);
     }
     prog
