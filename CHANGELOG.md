@@ -104,7 +104,9 @@ version may change the language.
   the Workshop text the source compiles to, as written, as it does for
   Workshop text after `--optimise` (variables used and unused, subroutines
   declared and used, strings and disabled code too). The `mode` line still
-  says `compiled`. `--by-function` and `--variables` are unchanged.
+  says `compiled`. `--by-function` and `--variables`, which report on the
+  functions and allocator OverPy is compiled without, are refused for it
+  (they printed tables of zeros), as for Workshop text.
 
 ### Open
 

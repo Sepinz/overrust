@@ -449,6 +449,12 @@ fn run(args: &Args) -> ExitCode {
                 overpy = text
                     .as_deref()
                     .is_some_and(|t| Language::detect(&args.input, t) == Language::OverPy);
+                if overpy && (args.by_function || args.variables) {
+                    eprintln!(
+                        "error: `--by-function` and `--variables` need OverRust source: OverPy is compiled without the functions and allocator they report on (`stats` alone counts its variables and subroutines)"
+                    );
+                    return ExitCode::from(2);
+                }
                 preread = text;
             }
         }
@@ -532,8 +538,7 @@ fn run(args: &Args) -> ExitCode {
             // OverPy source, like Workshop text after the optimiser, is
             // counted from its output: its compilation tracks no variables
             // or subroutines of its own.
-            let from_output =
-                mode == written::OPTIMISED || (overpy && !args.by_function && !args.variables);
+            let from_output = mode == written::OPTIMISED || overpy;
             if !from_output {
                 print_stats_for(args, &c, &sm, mode, start.elapsed());
             } else if !written::print_output(&c, mode, start.elapsed(), args.cost_json) {

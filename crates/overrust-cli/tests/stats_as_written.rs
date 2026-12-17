@@ -404,6 +404,13 @@ fn overpy_source_counts_its_variables_and_subroutines() {
         without_time(&s).replacen("mode        compiled", "", 1),
         without_time(&t).replacen("mode        as written", "", 1)
     );
+    // What they would report on, OverPy is compiled without: refused, not
+    // a summary of zeros (review F5).
+    for flag in ["--variables", "--by-function"] {
+        let (ok, out, err) = run(&["stats", &f, flag]);
+        assert!(!ok && out.is_empty(), "{flag}: {out}");
+        assert!(err.contains("need OverRust source"), "{flag}: {err}");
+    }
 }
 
 #[test]
