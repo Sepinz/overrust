@@ -4,7 +4,7 @@ Each feature program gets one of: nothing, an error in the mode, an error in a t
 mode. Then: the CLI's `check --message-format json` diagnostics of main.ovr (code and line) against the
 language server's for the opened main.ovr; the CLI's `check` text (codes and lines) against MCP's
 `overrust_check` on the same path; and the CLI's `test` verdicts against MCP's `overrust_test`.
-Cannot see: diagnostics of other files in the language server; quick fixes, hovers and their text."""
+Always without --flags: neither server takes compiler flags. Cannot see: diagnostics of other files in the language server; quick fixes, hovers and their text."""
 
 import json
 import os
@@ -14,7 +14,7 @@ import forgework as fw
 import lsp
 import mcp
 from core import Finding
-from tool import Work
+from tool import Build, Work
 
 INJECT = ["none", "mode error", "test error", "warning"]
 SAID = re.compile(r"^(?:error|warning)\[([EW]\d+)\][^\n]*\n\s*--> ([^\n]+?):(\d+):\d+", re.M)
@@ -39,8 +39,8 @@ def inject(p):
     return kind, q
 
 
-def cli_json(ctx, w, flags):
-    r = ctx.exe("check", "main.ovr", *flags, "--message-format", "json", cwd=w.path)
+def cli_json(build, w):
+    r = build("check", "main.ovr", "--message-format", "json", cwd=w.path)
     out = set()
     for line in r.err.splitlines():
         if line.startswith("{"):
@@ -53,11 +53,13 @@ def cli_json(ctx, w, flags):
 def run(ctx, p):
     if not fw.fit(ctx, p):
         return []
+    # The language server and MCP take no compiler flags: under --flags the CLI is asked without them too.
+    plain = Build(ctx.exe.exe, ctx.exe.limit)
     kind, q = inject(p)
     files = q.files()
     found = []
     with Work(files) as w:
-        mine = cli_json(ctx, w, ())
+        mine = cli_json(plain, w)
         try:
             first, _, _ = lsp.session([ctx.exe.exe, "lsp"], w.path, files["main.ovr"], files["main.ovr"], ctx.exe.limit * 3)
             heard = {(d.get("code"), d["range"]["start"]["line"] + 1) for d in first if d.get("code")}
@@ -68,8 +70,8 @@ def run(ctx, p):
         except lsp.Silent as e:
             found.append(Finding("hang", "hang: lsp", str(e), files, "overrust lsp"))
         path = os.path.join(w.path, "main.ovr")
-        text = ctx.exe("check", "main.ovr", cwd=w.path)
-        test = ctx.exe("test", "main.ovr", cwd=w.path, limit=ctx.exe.limit * 3)
+        text = plain("check", "main.ovr", cwd=w.path)
+        test = plain("test", "main.ovr", cwd=w.path, limit=ctx.exe.limit * 3)
         try:
             check_mcp, test_mcp = mcp.call([ctx.exe.exe, "mcp"], w.path, [("overrust_check", {"path": path}),
                                                                          ("overrust_test", {"path": path})],

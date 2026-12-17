@@ -119,11 +119,13 @@ ABLATIONS = [
     ("flags", lambda row: {**row, "flags": "default"},
      lambda p: "R7-2" if "size" in p.flags else "R7-1"),
     ("test", lambda row: {**row, "test": "plain"}, lambda p: "R7-3" if p.row["test"] == "writes" else None),
+    ("names", lambda row: {**row, "names": "none"}, lambda p: "R6-3" if p.row["names"] == "std_method" else None),
 ]
 
 
 # What a feature explains in `frozen` (the compiled mode changes): round 4's leak of a test-only library.
-FROZEN = {"pkg": lambda p: "R4-2a", "pressure": lambda p: None, "flags": lambda p: None, "test": lambda p: None}
+FROZEN = {"pkg": lambda p: "R4-2a", "pressure": lambda p: None, "flags": lambda p: None, "test": lambda p: None,
+          "names": lambda p: {"pkg_method": "N8", "std_method": "R5-3"}.get(p.row["names"])}
 
 
 def attribute(ctx, p, still, check="verdicts"):
@@ -140,7 +142,7 @@ def attribute(ctx, p, still, check="verdicts"):
         if q.row["pressure"] != "none" and not fit(ctx, q):
             continue
         try:
-            if not still(q):
+            if not still(q) and label(p):   # a feature whose removal explains it but names no defect: go on
                 ctx.count(f"forge: explained by {name}")
                 return label(p)
         except Exception:       # the ablated program could not be judged: no attribution from it

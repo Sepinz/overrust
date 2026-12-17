@@ -66,6 +66,8 @@ def options(argv):
                    "finished cases are not run again (use the same options)")
     p.add_argument("--no-reduce", action="store_true", help="do not look for smaller programs")
     p.add_argument("--self-test", action="store_true", help="test the harness itself, without a build")
+    p.add_argument("--candidate", action="store_true", help="the release gate: every check deep in every flag mode "
+                   "against rc.4, then verdict.json and verdict.txt in --out (see candidate.py)")
     return p.parse_args(argv)
 
 
@@ -403,6 +405,11 @@ def qualify(o):
     if not o.exe or not os.path.isfile(o.exe):
         print("run.py: --exe must name a compiler binary", file=sys.stderr)
         return 2
+    if o.candidate:
+        import candidate
+        o.baseline = o.baseline or beside(o)
+        o.out = o.out or default_out(o.exe)
+        return candidate.gate(o)
     out = os.path.abspath(o.resume or o.out or default_out(o.exe))
     os.makedirs(out, exist_ok=True)
     o.out = out

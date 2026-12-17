@@ -836,3 +836,36 @@ known("P1", "a test-only package's uncalled vector function shapes the mode in t
 #[test] fn t() { assert_eq(tk::tkf(2), 3); }""", test_runs(),
       tree={**PKG_TK, "tk/lib.ovr": "pub fn tkf(n: Number) -> Number { return n + 1; }\n"
                                     "pub fn unused(v: Vector) -> Vector { vector(v.x, 0, v.z) }\n"})
+
+def _same_tree(p):
+    """The compiled text is the same without the dependency `tk` (its line taken out of overrust.toml)."""
+    with_tk = p.text()
+    toml = p.work.files["overrust.toml"]
+    p.work.put({"overrust.toml": "".join(x for x in toml.splitlines(True) if not x.startswith("tk = "))})
+    try:
+        alone = p.text()
+    finally:
+        p.work.put({"overrust.toml": toml})
+    if with_tk != alone:
+        raise Wrong("the compiled text differs with the unused dependency")
+
+
+known("N8", "a dependency's `&mut self` method named like the mode's stops a struct local being folded", """
+global o: Number;
+struct S { n: Number }
+impl S { fn get(self) -> Number { return self.n * 2; } }
+rule "r" { let a = S { n: 3 }; o = a.get() + a.n; }""",
+      lambda p: _same_tree(p),
+      tree={**PKG_TK, "tk/lib.ovr": "pub fn tkf(n: Number) -> Number { return n + 1; }\n"
+                                    "struct TkC { n: Number }\n"
+                                    "impl TkC { fn get(&mut self) -> Number { self.n += 1; return self.n; } }\n"
+                                    "pub fn tkc() -> Number { let mut c = TkC { n: 1 }; return c.get(); }\n"})
+# The shape that kills mutant M4 of mutate_src.py: a std module only a test names has a `&mut self` method
+# named like the mode's; the mode's test build must not see it (27445ad3 fails this as "not run").
+known("P2", "a std method only a test reaches must not shape the test's build (std::timer `stop`)", """
+global o: Number;
+struct S { n: Number }
+impl S { fn stop(self) -> Number { return self.n * 2; } }
+rule "r" { let a = S { n: 3 }; o = a.stop() + a.n; }
+#[test] fn t() { wait(1); assert_eq(o, 9); }
+#[test] fn timer_counts() { let c = std::timer::Countdown::of(3); assert(c.remaining() > 2); }""", test_runs())

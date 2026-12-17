@@ -148,6 +148,7 @@ combination of three in deep, where each `--experimental` pass alone is one more
 | subroutines | none, plain, player, run by a `left` rule, by a `died` rule |
 | pressure | none, or the mode filled to 0 to 3 (the margin) below the most globals, player variables, subroutines or elements it compiles with: found per program by bisection on the build under test |
 | test shape | plain, waits, writes a mode global, reads one, calls a function, calls a subroutine, `element_count!()`, failing on purpose |
+| shared method names | none; the mode's struct has `stop(self)` and a test names `std::timer` (whose `Countdown::stop` is `&mut self`); or the test-only package has a `&mut self` method of that name. What may write a struct local must not be decided from code only tests reach |
 | flags | default, `--goal size`, `--no-opt`, `--experimental all`; deep adds each experimental pass alone |
 
 Each program comes with what it must compute: the values of its outputs worked out in Python from the
@@ -158,7 +159,8 @@ source (`forge.py`), never from the compiler. Its tests are `right_*` (assert th
 At a limit a test's build may be refused when the message says so (E0306, E0309, E0500 to E0503: round 8 accepts
 it); one that says only "does not compile" is a note. A failure is labelled with a known defect by taking one
 feature away at a time (packages, pressure, flags, test shape): the label is the feature whose removal makes it go
-(R8-1 or R8-2 for packages, R8-3 for pressure, R7-1/R7-2 for flags, R7-3 for a test that writes). A failure no single
+(R8-1 or R8-2 for packages, R8-3 for pressure, R7-1/R7-2 for flags, R7-3 for a test that writes, R6-3 for a std
+method name; in `frozen`: R4-2a for packages, R5-3 and N8 for method names). A failure no single
 feature explains is a new finding. Cannot see: a wrong label when two features together cause it (then it is
 reported as new, never hidden).
 
@@ -195,14 +197,14 @@ with their item, `overrust.toml` stays whole), then over lines (`reduce.py`).
 scratch worktree (`lower/testing.rs`, `lower/scan.rs`, `lib.rs` `optimize_ir` and the mode tree, `packages.rs`
 `prune`, the not-run comparison `mode_differs` and its caller), builds each with `-j 4` (release, no LTO,
 incremental) and runs `known`, `verdicts`, `frozen` and `vsrc4`. A mutant is killed when some case has a finding the
-unmutated build does not have there. On dec9ee20, 17 December: **6 of 12 killed**.
+unmutated build does not have there. On dec9ee20, 17 December: **7 of 12 killed**, and the other five explained below.
 
 | | Mutant | |
 |---|---|---|
 | M1 | the not-run comparison ignores a test build with fewer rules | survived |
 | M2 | the not-run comparison compares only the number of rules | survived (10 "not run" findings go) |
 | M3 | the not-run guard off | survived (10 "not run" findings go) |
-| M4 | the first test-only package shapes the mode | survived (P1 written for it; still survives) |
+| M4 | the first test-only package shapes the mode | killed: verdicts (18 cases of the shared-method-names dimension), known P2 |
 | M5 | tests' bodies count in the mode's decisions in a test build | killed: verdicts |
 | M6 | test bodies scanned with the mode's | killed: verdicts |
 | M7 | the test rule optimised with the mode (`mode_rules` not set) | killed: known R7-1..R7-4, verdicts |
@@ -214,9 +216,34 @@ unmutated build does not have there. On dec9ee20, 17 December: **6 of 12 killed*
 
 The guard mutants (M1 to M3) can only be killed by a test build whose mode *behaves* otherwise: on dec9ee20 every
 "not run" case is a text difference, so turning the guard off makes right tests pass, which no oracle may call wrong.
-M9 and M12 are likely equivalent (`prune` drops the package's unused rules and variables anyway; a `compile`'s text
-comes from the mode tree, not from the checked tests). M4 needs two test-only packages or one whose function
-changes the mode's folding, which no generator writes yet.
+
+M4 was killed after a shape was written for it (17 December): "test-only package" in the compiler means a std
+module only tests name, not a path dependency (those are the app's, pruned when unused), so the shape is a std
+module with a `&mut self` method named like a method of the mode's struct. 27445ad3 fails the same shape (R6-3).
+Writing it found N8.
+
+M9 and M12 are equivalent, from what `compile` does, not from how it is built:
+- M12 keeps the rules of the tests in the lowering that only *checks* them. `compile` lowers the program twice
+  when it has tests: once with them, for their messages only (its rules are thrown away whole), once without
+  them, which gives the text. The removed truncation only empties a list that is discarded anyway; the list
+  that later steps of that lowering read (subroutine calls, locals) is still cut. No output can show it.
+- M9 keeps the std modules only tests name in `compile`'s mode tree. Two other things already hold them out of
+  the text: what is unused and costs anything (variables, rules, subroutines) is pruned, and every decision that
+  reads other bodies skips those modules (the check that M4 weakens). What is left are uncalled functions and
+  types, which emit nothing. M9 is only visible together with M4: M4 alone is killed, so the pair is too.
+
+
+## The release gate
+
+    python -I verify/qual/run.py --candidate --exe PATH [--baseline rc4.exe] --out DIR
+
+Every check, deep, four times: default flags, `--experimental all`, `--goal size`, `--no-opt` (one folder each,
+rc.4 the baseline in all). Then `DIR/verdict.json` and `verdict.txt`: for each oracle what it covers and, per
+mode, its cases, new findings and known defects; every new finding with its repeat command; and for every
+regression entry of `corpus.py` whether it held in each mode. PASS (exit 0) is nothing found, KNOWN (1) only
+known defects, which it lists, FAIL (2) anything new, a harness error or a check not run. The verdict holds no
+timing. `--check` and `--seeds` narrow it for trying out, and the verdict then says NARROWED. `diag` asks the CLI
+without the mode's flags, as neither server takes any.
 
 ## The detection matrix
 
@@ -301,6 +328,8 @@ with the newest simulator. `(note)` rows do not fail a build.
 | R8-3c | notrun-subs126: with 126 subroutines and `--goal size` a right test is "not run" | . | . | . | . | . | . | X | X | X |
 | N7 | a package only tests use counts against the mode's 128 globals in `compile` | X | X | X | X | X | X | X | X | X |
 | P1 | guard probe, no fault: a test-only package's uncalled vector function must not shape the test's build | . | . | . | . | . | . | . | . | . |
+| N8 | a dependency's `&mut self` method named like the mode's stops a struct local being folded | X | X | X | X | X | X | X | X | X |
+| P2 | guard probe for M4: a std method only a test reaches must not shape the test's build | . | . | . | . | . | . | X | . | . |
 
 R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
@@ -374,6 +403,9 @@ The feature generators (fast, the same 53 programs on each build; rc.4 and e9b78
 | frozen | a test-only package changes the compiled mode (R4-2a) | 20 | 12 | . | . | . | . |
 | frozen | a test or helper changes the compiled mode (slot names) | 2 | . | . | . | . | . |
 | frozen | the tests decide whether the mode compiles (N7) | 1 | 2 | 1 | 1 | 1 | 1 |
+| frozen | a test-only package's `&mut self` method of a shared name changes the mode (N8, since the names dimension) | 7 | 9 | 15 | 15 | 15 | 15 |
+| frozen | a test naming `std::timer` changes the mode (R5-3) | 11 | | 21 | . | . | . |
+| verdicts | a right test is not run, labelled R6-3 (std method name) | . | | . | 8 | . | . |
 | vsrc4, noopt, repeat, diag, mutants | | . | . | . | . | . | . |
 
 The package HIGH of round 8 is found on 27445ad3, f478721f and dec9ee20 and not on 8ceda13a, by `verdicts`
@@ -406,6 +438,7 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | N3b | MEDIUM | open in 27445ad3: with `--experimental all`, a plain function nobody calls (`fn only_tests() { let mut r = 0; r += 1; }`) renames the mode's slots (`f2_self_v` becomes `_tmp0`); text only |
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
 | N7 | MEDIUM | found by `frozen` on dec9ee20, in every build since rc.4: a package only tests use counts against the mode's 128 globals in `compile`. 128 globals of the mode, `tk = { path = "tk" }` with `global tkticks: Number;` and a `pub fn` that writes it, one test calling it: E0306 "too many global variables"; without the test and the dependency it compiles. Loud, never wrong code |
+| N8 | LOW | found while writing the shape for M4, in every build since rc.4: packages are not isolated for method names. A path dependency, unused or used only by a test, with `impl TkC { fn get(&mut self) ... }` stops the app's `let a = S { n: 3 }; o = a.get() + a.n;` (`get(self)`) being folded: `Global.o = 9;` becomes a `_tmp0` and the sum. Text only, same meaning; with a test that uses the package, `compile` differs with and without it. In corpus.py; `frozen` finds it 7 to 15 times a fast run |
 
 ## False alarms, fixed
 
@@ -474,8 +507,8 @@ with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.
 
 `--self-test`: 63 tests, 16 s, no compiler needed.
 
-The dec9ee20 runs (17 December) are not measurements: other sessions' builds shared the machine. The fast mode
-is over two minutes there; on a quiet machine the old checks took 46 s, so it should stay under.
+The dec9ee20 runs (17 December) are not measurements: other sessions' builds shared the machine. On a quieter
+machine later that day fast took 71 s with every oracle at its full fast size, so nothing was moved to deep.
 
 ## What it cannot see
 
@@ -497,7 +530,7 @@ is over two minutes there; on a quiet machine the old checks took 46 s, so it sh
 * `verdicts` labels by single-feature ablation; a fault that needs two features is reported as new, and a new
   fault that happens to vanish with one feature taken away gets that feature's known label. The labels say which
   feature, not which commit.
-* Compiler-source mutation: 6 of 12 killed (see above); the not-run guard itself (M1 to M3) is not tested by
+* Compiler-source mutation: 7 of 12 killed, two equivalent (see above); the not-run guard itself (M1 to M3) is not tested by
   anything while no test build behaves otherwise than the mode.
 * Evaluation order is judged only where the evaluator and the program agree on it: N6 was found only by deep
   `solo` callers, so similar faults elsewhere may need deep mode.

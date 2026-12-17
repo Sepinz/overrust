@@ -6,7 +6,9 @@ holds besides its function (an initialised global, a rule, a subroutine, an init
 a trait with a provided method), the mode's initial values (global, player, a global only tests read, both),
 traits (provided and required methods, a generic impl, an impl on Number), subroutines (plain, player, run
 by a `left` or a `died` rule too), resource pressure (globals, player variables, subroutines, elements)
-with a margin of 0 to 3 below the limit, the shape of the test, and the flags.
+with a margin of 0 to 3 below the limit, the shape of the test, a method name the mode shares with code only
+tests reach (std::timer's `stop(&mut self)` named by a test, or a `&mut self` method of the test-only package:
+the scan of what may write a struct local must not see either), and the flags.
 
 A program (`Program`) has the mode (main.ovr) with packages beside it, right tests named `right_*`,
 wrong tests named `wrong_*` (the same assertion off by one, or `assert(false)`), a helper only tests call,
@@ -27,6 +29,7 @@ SUB = ["none", "plain", "player", "left", "died"]
 PRESSURE = ["none", "globals", "players", "subs", "elements"]
 MARGIN = [0, 1, 2, 3]
 TEST = ["plain", "waits", "writes", "reads", "calls_fn", "calls_sub", "element_count", "failing"]
+NAMES = ["none", "std_method", "pkg_method"]   # a method name the mode shares with code only tests reach
 FLAGS = {"default": (), "size": ("--goal", "size"), "noopt": ("--no-opt",), "expall": ("--experimental", "all")}
 
 
@@ -34,7 +37,7 @@ def dims(experimental=()):
     """The dimensions; `experimental` adds each experimental pass alone as a level of `flags`."""
     flags = list(FLAGS) + [f"exp:{x}" for x in experimental]
     return [("pkg", PKG), ("pkgfeat", PKGFEAT), ("init", INIT), ("trait", TRAIT), ("sub", SUB),
-            ("pressure", PRESSURE), ("margin", MARGIN), ("test", TEST), ("flags", flags)]
+            ("pressure", PRESSURE), ("margin", MARGIN), ("test", TEST), ("names", NAMES), ("flags", flags)]
 
 
 def flags_of(level):
@@ -199,8 +202,14 @@ def program(row, seed):
     p.want["out_t"] = t_val
     k_expr, k_val = ("kit::kitf(2)", kitf(2)) if kitf else ("0", 0)
     p.want["out_k"] = k_val
+    names = row.get("names", "none")
+    m_lines = []
+    if names != "none":
+        m += ["global out_m: Number;", "struct Sm { n: Number }", "impl Sm { fn stop(self) -> Number { return self.n * 2; } }"]
+        m_lines = ["    let sm = Sm { n: 3 };", "    out_m = sm.stop() + sm.n;"]
+        p.want["out_m"] = 9
     m += ['rule "main" {', "    wait(0.2);", "    out_f = f(3);", f"    out_t = {t_expr};", f"    out_k = {k_expr};",
-          "    out_s = s(4);", "    ready = 1;", "}"]
+          "    out_s = s(4);", *m_lines, "    ready = 1;", "}"]
     if row["test"] == "element_count":
         m += ['rule "count" {', "    n_el = element_count!();", "}"]
     # tests: the helper, one right and one wrong test of the row's shape, and one that uses each package
@@ -213,6 +222,18 @@ def program(row, seed):
         add_test(p, "right_uses_tk", ["    let x = tk::tkf(2);"], ("x", tkf(2)), True)
     if kitf and kind != "mode_only":
         add_test(p, "right_uses_kit", ["    let x = kit::kitf(1);"], ("x", kitf(1)), True)
+    if names == "std_method":
+        add_test(p, "right_std_timer", ["    let c = std::timer::Countdown::of(3);"], ("min(c.remaining(), 2)", 2), True)
+    elif names == "pkg_method":
+        if "tk" not in p.packages:
+            p.packages["tk"] = (["pub fn tkm(n: Number) -> Number {", "    return n + 1;", "}"], {})
+            p.app_deps["tk"] = "tk"
+            p.test_only.add("tk")
+            add_test(p, "right_uses_tkm", ["    let x = tk::tkm(2);"], ("x", 3), True)
+        lines, deps = p.packages["tk"]
+        p.packages["tk"] = (lines + ["struct TkC { n: Number }",
+                                     "impl TkC { fn stop(&mut self) -> Number { self.n += 1; return self.n; } }",
+                                     "pub fn tkc() -> Number { let mut c = TkC { n: 1 }; return c.stop(); }"], deps)
     return p
 
 

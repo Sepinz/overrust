@@ -32,6 +32,11 @@ def run(ctx, p):
         f = fw.refusal(ctx, p, a if a.code else b, "the mode" if a.code else "the mode with its tests")
         if a.code != b.code and (f is None or b.code):
             n7 = "N7" if b.code and fw.limited(b.err) and "tk" in p.test_only else None
+            if n7 is None:
+                def decides(q):
+                    x, y = texts(ctx, q)
+                    return x.code != y.code
+                n7 = fw.attribute(ctx, p, decides, "frozen")
             f = Finding("frozen", "the tests decide whether the mode compiles", f"without {a.code}, with {b.code}",
                         p.files(), f"overrust compile main.ovr {' '.join(p.flags)}", (a.err + b.err)[:3000], None,
                         False, n7)
