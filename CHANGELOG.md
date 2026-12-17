@@ -22,6 +22,22 @@ version may change the language.
   `match` is still refused. Programs that do not use it compile to the same
   text as before. tests/behaviour/match_values.ovr checks 51 cases in the
   simulator in every mode (docs/language.md).
+* **Tests can read what a text or effect shows** (flagship friction T3).
+  `shown_string(id, viewer)`, `shown_to(id, player)`, `shown_color(id,
+  viewer)`, `shown_sort_order(id)`, `shown_value(id)`, `shown_position(id)`
+  and `shown_radius(id)` give what a living HUD or in-world text, progress
+  bar, effect, beam or icon shows now: the parts its re-evaluation option
+  names evaluated again in its creator's context (`Evaluate Once` kept,
+  `Local Player` the viewer), the others as created, so a test checks that a
+  value updates live, or that it does not. They are values of tests only
+  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, and
+  `compile --test` warns that the game refuses a build that reads one.
+  `std::entity`'s `Pool` gains `raw_at(i)` and `raw_of(player)` to reach the
+  ids it keeps. The flagship gains seven tests of its HUD: the team lines'
+  scores and rounds, the clock line in each phase, the surge bars' sides,
+  the board's ranks, every sort order, each panel's player, and a beacon's
+  ring and label following its owner (docs/testing.md, "What a text or
+  effect shows"; fidelity entry `entity.shown`).
 
 ### Changed
 

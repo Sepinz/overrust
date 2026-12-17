@@ -182,6 +182,9 @@ pub(crate) enum Op {
     Str(super::strings::StrOp),
     CustomColor,
     TotalTime,
+    /// What a living text, effect or icon shows: a value only tests have
+    /// (`shown.rs`).
+    Shown(super::shown::Query),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -436,6 +439,9 @@ pub(crate) fn ops() -> &'static [Op] {
         ] {
             t[c.must_value(ident).0 as usize] = Op::Count(what);
         }
+        for &(ident, q) in super::shown::QUERIES {
+            t[c.must_value(ident).0 as usize] = Op::Shown(q);
+        }
         t
     })
 }
@@ -679,6 +685,13 @@ where
     fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
         let op = self.ops[v.0 as usize];
         match op {
+            // A `shown_*` query's viewer.
+            Op::Oracle
+                if let Some(p) = self.shown_viewer
+                    && v == super::recurring::local_player() =>
+            {
+                Value::Player(p)
+            }
             Op::Oracle => {
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
@@ -769,6 +782,14 @@ where
                 };
                 self.give_args(vals);
                 r
+            }
+            // `Evaluate Once` in what a `shown_*` query reads: as created.
+            Op::First
+                if !self.shown_once.is_empty()
+                    && let Some(&a) = args.first()
+                    && let Some(kept) = self.kept_once(a) =>
+            {
+                kept
             }
             Op::Number | Op::First => self.arg(args, 0, ev),
             Op::Setting => self.arg(args, 2, ev),
@@ -1657,6 +1678,7 @@ where
             // Entities alive (see `entities.rs` for what each counts).
             Op::Count(c) => Value::num(self.live.count(c) as f64),
             Op::CustomColor => self.custom_color(args, ev),
+            Op::Shown(q) => self.shown(q, args, ev),
             _ => Value::Null,
         }
     }

@@ -4,7 +4,7 @@
 //! nobody moves unless a test teleports them. Round 1's layout puts A at
 //! (-32, 0, 0), B on a circle of 12 around the origin and C at (32, 0, 0).
 
-use std::entity::{ENTITY_CAP, TEXT_CAP};
+use std::entity::{ENTITY_CAP, TEXT_CAP, Handle};
 
 const A_SPOT: Vector = vector(-32, 0, 0);
 const C_SPOT: Vector = vector(32, 0, 0);
@@ -758,4 +758,133 @@ fn an_aura_takes_the_last_free_slot() {
     grant_momentum(p);
     assert_eq(auras.len(), 1, "one slot over the reserve is enough for an aura");
     assert_eq(entity_count(), ENTITY_CAP - ENTITY_RESERVE);
+}
+
+// ------------------------------------------------- what the texts show
+//
+// `shown_string` and its kin (docs/testing.md, "What a text or effect
+// shows") read what a living text or effect shows a player now: the parts
+// its option re-evaluates as they evaluate now, the rest as created.
+
+#[test(players: 2, seconds: 10)]
+fn the_team_lines_show_score_target_and_rounds_live() {
+    let p = t1(0);
+    let q = t2(0);
+    let one = team1_line.raw();
+    let two = team2_line.raw();
+    assert_eq(shown_string(one, p), "Team 1: 0 / 150   rounds 0");
+    assert_eq(shown_string(two, q), "Team 2: 0 / 150   rounds 0");
+    sides[0].score = 12;
+    sides[1].score = 7;
+    sides[1].rounds = 1;
+    assert_eq(shown_string(one, q), "Team 1: 12 / 150   rounds 0", "both teams see both lines");
+    assert_eq(shown_string(two, p), "Team 2: 7 / 150   rounds 1");
+    assert_eq(shown_color(one, p), Color::Team1);
+    assert_eq(shown_color(two, p), Color::Team2);
+}
+
+#[test(players: 2, seconds: 10)]
+fn the_clock_line_names_the_phase_and_its_time() {
+    let p = t1(0);
+    let clock = clock_line.raw();
+    assert_eq(shown_string(clock, p), format!("Round 1 starts in {}", warmup_clock.seconds_left()));
+    assert(warmup_clock.seconds_left() > 10, "the warmup has just begun");
+    start_play(30);
+    assert_eq(shown_string(clock, p), "Round 1: 30 s");
+    overtime = true;
+    overtime_clock.start(OVERTIME_MAX);
+    assert_eq(shown_string(clock, p), "OVERTIME 45");
+    overtime = false;
+    round.end();
+    assert_eq(shown_string(clock, p), "Round 1 over");
+    round.next();
+    assert_eq(shown_string(clock, p), format!("Round 2 starts in {}", warmup_clock.seconds_left()));
+    assert_eq(shown_color(clock, p), Color::Yellow);
+}
+
+#[test(players: 2, seconds: 10)]
+fn the_shared_lines_and_bars_keep_their_order() {
+    assert_eq(shown_sort_order(team1_line.raw()), 0);
+    assert_eq(shown_sort_order(team2_line.raw()), 1);
+    assert_eq(shown_sort_order(clock_line.raw()), 2);
+    assert_eq(shown_sort_order(surge1_bar.raw()), 3);
+    assert_eq(shown_sort_order(surge2_bar.raw()), 4);
+    assert_eq(shown_sort_order(first_row.raw()), 10);
+    assert_eq(shown_sort_order(second_row.raw()), 11);
+    assert_eq(shown_sort_order(third_row.raw()), 12);
+}
+
+#[test(players: 2, seconds: 10)]
+fn each_surge_bar_shows_its_own_side() {
+    let p = t2(0);
+    sides[0].surge = 30;
+    sides[1].surge = 70;
+    assert_eq(shown_value(surge1_bar.raw()), 30);
+    assert_eq(shown_value(surge2_bar.raw()), 70);
+    assert_eq(shown_string(surge1_bar.raw(), p), "Team 1 surge");
+    assert_eq(shown_string(surge2_bar.raw(), p), "Team 2 surge");
+    assert_eq(shown_color(surge1_bar.raw(), p), Color::Team1);
+    assert_eq(shown_color(surge2_bar.raw(), p), Color::Team2);
+    sides[0].surge = 31;
+    assert_eq(shown_value(surge1_bar.raw()), 31, "the bar follows the surge");
+}
+
+#[test(players: 4, seconds: 10)]
+fn the_board_ranks_players_by_time_on_beacons() {
+    let p = t1(0);
+    t1(0).node_time = 5;
+    t2(0).node_time = 40;
+    t1(1).node_time = 20;
+    t2(1).node_time = 0;
+    assert_eq(shown_string(first_row.raw(), p), format!("1. {} 40", t2(0)));
+    assert_eq(shown_string(second_row.raw(), p), format!("2. {} 20", t1(1)));
+    assert_eq(shown_string(third_row.raw(), p), format!("3. {} 5", t1(0)));
+    t2(1).node_time = 50;
+    assert_eq(
+        shown_string(first_row.raw(), p),
+        format!("1. {} 50", t2(1)),
+        "the board follows the times",
+    );
+    assert_eq(shown_string(second_row.raw(), p), format!("2. {} 40", t2(0)));
+    assert_eq(shown_color(first_row.raw(), p), Color::Orange);
+    assert_eq(shown_color(second_row.raw(), p), Color::White);
+    assert_eq(shown_color(third_row.raw(), p), Color::White);
+}
+
+#[test(players: 2, seconds: 10)]
+fn each_panel_shows_its_own_player_and_only_to_them() {
+    // The panels are made a tick after the test starts.
+    wait(1.1);
+    let p = t1(0);
+    let q = t2(0);
+    let mine = panels.raw_of(p);
+    let theirs = panels.raw_of(q);
+    assert(shown_to(mine, p));
+    assert(!shown_to(mine, q), "a panel is its player's alone");
+    p.captures = 2;
+    p.kills = 1;
+    p.denials = 3;
+    p.node_time = 7;
+    assert_eq(shown_string(mine, p), "Your line\nCaptures 2   Kills 1   Denials 3\n7 s on beacons");
+    assert_eq(
+        shown_string(theirs, q),
+        "Your line\nCaptures 0   Kills 0   Denials 0\n0 s on beacons",
+    );
+    assert_eq(shown_color(mine, p), Color::SkyBlue);
+    assert_eq(shown_sort_order(mine), 1);
+}
+
+#[test(players: 2, seconds: 10)]
+fn a_beacon_ring_and_label_follow_its_owner() {
+    let p = t1(0);
+    let ring = beacon_rings.raw_at(0);
+    let label = beacon_labels.raw_at(2);
+    assert_eq(shown_color(ring, p), Color::White);
+    assert_eq(shown_string(label, p), "C Nobody");
+    beacons[0].owner = Owner::Team1;
+    beacons[2].owner = Owner::Team2;
+    assert_eq(shown_color(ring, p), Color::Team1, "the ring takes the owner's colour");
+    assert_eq(shown_string(label, p), "C Team 2");
+    assert_eq(shown_position(ring), A_SPOT);
+    assert_eq(shown_radius(ring), BEACON_RADIUS);
 }

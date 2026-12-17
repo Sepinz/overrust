@@ -76,6 +76,7 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::NormalizedHealth
         | Op::Last(_)
         | Op::Count(_)
+        | Op::Shown(_)
         // Where players stand (`Sim::on_objective`).
         | Op::OnObjective
         | Op::Players(Life::OnObjective | Life::OffObjective)

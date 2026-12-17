@@ -30,6 +30,10 @@ impl Tags {
     /// Every argument must be written as a literal (Workshop settings):
     /// no pass may replace one by a variable or other expression.
     pub const LITERAL: u8 = 64;
+    /// Not an element of the game: a value only tests may use, answered
+    /// by the simulator (`catalog/testing.def`). No language table names
+    /// it, and the game refuses text that holds one.
+    pub const TEST: u8 = 128;
     #[inline]
     pub fn has(self, bit: u8) -> bool {
         self.0 & bit != 0
@@ -255,6 +259,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("enums.def", include_str!("../../../catalog/enums.def")),
     ("values.def", include_str!("../../../catalog/values.def")),
     ("actions.def", include_str!("../../../catalog/actions.def")),
+    // Last, so the game's elements keep their numbers.
+    ("testing.def", include_str!("../../../catalog/testing.def")),
 ];
 
 /// Constants an earlier release knew and the game refuses, with why: a

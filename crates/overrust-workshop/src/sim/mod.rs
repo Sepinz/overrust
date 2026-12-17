@@ -47,6 +47,7 @@ mod recurring;
 pub mod reeval;
 pub mod scenario;
 mod script;
+mod shown;
 mod strings;
 pub mod value;
 pub mod work;
@@ -745,6 +746,12 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// While re-evaluating: the tick the entity was made. `Local Player`,
     /// each viewer's own, keeps the answer it had then.
     viewer_tick: Option<u32>,
+    /// What living entities show, for a program that asks (`shown.rs`).
+    shown: Option<Box<shown::Store>>,
+    /// While answering a `shown_*` query: the viewer `Local Player` is,
+    /// and the `Evaluate Once` values the entity keeps.
+    shown_viewer: Option<u8>,
+    shown_once: Box<[(crate::ir::ExprId, Value)]>,
     /// While re-evaluating an entity keyed by variables: the variables
     /// read (`recurring::var_key`).
     traced: Option<Vec<u32>>,
@@ -1354,6 +1361,9 @@ where
             })
             .collect();
         s.load_rules();
+        if shown::wanted(prog) {
+            s.shown = Some(Box::default());
+        }
         if !OBS {
             s.memo = memo::Memo::new(prog, s.ops).map(Box::new);
             s.shadow = s.snapshot();
@@ -1468,6 +1478,9 @@ where
             writes: recurring::Writes::default(),
             reevaluating: false,
             viewer_tick: None,
+            shown: None,
+            shown_viewer: None,
+            shown_once: Box::default(),
             traced: None,
             apart: false,
             chases: Vec::new(),

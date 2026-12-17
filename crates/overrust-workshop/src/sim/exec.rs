@@ -752,6 +752,11 @@ where
         self.live.maker = ev;
         let made = self.world_effects(id, &vals, at);
         self.live.maker = None;
+        if let Some(k) = made
+            && self.shown.is_some()
+        {
+            self.keep_shown(id, k, args, &vals, ev);
+        }
         if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
             self.rely(super::fidelity::ENTITY_CAP.dep());
         }

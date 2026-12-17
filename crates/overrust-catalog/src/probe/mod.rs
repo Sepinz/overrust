@@ -261,7 +261,8 @@ fn values(context: bool) -> String {
     for f in catalog()
         .values
         .iter()
-        .filter(|f| f.tags.has(Tags::CTX) == context)
+        // Values only tests use are no elements of the game.
+        .filter(|f| f.tags.has(Tags::CTX) == context && !f.tags.has(Tags::TEST))
     {
         rule(
             &mut out,

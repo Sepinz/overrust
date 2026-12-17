@@ -337,6 +337,17 @@ fn compile_overpy(
     c
 }
 
+/// The OverRust name of a value only tests have (`catalog/testing.def`)
+/// that Workshop text `out` calls, if it calls one.
+fn test_only_value(out: &str) -> Option<&'static str> {
+    overrust_catalog::catalog()
+        .values
+        .iter()
+        .filter(|f| f.tags.has(overrust_catalog::Tags::TEST))
+        .find(|f| out.contains(&format!("{}(", f.wname)))
+        .map(|f| f.ident)
+}
+
 /// The index of the test named `name` among the program's tests, found by
 /// compiling it without tests.
 fn test_index(args: &Args, name: &str) -> Result<usize, String> {
@@ -466,6 +477,13 @@ fn run(args: &Args) -> ExitCode {
         // `watch` returned above.
         Command::Check | Command::Watch => {}
         Command::Compile => {
+            if args.test.is_some()
+                && let Some(q) = test_only_value(out)
+            {
+                eprintln!(
+                    "warning: this test reads `{q}`, which only the simulator answers (`overrust test`): the game refuses this text"
+                );
+            }
             // With `--copy`, the output goes to the clipboard instead of
             // the terminal, unless `-o -` asks for both.
             let res = match &args.output {

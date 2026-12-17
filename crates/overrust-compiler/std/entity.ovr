@@ -369,6 +369,17 @@ impl<H: Handle> Pool<H> {
     pub fn holds(&self, owner: Player) -> Bool {
         self.owners.contains(owner)
     }
+    /// The bare id of the `i`th handle kept (0 first), null past the end.
+    /// For tests, which read what it shows (`shown_string` and the rest);
+    /// stale after any destroy, like `raw`.
+    pub fn raw_at(&self, i: Number) -> Any {
+        self.ids[i]
+    }
+    /// The bare id of the first handle kept for `owner`, null if none. For
+    /// tests, as `raw_at`.
+    pub fn raw_of(&self, owner: Player) -> Any {
+        self.ids[self.owners.index_of(owner)]
+    }
     /// Keeps `h` for `owner` if it names something and fewer than `max`
     /// are kept; destroys it at once if the pool is full. A none handle (a
     /// creation the game refused) is neither kept nor destroyed. `max` is

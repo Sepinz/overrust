@@ -4,8 +4,8 @@
 //! tests keep the pastes what the generator writes, valid Workshop text,
 //! complete, and small enough for one mode.
 
-use overrust_catalog::catalog;
 use overrust_catalog::probe::{RULE_NAMES, locale_probes, rule_key};
+use overrust_catalog::{Tags, catalog};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::count::{ELEMENT_LIMIT, count};
 use overrust_workshop::parse_workshop;
@@ -74,7 +74,13 @@ fn every_element_of_the_catalog_has_one_rule() {
     let c = catalog();
     let mut want: Vec<String> = Vec::new();
     want.extend(c.actions.iter().map(|f| format!("a:{}", f.ident)));
-    want.extend(c.values.iter().map(|f| format!("v:{}", f.ident)));
+    // Values only tests use are no elements of the game: nothing to probe.
+    want.extend(
+        c.values
+            .iter()
+            .filter(|f| !f.tags.has(Tags::TEST))
+            .map(|f| format!("v:{}", f.ident)),
+    );
     want.extend(c.events.iter().map(|e| format!("ev:{}", e.ident)));
     for e in &c.enums {
         want.extend(
@@ -123,7 +129,7 @@ fn reading_the_english_pastes_back_gives_the_catalog_names() {
     for f in &c.actions {
         check(format!("a:{}", f.ident), f.wname);
     }
-    for f in &c.values {
+    for f in c.values.iter().filter(|f| !f.tags.has(Tags::TEST)) {
         check(format!("v:{}", f.ident), f.wname);
     }
     for e in &c.events {
@@ -187,7 +193,7 @@ fn assignments_written_infix_still_read() {
     let (got, problems) = aligned(&infix);
     assert!(problems.is_empty(), "{problems:?}");
     let c = catalog();
-    for f in &c.values {
+    for f in c.values.iter().filter(|f| !f.tags.has(Tags::TEST)) {
         let key = format!("v:{}", f.ident);
         assert_eq!(got.get(&key).map(String::as_str), Some(f.wname), "{key}");
     }

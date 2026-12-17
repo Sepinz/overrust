@@ -80,6 +80,9 @@ strongly preferred: they come from the in-game editor's defaults.
 * `ctx` – value whose meaning depends on the event context (Event Player, Attacker, Victim, Event Damage, ...)
 * `const` – pure value with no side effects / no game state dependence (Add, Multiply, Vector, Up, ...). Used by the optimizer for constant folding. Mark only when certain.
 * `pure` – depends on game state but has no side effects (most values). Default for values; may be omitted.
+* `test` – not an element of the game: a value only `#[test]` functions may
+  use, answered by the simulator (`testing.def` holds them all). No language
+  table names it, and the game refuses text that holds one.
 
 ### Events
 

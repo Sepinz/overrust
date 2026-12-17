@@ -138,7 +138,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
-| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
+| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq`, or a value only tests have (`shown_string` and its kin), outside a `#[test]` function and the functions tests call |
 | E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
 | E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have; or a test does not fit on the mode as `compile` gives it (more variables or subroutines of its own than the mode leaves, or an initial value only the test uses that calls a subroutine) |
 | E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]`, or that a rule or function of the mode calls |
