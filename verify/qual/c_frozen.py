@@ -50,4 +50,4 @@ def run(ctx, p):
     return [Finding("frozen", "tests, a helper or a test-only package change the compiled mode",
                     f"{difference(a.out, b.out)} (row {p.row})", p.files(),
                     f"overrust compile main.ovr {' '.join(p.flags)}, with and without the tests",
-                    f"without:\n{a.out[:20000]}\n\nwith:\n{b.out[:20000]}", shows, False, fw.attribute(ctx, p, still))]
+                    f"without:\n{a.out[:20000]}\n\nwith:\n{b.out[:20000]}", shows, False, fw.attribute(ctx, p, still, "frozen"))]

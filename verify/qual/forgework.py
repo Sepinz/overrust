@@ -122,10 +122,17 @@ ABLATIONS = [
 ]
 
 
-def attribute(ctx, p, still):
+# What a feature explains in `frozen` (the compiled mode changes): round 4's leak of a test-only library.
+FROZEN = {"pkg": lambda p: "R4-2a", "pressure": lambda p: None, "flags": lambda p: None, "test": lambda p: None}
+
+
+def attribute(ctx, p, still, check="verdicts"):
     """The known defect a failure is, found by taking one feature away at a time: `still(program)` says
-    whether the failure is still there. None when no one feature explains it (a new finding)."""
+    whether the failure is still there. None when no one feature explains it (a new finding). The labels are
+    those of `verdicts` (a right test not run); `frozen` has its own."""
     for name, change, label in ABLATIONS:
+        if check == "frozen":
+            label = FROZEN[name]
         row = change(p.row)
         if row == p.row:
             continue

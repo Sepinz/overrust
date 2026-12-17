@@ -827,3 +827,12 @@ known("N7", "a package only tests use counts against the mode's global limit in 
       "#[test] fn t() { assert_eq(tk::tkf(2), 3); }", compiles,
       tree={**PKG_TK, "tk/lib.ovr": "global tkticks: Number;\n"
                                     "pub fn tkf(n: Number) -> Number { tkticks += 1; return n + 1; }\n"})
+
+
+# A guard probe, no fault so far: the body of a function in a package only tests use must not shape the mode
+# in a test's build (`compile` has no such package). The leak-c body changes vector folding where it counts,
+# so a build that lets it count fails the test as "not run" (kills mutant M4 of mutate_src.py).
+known("P1", "a test-only package's uncalled vector function shapes the mode in the test's build", VECTOR + """
+#[test] fn t() { assert_eq(tk::tkf(2), 3); }""", test_runs(),
+      tree={**PKG_TK, "tk/lib.ovr": "pub fn tkf(n: Number) -> Number { return n + 1; }\n"
+                                    "pub fn unused(v: Vector) -> Vector { vector(v.x, 0, v.z) }\n"})

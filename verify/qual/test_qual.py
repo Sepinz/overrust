@@ -370,5 +370,45 @@ class Shrinking(unittest.TestCase):
         self.assertNotIn("global b", small["main.ovr"])
         self.assertEqual(small["overrust.toml"], "[package]\n")
 
+class Forge(unittest.TestCase):
+    def test_pairwise_rows_cover_every_pair_and_are_seeded(self):
+        import cover
+        import forge
+        rows = forge.rows(2, 0)
+        self.assertFalse(cover.check(rows, forge.dims(), 2))
+        self.assertEqual(rows, forge.rows(2, 0))
+        self.assertNotEqual(rows, forge.rows(2, 1))
+
+    def test_a_dropped_pair_is_reported(self):
+        import cover
+        import forge
+        rows = forge.rows(2, 0)
+        pkg_test_only = [r for r in rows if r["pkg"] == "test_only"]
+        cut = [r for r in rows if not (r["pkg"] == "test_only" and r["pkgfeat"] == pkg_test_only[0]["pkgfeat"])]
+        self.assertTrue(cover.check(cut, forge.dims(), 2))
+
+    def test_the_mode_alone_has_no_test_helper_or_test_package(self):
+        import forge
+        import forgework
+        for i, row in enumerate(forge.rows(2, 0)):
+            p = forge.program(row, i)
+            alone, full = p.files(False), p.files(True)
+            self.assertNotIn("#[test", alone["main.ovr"])
+            self.assertFalse(any(n.startswith("tk/") for n in alone))
+            self.assertIn("#[test", full["main.ovr"])
+            self.assertEqual(forgework.without_tests(full), alone, row)
+
+    def test_mode_mutants_change_the_mode_only(self):
+        import c_mutants
+        import forge
+        p = forge.program(forge.rows(2, 0)[3], 3)
+        sites = c_mutants.sites(p)
+        self.assertGreater(len(sites), 3)
+        for site in sites:
+            q = c_mutants.mutant(p, site)
+            self.assertNotEqual(q.mode, p.mode)
+            self.assertEqual(q.tests[:len(p.tests)], p.tests)
+
+
 if __name__ == "__main__":
     unittest.main()

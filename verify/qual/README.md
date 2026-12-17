@@ -36,8 +36,13 @@ how far it is every minute.
 | `--out DIR` | `summary.json`, `summary.txt` and a folder for each of the first 10 findings of a kind; nothing is kept of what passed. Default: under the temp folder |
 | `--flags="..."` | compiler flags put last on every compile, test, check, stats and explain of `--exe` and the baseline (the compiler takes the last one given), e.g. `--flags="--experimental all"`. Write it with `=`. Checks that compare flag sets of one build (`carry`'s optimised against `--no-opt`, `known` probes with their own flags) compare less under it |
 | `--check`, `--seeds`, `--start`, `--case`, `--workers`, `--no-reduce` | narrow or vary a run |
+| `--memory MB` | each child's memory cap (default 2048): a Job Object limit on Windows, `RLIMIT_AS` elsewhere; a child over it fails, and that is a finding of the case |
+| `--min-disk GB` | free disk wanted before the run and every 2 minutes during it (default 5): below it the run stops cleanly, as at the end of its budget |
+| `--resume DIR` | go on with an interrupted run: `DIR/checkpoint.jsonl` holds every finished case (flushed every 20); those are not run again, and their findings join the report |
 
 The exit code is 0 only when every check ran, none found anything and the harness itself had no error.
+The summary keeps three things apart: new findings, known findings (a defect of `corpus.py` or a label from
+`verdicts`' ablation: `KNOWN <id>`) and harness errors; notes do not fail a build.
 A finding's folder has `program/`, `minimised/` when the line reducer got anywhere, `detail.txt` and
 `finding.json` with the command that repeats it. Entries marked `note` are recorded and do not fail a
 build: LOW findings still open, and refusals the release notes accept.
@@ -125,78 +130,177 @@ Cannot see: programs outside the repository. The reasons are patterns: one may e
 What the docs leave open is recorded, not judged: a `#[subroutine]`, global or player variable that only tests
 use is in the compiled mode, in every build tried.
 
+## Feature programs, covering arrays and oracles
+
+Since round 8 (a right test that uses a package the mode does not use is "not run" when that package has an
+initialised global, or a rule while the mode has a subroutine) the harness also builds programs from feature
+dimensions combined by a seeded covering array, not one feature at a time (`forge.py`, `cover.py`,
+`forgework.py`). Every combination of two levels appears in some program (fast: 53 programs), and every
+combination of three in deep, where each `--experimental` pass alone is one more level of the flags
+(`cover.check` proves no combination is left out; tested in `test_qual.py`).
+
+| Dimension | Levels |
+|---|---|
+| packages | none, test-only (`tk`), mode-only (`kit`), shared, nested (`kit` uses `base`) |
+| what a package has | an initialised global, a rule, a `#[subroutine]`, a player variable with an initial value, a trait |
+| initial values | none, global, player, through a helper function, both |
+| traits | none, a provided method, a required one, a generic impl, an impl on Number |
+| subroutines | none, plain, player, run by a `left` rule, by a `died` rule |
+| pressure | none, or the mode filled to 0 to 3 (the margin) below the most globals, player variables, subroutines or elements it compiles with: found per program by bisection on the build under test |
+| test shape | plain, waits, writes a mode global, reads one, calls a function, calls a subroutine, `element_count!()`, failing on purpose |
+| flags | default, `--goal size`, `--no-opt`, `--experimental all`; deep adds each experimental pass alone |
+
+Each program comes with what it must compute: the values of its outputs worked out in Python from the
+source (`forge.py`), never from the compiler. Its tests are `right_*` (assert those values) and `wrong_*`
+(off by one, or `assert(false)` for the failing shape). The oracles are checks of their own:
+
+**verdicts** (b). Every right test passes and every wrong one fails; a right test must never be "not run".
+At a limit a test's build may be refused when the message says so (E0306, E0309, E0500 to E0503: round 8 accepts
+it); one that says only "does not compile" is a note. A failure is labelled with a known defect by taking one
+feature away at a time (packages, pressure, flags, test shape): the label is the feature whose removal makes it go
+(R8-1 or R8-2 for packages, R8-3 for pressure, R7-1/R7-2 for flags, R7-3 for a test that writes). A failure no single
+feature explains is a new finding. Cannot see: a wrong label when two features together cause it (then it is
+reported as new, never hidden).
+
+**frozen** (a). `compile` gives the same bytes with and without every test, the helper and the test-only
+package (also taken out of `overrust.toml`). The tests deciding whether the mode compiles at all is its own finding.
+Cannot see: other reports (`isolation` compares those).
+
+**vsrc4** (c). The mode alone, simulated in the default world (4 players) and the `bots` world (players join and
+leave), gives the source's values, and the same user globals as rc.4 where rc.4 compiles it. Package globals are
+compared where both builds name them alike. Cannot see: players' own variables, texts, effects.
+
+**noopt** (d). The same, optimised against `--no-opt`. A program that fits only optimised is counted, not judged.
+
+**diag** (e). One of: nothing, an error in the mode, an error in a test, a warning. The language server's
+diagnostics for `main.ovr` (code and line) equal `check --message-format json`'s; MCP's `overrust_check` text says
+the same codes and lines as `check`; MCP's `overrust_test` the same verdicts as `test` (`mcp.py` is the client).
+Cannot see: hovers, quick fixes, message wording.
+
+**repeat** (f). Three compiles of a program with its tests give the same bytes; two `test` runs the same verdicts.
+Cannot see: differences that need another machine, folder or thread count.
+
+**mutants**. Mutation of the mode, for false passes like R5-1. Each program gets a probe test that waits and
+asserts every output. A mutant changes one number, operator or statement of the mode (never a test). If the
+shipped mutant, simulated alone, gives the same outputs it is equivalent and skipped; otherwise the probe must fail.
+A probe that still passes is a test that does not test what ships. Counts per run: killed, equivalent, stillborn.
+Cannot see: mutants in packages or player rules; a probe that is itself "not run" (then `verdicts` has it).
+
+A failing generated case is reduced before it is saved: delta debugging over top-level items (attributes stay
+with their item, `overrust.toml` stays whole), then over lines (`reduce.py`).
+
+### Compiler-source mutation
+
+`mutate_src.py --tree DIR --baseline rc4.exe` makes 12 targeted faults in the test-build and isolation code of a
+scratch worktree (`lower/testing.rs`, `lower/scan.rs`, `lib.rs` `optimize_ir` and the mode tree, `packages.rs`
+`prune`, the not-run comparison `mode_differs` and its caller), builds each with `-j 4` (release, no LTO,
+incremental) and runs `known`, `verdicts`, `frozen` and `vsrc4`. A mutant is killed when some case has a finding the
+unmutated build does not have there. On dec9ee20, 17 December: **6 of 12 killed**.
+
+| | Mutant | |
+|---|---|---|
+| M1 | the not-run comparison ignores a test build with fewer rules | survived |
+| M2 | the not-run comparison compares only the number of rules | survived (10 "not run" findings go) |
+| M3 | the not-run guard off | survived (10 "not run" findings go) |
+| M4 | the first test-only package shapes the mode | survived (P1 written for it; still survives) |
+| M5 | tests' bodies count in the mode's decisions in a test build | killed: verdicts |
+| M6 | test bodies scanned with the mode's | killed: verdicts |
+| M7 | the test rule optimised with the mode (`mode_rules` not set) | killed: known R7-1..R7-4, verdicts |
+| M8 | `optimize_ir` keeps the test's rules in the mode's passes for a mode of one rule | killed: known R7-4 |
+| M9 | `compile`'s mode keeps the test-only packages | survived |
+| M10 | `compile`'s mode keeps the tests | killed: frozen, known R5-3, N4 |
+| M11 | `prune` keeps unused package subroutines | killed: frozen (N7's form) |
+| M12 | tests checked in `compile` leave their rules | survived |
+
+The guard mutants (M1 to M3) can only be killed by a test build whose mode *behaves* otherwise: on dec9ee20 every
+"not run" case is a text difference, so turning the guard off makes right tests pass, which no oracle may call wrong.
+M9 and M12 are likely equivalent (`prune` drops the package's unused rules and variables anyway; a `compile`'s text
+comes from the mode tree, not from the checked tests). M4 needs two test-only packages or one whose function
+changes the mode's folding, which no generator writes yet.
+
 ## The detection matrix
 
 `X`: the build has the finding and the harness reports it. `.`: the build is right. Every old build is simulated
 with the newest simulator. `(note)` rows do not fail a build.
 
-| Finding | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f |
-|---|---|---|---|---|---|---|---|---|---|
-| REL-a | a left rule keeps its loop counter and temporaries on the leaver | X | . | . | . | . | . | . | . |
-| REL-b | a noticed call's number replaces an unnoticed call's argument | X | X | X | . | . | . | . | . |
-| R1-1 | a live HUD argument becomes one global for all players | . | X | . | . | . | . | . | . |
-| R1-2a | a left rule's local named like a subroutine moves it to globals | . | X | . | . | . | . | . | . |
-| R1-2b | a left rule's method named like a subroutine moves it to globals | . | X | . | . | . | . | . | . |
-| R1-2c | an unrelated type's method of the same name moves it to globals | . | X | . | . | . | . | . | . |
-| R1-3 | a subroutine a left rule reaches through a default keeps its result on the leaver | X | X | . | . | . | . | . | . |
-| R1-4a | no W0113 for the leaver's variable through an alias | X | X | . | . | . | . | . | . |
-| R1-4b | no W0113 for the leaver's variable through a helper | X | X | . | . | . | . | . | . |
-| R1-4c | no W0113 for the leaver's variable through a loop over it | X | X | . | . | . | . | . | . |
-| R1-4d | no W0113 for the leaver's variable through set_player_var | X | X | . | . | . | . | . | . |
-| R1-4e | no W0113 for the leaver's variable through a chase | X | X | . | . | . | . | . | . |
-| R1-4f | no W0113 for the leaver's variable through a subroutine | X | X | . | . | . | . | . | . |
-| R1-5 | a subroutine a global and a left rule share loses E0407 | . | X | . | . | . | . | . | . |
-| R1-6a (note) | 118 globals and a shared subroutine with 12 locals no longer fit | . | X | X | X | X | X | X | X |
-| R1-6b (note) | a local chased as a player variable in a shared subroutine is refused | . | X | X | X | X | X | X | X |
-| R1-7a (note) | W0112 for a parameter not read after the wait | . | X | . | . | . | . | . | . |
-| R1-7b (note) | W0112 for a parameter only the wait reads | . | X | . | . | . | . | . | . |
-| R1-8 (note) | W0112 for a local of the other branch | . | X | X | X | X | X | X | X |
-| R1-9 (note) | W0112 does not say which rule makes the subroutine a left one | X | X | X | X | X | X | X | X |
-| R1-10 (note) | a null destroy leaves an empty `If` | . | X | X | X | X | X | X | X |
-| R1-11 | a subroutine method only player rules run keeps its locals in globals | X | X | . | . | . | . | . | . |
-| R1-12 | a left rule that shares a waiting subroutine breaks its other callers | . | X | . | . | . | . | . | . |
-| R1-13 (note) | W0112 for a counter after a wait that always leaves the loop | . | X | X | X | X | X | X | X |
-| R2-1a | a subroutine method a test also calls does not compile | . | . | X | . | . | . | . | . |
-| R2-1b | a subroutine method a global rule runs through a method does not compile | . | . | X | . | . | . | . | . |
-| R2-1c | a subroutine method a global initialiser runs does not compile | . | . | X | . | . | . | . | . |
-| R2-2 | a player initialiser is not counted as a caller | . | X | X | . | . | . | . | . |
-| R2-3 | a copy of a subroutine that keeps nothing: E0309 at 128 | . | . | X | . | . | . | . | . |
-| R2-5 | no W0113 for an alias of the leaver that is kept | X | X | X | . | . | . | . | . |
-| R2-6 | a false W0106 from a method of the same name | . | . | X | . | . | . | . | . |
-| R2-7 (note) | W0112 for a radius the effect does not read again | . | . | X | X | X | X | X | X |
-| R2-8 (note) | another argument of the left rule's changes the other rules' text | X | X | X | X | X | X | X | X |
-| R2-9 | an initialiser's argument is lost, with a left rule calling with a number | X | X | X | . | . | . | . | . |
-| R3-1a | endless: a test runs a subroutine that reads a bare player variable | . | . | . | X | . | . | . | . |
-| R3-1b | endless: an initialiser reaches it through a function | . | . | . | X | . | . | . | . |
-| R3-2a | a test changes the shipped HUD | . | . | . | X | . | . | . | . |
-| R3-2b | a test makes a waiting subroutine miscount | . | . | . | X | . | . | . | . |
-| R3-3 | a tested subroutine that reads a bare player variable is refused | . | . | . | X | . | . | . | . |
-| R3-5 (note) | `add(v, 1)` of a vector is refused | . | . | . | X | X | X | X | X |
-| R3-6 (note) | W0112 for a counter before a wait that breaks | . | X | X | X | X | X | X | X |
-| R4-1a | what a test proves of an expression is taken as proven in the mode | X | X | X | X | X | . | . | . |
-| R4-1b | a small test changes which pieces `--goal size` shares first, and so their names | . | X | X | X | X | . | . | . |
-| R4-2a | a library only a test uses puts its rules and variables in the mode | X | X | X | X | X | . | . | . |
-| R4-2b | a library's own test puts the test helpers in every mode that uses the library | X | X | X | X | X | . | . | . |
-| R4-3 | a test and an initialiser overlap in one shared copy, and nothing warns | X | X | X | . | X | X | . | . |
-| R5-1 | falsepass: a test passes on a mode other than the one that ships | . | . | . | . | . | X | . | . |
-| R5-2 | a function declared `-> [Bool]` makes `!!x` into `x` for a value that is no Bool | X | X | X | X | X | X | . | . |
-| R5-3 | leak-b: a test that uses `std::vec` changes how the mode's vectors are folded | X | X | X | X | X | X | . | . |
-| R5-4 | leak-c: a function nobody calls changes how the mode's vectors are folded | X | X | X | X | X | X | . | . |
-| R6-1 | under `--experimental inspector-off` every test is refused as not testing what ships | . | . | . | . | . | . | X | . |
-| R6-2 | a test that calls a subroutine with dead recursive calls after a `return` is "does not compile", with no message | . | . | . | . | . | . | X | . |
-| N1 | a provided trait method cannot assign its own local | X | X | X | X | X | X | X | X |
-| N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X | X |
-| N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . | . |
-| N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X | . |
-| N3c | with default flags, a function nobody calls changes how the mode's loop is compiled | X | X | X | X | X | X | X | X |
-| N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . | . |
-| N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . | . |
-| N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X | . |
-| N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . | . |
-| N6b | a given argument is read after a missing default that comes before it in the parameters | X | X | X | X | X | X | X | . |
-| R7-1 | under `--experimental const-tables` a test is refused as not testing what ships | . | . | . | . | . | . | X | X |
-| R7-2 | under `--goal size` an empty test is refused as not testing what ships | . | . | . | . | . | . | X | X |
-| R7-3 | with default flags, a test that writes a global the mode reads is refused as not testing what ships | . | . | . | . | . | . | X | X |
+| Finding | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f | dec9ee20 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| REL-a | a left rule keeps its loop counter and temporaries on the leaver | X | . | . | . | . | . | . | . | . |
+| REL-b | a noticed call's number replaces an unnoticed call's argument | X | X | X | . | . | . | . | . | . |
+| R1-1 | a live HUD argument becomes one global for all players | . | X | . | . | . | . | . | . | . |
+| R1-2a | a left rule's local named like a subroutine moves it to globals | . | X | . | . | . | . | . | . | . |
+| R1-2b | a left rule's method named like a subroutine moves it to globals | . | X | . | . | . | . | . | . | . |
+| R1-2c | an unrelated type's method of the same name moves it to globals | . | X | . | . | . | . | . | . | . |
+| R1-3 | a subroutine a left rule reaches through a default keeps its result on the leaver | X | X | . | . | . | . | . | . | . |
+| R1-4a | no W0113 for the leaver's variable through an alias | X | X | . | . | . | . | . | . | . |
+| R1-4b | no W0113 for the leaver's variable through a helper | X | X | . | . | . | . | . | . | . |
+| R1-4c | no W0113 for the leaver's variable through a loop over it | X | X | . | . | . | . | . | . | . |
+| R1-4d | no W0113 for the leaver's variable through set_player_var | X | X | . | . | . | . | . | . | . |
+| R1-4e | no W0113 for the leaver's variable through a chase | X | X | . | . | . | . | . | . | . |
+| R1-4f | no W0113 for the leaver's variable through a subroutine | X | X | . | . | . | . | . | . | . |
+| R1-5 | a subroutine a global and a left rule share loses E0407 | . | X | . | . | . | . | . | . | . |
+| R1-6a (note) | 118 globals and a shared subroutine with 12 locals no longer fit | . | X | X | X | X | X | X | X | X |
+| R1-6b (note) | a local chased as a player variable in a shared subroutine is refused | . | X | X | X | X | X | X | X | X |
+| R1-7a (note) | W0112 for a parameter not read after the wait | . | X | . | . | . | . | . | . | . |
+| R1-7b (note) | W0112 for a parameter only the wait reads | . | X | . | . | . | . | . | . | . |
+| R1-8 (note) | W0112 for a local of the other branch | . | X | X | X | X | X | X | X | X |
+| R1-9 (note) | W0112 does not say which rule makes the subroutine a left one | X | X | X | X | X | X | X | X | X |
+| R1-10 (note) | a null destroy leaves an empty `If` | . | X | X | X | X | X | X | X | X |
+| R1-11 | a subroutine method only player rules run keeps its locals in globals | X | X | . | . | . | . | . | . | . |
+| R1-12 | a left rule that shares a waiting subroutine breaks its other callers | . | X | . | . | . | . | . | . | . |
+| R1-13 (note) | W0112 for a counter after a wait that always leaves the loop | . | X | X | X | X | X | X | X | X |
+| R2-1a | a subroutine method a test also calls does not compile | . | . | X | . | . | . | . | . | . |
+| R2-1b | a subroutine method a global rule runs through a method does not compile | . | . | X | . | . | . | . | . | . |
+| R2-1c | a subroutine method a global initialiser runs does not compile | . | . | X | . | . | . | . | . | . |
+| R2-2 | a player initialiser is not counted as a caller | . | X | X | . | . | . | . | . | . |
+| R2-3 | a copy of a subroutine that keeps nothing: E0309 at 128 | . | . | X | . | . | . | . | . | . |
+| R2-5 | no W0113 for an alias of the leaver that is kept | X | X | X | . | . | . | . | . | . |
+| R2-6 | a false W0106 from a method of the same name | . | . | X | . | . | . | . | . | . |
+| R2-7 (note) | W0112 for a radius the effect does not read again | . | . | X | X | X | X | X | X | X |
+| R2-8 (note) | another argument of the left rule's changes the other rules' text | X | X | X | X | X | X | X | X | X |
+| R2-9 | an initialiser's argument is lost, with a left rule calling with a number | X | X | X | . | . | . | . | . | . |
+| R3-1a | endless: a test runs a subroutine that reads a bare player variable | . | . | . | X | . | . | . | . | . |
+| R3-1b | endless: an initialiser reaches it through a function | . | . | . | X | . | . | . | . | . |
+| R3-2a | a test changes the shipped HUD | . | . | . | X | . | . | . | . | . |
+| R3-2b | a test makes a waiting subroutine miscount | . | . | . | X | . | . | . | . | . |
+| R3-3 | a tested subroutine that reads a bare player variable is refused | . | . | . | X | . | . | . | . | . |
+| R3-5 (note) | `add(v, 1)` of a vector is refused | . | . | . | X | X | X | X | X | X |
+| R3-6 (note) | W0112 for a counter before a wait that breaks | . | X | X | X | X | X | X | X | X |
+| R4-1a | what a test proves of an expression is taken as proven in the mode | X | X | X | X | X | . | . | . | . |
+| R4-1b | a small test changes which pieces `--goal size` shares first, and so their names | . | X | X | X | X | . | . | . | . |
+| R4-2a | a library only a test uses puts its rules and variables in the mode | X | X | X | X | X | . | . | . | . |
+| R4-2b | a library's own test puts the test helpers in every mode that uses the library | X | X | X | X | X | . | . | . | . |
+| R4-3 | a test and an initialiser overlap in one shared copy, and nothing warns | X | X | X | . | X | X | . | . | . |
+| R5-1 | falsepass: a test passes on a mode other than the one that ships | . | . | . | . | . | X | . | . | . |
+| R5-2 | a function declared `-> [Bool]` makes `!!x` into `x` for a value that is no Bool | X | X | X | X | X | X | . | . | . |
+| R5-3 | leak-b: a test that uses `std::vec` changes how the mode's vectors are folded | X | X | X | X | X | X | . | . | . |
+| R5-4 | leak-c: a function nobody calls changes how the mode's vectors are folded | X | X | X | X | X | X | . | . | . |
+| R6-1 | under `--experimental inspector-off` every test is refused as not testing what ships | . | . | . | . | . | . | X | . | . |
+| R6-2 | a test that calls a subroutine with dead recursive calls after a `return` is "does not compile", with no message | . | . | . | . | . | . | X | . | . |
+| N1 | a provided trait method cannot assign its own local | X | X | X | X | X | X | X | X | . |
+| N2 | a struct named like a type parameter hides it | X | X | X | X | X | X | X | X | X |
+| N3 | a function nobody calls changes the mode: its local's name is enough | X | X | X | X | X | X | . | . | . |
+| N3b | a plain function only a test would call changes the mode's slots (27445ad3, --experimental all) | X | X | X | X | X | X | X | . | . |
+| N3c | with default flags, a function nobody calls changes how the mode's loop is compiled | X | X | X | X | X | X | X | X | . |
+| N4 | `stats --by-function` lists tests and counts their calls | no option | X | X | X | X | . | . | . | . |
+| N5 | a global initialiser reaches a bare player variable through a subroutine, and nothing is said | X | X | X | X | X | X | . | . | . |
+| N5b | N5 with a `left` rule: the initialiser reads a bare player variable through the shared copy, unsaid | X | X | X | X | X | X | X | . | . |
+| N6 | a subroutine's default argument runs before the arguments given before it are read | X | X | X | X | X | X | . | . | . |
+| N6b | a given argument is read after a missing default that comes before it in the parameters | X | X | X | X | X | X | X | . | . |
+| R7-1 | under `--experimental const-tables` a test is refused as not testing what ships | . | . | . | . | . | . | X | X | . |
+| R7-2 | under `--goal size` an empty test is refused as not testing what ships | . | . | . | . | . | . | X | X | . |
+| R7-3 | with default flags, a test that writes a global the mode reads is refused as not testing what ships | . | . | . | . | . | . | X | X | . |
+| N5c | n5-left: a `left` rule hides N5's E0407 for an initialiser that calls the subroutine | X | X | . | . | X | X | X | . | . |
+| R6-3 | notrun3: a test that names `std::vec` makes another right test "not run" | . | . | . | . | . | . | X | . | . |
+| N3d | unused-body: two functions nobody calls change how a struct mode is compiled | X | X | X | X | X | X | X | . | . |
+| R7-4 | a test's own constant array under `--experimental const-tables` is "not run" (std array.ovr) | . | . | . | . | . | . | X | X | . |
+| R8-1 | pkg-init: a test that uses a package with an initialised global is "not run" (HIGH) | . | . | . | . | . | . | X | X | X |
+| R8-2 | pkg-rule: a test that uses a package with a rule is "not run" when the mode has a subroutine (HIGH) | . | . | . | . | . | . | X | X | X |
+| R8-3a | notrun-plain122: with 122 globals a plain right test is "not run" | . | . | . | . | . | . | X | X | X |
+| R8-3b | notrun-globals118: with 118 globals a test calling a subroutine is "not run" (rc.4 to 87f20f3c: "does not compile", unsaid) | X | X | X | . | . | . | X | X | X |
+| R8-3c | notrun-subs126: with 126 subroutines and `--goal size` a right test is "not run" | . | . | . | . | . | . | X | X | X |
+| N7 | a package only tests use counts against the mode's 128 globals in `compile` | X | X | X | X | X | X | X | X | X |
+| P1 | guard probe, no fault: a test-only package's uncalled vector function must not shape the test's build | . | . | . | . | . | . | . | . | . |
 
 R2-4 is R1-6. `REL` are the two faults released in rc.4, `N` those this harness found. R6-2 is reported to a test as "does not compile", with no message. The R5-1 probe
 simulates the file with its test in it, which on rc.4 to e9b7832f carries the same leak (R4-1a), so test and
@@ -205,57 +309,77 @@ simulation agree there; the generated form (`tested`) compiles the mode alone an
 
 What the generated programs found without being given one, in findings of a fast run:
 
-| Check | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f |
-|---|---|---|---|---|---|---|---|---|---|
-| budgets | a program within the limits is refused: E0309 | . | . | 8 | . | . | . | . | . |
-| budgets | a program within the limits is refused: E0500 | . | . | . | 4 | . | . | . | . |
-| budgets | leaver storage | 4 | . | . | . | . | . | . | . |
-| budgets | no player to hold it | 1 | . | . | . | . | . | . | . |
-| budgets | wrong result | 2 | . | . | . | . | . | . | . |
-| carry | a test changes stats --by-function --variables | . | 5 | 5 | 5 | 5 | . | . | . |
-| carry | a test changes the text, not what it does | 8 | 8 | 8 | 8 | 8 | . | . | . |
-| carry | a test changes what the mode does | 4 | 4 | 4 | 4 | 4 | . | . | . |
-| carry | the optimiser changes what the mode does | 6 | 6 | 6 | 6 | 6 | 6 | . | . |
-| determinism | hang: compile | . | . | . | 2 | . | . | . | . |
-| equivalence | Event Player where there is none | 5 | 6 | 7 | . | 7 | 7 | 3 | . |
-| equivalence | hang: compile | . | . | . | 3 | . | . | . | . |
-| equivalence | leaver storage | 114 | . | . | . | . | . | . | . |
-| equivalence | no player to hold it | 10 | 7 | 10 | . | . | . | . | . |
-| equivalence | refused E0407 | 4 | 2 | . | . | . | . | . | . |
-| equivalence | refused E0504 | 12 | 8 | 24 | . | . | . | . | . |
-| equivalence | wrong result | 100 | 16 | 9 | . | . | . | . | . |
-| isolation | a function only tests use changes the compiled mode | 1 | 1 | 1 | . | 1 | 1 | . | . |
-| isolation | a right test fails | 5 | 2 | 6 | . | . | . | 9 | . |
-| isolation | a test adds warnings about code only tests reach (note) | 10 | 10 | 12 | 1 | . | . | . | . |
-| isolation | a test changes stats --by-function --variables | . | 19 | 17 | 15 | 20 | . | . | . |
-| isolation | a test changes the compiled mode | 33 | 33 | 33 | 62 | . | . | . | . |
-| isolation | a test changes the messages about the mode | 6 | 2 | 4 | . | . | . | . | . |
-| isolation | a test makes the mode refused: E0407 | . | . | . | 11 | . | . | . | . |
-| isolation | hang: compile | . | . | . | 10 | . | . | . | . |
-| isolation | refused E0407 | 2 | 1 | . | . | . | . | . | . |
-| isolation | refused E0504 | 3 | 3 | 8 | . | . | . | . | . |
-| left | a left rule changes another rule's text | . | 29 | . | . | . | . | . | . |
-| left | a left rule leaves a dead store in another rule, or takes one away (note) | . | . | . | . | 1 | 1 | 1 | 1 |
-| left | leaver storage | 145 | . | . | . | . | . | . | . |
-| left | no player to hold it | 1 | . | 1 | . | . | . | . | . |
-| left | refused E0504 | 18 | 14 | 37 | . | . | . | . | . |
-| left | wrong result | 121 | 21 | 5 | . | . | . | . | . |
-| live | a chase follows another player's value | 22 | 36 | . | . | . | . | . | . |
-| live | leaver storage | 17 | . | . | . | . | . | . | . |
-| live | live argument shared | 22 | 36 | . | . | . | . | . | . |
-| packages | a dependency's tests change the app's text | 6 | 6 | 6 | 6 | 6 | . | . | . |
-| packages | tests everywhere change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . |
-| packages | the app's own tests change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . |
-| released | a number is lost | 30 | 30 | 30 | . | . | . | . | . |
-| released | leaver storage | 78 | . | . | . | . | . | . | . |
-| released | no player to hold it | 1 | . | 1 | . | . | . | . | . |
-| released | refused E0504 | 21 | 17 | 33 | . | . | . | . | . |
-| released | wrong result | 70 | 10 | 6 | . | . | . | . | . |
-| sweep | changed text without a known reason (2 on 27445ad3 were a false alarm, fixed) | . | . | . | . | . | . | . | . |
-| termination | hang: check | . | . | . | 16 | . | . | . | . |
-| termination | hang: lsp | . | . | . | 9 | . | . | . | . |
-| tested | a test sees a mode other than the one that ships | 2 | 2 | 2 | 2 | 2 | 2 | . | . |
-| order | arguments and defaults are not evaluated in the agreed order | 6 | 6 | 6 | 6 | 6 | 6 | 1 | . |
+| Check | | rc.4 | c6af4016 | 87f20f3c | 478ed004 | e9b7832f | 8ceda13a | 27445ad3 | f478721f | dec9ee20 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| budgets | a program within the limits is refused: E0309 | . | . | 8 | . | . | . | . | . | . |
+| budgets | a program within the limits is refused: E0500 | . | . | . | 4 | . | . | . | . | . |
+| budgets | leaver storage | 4 | . | . | . | . | . | . | . | . |
+| budgets | no player to hold it | 1 | . | . | . | . | . | . | . | . |
+| budgets | wrong result | 2 | . | . | . | . | . | . | . | . |
+| carry | a test changes stats --by-function --variables | . | 5 | 5 | 5 | 5 | . | . | . | . |
+| carry | a test changes the text, not what it does | 8 | 8 | 8 | 8 | 8 | . | . | . | . |
+| carry | a test changes what the mode does | 4 | 4 | 4 | 4 | 4 | . | . | . | . |
+| carry | the optimiser changes what the mode does | 6 | 6 | 6 | 6 | 6 | 6 | . | . | . |
+| determinism | hang: compile | . | . | . | 2 | . | . | . | . | . |
+| equivalence | Event Player where there is none | 5 | 6 | 7 | . | 7 | 7 | 3 | . | . |
+| equivalence | hang: compile | . | . | . | 3 | . | . | . | . | . |
+| equivalence | leaver storage | 114 | . | . | . | . | . | . | . | . |
+| equivalence | no player to hold it | 10 | 7 | 10 | . | . | . | . | . | . |
+| equivalence | refused E0407 | 4 | 2 | . | . | . | . | . | . | . |
+| equivalence | refused E0504 | 12 | 8 | 24 | . | . | . | . | . | . |
+| equivalence | wrong result | 100 | 16 | 9 | . | . | . | . | . | . |
+| isolation | a function only tests use changes the compiled mode | 1 | 1 | 1 | . | 1 | 1 | . | . | . |
+| isolation | a right test fails | 5 | 2 | 6 | . | . | . | 9 | . | . |
+| isolation | a test adds warnings about code only tests reach (note) | 10 | 10 | 12 | 1 | . | . | . | . | . |
+| isolation | a test changes stats --by-function --variables | . | 19 | 17 | 15 | 20 | . | . | . | . |
+| isolation | a test changes the compiled mode | 33 | 33 | 33 | 62 | . | . | . | . | . |
+| isolation | a test changes the messages about the mode | 6 | 2 | 4 | . | . | . | . | . | . |
+| isolation | a test makes the mode refused: E0407 | . | . | . | 11 | . | . | . | . | . |
+| isolation | hang: compile | . | . | . | 10 | . | . | . | . | . |
+| isolation | refused E0407 | 2 | 1 | . | . | . | . | . | . | . |
+| isolation | refused E0504 | 3 | 3 | 8 | . | . | . | . | . | . |
+| left | a left rule changes another rule's text | . | 29 | . | . | . | . | . | . | . |
+| left | a left rule leaves a dead store in another rule, or takes one away (note) | . | . | . | . | 1 | 1 | 1 | 1 | 1 |
+| left | leaver storage | 145 | . | . | . | . | . | . | . | . |
+| left | no player to hold it | 1 | . | 1 | . | . | . | . | . | . |
+| left | refused E0504 | 18 | 14 | 37 | . | . | . | . | . | . |
+| left | wrong result | 121 | 21 | 5 | . | . | . | . | . | . |
+| live | a chase follows another player's value | 22 | 36 | . | . | . | . | . | . | . |
+| live | leaver storage | 17 | . | . | . | . | . | . | . | . |
+| live | live argument shared | 22 | 36 | . | . | . | . | . | . | . |
+| packages | a dependency's tests change the app's text | 6 | 6 | 6 | 6 | 6 | . | . | . | . |
+| packages | tests everywhere change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . | . |
+| packages | the app's own tests change the app's text | 12 | 12 | 12 | 12 | 12 | . | . | . | . |
+| released | a number is lost | 30 | 30 | 30 | . | . | . | . | . | . |
+| released | leaver storage | 78 | . | . | . | . | . | . | . | . |
+| released | no player to hold it | 1 | . | 1 | . | . | . | . | . | . |
+| released | refused E0504 | 21 | 17 | 33 | . | . | . | . | . | . |
+| released | wrong result | 70 | 10 | 6 | . | . | . | . | . | . |
+| sweep | changed text without a known reason (2 on 27445ad3 were a false alarm, fixed) | . | . | . | . | . | . | . | . | . |
+| termination | hang: check | . | . | . | 16 | . | . | . | . | . |
+| termination | hang: lsp | . | . | . | 9 | . | . | . | . | . |
+| tested | a test sees a mode other than the one that ships | 2 | 2 | 2 | 2 | 2 | 2 | . | . | . |
+| order | arguments and defaults are not evaluated in the agreed order | 6 | 6 | 6 | 6 | 6 | 6 | 1 | . | . |
+
+The feature generators (fast, the same 53 programs on each build; rc.4 and e9b7832f with the newest simulator):
+
+| Check | | rc.4 | e9b7832f | 8ceda13a | 27445ad3 | f478721f | dec9ee20 |
+|---|---|---|---|---|---|---|---|
+| verdicts | a right test is not run, labelled R8-1 | . | . | . | 3 | 5 | 5 |
+| verdicts | a right test is not run, labelled R8-2 | . | . | . | 4 | 5 | 5 |
+| verdicts | a right test is not run, labelled R8-3 (pressure) | . | . | . | . | 1 | 1 |
+| verdicts | a right test is not run, labelled R7-1 (flags) | . | . | . | 10 | . | . |
+| verdicts | a right test is not run, no single feature explains it | . | . | . | 7 | . | . |
+| verdicts | near a limit a test's build "does not compile" and says not why (note) | 11 | 10 | 11 | 10 | . | . |
+| frozen | a test-only package changes the compiled mode (R4-2a) | 20 | 12 | . | . | . | . |
+| frozen | a test or helper changes the compiled mode (slot names) | 2 | . | . | . | . | . |
+| frozen | the tests decide whether the mode compiles (N7) | 1 | 2 | 1 | 1 | 1 | 1 |
+| vsrc4, noopt, repeat, diag, mutants | | . | . | . | . | . | . |
+
+The package HIGH of round 8 is found on 27445ad3, f478721f and dec9ee20 and not on 8ceda13a, by `verdicts`
+(and on rc.4 and e9b7832f as round 4's leak, by `frozen`). The mode mutants killed 71 of 71 judged on rc.4, e9b7832f and 8ceda13a, 27 of 27
+on 27445ad3 and 50 of 50 on f478721f and dec9ee20 (one more not judged there: its probe was "not run"); the rest
+were equivalent, or the probe failed on the unmutated program (a limit, or a known "not run"). No surviving mode mutant on any build: no false pass of R5-1's kind in these programs.
 
 Rounds 1 to 3 are found again by generated programs wherever they concern behaviour. Before `carry` and
 `packages` were written (14 December), this harness had caught neither fault of round 4: `isolation` had no `Any` read through
@@ -281,6 +405,7 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | R6-2 | MEDIUM | 27445ad3 only: a test calling a subroutine whose dead code (after a `return`) recurses is failed as "does not compile", with no message; 8ceda13a passes it. 26 lines, in corpus.py |
 | N3b | MEDIUM | open in 27445ad3: with `--experimental all`, a plain function nobody calls (`fn only_tests() { let mut r = 0; r += 1; }`) renames the mode's slots (`f2_self_v` becomes `_tmp0`); text only |
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
+| N7 | MEDIUM | found by `frozen` on dec9ee20, in every build since rc.4: a package only tests use counts against the mode's 128 globals in `compile`. 128 globals of the mode, `tk = { path = "tk" }` with `global tkticks: Number;` and a `pub fn` that writes it, one test calling it: E0306 "too many global variables"; without the test and the dependency it compiles. Loud, never wrong code |
 
 ## False alarms, fixed
 
@@ -363,6 +488,13 @@ with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.
   options or arrays, vectors and strings as values, `#[each]` rules as callers, more than three levels of packages,
   Git dependencies.
 * A test changing the mode in the same way it changes the mode alone: both texts are the build's.
+* The feature generators: packages are path dependencies at most two deep, one test-only package, traits with
+  one method; no player-built worlds in tests; pressure only from the mode's side (fillers), never from a package.
+* `verdicts` labels by single-feature ablation; a fault that needs two features is reported as new, and a new
+  fault that happens to vanish with one feature taken away gets that feature's known label. The labels say which
+  feature, not which commit.
+* Compiler-source mutation: 6 of 12 killed (see above); the not-run guard itself (M1 to M3) is not tested by
+  anything while no test build behaves otherwise than the mode.
 * Evaluation order is judged only where the evaluator and the program agree on it: N6 was found only by deep
   `solo` callers, so similar faults elsewhere may need deep mode.
 
