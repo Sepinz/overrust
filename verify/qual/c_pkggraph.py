@@ -4,9 +4,9 @@ finding. Round 10's escape: an unused `tk` whose `impl KT for KitS` names a stru
 makes `compile` fail with E0330 on a0489e1d and 0508e56b, where rc.4 and dec9ee20 compile it.
 
 Each difference is tried on the baseline (rc.4) too: one rc.4 has as well is known (N8b for a text difference:
-a dependency's method of a shared name, N8's class; N9 for E0303: two unused packages that give a built-in type
+a dependency's method of a shared name, N8's class; N10 for E0303: two unused packages that give a built-in type
 methods of one name through different traits; `rc.4 too` for the rest), one rc.4 lacks is new.
-Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the two seeded cases of round 10.
+Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the three seeded cases of round 10.
 Cannot see: Git dependencies, more than four packages, packages that use each other's globals or rules (the
 language does not let them), and the order of dependencies in overrust.toml (always alphabetical here)."""
 
@@ -30,6 +30,13 @@ FIXED = {
                "tk/lib.ovr": "use kit::KitS;\npub trait KT { fn zz(self) -> Number; }\n"
                              "impl KT for KitS { fn zz(self) -> Number { return 1; } }\n"},
               {"main.ovr": MODE}),
+    # rc5-round10/foreign-impl/std-type and std-type-solo
+    "std-type": ({"main.ovr": 'global o: Number; rule "r" { o = 9; }\n',
+                  "overrust.toml": '[package]\nname = "app"\n\n[dependencies]\ntk = { path = "tk" }\n',
+                  "tk/overrust.toml": '[package]\nname = "tk"\n',
+                  "tk/lib.ovr": "use std::round::Round;\npub trait KT { fn zz(self) -> Number; }\n"
+                                "impl KT for Round { fn zz(self) -> Number { return 1; } }\n"},
+                 {"main.ovr": 'global o: Number; rule "r" { o = 9; }\n'}),
     # rc5-round10/foreign-impl/differs and differs-solo
     "differs": ({"main.ovr": MODE_Q, "overrust.toml": '[package]\nname = "app"\n\n[dependencies]\n'
                                                       'kit = { path = "kit" }\ntk = { path = "tk" }\n',
@@ -94,7 +101,7 @@ def run(ctx, g):
     if ctx.baseline is not None:
         old = differs(*both(ctx.baseline, g))
         if old is not None and old[0] == d[0] and old[2:] == d[2:]:    # an error: the same code
-            known = "N8b" if d[0] == "text" else "N9" if d[2] == "E0303" else "rc.4 too"
+            known = "N8b" if d[0] == "text" else "N10" if d[2] == "E0303" else "rc.4 too"
     kind = "the unused packages change the compiled mode" if d[0] == "text" else \
         "the unused packages decide whether the mode compiles"
 

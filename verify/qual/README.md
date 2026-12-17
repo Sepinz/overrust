@@ -133,12 +133,12 @@ use is in the compiled mode, in every build tried.
 **pkggraph** (I1 over package graphs, `pkggraph.py`). Projects of 2 to 4 packages: a chain app -> tk -> kit, a
 diamond, one package two others depend on, a single dependency, packages importing std. Each package draws from
 globals with and without initial values, player variables, subroutines, rules, structs, traits, inherent impls and
-`impl Trait for X` with X Number, Vector, its own struct or another package's, methods on `self` or `&mut self`
+`impl Trait for X` with X Number, Vector, a std struct (`std::round::Round`), its own struct or another package's, methods on `self` or `&mut self`
 named like the mode's (`get`) or not. The mode names a seeded subset of its dependencies, none to all. Oracle:
 `compile` with the unused dependencies taken out of `overrust.toml` and their folders deleted, then with them
 declared: the same bytes; an error on one side only is a finding. Each finding is tried on rc.4: one rc.4 has too is
-known (N8b for text, N9 for E0303, else `rc.4 too`), one it lacks is new. The two round-10 repros (`fails`,
-`differs`) are seeded cases; then pairwise rows in fast (30), 3-wise in deep (125). Cannot see: Git dependencies,
+known (N8b for text, N10 for E0303, else `rc.4 too`), one it lacks is new. The three round-10 repros (`fails`,
+`differs`, `std-type`) are seeded cases; then pairwise rows in fast (30), 3-wise in deep (125). Cannot see: Git dependencies,
 more than four packages, the order of dependencies in `overrust.toml`.
 
 **verdicts** and E0476 (since 0508e56b): a test that "does not fit on the mode" is accepted when it is true: N
@@ -455,8 +455,9 @@ All are in rc.4 too, so none is a regression. N4 is fixed in 8ceda13a; the rest 
 | N6 | HIGH | `#[subroutine] fn f2(n: Number, m: Number = bump()) -> Number { return n + m; }` where `bump` adds 10 to `acc`: `f2(n: acc)` gives 11, the inlined form and `f2(acc, bump())` give 1. The default runs before `n` is read, against the documented left-to-right order. Found by `equivalence` in deep mode only (its `solo` callers) |
 | N7 | MEDIUM | found by `frozen` on dec9ee20, in every build since rc.4: a package only tests use counts against the mode's 128 globals in `compile`. 128 globals of the mode, `tk = { path = "tk" }` with `global tkticks: Number;` and a `pub fn` that writes it, one test calling it: E0306 "too many global variables"; without the test and the dependency it compiles. Loud, never wrong code |
 | N8 | LOW | found while writing the shape for M4, in every build since rc.4: packages are not isolated for method names. A path dependency, unused or used only by a test, with `impl TkC { fn get(&mut self) ... }` stops the app's `let a = S { n: 3 }; o = a.get() + a.n;` (`get(self)`) being folded: `Global.o = 9;` becomes a `_tmp0` and the sum. Text only, same meaning; with a test that uses the package, `compile` differs with and without it. In corpus.py; `frozen` finds it 7 to 15 times a fast run |
-| N9 | LOW | found by `pkggraph`, in rc.4 and every build since: two declared packages, both unused, that give a built-in type (Vector) methods of one name through two traits make `compile` fail with E0303 "defined more than once"; without them it compiles |
+| N10 | LOW | found by `pkggraph`, in rc.4 and every build since: two declared packages, both unused, that give a built-in type (Vector) methods of one name through two traits make `compile` fail with E0303 "defined more than once"; without them it compiles |
 | R10-1 | HIGH (round 10, a0489e1d and 0508e56b) | `fails`: an unused dependency `tk` with `impl KT for KitS`, KitS a struct of its own dependency `kit`, makes `compile` fail with E0330; rc.4 and dec9ee20 compile it. `pkggraph` finds it in its seeded case and in 2 of 30 generated graphs on 0508e56b, none on rc.4 |
+| R10-2 | HIGH (round 10, 0508e56b) | `std-type`: an unused dependency with `impl KT for std::round::Round`, the mode not naming `std::round`, makes `compile` fail with E0330; rc.4 compiles it. Seeded in `pkggraph`, and `trait_for` draws a std struct |
 
 ## False alarms, fixed
 

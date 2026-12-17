@@ -888,3 +888,8 @@ rule "r" { let a = S { n: 3 }; o = a.get() + a.n; }""", lambda p: _same_tree(p),
       tree={**_KIT10, "overrust.toml": package("app", tk="tk"),
             "tk/lib.ovr": "use kit::KitS;\npub trait KT { fn zz(self) -> Number; }\n"
                           "impl KT for KitS { fn zz(self) -> Number { return 1; } }\n"})
+known("R10-2", "std-type: an unused dependency that impls a trait for `std::round::Round` makes `compile` fail "
+      "(E0330)", 'global o: Number; rule "r" { o = 9; }', lambda p: _same_tree(p),
+      tree={"overrust.toml": package("app", tk="tk"), "tk/overrust.toml": package("tk"),
+            "tk/lib.ovr": "use std::round::Round;\npub trait KT { fn zz(self) -> Number; }\n"
+                          "impl KT for Round { fn zz(self) -> Number { return 1; } }\n"})

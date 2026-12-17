@@ -1,7 +1,7 @@
 """Generated package graphs for `pkggraph`: projects of 2 to 4 packages (a chain app -> tk -> kit, a diamond, one
 package two others depend on, a single dependency, packages importing std), each package drawing from globals
 with and without initial values, player variables, subroutines, rules, structs, traits, inherent impls and
-`impl Trait for X` where X is Number, Vector, its own struct or another package's struct, with methods taking
+`impl Trait for X` where X is Number, Vector, a std struct (std::round::Round), its own struct or another package's struct, with methods taking
 `self` or `&mut self` whose names may be the mode's own (`get`). The mode calls a seeded subset of its direct
 dependencies by name, from none to all; the rest are unused.
 
@@ -16,7 +16,7 @@ import cover
 SHAPE = ["single", "chain", "diamond", "shared", "std"]
 GLOBALS = ["none", "plain", "init", "player"]
 CODE = ["none", "sub", "rule", "both"]
-TRAIT_FOR = ["none", "number", "vector", "own", "foreign"]
+TRAIT_FOR = ["none", "number", "vector", "std", "own", "foreign"]
 RECEIVER = ["self", "mut"]
 NAMES = ["collide", "own"]
 INHERENT = ["no", "yes"]
@@ -80,6 +80,8 @@ def package(r, row, name, below):
     """The lines of one package's lib.ovr."""
     P = cap(name)
     out = [f"use {below[0]}::{cap(below[0])}S;"] if row["trait_for"] == "foreign" and below else []
+    if row["trait_for"] == "std":
+        out.append("use std::round::Round;")       # a std struct the mode itself never names
     g = row["globals"]
     if g == "plain":
         out.append(f"global {name}g: Number;")
@@ -103,11 +105,11 @@ def package(r, row, name, below):
     if t == "foreign" and not below:
         t = "none"                                  # nothing below to name: only the packages above impl
     if t != "none":
-        target = {"number": "Number", "vector": "Vector", "own": f"{P}S"}.get(t)
+        target = {"number": "Number", "vector": "Vector", "std": "Round", "own": f"{P}S"}.get(t)
         if target is None:
             target = f"{cap(below[0])}S" if below else f"{P}S"
         on_struct = target.endswith("S")
-        if not on_struct:
+        if target in ("Number", "Vector"):
             recv = "self"                           # `&mut self` on a built-in value is refused (E0544), rightly
         body = ("self.n += 1; return self.n;" if mut else "return self.n + 1;") if on_struct else "return 1;"
         tm = f"{m}t" if row["inherent"] == "yes" else m     # not two methods of one name on one struct
