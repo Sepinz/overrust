@@ -149,7 +149,15 @@
         "overrust.simulateSeconds": {
           "type": "number",
           "default": 10,
-          "description": "How many game seconds Simulate and Cost Profile run."
+          "description": "How many game seconds Simulate runs."
+        },
+        "overrust.costSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "How many game seconds Cost Profile runs each scenario. Empty: the command's own default (60 s, past a warmup)."
         },
         "overrust.trace.server": {
           "type": "string",

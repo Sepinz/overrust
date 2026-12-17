@@ -127,10 +127,12 @@ async function copyWorkshop() {
 /**
  * Runs a report command on the active file and shows its output.
  * @param {string} cmd
- * @param {boolean} timed whether the command takes `--seconds`
+ * @param {string | null} setting the setting that gives `--seconds`, if the
+ *   command takes it; an empty setting leaves it to the command's default
  */
-async function report(cmd, timed = true) {
-  const seconds = timed ? ['--seconds', String(config().get('simulateSeconds'))] : [];
+async function report(cmd, setting = null) {
+  const s = setting ? config().get(setting) : null;
+  const seconds = typeof s === 'number' && s > 0 ? ['--seconds', String(s)] : [];
   const r = await runOnActive([cmd, '--color', 'never', ...seconds]);
   if (!r) return;
   output.clear();
@@ -180,10 +182,10 @@ async function activate(context) {
   context.subscriptions.push(
     output,
     vscode.commands.registerCommand('overrust.copyWorkshop', copyWorkshop),
-    vscode.commands.registerCommand('overrust.cost', () => report('cost')),
-    vscode.commands.registerCommand('overrust.simulate', () => report('simulate')),
-    vscode.commands.registerCommand('overrust.test', () => report('test', false)),
-    vscode.commands.registerCommand('overrust.explain', () => report('explain', false)),
+    vscode.commands.registerCommand('overrust.cost', () => report('cost', 'costSeconds')),
+    vscode.commands.registerCommand('overrust.simulate', () => report('simulate', 'simulateSeconds')),
+    vscode.commands.registerCommand('overrust.test', () => report('test')),
+    vscode.commands.registerCommand('overrust.explain', () => report('explain')),
     vscode.commands.registerCommand('overrust.analyze', async () => {
       // Every finding, simulated games included: the language server
       // already shows the static ones as they are typed.
