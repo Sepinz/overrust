@@ -1,6 +1,8 @@
-// A branch whose statements write only locals of its own (a `let mut`, a
-// `for` counter, a local struct) stays a `? :`: nothing outside it can
-// tell whether it ran. Every rule here compiles with no `If` statement.
+// A branch whose statements are straight-line writes of locals of its
+// own (a `let mut`, a local struct) stays a `? :`: nothing outside it can
+// tell whether it ran. A branch with a loop (`sum_to`, `big`) is an `If`
+// statement: it runs only when it is taken, as a loop on values the
+// branch would never see could run long or forever.
 global c: Number = 0;
 global out: Number = 0;
 global flag: Bool = false;
