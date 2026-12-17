@@ -195,6 +195,31 @@ def standalone(part: Part, code: int, nplayers: int) -> str:
     return text[:head] + variables(names, subs).rstrip("\n") + text[end:]
 
 
+
+RULE = re.compile(r'rule\("[^"]*"\)\n\{\n.*?\n\}\n', re.S)
+
+
+def one_definition_each(text: str) -> str:
+    """Keep the first rule of each subroutine. Every F3 part carries its own copy of the subroutine (its
+    standalone program needs it), so a paste of two parts defined it twice, and the game refuses that at
+    import ("Multiple rules define the same subroutine", sitting 2026-12-17; rc.5 `check` passes it)."""
+    seen, out, last = set(), [], 0
+    for m in RULE.finditer(text):
+        sub = re.search(r"event\n\t\{\n\t\tSubroutine;\n\t\t(\w+);", m.group(0))
+        if sub and sub.group(1) in seen:
+            out.append(text[last:m.start()])
+            last = m.end() + (1 if text[m.end():m.end() + 1] == "\n" else 0)
+            continue
+        if sub:
+            seen.add(sub.group(1))
+    out.append(text[last:])
+    text = "".join(out)
+    defs = re.findall(r"event\n\t\{\n\t\tSubroutine;\n\t\t(\w+);", text)
+    dup = sorted({d for d in defs if defs.count(d) > 1})
+    if dup:
+        raise SystemExit(f"subroutines defined more than once: {dup}")
+    return text
+
 V_STANDALONE = V.standalone
 
 
@@ -230,7 +255,7 @@ def main(argv: list[str]) -> int:
     for order, (name, tests) in enumerate(BLOCKS, 1):
         opts = Options(session=f"sitting4-{name}", block=BLOCK, target=20.0, cap=180.0, inspector=False, prices={})
         planned = plan(tests(), opts)
-        text = V2.spawn_first(program(planned, opts))
+        text = one_definition_each(V2.spawn_first(program(planned, opts)))
         V.xc.limits(text)
         rules = rule_count(text)
         if rules > RULE_BUDGET:

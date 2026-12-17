@@ -111,8 +111,8 @@
   {
    "order": 2,
    "file": "pastes/Z2-calls.ow",
-   "sha256": "baf390924be6afde16cdddff953b6d88e0ae818231554f8339fad9b2199534ad",
-   "rules": 22,
+   "sha256": "de0c3c8a639aba95c72b5fe539e653e47802cbd2e9dd93a5a69e686b0ec1f3a2",
+   "rules": 21,
    "minutes": 8.3,
    "block": 12,
    "experiments": [

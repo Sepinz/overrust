@@ -1,6 +1,6 @@
 order	file	sha256	experiments	rules	minutes	overrust_check
 1	pastes/Z1-order.ow	0f3a947e53b694b65a557b2a1133b6d85dcf0a45fe78a933fb69e66ef5648963	P:value,F3-AA,X:condorder,X:operand	100	8.3	pass
-2	pastes/Z2-calls.ow	baf390924be6afde16cdddff953b6d88e0ae818231554f8339fad9b2199534ad	P:value,F3-AA,F3:call1500,F3:call3000	22	8.3	pass
+2	pastes/Z2-calls.ow	de0c3c8a639aba95c72b5fe539e653e47802cbd2e9dd93a5a69e686b0ec1f3a2	P:value,F3-AA,F3:call1500,F3:call3000	21	8.3	pass
 support	parts/F3-AA-A.ow	f32ace09241c0a4f0dd9d817ada3ae6c0d7939740f10102b967a4915f0502c97	standalone part for overrust cost	-	-	pass
 support	parts/F3-AA-B.ow	ac3c55500fbc65dd403394e35f47604ad3b0fb4c017ea2105dac6c46507e6a8a	standalone part for overrust cost	-	-	pass
 support	parts/F3-call1500-A.ow	a987afa8d0bdda33c67d8cd50384880878e5b152e194769dc682beef8362ad05	standalone part for overrust cost	-	-	pass

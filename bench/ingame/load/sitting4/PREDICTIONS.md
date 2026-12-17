@@ -42,7 +42,7 @@ Binary: `overrust 1.0.0-rc.5`, sha256 `8f05f77638519543d6c78eedfb7bcfd659ab22747
 | X:condorder | condition_value -59952 | 16.97 / 2.47 | **-3.58** | -14.50 | [-21.59, -7.42] |
 | X:operand | none | 17.54 / 17.54 | **+0.00** | +0.00 | [+0.00, +0.00] |
 
-### pastes/Z2-calls.ow (8.3 min, blocks of 12 s, 22 rules, sha256 `baf390924be6afde...`)
+### pastes/Z2-calls.ow (8.3 min, blocks of 12 s, 21 rules, sha256 `de0c3c8a639aba95...`)
 
 | id | simulated work a second, B - A | load A / B (fitted) | **registered B - A (R)** | fitted B - A (F) | the table's interval |
 |---|---|---|---|---|---|
@@ -132,4 +132,9 @@ about 1.0 to 1.4 load.
 
 ## Deviations
 
-None.
+- **2026-12-17, Z2-calls refused at import.** The game (2.26.0.1 - 156318.1) refused `baf390924be6afde`:
+  "Multiple rules define the same subroutine". Each F3 part carried its own `harness: f3s1` rule (its
+  standalone program needs it), so the merged paste defined `f3s1` twice; rc.5 `check` passed it. Z2 was not
+  run, so nothing was measured. `build.py` now keeps the first definition of each subroutine and stops on any
+  repeat. The rebuilt Z2 is `de0c3c8a639aba95` (21 rules). Every prediction, dose and block is unchanged;
+  only the paste's hash and rule count moved. Z1 was rebuilt byte for byte.

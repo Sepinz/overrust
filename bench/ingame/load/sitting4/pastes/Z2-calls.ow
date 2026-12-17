@@ -905,16 +905,3 @@ rule("F3:call3000 B")
 	}
 }
 
-rule("harness: f3s1")
-{
-	event
-	{
-		Subroutine;
-		f3s1;
-	}
-
-	actions
-	{
-		Global.x = 1;
-	}
-}
