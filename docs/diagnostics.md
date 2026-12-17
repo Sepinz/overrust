@@ -63,7 +63,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0332 | field `…` is declared twice, or given twice in a literal |
 | E0333 | a `…` cannot be used as a single value here: a struct is one Workshop variable per field, so it cannot be an action's argument, a message, an `Any` or an operand |
 | E0334 | struct `…` contains itself, or a generic struct whose instances need instances of itself with other type arguments past 32 levels (`struct L<T> { b: L<L<T>> }`) |
-| E0335 | an operation structs do not support: an array method an array of structs lacks (`sorted()` without a key, `sum()` without a field, `map` to a struct), `random()`/`shuffled()` of one where no temporary can hold the choice; comparing arrays of structs; a struct-valued `match` or `if let` expression |
+| E0335 | an operation structs do not support: an array method an array of structs lacks (`sorted()` without a key, `sum()` without a field, `map` to a struct), `random()`/`shuffled()` of one where no temporary can hold the choice; comparing arrays of structs; a struct- or enum-valued `match` or `if let` in a condition or a closure |
 | E0336 | `#[index]` cannot place a struct variable |
 | E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
 | E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
@@ -484,8 +484,8 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   Other mistakes use the codes of structs: E0412 (no such variant),
   E0420 (no such field, also reading `state.target`: read it with
   `match` or `if let`), E0331 (a field missing), E0332 (given twice),
-  E0335 (an array of structs as a field, or an `if let`, `match` or
-  function that would produce an enum value), E0462.
+  E0335 (an array of structs as a field, or an `if let` or `match` that
+  would produce an enum value in a condition or a closure), E0462.
 * **W0111**: a `match` statement with no `_` that does not name every
   variant of its enum (or `true` and `false`, or `Some` and `None`)
   does nothing for the others, which is often a forgotten case. Add the
