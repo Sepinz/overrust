@@ -42,12 +42,45 @@ def code_part(line):
     return blanked if cut < 0 else blanked[:cut]
 
 
+def test_lines(lines):
+    """Line numbers inside `#[test]` functions: faults there test the tests, not the mode, so C6 plants
+    none (they compile to the same mode and would count as survivors)."""
+    inside, pending, depth = set(), False, 0
+    for i, line in enumerate(lines):
+        code = code_part(line)
+        if depth == 0:
+            if code.strip().startswith(("#[test]", "#[test(")):
+                pending = True
+                continue
+            if not pending:
+                continue
+            if "{" not in code:
+                inside.add(i)
+                continue
+        inside.add(i)
+        depth += code.count("{") - code.count("}")
+        if depth <= 0:
+            depth, pending = 0, False
+    return inside
+
+
+def is_test_file(path):
+    """A module of tests (tests.ovr, tests/..., test_*.ovr): its helpers serve the tests, so faults
+    there would judge the tests, not the mode."""
+    parts = os.path.normpath(path).split(os.sep)
+    name = parts[-1]
+    return name in ("tests.ovr", "test.ovr") or name.startswith("test_") or "tests" in parts[:-1]
+
+
 def sites(path):
     """Every fault one can plant in a file: (kind, line number, new line, what)."""
     lines = modes.read(path).split("\n")
     out = {k[0]: [] for k in KINDS}
     out["dropped reset"], out["dropped step"] = [], []
+    tests = test_lines(lines)
     for i, line in enumerate(lines):
+        if i in tests:
+            continue
         code = code_part(line)
         if not code.strip() or code.lstrip().startswith(("use ", "#[", "///", "//!")):
             continue
@@ -77,6 +110,8 @@ def choose(m, limit):
     """Faults drawn round-robin over the kinds and files, up to `limit`."""
     pools = []
     for path in m.sources:
+        if is_test_file(path):
+            continue
         lines, per = sites(path)
         for kind, items in per.items():
             for i, new, what in items:
