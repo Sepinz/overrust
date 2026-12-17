@@ -1,0 +1,11 @@
+{
+ "name": "stand-in: examples/koth-std until Session 1's flagship branch exists",
+ "mode": "../../../../examples/koth-std/main.ovr",
+ "scenarios": [
+  {"name": "s1-round-and-hill", "tests": "../modes/koth_tests.ovr",
+   "spec_rows": ["E1-C1 the round plays after setup", "E1-C2 the hill countdown runs"]}
+ ],
+ "budgets": {"elements": 900, "global_variables": 30, "player_variables": 8, "subroutines": 4},
+ "load": {"seconds": 30, "scenarios": ["skirmish", "full"],
+          "work_units_per_second_max": {"skirmish": null, "full": null}}
+}

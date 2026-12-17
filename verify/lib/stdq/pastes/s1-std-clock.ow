@@ -1,0 +1,229 @@
+settings
+{
+    main {
+        Description: "OverRust std qualification S1: std::timer and std::math on the game's clock and numbers. Stand still; the report appears about 20 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: i
+		5: bad
+		6: t_first
+		7: t0
+		8: t1
+		9: x
+		10: n
+		11: k2
+		12: k3a
+		13: k3b
+		14: k3c
+		15: cd_end
+		16: co_until
+		17: shown_end
+		18: detail
+		19: detail_2
+		20: detail_3
+		21: detail_4
+		22: detail_5
+		23: detail_6
+		24: detail_7
+		25: detail_8
+		26: detail_9
+		27: _hoist27
+		28: _hoist28
+		29: _hoist29
+
+	player:
+		0: dash_until
+}
+
+rule("S1 clock")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.t_first = Total Time Elapsed;
+		Wait Until(Has Spawned(Host Player), 30);
+		Wait(2, Ignore Condition);
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("S1 stage 1: clock"));
+		Global.t0 = Total Time Elapsed;
+		Wait(1, Ignore Condition);
+		Global.t1 = Total Time Elapsed - Global.t0;
+		Global.stage = 2;
+		Global.i = 0;
+		Global.bad = 0;
+		While(Global.i < 60);
+			Global.cd_end = Total Time Elapsed + 1;
+			If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 1);
+				Global.bad += 1;
+			End;
+			Global.cd_end = Total Time Elapsed + 3;
+			If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 3);
+				Global.bad += 1;
+			End;
+			Global.i += 1;
+			Wait(0.016, Ignore Condition);
+		End;
+		Global.stage = 3;
+		Global.k2 = 0;
+		Global.cd_end = Total Time Elapsed + 0.952;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 1);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 0.968;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 1);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 0.984;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 1);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 1.016;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 2);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 1.032;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 2);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 1.048;
+		If(Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 2);
+			Global.k2 += 1;
+		End;
+		Global.cd_end = Total Time Elapsed + 0.0005;
+		If((Round To Integer(Max(0, (Global.cd_end - Total Time Elapsed) - 0.001), Up) != 0) || (!(Total Time Elapsed < Global.cd_end)));
+			Global.k2 += 1;
+		End;
+		Global.stage = 4;
+		Global.cd_end = Total Time Elapsed + 0.5;
+		Wait(0.484, Ignore Condition);
+		Global.k3a = Total Time Elapsed < Global.cd_end;
+		Wait(0.016, Ignore Condition);
+		Global.k3b = Total Time Elapsed < Global.cd_end;
+		Wait(0.032, Ignore Condition);
+		Global.k3c = Total Time Elapsed >= Global.cd_end;
+		Global.stage = 5;
+		Global.cd_end = Total Time Elapsed + 0.25;
+		Wait(0.5, Ignore Condition);
+		Global.cd_end += 3;
+		Global.t0 = Max(0, Global.cd_end - Total Time Elapsed);
+		Global.stage = 6;
+		Global.co_until = Total Time Elapsed + 3;
+		Global.x = 7;
+		Global.n = 0;
+		Wait(0.016, Ignore Condition);
+		Global.detail = Custom String("Total Time Elapsed advanced {0}", Global.t1);
+		If((Global.t1 > 0.9) && (Global.t1 < 1.1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  K0 clock 1 s per s"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  K0 clock 1 s per s"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.detail_2 = Custom String("{0} of 120 reads not whole", Global.bad);
+		If(Global.bad == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  K1 seconds_left after start"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  K1 seconds_left after start"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.detail_3 = Custom String("{0} of 7 boundary reads off", Global.k2);
+		If(Global.k2 == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  K2 second boundaries"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  K2 second boundaries"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.detail_4 = Custom String("before {0} at end {1} after {2}", Global.k3a, Global.k3b, Global.k3c);
+		If(Global.k3a && Global.k3c);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  K3 running then done"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  K3 running then done"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.detail_5 = Custom String("remaining {0} (0 = stays done, about 2.75 = revived)", Global.t0);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  K4 extend after end"), Global.detail_5, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_6 = Custom String("wrap {0} snap {1} inv {2}", ((Global.x % Global.n) + Global.n) % Global.n, Round To Integer(Global.x / Global.n, To Nearest) * Global.n, Custom String("{0} pct {1}", (Global.x - 2) / 0, (Global.n == 0) ? 0 : Round To Integer((Global.x * 100) / Global.n, To Nearest)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  K5 x/0 in std::math"), Global.detail_6, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_7 = Custom String("{0} (0 = x/0 is 0)", Max(0, Global.co_until - Total Time Elapsed) / Global.n);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  K6 Cooldown fraction(0)"), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global._hoist27 = 0.000001 + Global.n;
+		Global._hoist28 = 0.00001 + Global.n;
+		Global._hoist29 = 0.00002 + Global.n;
+		Global.detail_8 = Custom String("1e-6: {0}  1e-5: {1}  2e-5: {2}", (Global._hoist27 > 0) ? 1 : ((Global._hoist27 < 0) ? (-1) : 0), (Global._hoist28 > 0) ? 1 : ((Global._hoist28 < 0) ? (-1) : 0), (Global._hoist29 > 0) ? 1 : ((Global._hoist29 < 0) ? (-1) : 0));
+		Create HUD Text(All Players(All Teams), Custom String("INFO  K7 sign near 0"), Global.detail_8, Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_9 = Custom String("Total Time Elapsed at the first rule {0}", Global.t_first);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  K8 first clock read"), Global.detail_9, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.shown_end = Total Time Elapsed + 5;
+		Create HUD Text(All Players(All Teams), Custom String("S1 K9 countdown {0}", Round To Integer(Max(0, (Global.shown_end - Total Time Elapsed) - 0.001), Up)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("{0} passed {1} failed", Global.passed, Global.failed), Custom String("report code {0}  stage 99", Global.fail_mask), Null, Top, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}
+
+rule("S1 dash bar")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Host Player;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Event Player, 100 - Min(100, (Max(0, Event Player.dash_until - Total Time Elapsed) * 100) / 6), Custom String("S1 K10 dash"), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+	}
+}
+
+rule("S1 dash")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.stage == 99;
+		Is Button Held(Event Player, Button(Ability 1)) == True;
+		Total Time Elapsed >= Event Player.dash_until;
+	}
+
+	actions
+	{
+		Event Player.dash_until = Total Time Elapsed + 6;
+	}
+}

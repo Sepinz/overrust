@@ -1,0 +1,203 @@
+//! Interaction mode for the std qualification (verify/lib/stdq): a round-based
+//! hill mode that uses `std::round`, `std::timer`, `std::zone`, `std::ui`,
+//! `std::entity`, `std::hud`, `std::math` and `std::vec` together, with the
+//! glue rules of docs/std/entity.md (E1-E3) and docs/std/ui.md (U1-U2)
+//! copied verbatim but for the names of this mode's pools and handles.
+//!
+//! The tests are in arena_tests.ovr: `stdq/interact.py` appends them, runs
+//! them, and checks that the mode compiles the same with them and without.
+
+use std::round::Round;
+use std::timer::{Countdown, Cooldown};
+use std::zone::Circle;
+use std::entity::{Fx, Hud, Pool, Handle, texts_fit, entities_fit};
+use std::ui::{top, panel_left_for};
+use std::hud::team_scores;
+use std::math::clamp;
+use std::vec::on_circle;
+
+const SETUP_TIME: Number = 5;
+const ROUND_TIME: Number = 30;
+const BREAK_TIME: Number = 3;
+const WIN_SCORE: Number = 10;
+const HILL_RADIUS: Number = 6;
+const AURA_MAX: Number = 12;
+const PANELS_MAX: Number = 12;
+/// The shared texts the "HUD" rule makes: two score lines and the clock.
+const HUD_TEXTS: Number = 3;
+
+global round: Round = Round::new();
+global clock: Countdown = Countdown::done();
+global hill: Circle = Circle::at(vector(0, 0, 0), HILL_RADIUS);
+global hill_pos: Vector = vector(0, 0, 0);
+global score1: Number;
+global score2: Number;
+global hud_made: Bool;
+global line1: Hud;
+global line2: Hud;
+global clock_line: Hud;
+global ring: Fx;
+global auras: Pool<Fx> = Pool::empty();
+global panels: Pool<Hud> = Pool::empty();
+global scoreboard_made: Bool;
+
+player dash: Cooldown = Cooldown::ready();
+
+// ---------------------------------------------------------------- the round
+
+rule "Setup ends" when round.in_setup() && round.phase_time() >= SETUP_TIME {
+    round.begin();
+    clock.start(ROUND_TIME);
+}
+
+rule "Score" when round.is_playing() && hill.held_by_one() {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    if hill.holders(Team::Team1) > 0 {
+        score1 = clamp(score1 + 1, 0, WIN_SCORE);
+    } else {
+        score2 = clamp(score2 + 1, 0, WIN_SCORE);
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Round ends" when round.is_playing() && (clock.is_done() || score1 >= WIN_SCORE || score2 >= WIN_SCORE) {
+    round.end();
+    if score1 > score2 {
+        modify_team_score(Team::Team1, 1);
+    } else if score2 > score1 {
+        modify_team_score(Team::Team2, 1);
+    }
+    entity_reset = true;
+    ui_reset = true;
+}
+
+rule "Next round" when round.is_over() && round.phase_time() >= BREAK_TIME {
+    round.next();
+    score1 = 0;
+    score2 = 0;
+    hill_pos = on_circle(vector(0, 0, 0), 20, round.number() * 90);
+    hill = Circle::at(hill_pos, HILL_RADIUS);
+}
+
+// --------------------------------------------------------------- what shows
+
+rule "HUD" when !hud_made && texts_fit(HUD_TEXTS, 0) {
+    line1 = top(|| format!("Team 1: {} / {}", score1, WIN_SCORE), color: Color::Team1);
+    line2 = top(|| format!("Team 2: {} / {}", score2, WIN_SCORE), sort: 1, color: Color::Team2);
+    clock_line = top(|| format!("Round {}: {} s", round.number(), clock.seconds_left()), sort: 2);
+    hud_made = true;
+}
+
+rule "Scoreboard" when !scoreboard_made {
+    team_scores();
+    scoreboard_made = true;
+}
+
+rule "Ring" when ring.is_none() && entities_fit(1, 0) {
+    ring = Fx::effect(
+        || all_players(),
+        Effect::Ring,
+        Color::White,
+        || hill_pos,
+        || HILL_RADIUS,
+        EffectReevaluation::VisibleToPositionAndRadius,
+    );
+}
+
+rule "Aura" on each_player(team: All, player: All)
+    when round.is_playing() && event_player().is_alive() && hill.contains(event_player())
+        && !auras.holds(event_player()) {
+    auras.keep(Fx::follow(Effect::GoodAura, || event_player(), 1, Color::SkyBlue), event_player(), AURA_MAX);
+}
+
+rule "Aura off" on each_player(team: All, player: All)
+    when auras.holds(event_player()) && !hill.contains(event_player()) {
+    auras.release(event_player());
+}
+
+rule "Panels" {
+    loop {
+        for p in all_players() {
+            if !panels.holds(p) && panels.len() < PANELS_MAX {
+                panels.keep(
+                    panel_left_for(
+                        || evaluate_once(p),
+                        || "You",
+                        || hero_of(evaluate_once(p)),
+                        || format!("Dash in {} s", evaluate_once(p).dash.remaining()),
+                        sort: 2,
+                        color: Color::SkyBlue,
+                    ),
+                    p,
+                    PANELS_MAX,
+                );
+            }
+        }
+        wait(1);
+    }
+}
+
+rule "Dash bar" on each_player(team: All, player: All) {
+    dash.show_bar("Dash", 6);
+}
+
+rule "Dash" on each_player(team: All, player: All)
+    when is_button_held(event_player(), Button::Ability1) && dash.is_ready() {
+    dash.start(6);
+    set_move_speed(event_player(), 150);
+}
+
+// -------------------------------------------------- glue rules (E1-E3, U1-U2)
+
+// E1: death destroys nothing in the game, so the mode decides what goes.
+rule "entity: cleanup on died" on died(team: All, player: All) {
+    auras.release(event_player());
+}
+
+// E2: the `left` rule only raises a flag, and a global rule sweeps the
+// pools a second later.
+global sweep: Bool;
+
+rule "entity: cleanup on left" on left(team: All, player: All) {
+    sweep = true;
+}
+
+rule "entity: sweep the pools" when sweep {
+    sweep = false;
+    wait(1);
+    auras.release_gone();
+    loop_if_condition_is_true();
+}
+
+// E3: a reset destroys what the round made, pool by pool.
+global entity_reset: Bool;
+
+rule "entity: reset" when entity_reset {
+    entity_reset = false;
+    auras.clear();
+}
+
+// U1: the per-player texts, swept a second after a leave.
+global ui_sweep: Bool;
+
+rule "ui: cleanup on left" on left(team: All, player: All) {
+    ui_sweep = true;
+}
+
+rule "ui: sweep the per-player texts" when ui_sweep {
+    ui_sweep = false;
+    wait(1);
+    panels.release_gone();
+    loop_if_condition_is_true();
+}
+
+// U2: a reset destroys the texts the round made; the "HUD" rule makes them again.
+global ui_reset: Bool;
+
+rule "ui: reset" when ui_reset {
+    ui_reset = false;
+    line1.destroy();
+    line2.destroy();
+    clock_line.destroy();
+    hud_made = false;
+}

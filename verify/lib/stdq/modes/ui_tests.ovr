@@ -1,0 +1,10 @@
+// Tests appended to examples/ui/main.ovr by stdq/identity.py.
+#[test(players: 2, seconds: 20)]
+fn u1_hud_and_panels() {
+    wait(2.5);
+    assert(hud_made);
+    assert_eq(personal.len(), 2);
+    ui_reset = true;
+    wait(0.25);
+    assert(!hud_made || text_count() >= 7);
+}

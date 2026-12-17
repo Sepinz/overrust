@@ -1,0 +1,17 @@
+// Tests appended to examples/entity/main.ovr by stdq/identity.py. A test-only
+// `use` of std::timer, a test local of its type, and a write to a flag the
+// mode's glue rule reads.
+use std::timer::Countdown;
+
+#[test(players: 2, seconds: 20)]
+fn e1_hill_and_budget() {
+    wait(1);
+    assert(!hill_ring.is_none());
+    assert(entities_free(0) < 128);
+    let mut probe_clock = Countdown::of(1);
+    entity_reset = true;
+    wait(0.5);
+    assert(probe_clock.is_running());
+    probe_clock.stop();
+    assert(probe_clock.is_done());
+}

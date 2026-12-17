@@ -1,0 +1,10 @@
+PASS  K0 clock 1 s per s	Total Time Elapsed advanced 1.01
+PASS  K1 seconds_left after start	0 of 120 reads not whole
+PASS  K2 second boundaries	0 of 7 boundary reads off
+PASS  K3 running then done	before True at end False after True
+INFO  K4 extend after end	remaining 2.74 (0 = stays done, about 2.75 = revived)
+INFO  K5 x/0 in std::math	wrap 0 snap 0 inv 0 pct 0
+INFO  K6 Cooldown fraction(0)	0 (0 = x/0 is 0)
+INFO  K7 sign near 0	1e-6: 0  1e-5: 0  2e-5: 1
+INFO  K8 first clock read	Total Time Elapsed at the first rule 0
+4 passed 0 failed	report code 0  stage 99

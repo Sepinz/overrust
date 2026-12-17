@@ -1,0 +1,127 @@
+// Tests of arena.ovr, appended to it by stdq/interact.py. They set globals the
+// mode only reads (`clock`), repeat the mode's calls, and use a module the
+// mode does not (`std::players`): none of that may change the mode's output
+// (stdq/identity.py).
+use std::players::living_enemies;
+
+/// Every player away from the hill, and the setup over.
+fn away_and_playing() {
+    teleport(players_in_slot(0, Team::Team1), vector(60, 0, 60));
+    teleport(players_in_slot(1, Team::Team1), vector(61, 0, 60));
+    teleport(players_in_slot(0, Team::Team2), vector(-60, 0, -60));
+    teleport(players_in_slot(1, Team::Team2), vector(-61, 0, -60));
+    wait_until(round.is_playing(), 10);
+    wait(0.25);
+}
+
+// I1: the libraries' texts and entities add up in the game's two pools:
+// 3 ui lines + 1 std::hud text + 4 show_bar + 4 panels; the ring.
+#[test(players: 4, seconds: 20)]
+fn i1_budgets_add_up() {
+    away_and_playing();
+    wait(1.5);
+    assert(hud_made);
+    assert_eq(panels.len(), 4);
+    assert_eq(text_count(), 12);
+    assert_eq(std::entity::texts_free(0), 116);
+    assert_eq(entity_count(), 1);
+    assert(!ring.is_none());
+}
+
+// I2: zone -> score and entity pool; leaving the hill releases the aura.
+#[test(players: 4, seconds: 30)]
+fn i2_holding_scores_and_aura_follows() {
+    away_and_playing();
+    let p = players_in_slot(0, Team::Team1);
+    teleport(p, hill_pos + vector(1, 0, 0));
+    wait(3.2);
+    assert(score1 >= 2 && score1 <= 3);
+    assert_eq(score2, 0);
+    assert_eq(auras.len(), 1);
+    assert_eq(entity_count(), 2);
+    teleport(p, vector(60, 0, 60));
+    wait(0.5);
+    assert_eq(auras.len(), 0);
+    assert_eq(entity_count(), 1);
+}
+
+// I3: a contested hill scores nobody (held_by_one false).
+#[test(players: 4, seconds: 30)]
+fn i3_contested_scores_nobody() {
+    away_and_playing();
+    teleport(players_in_slot(0, Team::Team1), hill_pos + vector(1, 0, 0));
+    teleport(players_in_slot(0, Team::Team2), hill_pos + vector(-1, 0, 0));
+    wait(2.5);
+    assert_eq(score1, 0);
+    assert_eq(score2, 0);
+    assert_eq(auras.len(), 2);
+}
+
+// I4: the timer ends the round; E3 and U2 reset; the HUD is made again; the
+// next round moves the hill and the ring follows it (one entity throughout).
+#[test(players: 4, seconds: 40)]
+fn i4_round_end_resets_and_next_round_moves() {
+    away_and_playing();
+    teleport(players_in_slot(0, Team::Team1), hill_pos + vector(1, 0, 0));
+    wait(1.5);
+    assert_eq(auras.len(), 1);
+    clock.start(0.5);
+    wait(1);
+    assert(round.is_over());
+    assert_eq(auras.len(), 0);
+    assert_eq(entity_count(), 1);
+    assert(hud_made);
+    assert_eq(text_count(), 12);
+    wait(3.5);
+    assert(round.in_setup());
+    assert_eq(round.number(), 2);
+    assert(distance_between(hill_pos, vector(-20, 0, 0)) < 0.01);
+    assert_eq(entity_count(), 1);
+    assert_eq(score1, 0);
+}
+
+// I5: E1: a holder's death releases its aura.
+#[test(players: 4, seconds: 30)]
+fn i5_death_releases() {
+    away_and_playing();
+    let p = players_in_slot(0, Team::Team1);
+    teleport(p, hill_pos + vector(1, 0, 0));
+    wait(0.5);
+    assert_eq(auras.len(), 1);
+    kill(p, players_in_slot(0, Team::Team2));
+    wait(0.5);
+    assert_eq(auras.len(), 0);
+    assert_eq(entity_count(), 1);
+    assert_eq(count_of(living_enemies(players_in_slot(0, Team::Team2))), 1);
+}
+
+// I6: E2 and U1: a bot that joins on the hill gets an aura and a panel;
+// a second after it leaves both are gone, and nothing else is.
+#[test(players: 4, seconds: 30)]
+fn i6_leave_sweeps_both_pools() {
+    away_and_playing();
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, hill_pos, vector(0, 0, 1));
+    wait(1.5);
+    assert_eq(auras.len(), 1);
+    assert_eq(panels.len(), 5);
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(2);
+    assert_eq(auras.len(), 0);
+    assert_eq(panels.len(), 4);
+    assert_eq(entity_count(), 1);
+}
+
+// I7: a cooldown and its bar (std::timer inside std::ui's text budget).
+#[test(players: 4, seconds: 20)]
+fn i7_dash_cooldown() {
+    away_and_playing();
+    let p = players_in_slot(0, Team::Team1);
+    assert(p.dash.is_ready());
+    start_holding_button(p, Button::Ability1);
+    wait(0.25);
+    stop_holding_button(p, Button::Ability1);
+    assert(!p.dash.is_ready());
+    assert(p.dash.remaining() > 5.5);
+    wait(6);
+    assert(p.dash.is_ready());
+}

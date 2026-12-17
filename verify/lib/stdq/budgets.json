@@ -1,0 +1,38 @@
+{
+ "arena": {
+  "actions": 175,
+  "conditions": 25,
+  "elements": 830,
+  "global_variables": 29,
+  "player_variables": 5,
+  "rules": 20,
+  "subroutines": 0
+ },
+ "entity-example": {
+  "actions": 114,
+  "conditions": 8,
+  "elements": 432,
+  "global_variables": 14,
+  "player_variables": 5,
+  "rules": 11,
+  "subroutines": 0
+ },
+ "koth-std": {
+  "actions": 145,
+  "conditions": 33,
+  "elements": 838,
+  "global_variables": 25,
+  "player_variables": 6,
+  "rules": 21,
+  "subroutines": 2
+ },
+ "ui-example": {
+  "actions": 169,
+  "conditions": 7,
+  "elements": 679,
+  "global_variables": 23,
+  "player_variables": 1,
+  "rules": 10,
+  "subroutines": 0
+ }
+}

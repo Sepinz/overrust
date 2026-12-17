@@ -1,0 +1,23 @@
+// Tests appended to examples/koth-std/main.ovr by stdq/identity.py. They set
+// globals the mode only reads and repeat its calls; the mode's output must
+// not change.
+use std::players::team_wiped;
+
+#[test(players: 4, seconds: 20)]
+fn k1_round_plays_and_hill_counts_down() {
+    wait(0.5);
+    assert(round.is_playing());
+    assert(hill_timer.is_running());
+    assert(hill_timer.seconds_left() <= 60);
+    assert(!team_wiped(Team::Team1));
+}
+
+#[test(players: 4, seconds: 20)]
+fn k2_test_writes_mode_state() {
+    wait(0.5);
+    hill_timer.start(2);
+    hill = Circle::at(vector(0, 0, 0), 6);
+    assert(hill_timer.seconds_left() == 2);
+    round.end();
+    assert(round.is_over());
+}

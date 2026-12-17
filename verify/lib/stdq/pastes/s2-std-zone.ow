@@ -1,0 +1,222 @@
+settings
+{
+    main {
+        Description: "OverRust std qualification S2: std::zone and std::players with two dummy bots. Stand still on open, flat ground; the report appears about 15 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: near
+		7: far
+		8: d
+		9: z1a
+		10: z1b
+		11: z2a
+		12: z2b
+		13: z2c
+		14: z3
+		15: z4
+		16: z5a
+		17: z5b
+		18: z6a
+		19: z6b
+		20: made
+		21: base
+		22: c_center
+		23: c_radius
+		24: b_lo
+		25: b_hi
+		26: detail
+		27: detail_2
+		28: detail_3
+		29: detail_4
+		30: detail_5
+		31: detail_6
+		32: detail_7
+		33: detail_8
+		34: detail_9
+		35: detail_10
+		36: detail_11
+		37: _hoist37
+		38: _hoist38
+		39: _hoist39
+		40: _hoist40
+		41: _hoist41
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.near = Null;
+		Global.far = Null;
+	}
+}
+
+rule("S2 zone")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait Until(Has Spawned(Host Player), 30);
+		Wait(2, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Small Message(All Players(All Teams), Custom String("S2 stage 1: two bots"));
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(0.25, Ignore Condition);
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 5, Position Of(Global.host) + Vector(15, 0, 0), Forward);
+		Wait(1.5, Ignore Condition);
+		Global.near = Players In Slot(4, Global.bot_team);
+		Global.far = Players In Slot(5, Global.bot_team);
+		Teleport(Global.near, Position Of(Global.host) + Vector(3, 0, 0));
+		Teleport(Global.far, Position Of(Global.host) + Vector(15, 0, 0));
+		Wait(1.5, Ignore Condition);
+		Global.made = Count Of(Filtered Array(All Players(Global.bot_team), (Current Array Element == Global.near) || (Current Array Element == Global.far)));
+		Global.stage = 2;
+		Global.d = Distance Between(Position Of(Global.near), Position Of(Global.host));
+		Global.c_center = Position Of(Global.host);
+		Global._hoist37 = Global.d + 0.5;
+		Global.c_radius = Global._hoist37;
+		Global.z1a = Distance Between(Position Of(Global.near), Global.c_center) <= Global.c_radius;
+		Global.c_center = Position Of(Global.host);
+		Global.c_radius = Global.d - 0.5;
+		Global.z1b = Distance Between(Position Of(Global.near), Global.c_center) <= Global.c_radius;
+		Global.stage = 3;
+		Global.c_center = Position Of(Global.host);
+		Global.c_radius = Global._hoist37;
+		Global.z2a = Count Of(Filtered Array(All Living Players(Global.bot_team), Distance Between(Position Of(Current Array Element), Global.c_center) <= Global.c_radius));
+		Global.base = Number Of Living Players(Opposite Team Of(Team Of(Global.host)));
+		Kill(Global.near, Null);
+		Global.z2b = Count Of(Filtered Array(All Living Players(Global.bot_team), Distance Between(Position Of(Current Array Element), Global.c_center) <= Global.c_radius));
+		Wait(0.5, Ignore Condition);
+		Global.z2c = Distance Between(Position Of(Global.near), Global.c_center) <= Global.c_radius;
+		Global.stage = 4;
+		Global._hoist37 = Closest Player To(Position Of(Global.host), Opposite Team Of(Team Of(Global.host)));
+		Global.z3 = (Global._hoist37 == Global.near) ? 1 : ((Global._hoist37 == Global.far) ? 2 : 0);
+		Global.z4 = Number Of Living Players(Opposite Team Of(Team Of(Global.host)));
+		Global.z5a = Is Alive(Global.far) && (Number Of Living Players(Team Of(Global.far)) == 1);
+		Kill(Global.far, Null);
+		Wait(0.5, Ignore Condition);
+		Global.z5b = (Number Of Players(Global.bot_team) > 0) && (Number Of Living Players(Global.bot_team) == 0);
+		Global.stage = 5;
+		Global._hoist37 = Vector(2, 2, 2);
+		Global.b_lo = Vector(Min(X Component Of(Position Of(Global.host) + Global._hoist37), X Component Of(Position Of(Global.host) - Global._hoist37)), Min(Y Component Of(Position Of(Global.host) + Global._hoist37), Y Component Of(Position Of(Global.host) - Global._hoist37)), Min(Z Component Of(Position Of(Global.host) + Global._hoist37), Z Component Of(Position Of(Global.host) - Global._hoist37)));
+		Global.b_hi = Vector(Max(X Component Of(Position Of(Global.host) + Global._hoist37), X Component Of(Position Of(Global.host) - Global._hoist37)), Max(Y Component Of(Position Of(Global.host) + Global._hoist37), Y Component Of(Position Of(Global.host) - Global._hoist37)), Max(Z Component Of(Position Of(Global.host) + Global._hoist37), Z Component Of(Position Of(Global.host) - Global._hoist37)));
+		Global._hoist39 = X Component Of(Position Of(Global.host));
+		Global._hoist40 = Y Component Of(Position Of(Global.host));
+		Global._hoist41 = Z Component Of(Position Of(Global.host));
+		Global.z6a = (((((Global._hoist39 >= X Component Of(Global.b_lo)) && (Global._hoist39 <= X Component Of(Global.b_hi))) && (Global._hoist40 >= Y Component Of(Global.b_lo))) && (Global._hoist40 <= Y Component Of(Global.b_hi))) && (Global._hoist41 >= Z Component Of(Global.b_lo))) && (Global._hoist41 <= Z Component Of(Global.b_hi));
+		Global._hoist37 = Position Of(Global.host) + Vector(4, 2, 2);
+		Global._hoist38 = Position Of(Global.host) + Vector(8, -2, -2);
+		Global.b_lo = Vector(Min(X Component Of(Global._hoist37), X Component Of(Global._hoist38)), Min(Y Component Of(Global._hoist37), Y Component Of(Global._hoist38)), Min(Z Component Of(Global._hoist37), Z Component Of(Global._hoist38)));
+		Global.b_hi = Vector(Max(X Component Of(Global._hoist37), X Component Of(Global._hoist38)), Max(Y Component Of(Global._hoist37), Y Component Of(Global._hoist38)), Max(Z Component Of(Global._hoist37), Z Component Of(Global._hoist38)));
+		Global.z6b = (((((Global._hoist39 >= X Component Of(Global.b_lo)) && (Global._hoist39 <= X Component Of(Global.b_hi))) && (Global._hoist40 >= Y Component Of(Global.b_lo))) && (Global._hoist40 <= Y Component Of(Global.b_hi))) && (Global._hoist41 >= Z Component Of(Global.b_lo))) && (Global._hoist41 <= Z Component Of(Global.b_hi));
+		Destroy All Dummy Bots;
+		Wait(1, Ignore Condition);
+		Global.detail = Custom String("{0} of 2", Global.made);
+		If(Global.made == 2);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z0 two bots made"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z0 two bots made"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global._hoist37 = Custom String("distance {0}", Global.d);
+		Global.detail_2 = Global._hoist37;
+		If(Global.z1a);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z1 contains at radius +0.5"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z1 contains at radius +0.5"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.detail_3 = Global._hoist37;
+		If(!Global.z1b);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z1 not at radius -0.5"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z1 not at radius -0.5"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.detail_4 = Custom String("holders {0}", Global.z2a);
+		If(Global.z2a == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z2 one holder while alive"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z2 one holder while alive"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.detail_5 = Custom String("{0} (0 = at once, 1 = a tick later)", Global.z2b);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Z2 holders in the kill tick"), Global.detail_5, Null, Right, 5, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_6 = Custom String("{0} (True = position only)", Global.z2c);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Z2 contains a dead player"), Global.detail_6, Null, Right, 6, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_7 = Custom String("{0} (1 dead one: Q-P1 live, 2 living)", Global.z3);
+		Create HUD Text(All Players(All Teams), Custom String("INFO  Z3 nearest_enemy, near one dead"), Global.detail_7, Null, Right, 7, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		Global.detail_8 = Custom String("{0} of {1} before", Global.z4, Global.base);
+		If(Global.z4 == (Global.base - 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z4 living_enemies after a kill"), Global.detail_8, Null, Left, 8, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z4 living_enemies after a kill"), Global.detail_8, Null, Left, 8, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		If(Global.base == 2);
+			Global.detail_9 = Custom String("last {0} wiped {1}", Global.z5a, Global.z5b);
+			If(Global.z5a && Global.z5b);
+				Create HUD Text(All Players(All Teams), Custom String("PASS  Z5 last_alive then team_wiped"), Global.detail_9, Null, Left, 9, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  Z5 last_alive then team_wiped"), Global.detail_9, Null, Left, 9, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 32;
+			End;
+		Else;
+			Global.detail_10 = Custom String("{0} enemies besides the bots", Global.base - 2);
+			Create HUD Text(All Players(All Teams), Custom String("INFO  Z5 not decided"), Global.detail_10, Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), None, Default Visibility);
+		End;
+		Global.detail_11 = Custom String("in {0} beside {1}", Global.z6a, Global.z6b);
+		If(Global.z6a && (!Global.z6b));
+			Create HUD Text(All Players(All Teams), Custom String("PASS  Z6 box around the host only"), Global.detail_11, Null, Left, 10, Color(Green), Color(Gray), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  Z6 box around the host only"), Global.detail_11, Null, Left, 10, Color(Red), Color(Gray), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Create HUD Text(All Players(All Teams), Custom String("{0} passed {1} failed", Global.passed, Global.failed), Custom String("report code {0}  stage 99", Global.fail_mask), Null, Top, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 99;
+	}
+}

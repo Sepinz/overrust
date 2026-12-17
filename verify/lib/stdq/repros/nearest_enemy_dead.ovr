@@ -1,0 +1,27 @@
+//! Minimal repro: std::players::nearest_enemy returns a dead enemy.
+//!
+//! Docs (docs/std.md): "The living enemy nearest to `p`, or `null` when there
+//! is none." The body is `closest_player_to(position_of(p), opposite_team_of(team_of(p)))`,
+//! and `Closest Player To` counts dead players (docs/fidelity.md
+//! `world.nearest-player`, geometry.ow G6, measured in game).
+//!
+//! overrust test verify/lib/stdq/repros/nearest_enemy_dead.ovr
+//! r8-dec9ee20 (rc5-docs dec9ee20): fails at the last assert.
+use std::players::{nearest_enemy, living_enemies};
+
+#[test(players: 4)]
+fn nearest_enemy_is_living() {
+    let a = players_in_slot(0, Team::Team1);
+    let near = players_in_slot(0, Team::Team2);
+    let far = players_in_slot(1, Team::Team2);
+    teleport(a, vector(0, 0, 0));
+    teleport(near, vector(3, 0, 0));
+    teleport(far, vector(20, 0, 0));
+    wait(0.25);
+    assert(nearest_enemy(a) == near);
+    kill(near, a);
+    wait(0.25);
+    assert(!is_alive(near));
+    assert_eq(living_enemies(a).len(), 1);
+    assert(is_alive(nearest_enemy(a)), "nearest_enemy returned a dead player");
+}

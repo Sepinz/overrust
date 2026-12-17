@@ -1,0 +1,11 @@
+PASS  Z0 two bots made	2 of 2
+PASS  Z1 contains at radius +0.5	distance 3
+PASS  Z1 not at radius -0.5	distance 3
+PASS  Z2 one holder while alive	holders 1
+INFO  Z2 holders in the kill tick	0 (0 = at once, 1 = a tick later)
+INFO  Z2 contains a dead player	True (True = position only)
+INFO  Z3 nearest_enemy, near one dead	1 (1 dead one: Q-P1 live, 2 living)
+PASS  Z4 living_enemies after a kill	3 of 4 before
+INFO  Z5 not decided	2 enemies besides the bots
+PASS  Z6 box around the host only	in True beside False
+6 passed 0 failed	report code 0  stage 99

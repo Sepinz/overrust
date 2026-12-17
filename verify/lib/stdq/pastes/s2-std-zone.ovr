@@ -1,0 +1,136 @@
+settings {
+    main {
+        Description: "OverRust std qualification S2: std::zone and std::players with two dummy bots. Stand still on open, flat ground; the report appears about 15 seconds after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+//! S2 `std-zone` (contracts/zone.md Z2-Z6, contracts/players.md P1-P6).
+//! PREPARED, NOT RUN: nobody imports it without the owner's approval.
+//! Expected readings: SHEET.md. Every geometry row reads the distance the
+//! game gives after the bots settle, so the map's floor cannot decide a row.
+
+use std::zone::{Circle, Box};
+use std::players::{nearest_enemy, living_enemies, team_wiped, last_alive};
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global near = null;
+global far = null;
+global d: Number = 0;
+global c: Circle;
+global b: Box;
+global z1a: Bool;
+global z1b: Bool;
+global z2a: Number = 0;
+global z2b: Number = 0;
+global z2c: Bool;
+global z3: Number = 0;
+global z4: Number = 0;
+global z5a: Bool;
+global z5b: Bool;
+global z6a: Bool;
+global z6b: Bool;
+global made: Number = 0;
+global base: Number = 0;
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail,
+            location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::Gray,
+            reevaluation: HudReevaluation::None);
+        passed += 1;
+    } else {
+        create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail,
+            location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::Gray,
+            reevaluation: HudReevaluation::None);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(visible_to: all_players(), header: format!("INFO  {}", label), subheader: detail,
+        location: HudLocation::Right, sort_order: row, header_color: Color::SkyBlue, subheader_color: Color::Gray,
+        reevaluation: HudReevaluation::None);
+}
+
+rule "S2 zone" {
+    wait_until(has_spawned(host_player()), 30);
+    wait(2);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+    stage = 1;
+    small_message(all_players(), "S2 stage 1: two bots");
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(0.25);
+    create_dummy_bot(Hero::Ana, bot_team, 5, position_of(host) + vector(15, 0, 0), vector(0, 0, 1));
+    wait(1.5);
+    near = players_in_slot(4, bot_team);
+    far = players_in_slot(5, bot_team);
+    teleport(near, position_of(host) + vector(3, 0, 0));
+    teleport(far, position_of(host) + vector(15, 0, 0));
+    wait(1.5);
+    made = count_of(all_players(bot_team).filter(|p| p == near || p == far));
+    // Z1: a circle on the host, radius the near bot's distance +- 0.5 m.
+    stage = 2;
+    d = distance_between(position_of(near), position_of(host));
+    c = Circle::at(position_of(host), d + 0.5);
+    z1a = c.contains(near);
+    c = Circle::at(position_of(host), d - 0.5);
+    z1b = c.contains(near);
+    // Z2: holders with the near bot inside, in the kill tick, and 0.5 s later.
+    stage = 3;
+    c = Circle::at(position_of(host), d + 0.5);
+    z2a = c.holders(bot_team);
+    base = count_of(living_enemies(host));
+    kill(near, null);
+    z2b = c.holders(bot_team);
+    wait(0.5);
+    z2c = c.contains(near);
+    // Z3, Z4: nearest_enemy and living_enemies with the near enemy dead.
+    stage = 4;
+    z3 = if nearest_enemy(host) == near { 1 } else if nearest_enemy(host) == far { 2 } else { 0 };
+    z4 = count_of(living_enemies(host));
+    // Z5: last_alive and team_wiped.
+    z5a = last_alive(far);
+    kill(far, null);
+    wait(0.5);
+    z5b = team_wiped(bot_team);
+    // Z6: a box around the host, and one beside it.
+    stage = 5;
+    b = Box::between(position_of(host) + vector(2, 2, 2), position_of(host) - vector(2, 2, 2));
+    z6a = b.contains(host);
+    b = Box::between(position_of(host) + vector(4, 2, 2), position_of(host) + vector(8, -2, -2));
+    z6b = b.contains(host);
+    destroy_all_dummy_bots();
+    wait(1);
+    report(1, 1, "Z0 two bots made", made == 2, format!("{} of 2", made));
+    report(2, 2, "Z1 contains at radius +0.5", z1a, format!("distance {}", d));
+    report(3, 4, "Z1 not at radius -0.5", !z1b, format!("distance {}", d));
+    report(4, 8, "Z2 one holder while alive", z2a == 1, format!("holders {}", z2a));
+    info(5, "Z2 holders in the kill tick", format!("{} (0 = at once, 1 = a tick later)", z2b));
+    info(6, "Z2 contains a dead player", format!("{} (True = position only)", z2c));
+    info(7, "Z3 nearest_enemy, near one dead", format!("{} (1 dead one: Q-P1 live, 2 living)", z3));
+    report(8, 16, "Z4 living_enemies after a kill", z4 == base - 1, format!("{} of {} before", z4, base));
+    if base == 2 {
+        report(9, 32, "Z5 last_alive then team_wiped", z5a && z5b, format!("last {} wiped {}", z5a, z5b));
+    } else {
+        info(9, "Z5 not decided", format!("{} enemies besides the bots", base - 2));
+    }
+    report(10, 64, "Z6 box around the host only", z6a && !z6b, format!("in {} beside {}", z6a, z6b));
+    create_hud_text(visible_to: all_players(), header: format!("{} passed {} failed", passed, failed),
+        subheader: format!("report code {}  stage 99", fail_mask), location: HudLocation::Top, sort_order: 0,
+        reevaluation: HudReevaluation::None);
+    stage = 99;
+}
