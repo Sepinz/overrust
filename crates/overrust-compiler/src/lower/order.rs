@@ -218,6 +218,24 @@ impl Lowerer<'_> {
         Effects::of(self.sp, &self.b, stmts).local_only(first)
     }
 
+    /// True if `stmts` are straight-line writes of locals created since
+    /// `m`: no loop, `If` or jump, and nothing but those locals changes
+    /// (see [`Self::local_only_since`]). Running them when Rust would not
+    /// is unobservable and ends: a branch that is not taken can run them.
+    /// A loop or an `If` could run long (or forever) on values the branch
+    /// would never see, so it runs only where the branch is taken.
+    pub(crate) fn plain_since(&self, stmts: &[Stmt], m: &Mark) -> bool {
+        stmts.iter().all(|s| {
+            matches!(s, Stmt::Action { id, .. }
+                if *id != self.sp.r#break && *id != self.sp.r#continue)
+        }) && self.local_only_since(stmts, m)
+    }
+
+    /// The variables `stmts` write (a player variable for any player).
+    pub(crate) fn vars_written(&self, stmts: &[Stmt]) -> Vec<(VarScope, VarIdx)> {
+        Effects::of(self.sp, &self.b, stmts).vars
+    }
+
     /// Puts statements taken by [`Self::take_since`] back, unchanged.
     pub(crate) fn restore(&mut self, stmts: Vec<Stmt>) {
         if let Some(b) = self.blocks.last_mut() {
@@ -254,11 +272,11 @@ impl Lowerer<'_> {
         default: (Vec<Stmt>, ExprId),
         ty: Type,
     ) -> ExprId {
-        // Statements that change only their own locals can all run, as
-        // they did before this was ordered: the value is the same, and so
-        // is the output for programs it does not concern.
-        let plain = branches.iter().all(|b| self.local_only_since(&b.1, &m))
-            && self.local_only_since(&default.0, &m);
+        // Straight-line statements that change only their own locals can
+        // all run, as they did before this was ordered: the value is the
+        // same, and so is the output for programs it does not concern.
+        let plain =
+            branches.iter().all(|b| self.plain_since(&b.1, &m)) && self.plain_since(&default.0, &m);
         if plain {
             let (rest, last) = default;
             let mut vals = Vec::with_capacity(branches.len());
@@ -313,7 +331,7 @@ impl Lowerer<'_> {
     /// [`Self::branch_value`] for a struct and any number of branches:
     /// `branches` are (condition, statements, fields) tried in order,
     /// `default` the fields when none holds. Without statements, or with
-    /// ones that change only their own locals, each field is a chain of
+    /// straight-line ones that change only their own locals, each field is a chain of
     /// `If-Then-Else`; otherwise an `If` statement, emitted at `m`, copies
     /// the fields of the branch taken into locals. Every branch has the
     /// same number of fields.
@@ -330,8 +348,8 @@ impl Lowerer<'_> {
             .iter()
             .map(|b| b.2.len())
             .fold(fl.len(), usize::min);
-        let plain = branches.iter().all(|b| self.local_only_since(&b.1, &m))
-            && self.local_only_since(&else_stmts, &m);
+        let plain = branches.iter().all(|b| self.plain_since(&b.1, &m))
+            && self.plain_since(&else_stmts, &m);
         if plain {
             let mut arms = Vec::with_capacity(branches.len());
             for (c, stmts, leaves) in branches {

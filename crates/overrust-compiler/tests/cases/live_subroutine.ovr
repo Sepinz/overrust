@@ -1,0 +1,11 @@
+// C1: a #[subroutine] in an argument the game keeps evaluating is computed
+// once, before the action (W0114 says so: tests/live_args.rs).
+player kills: Number;
+#[subroutine]
+fn rank(k: Number) -> String {
+    if k > 10 { return "Veteran"; }
+    return "Rookie";
+}
+rule "hud" on each_player() {
+    create_hud_text(event_player(), rank(kills), null, null, HudLocation::Left, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}

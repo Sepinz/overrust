@@ -1,0 +1,10 @@
+// C1: a `match` on a parameter, in an argument the game keeps evaluating,
+// is inlined as an expression that reads `owner` in place: the text follows it.
+enum Owner { None, Team1, Team2 }
+global owner: Owner;
+fn owner_name(o: Owner) -> String {
+    return match o { Owner::Team1 => "Team 1", Owner::Team2 => "Team 2", Owner::None => "Nobody" };
+}
+rule "make" {
+    create_in_world_text(all_players(), owner_name(owner), vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);
+}

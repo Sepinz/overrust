@@ -58,6 +58,59 @@ version may change the language.
   changes the value of a split piece, is not measured. `--goal size` therefore
   does not pack string tables (it was worth 24 corpus elements);
   `--experimental pack-strings` still does, in any goal.
+### Fixed: wrong in game
+
+* **Fixed: an array literal of structs read an earlier element after a
+  later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
+  where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
+  element's fields are now read before a later element's statements run,
+  as struct-literal fields and function arguments already were.
+  tests/behaviour/array_literal_order.ovr checks 7 cases in every mode.
+* **Fixed: a branch not taken could run a loop.** A value `match`, `if`,
+  `&&` or `||` ran every branch's statements when they wrote only the
+  branch's own locals, so in `match k { 0 => 0, _ => halvings(k) }` the
+  loop in `halvings` ran for `k == 0`, never ended, and the server crashed
+  (too many actions in one tick). Only straight-line writes of a branch's
+  own locals still run whether it is taken or not; a branch with a loop or
+  an `If` is an `If` statement and runs only when taken, for struct values
+  too. tests/behaviour/untaken_arms.ovr checks 7 cases in every mode.
+  Programs with such a branch compile to an `If` there (a few elements
+  more: tests/behaviour/checks.ovr grows by 8).
+* **Fixed: a helper in an argument the game keeps evaluating froze it.**
+  `create_in_world_text(all_players(), owner_name(owner), ..)`, with
+  `owner_name` a `match` on its parameter (or an `if` with an early
+  `return`), copied `owner` into a variable once, before the action, so the
+  text never followed `owner`. A function whose body can be written as one
+  expression (`let`s of values, `if c { return a; }`, a final value, `if`,
+  `match` or `if let` of values, struct values included) is now inlined
+  there as one, reading its arguments in place; a `match` or `if let` in
+  such an argument reads its scrutinee in place too. A helper that runs
+  an action (a call with side effects, a `?`) keeps its statements, so a
+  `let` read after such a call keeps the value from before it. A
+  parameter or `let` that is not a plain read (a variable, a constant)
+  and is read more than once, or is random, is still computed once, so
+  the inlined expression never repeats a computation (a field of a
+  struct counts its own reads; a random field read twice is drawn once
+  everywhere now, not only in live arguments). Programs with such a
+  helper in a HUD text, an effect, a chase, a `start_*` action or a
+  `wait_until` condition compile differently there; others are
+  unchanged. tests/behaviour/live_helpers.ovr and live_order.ovr check 13
+  cases in every mode, and tests/live_args.rs every argument of every
+  such action.
+
+### Added: warnings
+
+* **W0114: an argument the game keeps evaluating will not update.** Where
+  the value needs actions first (a `#[subroutine]`, a loop, a `let mut`,
+  a call that changes a variable), it is computed once, when the action
+  runs, as before; W0114 now names the argument and says it will not
+  update. Only the compiler's own variables count: a variable the
+  program declares is read live whatever wrote it. Not reported for an
+  action without a re-evaluation option (other than `wait_until`; that
+  `create_projectile`, `start_camera` and the like go on evaluating is not
+  established), in `evaluate_once(..)`, for an argument the
+  action's re-evaluation option leaves out, or under `#[allow(W0114)]`
+  (which `#[allow]` now takes on rules and functions).
 
 ## [1.0.0-rc.5] - 2026-12-17
 
