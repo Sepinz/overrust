@@ -1,0 +1,433 @@
+//! What the game wants written once (sitting 2026-12-17, game
+//! 2.26.0.1 - 156318.1): a subroutine defined by one rule (E0506), and a
+//! Workshop setting written at one place, under a name no other setting
+//! has ignoring case and spacing (E0507). Checked for Workshop text as
+//! read and as compiled, for OverPy, and for OverRust as compiled: a
+//! setting written once in the source can still be written twice by
+//! inlining.
+
+use overrust_compiler::{Compilation, Options, compile_program, compile_str};
+use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_workshop::parse_workshop;
+use std::path::Path;
+
+fn codes(c: &Compilation) -> Vec<&'static str> {
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.severity == overrust_syntax::diag::Severity::Error)
+        .map(|d| d.code)
+        .collect()
+}
+
+fn settings_in(out: &str) -> usize {
+    out.matches("Workshop Setting ").count()
+}
+
+fn ovr(src: &str) -> Compilation {
+    compile_str("t.ovr", src, Options::default()).0
+}
+
+fn ovr_with(src: &str, opts: Options) -> Compilation {
+    compile_str("t.ovr", src, opts).0
+}
+
+fn ow(text: &str) -> Compilation {
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    compile_program(prog, Options::default())
+}
+
+fn opy(src: &str) -> Compilation {
+    let mut sm = SourceMap::new();
+    let file = sm.add("main.opy", src);
+    let mut d = Diagnostics::new();
+    let mut load = |_: &Path| Err::<String, String>("nothing to include".into());
+    let prog =
+        overrust_compiler::overpy::compile(&mut sm, file, Path::new("main.opy"), &mut load, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    compile_program(prog, Options::default())
+}
+
+const SETTING: &str =
+    r#"Workshop Setting Integer(Custom String("c"), Custom String("S1 value"), 5, 0, 100, 0)"#;
+
+/// Workshop text: a `variables` block, the subroutine `f`, and `rules`.
+fn text(rules: &str) -> String {
+    format!(
+        "variables\n{{\n\tglobal:\n\t\t0: a\n\t\t1: b\n}}\n\nsubroutines\n{{\n\t0: f\n}}\n\n{rules}"
+    )
+}
+
+fn rule(name: &str, event: &str, conditions: &str, actions: &str) -> String {
+    let conditions = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!("\n\tconditions\n\t{{\n{conditions}\n\t}}\n")
+    };
+    format!(
+        "rule(\"{name}\")\n{{\n\tevent\n\t{{\n{event}\n\t}}\n{conditions}\n\tactions\n\t{{\n{actions}\n\t}}\n}}\n\n"
+    )
+}
+
+const GLOBAL: &str = "\t\tOngoing - Global;";
+const SUB_F: &str = "\t\tSubroutine;\n\t\tf;";
+
+// --- Workshop text ---
+
+/// The Z2 paste of 2026-12-17 defined `f3s1` in two rules; the game
+/// refused it and rc.5 `check` passed it.
+#[test]
+fn a_subroutine_defined_by_two_rules_is_refused() {
+    let t = text(&format!(
+        "{}{}{}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
+        rule("caller", GLOBAL, "", "\t\tCall Subroutine(f);"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0506"], "{:?}", c.diags.list);
+    assert!(c.output.is_none());
+    let d = &c.diags.list[0];
+    assert!(d.message.contains("`f`"), "{}", d.message);
+    assert!(d.message.contains("\"one\" and \"two\""), "{}", d.message);
+    // At the second rule's head, `rule("two")`.
+    assert_eq!(&t[d.span.lo as usize..d.span.hi as usize], "rule(\"two\")");
+    // A third rule is a second repeat.
+    let t3 = text(&format!(
+        "{}{}{}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
+        rule("three", SUB_F, "", "\t\tGlobal.a = 3;"),
+    ));
+    assert_eq!(codes(&ow(&t3)), ["E0506", "E0506"]);
+}
+
+#[test]
+fn one_rule_for_each_subroutine_is_taken() {
+    let t = text(&format!(
+        "{}{}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("caller", GLOBAL, "", "\t\tCall Subroutine(f);"),
+    ));
+    let c = ow(&t);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+}
+
+/// A disabled rule is read at import like any other (assumed: not tried
+/// in game), so it counts.
+#[test]
+fn a_disabled_rule_defines_its_subroutine_too() {
+    let t = text(&format!(
+        "{}disabled {}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
+    ));
+    assert_eq!(codes(&ow(&t)), ["E0506"]);
+}
+
+/// The text is refused as written, though the optimiser would merge the
+/// two reads of one rule into one.
+#[test]
+fn a_setting_written_twice_in_text_is_refused_as_read() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {SETTING};"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    let d = &c.diags.list[0];
+    assert!(
+        d.message
+            .contains("\"S1 value\" is written at more than one place"),
+        "{}",
+        d.message
+    );
+    // At the second place, with the first as a secondary label.
+    let line = |at: u32| t[..at as usize].matches('\n').count();
+    assert!(line(d.span.lo) > line(d.secondary[0].span.lo));
+    // Not reported again for the compiled program.
+    assert_eq!(c.diags.list.iter().filter(|d| d.code == "E0507").count(), 1);
+}
+
+#[test]
+fn a_setting_in_a_condition_and_an_action_is_refused() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        &format!("\t\t{SETTING} == 5;"),
+        &format!("\t\tGlobal.a = {SETTING};"),
+    ));
+    assert_eq!(codes(&ow(&t)), ["E0507"]);
+}
+
+/// A disabled condition is in the text, which the game reads (assumed:
+/// not tried in game), though the IR drops it.
+#[test]
+fn a_setting_in_a_disabled_condition_counts() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        &format!("\t\tdisabled {SETTING} == 5;"),
+        &format!("\t\tGlobal.a = {SETTING};"),
+    ));
+    assert_eq!(codes(&ow(&t)), ["E0507"]);
+}
+
+#[test]
+fn settings_in_two_rules_are_refused() {
+    let t = text(&format!(
+        "{}{}",
+        rule("one", GLOBAL, "", &format!("\t\tGlobal.a = {SETTING};")),
+        rule("two", GLOBAL, "", &format!("\t\tGlobal.b = {SETTING};")),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"]);
+    assert!(
+        c.diags.list[0]
+            .secondary
+            .iter()
+            .any(|l| l.message.contains("rule \"one\"")),
+        "{:?}",
+        c.diags.list[0]
+    );
+}
+
+#[test]
+fn names_alike_but_for_case_and_spacing_are_refused() {
+    let other = r#"Workshop Setting Toggle(Custom String("d"), Custom String("s1Value"), True, 0)"#;
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"]);
+    assert!(
+        c.diags.list[0]
+            .message
+            .contains("\"S1 value\" and \"s1Value\" have the same name, ignoring case and spacing"),
+        "{}",
+        c.diags.list[0].message
+    );
+}
+
+#[test]
+fn two_settings_of_one_name_are_refused() {
+    let other =
+        r#"Workshop Setting Real(Custom String("c"), Custom String("S1 value"), 5, 0, 100, 0)"#;
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"]);
+    assert!(
+        c.diags.list[0]
+            .message
+            .contains("two different Workshop settings are named \"S1 value\""),
+        "{}",
+        c.diags.list[0].message
+    );
+}
+
+#[test]
+fn settings_of_distinct_names_once_each_are_taken() {
+    let other =
+        r#"Workshop Setting Integer(Custom String("c"), Custom String("S1 values"), 5, 0, 100, 1)"#;
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        &format!("\t\t{SETTING} == 5;"),
+        &format!("\t\tGlobal.b = {other};"),
+    ));
+    let c = ow(&t);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(settings_in(c.output.as_deref().unwrap()), 2);
+}
+
+// --- OverRust ---
+
+/// The Q-S1 paste of 2026-12-17: a function that reads the setting,
+/// called in two rules, wrote it twice.
+#[test]
+fn a_setting_inlined_into_two_rules_is_refused_at_the_second() {
+    let src = r#"global a: Number = 0;
+global b: Number = 0;
+fn s1() -> Number { workshop_setting_integer("c", "S1 value", 5, 0, 100, 0) }
+rule "one" { a = s1(); }
+rule "two" { b = s1(); }
+"#;
+    let c = ovr(src);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    let d = &c.diags.list[0];
+    assert_eq!(&src[d.span.lo as usize..d.span.hi as usize], "b = s1();");
+    assert_eq!(
+        &src[d.secondary[0].span.lo as usize..d.secondary[0].span.hi as usize],
+        "a = s1();"
+    );
+    assert!(
+        d.help.iter().any(|h| h.contains("global s: Number")),
+        "{:?}",
+        d.help
+    );
+}
+
+#[test]
+fn a_setting_in_a_rule_condition_and_an_action_is_refused() {
+    let src = r#"global a: Number = 0;
+fn s1() -> Number { workshop_setting_integer("c", "S1 value", 5, 0, 100, 0) }
+rule "one" when s1() > 3 { a = s1(); }
+"#;
+    // The condition and the action are two places whatever the goal.
+    for opts in [
+        Options::default(),
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+    ] {
+        assert_eq!(codes(&ovr_with(src, opts)), ["E0507"]);
+    }
+}
+
+/// Inlined twice into one rule: the optimiser reads it once into a
+/// temporary (the output is what the game is given, and it holds one);
+/// without the optimiser it is written twice, and refused.
+#[test]
+fn an_inlined_setting_is_judged_as_compiled() {
+    let src = r#"global a: Number = 0;
+global b: Number = 0;
+fn s1() -> Number { workshop_setting_integer("c", "S1 value", 5, 0, 100, 0) }
+rule "one" { a = s1(); b = s1(); }
+"#;
+    let c = ovr(src);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(settings_in(c.output.as_deref().unwrap()), 1);
+    let plain = ovr_with(
+        src,
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+    );
+    assert_eq!(codes(&plain), ["E0507"]);
+}
+
+/// The way to read a setting at several places: once, into a global.
+#[test]
+fn a_setting_read_once_into_a_global_is_taken() {
+    let src = r#"global s1: Number = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+global a: Number = 0;
+global b: Number = 0;
+rule "one" when s1 == 5 { a = s1; }
+rule "two" { b = s1 + 1; }
+#[subroutine] fn f() { a = s1 * 2; }
+rule "three" { f(); }
+"#;
+    for opts in [
+        Options::default(),
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+        Options {
+            goal: overrust_compiler::goal::Goal::Size,
+            ..Options::default()
+        },
+    ] {
+        let c = ovr_with(src, opts);
+        assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+        assert_eq!(settings_in(c.output.as_deref().unwrap()), 1);
+    }
+}
+
+/// A local holds it: every read of the local reads the variable.
+#[test]
+fn a_setting_held_in_a_local_is_written_once() {
+    let src = r#"global a: Number = 0;
+global b: Number = 0;
+rule "one" {
+    let x = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+    a = x;
+    wait(1);
+    b = x + a;
+}
+"#;
+    let c = ovr(src);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(settings_in(c.output.as_deref().unwrap()), 1);
+}
+
+/// A constant is computed at compile time, which a setting is not: it
+/// cannot be one, so no constant writes a setting at each of its uses.
+#[test]
+fn a_setting_cannot_be_a_constant() {
+    let src = r#"const S: Number = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+global a: Number = 0;
+rule "one" { a = S; }
+rule "two" { a = S + 1; }
+"#;
+    assert_eq!(codes(&ovr(src)), ["E0312"]);
+}
+
+#[test]
+fn names_alike_in_source_are_refused_at_the_second() {
+    let src = r#"global a: Number = 0;
+global b: Bool = false;
+rule "one" { a = workshop_setting_integer("c", "Round Time", 5, 0, 100, 0); }
+rule "two" { b = workshop_setting_toggle("d", "roundtime", true, 0); }
+"#;
+    let c = ovr(src);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    let d = &c.diags.list[0];
+    assert!(
+        d.message.contains("\"Round Time\" and \"roundtime\""),
+        "{}",
+        d.message
+    );
+    assert!(src[d.span.lo as usize..d.span.hi as usize].starts_with("b = "));
+}
+
+/// A test's build is run, not pasted: a setting both the mode and a test
+/// read is not a repeat there. The mode alone is checked as it compiles.
+#[test]
+fn a_test_build_is_not_judged() {
+    let src = r#"global s1: Number = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+#[test]
+fn reads_it() {
+    assert_eq(workshop_setting_integer("c", "S1 value", 5, 0, 100, 0), 5);
+}
+"#;
+    assert!(codes(&ovr(src)).is_empty());
+    let c = ovr_with(
+        src,
+        Options {
+            test: Some(0),
+            ..Options::default()
+        },
+    );
+    assert!(!codes(&c).contains(&"E0507"), "{:?}", c.diags.list);
+    // The build does write it more than once: the mode's and the test's.
+    assert!(settings_in(c.output.as_deref().unwrap()) >= 2);
+}
+
+// --- OverPy ---
+
+#[test]
+fn overpy_a_setting_written_twice_is_refused() {
+    let src = "globalvar a\nglobalvar b\n#!define S createWorkshopSetting(int[0:100], \"c\", \"S1\", 5, 0)\n\nrule \"one\":\n    a = S\n\nrule \"two\":\n    b = S\n";
+    assert_eq!(codes(&opy(src)), ["E0507"]);
+}
+
+#[test]
+fn overpy_a_subroutine_defined_twice_is_refused() {
+    let src = "globalvar a\nsubroutine f\n\ndef f():\n    a = 1\n\ndef f():\n    a = 2\n\nrule \"r\":\n    f()\n";
+    assert_eq!(codes(&opy(src)), ["E0506"]);
+}

@@ -202,6 +202,8 @@ see [language.md](language.md#closure-parameters)).
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
 | E0505 | internal error: `…` runs in a `left` rule and keeps a value on the player who left. The compiler checks its own output for this; please report it. |
+| E0506 | subroutine `…` is defined by more than one rule. The game refuses such a text at import ("Multiple rules define the same subroutine", seen 2026-12-17). Reported at the second rule's head, the first as a secondary label. Checked for Workshop text as read and as compiled, OverPy (`def f():` written twice) and, as a check of its own output, OverRust; a `disabled` rule counts |
+| E0507 | Workshop setting "…" is written at more than one place; or two different Workshop settings are named "…"; or settings "…" and "…" have the same name, ignoring case and spacing. The game refuses such a text at import ("Each Workshop Setting may only be referenced once and must have a unique Name (ignoring case and spacing)", seen 2026-12-17). Read the setting at one place into a global variable and read the variable elsewhere. Checked on what the game is given: Workshop text as read and as compiled, OverPy and OverRust as compiled, so a setting written once in a function that is inlined into two rules is refused at the second |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
 | E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
@@ -556,6 +558,24 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   subroutines. The readings and the
   probes that would settle the model are in `verify/rulesize/` and
   `docs/design/phase3-work-packages.md` (question 9).
+* **E0506**, **E0507**: seen in game on 2026-12-17 (game 2.26.0.1 -
+  156318.1): a paste with one subroutine defined in two rules, and one
+  with one Workshop setting written at six places, were refused at import
+  with the words quoted above; `check` passed both. Fidelity ledger:
+  `import.subroutine-unique`, `import.setting-unique`. What is checked is
+  what the game is given: Workshop text is checked as read (a text the
+  optimiser would mend is still refused, since that text is what was
+  written) and as compiled; OverRust source is checked as compiled, so
+  the optimiser's merging of two reads in one rule into one temporary is
+  taken, and `--no-opt` of the same source can be refused. A test's build
+  (`overrust test`, `compile --test`) is not checked. Not tried in game,
+  and assumed: a `disabled` rule, action or condition counts as written;
+  a name is compared with every other setting's, whatever its category
+  and kind; spacing is any white space. The name rule rests on the game's
+  message only: the locale probe of 2026-12-05 (an earlier game build)
+  imported five settings of different kinds all named "p1"
+  (`verify/locale/4-values.ow`, which `check` now refuses), so either
+  the rule is newer than that build or it does not reach across kinds.
 * **W0601**: a Workshop loop that iterates many times without waiting
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not

@@ -37,6 +37,7 @@ pub mod strmerge;
 mod substitute;
 mod tables;
 pub mod types;
+mod unique;
 mod unnest;
 mod untested;
 pub use untested::mode_differs;
@@ -664,6 +665,11 @@ fn compile_full(
     if !stitched {
         check_rule_sizes(&prog, &lowered.allows, &mut diags);
     }
+    // A test's build is run, not pasted: what it shares with the mode
+    // (a setting both read) is not a repeat.
+    if opts.test.is_none() {
+        unique::check(&prog, &prog.rules, None, unique::Stage::Source, &mut diags);
+    }
     let debug = opts
         .debug_info
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
@@ -1092,6 +1098,15 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
+    // As read: the text itself is what the game would refuse, whatever
+    // the passes below make of it.
+    let refused = unique::check(
+        &prog,
+        &prog.rules,
+        Some(&prog.reading),
+        unique::Stage::Read,
+        &mut diags,
+    );
     // What the reader noted describes the program as read: the passes below
     // change it, and the note must not be taken for theirs.
     prog.reading = Default::default();
@@ -1148,6 +1163,15 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         ));
     }
     check_rule_sizes(&prog, &[], &mut diags);
+    if !refused {
+        unique::check(
+            &prog,
+            &prog.rules,
+            None,
+            unique::Stage::Compiled,
+            &mut diags,
+        );
+    }
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);

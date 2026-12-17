@@ -1,6 +1,6 @@
 //! Checks the game makes when a mode is pasted, made before pasting.
 
-use crate::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt};
+use crate::ir::{EventHeader, Expr, ExprId, Program, Reading, Rule, Src, Stmt, SubIdx};
 use overrust_catalog::{ValueId, catalog};
 use std::sync::OnceLock;
 
@@ -244,6 +244,309 @@ pub fn nested_lambda_count(prog: &Program) -> usize {
     prog.rules.iter().map(|r| scan.rule(prog, r).len()).sum()
 }
 
+/// The values that are Workshop settings (`Workshop Setting Integer`, ...).
+pub const SETTING_VALUES: &[&str] = &[
+    "workshop_setting_integer",
+    "workshop_setting_real",
+    "workshop_setting_toggle",
+    "workshop_setting_combo",
+    "workshop_setting_hero",
+];
+
+/// [`SETTING_VALUES`] as catalog ids.
+pub fn setting_values() -> &'static [ValueId] {
+    static V: OnceLock<Vec<ValueId>> = OnceLock::new();
+    V.get_or_init(|| ids_of(SETTING_VALUES))
+}
+
+/// Two rules that define one subroutine: the game refuses the text at
+/// import ("Multiple rules define the same subroutine", sitting
+/// 2026-12-17, game 2.26.0.1 - 156318.1). Each pair is the first rule that
+/// defines it and a later one, by index into `rules`; a third rule makes a
+/// second pair with the first.
+pub fn subroutines_defined_twice(rules: &[Rule]) -> Vec<(SubIdx, usize, usize)> {
+    let mut first: Vec<Option<usize>> = vec![None; 256];
+    let mut found = Vec::new();
+    for (i, r) in rules.iter().enumerate() {
+        if let EventHeader::Subroutine(s) = r.event {
+            match first[usize::from(s.0)] {
+                Some(f) => found.push((s, f, i)),
+                None => first[usize::from(s.0)] = Some(i),
+            }
+        }
+    }
+    found
+}
+
+/// One place a Workshop setting is written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingRef {
+    /// The rule it is in, by index.
+    pub rule: usize,
+    /// The statement it is in; [`Src::NONE`] in a condition.
+    pub src: Src,
+    /// The setting's name as written: the text of its `Custom String`, or
+    /// the name argument as Workshop text would show it otherwise.
+    pub name: String,
+    /// The whole setting (kind, category, name, default, range, order),
+    /// written out: two places with the same are the same setting.
+    pub whole: String,
+}
+
+/// A name as the game compares Workshop settings' names: "ignoring case
+/// and spacing" (its message at import, sitting 2026-12-17).
+pub fn setting_name_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// A place that writes a Workshop setting again: the same setting as an
+/// earlier place (`same`), or another whose name is the same ignoring case
+/// and spacing. The game refuses the text at import: "Each Workshop
+/// Setting may only be referenced once and must have a unique Name
+/// (ignoring case and spacing)" (sitting 2026-12-17).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingRepeat {
+    pub first: SettingRef,
+    pub again: SettingRef,
+    pub same: bool,
+}
+
+/// At most this many places are listed: a program over it repeats a
+/// setting many times over, and is refused already.
+const MOST_PLACES: usize = 10_000;
+
+/// Every place `rules` write a Workshop setting, in the order the text
+/// has them. With `reading` (a program as read from text, see
+/// [`Reading`]), the disabled conditions and the statements the reader
+/// dropped, which the text has too, are counted as well. Disabled rules
+/// and actions are counted: the game reads them at import.
+pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -> Vec<SettingRef> {
+    let settings = setting_values();
+    if !prog
+        .exprs
+        .iter()
+        .any(|e| matches!(e, Expr::Value(v, _) if settings.contains(v)))
+    {
+        return Vec::new();
+    }
+    let holds = holds_setting(prog, settings);
+    let mut out = Vec::new();
+    for (i, r) in rules.iter().enumerate() {
+        let seen = reading.and_then(|x| x.rules.get(i));
+        let disabled = seen.map_or(&[][..], |s| &s.disabled_conditions[..]);
+        for &c in r.conditions.iter().chain(disabled) {
+            setting_refs_in(prog, &holds, c, i, Src::NONE, &mut out);
+        }
+        let mut roots = Vec::new();
+        stmt_roots(&r.actions, &mut roots);
+        if let Some(s) = seen {
+            stmt_roots(&s.lost, &mut roots);
+        }
+        for (e, src) in roots {
+            setting_refs_in(prog, &holds, e, i, src, &mut out);
+        }
+        if out.len() >= MOST_PLACES {
+            break;
+        }
+    }
+    out
+}
+
+/// The places of `refs` that write a setting again ([`SettingRepeat`]),
+/// in order. Each is paired with the first place of its name.
+pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
+    let mut first: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut found = Vec::new();
+    for (i, r) in refs.iter().enumerate() {
+        match first.entry(setting_name_key(&r.name)) {
+            std::collections::hash_map::Entry::Occupied(f) => {
+                let f = &refs[*f.get()];
+                found.push(SettingRepeat {
+                    first: f.clone(),
+                    again: r.clone(),
+                    same: f.whole == r.whole,
+                });
+            }
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(i);
+            }
+        }
+    }
+    found
+}
+
+/// For each expression, whether a setting is in it.
+fn holds_setting(prog: &Program, settings: &[ValueId]) -> Vec<bool> {
+    let n = prog.exprs.len();
+    let mut holds = vec![false; n];
+    // Children are usually made before their parents, so this settles in
+    // one or two rounds.
+    loop {
+        let mut changed = false;
+        for (i, e) in prog.exprs.iter().enumerate() {
+            if holds[i] {
+                continue;
+            }
+            let h = match e {
+                Expr::Value(v, args) => {
+                    settings.contains(v) || args.iter().any(|a| holds[a.0 as usize])
+                }
+                Expr::Player(p, _) => holds[p.0 as usize],
+                _ => false,
+            };
+            if h {
+                holds[i] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            return holds;
+        }
+    }
+}
+
+/// The settings written in `root`, each place once (an expression shared
+/// by two places of the text is written at both).
+fn setting_refs_in(
+    prog: &Program,
+    holds: &[bool],
+    root: ExprId,
+    rule: usize,
+    src: Src,
+    out: &mut Vec<SettingRef>,
+) {
+    let settings = setting_values();
+    let mut todo = vec![root];
+    while let Some(e) = todo.pop() {
+        if !holds.get(e.0 as usize).copied().unwrap_or(false) || out.len() >= MOST_PLACES {
+            continue;
+        }
+        match prog.expr(e) {
+            Expr::Value(v, args) if settings.contains(v) => {
+                let name = args
+                    .get(1)
+                    .map_or_else(String::new, |&a| setting_name(prog, a));
+                let mut whole = String::new();
+                write_expr(prog, e, &mut whole);
+                out.push(SettingRef {
+                    rule,
+                    src,
+                    name,
+                    whole,
+                });
+            }
+            // Pushed in reverse, so the first argument is looked at first.
+            Expr::Value(_, args) => todo.extend(args.iter().rev().copied()),
+            Expr::Player(p, _) => todo.push(*p),
+            _ => {}
+        }
+    }
+}
+
+/// A setting's name: the text of `Custom String("name")`, or the argument
+/// written out.
+fn setting_name(prog: &Program, e: ExprId) -> String {
+    let sp = crate::special::Special::get();
+    if let Expr::Value(v, args) = prog.expr(e)
+        && *v == sp.custom_string
+        && let Some(Expr::Text(t)) = args.first().map(|&a| prog.expr(a))
+        && args[1..]
+            .iter()
+            .all(|&a| matches!(prog.expr(a), Expr::Value(n, _) if *n == sp.null))
+    {
+        return t.to_string();
+    }
+    let mut s = String::new();
+    write_expr(prog, e, &mut s);
+    s
+}
+
+/// `e` written out, enough to tell two expressions apart.
+fn write_expr(prog: &Program, e: ExprId, out: &mut String) {
+    use std::fmt::Write;
+    match prog.expr(e) {
+        Expr::Num(n) => {
+            let _ = write!(out, "{n}");
+        }
+        Expr::Value(v, args) => {
+            out.push_str(catalog().value(*v).ident);
+            out.push('(');
+            for (i, &a) in args.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                write_expr(prog, a, out);
+            }
+            out.push(')');
+        }
+        Expr::Literal(en, v) => {
+            let _ = write!(out, "{}:{v}", en.0);
+        }
+        Expr::Text(t) => {
+            let _ = write!(out, "{t:?}");
+        }
+        Expr::Global(v) => {
+            let _ = write!(out, "Global.{}", v.0);
+        }
+        Expr::Player(p, v) => {
+            write_expr(prog, *p, out);
+            let _ = write!(out, ".{}", v.0);
+        }
+        Expr::VarRef(s, v) => {
+            let _ = write!(out, "{s:?}{}", v.0);
+        }
+        Expr::SubRef(s) => {
+            let _ = write!(out, "Sub{}", s.0);
+        }
+    }
+}
+
+/// The expressions of `stmts`, each with the statement it belongs to.
+fn stmt_roots(stmts: &[Stmt], out: &mut Vec<(ExprId, Src)>) {
+    for s in stmts {
+        let src = s.src();
+        match s {
+            Stmt::Action { args, .. } => out.extend(args.iter().map(|&a| (a, src))),
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+                ..
+            } => {
+                out.push((*cond, src));
+                stmt_roots(then, out);
+                for (c, b) in elifs {
+                    out.push((*c, src));
+                    stmt_roots(b, out);
+                }
+                if let Some(b) = els {
+                    stmt_roots(b, out);
+                }
+            }
+            Stmt::While { cond, body, .. } => {
+                out.push((*cond, src));
+                stmt_roots(body, out);
+            }
+            Stmt::For {
+                player,
+                start,
+                stop,
+                step,
+                body,
+                ..
+            } => {
+                out.extend(player.iter().map(|&p| (p, src)));
+                out.extend([(*start, src), (*stop, src), (*step, src)]);
+                stmt_roots(body, out);
+            }
+        }
+    }
+}
+
 fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
     for s in stmts {
         match s {
@@ -312,5 +615,63 @@ mod tests {
         assert!(found(each).is_empty());
         let host = "rule(\"h\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tactions\n\t{\n\t\tGlobal.a = Host Player.b;\n\t}\n}\n";
         assert!(found(host).is_empty());
+    }
+
+    #[test]
+    fn names_compare_without_case_and_spacing() {
+        assert_eq!(setting_name_key("S1 Value"), "s1value");
+        assert_eq!(setting_name_key(" s1\tvALUE "), "s1value");
+        assert_ne!(setting_name_key("S1 value"), setting_name_key("S1 values"));
+    }
+
+    fn refs(actions: &str) -> (Program, Vec<SettingRef>) {
+        let text = format!(
+            "variables\n{{\n\tglobal:\n\t\t0: a\n}}\n\nrule(\"g\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{actions}\n\t}}\n}}\n"
+        );
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&text, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let r = setting_refs(&p, &p.rules, Some(&p.reading));
+        (p, r)
+    }
+
+    #[test]
+    fn every_place_of_a_shared_expression_counts() {
+        // The reader shares one node for the two identical settings; the
+        // text writes it twice, and so does the emitter.
+        let s =
+            "Workshop Setting Integer(Custom String(\"c\"), Custom String(\"N\"), 0, 0, 100, 0)";
+        let (_, r) = refs(&format!("\t\tGlobal.a = {s} + {s};"));
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].name, "N");
+        let rep = repeated_settings(&r);
+        assert_eq!(rep.len(), 1);
+        assert!(rep[0].same);
+    }
+
+    #[test]
+    fn a_setting_named_by_another_value_is_named_as_written() {
+        let s = "Workshop Setting Toggle(Custom String(\"c\"), Custom String(\"{0}\", 1), True, 0)";
+        let (_, r) = refs(&format!("\t\tGlobal.a = {s};"));
+        assert_eq!(r.len(), 1);
+        assert!(r[0].name.starts_with("custom_string("), "{}", r[0].name);
+    }
+
+    #[test]
+    fn subroutines_defined_twice_pairs_each_repeat_with_the_first() {
+        let rule = |name: &str| Rule {
+            name: name.into(),
+            event: EventHeader::Subroutine(SubIdx(3)),
+            conditions: Vec::new(),
+            actions: Vec::new(),
+            disabled: false,
+            origin: None,
+        };
+        let rules = [rule("a"), rule("b"), rule("c")];
+        assert_eq!(
+            subroutines_defined_twice(&rules),
+            [(SubIdx(3), 0, 1), (SubIdx(3), 0, 2)]
+        );
+        assert!(subroutines_defined_twice(&rules[..1]).is_empty());
     }
 }

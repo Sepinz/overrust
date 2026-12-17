@@ -1098,8 +1098,8 @@ impl<'a, 'd> Parser<'a, 'd> {
                 self.expect(T::RBrace, "`}`")?;
                 Ok(())
             }
-            Some(Kw::Rule) => self.rule(false),
-            Some(_) => self.rule(true),
+            Some(Kw::Rule) => self.rule(false, self.span(t)),
+            Some(_) => self.rule(true, self.span(t)),
             None => {
                 let found = self.describe(t);
                 let [r, v, s, st] = [Kw::Rule, Kw::Variables, Kw::Subroutines, Kw::Settings]
@@ -1167,12 +1167,17 @@ impl<'a, 'd> Parser<'a, 'd> {
         Ok(())
     }
 
-    fn rule(&mut self, disabled: bool) -> R<()> {
+    fn rule(&mut self, disabled: bool, at: Span) -> R<()> {
         self.expect(T::LParen, "`(`")?;
         let name = self.string_lit()?;
         self.expect(T::RParen, "`)`")?;
+        // `rule("name")`, for what is reported of the rule as a whole.
+        let head = Span::new(at.lo, self.span(self.lx.toks[self.lx.pos - 1]).hi);
         self.expect(T::LBrace, "`{`")?;
-        self.rule_reading = RuleReading::default();
+        self.rule_reading = RuleReading {
+            at: Some(head),
+            ..RuleReading::default()
+        };
         self.rule_bare.clear();
         let event = self.event()?;
         let mut conditions = Vec::new();

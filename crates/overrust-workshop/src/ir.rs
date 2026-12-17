@@ -273,6 +273,8 @@ pub struct Reading {
 /// One rule's [`Reading`].
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct RuleReading {
+    /// Where the rule's head (`rule("name")`) is in the text.
+    pub at: Option<Span>,
     /// Blocks the rule's end closed, which have no `End` in the text.
     pub implicit_ends: u32,
     /// `End` actions with no block to close, which the IR drops.
