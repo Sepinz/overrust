@@ -63,28 +63,6 @@ pub const CREATIONS: &[(&str, &[&str])] = &[
     ("last_assist_id", &["start_assist"]),
 ];
 
-/// The callees whose `Number` slots were read in game with a `True` or a
-/// `False` in them (`num.bool-argument`); any other is taken the same way
-/// (`num.bool-argument-other`).
-const READ_SLOTS: &[&str] = &[
-    "wait",
-    "skip",
-    "skip_if",
-    "set_global_var_at_index",
-    "modify_global_var_at_index",
-    "set_match_time",
-    "set_move_speed",
-    "create_hud_text",
-    "vector",
-    "random_integer",
-    "value_in_array",
-    "string_slice",
-    "abs",
-    "round_to_integer",
-    "players_in_slot",
-    "array_slice",
-];
-
 /// The handle of the `n`th object (from 1) of kind `k` of [`CREATIONS`].
 pub(crate) fn handle(k: usize, n: u32) -> u64 {
     let mut h = 0x6c62_272e_07bb_0142 ^ k as u64;
@@ -1459,31 +1437,38 @@ where
         vals
     }
 
-    /// The arguments in the `Number` slots of `params` read as numbers: a
-    /// `True` is 1, a `False` or `Null` is 0 (`num.bool-argument`, and
-    /// `num.bool-argument-other` for the callees not read in game). The
-    /// game converts what it is given to the slot's type, so a value that
-    /// is kept, recorded or hashed (an effect's arguments, a stand-in's
-    /// draw) sees the number, not the form it was written in.
+    /// The arguments in the `Number` slots that were read in game with a
+    /// `True`, `False` or `Null` in them ([`crate::read_slots`]) read as
+    /// numbers: a `True` is 1, a `False` or `Null` is 0
+    /// (`num.bool-argument`), before an action records it or a value is
+    /// drawn from it. In any other `Number` slot the argument stays as
+    /// written (the callee reads it as a number where it reads one, as it
+    /// always did) and the run records `num.bool-argument-other`, which is
+    /// assumed, so a result that rests on it is reported.
     pub(crate) fn number_slots(
         &mut self,
         ident: &str,
         params: &[overrust_catalog::Param],
         vals: &mut [Value],
     ) {
-        let mut read = false;
+        let (mut read, mut other) = (false, false);
         for (p, v) in params.iter().zip(vals.iter_mut()) {
-            if p.ty == overrust_catalog::Ty::NUMBER && matches!(v, Value::Bool(_) | Value::Null) {
+            if p.ty != overrust_catalog::Ty::NUMBER || !matches!(v, Value::Bool(_) | Value::Null) {
+                continue;
+            }
+            let value = !matches!(v, Value::Null | Value::Bool(false));
+            if crate::read_slots::is_read(ident, p.name, value) {
                 *v = Value::Num(v.to_num());
                 read = true;
+            } else {
+                other = true;
             }
         }
         if read {
-            self.rely(if READ_SLOTS.contains(&ident) {
-                super::fidelity::BOOL_ARGUMENT.dep()
-            } else {
-                super::fidelity::BOOL_ARGUMENT_OTHER.dep()
-            });
+            self.rely(super::fidelity::BOOL_ARGUMENT.dep());
+        }
+        if other {
+            self.rely(super::fidelity::BOOL_ARGUMENT_OTHER.dep());
         }
     }
 
