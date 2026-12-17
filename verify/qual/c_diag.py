@@ -45,7 +45,7 @@ def cli_json(ctx, w, flags):
     for line in r.err.splitlines():
         if line.startswith("{"):
             m = json.loads(line)
-            if os.path.basename(m.get("file", "")) == "main.ovr" and m.get("code"):
+            if os.path.basename(m.get("file") or "") == "main.ovr" and m.get("code"):
                 out.add((m["code"], m["line"]))
     return out
 

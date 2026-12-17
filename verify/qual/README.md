@@ -467,11 +467,15 @@ Six workers, 16 December, Windows 11, other builds sometimes compiling on the sa
 | 8ceda13a | 50 s | 1,400 s: isolation 824, equivalence 153, carry 135 |
 | 27445ad3 | 42 s | 1,510 s: isolation 891, equivalence 154, carry 120 |
 | f478721f | 46 s; 47 s with `--experimental all`, 58 s with `--goal size` | 1,569 s: isolation 1,042, equivalence 132, carry 115 |
+| dec9ee20 | 129 s, all 21 checks, during two `cargo` builds (the 7 feature checks: 35 s of it; alone on r5 to r8, 25 to 35 s) | 2,268 s: isolation 1,355, equivalence 230, carry 175; the 7 feature checks 140 (verdicts 57) |
 
 The fast times are from the 16 December evening run (seven builds one after another, the old ones simulated
 with 27445ad3's simulator); the busier machine explains rc.4 and 478ed004.
 
-`--self-test`: 52 tests, 15 s, no compiler needed.
+`--self-test`: 63 tests, 16 s, no compiler needed.
+
+The dec9ee20 runs (17 December) are not measurements: other sessions' builds shared the machine. The fast mode
+is over two minutes there; on a quiet machine the old checks took 46 s, so it should stay under.
 
 ## What it cannot see
 
