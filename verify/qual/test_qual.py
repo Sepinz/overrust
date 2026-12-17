@@ -420,6 +420,15 @@ class Round10(unittest.TestCase):
                                   "and the mode leaves 1 of the Workshop's 128")
         self.assertEqual(m.groups(), ("3", "global variables", "1", "128"))
 
+    def test_an_e0476_with_no_place_is_a_span_finding_not_a_crash(self):
+        import c_verdicts
+        self.assertTrue(c_verdicts.inside({"file": "main.ovr", "line": 5, "end_line": 7}, 5, 8))
+        self.assertFalse(c_verdicts.inside({"file": "main.ovr", "line": 2, "end_line": 7}, 5, 8))
+        # compile's JSON for a span with no file (mutant M20 of mutate_src.py): a finding, never a TypeError
+        self.assertFalse(c_verdicts.inside({"file": None, "line": None, "end_line": None}, 5, 8))
+        self.assertFalse(c_verdicts.inside({}, 5, 8))
+        self.assertFalse(c_verdicts.inside({"file": "main.ovr", "line": 0, "end_line": 0}, 0, 0))
+
     def test_unused_packages_are_left_out_and_their_folders_deleted(self):
         import pkggraph
         for i, row in enumerate(pkggraph.rows(2, 0)):

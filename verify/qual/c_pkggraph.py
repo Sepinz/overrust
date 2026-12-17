@@ -6,7 +6,8 @@ makes `compile` fail with E0330 on a0489e1d and 0508e56b, where rc.4 and dec9ee2
 Each difference is tried on the baseline (rc.4) too: one rc.4 has as well is known (N8b for a text difference:
 a dependency's method of a shared name, N8's class; N10 for E0303: two unused packages that give a built-in type
 methods of one name through different traits; `rc.4 too` for the rest), one rc.4 lacks is new.
-Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the three seeded cases of round 10.
+Pairwise rows of `pkggraph.DIMS` in fast runs, 3-wise in deep, after the seeded cases (three of round 10,
+`visible-costly` for mutant M17).
 Cannot see: Git dependencies, more than four packages, packages that use each other's globals or rules (the
 language does not let them), and the order of dependencies in overrust.toml (always alphabetical here)."""
 
@@ -50,6 +51,15 @@ FIXED = {
                                "pub fn mk() -> Number { return kit::kmk(); }\n"},
                 {"main.ovr": MODE_Q, "overrust.toml": '[package]\nname = "app"\n\n[dependencies]\nkit = { path = "kit" }\n',
                  **KIT}),
+    # rc5-final/mutants (M17 of mutate_src.py): a visible impl names its package's global and subroutine,
+    # which must stay out of the mode
+    "visible-costly": ({"main.ovr": 'global o: Number; rule "r" { o = 3; }\n',
+                        "overrust.toml": '[package]\nname = "app"\n\n[dependencies]\ntk = { path = "tk" }\n',
+                        "tk/overrust.toml": '[package]\nname = "tk"\n',
+                        "tk/lib.ovr": "global base: Number = 5;\n#[subroutine]\nfn bump() { base += 2; }\n"
+                                      "pub trait KT { fn zz(self) -> Number; }\n"
+                                      "impl KT for Number { fn zz(self) -> Number { bump(); return self + base; } }\n"},
+                       {"main.ovr": 'global o: Number; rule "r" { o = 3; }\n'}),
 }
 
 

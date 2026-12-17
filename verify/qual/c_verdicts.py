@@ -42,6 +42,13 @@ def left_of(used, kind):
     return 128 - used["subroutine" if kind.startswith("subroutine") else kind.split()[0]]
 
 
+def inside(e, start, end):
+    """Whether the JSON diagnostic `e` is placed in main.ovr within lines start..end. A diagnostic with no
+    place (`"file": null`, the span a DUMMY) is not."""
+    file, line, last = e.get("file") or "", e.get("line") or 0, e.get("end_line") or 0
+    return file.endswith("main.ovr") and 0 < start <= line and last <= end
+
+
 def fit_wrongs(ctx, p, verdict):
     """Judge every "does not fit" answer; return (what is wrong, the names rightly refused)."""
     out, fine, stats = [], [], None
@@ -66,7 +73,7 @@ def fit_wrongs(ctx, p, verdict):
             out.append(("fit numbers", f"{name}: says it needs {need} and the mode leaves {left}; the mode leaves {truth}"))
         elif e is None:
             out.append(("fit unsaid", f"{name}: `test` says it does not fit, `compile --test` has no E0476"))
-        elif not (e.get("file", "").endswith("main.ovr") and start <= e.get("line", 0) and e.get("end_line", 0) <= end):
+        elif not inside(e, start, end):
             out.append(("fit span", f"{name}: E0476 at {e.get('file')}:{e.get('line')}-{e.get('end_line')}, "
                                     f"the test is lines {start}-{end}"))
         else:
