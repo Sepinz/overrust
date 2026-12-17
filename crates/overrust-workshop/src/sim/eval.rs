@@ -161,6 +161,9 @@ pub(crate) enum Op {
     CountPlayers(Life),
     IsAlive,
     IsDead,
+    /// `Has Spawned`: True, but False of a player who left
+    /// (`world.spawned-left`).
+    HasSpawned,
     /// `Is On Objective`: see [`Sim::on_objective`].
     OnObjective,
     SlotOf,
@@ -372,7 +375,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("is_on_objective", Op::OnObjective),
             ("is_alive", Op::IsAlive),
             ("is_dead", Op::IsDead),
-            ("has_spawned", Op::Bool(true)),
+            ("has_spawned", Op::HasSpawned),
             ("is_game_in_progress", Op::Bool(true)),
             ("slot_of", Op::SlotOf),
             ("team_of", Op::TeamOf),
@@ -548,6 +551,30 @@ where
             Expr::SubRef(s) => Value::Str(self.sub_name(s.0).into()),
             Expr::Value(v, args) => self.call(*v, args, ev),
         }
+    }
+
+    /// Evaluates `e` for its value alone: no values and no work of any
+    /// class are counted, in the run or in a kept condition's echoes, and
+    /// the random state is left as it was. What it reads and relies on is
+    /// recorded as usual.
+    fn eval_uncounted(&mut self, e: ExprId, ev: Option<u8>) -> Value {
+        let saved = (self.rng, self.quiet, self.evaluated);
+        let outer = self.echo.take();
+        if outer.is_some() {
+            self.echo = Some(Vec::new());
+        }
+        self.quiet = true;
+        let v = self.eval(e, ev);
+        (self.rng, self.quiet, self.evaluated) = saved;
+        let inner = std::mem::replace(&mut self.echo, outer);
+        if let (Some(log), Some(inner)) = (self.echo.as_mut(), inner) {
+            for x in inner {
+                if !matches!(x, super::memo::Echo::Class(..)) {
+                    super::memo::push(log, x);
+                }
+            }
+        }
+        v
     }
 
     fn arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> Value {
@@ -1596,6 +1623,32 @@ where
                     }
                 };
                 Value::Bool(alive == matches!(op, Op::IsAlive))
+            }
+            // The simulator has no hero select, so a player in the match
+            // has spawned (`world.hero-select`), and so has a value that
+            // is no player, as before. A player who left has not: life.ow
+            // Q6a (2026-12-13) read `Has Spawned` False of a stored bot a
+            // second after `Destroy Dummy Bot` (`world.spawned-left`).
+            // Before, the argument was not evaluated at all; it is now,
+            // uncounted, so that no work count moves (the registered
+            // measure among them).
+            Op::HasSpawned => {
+                let who = match args.first() {
+                    Some(&e) => self.eval_uncounted(e, ev),
+                    None => Value::Null,
+                };
+                match who {
+                    Value::Player(p) => {
+                        self.read_world(usize::from(p), super::memo::ID);
+                        if self.has_left(usize::from(p)) {
+                            self.rely(fidelity::SPAWNED_LEFT.dep());
+                            Value::Bool(false)
+                        } else {
+                            Value::Bool(true)
+                        }
+                    }
+                    _ => Value::Bool(true),
+                }
             }
             Op::OnObjective => match self.arg(args, 0, ev) {
                 Value::Player(p) if usize::from(p) < self.world.len() => {

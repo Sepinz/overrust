@@ -97,6 +97,7 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::CountPlayers(_)
         | Op::IsAlive
         | Op::IsDead
+        | Op::HasSpawned
         | Op::SlotOf
         | Op::TeamOf
         | Op::HeroOf

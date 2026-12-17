@@ -296,6 +296,7 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::CountPlayers(Life::Any | Life::Alive | Life::Dead)
                 | Op::IsAlive
                 | Op::IsDead
+                | Op::HasSpawned
                 | Op::TeamOf
                 | Op::SlotOf
                 | Op::HeroOf
