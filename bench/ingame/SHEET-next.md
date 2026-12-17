@@ -1,6 +1,7 @@
 # Next in-game sheet
 
-The sheet below "Done on 2026-12-13" was run that day: [report](../results/2026-12-13-sitting.md). The next list is still a draft.
+The sheet below "Done on 2026-12-13" was run that day: [report](../results/2026-12-13-sitting.md). The next
+sheet (2026-12-17) is ready for the owner's approval.
 
 Not scheduled. Overwatch is launched only with the owner's approval. The method follows the
 2026-12-12 and 2026-12-13 sittings:
@@ -18,18 +19,38 @@ inconclusive and changes nothing. Pastes marked *to write* do not exist yet. The
 the source named, and each must pass `overrust check` and carry a sha256 in its manifest
 before it goes on the final sheet.
 
-## Next list (open after 2026-12-13)
+## The next sheet (ready for approval, 2026-12-17)
 
-| # | Question | Paste (status) | Control | Why it is open |
-|---|---|---|---|---|
-| 1 | **Heal interleaving:** does a Received Healing rule run inside a sequence with no wait | `facts3/p8-leaver-heal.ow` (P8b, written, not run) | "B own heal fired" reads `1 of 37` | P7 and P8 healed with healer Null, which raises no event. P8b heals with the host |
-| 2 | **Entity Exists of a HUD text and of a progress bar text** (HUD and in-world), live and destroyed | *to write* | Text Count +1 for each create; an effect reads True live | Only the in-world text was read: False live, False destroyed |
-| 3 | **Negative indices below -1:** writes at -2, -3 and beyond the length | *to write* | `a[1] = 7` gives 10 7 30; `a[-1] = 7` gives 7 20 30 (2026-12-13) | Only -1 was tried; it writes element 0 |
-| 4 | **Heal factor and score actions in modes other than Team Deathmatch** | *to write*, from `facts2/world-tdm.ovr` | Damage 30 reads 30; Modify Player Score(bot, 2) adds 2; for the host row, Set Player Score(host, 3) reads 3 | Team Deathmatch healed 14 of 20; Skirmish 37 of 37. Set Player Score did nothing in Team Deathmatch |
-| 5 | **The refitted price table's new validation set** | being prepared under `load/` by another agent; not ready | as registered with that set | Effects, beams and the create/destroy split were falsified. Predictions must be registered before the sitting. T1 stays in its registered units |
-| 6 | **XC** | *to write*; needs a copy count K first | F3-AA includes 0; P:value is positive | K was never chosen and no merged paste was built (`bench/results/2026-12-13-xc-screen.md`) |
-| 7 | **G11** (depth 3, Event Player shapes) | *to write*; spec on outline-evidence | none specified yet | No paste was written for 2026-12-13 |
-| 8 | **A human leaver; `Local Player` per viewer** | *to write* | the same steps with a bot (P4, P8, P9) | Needs a second human client |
+One ordered list. Rows 1 to 6 are written, checked with `overrust check` (rc.5) and hash-listed, with their
+predictions registered before any run: `facts3/PREDICTIONS-next.md` for the facts rows,
+`load/sitting4/PREDICTIONS.md` for the load rows. The timed rows (2, 3 and 8) use the load harness: Workshop
+Expanse, step out of the spawn room, stand still, two screenshots, Session 1 told before and after.
+Minutes include import and start-up.
+
+| # | Row | Paste (sha256, first 16) | Control | Est. | What the answer decides |
+|---|---|---|---|---|---|
+| 1 | **S12/A21, semantic:** does the game skip an operand after a decisive one, in a rule's condition list (S12a, S12r), and inside `And`/`Or` in a value, an `If` and one condition (A21a to A21d)? The probe is one `Nearest Walkable Position`, read as a rise of Server Load Peak, three trials a row | `facts3/s12-a21.ow` (`cc100adfc6738429`) | T0 nothing evaluated reads "skipped"; C1 the probe alone "ran" with a median rise of 30 or more; C2 `True && probe`, C3 `probe && False`, S12c `[True, probe]` "ran" | 4 | S12a skipped and S12r ran: `condition-order`'s premise holds one evaluation at a time. A21 rows skipped: `operand-order` can save, and the simulator (which evaluates both) is wrong on work; ran: `operand-order` saves nothing. A21d: whether OverRust's split of `&&` into separate conditions is itself a saving |
+| 2 | **S12/A21, load:** `condition-order`'s output against the written order (40 rules); `operand-order`'s output against the written `And` (160 a tick) | `load/sitting4/pastes/Z1-order.ow` (`0f3a947e53b694b6`) | P:value positive (the scale); F3-AA within 2.0 of 0 | 8.3 | Whether `--experimental condition-order` saves load in game (registered units predict -3.58, the fitted table -14.50): with row 1 it decides the pass's promotion (owner's decision), the largest work lever measured (-20.6% of the corpus's work). X:operand: A21 by load at ten times O2's old dose |
+| 3 | **F3, Call Subroutine:** `Call Subroutine` of a one-action subroutine against the action inline, 1500 and 3000 a tick | `load/sitting4/pastes/Z2-calls.ow` (`baf390924be6afde`) | as row 2 | 8.3 | The price of a call (registered units count it as one action: +22.4 and +44.7; the 2026-12-01 bound says at most +2.8 and +5.6). Prices outline's `balanced` rate, and so F7 (outline under the default goal, +3,659 calls a second on the corpus) |
+| 4 | **Q-S1:** one Workshop setting (same category, name, default, range) written at six places: does it import, does the lobby list it once, does every place read the lobby's value? | `facts3/qs1-settings.ow` (`85a66472f304fbe8`) | "S1 control", written once, reads 5, then the lobby's 37 | 5 | All yes: `const-settings` (O7) may write the setting at every read, freeing up to 292 globals on the corpus. Refused, listed twice, or a place not following the lobby: O7 is off |
+| 5 | **G11, `Event Player` at the third call level** (Session 1's priority): three each-player callers in one tick, then after waits; a write to `Event Player`'s variable three levels down; `Last Created Entity` at three levels (lower priority, cheap) | `facts3/g11-depth3.ow` (`ccfe72a60df716e7`, `--no-opt`) | each caller's level-0 read is itself; all three instances ran; the rule's own effect is not Null | 2.5 | PASS: lift the depth cap to 3 for `Event Player`-only sequences in player and subroutine rules, the relaxed outline variant (HO-1 -4.91% against -2.91%, which meets T1). FAIL: the cap stays 2 outside damage-taken rules |
+| 6 | **F1j repeat**, `v + True`, `v - True`, `v * True` beside an unobscured `v + 1` (optional: 2026-12-13's num-a Q1a, Q1d, Q1e already settled it) | `facts3/f1j-repeat.ow` (`8a9e7990c643347a`) | `v + (1,1,1)` = (2,3,4); `v + 1` = 1 | 1.5 | Confirms `num.coercion` for a vector and a Bool on a clean screen; drop it first if time is short |
+| 7 | **Heal interleaving:** does a Received Healing rule run inside a sequence with no wait (P8b) | `facts3/p8-leaver-heal.ow` (`dd2ffecb44e19a7d`, written, not run) | "B own heal fired" reads `1 of 37` | 3 | P7 and P8 healed with healer Null, which raises no event. P8b heals with the host |
+| 8 | **The refitted price table's validation set** (Y1 entities, Y2 conditions, Y3 create against destroy; ranked, stop after any) | `load/validate3/pastes/Y1-entities.ow` (`06bc8dcaf007f2e5`), `Y2-conditions.ow` (`f7d992fd070453ef`), `Y3-create-destroy.ow` (`5f8b6b7b6236e44e`) | as registered with that set | 43.1 | Effects, beams and the create/destroy split were falsified on 2026-12-13; T1 stays in its registered units |
+
+**Total: 75.7 minutes** of rows (rows 1 to 6: 29.6; row 7: 3; row 8: 43.1), about 85 with the lobby set-up
+between pastes. Rows 1 to 5 alone: 28.1.
+
+### Not ready (no paste; not in the total)
+
+| Question | Paste (status) | Control | Why it is open |
+|---|---|---|---|
+| **Entity Exists of a HUD text and of a progress bar text** (HUD and in-world), live and destroyed | *to write* | Text Count +1 for each create; an effect reads True live | Only the in-world text was read: False live, False destroyed |
+| **Negative indices below -1:** writes at -2, -3 and beyond the length | *to write* | `a[1] = 7` gives 10 7 30; `a[-1] = 7` gives 7 20 30 (2026-12-13) | Only -1 was tried; it writes element 0 |
+| **Heal factor and score actions in modes other than Team Deathmatch** | *to write*, from `facts2/world-tdm.ovr` | Damage 30 reads 30; Modify Player Score(bot, 2) adds 2; for the host row, Set Player Score(host, 3) reads 3 | Team Deathmatch healed 14 of 20; Skirmish 37 of 37. Set Player Score did nothing in Team Deathmatch |
+| **XC** | *to write*; needs a copy count K first | F3-AA includes 0; P:value is positive | K was never chosen and no merged paste was built (`bench/results/2026-12-13-xc-screen.md`) |
+| **G11, the other items:** other values and events, `Last ...` across other creating actions, conditional and `Wait Until` waits, other callers of a waiting callee | *to write*, after row 5 | none specified yet | Lower priority (Session 1); row 5 asks the decisive item |
+| **A human leaver; `Local Player` per viewer** | *to write* | the same steps with a bot (P4, P8, P9) | Needs a second human client |
 
 Optional, if time allows: V4 composites (`load/validate/`), and whether an enemy bot dies because of the
 spawn room (read Is In Spawn Room in the tick it is made).
@@ -58,8 +79,8 @@ The files called `r9-f4g` and `f4g-bisect` then are `r9-slots` and `slots-bisect
 
 ## Before the next sitting
 
-- Write the pastes marked *to write*, run `overrust check` and the simulator on them, and register the
-  predictions.
+- Rows 1 to 8 of the next sheet are written, checked and registered. The rows under "Not ready" still need
+  their pastes, `overrust check`, the simulator and registered predictions.
 - `facts2/` was corrected after the sitting; see "Changes after the 2026-12-13 sitting" in its README. Its
   rows need no repeat, apart from the ones on the next list.
 - Start no second Overwatch client: computer-use's open_application does.

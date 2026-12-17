@@ -1,0 +1,43 @@
+Simulated 8.00 s (500 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [f1j-repeat.ow:65]
+   0.000s  Create HUD Text({}, row 5 F1j   stage 0  (99 = done), 0 pass 0 fail  code 0  ctl 0 ok 0 bad, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [f1j-repeat.ow:66]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [f1j-repeat.ow:69]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [f1j-repeat.ow:70]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  F1j c1  v + (1,1,1), (2.00, 3.00, 4.00)  ((2.00, 3.00, 4.00)), null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [f1j-repeat.ow:80]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL ok  F1j c2  v + 1, 1  (1, 2026-12-13 Q1a), null, Left, 3, Sky Blue, White, White, None, Default Visibility)   [f1j-repeat.ow:91]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  F1j a  v + True, 1  (1), null, Left, 4, Green, White, White, None, Default Visibility)   [f1j-repeat.ow:102]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  F1j b  v - True, -1  (-1), null, Left, 5, Green, White, White, None, Default Visibility)   [f1j-repeat.ow:114]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  F1j c  v * True, (1.00, 2.00, 3.00)  ((1.00, 2.00, 3.00)), null, Left, 6, Green, White, White, None, Default Visibility)   [f1j-repeat.ow:126]
+
+global variables at the end:
+    stage = 99
+    passed = 3
+    failed = 0
+    fail_mask = 0
+    ctrl_ok = 2
+    ctrl_bad = 0
+    one = 1
+    t = True
+    v = (1, 2, 3)
+    values = (2.00, 3.00, 4.00)  ((2.00, 3.00, 4.00))
+    values_2 = 0
+    values_3 = 1  (1, 2026-12-13 Q1a)
+    values_4 = 0
+    values_5 = 1  (1)
+    values_6 = 0
+    values_7 = -1  (-1)
+    values_8 = 0
+    values_9 = (1.00, 2.00, 3.00)  ((1.00, 2.00, 3.00))
+    values_10 = 0
+
+work: 49 actions and 279 values evaluated (0.1 and 0.6 per tick)
+busiest tick: 43 actions, 245 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [f1j-repeat.ow:65]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    assumed      entity.reevaluation: 499 times, first at 0.016s [f1j-repeat.ow:66]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    measured     num.vector-plus-number: 3 times, first at 1.008s [f1j-repeat.ow:87]
+                 a vector plus a number or a Bool (either order), or minus one, was the number: the vector counted as 0

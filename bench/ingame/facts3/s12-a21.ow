@@ -1,0 +1,471 @@
+settings
+{
+    main {
+        Description: "OverRust next sheet row 1: does the game skip an operand after a decisive one (S12, A21)? Pick a hero, stand still and touch nothing for 2 minutes; read the screen when the top line says stage 99."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: only_row
+		7: one
+		8: f
+		9: t
+		10: tru
+		11: hp
+		12: v0
+		13: r
+		14: x
+		15: p0
+		16: ref
+		17: d
+		18: gate_closed
+		19: gate_open
+		20: k1
+		21: k2
+		22: k3
+		23: k4
+		24: _tmp0
+		25: values
+		26: values_2
+		27: values_3
+		28: values_4
+		29: values_5
+		30: values_6
+		31: values_7
+		32: values_8
+		33: values_9
+		34: values_10
+		35: values_11
+		36: values_12
+		37: values_13
+		38: values_14
+		39: values_15
+		40: values_16
+		41: values_17
+		42: values_18
+		43: values_19
+		44: values_20
+		45: values_21
+		46: values_22
+		47: values_23
+		48: values_24
+		49: values_25
+		50: values_26
+		51: values_27
+		52: values_28
+		53: i_base
+		54: i
+		55: _hoist55
+		56: _hoist56
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.f = False;
+		Global.t = False;
+		Global.tru = False;
+		Global.hp = Null;
+		Global.v0 = Null;
+		Global.r = Null;
+		Global.d = Empty Array;
+		Global.gate_open = 1;
+	}
+}
+
+rule("S12a list, false first")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate_closed == 1;
+		Nearest Walkable Position(Global.hp + Vector(0, 3, Global.k1 * 0.01)) != Global.v0;
+	}
+
+	actions
+	{
+		Global.x += 1;
+	}
+}
+
+rule("S12c list, true first")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate_open == 1;
+		Nearest Walkable Position(Global.hp + Vector(0, 3, Global.k2 * 0.01)) != Global.v0;
+	}
+
+	actions
+	{
+		Global.x += 1;
+	}
+}
+
+rule("S12r list, probe first")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Nearest Walkable Position(Global.hp + Vector(0, 3, Global.k3 * 0.01)) != Global.v0;
+		Global.gate_closed == 1;
+	}
+
+	actions
+	{
+		Global.x += 1;
+	}
+}
+
+rule("A21d one condition")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.f && (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.k4 * 0.01)) != Global.v0)) == Global.tru;
+	}
+
+	actions
+	{
+		Global.x += 1;
+	}
+}
+
+rule("row 1: S12 A21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 1 S12/A21   stage {0}  (99 = done)", Global.stage), Custom String("{0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}  ctl {1} ok {2} bad", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.f = Global.one > 5;
+		Global._hoist55 = Global.one > 0;
+		Global.t = Global._hoist55;
+		Global.tru = Global._hoist55;
+		Global.hp = Position Of(Host Player);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Right, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Global.stage = 1;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global.i_base = Global.d;
+		Global.d = Empty Array;
+		For Global Variable(i, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 1));
+				Global.r = Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i * 0.01)) != Global.v0;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global.ref = Sorted Array(Global.d, Current Array Element)[1];
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._hoist56 && (Global.ref >= 30));
+			Global.values = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  C1  the probe alone"), Global.values, Null, Left, 3, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  C1  the probe alone"), Global.values_2, Null, Left, 3, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.d = Global.i_base;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 0;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (skipped)", Global.d[2], (Global._tmp0 == 2) ? Custom String("ran") : (Global._hoist56 ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._hoist56 && (Global.ref >= 30));
+			Global.values_3 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  T0  nothing evaluated"), Global.values_3, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_4 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  T0  nothing evaluated"), Global.values_4, Null, Left, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 2));
+				Global.r = Global.t && (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i_base * 0.01)) != Global.v0);
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._hoist56 && (Global.ref >= 30));
+			Global.values_5 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  C2  True && probe, in a value"), Global.values_5, Null, Left, 4, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_6 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  C2  True && probe, in a value"), Global.values_6, Null, Left, 4, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 3));
+				Global.r = (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i_base * 0.01)) != Global.v0) && Global.f;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._hoist56 && (Global.ref >= 30));
+			Global.values_7 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  C3  probe && False, in a value"), Global.values_7, Null, Left, 5, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_8 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  C3  probe && False, in a value"), Global.values_8, Null, Left, 5, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.stage = 2;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 4));
+				Global.r = Global.f && (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i_base * 0.01)) != Global.v0);
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_9 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  A21a  False && probe, in a value"), Global.values_9, Null, Left, 6, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_10 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  A21a  False && probe, in a value"), Global.values_10, Null, Left, 6, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_11 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  A21a  False && probe, in a value"), Global.values_11, Null, Left, 6, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 5));
+				Global.r = Global.t || (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i_base * 0.01)) != Global.v0);
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_12 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  A21b  True || probe, in a value"), Global.values_12, Null, Left, 7, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_13 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  A21b  True || probe, in a value"), Global.values_13, Null, Left, 7, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_14 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  A21b  True || probe, in a value"), Global.values_14, Null, Left, 7, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 6));
+				If(Global.f && (Nearest Walkable Position(Global.hp + Vector(0, 3, Global.i_base * 0.01)) != Global.v0));
+					Global.x += 1;
+				End;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_15 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  A21c  If(False && probe)"), Global.values_15, Null, Right, 2, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_16 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  A21c  If(False && probe)"), Global.values_16, Null, Right, 2, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_17 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  A21c  If(False && probe)"), Global.values_17, Null, Right, 2, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 7));
+				Global.k4 += 1;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_18 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  A21d  one condition, False && probe"), Global.values_18, Null, Right, 3, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_19 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  A21d  one condition, False && probe"), Global.values_19, Null, Right, 3, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_20 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  A21d  one condition, False && probe"), Global.values_20, Null, Right, 3, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 3;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 8));
+				Global.k2 += 1;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._hoist56 && (Global.ref >= 30));
+			Global.values_21 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  S12c  list [True, probe]"), Global.values_21, Null, Right, 4, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_22 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  S12c  list [True, probe]"), Global.values_22, Null, Right, 4, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 9));
+				Global.k1 += 1;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 0;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim skipped)", Global.d[2], (Global._tmp0 == 2) ? Custom String("ran") : (Global._hoist56 ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_23 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  S12a  list [False, probe]"), Global.values_23, Null, Right, 5, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_24 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S12a  list [False, probe]"), Global.values_24, Null, Right, 5, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_25 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S12a  list [False, probe]"), Global.values_25, Null, Right, 5, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.d = Empty Array;
+		For Global Variable(i_base, 0, 3, 1);
+			Wait(3, Ignore Condition);
+			Global.p0 = Server Load Peak;
+			If((Global.only_row == 0) || (Global.only_row == 10));
+				Global.k3 += 1;
+			End;
+			Wait(0.25, Ignore Condition);
+			Modify Global Variable(d, Append To Array, Server Load Peak - Global.p0);
+		End;
+		Global._tmp0 = (First Of(Sorted Array(Global.d, Current Array Element)) >= (0.5 * Global.ref)) ? 2 : ((Sorted Array(Global.d, Current Array Element)[2] < (0.25 * Global.ref)) ? 0 : 1);
+		Global._hoist56 = Global._tmp0 == 2;
+		Global._hoist55 = Custom String("d {0} {1} {2}", First Of(Global.d), Global.d[1], Custom String("{0}  {1}  (sim ran)", Global.d[2], Global._hoist56 ? Custom String("ran") : ((Global._tmp0 == 0) ? Custom String("skipped") : Custom String("mixed"))));
+		If(Global._tmp0 == 1);
+			Global.values_26 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("MIXED  S12r  list [probe, False]"), Global.values_26, Null, Right, 6, Color(Yellow), Color(White), Color(White), None, Default Visibility);
+		Else If(Global._hoist56);
+			Global.values_27 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  S12r  list [probe, False]"), Global.values_27, Null, Right, 6, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_28 = Global._hoist55;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  S12r  list [probe, False]"), Global.values_28, Null, Right, 6, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 99;
+	}
+}

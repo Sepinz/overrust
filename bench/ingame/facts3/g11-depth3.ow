@@ -1,0 +1,345 @@
+settings
+{
+    main {
+        Description: "OverRust next sheet row 4: G11, Event Player three call levels down. Pick a hero (not Ana), stand still; two bots of your team appear. Read the screen at stage 99, about 6 s after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: host
+		5: bot1
+		6: bot2
+		7: go
+		8: staggered
+		9: done
+		10: seen0
+		11: seen1
+		12: seen2
+		13: seen3
+		14: after
+		15: marks
+		16: lce_rule
+		17: lce_l3_saw
+		18: lce_l3_made
+		19: lce_after
+		20: _tmp0
+		21: _tmp1
+		22: detail
+		23: detail_2
+		24: detail_3
+		25: detail_4
+
+	player:
+		0: tag
+		1: mark
+}
+
+subroutines
+{
+	0: l1
+	1: l2
+	2: l3
+	3: e1
+	4: e2
+	5: e3
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot1 = Null;
+		Global.bot2 = Null;
+		Global.seen0 = Empty Array;
+		Global.seen1 = Empty Array;
+		Global.seen2 = Empty Array;
+		Global.seen3 = Empty Array;
+		Global.after = Empty Array;
+		Global.marks = Empty Array;
+		Global.lce_rule = Null;
+		Global.lce_l3_saw = Null;
+		Global.lce_l3_made = Null;
+		Global.lce_after = Null;
+	}
+}
+
+rule("G11 caller")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.go == 1;
+		Event Player.tag > 0;
+	}
+
+	actions
+	{
+		If(Global.staggered == 1);
+			Wait(0.2 * Event Player.tag, Ignore Condition);
+		End;
+		Global.seen0[Event Player.tag] = Event Player;
+		Call Subroutine(l1);
+		Global.after[Event Player.tag] = Event Player;
+		Global.marks[Event Player.tag] = Event Player.mark;
+		Global.done += 1;
+	}
+}
+
+rule("row 4: G11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 4 G11   stage {0}  (99 = done)", Global.stage), Custom String("{0} pass {1} fail  code {2}", Global.passed, Global.failed, Global.fail_mask), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Left, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Right, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Right, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.host = Host Player;
+		Create Dummy Bot(Hero(Ana), Team Of(Global.host), 1, Position Of(Global.host) + Vector(3, 0, 0), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Ana), Team Of(Global.host), 2, Position Of(Global.host) + Vector(-3, 0, 0), Vector(0, 0, 1));
+		Wait(1.5, Ignore Condition);
+		Global.bot1 = Players In Slot(1, Team Of(Global.host));
+		Global.bot2 = Players In Slot(2, Team Of(Global.host));
+		If(Global.bot1 == Null);
+			Global.bot1 = Filtered Array(All Players(All Teams), Current Array Element != Global.host)[0];
+		End;
+		If(Global.bot2 == Null);
+			Global.bot2 = Filtered Array(All Players(All Teams), (Current Array Element != Global.host) && (Current Array Element != Global.bot1))[0];
+		End;
+		Global.host.tag = 1;
+		Global.bot1.tag = 2;
+		Global.bot2.tag = 3;
+		Global.stage = 1;
+		Global.seen0 = Empty Array;
+		Global.seen1 = Empty Array;
+		Global.seen2 = Empty Array;
+		Global.seen3 = Empty Array;
+		Global.after = Empty Array;
+		Global.marks = Empty Array;
+		Global.host.mark = 0;
+		Global.bot1.mark = 0;
+		Global.bot2.mark = 0;
+		Global.done = 0;
+		Global.go = 1;
+		Wait Until(Global.done == 3, 3);
+		Global.go = 0;
+		Wait(0.2, Ignore Condition);
+		Global._tmp0 = ((((Global.done == 3) && ((((((Global.host != Null) && (Global.seen0[1] == Global.host)) && (Global.seen1[1] == Global.host)) && (Global.seen2[1] == Global.host)) && (Global.seen3[1] == Global.host)) && (Global.after[1] == Global.host))) && ((((((Global.bot1 != Null) && (Global.seen0[2] == Global.bot1)) && (Global.seen1[2] == Global.bot1)) && (Global.seen2[2] == Global.bot1)) && (Global.seen3[2] == Global.bot1)) && (Global.after[2] == Global.bot1))) && ((((((Global.bot2 != Null) && (Global.seen0[3] == Global.bot2)) && (Global.seen1[3] == Global.bot2)) && (Global.seen2[3] == Global.bot2)) && (Global.seen3[3] == Global.bot2)) && (Global.after[3] == Global.bot2))) && (Global.seen3[0] == Null);
+		Global.detail = Custom String("1: {0}{1}{2}", (Global.seen0[1] == Global.host) ? 1 : 0, (Global.seen1[1] == Global.host) ? 1 : 0, Custom String("{0}{1} after {2}", (Global.seen2[1] == Global.host) ? 1 : 0, (Global.seen3[1] == Global.host) ? 1 : 0, Custom String("{0}  2: {1}{2}", (Global.after[1] == Global.host) ? 1 : 0, (Global.seen0[2] == Global.bot1) ? 1 : 0, Custom String("{0}{1}{2}", (Global.seen1[2] == Global.bot1) ? 1 : 0, (Global.seen2[2] == Global.bot1) ? 1 : 0, Custom String("{0} after {1}  3: {2}", (Global.seen3[2] == Global.bot1) ? 1 : 0, (Global.after[2] == Global.bot1) ? 1 : 0, Custom String("{0}{1}{2}", (Global.seen0[3] == Global.bot2) ? 1 : 0, (Global.seen1[3] == Global.bot2) ? 1 : 0, Custom String("{0}{1} after {2}", (Global.seen2[3] == Global.bot2) ? 1 : 0, (Global.seen3[3] == Global.bot2) ? 1 : 0, Custom String("{0}  untagged {1}  (each 1111 after 1; untagged 0)", (Global.after[3] == Global.bot2) ? 1 : 0, (Global.seen3[0] != Null) ? 1 : 0))))))));
+		If(Global._tmp0);
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11a  Event Player at levels 1 2 3, same tick, 3 callers"), Global.detail, Null, Right, 2, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11a  Event Player at levels 1 2 3, same tick, 3 callers"), Global.detail, Null, Left, 2, Color(Green), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.passed += 1;
+		Else;
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11a  Event Player at levels 1 2 3, same tick, 3 callers"), Global.detail, Null, Right, 2, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11a  Event Player at levels 1 2 3, same tick, 3 callers"), Global.detail, Null, Left, 2, Color(Red), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global._tmp1 = ((Global.marks[1] == 101) && (Global.marks[2] == 102)) && (Global.marks[3] == 103);
+		Global.detail_2 = Custom String("{0} {1} {2}  (101 102 103)", Global.marks[1], Global.marks[2], Global.marks[3]);
+		If(Global._tmp1);
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11b  level 3 writes Event Player.mark"), Global.detail_2, Null, Right, 3, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11b  level 3 writes Event Player.mark"), Global.detail_2, Null, Left, 3, Color(Green), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.passed += 1;
+		Else;
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11b  level 3 writes Event Player.mark"), Global.detail_2, Null, Right, 3, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11b  level 3 writes Event Player.mark"), Global.detail_2, Null, Left, 3, Color(Red), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 2;
+		Global.seen0 = Empty Array;
+		Global.seen1 = Empty Array;
+		Global.seen2 = Empty Array;
+		Global.seen3 = Empty Array;
+		Global.after = Empty Array;
+		Global.marks = Empty Array;
+		Global.host.mark = 0;
+		Global.bot1.mark = 0;
+		Global.bot2.mark = 0;
+		Global.done = 0;
+		Global.staggered = 1;
+		Global.go = 1;
+		Wait Until(Global.done == 3, 3);
+		Global.go = 0;
+		Global.staggered = 0;
+		Wait(0.2, Ignore Condition);
+		Global._tmp0 = ((((((Global.done == 3) && ((((((Global.host != Null) && (Global.seen0[1] == Global.host)) && (Global.seen1[1] == Global.host)) && (Global.seen2[1] == Global.host)) && (Global.seen3[1] == Global.host)) && (Global.after[1] == Global.host))) && ((((((Global.bot1 != Null) && (Global.seen0[2] == Global.bot1)) && (Global.seen1[2] == Global.bot1)) && (Global.seen2[2] == Global.bot1)) && (Global.seen3[2] == Global.bot1)) && (Global.after[2] == Global.bot1))) && ((((((Global.bot2 != Null) && (Global.seen0[3] == Global.bot2)) && (Global.seen1[3] == Global.bot2)) && (Global.seen2[3] == Global.bot2)) && (Global.seen3[3] == Global.bot2)) && (Global.after[3] == Global.bot2))) && (Global.marks[1] == 101)) && (Global.marks[2] == 102)) && (Global.marks[3] == 103);
+		Global.detail_3 = Custom String("1: {0}{1}{2}", (Global.seen0[1] == Global.host) ? 1 : 0, (Global.seen1[1] == Global.host) ? 1 : 0, Custom String("{0}{1} after {2}", (Global.seen2[1] == Global.host) ? 1 : 0, (Global.seen3[1] == Global.host) ? 1 : 0, Custom String("{0}  2: {1}{2}", (Global.after[1] == Global.host) ? 1 : 0, (Global.seen0[2] == Global.bot1) ? 1 : 0, Custom String("{0}{1}{2}", (Global.seen1[2] == Global.bot1) ? 1 : 0, (Global.seen2[2] == Global.bot1) ? 1 : 0, Custom String("{0} after {1}  3: {2}", (Global.seen3[2] == Global.bot1) ? 1 : 0, (Global.after[2] == Global.bot1) ? 1 : 0, Custom String("{0}{1}{2}", (Global.seen0[3] == Global.bot2) ? 1 : 0, (Global.seen1[3] == Global.bot2) ? 1 : 0, Custom String("{0}{1} after {2}", (Global.seen2[3] == Global.bot2) ? 1 : 0, (Global.seen3[3] == Global.bot2) ? 1 : 0, Custom String("{0}  marks {1} {2}", (Global.after[3] == Global.bot2) ? 1 : 0, Global.marks[1], Custom String("{0} {1}", Global.marks[2], Global.marks[3])))))))));
+		If(Global._tmp0);
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11c  the same, each after its own wait"), Global.detail_3, Null, Right, 4, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11c  the same, each after its own wait"), Global.detail_3, Null, Left, 4, Color(Green), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.passed += 1;
+		Else;
+			If(False);
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11c  the same, each after its own wait"), Global.detail_3, Null, Right, 4, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11c  the same, each after its own wait"), Global.detail_3, Null, Left, 4, Color(Red), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 3;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.lce_rule = Last Created Entity;
+		Call Subroutine(e1);
+		Global.lce_after = Last Created Entity;
+		Global._tmp0 = ((((Global.lce_rule != Null) && (Global.lce_l3_saw == Global.lce_rule)) && (Global.lce_l3_made != Null)) && (Global.lce_after == Global.lce_l3_made)) && (Global.lce_after != Global.lce_rule);
+		Global.detail_4 = Custom String("level 3 sees the rule's {0}   rule sees level 3's {1}  (1 1)", ((Global.lce_l3_saw == Global.lce_rule) && (Global.lce_rule != Null)) ? 1 : 0, (((Global.lce_after == Global.lce_l3_made) && (Global.lce_l3_made != Null)) && (Global.lce_after != Global.lce_rule)) ? 1 : 0);
+		If(Global._tmp0);
+			If(True);
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11d  Last Created Entity three levels down, both ways"), Global.detail_4, Null, Right, 2, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("PASS  G11d  Last Created Entity three levels down, both ways"), Global.detail_4, Null, Left, 2, Color(Green), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.passed += 1;
+		Else;
+			If(True);
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11d  Last Created Entity three levels down, both ways"), Global.detail_4, Null, Right, 2, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL  G11d  Last Created Entity three levels down, both ways"), Global.detail_4, Null, Left, 2, Color(Red), Color(White), Color(White), None, Default Visibility);
+			End;
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 99;
+	}
+}
+
+rule("l1")
+{
+	event
+	{
+		Subroutine;
+		l1;
+	}
+
+	actions
+	{
+		Global.seen1[Event Player.tag] = Event Player;
+		Call Subroutine(l2);
+	}
+}
+
+rule("l2")
+{
+	event
+	{
+		Subroutine;
+		l2;
+	}
+
+	actions
+	{
+		Global.seen2[Event Player.tag] = Event Player;
+		Call Subroutine(l3);
+	}
+}
+
+rule("l3")
+{
+	event
+	{
+		Subroutine;
+		l3;
+	}
+
+	actions
+	{
+		Global.seen3[Event Player.tag] = Event Player;
+		Event Player.mark = 100 + Event Player.tag;
+	}
+}
+
+rule("e1")
+{
+	event
+	{
+		Subroutine;
+		e1;
+	}
+
+	actions
+	{
+		Call Subroutine(e2);
+	}
+}
+
+rule("e2")
+{
+	event
+	{
+		Subroutine;
+		e2;
+	}
+
+	actions
+	{
+		Call Subroutine(e3);
+	}
+}
+
+rule("e3")
+{
+	event
+	{
+		Subroutine;
+		e3;
+	}
+
+	actions
+	{
+		Global.lce_l3_saw = Last Created Entity;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, -50, 0), 1, None);
+		Global.lce_l3_made = Last Created Entity;
+	}
+}

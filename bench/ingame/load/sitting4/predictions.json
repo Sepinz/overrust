@@ -1,0 +1,228 @@
+{
+ "binary": {
+  "version": "overrust 1.0.0-rc.5",
+  "sha256": "8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099"
+ },
+ "table": "fitted-2026-12-13 rev 2",
+ "value_price": 0.05965194920327123,
+ "passes": {
+  "condition-order": {
+   "written": [
+    "((((((((((Global.wa + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) != (-9999);",
+    "Global.never == 1;"
+   ],
+   "pass": [
+    "Global.never == 1;",
+    "((((((((((Global.wa + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) + Global.wa) != (-9999);"
+   ]
+  },
+  "operand-order": {
+   "written": "Global.r = (((((((((((Global.a + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) != (-9999)) && (Global.a == 5);",
+   "pass": "Global.r = (Global.a == 5) && (((((((((((Global.a + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) + Global.a) != (-9999));"
+  }
+ },
+ "pastes": [
+  {
+   "order": 1,
+   "file": "pastes/Z1-order.ow",
+   "sha256": "0f3a947e53b694b65a557b2a1133b6d85dcf0a45fe78a933fb69e66ef5648963",
+   "rules": 100,
+   "minutes": 8.3,
+   "block": 12,
+   "experiments": [
+    {
+     "id": "P:value",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247,
+     "registered_units_per_s": 50000.0
+    },
+    {
+     "id": "F3-AA",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0,
+     "registered_units_per_s": 0.0
+    },
+    {
+     "id": "X:condorder",
+     "what": "A: 40 rules [sum of 11 reads, changing; cheap test, false]   B: the same, cheap test first (condition-order's output)",
+     "timed": false,
+     "delta_per_s": {
+      "condition_value": -59952.0
+     },
+     "kinds_per_s": {},
+     "load_A": 16.973825,
+     "load_B": 2.470237,
+     "fitted": {
+      "load": -14.503587867432259,
+      "low": -21.591656012794516,
+      "high": -7.415519722070003,
+      "bound_low": -21.591656012794516,
+      "bound_high": -7.415519722070003
+     },
+     "registered": -3.576253658634516,
+     "registered_units_per_s": -14988.0
+    },
+    {
+     "id": "X:operand",
+     "what": "A: r = (sum of 11 reads != -9999) && (a == 5)   B: r = (a == 5) && (the same)   (a is 3; 160 a tick; operand-order's output)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 17.541608,
+     "load_B": 17.541608,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0,
+     "registered_units_per_s": 0.0
+    }
+   ]
+  },
+  {
+   "order": 2,
+   "file": "pastes/Z2-calls.ow",
+   "sha256": "baf390924be6afde16cdddff953b6d88e0ae818231554f8339fad9b2199534ad",
+   "rules": 22,
+   "minutes": 8.3,
+   "block": 12,
+   "experiments": [
+    {
+     "id": "P:value",
+     "what": "B: x = a + b + a + b + a   A: x = a   (8 values more)",
+     "timed": false,
+     "delta_per_s": {
+      "value": 200000.0
+     },
+     "kinds_per_s": {},
+     "load_A": 2.069384,
+     "load_B": 13.999774,
+     "fitted": {
+      "load": 11.930389840654247,
+      "low": 6.648945883995371,
+      "high": 17.211833797313123,
+      "bound_low": 6.648945883995371,
+      "bound_high": 17.211833797313123
+     },
+     "registered": 11.930389840654247,
+     "registered_units_per_s": 50000.0
+    },
+    {
+     "id": "F3-AA",
+     "what": "A and B: the same 8 actions inline (null control, 128/tick)",
+     "timed": false,
+     "delta_per_s": {},
+     "kinds_per_s": {},
+     "load_A": 8.787685,
+     "load_B": 8.787685,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": 0.0,
+      "bound_high": 0.0
+     },
+     "registered": 0.0,
+     "registered_units_per_s": 0.0
+    },
+    {
+     "id": "F3:call1500",
+     "what": "A: x = 1 inline   B: Call Subroutine(f3s1) holding x = 1   (1500 a tick)",
+     "timed": false,
+     "delta_per_s": {
+      "action": 93750.0,
+      "call_subroutine": 93750
+     },
+     "kinds_per_s": {},
+     "load_A": 9.805496,
+     "load_B": 9.805496,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": -5.056186525696369,
+      "bound_high": 7.39993652569668
+     },
+     "registered": 22.36948095122671,
+     "calls_per_s": 93750,
+     "registered_units_per_s": 93750.0
+    },
+    {
+     "id": "F3:call3000",
+     "what": "A: x = 1 inline   B: Call Subroutine(f3s1) holding x = 1   (3000 a tick)",
+     "timed": false,
+     "delta_per_s": {
+      "action": 187500.0,
+      "call_subroutine": 187500
+     },
+     "kinds_per_s": {},
+     "load_A": 15.397867,
+     "load_B": 15.397867,
+     "fitted": {
+      "load": 0.0,
+      "low": 0.0,
+      "high": 0.0,
+      "bound_low": -10.112373051392739,
+      "bound_high": 14.799873051393359
+     },
+     "registered": 44.73896190245342,
+     "calls_per_s": 187500,
+     "registered_units_per_s": 187500.0
+    }
+   ]
+  }
+ ],
+ "if_short_circuit": {
+  "X:operand": {
+   "id": "X:operand_if_short",
+   "what": "as X:operand, B's right operand never evaluated",
+   "timed": false,
+   "delta_per_s": {
+    "value": -230000.0
+   },
+   "kinds_per_s": {},
+   "load_A": 17.541608,
+   "load_B": 3.82166,
+   "fitted": {
+    "load": -13.719948316752381,
+    "low": -19.793608866910088,
+    "high": -7.646287766594676,
+    "bound_low": -19.793608866910088,
+    "bound_high": -7.646287766594676
+   },
+   "registered": -13.719948316752381,
+   "registered_units_per_s": -57500.0
+  },
+  "X:condorder": "B - A = 0 if the game evaluates every condition"
+ },
+ "minutes": 16.6
+}

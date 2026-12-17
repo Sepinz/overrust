@@ -1,0 +1,92 @@
+//! Next sheet, row 5: the F1j repeat, `v + True`, `v - True`, `v * True`
+//! beside an unobscured `v + 1`.
+//!
+//! 2026-12-12's F1j read `v + True` as 1 with its `v + 1` control under the
+//! title. 2026-12-13's num-a (Q1a, Q1d, Q1e) read `v + 1` = 1, `v + True` =
+//! 1, `v - True` = -1 and `v * True` = (1, 2, 3) with the Q1c control held,
+//! so the question is settled already; this paste repeats it with nothing
+//! else on screen, as the sheet asked. v = (1, 2, 3), made at run time.
+//!
+//! Controls: `v + (1, 1, 1)` = (2, 3, 4) and `v + 1` = 1 (2026-12-13, Q1c
+//! and Q1a). Rows clear of the title and of the match clock: two spacer
+//! rows head each column, and every result is in the left column.
+
+settings {
+    main {
+        Description: "OverRust next sheet row 5: F1j repeat, vector plus True. Pick a hero; read the screen at stage 99, about 2 s after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global one: Number = 0;
+global t = null;
+global v = null;
+
+fn show(order: Number, head: String, values: String, color: Color) {
+    create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+}
+
+fn sim(order: Number, bit: Number, id: String, same: Bool, values: String) {
+    if same {
+        show(order, format!("PASS  {}", id), values, Color::Green);
+        passed += 1;
+    } else {
+        show(order, format!("FAIL  {}", id), values, Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn ctrl(order: Number, id: String, ok: Bool, values: String) {
+    if ok {
+        show(order, format!("CONTROL ok  {}", id), values, Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(order, format!("CONTROL FAILED  {}", id), values, Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+rule "row 5: F1j" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 5 F1j   stage {}  (99 = done)", stage),
+        subheader: format!("{} pass {} fail  code {}  ctl {} ok {} bad", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    show(0, "-", "-", Color::Gray);
+    show(1, "-", "-", Color::Gray);
+    one = 1;
+    t = one > 0;
+    v = vector(1, 2, 3) * one;
+    stage = 1;
+    let c1 = v + vector(1, 1, 1) * one;
+    ctrl(2, "F1j c1  v + (1,1,1)", c1 == vector(2, 3, 4), format!("{}  ((2.00, 3.00, 4.00))", c1));
+    let c2 = v + one;
+    ctrl(3, "F1j c2  v + 1", c2 == 1, format!("{}  (1, 2026-12-13 Q1a)", c2));
+    let a = v + t;
+    sim(4, 1, "F1j a  v + True", a == 1, format!("{}  (1)", a));
+    let b = v - t;
+    sim(5, 2, "F1j b  v - True", b == -1, format!("{}  (-1)", b));
+    let c = v * t;
+    sim(6, 4, "F1j c  v * True", c == vector(1, 2, 3), format!("{}  ((1.00, 2.00, 3.00))", c));
+    stage = 99;
+}

@@ -1,0 +1,1601 @@
+variables
+{
+	global:
+		0: gk
+		1: x
+		2: a
+		3: b
+		4: zero
+		5: arr
+		6: p0
+		7: p1
+		8: p2
+		9: i
+		10: wa
+		11: wb
+		12: never
+}
+
+rule("validate: setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.p0 = Vector(0, 1.5, 0);
+		Global.p1 = Vector(0, -2.5, 0);
+		Global.p2 = Vector(1, 4.5, 1);
+		Global.gk = 2;
+	}
+}
+
+rule("X:condorder A 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder A 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		(Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa + Global.wa) != -9999;
+		Global.never == 1;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder B 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.never == 1;
+		(Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb + Global.wb) != -9999;
+	}
+
+	actions
+	{
+		Global.x = 1;
+	}
+}
+
+rule("X:condorder writer A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			Global.wa += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("X:condorder writer B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 1, 1);
+			Global.wb += 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}

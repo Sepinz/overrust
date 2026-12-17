@@ -1,0 +1,234 @@
+//! Next sheet, row 4: G11, the third call level for `Event Player`.
+//!
+//! The decisive item of G11 (size study section 9.1, Session 1): G9 showed
+//! event values three call levels down only in a rule for damage taken.
+//! Letting a sequence that reads nothing but `Event Player` (and no
+//! `Last ...` value) take the third level from any player or subroutine
+//! rule is what the relaxed outline variant needs (corpus -3.62%; HO-1
+//! -4.91% against -2.91% for the default goal, which meets T1).
+//!
+//! G11a  three Ongoing - Each Player instances (the host and two bots of
+//!       his team) call L1 -> L2 -> L3 in the same tick. Each level writes
+//!       `Event Player` into a global array at the index of the caller's
+//!       own tag (a player variable the main rule set). The rule reads it
+//!       at level 0 (the control), and again after the call returns.
+//! G11b  L3 writes a player variable of `Event Player`; the rule reads it
+//!       after the call: does the write reach the caller's player?
+//! G11c  the same three calls again, each instance after a wait of its own
+//!       (0.2, 0.4, 0.6 s), so the calls interleave with the waits.
+//! G11d  (lower priority) `Last Created Entity` three levels down, both
+//!       ways, from a global rule: L3 sees the rule's effect, the rule sees
+//!       L3's after the call.
+//!
+//! The simulator assumes every level reads the caller's values, so every
+//! row's prediction is "same". Compiled with `--no-opt`, as outline.ovr:
+//! every `Call Subroutine` is in the paste as written.
+
+settings {
+    main {
+        Description: "OverRust next sheet row 4: G11, Event Player three call levels down. Pick a hero (not Ana), stand still; two bots of your team appear. Read the screen at stage 99, about 6 s after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global host = null;
+global bot1 = null;
+global bot2 = null;
+global go: Number = 0;
+global staggered: Number = 0;
+global done: Number = 0;
+// Index: the caller's tag (1 host, 2 bot 1, 3 bot 2); index 0 catches a
+// level whose Event Player has no tag (Null or another player).
+global seen0: Array<Player> = [];
+global seen1: Array<Player> = [];
+global seen2: Array<Player> = [];
+global seen3: Array<Player> = [];
+global after: Array<Player> = [];
+global marks: Array<Number> = [];
+global lce_rule = null;
+global lce_l3_saw = null;
+global lce_l3_made = null;
+global lce_after = null;
+
+player tag: Number = 0;
+player mark: Number = 0;
+
+fn report(right: Bool, row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        if right {
+            create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail, location: HudLocation::Right, sort_order: row, header_color: Color::Green, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+        } else {
+            create_hud_text(visible_to: all_players(), header: format!("PASS  {}", label), subheader: detail, location: HudLocation::Left, sort_order: row, header_color: Color::Green, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+        }
+        passed += 1;
+    } else {
+        if right {
+            create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail, location: HudLocation::Right, sort_order: row, header_color: Color::Red, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+        } else {
+            create_hud_text(visible_to: all_players(), header: format!("FAIL  {}", label), subheader: detail, location: HudLocation::Left, sort_order: row, header_color: Color::Red, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+        }
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn spacers() {
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Left, sort_order: 0, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Left, sort_order: 1, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Right, sort_order: 0, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Right, sort_order: 1, reevaluation: HudReevaluation::None);
+}
+
+fn flag(b: Bool) -> Number {
+    if b { 1 } else { 0 }
+}
+
+#[subroutine]
+fn l1() {
+    seen1[event_player().tag] = event_player();
+    l2();
+}
+
+#[subroutine]
+fn l2() {
+    seen2[event_player().tag] = event_player();
+    l3();
+}
+
+#[subroutine]
+fn l3() {
+    seen3[event_player().tag] = event_player();
+    event_player().mark = 100 + event_player().tag;
+}
+
+/// G11a to G11c: one instance per tagged player.
+rule "G11 caller" on each_player(team: All, player: All) when go == 1 && event_player().tag > 0 {
+    if staggered == 1 {
+        wait(0.2 * event_player().tag);
+    }
+    seen0[event_player().tag] = event_player();
+    l1();
+    after[event_player().tag] = event_player();
+    marks[event_player().tag] = event_player().mark;
+    done += 1;
+}
+
+/// G11d: the effect made three levels down.
+#[subroutine]
+fn e1() {
+    e2();
+}
+
+#[subroutine]
+fn e2() {
+    e3();
+}
+
+#[subroutine]
+fn e3() {
+    lce_l3_saw = last_created_entity();
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, -50, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    lce_l3_made = last_created_entity();
+}
+
+/// Every level saw the caller, for tag k.
+fn all_same(k: Number, p: Player) -> Bool {
+    p != null && seen0[k] == p && seen1[k] == p && seen2[k] == p && seen3[k] == p && after[k] == p
+}
+
+fn levels(k: Number, p: Player) -> String {
+    format!("{}: {}{}{}{} after {}", k, flag(seen0[k] == p), flag(seen1[k] == p), flag(seen2[k] == p), flag(seen3[k] == p), flag(after[k] == p))
+}
+
+fn clear() {
+    seen0 = [];
+    seen1 = [];
+    seen2 = [];
+    seen3 = [];
+    after = [];
+    marks = [];
+    host.mark = 0;
+    bot1.mark = 0;
+    bot2.mark = 0;
+    done = 0;
+}
+
+rule "row 4: G11" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 4 G11   stage {}  (99 = done)", stage),
+        subheader: format!("{} pass {} fail  code {}", passed, failed, fail_mask),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    spacers();
+    host = host_player();
+    create_dummy_bot(Hero::Ana, team_of(host), 1, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, team_of(host), 2, position_of(host) + vector(-3, 0, 0), vector(0, 0, 1));
+    wait(1.5);
+    bot1 = players_in_slot(1, team_of(host));
+    bot2 = players_in_slot(2, team_of(host));
+    // The simulator makes no bots: there, two other players stand in.
+    if bot1 == null {
+        bot1 = all_players(Team::AllTeams).filter(|p| p != host)[0];
+    }
+    if bot2 == null {
+        bot2 = all_players(Team::AllTeams).filter(|p| p != host && p != bot1)[0];
+    }
+    host.tag = 1;
+    bot1.tag = 2;
+    bot2.tag = 3;
+
+    // ------------------------------------------------ G11a, G11b
+    stage = 1;
+    clear();
+    go = 1;
+    wait_until(done == 3, 3);
+    go = 0;
+    wait(0.2);
+    report(false, 2, 1, "G11a  Event Player at levels 1 2 3, same tick, 3 callers",
+        done == 3 && all_same(1, host) && all_same(2, bot1) && all_same(3, bot2) && seen3[0] == null,
+        format!("{}  {}  {}  untagged {}  (each 1111 after 1; untagged 0)", levels(1, host), levels(2, bot1), levels(3, bot2), flag(seen3[0] != null)));
+    report(false, 3, 2, "G11b  level 3 writes Event Player.mark",
+        marks[1] == 101 && marks[2] == 102 && marks[3] == 103,
+        format!("{} {} {}  (101 102 103)", marks[1], marks[2], marks[3]));
+
+    // ------------------------------------------------------ G11c
+    stage = 2;
+    clear();
+    staggered = 1;
+    go = 1;
+    wait_until(done == 3, 3);
+    go = 0;
+    staggered = 0;
+    wait(0.2);
+    report(false, 4, 4, "G11c  the same, each after its own wait",
+        done == 3 && all_same(1, host) && all_same(2, bot1) && all_same(3, bot2) && marks[1] == 101 && marks[2] == 102 && marks[3] == 103,
+        format!("{}  {}  {}  marks {} {} {}", levels(1, host), levels(2, bot1), levels(3, bot2), marks[1], marks[2], marks[3]));
+
+    // ------------------------------------------------------ G11d
+    stage = 3;
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, -50, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    lce_rule = last_created_entity();
+    e1();
+    lce_after = last_created_entity();
+    report(true, 2, 8, "G11d  Last Created Entity three levels down, both ways",
+        lce_rule != null && lce_l3_saw == lce_rule && lce_l3_made != null && lce_after == lce_l3_made && lce_after != lce_rule,
+        format!("level 3 sees the rule's {}   rule sees level 3's {}  (1 1)", flag(lce_l3_saw == lce_rule && lce_rule != null), flag(lce_after == lce_l3_made && lce_l3_made != null && lce_after != lce_rule)));
+    stage = 99;
+}

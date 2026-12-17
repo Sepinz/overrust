@@ -1,0 +1,143 @@
+settings
+{
+    main {
+        Description: "OverRust next sheet row 3: Q-S1, one Workshop setting written at five places. Before starting, count the S1 value entries under Workshop Settings. Run once at the defaults, then set S1 value and S1 control to 37 and run again."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: s_global
+		2: s_sub
+		3: s_player
+		4: s_control
+		5: fired5
+		6: fired37
+}
+
+subroutines
+{
+	0: read_in_subroutine
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.s_global = -1;
+		Global.s_sub = -1;
+		Global.s_player = -1;
+		Global.s_control = -1;
+	}
+}
+
+rule("Q-S1 condition 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0) == 5;
+	}
+
+	actions
+	{
+		Global.fired5 = 1;
+	}
+}
+
+rule("Q-S1 condition 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0) == 37;
+	}
+
+	actions
+	{
+		Global.fired37 = 1;
+	}
+}
+
+rule("Q-S1 player")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Host Player;
+		Has Spawned(Event Player) == True;
+	}
+
+	actions
+	{
+		Global.s_player = Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0);
+	}
+}
+
+rule("row 3: Q-S1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Global.s_global = Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0);
+		Call Subroutine(read_in_subroutine);
+		Global.s_control = Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 control"), 5, 0, 100, 1);
+		Create HUD Text(All Players(All Teams), Custom String("row 3 Q-S1   stage {0}  (99 = done)", Global.stage), Null, Null, Top, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Left, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Null, Null, Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("S1 control {0}   (5, or the lobby's 37)", Global.s_control), Null, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("global {0}  subroutine {1}  player {2}", Global.s_global, Global.s_sub, Global.s_player), Custom String("rule == 5 fired {0}   rule == 37 fired {1}", Global.fired5, Global.fired37), Null, Left, 3, Color(Yellow), Color(White), Color(White), String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("live HUD {0}", Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0)), Null, Null, Left, 4, Color(Yellow), Color(White), Color(White), String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.stage = 99;
+	}
+}
+
+rule("read_in_subroutine")
+{
+	event
+	{
+		Subroutine;
+		read_in_subroutine;
+	}
+
+	actions
+	{
+		Global.s_sub = Workshop Setting Integer(Custom String("OverRust Q-S1"), Custom String("S1 value"), 5, 0, 100, 0);
+	}
+}

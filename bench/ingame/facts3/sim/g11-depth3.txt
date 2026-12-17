@@ -1,0 +1,59 @@
+Simulated 15.01 s (938 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [g11-depth3.ow:122]
+   0.000s  Create HUD Text({}, row 4 G11   stage 0  (99 = done), 0 pass 0 fail  code 0, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [g11-depth3.ow:123]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Left, 0, White, White, White, None, Default Visibility)   [g11-depth3.ow:126]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Left, 1, White, White, White, None, Default Visibility)   [g11-depth3.ow:127]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Right, 0, White, White, White, None, Default Visibility)   [g11-depth3.ow:128]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Right, 1, White, White, White, None, Default Visibility)   [g11-depth3.ow:129]
+   1.008s  Create Dummy Bot(Ana, Team 2, 1, (23, 0, -7), (0, 0, 1))   [g11-depth3.ow:131]
+   1.008s  Create Dummy Bot(Ana, Team 2, 2, (17, 0, -7), (0, 0, 1))   [g11-depth3.ow:132]
+   2.736s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  G11a  Event Player at levels 1 2 3, same tick, 3 callers, 1: 1111 after 1  2: 1111 after 1  3: 1111 after 1  untagged 0  (each 1111 after 1; untagged 0), null, Left, 2, Green, White, White, None, Default Visibility)   [g11-depth3.ow:166]
+   2.736s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  G11b  level 3 writes Event Player.mark, 101 102 103  (101 102 103), null, Left, 3, Green, White, White, None, Default Visibility)   [g11-depth3.ow:184]
+   3.552s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  G11c  the same, each after its own wait, 1: 1111 after 1  2: 1111 after 1  3: 1111 after 1  marks 101 102 103, null, Left, 4, Green, White, White, None, Default Visibility)   [g11-depth3.ow:219]
+   3.552s  Create Effect(null, Sphere, Red, (0, -50, 0), 1, None)   [g11-depth3.ow:232]
+   3.552s  Create Effect(null, Sphere, Red, (0, -50, 0), 1, None)   [g11-depth3.ow:342]
+   3.552s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  G11d  Last Created Entity three levels down, both ways, level 3 sees the rule's 1   rule sees level 3's 1  (1 1), null, Right, 2, Green, White, White, None, Default Visibility)   [g11-depth3.ow:240]
+
+global variables at the end:
+    stage = 99
+    passed = 4
+    failed = 0
+    fail_mask = 0
+    host = Player 2
+    bot1 = Player 3
+    bot2 = Player 0
+    go = 0
+    staggered = 0
+    done = 3
+    seen0 = {0, Player 2, Player 3, Player 0}
+    seen1 = {0, Player 2, Player 3, Player 0}
+    seen2 = {0, Player 2, Player 3, Player 0}
+    seen3 = {0, Player 2, Player 3, Player 0}
+    after = {0, Player 2, Player 3, Player 0}
+    marks = {0, 101, 102, 103}
+    lce_rule = #3202a6
+    lce_l3_saw = #3202a6
+    lce_l3_made = #1a1aa6
+    lce_after = #1a1aa6
+    detail = 1: 1111 after 1  2: 1111 after 1  3: 1111 after 1  untagged 0  (each 1111 after 1; untagged 0)
+    detail_2 = 101 102 103  (101 102 103)
+    detail_3 = 1: 1111 after 1  2: 1111 after 1  3: 1111 after 1  marks 101 102 103
+    detail_4 = level 3 sees the rule's 1   rule sees level 3's 1  (1 1)
+
+work: 184 actions and 16184 values evaluated (0.2 and 17.3 per tick)
+busiest tick: 58 actions, 439 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:create_dummy_bot: 2 times, first at 1.008s [g11-depth3.ow:131]
+                 `Create Dummy Bot` changes state the simulator models, and was not applied
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [g11-depth3.ow:122]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 1 time, first at 1.008s [g11-depth3.ow:130]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 937 times, first at 0.016s [g11-depth3.ow:123]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    derived      sched.order-mixed: 21 times, first at 2.512s [g11-depth3.ow:157]
+                 a global rule and a player rule used one variable in one tick, one writing it: the waits that end in the tick resumed first, then the global rules ran in list order, then the player rules, each player rule player by player (`Order::ResumedFirst`); a test run with `--fidelity strict` also runs it with the player rules first
+    measured     array.set-past-end: 12 times, first at 2.512s [g11-depth3.ow:105]
+                 a write past an array's end filled the gap with 0

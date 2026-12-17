@@ -1,4 +1,33 @@
-# facts3: P8, the leaver's variables and a heal
+# facts3: P8, and the next sitting's rows 1, 3, 4 and 5
+
+## The next sitting (written 2026-12-17, not run)
+
+Pre-registered readings and what each answer decides: `PREDICTIONS-next.md`. Hashes and compiler:
+`MANIFEST.tsv` (all compiled with `overrust 1.0.0-rc.5`). Simulator runs: `sim/`.
+
+| Sheet row | Paste | Question | Est. |
+|---|---|---|---|
+| 1a | `s12-a21.ow` | does evaluation stop at a decisive operand: rule condition lists (S12), `And`/`Or` in values (A21) | 4 min |
+| 3 | `qs1-settings.ow` | Q-S1: one Workshop setting written at six places | 5 min |
+| 4 | `g11-depth3.ow` (`--no-opt`) | G11: `Event Player` three call levels down from each-player rules; `Last Created Entity` at three levels | 2.5 min |
+| 5 | `f1j-repeat.ow` | F1j repeat beside an unobscured `v + 1` (settled on 2026-12-13; optional) | 1.5 min |
+
+The load parts of rows 1 and 2 are in `../load/sitting4/`.
+
+How to run each:
+
+- **s12-a21:** Skirmish on Workshop Expanse (pinned in its settings). Pick a hero, stay where you spawn,
+  touch nothing for about 2 minutes (each trial reads Server Load Peak). Screenshot at stage 99. The
+  simulator cannot judge it: `python -I sim_check.py --overrust PATH` gives the simulator's word for
+  each row (`sim/s12-a21-rows.tsv`).
+- **qs1-settings:** screenshot the import result; before starting, open Settings > Workshop Settings
+  and count the "S1 value" entries (screenshot). Start, screenshot at stage 99. Back in the lobby set
+  "S1 value" and "S1 control" to 37, start again, screenshot at stage 99.
+- **g11-depth3:** any hero except Ana. Two Ana bots of your team appear 3 m away. Stand still;
+  screenshot at stage 99 (about 6 s after you spawn).
+- **f1j-repeat:** screenshot at stage 99 (about 2 s after you spawn).
+
+## P8, the leaver's variables and a heal
 
 `p8-leaver-heal` was written during the 2026-12-13 sitting. Report: `bench/results/2026-12-13-sitting.md`.
 

@@ -1,0 +1,19 @@
+order	file	sha256	experiments	rules	minutes	overrust_check
+1	pastes/Z1-order.ow	0f3a947e53b694b65a557b2a1133b6d85dcf0a45fe78a933fb69e66ef5648963	P:value,F3-AA,X:condorder,X:operand	100	8.3	pass
+2	pastes/Z2-calls.ow	baf390924be6afde16cdddff953b6d88e0ae818231554f8339fad9b2199534ad	P:value,F3-AA,F3:call1500,F3:call3000	22	8.3	pass
+support	parts/F3-AA-A.ow	f32ace09241c0a4f0dd9d817ada3ae6c0d7939740f10102b967a4915f0502c97	standalone part for overrust cost	-	-	pass
+support	parts/F3-AA-B.ow	ac3c55500fbc65dd403394e35f47604ad3b0fb4c017ea2105dac6c46507e6a8a	standalone part for overrust cost	-	-	pass
+support	parts/F3-call1500-A.ow	a987afa8d0bdda33c67d8cd50384880878e5b152e194769dc682beef8362ad05	standalone part for overrust cost	-	-	pass
+support	parts/F3-call1500-B.ow	1c72cefb1e135f8b8dd707bc098f05528a1a0c5b6e197c2890dcfc2bb084f2e5	standalone part for overrust cost	-	-	pass
+support	parts/F3-call3000-A.ow	c0e289248a90442ea7aea3721d98d6ccf62b6d266e391be6ec8ebf5a58f12ec4	standalone part for overrust cost	-	-	pass
+support	parts/F3-call3000-B.ow	3aae1069f37a8154526b3fd0a4e370fab39b1c894cb1bbcd0c490c9b48d2f10c	standalone part for overrust cost	-	-	pass
+support	parts/P-value-A.ow	dceb28de5822827a268ab8683d1fb72d4f7ae9f313ea3e0cc784f6a3fe880536	standalone part for overrust cost	-	-	pass
+support	parts/P-value-B.ow	ac04e7c1db09570408e9ccf917b678aa0d01d830e9187031c49ceb39029f8525	standalone part for overrust cost	-	-	pass
+support	parts/X-condorder-A.ow	59b56289453903c6e65358d7f1154b6e6513064aeca1929e86f9fa08c2d7a67f	standalone part for overrust cost	-	-	pass
+support	parts/X-condorder-B.ow	1b87a8ddbec478c92c115e7db6e639c112d62afd5e6c8529ebff1d35335fbf55	standalone part for overrust cost	-	-	pass
+support	parts/X-operand-A.ow	64841916f53052b1e94ff8f2a63870435a46d7774f95952abdaadcbd2028ccd1	standalone part for overrust cost	-	-	pass
+support	parts/X-operand-B.ow	beb2351d3876d40ca2cf314db5a5a0843d8127f158e6e926e67d5bf51335949d	standalone part for overrust cost	-	-	pass
+support	parts/X-operand_if_short-A.ow	6ac1c084263b8c9f24f440d06d70f8fe46744e1c46b0fd98b144e2dac7c50580	standalone part for overrust cost	-	-	pass
+support	parts/X-operand_if_short-B.ow	e8075f52cee088655904fb4458ceb3d97568e1a79e10e9457c13c5d96feebe7f	standalone part for overrust cost	-	-	pass
+# binary	overrust 1.0.0-rc.5	sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
+# sitting	16.6 min, 1.5 min a paste of them start-up

@@ -1,0 +1,12 @@
+row	probes	out of	simulator	control expects
+C1	3	3	ran	ran
+C2	3	3	ran	ran
+C3	3	3	ran	ran
+A21a	3	3	ran	-
+A21b	3	3	ran	-
+A21c	3	3	ran	-
+A21d	9375	9375	ran	-
+S12c	9375	9375	ran	ran
+S12a	0	9375	skipped	-
+S12r	9375	9375	ran	-
+# value rows: probes in the row's 3 trials (no condition rule in the program; 0 with no row). Condition rows: probes with the row's rule alone and no trial, out of the ticks run. 150 s; rc5.exe

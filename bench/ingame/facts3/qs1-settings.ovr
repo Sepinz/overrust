@@ -1,0 +1,116 @@
+//! Next sheet, row 3: Q-S1. May one Workshop setting (the same category,
+//! name, default, range and sort order) be written at several places of a
+//! program; does the lobby list it once; and does every place read the
+//! lobby's value?
+//!
+//! `const-settings` (opportunities-rc5 O7) would write the setting at each
+//! read of a global that holds it, which frees that global (292 globals
+//! over 16 corpus programs). It needs all three answers to be yes.
+//!
+//! "S1 value" is written at five places: a global rule's action, two rule
+//! conditions (== 5 and == 37), the host's player rule, a HUD text that
+//! re-evaluates its string, and a subroutine. "S1 control" is a second
+//! setting written once: it shows that the lobby change took effect.
+//!
+//! Run 1 at the defaults: every place reads 5, the "== 5" rule fired.
+//! Run 2 after setting both to 37 in the lobby: every place reads 37, the
+//! "== 37" rule fired. Readings before run 1: whether the paste imports,
+//! and how many "S1 value" entries Settings > Workshop Settings lists.
+
+settings {
+    main {
+        Description: "OverRust next sheet row 3: Q-S1, one Workshop setting written at five places. Before starting, count the S1 value entries under Workshop Settings. Run once at the defaults, then set S1 value and S1 control to 37 and run again."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global s_global: Number = -1;
+global s_sub: Number = -1;
+global s_player: Number = -1;
+global s_control: Number = -1;
+global fired5: Number = 0;
+global fired37: Number = 0;
+
+fn s1() -> Number {
+    workshop_setting_integer("OverRust Q-S1", "S1 value", 5, 0, 100, 0)
+}
+
+fn control() -> Number {
+    workshop_setting_integer("OverRust Q-S1", "S1 control", 5, 0, 100, 1)
+}
+
+/// Place 2: a rule condition, at each of the two values.
+rule "Q-S1 condition 5" when s1() == 5 {
+    fired5 = 1;
+}
+
+rule "Q-S1 condition 37" when s1() == 37 {
+    fired37 = 1;
+}
+
+/// Place 3: the host's player rule.
+rule "Q-S1 player" on each_player(team: All, player: All) when event_player() == host_player() && has_spawned(event_player()) {
+    s_player = s1();
+}
+
+/// Place 5: a subroutine.
+#[subroutine]
+fn read_in_subroutine() {
+    s_sub = s1();
+}
+
+rule "row 3: Q-S1" {
+    disable_built_in_game_mode_completion();
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    // Place 1: a global rule's action.
+    s_global = s1();
+    read_in_subroutine();
+    s_control = control();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 3 Q-S1   stage {}  (99 = done)", stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        reevaluation: HudReevaluation::String,
+    );
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Left, sort_order: 0, reevaluation: HudReevaluation::None);
+    create_hud_text(visible_to: all_players(), header: "-", location: HudLocation::Left, sort_order: 1, reevaluation: HudReevaluation::None);
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("S1 control {}   (5, or the lobby's 37)", s_control),
+        location: HudLocation::Left,
+        sort_order: 2,
+        header_color: Color::SkyBlue,
+        reevaluation: HudReevaluation::None,
+    );
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("global {}  subroutine {}  player {}", s_global, s_sub, s_player),
+        subheader: format!("rule == 5 fired {}   rule == 37 fired {}", fired5, fired37),
+        location: HudLocation::Left,
+        sort_order: 3,
+        header_color: Color::Yellow,
+        subheader_color: Color::White,
+        reevaluation: HudReevaluation::String,
+    );
+    // Place 4: a HUD text that re-evaluates the setting itself.
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("live HUD {}", s1()),
+        location: HudLocation::Left,
+        sort_order: 4,
+        header_color: Color::Yellow,
+        reevaluation: HudReevaluation::String,
+    );
+    wait(1);
+    stage = 99;
+}

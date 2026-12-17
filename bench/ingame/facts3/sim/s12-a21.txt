@@ -1,0 +1,92 @@
+Simulated 150.00 s (9375 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [s12-a21.ow:184]
+   0.000s  Create HUD Text({}, row 1 S12/A21   stage 0  (99 = done), 0 pass 0 fail  code 0  ctl 0 ok 0 bad, null, Top, 0, White, Yellow, White, Visible To and String, Default Visibility)   [s12-a21.ow:185]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 0, Gray, White, White, None, Default Visibility)   [s12-a21.ow:194]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Left, 1, Gray, White, White, None, Default Visibility)   [s12-a21.ow:195]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 0, Gray, White, White, None, Default Visibility)   [s12-a21.ow:196]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, -, null, Right, 1, Gray, White, White, None, Default Visibility)   [s12-a21.ow:197]
+  20.592s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  C1  the probe alone, d -68.20 -20.70 -19.50  skipped  (ran), null, Left, 3, Orange, White, White, None, Default Visibility)   [s12-a21.ow:227]
+  20.592s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  T0  nothing evaluated, d 53.10 39.80 -141.50  mixed  (skipped), null, Left, 2, Orange, White, White, None, Default Visibility)   [s12-a21.ow:240]
+  30.384s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  C2  True && probe, in a value, d 48.20 39.70 -119.50  mixed  (ran), null, Left, 4, Orange, White, White, None, Default Visibility)   [s12-a21.ow:262]
+  40.176s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  C3  probe && False, in a value, d 78.70 -22.60 64.40  mixed  (ran), null, Left, 5, Orange, White, White, None, Default Visibility)   [s12-a21.ow:284]
+  49.968s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  A21a  False && probe, in a value, d 107.80 11.30 30.10  ran  (sim ran), null, Left, 6, Green, White, White, None, Default Visibility)   [s12-a21.ow:306]
+  59.760s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, MIXED  A21b  True || probe, in a value, d -94 19.30 122  mixed  (sim ran), null, Left, 7, Yellow, White, White, None, Default Visibility)   [s12-a21.ow:329]
+  69.552s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, FAIL  A21c  If(False && probe), d -88.10 -81.90 -70.30  skipped  (sim ran), null, Right, 2, Red, White, White, None, Default Visibility)   [s12-a21.ow:364]
+  79.344s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, PASS  A21d  one condition, False && probe, d 70.10 57.00 42.20  ran  (sim ran), null, Right, 3, Green, White, White, None, Default Visibility)   [s12-a21.ow:386]
+  89.136s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, CONTROL FAILED  S12c  list [True, probe], d 55.10 144 30.60  ran  (ran), null, Right, 4, Orange, White, White, None, Default Visibility)   [s12-a21.ow:414]
+  98.928s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, MIXED  S12a  list [False, probe], d -180.80 20.40 38.50  mixed  (sim skipped), null, Right, 5, Yellow, White, White, None, Default Visibility)   [s12-a21.ow:432]
+ 108.720s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, MIXED  S12r  list [probe, False], d -81.70 -9.30 74.50  mixed  (sim ran), null, Right, 6, Yellow, White, White, None, Default Visibility)   [s12-a21.ow:458]
+
+global variables at the end:
+    stage = 99
+    passed = 2
+    failed = 1
+    fail_mask = 4
+    ctrl_ok = 0
+    ctrl_bad = 5
+    only_row = 0
+    one = 1
+    f = False
+    t = True
+    tru = True
+    hp = (20, 0, -7)
+    v0 = null
+    r = True
+    x = 2
+    p0 = -80.10
+    ref = -20.70
+    d = {-81.70, -9.30, 74.50}
+    gate_closed = 0
+    gate_open = 1
+    k1 = 3
+    k2 = 3
+    k3 = 3
+    k4 = 3
+    values = 0
+    values_2 = d -68.20 -20.70 -19.50  skipped  (ran)
+    values_3 = 0
+    values_4 = d 53.10 39.80 -141.50  mixed  (skipped)
+    values_5 = 0
+    values_6 = d 48.20 39.70 -119.50  mixed  (ran)
+    values_7 = 0
+    values_8 = d 78.70 -22.60 64.40  mixed  (ran)
+    values_9 = 0
+    values_10 = d 107.80 11.30 30.10  ran  (sim ran)
+    values_11 = 0
+    values_12 = d -94 19.30 122  mixed  (sim ran)
+    values_13 = 0
+    values_14 = 0
+    values_15 = 0
+    values_16 = 0
+    values_17 = d -88.10 -81.90 -70.30  skipped  (sim ran)
+    values_18 = 0
+    values_19 = d 70.10 57.00 42.20  ran  (sim ran)
+    values_20 = 0
+    values_21 = 0
+    values_22 = d 55.10 144 30.60  ran  (ran)
+    values_23 = d -180.80 20.40 38.50  mixed  (sim skipped)
+    values_24 = 0
+    values_25 = 0
+    values_26 = d -81.70 -9.30 74.50  mixed  (sim ran)
+    values_27 = 0
+    values_28 = 0
+    i_base = 3
+    i = 3
+
+work: 394 actions and 498878 values evaluated (0.0 and 53.2 per tick)
+busiest tick: 23 actions, 242 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [s12-a21.ow:184]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 1 time, first at 1.008s [s12-a21.ow:193]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:nearest_walkable_position: 28143 times, first at 0.000s [s12-a21.ow:96]
+                 `Nearest Walkable Position` is not modelled: its value was a deterministic stand-in
+    unknown      oracle:server_load_peak: 66 times, first at 4.016s [s12-a21.ow:202]
+                 `Server Load Peak` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 9374 times, first at 0.016s [s12-a21.ow:185]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    assumed      num.vector-plus-other: 189 times, first at 0.000s [s12-a21.ow:96]
+                 a number minus a vector, or a vector plus or minus Null, was taken as `num.vector-plus-number`: the vector counted as 0

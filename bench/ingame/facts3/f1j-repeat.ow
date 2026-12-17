@@ -1,0 +1,136 @@
+settings
+{
+    main {
+        Description: "OverRust next sheet row 5: F1j repeat, vector plus True. Pick a hero; read the screen at stage 99, about 2 s after you spawn."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: stage
+		1: passed
+		2: failed
+		3: fail_mask
+		4: ctrl_ok
+		5: ctrl_bad
+		6: one
+		7: t
+		8: v
+		9: _tmp0
+		10: _tmp1
+		11: values
+		12: values_2
+		13: values_3
+		14: values_4
+		15: values_5
+		16: values_6
+		17: values_7
+		18: values_8
+		19: values_9
+		20: values_10
+		21: _hoist21
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.t = Null;
+		Global.v = Null;
+	}
+}
+
+rule("row 5: F1j")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("row 5 F1j   stage {0}  (99 = done)", Global.stage), Custom String("{0} pass {1} fail  code {2}", Global.passed, Global.failed, Custom String("{0}  ctl {1} ok {2} bad", Global.fail_mask, Global.ctrl_ok, Global.ctrl_bad)), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 0, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("-"), Custom String("-"), Null, Left, 1, Color(Gray), Color(White), Color(White), None, Default Visibility);
+		Global.one = 1;
+		Global.t = Global.one > 0;
+		Global._hoist21 = Vector(1, 2, 3);
+		Global.v = Global._hoist21 * Global.one;
+		Global.stage = 1;
+		Global._tmp0 = Global.v + (Vector(1, 1, 1) * Global.one);
+		Global._tmp1 = Custom String("{0}  ((2.00, 3.00, 4.00))", Global._tmp0);
+		If(Global._tmp0 == Vector(2, 3, 4));
+			Global.values = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  F1j c1  v + (1,1,1)"), Global.values, Null, Left, 2, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_2 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  F1j c1  v + (1,1,1)"), Global.values_2, Null, Left, 2, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global._tmp1 = Global.v + Global.one;
+		Global._tmp0 = Custom String("{0}  (1, 2026-12-13 Q1a)", Global._tmp1);
+		If(Global._tmp1 == 1);
+			Global.values_3 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL ok  F1j c2  v + 1"), Global.values_3, Null, Left, 3, Color(Sky Blue), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_ok += 1;
+		Else;
+			Global.values_4 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("CONTROL FAILED  F1j c2  v + 1"), Global.values_4, Null, Left, 3, Color(Orange), Color(White), Color(White), None, Default Visibility);
+			Global.ctrl_bad += 1;
+		End;
+		Global._tmp0 = Global.v + Global.t;
+		Global._tmp1 = Custom String("{0}  (1)", Global._tmp0);
+		If(Global._tmp0 == 1);
+			Global.values_5 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  F1j a  v + True"), Global.values_5, Null, Left, 4, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_6 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  F1j a  v + True"), Global.values_6, Null, Left, 4, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global._tmp1 = Global.v - Global.t;
+		Global._tmp0 = Custom String("{0}  (-1)", Global._tmp1);
+		If(Global._tmp1 == (-1));
+			Global.values_7 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  F1j b  v - True"), Global.values_7, Null, Left, 5, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_8 = Global._tmp0;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  F1j b  v - True"), Global.values_8, Null, Left, 5, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global._tmp0 = Global.v * Global.t;
+		Global._tmp1 = Custom String("{0}  ((1.00, 2.00, 3.00))", Global._tmp0);
+		If(Global._tmp0 == Global._hoist21);
+			Global.values_9 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("PASS  F1j c  v * True"), Global.values_9, Null, Left, 6, Color(Green), Color(White), Color(White), None, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Global.values_10 = Global._tmp1;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL  F1j c  v * True"), Global.values_10, Null, Left, 6, Color(Red), Color(White), Color(White), None, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 99;
+	}
+}

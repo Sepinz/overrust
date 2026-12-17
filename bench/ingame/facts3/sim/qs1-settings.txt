@@ -1,0 +1,31 @@
+Simulated 10.00 s (625 ticks) with 4 players; player events fire about every 47 ticks.
+
+   0.000s  Disable Built-In Game Mode Completion()   [qs1-settings.ow:114]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, row 3 Q-S1   stage 0  (99 = done), null, null, Top, 0, White, White, White, String, Default Visibility)   [qs1-settings.ow:120]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Left, 0, White, White, White, None, Default Visibility)   [qs1-settings.ow:121]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, -, null, null, Left, 1, White, White, White, None, Default Visibility)   [qs1-settings.ow:122]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, S1 control 5   (5, or the lobby's 37), null, null, Left, 2, Sky Blue, White, White, None, Default Visibility)   [qs1-settings.ow:123]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, global 5  subroutine 5  player 5, rule == 5 fired 1   rule == 37 fired 0, null, Left, 3, Yellow, White, White, String, Default Visibility)   [qs1-settings.ow:124]
+   1.008s  Create HUD Text({Player 0, Player 1, Player 2, Player 3}, live HUD 5, null, null, Left, 4, Yellow, White, White, String, Default Visibility)   [qs1-settings.ow:125]
+
+global variables at the end:
+    stage = 99
+    s_global = 5
+    s_sub = 5
+    s_player = 5
+    s_control = 5
+    fired5 = 1
+    fired37 = 0
+
+work: 430 actions and 18381 values evaluated (0.7 and 29.4 per tick)
+busiest tick: 12 actions, 165 values
+
+not measured in game (the run rests on these; see docs/fidelity.md):
+    contradicted ignored:disable_built_in_game_mode_completion: 1 time, first at 0.000s [qs1-settings.ow:114]
+                 `Disable Built-In Game Mode Completion` changes state the simulator models, and was not applied
+    unknown      oracle:host_player: 2254 times, first at 0.960s [qs1-settings.ow:116]
+                 `Host Player` is not modelled: its value was a deterministic stand-in
+    assumed      entity.reevaluation: 561 times, first at 1.024s [qs1-settings.ow:120]
+                 a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context with the event values that run had, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown
+    derived      sched.order-mixed: 1 time, first at 1.008s [qs1-settings.ow:101]
+                 a global rule and a player rule used one variable in one tick, one writing it: the waits that end in the tick resumed first, then the global rules ran in list order, then the player rules, each player rule player by player (`Order::ResumedFirst`); a test run with `--fidelity strict` also runs it with the player rules first

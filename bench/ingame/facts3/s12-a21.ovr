@@ -1,0 +1,305 @@
+//! Next sheet, row 1 (semantic part): does the game stop evaluating at the
+//! first decisive operand?
+//!
+//! * S12 (rule conditions): a load probe of 2026-12-01 (T0 = T1) and the
+//!   calibration's S12 (+6.9) say a rule stops at its first false
+//!   condition. Not yet seen one evaluation at a time, and not for the
+//!   order `condition-order` writes. S12a repeats it; S12r is the other
+//!   order, which must be evaluated for the pass to save anything.
+//! * A21 (`And`/`Or` inside a value): never checked. The v0.9 load
+//!   experiment O2 read +0.4 (n.s.), a weak hint that values do not stop.
+//!   A21a to A21d ask it in an action value, an `Or`, an `If` and a single
+//!   rule condition.
+//!
+//! The probe: the operand that may or may not run is one `Nearest Walkable
+//! Position`, which takes about a whole server tick (2026-12-01: peak 255;
+//! the harness's own bots used it). Each trial waits 3 s (Server Load Peak
+//! is the highest load of the last 2 s), reads Server Load Peak, evaluates
+//! the row's value once (or changes the one input of the row's rule
+//! condition), waits 0.25 s and reads it again. `d` is the rise. Three
+//! trials a row.
+//!
+//! Reading a row: "ran" if every d is at least half of C1's median rise,
+//! "skipped" if every d is under a quarter of it, else "mixed"
+//! (inconclusive). Controls: T0 (nothing evaluated) skipped; C1 (the
+//! operand alone), C2 (`True && it`), C3 (`it && False`) and S12c (the
+//! condition list with a true first condition) ran, and C1's median rise
+//! at least 30.
+//!
+//! Simulator: Server Load Peak is a stand-in there, so the HUD verdicts mean
+//! nothing in `overrust simulate`. Its prediction for each row is whether it
+//! evaluates the operand, counted by `sim_check.py` (one run per row, the
+//! `oracle:nearest_walkable_position` count). `only_row` is 0 in the paste.
+
+settings {
+    main {
+        Description: "OverRust next sheet row 1: does the game skip an operand after a decisive one (S12, A21)? Pick a hero, stand still and touch nothing for 2 minutes; read the screen when the top line says stage 99."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global only_row: Number = 0;
+global one: Number = 0;
+global f: Bool = false;
+global t: Bool = false;
+global tru: Bool = false;
+global hp = null;
+global v0 = null;
+global r = null;
+global x: Number = 0;
+global p0: Number = 0;
+global ref: Number = 0;
+global d: Array<Number> = [];
+global gate_closed: Number = 0;
+global gate_open: Number = 1;
+global k1: Number = 0;
+global k2: Number = 0;
+global k3: Number = 0;
+global k4: Number = 0;
+
+/// The probe: one Nearest Walkable Position, near the host and 3 m up.
+fn nwp(k: Number) -> Vector {
+    nearest_walkable_position(hp + vector(0, 3, k * 0.01))
+}
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+/// Before a trial: let the last spike leave the 2 s window, then read.
+fn before() {
+    wait(3);
+    p0 = server_load_peak();
+}
+
+/// After a trial: the rise of Server Load Peak.
+fn after() {
+    wait(0.25);
+    d.push(server_load_peak() - p0);
+}
+
+/// 2 ran (every d at least half of C1's median), 0 skipped (every d under
+/// a quarter of it), 1 mixed.
+fn verdict() -> Number {
+    if d.sorted()[0] >= 0.5 * ref { 2 } else if d.sorted()[2] < 0.25 * ref { 0 } else { 1 }
+}
+
+fn word(v: Number) -> String {
+    if v == 2 { "ran" } else if v == 0 { "skipped" } else { "mixed" }
+}
+
+fn rises() -> String {
+    format!("d {} {} {}", d[0], d[1], d[2])
+}
+
+/// A row with a simulator prediction (`sim`: 2 ran, 0 skipped).
+fn row(right: Bool, order: Number, bit: Number, id: String, sim: Number) {
+    let v = verdict();
+    if v == 1 {
+        show(right, order, format!("MIXED  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Yellow);
+    } else if v == sim {
+        show(right, order, format!("PASS  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn ctrl(right: Bool, order: Number, id: String, want: Number) {
+    let v = verdict();
+    if v == want && ref >= 30 {
+        show(right, order, format!("CONTROL ok  {}", id), format!("{}  {}  ({})", rises(), word(v), word(want)), Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), format!("{}  {}  ({})", rises(), word(v), word(want)), Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn mine(n: Number) -> Bool {
+    only_row == 0 || only_row == n
+}
+
+// The condition rows. Each changes only when the main rule moves its `k`.
+
+/// S12a: the first condition is false; the second reads k1.
+rule "S12a list, false first" when gate_closed == 1 && nwp(k1) != v0 {
+    x += 1;
+}
+
+/// S12c (control): the first condition is true; the second reads k2.
+rule "S12c list, true first" when gate_open == 1 && nwp(k2) != v0 {
+    x += 1;
+}
+
+/// S12r: the probe first, then the false condition: the written order that
+/// `condition-order` turns round.
+rule "S12r list, probe first" when nwp(k3) != v0 && gate_closed == 1 {
+    x += 1;
+}
+
+/// A21d: one condition holding an And whose left operand is False.
+rule "A21d one condition" when (f && nwp(k4) != v0) == tru {
+    x += 1;
+}
+
+rule "row 1: S12 A21" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("row 1 S12/A21   stage {}  (99 = done)", stage),
+        subheader: format!("{} pass {} fail  code {}  ctl {} ok {} bad", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    one = 1;
+    f = one > 5;
+    t = one > 0;
+    tru = one > 0;
+    hp = position_of(host_player());
+    spacers();
+
+    // ------------------------------------------------------- controls
+    stage = 1;
+    d = [];
+    for i in 0..3 {
+        before();
+        after();
+    }
+    let base = d;
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(1) {
+            r = nwp(i) != v0;
+        }
+        after();
+    }
+    ref = d.sorted()[1];
+    ctrl(false, 3, "C1  the probe alone", 2);
+    d = base;
+    ctrl(false, 2, "T0  nothing evaluated", 0);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(2) {
+            r = t && nwp(i) != v0;
+        }
+        after();
+    }
+    ctrl(false, 4, "C2  True && probe, in a value", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(3) {
+            r = nwp(i) != v0 && f;
+        }
+        after();
+    }
+    ctrl(false, 5, "C3  probe && False, in a value", 2);
+
+    // ------------------------------------------------------------ A21
+    stage = 2;
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(4) {
+            r = f && nwp(i) != v0;
+        }
+        after();
+    }
+    row(false, 6, 1, "A21a  False && probe, in a value", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(5) {
+            r = t || nwp(i) != v0;
+        }
+        after();
+    }
+    row(false, 7, 2, "A21b  True || probe, in a value", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(6) {
+            if f && nwp(i) != v0 {
+                x += 1;
+            }
+        }
+        after();
+    }
+    row(true, 2, 4, "A21c  If(False && probe)", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(7) {
+            k4 += 1;
+        }
+        after();
+    }
+    row(true, 3, 8, "A21d  one condition, False && probe", 2);
+
+    // ------------------------------------------------------------ S12
+    stage = 3;
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(8) {
+            k2 += 1;
+        }
+        after();
+    }
+    ctrl(true, 4, "S12c  list [True, probe]", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(9) {
+            k1 += 1;
+        }
+        after();
+    }
+    row(true, 5, 16, "S12a  list [False, probe]", 0);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(10) {
+            k3 += 1;
+        }
+        after();
+    }
+    row(true, 6, 32, "S12r  list [probe, False]", 2);
+    stage = 99;
+}

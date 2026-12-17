@@ -1,2 +1,6 @@
 file	sha256	source	compiler
 p8-leaver-heal.ow	dd2ffecb44e19a7d033d9b24e5f72af37438a0fe31d3b75e897abcbfdfbcabda	p8-leaver-heal.ovr	lib-entity 0fb6ad6, sha256 4603ff25d70362019d7a5f7eb732464bef4f3c24773e6dd9c87ef7e41022a83f
+s12-a21.ow	cc100adfc6738429d4bf01b24e2e91a9dbb7c4437b7b72cdeeae89742ff143da	s12-a21.ovr	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
+qs1-settings.ow	85a66472f304fbe88834f7005c7ae1e2fc04bbe7c0c1394f5d114cfa9b8a9ee5	qs1-settings.ovr	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
+g11-depth3.ow	ccfe72a60df716e73f5f2c04b307cd1755d6d7d0884874805d0cffe5a2b75125	g11-depth3.ovr (--no-opt)	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
+f1j-repeat.ow	8a9e7990c643347a72f97ca76739c78c9ae113fd26419ce2b28f911e78f6035e	f1j-repeat.ovr	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
