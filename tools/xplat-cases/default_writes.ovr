@@ -1,0 +1,26 @@
+// Session 2, 22 December 2026: a write hidden in a parameter's default, inside `if let` and `for x in`. By hand: the bound value and the loop's array are
+// those from before the body, as `let z = ..` and a copied array would give. `plain_*` say the same with the write in the open.
+global v: Option<Player> = None;
+global arr: Array<Number> = [];
+global seen: Array<Number> = [];
+global hits: Number = 0;
+fn clear_v() -> Number { v = None; 1 }
+fn clear_arr() -> Number { arr = []; 1 }
+fn grow_arr() -> Number { arr.push(9); 1 }
+fn note(x: Number = clear_v()) { hits += x; }
+fn note_arr(x: Number = clear_arr()) { hits += x; }
+fn note_grow(x: Number = grow_arr()) { hits += x; }
+fn deeper(x: Number = deeper_still()) { hits += x; }
+fn deeper_still(y: Number = clear_arr()) -> Number { y }
+struct S { hp: Number }
+impl S { fn m(self, x: Number = clear_v()) { hits += x; } }
+fn start() { v = Some(host_player()); arr = [1, 2, 3]; seen = []; hits = 0; }
+
+#[test] fn plain_if_let() { start(); if let Some(z) = v { v = None; assert(z == host_player()); hits = 5; } assert_eq(hits, 5); }
+#[test] fn default_in_if_let() { start(); if let Some(z) = v { note(); assert(z == host_player()); hits = 5; } assert_eq(hits, 5); }
+#[test] fn method_default_in_if_let() { start(); if let Some(z) = v { S { hp: 1 }.m(); assert(z == host_player()); hits = 5; } assert_eq(hits, 5); }
+#[test] fn plain_for() { start(); for x in arr { arr = []; seen.push(x); } assert_eq(seen, [1, 2, 3]); }
+#[test] fn default_in_for() { start(); for x in arr { note_arr(); seen.push(x); } assert_eq(seen, [1, 2, 3]); }
+#[test] fn nested_default_in_for() { start(); for x in arr { deeper(); seen.push(x); } assert_eq(seen, [1, 2, 3]); }
+#[test] fn growing_in_for() { start(); for x in arr { if hits < 5 { note_grow(); } seen.push(x); } assert_eq(seen, [1, 2, 3]); }
+#[test] fn given_value_runs_no_default() { start(); for x in arr { note_arr(2); seen.push(x); } assert_eq(seen, [1, 2, 3]); assert_eq(arr.len(), 3); assert_eq(hits, 6); }

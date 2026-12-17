@@ -1,0 +1,51 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(player)] fn f0() {
+    let mut v1 = feed;
+    for i2 in 0..2 {
+    return;
+    }
+    for i3 in 0..3 {
+    let mut v4 = i3;
+    v1 = (v1 + i3);
+    v1 = v1;
+    }
+    v1 = v1;
+    if v1 % 2 == 0 {
+    wait(0.5);
+    wait(0.5);
+    }
+    wait(0.5);
+}
+#[subroutine(global)] fn f1(p5: Number) -> Number {
+    note(p5);
+    if (p5 * 3 + 1) > p5 {
+    wait(0.1);
+    let mut v6 = p5;
+    }
+    if p5 > p5 {
+    wait(0.5);
+    }
+    note(p5);
+    if p5 % 2 == 0 {
+    if (p5 * 2 + 1) % 2 == 0 {
+    wait_until(feed > (p5 * 3 + 4) * 1000, 0.6);
+    } else {
+    note((p5 * 2 + 5));
+    }
+    } else {
+    }
+    (p5 * 2 + 7)
+}
+rule "r0" on each_player(team: Team1, player: Slot0) {
+    wait(0.9);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    for t0 in 0..2 {
+    feed = me;
+    start_rule(f0, StartRuleBehavior::DoNothing);
+    }
+}

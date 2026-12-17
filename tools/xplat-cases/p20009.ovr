@@ -1,0 +1,37 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0() {
+    let mut v1 = feed;
+    let l2 = [v1, (v1 * 2 + 6)];
+    note(l2[0] + l2[1]);
+    let mut q3 = [l2[1], (l2[0] + v1), l2[1]];
+    q3[1] = 2;
+    wait(0.4);
+    q3[1] += (l2[0] + l2[0]);
+    for eq3 in q3 { note(eq3); wait(0.2); note(eq3 + 1); }
+    wait(0.1);
+}
+fn f1() {
+    let mut v4 = feed;
+    wait(0.5);
+    wait(0.1);
+    let mut w5 = 0;
+    while w5 < 3 {
+    w5 += 1;
+    }
+}
+rule "r0" on each_player(team: All, player: Slot1) {
+    wait(0.1);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    for t0 in 0..2 {
+    feed = me;
+    f1();
+    feed = me;
+    f1();
+    }
+}

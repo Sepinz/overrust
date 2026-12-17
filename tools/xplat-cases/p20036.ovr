@@ -1,0 +1,78 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0() {
+    let mut v1 = feed;
+    note(v1);
+    for i2 in 0..1 {
+    let mut v3 = v1;
+    note(v3);
+    }
+    for i4 in 0..2 {
+    let mut w5 = 0;
+    while w5 < 3 {
+    w5 += 1;
+    let mut v6 = v1;
+    note(v6);
+    }
+    }
+    if (v1 / 5) % 2 == 0 {
+    note(v1);
+    } else {
+    }
+    let mut v7 = 1;
+    note(v7);
+    let mut q8 = [v1, (v1 + v7), v1];
+    q8[0] = (v1 + v1);
+    wait(0.4);
+    for eq8 in q8 { note(eq8);  note(eq8 + 1); }
+}
+#[subroutine(player)] fn f1() {
+    let mut v9 = feed;
+    let s10 = Pair { x: v9, y: v9 };
+    note(s10.x + s10.y);
+    let mut v11 = (s10.x + s10.x);
+    note(v11);
+    let mut v12 = v11;
+    note(v12);
+    v11 = (v12 + s10.y);
+}
+fn f2(p13: Number) -> Number {
+    let mut v14 = feed;
+    wait(0.1);
+    wait(0.3);
+    let mut v15 = v14;
+    note(v15);
+    4
+}
+rule "r0" on each_player(team: Team1, player: Slot0) {
+    wait(0.35);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f0, StartRuleBehavior::DoNothing);
+    wait(0.6);
+}
+rule "r1" on each_player(team: All, player: Slot0) {
+    wait(0.9);
+    let me = 200 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f0, StartRuleBehavior::DoNothing);
+    wait(0.6);
+    feed = me;
+    start_rule(f1, StartRuleBehavior::RestartRule);
+}
+rule "r2" on each_player(team: Team1, player: All) {
+    wait(0.1);
+    let me = 300 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    for t2 in 0..2 {
+    feed = me;
+    start_rule(f1, StartRuleBehavior::RestartRule);
+    wait(0.2);
+    feed = me;
+    note(f2(me) + me * 1000);
+    }
+}
