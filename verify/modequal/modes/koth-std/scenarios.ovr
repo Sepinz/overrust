@@ -1,0 +1,271 @@
+// Scenarios for examples/koth-std, run by verify/modequal (C3).
+//
+// Each `#[test]` here is one scenario of the plan
+// (docs/qualification/plans/e1-flagship.md, C3). The harness appends this
+// file to a copy of the mode's entry file, so the scenarios see the mode's
+// globals and player variables by name; the mode itself is not edited.
+// scenarios.toml beside it holds what the event log must show.
+//
+// The hill starts at (0, 0, 0) with radius 6. FAR is off the hill.
+
+const FAR: Vector = vector(100, 0, 100);
+
+fn place(p: Player, at: Vector) {
+    teleport(p, at);
+}
+
+/// Every player of the world off the hill.
+fn clear_hill() {
+    for p in all_players() {
+        teleport(p, FAR);
+    }
+}
+
+#[test(players: 12, seconds: 20)]
+fn scen_full_lobby() {
+    clear_hill();
+    wait(0.5);
+    for i in 0..3 {
+        place(players_in_slot(i, Team::Team1), vector(i, 0, 0));
+    }
+    wait(5);
+    assert_eq(number_of_players(Team::AllTeams), 12);
+    assert_eq(owner, 1, "three players capture in 4 s");
+    assert_eq(count1, 3);
+    assert_eq(count2, 0);
+    assert(!contested);
+    // 5 global texts and one personal HUD per player; the ring and the flag.
+    assert_eq(text_count(), 17);
+    assert_eq(entity_count(), 2);
+}
+
+#[test(players: 1, seconds: 30)]
+fn scen_one_player() {
+    let a = players_in_slot(0, Team::Team1);
+    place(a, vector(1, 0, 1));
+    wait(11);
+    assert_eq(owner, 1, "one player captures in 10 s");
+    wait(5);
+    assert(score1 >= 3, "the owner scores one point a second");
+    assert_eq(score2, 0);
+    assert_eq(leader, a);
+    assert(a.hill_time >= 14);
+    assert_eq(text_count(), 6);
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_bots_join_and_leave() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(a, vector(0, 0, 0));
+    place(b, FAR);
+    wait(3);
+    assert_eq(progress, 30);
+    // A bot of the other team joins on the hill: contested, no progress.
+    create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(1, 0, 0), vector(0, 0, 1));
+    wait(2);
+    assert_eq(number_of_players(Team::AllTeams), 3);
+    assert(contested, "a bot on the hill contests it");
+    let held = progress;
+    wait(2);
+    assert_eq(progress, held, "no progress while contested");
+    // It leaves: the capture goes on.
+    destroy_dummy_bot(Team::Team2, 3);
+    wait(1);
+    assert_eq(number_of_players(Team::AllTeams), 2);
+    assert(!contested);
+    wait(8);
+    assert_eq(owner, 1);
+    // A bot of the owner's team joins and leaves: nothing changes hands.
+    create_dummy_bot(Hero::Ana, Team::Team1, 3, vector(0, 0, 1), vector(0, 0, 1));
+    wait(2);
+    assert_eq(count1, 2);
+    destroy_dummy_bot(Team::Team1, 3);
+    wait(1);
+    assert_eq(count1, 1);
+    assert_eq(owner, 1);
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_capture() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(b, FAR);
+    place(a, vector(0, 0, 0));
+    wait(5);
+    assert_eq(capturer, 1);
+    assert(progress >= 40 && progress <= 60);
+    assert_eq(owner, 0);
+    wait(6);
+    assert_eq(owner, 1, "team 1 owns the hill");
+    assert_eq(capturer, 0);
+    assert_eq(progress, 0);
+    assert(a.on_hill);
+    wait(4);
+    assert(score1 >= 3);
+    assert_eq(score2, 0);
+    // Team 2 takes it over once team 1 has gone.
+    place(a, FAR);
+    place(b, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 2, "team 2 takes the hill");
+    assert(!a.on_hill);
+}
+
+#[test(players: 4, seconds: 30)]
+fn scen_contested() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    clear_hill();
+    place(a, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 1);
+    let s1 = score1;
+    place(b, vector(1, 0, 0));
+    wait(4);
+    assert(contested);
+    assert_eq(count1, 1);
+    assert_eq(count2, 1);
+    assert_eq(owner, 1, "contesting does not take the hill");
+    assert_eq(progress, 0);
+    assert(score1 <= s1 + 1, "no score while contested");
+    place(b, FAR);
+    wait(2);
+    assert(!contested);
+}
+
+#[test(players: 2, seconds: 60)]
+fn scen_overtime() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(b, FAR);
+    place(a, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 1);
+    place(b, vector(1, 0, 0));
+    wait(1);
+    set_match_time(20);
+    wait(1);
+    assert(overtime, "contested with under 30 s left is overtime");
+    assert(match_time() > 25, "overtime sets the clock to 30 s");
+    let left = hill_left;
+    assert(left > 0);
+    wait(5);
+    assert(overtime, "overtime lasts while contested");
+    place(b, FAR);
+    wait(1);
+    assert(!overtime, "overtime ends when the hill is no longer contested");
+    assert(hill_timer.seconds_left() <= left);
+    assert(!round.is_over());
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_match_end() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(b, FAR);
+    place(a, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 1);
+    score1 = WIN_SCORE - 2;
+    wait(4);
+    assert(round.is_over(), "the round ends at WIN_SCORE");
+    assert(score1 >= WIN_SCORE);
+    let final1 = score1;
+    wait(3);
+    assert_eq(score1, final1, "no score after the end");
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_match_end_team2() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(a, FAR);
+    place(b, vector(0, 0, 0));
+    wait(11);
+    assert_eq(owner, 2);
+    score2 = WIN_SCORE - 1;
+    wait(3);
+    assert(round.is_over());
+    assert(score2 >= WIN_SCORE);
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_time_up_draw() {
+    clear_hill();
+    wait(1);
+    set_match_time(2);
+    wait(4);
+    assert(round.is_over(), "the round ends when time is up");
+    assert_eq(score1, 0);
+    assert_eq(score2, 0);
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_leave_while_capturing() {
+    clear_hill();
+    create_dummy_bot(Hero::Ana, Team::Team1, 3, vector(0, 0, 0), vector(0, 0, 1));
+    wait(5);
+    assert_eq(capturer, 1);
+    assert(progress >= 30);
+    assert_eq(count1, 1);
+    destroy_dummy_bot(Team::Team1, 3);
+    wait(1);
+    assert_eq(count1, 0, "the leaver no longer holds the hill");
+    let held = progress;
+    wait(8);
+    assert_eq(owner, 0, "nobody captures after the capturer left");
+    assert_eq(progress, held, "progress stops when the capturer leaves");
+    assert_eq(number_of_players(Team::AllTeams), 2);
+}
+
+#[test(players: 2, seconds: 80)]
+fn scen_hill_moves() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(b, FAR);
+    place(a, vector(0, 0, 0));
+    wait(12);
+    assert_eq(owner, 1);
+    wait(50);
+    assert_eq(hill_index, 1, "the hill moves after HILL_TIME");
+    assert_eq(owner, 0, "a moved hill is neutral");
+    assert(!a.on_hill, "the old spot is not the hill");
+    assert_eq(entity_count(), 2, "the old ring and flag are replaced");
+    assert(a.hill_time >= 30);
+}
+
+#[test(players: 2, seconds: 20)]
+fn scen_streak_and_death() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    clear_hill();
+    for i in 0..STREAK_BONUS {
+        kill(b, a);
+        wait(0.1);
+        resurrect(b);
+        wait(0.1);
+    }
+    assert_eq(a.streak, STREAK_BONUS);
+    assert_eq(a.kills, STREAK_BONUS);
+    assert_eq(a.best_streak, STREAK_BONUS);
+    kill(a, b);
+    wait(2);
+    assert_eq(a.streak, 0, "dying ends the streak");
+    assert_eq(a.best_streak, STREAK_BONUS, "the best streak stays");
+    assert_eq(b.kills, 1);
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_bot_churn() {
+    clear_hill();
+    wait(1);
+    let before = text_count();
+    for i in 0..5 {
+        create_dummy_bot(Hero::Ana, Team::Team2, 3, FAR, vector(0, 0, 1));
+        wait(0.5);
+        destroy_dummy_bot(Team::Team2, 3);
+        wait(0.5);
+    }
+    assert_eq(text_count(), before, "a leaver's HUD text is not left behind");
+}

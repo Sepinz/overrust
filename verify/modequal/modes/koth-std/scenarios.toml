@@ -1,0 +1,213 @@
+# Scenarios of examples/koth-std for verify/modequal (C3 of docs/qualification/plans/e1-flagship.md).
+# Each [[scenario]] names a #[test] of scenarios.ovr (its final-state assertions) and what the event
+# log of its run must show (`[[scenario.log]]`, matched against `overrust trace --test NAME --values`).
+# A log expectation: action (exact Workshop name), text (substring of its arguments), thread, after /
+# before (seconds), min / max / count (count sets both; min is 1 by default).
+
+source = "scenarios.ovr"
+
+[mode]
+# Programs the resources are compared with, where the comparison is fair (the plan: "against koth-std
+# and against the original koth").
+against = ["bench/modes/koth/koth.ovr"]
+
+# Static-analysis findings explained (C4): "CODE@file:line" = "why it is not a hazard, and where that is
+# written down". Heuristic findings (`analyze --all`) are listed whether or not they are here.
+[explained]
+
+# Warnings at the default lint level that are justified (DX): "CODE@file:line" = "why".
+[warnings]
+
+# What the simulator cannot express of a plan scenario (reported under C3).
+[[gap]]
+scenario = "full lobby"
+what = "players do not move by themselves in the test world: a full lobby is 12 players placed by teleport, not 12 players playing; movement, abilities and line of sight are not simulated"
+
+[[gap]]
+scenario = "bots joining and leaving mid-round"
+what = "a dummy bot is a player the test makes and removes; a human player joining over the 21 to 26 ticks the game spreads them over is not modelled (players join one tick apart)"
+
+[[gap]]
+scenario = "overtime"
+what = "overtime is reached by `set_match_time(20)` from the test; the match clock running down 1200 s is not played through (it would only be slower)"
+
+[[gap]]
+scenario = "match end"
+what = "the score is set near WIN_SCORE by the test (the test writes the mode's global); `declare_team_victory` is logged but the game's end-of-match screens are not simulated"
+
+[[scenario]]
+test = "scen_full_lobby"
+covers = "full lobby"
+max_texts = 17
+max_entities = 2
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 captured the hill!"
+count = 1
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Time on hill"
+count = 12
+
+[[scenario]]
+test = "scen_one_player"
+covers = "one player"
+max_texts = 6
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 captured the hill!"
+count = 1
+[[scenario.log]]
+action = "Small Message"
+text = "You are on the hill"
+count = 1
+
+[[scenario]]
+test = "scen_bots_join_and_leave"
+covers = "bots joining and leaving mid-round"
+[[scenario.log]]
+action = "Small Message"
+text = "The hill is contested!"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 captured the hill!"
+count = 1
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Time on hill"
+count = 4
+
+[[scenario]]
+test = "scen_capture"
+covers = "a capture"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 captured the hill!"
+count = 1
+before = 12
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 captured the hill!"
+count = 1
+[[scenario.log]]
+action = "Play Effect"
+text = "Ring Explosion"
+count = 2
+
+[[scenario]]
+test = "scen_contested"
+covers = "contested hill"
+[[scenario.log]]
+action = "Small Message"
+text = "The hill is contested!"
+min = 2
+[[scenario.log]]
+action = "Play Effect"
+text = "Bad Explosion"
+min = 2
+[[scenario.log]]
+action = "Big Message"
+text = "captured the hill"
+count = 1
+
+[[scenario]]
+test = "scen_overtime"
+covers = "overtime"
+[[scenario.log]]
+action = "Big Message"
+text = "OVERTIME"
+count = 1
+[[scenario.log]]
+action = "Set Match Time"
+text = "30"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+max = 0
+
+[[scenario]]
+test = "scen_match_end"
+covers = "match end"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+count = 1
+
+[[scenario]]
+test = "scen_match_end_team2"
+covers = "match end (team 2)"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+
+[[scenario]]
+test = "scen_time_up_draw"
+covers = "match end (time up, draw)"
+[[scenario.log]]
+action = "Declare Round Draw"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+max = 0
+
+[[scenario]]
+test = "scen_leave_while_capturing"
+covers = "a player leaving while capturing"
+[[scenario.log]]
+action = "Big Message"
+text = "captured the hill"
+max = 0
+
+[[scenario]]
+test = "scen_hill_moves"
+covers = "the hill moves (HILL_TIME)"
+max_entities = 2
+[[scenario.log]]
+action = "Small Message"
+text = "The hill moves in 10 seconds"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "The hill has moved! (2 / 4)"
+count = 1
+[[scenario.log]]
+action = "Small Message"
+text = "30 seconds on the hill!"
+count = 1
+
+[[scenario]]
+test = "scen_streak_and_death"
+covers = "kill streak and death (players and combat)"
+[[scenario.log]]
+action = "Small Message"
+text = "kill streak"
+count = 1
+[[scenario.log]]
+action = "Set Move Speed"
+text = "115"
+count = 1
+[[scenario.log]]
+action = "Small Message"
+text = "was ended"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+min = 1
+
+[[scenario]]
+test = "scen_bot_churn"
+covers = "bots joining and leaving repeatedly (texts do not pile up)"
+max_texts = 8
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Time on hill"
+count = 7
