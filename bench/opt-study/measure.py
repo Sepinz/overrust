@@ -49,7 +49,7 @@ CONFIGS = {
     "cond-order": ["--experimental", "condition-order"],
 }
 PROTOS = ["dead-vars", "zero-vars", "const-globals", "const-globals-all", "const-settings",
-          "dead-vars+zero-vars+const-globals"]
+          "dead-vars+zero-vars+const-globals", "inline-subs"]
 WORLDS = ["default", "duel", "skirmish", "full", "brawl"]
 
 
@@ -182,6 +182,8 @@ def one(key: str, f: Path, a, scratch: Path) -> dict:
     exe, study = a.overrust, a.study
     d: dict = {"set": key.split(":")[0] if ":" in key else "corpus"}
     for name, flags in CONFIGS.items():
+        if name not in a.configs.split(","):
+            continue
         d[name] = {"stats": summary(stats(exe, f, flags)), "work": work(exe, f, flags) if a.work else None}
     if f.suffix == ".ovr":
         j = stats(exe, f, [], ("--variables", "--by-function", "--top", "0"))
@@ -200,7 +202,7 @@ def one(key: str, f: Path, a, scratch: Path) -> dict:
     w.mkdir(parents=True, exist_ok=True)
     try:
         ow = w / "default.ow"
-        r = run([exe, "compile", str(f), "-q", "-o", str(ow)], cwd=f.parent)
+        r = run([exe, "compile", str(f), "-q", "-o", str(ow), *CONFIGS[a.base]], cwd=f.parent)
         if r is None or r.returncode != 0 or not ow.exists():
             return d
         c = run([study, "census", str(ow)])
@@ -245,6 +247,8 @@ def main() -> int:
     ap.add_argument("--sets", default="public,workloads,corpus")
     ap.add_argument("--no-work", dest="work", action="store_false")
     ap.add_argument("--no-behaviour", dest="behaviour", action="store_false")
+    ap.add_argument("--base", default="default", help="configuration whose output the prototypes rewrite")
+    ap.add_argument("--configs", default=",".join(CONFIGS), help="configurations measured from source")
     ap.add_argument("--only", default="", help="substring filter on keys (testing)")
     ap.add_argument("-j", type=int, default=4)
     a = ap.parse_args()

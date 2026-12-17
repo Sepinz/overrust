@@ -32,6 +32,10 @@
 //! * `const-globals-all`: the same, whatever the elements;
 //! * `const-settings`: `const-globals-all`, and the constant may also be a
 //!   Workshop setting value (`Workshop Setting Integer(...)` etc.);
+//! * `inline-subs`: a subroutine with one `Call Subroutine` site (and no
+//!   `Start Rule`) is written in place of the call, if its body has no
+//!   `Abort`, `Loop`, counted jump, or `Break`/`Continue` outside a loop of
+//!   its own; not into a rule that jumps by counting actions;
 //! * `zero-vars`: a variable read but never written anywhere is read as
 //!   `0` (the game's initial value of a variable) and its declaration
 //!   goes.
@@ -64,6 +68,7 @@ fn main() {
                     "const-globals-all" => const_globals(&mut p, Tier::Pure, false, &mut rep),
                     "const-settings" => const_globals(&mut p, Tier::Settings, false, &mut rep),
                     "zero-vars" => zero_vars(&mut p, &mut rep),
+                    "inline-subs" => inline_subs(&mut p, &mut rep),
                     other => {
                         eprintln!("unknown variant {other}");
                         std::process::exit(2);
@@ -928,6 +933,155 @@ fn const_globals(p: &mut Program, tier: Tier, neutral_only: bool, rep: &mut BTre
 
 fn has_value_or_num(p: &Program, id: ExprId) -> bool {
     has_value(p, id) || matches!(p.expr(id), Expr::Num(_))
+}
+
+/// Whether `stmts` hold an action that means something else once moved out
+/// of a subroutine: `Abort`/`Loop` forms (they return from or loop the
+/// subroutine), `Break`/`Continue` outside a loop of the body, or counted
+/// jumps.
+fn body_unsafe(stmts: &[Stmt], in_loop: bool) -> bool {
+    let sp = Special::get();
+    if sp.counted_jumps(stmts) {
+        return true;
+    }
+    stmts.iter().any(|s| match s {
+        Stmt::Action { id, .. } => {
+            let i = catalog().action(*id).ident;
+            i.starts_with("abort")
+                || i.starts_with("loop")
+                || (!in_loop && (*id == sp.r#break || *id == sp.r#continue))
+        }
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            body_unsafe(then, in_loop)
+                || elifs.iter().any(|(_, b)| body_unsafe(b, in_loop))
+                || els.as_ref().is_some_and(|b| body_unsafe(b, in_loop))
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => body_unsafe(body, true),
+    })
+}
+
+/// `inline-subs`: a subroutine called from exactly one `Call Subroutine`
+/// (and never by `Start Rule`), not from itself, whose body has no action
+/// that means something else outside a subroutine, is written in place of
+/// its call; its rule and its name go. Not into a rule that jumps by
+/// counting actions.
+fn inline_subs(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
+    let sp = Special::get();
+    loop {
+        // Call sites per subroutine: (call subroutine, start rule).
+        let mut sites: HashMap<u8, (u32, u32)> = HashMap::new();
+        for r in &p.rules {
+            walk_stmts(&r.actions, &mut |s| {
+                if let Stmt::Action { id, args, .. } = s {
+                    for &x in args.iter() {
+                        if let Expr::SubRef(sub) = p.expr(x) {
+                            let e = sites.entry(sub.0).or_default();
+                            if *id == sp.call_subroutine {
+                                e.0 += 1;
+                            } else {
+                                e.1 += 1;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        let mut done = false;
+        for (ri, r) in p.rules.iter().enumerate() {
+            let EventHeader::Subroutine(s) = r.event else {
+                continue;
+            };
+            if sites.get(&s.0) != Some(&(1, 0)) || r.disabled || body_unsafe(&r.actions, false) {
+                continue;
+            }
+            // Only one rule may define it.
+            if p
+                .rules
+                .iter()
+                .filter(|q| matches!(q.event, EventHeader::Subroutine(t) if t == s))
+                .count()
+                != 1
+            {
+                continue;
+            }
+            // The caller.
+            let Some(ci) = p.rules.iter().position(|q| calls_sub(p, &q.actions, s)) else {
+                continue;
+            };
+            if ci == ri || sp.counted_jumps(&p.rules[ci].actions) {
+                continue;
+            }
+            let body = p.rules[ri].actions.clone();
+            let exprs = std::mem::take(&mut p.exprs);
+            let view = Program {
+                exprs,
+                ..Program::default()
+            };
+            let mut caller = std::mem::take(&mut p.rules[ci].actions);
+            splice_call(&view, &mut caller, s, &body);
+            p.exprs = view.exprs;
+            p.rules[ci].actions = caller;
+            p.rules.remove(ri);
+            if let Some(n) = p.subroutine_names.get_mut(s.0 as usize) {
+                *n = None;
+            }
+            bump(rep, "inline-subs:subroutines", 1);
+            done = true;
+            break;
+        }
+        if !done {
+            break;
+        }
+    }
+}
+
+fn calls_sub(p: &Program, stmts: &[Stmt], s: SubIdx) -> bool {
+    let sp = Special::get();
+    let mut hit = false;
+    walk_stmts(stmts, &mut |x| {
+        if let Stmt::Action { id, args, .. } = x {
+            if *id == sp.call_subroutine
+                && args.iter().any(|&a| matches!(p.expr(a), Expr::SubRef(t) if *t == s))
+            {
+                hit = true;
+            }
+        }
+    });
+    hit
+}
+
+fn splice_call(p: &Program, stmts: &mut Vec<Stmt>, s: SubIdx, body: &[Stmt]) {
+    let sp = Special::get();
+    let mut out = Vec::with_capacity(stmts.len() + body.len());
+    for mut x in std::mem::take(stmts) {
+        if let Stmt::Action { id, args, .. } = &x {
+            if *id == sp.call_subroutine
+                && args.iter().any(|&a| matches!(p.expr(a), Expr::SubRef(t) if *t == s))
+            {
+                out.extend(body.iter().cloned());
+                continue;
+            }
+        }
+        match &mut x {
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                splice_call(p, then, s, body);
+                for (_, b) in elifs.iter_mut() {
+                    splice_call(p, b, s, body);
+                }
+                if let Some(b) = els.as_mut() {
+                    splice_call(p, b, s, body);
+                }
+            }
+            Stmt::While { body: b, .. } | Stmt::For { body: b, .. } => splice_call(p, b, s, body),
+            Stmt::Action { .. } => {}
+        }
+        out.push(x);
+    }
+    *stmts = out;
 }
 
 fn zero_vars(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
