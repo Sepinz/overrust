@@ -274,6 +274,19 @@ Gaps, each with a program that kills the mutant (the unmutated build and rc.4 ag
 - M20 was a gap in the harness, not the generator: `verdicts`' E0476 place oracle crashed on a diagnostic with
   `"file": null`, so the fault came out as 4 harness errors and not as a finding (fixed: `c_verdicts.inside`).
 
+### Open gaps (tracked until closed)
+
+The owner accepted these three for 1.0.0-rc.5 (2026-12-17) because their programs behave correctly on the
+released build (`rc5-2526f6b0.exe`: `Global.o = 4;`, and the M21 test passes). They stay open until an oracle
+kills each mutant, and must be resolved in Phase III. Close one by adding the check, rerunning
+`mutate_src.py --only Mxx` to a kill, and moving the row from here to the kill matrix.
+
+| Gap | What is unguarded | The check it needs | Status |
+|---|---|---|---|
+| G-M16 | a method of an unused package's impl for a built-in type, called in the mode | a seeded `known` case that must compile (M16's program), or a `pkggraph` dimension judged against rc.4 | open |
+| G-M18 | visible impls of an unused package kept at all | the same case as G-M16 | open |
+| G-M21 | the rules of a package only tests use, which a test relies on | a `verdicts` (forge) helper package whose rule a test reads, or a `packages` test that reads a helper's rule | open |
+
 ## The release gate
 
     python -I verify/qual/run.py --candidate --exe PATH [--baseline rc4.exe] --out DIR
