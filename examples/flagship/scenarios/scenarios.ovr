@@ -402,3 +402,21 @@ fn scen_orbit() {
         "B is captured where it is now",
     );
 }
+
+// ------------------------------------------------------------------- links
+
+#[test(players: 2, seconds: 10)]
+fn scen_links() {
+    sc_live(ROUND_TIME);
+    sc_give(0, Owner::Team1);
+    sc_give(1, Owner::Team1);
+    draw_links();
+    assert_eq(links.len(), 1, "A-B");
+    wait(0.5);
+    sc_give(0, Owner::Neutral);
+    sc_give(2, Owner::Team2);
+    sc_give(1, Owner::Team2);
+    draw_links();
+    assert_eq(links.len(), 1, "B-C");
+    assert_eq(entity_count(), 2 * BEACONS + 1, "the A-B beam went");
+}
