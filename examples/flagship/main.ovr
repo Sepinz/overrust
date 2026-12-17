@@ -414,7 +414,7 @@ rule "On a beacon" on each_player(team: All, player: All)
 /// Gives `p` momentum: speed and an aura, for MOMENTUM_TIME seconds.
 fn grant_momentum(p: Player) {
     auras.release(p);
-    p.boost = Countdown::of(MOMENTUM_TIME);
+    p.boost.start(MOMENTUM_TIME);
     p.boosted = true;
     set_move_speed(p, MOMENTUM_SPEED);
     if load.allows(BUSY) && entities_fit(1, ENTITY_RESERVE) {
@@ -426,7 +426,6 @@ fn grant_momentum(p: Player) {
     }
 }
 
-#[allow(W0608)]
 rule "Momentum ends" on each_player(team: All, player: All) when boosted {
     while boost.is_running() {
         wait(boost.remaining(), WaitBehavior::AbortWhenFalse);
