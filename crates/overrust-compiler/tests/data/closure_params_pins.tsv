@@ -111,7 +111,7 @@ crates/overrust-compiler/tests/cases/sum.err.ovr	7fe231e0e9ab41b7:4738	7fe231e0e
 crates/overrust-compiler/tests/cases/sum.ovr	42d2ad76db3274d0:2334	42d2ad76db3274d0:2334
 crates/overrust-compiler/tests/cases/tail_if_branch_local.ovr	97084f3ae0fafc4c:2450	97084f3ae0fafc4c:2450
 crates/overrust-compiler/tests/cases/tail_if_caller_local.ovr	92c02260ec699250:6021	92c02260ec699250:6021
-crates/overrust-compiler/tests/cases/tail_if_effects.err.ovr	2cca10b1c53ef583:612	2cca10b1c53ef583:612
+crates/overrust-compiler/tests/cases/tail_if_effects.err.ovr	00c867bfe4ba9b17:482	00c867bfe4ba9b17:482
 crates/overrust-compiler/tests/cases/tail_if_effects.ovr	b682ffedf1be5aca:3224	b682ffedf1be5aca:3224
 crates/overrust-compiler/tests/cases/tour.ovr	6162e3e9b5eece69:1529	4311b1d5a9592b18:1568
 crates/overrust-compiler/tests/cases/traits.err.ovr	fe7b601a2abda7cd:3465	fe7b601a2abda7cd:3465

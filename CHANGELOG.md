@@ -32,21 +32,34 @@ version may change the language.
   text never followed `owner`. A function whose body can be written as one
   expression (`let`s of values, `if c { return a; }`, a final value, an
   `if`/`else` of values or of structs, a `match` or `if let` of values) is
-  now inlined
-  there as one, reading its arguments in place; a `match` or `if let` in
-  such an argument reads its scrutinee in place too. A helper that runs
+  now inlined there as one, reading its arguments in place; a `match` or
+  `if let` in such an argument reads its scrutinee in place too. So a
+  helper that ends with an `if let`, or with a `match` nested in its tail
+  (`if c { return a; } match o { .. }`), is now accepted in an argument
+  the game keeps evaluating; elsewhere it is still refused, as before
+  (E0462: it must end with a value). A helper that gives a struct or an
+  enum through a `match` or an `if let` is refused there too (E0335, with
+  no further error for the value). A helper that runs
   an action (a call with side effects, a `?`) keeps its statements, so a
   `let` read after such a call keeps the value from before it. A
   parameter or `let` that is not a plain read (a variable, a constant)
   and is read more than once, or is random, is still computed once, so
   the inlined expression never repeats a computation (a field of a
-  struct counts its own reads; a random field read twice is drawn once
-  everywhere now, not only in live arguments). Programs with such a
+  struct counts its own reads). Programs with such a
   helper in a HUD text, an effect, a chase, a `start_*` action or a
   `wait_until` condition compile differently there; others are
   unchanged. tests/behaviour/live_helpers.ovr and live_order.ovr check 13
   cases in every mode, and tests/live_args.rs every argument of every
   such action.
+* **Fixed: a random field of a struct read twice in a helper was drawn
+  twice.** In `fn diff(p: P) -> Number { p.a - p.a }` called as
+  `diff(P { a: random_real(0, 1), b: 0 })`, each read of `p.a` was its own
+  `Random Real`, so the result was not 0. A random field of a struct
+  parameter or `let` that the helper reads more than once is now drawn
+  once into a variable, as a random scalar argument already was, in every
+  argument, not only in those the game keeps evaluating (found in the
+  review of the fix above). tests/behaviour/live_order.ovr checks it in
+  live arguments in every mode, and tests/live_args.rs in an assignment.
 
 ### Added: warnings
 

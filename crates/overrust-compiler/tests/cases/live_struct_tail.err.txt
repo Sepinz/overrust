@@ -1,0 +1,8 @@
+error[E0335]: an `if let` cannot produce a struct value yet
+  --> live_struct_tail.err.ovr:10:5
+   |
+10 |     if let Some(_x) = o { P { a: z, b: 1 } } else { P { a: 2, b: 2 } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use an `if let` statement that assigns a variable
+

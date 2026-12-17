@@ -442,24 +442,16 @@ impl Lowerer<'_> {
             }
             // A `match` or an `if let` does not produce a struct value in
             // this release (E0335, as in an expression).
-            StmtKind::Match { .. } if agg => {
-                self.err(
-                    "E0335",
-                    "a `match` cannot produce a struct value yet",
-                    s.span,
-                )
-                .with_help("use `if` / `else`, or a `match` statement that assigns a variable");
-                Val::S(self.b.null(), Type::ERROR)
-            }
-            StmtKind::If { .. } if agg => {
-                self.err(
-                    "E0335",
-                    "an `if let` cannot produce a struct value yet",
-                    s.span,
-                )
-                .with_help("use an `if let` statement that assigns a variable");
-                Val::S(self.b.null(), Type::ERROR)
-            }
+            StmtKind::Match { .. } if agg => self.refuse_struct_tail(
+                s,
+                "a `match` cannot produce a struct value yet",
+                "use `if` / `else`, or a `match` statement that assigns a variable",
+            ),
+            StmtKind::If { .. } if agg => self.refuse_struct_tail(
+                s,
+                "an `if let` cannot produce a struct value yet",
+                "use an `if let` statement that assigns a variable",
+            ),
             StmtKind::If {
                 cond,
                 then,
@@ -494,6 +486,28 @@ impl Lowerer<'_> {
         };
         self.cur_src = outer;
         v
+    }
+
+    /// E0335 for a tail `s` that would give a struct through a `match` or
+    /// an `if let`. It is not lowered, so the names it reads are counted
+    /// as read: an unused-variable warning (W0108) would be false.
+    fn refuse_struct_tail(&mut self, s: &Stmt, msg: &str, help: &str) -> Val {
+        self.err("E0335", msg, s.span).with_help(help);
+        let mut names = Vec::new();
+        self.stmts_any(std::slice::from_ref(s), &mut |l, e| {
+            match &l.ast.expr(e).kind {
+                ExprKind::Name(i) => names.push(i.sym),
+                ExprKind::Path(segs) if segs.len() == 1 => names.push(segs[0].sym),
+                _ => {}
+            }
+            false
+        });
+        for n in names {
+            if let Some((_, decl)) = self.lookup_decl(n) {
+                self.read_decls.extend(decl);
+            }
+        }
+        Val::S(self.b.null(), Type::ERROR)
     }
 
     /// `c ? a : b` for values of an [`expressible`] body (field by field

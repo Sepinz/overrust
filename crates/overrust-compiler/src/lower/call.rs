@@ -1886,7 +1886,9 @@ impl<'a> Lowerer<'a> {
                 if rt.is_struct() && stmts.last().is_some_and(is_value_match) {
                     d.help.push(STRUCT_TAIL_MATCH.into());
                 }
-            } else {
+            } else if result.ty() != Type::ERROR {
+                // An error value stays one: retyped, it would be reported
+                // again where it is used (E0313).
                 self.check_val(rt, &result, sp);
                 result = match result {
                     Val::S(e, _) => Val::S(e, rt),
