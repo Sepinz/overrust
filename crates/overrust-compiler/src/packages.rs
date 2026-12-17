@@ -536,6 +536,21 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
             && !used[usize::from(p)]
             && !by_name.contains_key(&(p, ty.sym))
         {
+            // Only for a type the build can have: a built-in one (`Number`,
+            // `Vector`), or one of a package the build uses, std modules
+            // included. A type of an unused package or std module is not
+            // kept, and an impl for it would not compile (round 10).
+            let item = pk.resolve(ty.sym, ty.span, |q, s| by_name.contains_key(&(q, s)));
+            let can_have = match item.and_then(|k| by_name.get(&k)) {
+                Some(&t) => {
+                    let q = usize::from(pk.of(ast.items[t].span));
+                    q == 0 || used[q]
+                }
+                None => crate::types::builtin_type(int.resolve(ty.sym)).is_some(),
+            };
+            if !can_have {
+                continue;
+            }
             visible.push(i);
             visible.extend(resolve(*tr));
         }

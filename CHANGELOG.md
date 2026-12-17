@@ -192,7 +192,13 @@ initial value, in a parameter's default or as `Self::f(..)`.
   `let` (text only; also in 1.0.0-rc.4; review N8). Its `impl Trait for
   T` of a type it does not declare stays, as such a method can be called
   without naming the package, but nothing of the package ships for it
-  unless the mode reaches it otherwise, as in 1.0.0-rc.4.
+  unless the mode reaches it otherwise, as in 1.0.0-rc.4; it stays only
+  for a built-in type or a type of a package or std module the build
+  uses. Such
+  an impl's method names still count where the mode's methods are matched
+  by name, so an unused dependency that implements a method of the same
+  name for a type the mode uses can still change a `let` (text only,
+  behaviour the same; as in 1.0.0-rc.4).
   The check that a test's build holds the mode as shipped is now exact:
   every rule byte for byte, and every variable and subroutine of the mode
   with its number and name (compiler-made names were numbered anew in
@@ -439,6 +445,12 @@ None of these gives wrong output.
   globals: the package counts as unused, so its globals are not kept.
   A `use` alone does not count; name something of the package
   (`tk::f()`, or `use tk::f;` and a call of `f`). In 1.0.0-rc.4 too.
+* N10: two traits that give one type methods of the same name (`impl
+  KitT for Vector` and `impl TkT for Vector`, each with `fn gett`) are
+  refused (E0303, "defined more than once"), also when they come from
+  dependencies the mode does not use: a declared but unused dependency
+  can stop the mode compiling. Rename one method, or leave out the
+  dependency the mode does not need. In 1.0.0-rc.4 too.
 * The debugger (`overrust debug --test`, and editors through the debug
   adapter) runs a test compiled with the whole program, with debug
   information, not on the mode as `compile` gives it as `overrust test`

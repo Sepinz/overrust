@@ -614,3 +614,115 @@ fn a_visible_impl_ships_nothing_of_an_unused_package() {
         }
     }
 }
+
+/// Round 10: an unused package's `impl Trait for T`, where another
+/// package declares `T`, keeps `T` with it, so the build still compiles,
+/// and ships nothing: the output is the mode's alone, as in 1.0.0-rc.4.
+#[test]
+fn a_visible_impl_for_another_package_s_struct_compiles() {
+    let s = Sandbox::new("visible-foreign");
+    for d in ["kit", "mid", "tk", "m"] {
+        std::fs::create_dir_all(s.path(d)).unwrap();
+    }
+    let toml = |name: &str, entry: &str, deps: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\n\
+             entry = \"{entry}\"\n\n[dependencies]\n{deps}"
+        )
+    };
+    let dep = |n: &str| format!("{n} = {{ path = \"../{n}\" }}\n");
+    s.write("kit/overrust.toml", &toml("kit", "lib.ovr", ""));
+    s.write(
+        "kit/lib.ovr",
+        "use std::round::Round;\npub struct KitS { n: Number }\n\
+         pub fn kmk() -> Number { return 1; }\n\
+         pub fn kr() -> Number { let r = Round::new(); return r.number(); }\n",
+    );
+    std::fs::create_dir_all(s.path("other")).unwrap();
+    s.write("other/overrust.toml", &toml("other", "lib.ovr", ""));
+    s.write(
+        "other/lib.ovr",
+        "pub struct KitS { n: Number }\n\
+         impl KitS { pub fn zz(self) -> Number { return self.n * 2; } }\n",
+    );
+    s.write("mid/overrust.toml", &toml("mid", "lib.ovr", &dep("kit")));
+    s.write(
+        "mid/lib.ovr",
+        "use kit::KitS;\npub struct MidS { k: KitS }\n",
+    );
+    let compile = |deps: &str, main: &str| -> Result<String, String> {
+        s.write("m/overrust.toml", &toml("m", "main.ovr", deps));
+        s.write("m/main.ovr", main);
+        let o = s.run("m", &["compile", "-q", "--offline", "-o", "out.ow"]);
+        if o.status.success() {
+            Ok(s.read("m/out.ow"))
+        } else {
+            Err(String::from_utf8_lossy(&o.stderr).into_owned())
+        }
+    };
+    let plain = "global o: Number;\nrule \"r\" { o = 9; }\n";
+    let uses_kit = "global o: Number;\nrule \"r\" { o = kit::kmk(); }\n";
+    let tk_kit = |body: &str| {
+        format!(
+            "use kit::KitS;\npub trait KT {{ fn zz({body}) -> Number; }}\n\
+                 impl KT for KitS {{ fn zz({body}) -> Number {{ return 1; }} }}\n"
+        )
+    };
+    let round = "use std::round::Round;\npub trait KT { fn zz(self) -> Number; }\n\
+                 impl KT for Round { fn zz(self) -> Number { return 1; } }\n"
+        .to_string();
+    let uses_round = "use std::round::Round;\nglobal o: Number;\n\
+                      rule \"r\" { let r = Round::new(); o = r.number(); }\n";
+    let own_kits = "global o: Number;\nstruct KitS { n: Number }\n\
+                    impl KitS { fn zz(self) -> Number { return self.n * 2; } }\n\
+                    rule \"r\" { let a = KitS { n: 3 }; o = a.zz() + a.n; }\n";
+    let other_kits = "use other::KitS;\nglobal o: Number;\n\
+                      rule \"r\" { let a = KitS { n: 3 }; o = a.zz() + a.n; }\n";
+    let uses_kr = "global o: Number;\nrule \"r\" { o = kit::kr(); }\n";
+    let cases: Vec<(String, String, String, &str)> = vec![
+        // (tk's deps, tk's source, the mode's other deps, the mode)
+        (dep("kit"), tk_kit("self"), String::new(), plain),
+        (
+            dep("kit"),
+            tk_kit("self").replace("zz", "kv"),
+            String::new(),
+            plain,
+        ),
+        (dep("kit"), tk_kit("&mut self"), String::new(), plain),
+        (
+            dep("mid"),
+            "use mid::MidS;\npub trait KT { fn zz(self) -> Number; }\n\
+             impl KT for MidS { fn zz(self) -> Number { return 2; } }\n"
+                .to_string(),
+            String::new(),
+            plain,
+        ),
+        (dep("kit"), tk_kit("self"), dep("kit"), uses_kit),
+        // The mode, or a package it uses, declares a `KitS` of its own
+        // (with a `zz` of its own): tk's impl is for kit's, which is unused.
+        (dep("kit"), tk_kit("self"), String::new(), own_kits),
+        (dep("kit"), tk_kit("&mut self"), String::new(), own_kits),
+        (dep("kit"), tk_kit("self"), dep("other"), other_kits),
+        (dep("kit"), tk_kit("&mut self"), dep("other"), other_kits),
+        // A std type: of a module nothing uses, of one the mode uses, and
+        // of one only a used package uses; then a built-in type.
+        (String::new(), round.clone(), String::new(), plain),
+        (String::new(), round.clone(), String::new(), uses_round),
+        (String::new(), round, dep("kit"), uses_kr),
+        (
+            String::new(),
+            "pub trait KT { fn zz(self) -> Number; }\n\
+             impl KT for Vector { fn zz(self) -> Number { return self.x; } }\n"
+                .to_string(),
+            String::new(),
+            plain,
+        ),
+    ];
+    for (tk_deps, tk, other, main) in cases {
+        s.write("tk/overrust.toml", &toml("tk", "lib.ovr", &tk_deps));
+        s.write("tk/lib.ovr", &tk);
+        let alone = compile(&other, main).expect("compiles without tk");
+        let with = compile(&format!("{other}{}", dep("tk")), main);
+        assert_eq!(with.as_deref(), Ok(alone.as_str()), "{tk}");
+    }
+}
