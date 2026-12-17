@@ -29,8 +29,9 @@ and the exact commands: `C:\OverRust-durable\evidence\phase3-opt\2026-12-17\RESU
    120 or more player variables. Removing variables nothing reads
    (`dead-vars`, prototyped) frees 40 globals and 38 player variables over
    26 programs and saves 0.19% of the elements, behaviour the same in the
-   simulator; on the eight programs at 120+ globals it frees 0, 0, 0, 0, 1,
-   1, 1 and 8. Constant globals (`const-globals`) free almost nothing. Only
+   simulator on 25 of 26 (one unexplained difference, section 5); with
+   `zero-vars` and `const-globals` added, the eight programs at 120+
+   globals get 0, 0, 0, 0, 1, 1, 1 and 7 back. Constant globals (`const-globals`) free almost nothing. Only
    author-declared sharing (F1) can reach the rest.
 4. **Server work in the corpus is 81% condition values** (registered work
    units, on-change-strict). The existing experimental `condition-order`
@@ -39,8 +40,9 @@ and the exact commands: `C:\OverRust-durable\evidence\phase3-opt\2026-12-17\RESU
    No element-saving rewrite measured here moves work by more than 0.4%.
 5. **Subroutines.** Two corpus programs use 100+ of the 128 subroutines;
    57% of the subroutines that are called have one call site. Inlining those
-   (`inline-subs`, prototyped) frees subroutine slots for outlining and F2
-   at a small element gain (-0.10%).
+   (`inline-subs`, prototyped) frees 292 subroutines in 28 programs
+   (112 to 74 and 113 to 75 on the two fullest) for outlining and F2, at a
+   small element gain (-0.09%), behaviour the same on 28 of 28.
 6. **F2 has a measurable case in library-heavy OverRust programs**: in the
    `std`-based examples, functions with statement bodies inlined two or
    more times hold up to half of the program (`examples/ui`: an upper bound
@@ -299,14 +301,21 @@ and work are against the default goal on the 48 corpus programs (work: the
 | O1 | **Outline under the default goal** at the balanced rate (the existing pass, `--experimental outline`) | 37 | **-16,988 (-2.91%)** | 0 | +1 per outlined sequence, from the 128 | +3,659 (+0.06%); calls/s 5,574 to 9,233 | same (P1b step 1 and G1-G10) | profiles each program (rate > 0); size study: 1.27x the default goal under size; needs a quiet-machine timing | F3: the load of `Call Subroutine` (bound from v0.9: at most ~0.03 load per 1,000 calls/s, so <= ~0.11 load summed over the three scenarios) | F7 (P5) |
 | O2 | **`condition-order`** (existing) | 8 changed in elements; work on all | +37 (+0.01%) | 0 | 0 | **-1,182,491 (-20.56%)** | unchanged by construction (only order of conditions that draw nothing) | profiles each program | S12/A21: does the game stop at the first false condition, and does it save load? | F7 / load |
 | O3 | size-forms (Session 1, in progress) on top of `--goal size` | 40 | -11,303 more (-1.94 points; -4.94% in all) | 0 | 0 | -1,362 | (Session 1) | | F1, F2, F5 (size study section 8) | F4 (P1b 2-4) |
-| O5 | **`dead-vars`**: drop every write of a variable nothing reads, and its name | 26 | -1,096 (-0.19%) | **-40 globals, -38 player** | 0 | -113.5 | same on 25 of 26 in rc.5's simulator, 26 of 26 with the stream guard (below) | one pass over the program per fixpoint round | none for the game (an unread variable is unobservable in play); the Inspector shows fewer variables | new (F1/F5 neighbour) |
-| O6 | **`inline-subs`**: write a subroutine with one call site in place of the call | 28 | -572 (-0.10%) | 0 | **frees 1 per inlined subroutine** (see RESULT) | -598 | same on 28 of 28 | linear | none beyond A10 (a subroutine sees its caller's event values); guards below | F2 enabler |
+| O5 | **`dead-vars`**: drop every write of a variable nothing reads, and its name | 26 | -1,084 (-0.19%) | **-39 globals, -38 player** | 0 | -113.5 | same on 25 of 26; one unexplained difference (section 5) | one pass over the program per fixpoint round | none expected (an unread variable is unobservable in play), but the one difference must be explained first; the Inspector shows fewer variables | new (F1/F5 neighbour) |
+| O6 | **`inline-subs`**: write a subroutine with one call site in place of the call | 28 | -535 (-0.09%) | 0 | **-292** (two fullest: 112 to 74, 113 to 75) | -597 | same on 28 of 28 | linear | none beyond A10 (a subroutine sees its caller's event values); guards below | F2 enabler |
 | O7 | `const-settings`: a global set once in the first rule to a Workshop setting (or constant) is read as that value | 16 | +2,772 (+0.48%) | **-292 globals** | 0 | +24,845 (+0.43%) | same on 16 of 16 | linear | **Q-S1**: may one Workshop setting (same name and category) appear at several places, and does the lobby show it once with every place reading the lobby value? | F1 alternative |
 | O9 | `zero-vars`: a variable read but never written is read as 0 | 18 | -103 (-0.02%) | -10 globals, -33 player | 0 | -1,901 | same on 18 of 18 | linear | none (initial value 0) | new |
 | O10 | `const-globals` (pure constants, element-neutral only) | 7 | -24 (0.00%) | -9 globals | 0 | +57 | same on 7 of 7 | linear | none | negative |
 
+Combined `dead-vars` + `zero-vars` + `const-globals`: 36 programs, -1,209
+(-0.21%), -58 globals, -71 player variables, same on 35 of 36 (the same
+program as O5).
+
 Public set (130 programs, 99,815 elements): `dead-vars` -1,875 (-1.88%),
--131 globals, -22 player variables, same on 64 of 64; `inline-subs` -70;
+-131 globals, -22 player variables, same on 64 of 64 (on the examples:
+`koth-std` -2 globals -1 player, `entity` -2 globals, `demo` -3 globals,
+`ui` -1 global; most of the rest are tests); `inline-subs` -67, 34
+subroutines;
 `const-globals` -155 for -37 globals; `zero-vars` -76. Workloads: `dead-vars`
 -27.2% is an artefact: the benchmark programs keep their results in
 variables that only the harness reads.
@@ -331,7 +340,7 @@ variables that only the harness reads.
   element-neutral at best.
 - Constant pooling and rule merging (O11, O8) are small or trade variables.
 - On the programs that need variables (120+ globals), `dead-vars`,
-  `zero-vars` and `const-globals` together free 0, 0, 0, 0, 1, 1, 1 and 8
+  `zero-vars` and `const-globals` together free 0, 0, 0, 0, 1, 1, 1 and 7
   globals, and O7 none: automatic analysis cannot replace F1 there.
 
 ## 4. Server cost on the fitted table (secondary)
@@ -385,21 +394,39 @@ dead one dies next).
   `Else`: removing an action moves the target); a write in a `For` (the loop
   needs its variable); an `If` emptied by the removal goes only if its
   condition draws nothing random.
-- Kept for the differential check only: a write whose value draws a random
-  number or a value the simulator stands in for from a stream (`Ammo`,
-  `Max Ammo`, `Objective Position`, `Direction From Angles`: size study,
-  section 4). Without that guard one corpus program differed in a final
-  variable, and the removed writes held `Direction From Angles`; with it,
-  same on all. `Chase` and `Stop Chasing` of an unread variable are kept too
-  (variant `dead-vars-chase` drops them: two corpus programs then differ
-  only because the simulator lists a chase as an effect; the game cannot
-  see one).
+- Kept as well: a write whose value draws a random number (the simulator's
+  random stream would move), and, as a precaution that turned out not to
+  matter, one reading `Ammo`, `Max Ammo`, `Objective Position` or
+  `Direction From Angles` (rc.5's stand-ins are hashed from the value and
+  its arguments, not drawn in order: `sim/oracle.rs`). `Chase` and `Stop
+  Chasing` of an unread variable are kept too (variant `dead-vars-chase`
+  drops them: two corpus programs then differ only because the simulator
+  lists a chase as an effect; the game cannot see one).
+- **One unexplained difference** (corpus program #51 by the sorted
+  anonymous index). What was established, without opening it: seven
+  globals are removed (one write each); the difference needs all seven
+  removals (any six give the same behaviour, any one alone too); it is not
+  the names (with the names kept and only the writes removed, it stays); the
+  effects are identical in all five worlds for the whole run; two kept
+  global variables end as an empty array in the original and 0 in the
+  rewrite, from tick 64 (just after 1 s) on. The removed values are
+  constants (`Empty Array`, `Null`, `True`, a `Custom String` and a
+  `Workshop Setting Integer`). The program draws random numbers (50
+  `Random` values) and has 344 `Wait`s, 142 `Wait Until`s and `Skip If`s
+  (its rules with counted jumps are left alone). rc.5 has no per-thread
+  action quantum and no seed option, so the cause is open: a simulator
+  artefact of how many actions a tick runs, or a real effect of action
+  counts on order within a tick. A shipping `dead-vars` must explain this
+  first (Session 1: `simulate` it against the original and bisect with
+  `OPT_STUDY_DEAD_MASK`, which the tool supports).
 - Trade-off: the Inspector, `simulate` and `compare` show fewer variables;
   a program that keeps results only for inspection (the workloads) loses
   them. A shipping version needs a note in `stats --variables` and a way to
   keep a variable (an attribute).
 
-**`inline-subs`.** A subroutine with exactly one `Call Subroutine` site, no
+**`inline-subs`.** Result: 28 corpus programs, -535 elements, 292
+subroutines freed, work -597 units (the calls), behaviour the same on 28
+of 28. A subroutine with exactly one `Call Subroutine` site, no
 `Start Rule`, not calling itself, is written where it is called; its rule
 and name go.
 - Sound: `Call Subroutine` runs the body to its end in the caller's thread
@@ -454,7 +481,8 @@ Nothing here assumed an answer: O5, O6, O9 and O10 need none.
    get almost nothing from the automatic analyses. Ship `dead-vars` (with an
    opt-out) for the general case and as the library-state answer, and
    report write-only and never-written variables in `stats --variables`
-   now (cheap, report-only).
+   now (cheap, report-only). The one unexplained difference (section 5)
+   comes first.
 4. **F2 with parameters, sized by the `std` examples**; prepare the 128
    budget with `inline-subs` where programs approach it.
 5. Fix `stats` for OverPy sources (player variables, subroutines).

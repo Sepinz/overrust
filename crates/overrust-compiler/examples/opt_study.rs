@@ -23,10 +23,14 @@
 //!   every action that writes it (`Set`, `Modify`, at-index forms)
 //!   and its declaration (`dead-vars-chase`: also `Chase` and `Stop
 //!   Chasing`, which the simulator lists as effects); not in rules that jump
-//!   by counting actions; a write whose value draws a random number, or a
-//!   value the simulator stands in for from a stream (`Ammo`, `Max Ammo`,
-//!   `Objective Position`, `Direction From Angles`), is kept (the game
-//!   cannot tell, the simulator's streams can);
+//!   by counting actions; a write whose value draws a random number is
+//!   kept (the simulator's random stream would move), and, as a precaution
+//!   (rc.5's stand-ins are hashed, not drawn in order), one reading `Ammo`,
+//!   `Max Ammo`, `Objective Position` or `Direction From Angles`.
+//!   Diagnosis: `OPT_STUDY_DEAD_MASK="0:3,1:7"` limits it to those
+//!   variables (scope 0 global, 1 player; by index),
+//!   `OPT_STUDY_KEEP_NAMES` keeps the declarations, `OPT_STUDY_KINDS` adds
+//!   the kinds of the removed values and the removed indices to the report;
 //! * `const-globals`: a global set exactly once, to a constant, at the top
 //!   of the first non-subroutine rule (`Ongoing - Global`, no conditions),
 //!   before any wait, call or jump, and read nowhere before that, is
@@ -727,6 +731,7 @@ fn dead_vars(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
                 .iter()
                 .filter(|(_, u)| u.reads == 0 && u.writes > 0 && u.other == 0)
                 .map(|(i, _)| *i)
+                .filter(|i| dead_allowed(k, *i))
                 .collect();
             v.sort_unstable();
             v
@@ -769,10 +774,16 @@ fn dead_vars(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
                 if kept[k].contains(&v) {
                     continue;
                 }
+                if std::env::var_os("OPT_STUDY_KEEP_NAMES").is_some() {
+                    continue;
+                }
                 if let Some(n) = names.get_mut(v as usize) {
                     if n.is_some() {
                         *n = None;
                         changed = true;
+                        if std::env::var_os("OPT_STUDY_KINDS").is_some() {
+                            bump(rep, &format!("dead-vars:index:{k}:{v}"), 1);
+                        }
                         bump(
                             rep,
                             if k == 0 {
@@ -789,6 +800,16 @@ fn dead_vars(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
         if !changed {
             break;
         }
+    }
+}
+
+/// Diagnosis only: `OPT_STUDY_DEAD_MASK="0:3,1:7"` limits `dead-vars` to
+/// those variables (scope 0 global, 1 player; by index), to find which
+/// removal a behaviour difference comes from without naming anything.
+fn dead_allowed(k: usize, i: u16) -> bool {
+    match std::env::var("OPT_STUDY_DEAD_MASK") {
+        Ok(m) => m.split(',').any(|x| x == format!("{k}:{i}")),
+        Err(_) => true,
     }
 }
 
