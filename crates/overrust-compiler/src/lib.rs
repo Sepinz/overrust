@@ -1506,11 +1506,10 @@ fn optimize_passes(
         }
     }
     // Last: the shorter forms are not numbers any pass above can fold.
-    // `--goal size` leaves out an array that is evaluated again and again.
+    // Only the flag: whether the game's profanity masking changes the value
+    // of a split piece is not read (Q-P1), so `--goal size` does not pack.
     if opts.experimental.pack_strings {
         packstrings::run(prog, false);
-    } else if size_forms {
-        packstrings::run(prog, true);
     }
     // `--goal size`: the `slot` context alone, in the slots and with the
     // values read in game (`read_slots::READ`, `num.bool-argument`). The

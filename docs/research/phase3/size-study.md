@@ -955,6 +955,17 @@ unread rows (`world.alive-other`). `pack-strings` stays size-only: the load of
 
 ### 10.9 The review's findings and what was done
 
+**Decision after the review (2026-12-17): `pack-strings` is out of `--goal
+size`.** It stays as `--experimental pack-strings`, which packs everything that
+qualifies, until Q-P1 is read in game. It saved 24 corpus elements under
+`--goal size` (step 4) against a risk of wrong output nobody has measured. The
+loop and re-evaluation guards below stay in the pass (`run(.., skip_hot)`) and
+in its tests, but no goal calls them. Everything in 10.3 to 10.8 that says
+step 4 is the figure before this decision; the final `--goal size` figures are
+those of step 3: corpus 561,626 (-3.74%), 23 workloads 23,778, size examples
+2,124, examples 2,149.
+
+
 - **D1** (the allow-all): inverted, 10.2, with a catalog-wide test.
 - **D2** (coercion under a derived entry): the simulator coerces only the read
   slots and values; the rest is `num.bool-argument-other`, assumed.

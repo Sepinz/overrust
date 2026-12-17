@@ -208,24 +208,16 @@ rule "Loops" on each_player(team: All, player: All) when n < 9 {
 }
 "#;
 
+// Q-P1: whether the game's profanity masking changes the value of a split
+// piece is not read, so `--goal size` does not pack string tables; the flag
+// does, and packs them all.
 #[test]
-fn goal_size_packs_a_string_table_unless_it_is_evaluated_again_and_again() {
+fn goal_size_does_not_pack_string_tables_the_flag_does() {
     let o = size_out(TABLES);
-    // The table of a rule that runs once is one split text.
-    assert!(
-        o.contains("String Split(Custom String(\"Alpha one0Bravo two"),
-        "{o}"
-    );
-    assert!(!o.contains("Custom String(\"Alpha one\")"), "{o}");
-    // A While, a closure and a rule that loops keep their arrays.
-    for k in ["While one", "Inner one", "Loops one"] {
-        assert!(o.contains(&format!("Custom String(\"{k}\")")), "{k}: {o}");
-        assert!(!o.contains(&format!("{k}0")), "{k}: {o}");
-    }
-    // The array a closure runs over is evaluated once: packed.
-    assert!(o.contains("Closure one0Closure two"), "{o}");
-    // The flag packs them all, as it did.
+    assert!(!o.contains("String Split"), "{o}");
+    assert!(o.contains("Custom String(\"Alpha one\")"), "{o}");
     let f = out(TABLES, "pack-strings");
+    assert!(f.contains("Alpha one0Bravo two"), "{f}");
     assert!(f.contains("While one0While two"), "{f}");
 }
 
@@ -304,22 +296,12 @@ rule "Tables" {
 "#;
 
 #[test]
-fn goal_size_does_not_pack_what_a_condition_a_wait_until_or_a_reevaluation_evaluates_again() {
+fn goal_size_packs_nothing_in_the_review_s_repro() {
     let o = size_out(PACK_HOT);
+    assert!(!o.contains("String Split"), "{o}");
     for k in ["Red team", "North wing", "Alpha one"] {
         assert!(o.contains(&format!("Custom String(\"{k}\")")), "{k}: {o}");
     }
-    assert!(!o.contains("Red team0"), "{o}");
-    assert!(!o.contains("North wing0"), "{o}");
-    assert!(!o.contains("Alpha one0"), "{o}");
-    // A table of a rule that runs once is packed, with its letter case; one
-    // with a text of spaces only is not.
-    assert!(o.contains("Ab one0aB two0AB three0ab four"), "{o}");
-    assert!(!o.contains("A10") && !o.contains("0 0"), "{o}");
-    assert!(
-        o.contains("Custom String(\" \")") || o.contains("Custom String(\"  \")"),
-        "{o}"
-    );
 }
 
 // The review's repro (size2rev/adv/skipif.ovr): `Min` hands an argument on,

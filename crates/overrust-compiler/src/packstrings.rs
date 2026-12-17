@@ -56,7 +56,9 @@ fn allowed(c: char) -> bool {
 /// an array literal of Custom Strings for a combo's options, U3,
 /// 2026-12-10) are left as written, with everything inside them.
 ///
-/// With `skip_hot` (what `--goal size` asks for), an array that is
+/// `--goal size` does not run this pass (Q-P1: the game's profanity masking
+/// of a split piece is not read). With `skip_hot` (kept for a later change
+/// of that decision, and tested), an array that is
 /// evaluated again and again stays as written: splitting the text costs
 /// work at every evaluation, which nothing measured prices (the load of
 /// `String Split` is not in the simulator's work model). That is any

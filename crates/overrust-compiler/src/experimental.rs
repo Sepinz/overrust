@@ -148,7 +148,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "pack-strings",
         "size study P1",
-        "write a constant array of plain strings as one text split at run time; `--goal size` runs it outside loops",
+        "write a constant array of plain strings as one text split at run time (not run by `--goal size`: Q-P1)",
     ),
     (
         "skip-if",
@@ -249,7 +249,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "pack-strings",
-        "An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16), in pieces of at most 128 characters, and only where that is smaller by the cost model. The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. The pieces of `String Split` equalled the literals, letter case, double spaces and spaces at either end included (F2, 2026-12-12: `text.split-literal`). `--goal size` runs it, except for an array evaluated again and again (inside a `While` or `For`, a closure of an array function, a rule that loops, a subroutine called from those): the load of splitting at every evaluation is not measured and not in the simulator's work model, so nothing prices it. The flag packs those too.",
+        "An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16), in pieces of at most 128 characters, and only where that is smaller by the cost model. The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. The pieces of `String Split` equalled the literals, letter case, double spaces and spaces at either end included (F2, 2026-12-12: `text.split-literal`). `--goal size` does not run it: whether the game's profanity masking changes the value of a split piece, or sees a word formed across the 0 that joins the pieces, is not read (Q-P1), and the load of splitting at every evaluation is not measured either. The flag packs everything that qualifies.",
     ),
     (
         "skip-if",

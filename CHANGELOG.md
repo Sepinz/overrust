@@ -15,9 +15,8 @@ version may change the language.
   Integer(False, True)`, `Set Match Time(True)`, ...; the list is
   `read_slots::READ`, each with its run), an `If` of one action as `Skip If`
   (negating only `!x`, `==`/`!=`, `Is Alive`/`Is Dead` and `<`/`>=` between two
-  numbers by what they are), and a constant array of plain strings as one split
-  text (not where the array is evaluated again and again: a loop, a closure, a
-  condition, a `Wait Until`, a re-evaluating action). On the 48 corpus programs
+  numbers by what they are). `--goal size` does not pack string tables (see
+  Open). On the 48 corpus programs
   OverRust compiles, `--goal size` is 3.74% smaller than the default goal (3.00%
   in rc.5), with no program larger and the same behaviour in the simulator. The
   default goal's output is unchanged (byte for byte on every program measured).
@@ -39,8 +38,10 @@ version may change the language.
 ### Open
 
 - Q-P1: whether the game's profanity filter sees a word formed across the `0`
-  that joins the pieces of a packed string table (`c0ck`) is not measured;
-  `--goal size` packs tables regardless (24 corpus elements).
+  that joins the pieces of a packed string table (`c0ck`), and whether masking
+  changes the value of a split piece, is not measured. `--goal size` therefore
+  does not pack string tables (it was worth 24 corpus elements);
+  `--experimental pack-strings` still does, in any goal.
 
 ## [1.0.0-rc.5] - 2026-12-17
 

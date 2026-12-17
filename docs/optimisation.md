@@ -134,12 +134,12 @@ the simulator against the unoptimised program), the generator and differential s
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
-## `--goal size` writes the shorter forms (P1b steps 2 to 4)
+## `--goal size` writes the shorter forms (P1b steps 2 and 3)
 
-Besides outlining, `--goal size` runs three rewrites that each save elements
+Besides outlining, `--goal size` runs two rewrites that each save elements
 and none of which changes what the program does (the other goals leave them
-off; `--experimental const-forms`, `skip-if` and `pack-strings` still turn
-them on under any goal). They run last, after outlining.
+off; `--experimental const-forms` and `skip-if` still turn them on under
+any goal). They run last, after outlining.
 
 * **Numbers in Number slots** (`const-forms`, read slots only). A literal 0
   or 1 in a slot that was read in game with `False` or `True` in it is written
@@ -164,19 +164,17 @@ them on under any goal). They run last, after outlining.
   IR has no proof for a variable). `>` and `<=` are not flipped (that pair
   was not read), nor an order whose operands may be anything. Not in a rule
   with a counted jump.
-* **String tables.** A constant array of plain strings becomes one text split
-  on 0 (`String Split(Custom String("Alpha0Bravo"), First Of(Null))`), in
-  pieces of at most 128 characters, where that is smaller. The pieces equalled
-  the literals, letter case and spaces included. Not for an array that is
-  evaluated again and again (in a `While` or `For`, a closure of an array
-  function, a rule that loops, a rule's conditions, a `Wait Until`, the
-  arguments of an action with a re-evaluation option, a subroutine called from
-  those): the load of splitting at every evaluation is not measured, so no
-  price exists. A table with a text of spaces only is not packed. Whether the
-  game's profanity filter sees a word formed across the `0` that joins the
-  pieces is not measured (Q-P1).
+* **String tables are not packed under `--goal size`.** `--experimental
+  pack-strings` writes a constant array of plain strings as one text split on
+  0 (`String Split(Custom String("Alpha0Bravo"), First Of(Null))`), in pieces
+  of at most 128 characters, where that is smaller; the pieces equalled the
+  literals, letter case and spaces included. `--goal size` leaves it off
+  (it was worth 24 corpus elements): the game's profanity filter reads 4 as a,
+  and whether it sees a word formed across the 0 that joins the pieces, or
+  whether masking changes the value of a split piece, is not measured (Q-P1).
+  The flag packs everything that qualifies, loops and conditions included.
 
-On the 48 corpus programs `--goal size` is now 3.74% (21,849 elements)
+On the 48 corpus programs `--goal size` is now 3.74% (21,825 elements)
 smaller than the default goal, against 3.00% before; none is larger; the
 default goal's output is byte for byte what it was. Work moves by less than
 0.03%. The figures and the method are in
