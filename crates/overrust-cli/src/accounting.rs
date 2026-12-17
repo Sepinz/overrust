@@ -5,10 +5,10 @@
 //! The text sections come after the usual report, which is unchanged; the
 //! JSON is one object (see `stats` in the command line reference).
 
-use crate::json::string;
 use overrust_compiler::Compilation;
 use overrust_compiler::account::{Kind, Report};
 use overrust_compiler::alloc::VarSplit;
+use overrust_json::write_str as string;
 use overrust_workshop::count::ELEMENT_LIMIT;
 use overrust_workshop::written::Written;
 use std::fmt::Write;

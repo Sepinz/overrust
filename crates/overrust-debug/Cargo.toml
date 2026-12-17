@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+overrust-json.workspace = true
 overrust-syntax.workspace = true
 overrust-catalog.workspace = true
 overrust-workshop.workspace = true

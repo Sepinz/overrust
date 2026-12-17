@@ -22,10 +22,10 @@
 //! needs a build that unwinds, which is why the release profile does not
 //! use `panic = "abort"`.
 
-use crate::json::{Json, obj, parse};
 use crate::server::{
     CONTENT_MODIFIED, DEFERRED, Deferred, Incoming, REQUEST_CANCELLED, Server, name_of_uri,
 };
+use overrust_json::{Json, obj, parse};
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};

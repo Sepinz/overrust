@@ -14,6 +14,7 @@ code and this file together.
 
 | Crate | Role |
 |---|---|
+| `overrust-json` | The JSON value, parser and writer (no dependencies) that the command line, the language server and the debug adapter share |
 | `overrust-syntax` | Source map, spans, interner, diagnostics + rendering, lexer, AST, parser, printer, formatter |
 | `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
 | `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter, text parser |
@@ -23,8 +24,10 @@ code and this file together.
 | `overrust-lsp` | The language server (`overrust lsp`): protocol, documents, editor features |
 | `overrust-cli` | The `overrust` binary |
 
-The direction of dependencies is strict: `syntax` and `catalog` know nothing
-of each other; `workshop` depends on `catalog`, and on `syntax` only for
+The direction of dependencies is strict: `json`, `syntax` and `catalog` are
+leaves and know nothing of each other (`json` knows no OverRust at all, so
+the language server, the debug adapter and the command line use it without
+reaching each other's crates); `workshop` depends on `catalog`, and on `syntax` only for
 spans and diagnostics; `compiler` ties them together. The language server, decompiler and
 simulator reuse the lower crates without the CLI. The VS Code extension
 (`editors/vscode`) is a thin client of `overrust lsp`.

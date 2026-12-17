@@ -16,6 +16,7 @@ dependencies = [
  "overrust-catalog",
  "overrust-compiler",
  "overrust-debug",
+ "overrust-json",
  "overrust-lsp",
  "overrust-pkg",
  "overrust-syntax",
@@ -37,10 +38,15 @@ version = "1.0.0-rc.5"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
+ "overrust-json",
  "overrust-lsp",
  "overrust-syntax",
  "overrust-workshop",
 ]
+
+[[package]]
+name = "overrust-json"
+version = "1.0.0-rc.5"
 
 [[package]]
 name = "overrust-lsp"
@@ -48,6 +54,7 @@ version = "1.0.0-rc.5"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
+ "overrust-json",
  "overrust-syntax",
 ]
 

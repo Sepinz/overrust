@@ -1,10 +1,10 @@
 //! The shape of a file: folding ranges, "Run test" lenses, and the symbols
 //! of the whole workspace.
 
-use crate::json::{Json, obj};
 use crate::server::{Project, Server, name_of_uri};
 use crate::text::LineIndex;
 use crate::walk::{Node, all_items, walk};
+use overrust_json::{Json, obj};
 use overrust_syntax::Span;
 use overrust_syntax::ast::{ItemKind, StmtKind};
 use std::collections::BTreeSet;
@@ -369,7 +369,7 @@ pub fn workspace_symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                 kv.push(("containerName", c.into()));
             }
             let prefix = name.to_lowercase().starts_with(&query.to_lowercase());
-            found.push((!prefix, name, crate::json::obj_of(kv)));
+            found.push((!prefix, name, overrust_json::obj_of(kv)));
         }
     }
     // Names that start with the query first, then by name.
