@@ -105,7 +105,7 @@ fn costs_follow_the_files_of_the_program_not_a_counter() {
 
 #[test]
 fn the_root_of_a_file_is_remembered_until_a_folder_may_differ() {
-    use overrust_lsp::json::parse;
+    use overrust_json::parse;
     let d = scratch("roots");
     let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
     std::fs::write(&main, "mod util;\n").unwrap();
@@ -126,7 +126,7 @@ fn the_root_of_a_file_is_remembered_until_a_folder_may_differ() {
 
 #[test]
 fn editing_a_mod_line_in_an_open_document_forgets_the_roots() {
-    use overrust_lsp::json::parse;
+    use overrust_json::parse;
     let d = scratch("modline");
     let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
     std::fs::write(&main, "fn g() {}\n").unwrap();

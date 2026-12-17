@@ -1,0 +1,204 @@
+//! Capture, lines and scoring, and what the beacons show in the world.
+
+use std::entity::{Fx, Marker, texts_fit, entities_fit};
+use std::ui::{bar_at, label_at};
+
+/// Beacon texts a round makes: a bar and a label per beacon.
+const BEACON_TEXTS: Number = 6;
+/// Beacon entities a round makes: a ring and an icon per beacon.
+const BEACON_ENTITIES: Number = 6;
+
+/// How many beacons `o` holds in a row from its own end: A first for
+/// Team 1, C first for Team 2.
+fn line_of(o: Owner) -> Number {
+    let first = if o == Owner::Team1 { 0 } else { 2 };
+    let dir = if o == Owner::Team1 { 1 } else { -1 };
+    if beacons[first].owner != o {
+        0
+    } else if beacons[first + dir].owner != o {
+        1
+    } else if beacons[first + 2 * dir].owner != o {
+        2
+    } else {
+        3
+    }
+}
+
+/// Whether `o` may capture beacon `i`: its own end beacon always, any
+/// other only next to its line.
+fn reachable(o: Owner, i: Number) -> Bool {
+    if o == Owner::Team1 {
+        i <= sides[0].line
+    } else {
+        2 - i <= sides[1].line
+    }
+}
+
+/// `o` has captured beacon `i`.
+#[subroutine(global)]
+fn captured(i: Number, o: Owner) {
+    beacons[i].owner = o;
+    beacons[i].capturer = Owner::Neutral;
+    beacons[i].progress = 0;
+    sides[0].line = line_of(Owner::Team1);
+    sides[1].line = line_of(Owner::Team2);
+    play_effect(
+        all_players(),
+        PlayEffect::RingExplosion,
+        owner_color(o),
+        beacons[i].zone.center,
+        BEACON_RADIUS * 2,
+    );
+    big_message(all_players(), format!("{} lit beacon {}", owner_name(o), beacon_letter(i)));
+    for p in beacons[i].zone.players(team_of_owner(o)) {
+        p.captures += 1;
+        grant_momentum(p);
+    }
+    draw_links();
+}
+
+/// `n` players of `o` alone on beacon `i`.
+fn advance(i: Number, o: Owner, n: Number) {
+    if beacons[i].owner == o {
+        beacons[i].capturer = Owner::Neutral;
+        beacons[i].progress = 0;
+    } else if reachable(o, i) {
+        if beacons[i].capturer != o {
+            beacons[i].capturer = o;
+            beacons[i].progress = 0;
+        }
+        beacons[i].progress = min(
+            100,
+            beacons[i].progress + CAPTURE_RATE * min(n, MAX_CAPTURERS) * TICK,
+        );
+        if beacons[i].progress >= 100 {
+            captured(i, o);
+        }
+    }
+}
+
+/// One check of beacon `i`.
+fn check_beacon(i: Number) {
+    let n1 = beacons[i].zone.holders(Team::Team1);
+    let n2 = beacons[i].zone.holders(Team::Team2);
+    beacons[i].contested = n1 > 0 && n2 > 0;
+    if n1 > 0 && beacons[i].owner != Owner::Team1 {
+        sides[0].pressing = true;
+    }
+    if n2 > 0 && beacons[i].owner != Owner::Team2 {
+        sides[1].pressing = true;
+    }
+    if n1 > 0 && n2 > 0 {
+        // Nothing moves while both teams stand on it.
+    } else if n1 > 0 {
+        advance(i, Owner::Team1, n1);
+    } else if n2 > 0 {
+        advance(i, Owner::Team2, n2);
+    } else {
+        beacons[i].progress = max(0, beacons[i].progress - DECAY_RATE * TICK);
+    }
+}
+
+rule "Beacons" when round.is_playing() {
+    sides[0].pressing = false;
+    sides[1].pressing = false;
+    for i in 0..BEACONS {
+        check_beacon(i);
+    }
+    wait(TICK);
+    loop_if_condition_is_true();
+}
+
+rule "Score" when round.is_playing() {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    for k in 0..2 {
+        sides[k].score += sides[k].line;
+        if sides[k].line == BEACONS {
+            sides[k].surge = min(100, sides[k].surge + SURGE_RATE);
+        }
+    }
+    loop_if_condition_is_true();
+}
+
+// ---------------------------------------------------------------- visuals
+
+/// The text over beacon `i`'s bar.
+fn capture_label(i: Number) -> Any {
+    if beacons[i].contested {
+        "Contested"
+    } else if beacons[i].capturer == Owner::Neutral {
+        beacon_letter(i)
+    } else {
+        format!("{} {}", owner_name(beacons[i].capturer), beacon_letter(i))
+    }
+}
+
+/// Makes each beacon's ring, icon, bar and label. The ring and the icon
+/// follow the owner's colour, so they are made with the catalog and
+/// adopted: the shape helpers take a fixed colour.
+fn show_beacons() {
+    if entities_fit(BEACON_ENTITIES, 0) && texts_fit(BEACON_TEXTS, 0) {
+        for i in 0..BEACONS {
+            create_effect(
+                visible_to: all_players(),
+                type: Effect::Ring,
+                color: owner_color(beacons[evaluate_once(i)].owner),
+                position: beacons[evaluate_once(i)].zone.center,
+                radius: BEACON_RADIUS,
+                reevaluation: EffectReevaluation::VisibleToPositionRadiusAndColor,
+            );
+            beacon_rings.keep(Fx::adopt(), null, BEACONS);
+            create_icon(
+                visible_to: all_players(),
+                position: beacons[evaluate_once(i)].zone.center + vector(0, 3, 0),
+                icon: Icon::Bolt,
+                reevaluation: IconReevaluation::VisibleToPositionAndColor,
+                icon_color: owner_color(beacons[evaluate_once(i)].owner),
+                show_when_offscreen: true,
+            );
+            beacon_icons.keep(Marker::adopt(), null, BEACONS);
+            beacon_bars.keep(
+                bar_at(
+                    || beacons[evaluate_once(i)].zone.center + vector(0, 4, 0),
+                    || beacons[evaluate_once(i)].progress,
+                    || capture_label(evaluate_once(i)),
+                ),
+                null,
+                BEACONS,
+            );
+            beacon_labels.keep(
+                label_at(
+                    || beacons[evaluate_once(i)].zone.center + vector(0, 2, 0),
+                    || format!(
+                        "{} {}",
+                        beacon_letter(evaluate_once(i)),
+                        owner_name(beacons[evaluate_once(i)].owner),
+                    ),
+                ),
+                null,
+                BEACONS,
+            );
+        }
+    }
+}
+
+/// Draws a beam along each link of a line: two neighbouring beacons with
+/// the same owner.
+#[subroutine(global)]
+fn draw_links() {
+    links.clear();
+    for i in 0..BEACONS - 1 {
+        if beacons[i].owner != Owner::Neutral && beacons[i].owner == beacons[i + 1].owner {
+            links.keep(
+                Fx::beam(
+                    BeamEffect::GoodBeam,
+                    || beacons[evaluate_once(i)].zone.center + vector(0, 1.5, 0),
+                    || beacons[evaluate_once(i) + 1].zone.center + vector(0, 1.5, 0),
+                    owner_color(beacons[i].owner),
+                ),
+                null,
+                LINK_MAX,
+            );
+        }
+    }
+}

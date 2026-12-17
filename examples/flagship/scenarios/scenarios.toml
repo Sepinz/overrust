@@ -1,0 +1,517 @@
+# Scenarios of examples/flagship for verify/modequal (C3 of docs/qualification/plans/e1-flagship.md).
+# Each [[scenario]] names a #[test] of scenarios.ovr (its final-state assertions) and what the event
+# log of its run must show (`[[scenario.log]]`, matched against `overrust trace --test NAME --values`).
+# A log expectation: action (exact Workshop name), text (substring of its arguments), thread, after /
+# before (seconds), min / max / count (count sets both; min is 1 by default).
+#
+# Times are game seconds of the test world: the mode's warmup starts at 0, the players join at about
+# 0.96 s and a scenario's body starts at about 1.02 s.
+
+source = "scenarios.ovr"
+
+[mode]
+# No other program plays this mode, so there is nothing fair to compare its resources with.
+against = []
+
+# Static-analysis findings explained (C4): "CODE@file:line" = "why". `analyze --simulate` finds no
+# proven, simulated or possible hazard; these are the heuristic W0608 notes of `analyze --all` (13 at
+# fdf8eaff). Each is a rule that loops over a wait and reads the current state again on every pass,
+# by design: none relies on a value it wrote before its wait staying unchanged.
+[explained]
+"W0608@beacons.ovr:62" = 'advance(), run by rule "Beacons", which loops every TICK: sides[].line (read by reachable()) is read fresh each pass; captured() and the round reset change it between passes, and the next pass must see the new line'
+"W0608@beacons.ovr:66" = 'advance(), run by the "Beacons" loop: beacons[].capturer is compared with the side on the beacon now; when another side or a reset changed it during the wait, progress restarting from 0 is the rule of the mode'
+"W0608@beacons.ovr:75" = 'captured(), reached from the "Beacons" loop: the aura and link pools are read when the capture happens, after whatever deaths, leaves and resets changed them during the wait; Pool keep/release/clear act on the current arrays only'
+"W0608@beacons.ovr:85" = 'check_beacon(), run by the "Beacons" loop: beacons[].owner is read as it is now; a capture or reset between passes is meant to be seen'
+"W0608@beacons.ovr:98" = 'check_beacon(), run by the "Beacons" loop: decay starts from the progress as it is now (a reset to 0 is meant to be seen); max(0, ...) keeps it from going below 0 (test progress_decays_to_zero_and_no_lower)'
+"W0608@beacons.ovr:117" = 'rule "Score" waits a second and adds to sides[].surge as it is now; a round reset (fresh_side) between ticks is meant to restart it'
+"W0608@hud.ovr:64" = 'rule "Panels" loops every second over the players and asks the pool as it is now whether each has a panel; the ui sweep removing a leaver during the wait is meant to be seen'
+"W0608@entity.ovr:166" = 'std::entity Pool code inlined into the "Beacons" loop (auras, links): it walks the current ids of the pool and keeps no copy across the wait'
+"W0608@entity.ovr:248" = 'std::entity Pool code inlined into rule "Panels" (panels): it walks the current ids of the pool and keeps no copy across the wait'
+"W0608@entity.ovr:406" = 'std::entity Pool::release_gone, run by the leave sweeps after their one-second wait (E2, U1): reading the owners as they are after the wait is the point of the wait (docs/std/entity.md)'
+
+# Warnings at the default lint level that are justified (DX): none; `overrust check` is clean. The one
+# W0605 (hud.ovr, rule "HUD") is allowed in the source with its reason (flagship-friction.md, D2).
+[warnings]
+
+# What the simulator cannot express of a plan scenario (reported under C3).
+[[gap]]
+scenario = "phases"
+what = "the round clock is 240 s; the clock, overtime and draw scenarios skip the 15 s warmup and start play with a short clock from the test (`sc_live`). scen_warmup_then_play and scen_next_round play the warmup and the intermission through"
+
+[[gap]]
+scenario = "overtime"
+what = "the trailing team presses by standing still on the leader's beacon (a teleport); fighting over it, and players walking on and off it, are not simulated"
+
+[[gap]]
+scenario = "scoring"
+what = "players do not move by themselves: captures are made by teleporting players onto a beacon, and the moving beacon B is reached by teleporting to where it is"
+
+[[gap]]
+scenario = "match end"
+what = "`declare_team_victory` is logged; the game's end-of-match screens are not simulated"
+
+[[gap]]
+scenario = "HUD"
+what = "the test cannot read a living text's current string (flagship-friction.md, T3): the log checks the strings each text is created with, and the assertions check the counts and the state the texts show"
+
+[[gap]]
+scenario = "links"
+what = "draw_links looping one beacon too far (`0..BEACONS + 1`, beacons.ovr:190) cannot be told apart in any world: past the end of `beacons` the game reads 0, which is Owner::Neutral, and the loop makes a link only between two beacons of one owner that is not Neutral, so the extra passes make nothing. The links the loop is for are tested (links_join_neighbours_of_one_owner, scen_links)"
+
+[[gap]]
+scenario = "cleanup"
+what = "dummy bots stand in for players leaving; a human leaving mid-capture over the game's join spread is not modelled"
+
+# ------------------------------------------------------------------ phases
+
+[[scenario]]
+test = "scen_warmup_then_play"
+covers = "phases: the warmup lays the round out, then play starts"
+max_texts = 16
+max_entities = 6
+# Round 1's banner is sent at 0 s, before anybody has joined, so it reaches nobody (`{}` in the log);
+# round 2's reaches everybody. Kept as it is: the HUD clock line says the same thing to joiners.
+[[scenario.log]]
+action = "Big Message"
+text = '"Round 1"'
+count = 1
+before = 0.5
+[[scenario.log]]
+action = "Big Message"
+text = "Light your line!"
+count = 1
+after = 14.9
+before = 15.2
+[[scenario.log]]
+action = "Create Effect"
+text = "Ring"
+count = 3
+[[scenario.log]]
+action = "Big Message"
+text = "lit beacon"
+max = 0
+# Where A's icon, bar and label stand: 3, 4 and 2 m over its centre (-32, 0, 0).
+[[scenario.log]]
+action = "Create Icon"
+text = "(-32, 3, 0)"
+count = 1
+[[scenario.log]]
+action = "Create Progress Bar In-World Text"
+text = "(-32, 4, 0)"
+count = 1
+[[scenario.log]]
+action = "Create In-World Text"
+text = "(-32, 2, 0)"
+count = 1
+
+[[scenario]]
+test = "scen_round_clock_leader"
+covers = "phases: the round clock ends the round for the leader"
+# The intermission puts everybody back to normal speed.
+[[scenario.log]]
+action = "Set Move Speed"
+text = "| 100"
+thread = "Intermission"
+count = 2
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins round 1"
+count = 1
+thread = "Round clock"
+[[scenario.log]]
+action = "Big Message"
+text = "OVERTIME"
+max = 0
+
+[[scenario]]
+test = "scen_round_clock_draw"
+covers = "phases: a level round at time is a draw"
+[[scenario.log]]
+action = "Big Message"
+text = "Round 1 is a draw"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "wins round"
+max = 0
+
+[[scenario]]
+test = "scen_next_round"
+covers = "phases: intermission, then round 2 with its own layout and warmup"
+max_texts = 16
+max_entities = 6
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins round 1"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = '"Round 2"'
+count = 1
+after = 11.9
+before = 12.3
+[[scenario.log]]
+action = "Big Message"
+text = "Light your line!"
+count = 1
+after = 26.9
+before = 27.3
+# Round 2's beacon A is at (-26, 0, 22).
+[[scenario.log]]
+action = "Create Effect"
+text = "(-26, 0, 22)"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+max = 0
+
+[[scenario]]
+test = "scen_match_end"
+covers = "match end: a second round won"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins round 1"
+count = 1
+thread = "Round won"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins the match"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = '"Round 2"'
+max = 0
+
+[[scenario]]
+test = "scen_match_end_team2"
+covers = "match end: Team 2 wins the match"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins round 1"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins the match"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+max = 0
+
+[[scenario]]
+test = "scen_match_end_level_rounds"
+covers = "match end: the tie-break of level rounds (forced; not reachable in play)"
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+max = 0
+
+# ---------------------------------------------------------------- overtime
+
+[[scenario]]
+test = "scen_overtime_settles"
+covers = "overtime: forced by a pressing trailer, settled after the grace"
+[[scenario.log]]
+action = "Big Message"
+text = "OVERTIME"
+count = 1
+thread = "Round clock"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins round 1"
+count = 1
+thread = "Overtime: settled"
+after = 11
+[[scenario.log]]
+action = "Big Message"
+text = "wins round"
+count = 1
+
+[[scenario]]
+test = "scen_overtime_limit"
+covers = "overtime: ends at OVERTIME_MAX while still pressed"
+[[scenario.log]]
+action = "Big Message"
+text = "OVERTIME"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 wins round 1"
+count = 1
+thread = "Overtime: limit"
+after = 46.9
+before = 47.2
+
+# ----------------------------------------------------------------- scoring
+
+[[scenario]]
+test = "scen_capture_and_score"
+covers = "scoring: a capture, momentum and a line's points"
+max_entities = 9
+# The capture's burst: twice the beacon's radius, at its centre.
+[[scenario.log]]
+action = "Play Effect"
+text = "Ring Explosion | Team 1 | (-32, 0, 0) | 10"
+count = 1
+# Each aura follows its player with a radius of 1.
+[[scenario.log]]
+action = "Create Effect"
+text = "| 1 | Visible To Position and Radius"
+count = 3
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 lit beacon A"
+count = 1
+before = 5.5
+[[scenario.log]]
+action = "Play Effect"
+text = "Ring Explosion | Team 1"
+count = 1
+[[scenario.log]]
+action = "Set Move Speed"
+text = "125"
+count = 3
+# The three auras.
+[[scenario.log]]
+action = "Create Effect"
+text = "Good Aura"
+count = 3
+
+[[scenario]]
+test = "scen_line_and_contest"
+covers = "scoring: a beacon beyond the line, a contested beacon"
+[[scenario.log]]
+action = "Big Message"
+text = "lit beacon"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "Team 1 lit beacon A"
+count = 1
+after = 15
+[[scenario.log]]
+action = "Big Message"
+text = "beacon C"
+max = 0
+
+[[scenario]]
+test = "scen_line_scores_and_surges"
+covers = "scoring: points per beacon of a line, a full line's surge wins"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins round 1"
+count = 1
+thread = "Round won"
+
+[[scenario]]
+test = "scen_denial"
+covers = "scoring: a final blow on a beacon is a denial"
+[[scenario.log]]
+action = "Small Message"
+text = "Player 0 | \"Denied! +3\""
+count = 1
+[[scenario.log]]
+action = "Small Message"
+text = "Denied!"
+count = 1
+# Both lines are empty, so neither side is behind: both wait RESPAWN_AHEAD (9 s), not RESPAWN_BEHIND.
+# The simulator caps every respawn at 2 s, so only the log can show the time the mode asked for.
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 1 | 9"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 0 | 9"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "| 5"
+max = 0
+
+# ----------------------------------------------------------------- cleanup
+#
+# Faults the qualification of fdf8eaff found uncaught are now caught by tests in tests.ovr, except four
+# that only the log shows (scen_match_end_team2, scen_match_end_level_rounds, scen_denial). Two are
+# caught only through state, not through a game difference: a leave sweep that does not lower its flag
+# (`sweep`, `ui_sweep`) still sweeps every leaver, because the rule then loops every second for the rest
+# of the match. That costs server time and changes nothing a player sees, so the_leave_sweeps_lower_their_flags
+# asserts the flags themselves.
+
+[[scenario]]
+test = "scen_death_cleanup"
+covers = "cleanup: death ends momentum and destroys the aura; respawn time by line"
+max_entities = 7
+[[scenario.log]]
+action = "Destroy Effect"
+count = 1
+thread = "entity: cleanup on died"
+[[scenario.log]]
+action = "Set Move Speed"
+text = "Player 0 | 100"
+count = 1
+thread = "Died"
+# Team 1 holds A (a line of 1 against 0): its players wait RESPAWN_AHEAD, Team 2's RESPAWN_BEHIND.
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 0 | 9"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 1 | 5"
+count = 1
+
+[[scenario]]
+test = "scen_momentum_runs_out"
+covers = "cleanup: momentum runs out and its aura goes"
+max_entities = 7
+[[scenario.log]]
+action = "Set Move Speed"
+text = "Player 1 | 100"
+count = 1
+thread = "Momentum ends"
+after = 6.9
+before = 7.2
+[[scenario.log]]
+action = "Destroy Effect"
+count = 1
+
+[[scenario]]
+test = "scen_leaver_cleanup"
+covers = "cleanup: leavers lose their aura and panel; nothing piles up"
+max_texts = 17
+max_entities = 7
+[[scenario.log]]
+action = "Create Dummy Bot"
+count = 4
+[[scenario.log]]
+action = "Destroy HUD Text"
+count = 4
+[[scenario.log]]
+action = "Destroy Effect"
+count = 4
+
+[[scenario]]
+test = "scen_round_reset_cleanup"
+covers = "cleanup: a round reset destroys the round's entities and texts and remakes them"
+max_texts = 16
+max_entities = 8
+[[scenario.log]]
+action = "Destroy Effect"
+count = 5
+thread = "entity: reset"
+[[scenario.log]]
+action = "Destroy Icon"
+count = 3
+thread = "entity: reset"
+[[scenario.log]]
+action = "Destroy Progress Bar In-World Text"
+count = 3
+thread = "ui: reset"
+[[scenario.log]]
+action = "Destroy In-World Text"
+count = 3
+thread = "ui: reset"
+[[scenario.log]]
+action = "Create Effect"
+text = "Ring"
+count = 6
+# The shared HUD and the panels are not remade.
+[[scenario.log]]
+action = "Destroy HUD Text"
+max = 0
+
+# --------------------------------------------------------------------- HUD
+
+[[scenario]]
+test = "scen_hud_full_lobby"
+covers = "HUD: a full lobby of 12, the shared HUD once and a panel each"
+max_texts = 26
+max_entities = 12
+[[scenario.log]]
+action = "Create HUD Text"
+count = 18
+[[scenario.log]]
+action = "Create Progress Bar HUD Text"
+count = 2
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Your line"
+count = 12
+[[scenario.log]]
+action = "Set Move Speed"
+text = "125"
+count = 6
+
+[[scenario]]
+test = "scen_hud_reads_the_state"
+covers = "HUD: the scoreboard, clock, surge bars, leader rows and beacon bars"
+max_texts = 16
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Team 1: 0 / 150   rounds 0"
+count = 1
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Round 1 starts in 15"
+count = 1
+[[scenario.log]]
+action = "Create Progress Bar HUD Text"
+text = "Team 2 surge"
+count = 1
+[[scenario.log]]
+action = "Create HUD Text"
+text = "1. 0 0"
+count = 1
+[[scenario.log]]
+action = "Create Progress Bar In-World Text"
+text = '"C"'
+count = 1
+[[scenario.log]]
+action = "Create HUD Text"
+text = "Captures 0   Kills 0   Denials 0"
+count = 2
+
+# ------------------------------------------------------------------- zones
+
+[[scenario]]
+test = "scen_orbit"
+covers = "a moving zone: B circles its point, its ring follows"
+max_entities = 6
+[[scenario.log]]
+action = "Create Effect"
+count = 3
+[[scenario.log]]
+action = "Destroy Effect"
+max = 0
+
+# ------------------------------------------------------------------- links
+
+[[scenario]]
+test = "scen_links"
+covers = "a line's links: a beam from beacon to beacon, 1.5 m up"
+max_entities = 7
+[[scenario.log]]
+action = "Create Beam Effect"
+count = 2
+# A-B starts over A; B-C ends over C (B moves, so its end is not given).
+[[scenario.log]]
+action = "Create Beam Effect"
+text = "| (-32, 1.50, 0) |"
+count = 1
+[[scenario.log]]
+action = "Create Beam Effect"
+text = "| (32, 1.50, 0) |"
+count = 1

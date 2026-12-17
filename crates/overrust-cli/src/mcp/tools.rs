@@ -4,7 +4,7 @@ use crate::debugging::{RunTarget, load};
 use overrust_debug::prepare::Target;
 use overrust_debug::repl::Repl;
 use overrust_debug::session::Session;
-use overrust_lsp::json::{Json, obj};
+use overrust_json::{Json, obj};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;

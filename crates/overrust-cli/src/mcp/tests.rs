@@ -2,7 +2,7 @@
 //! runs them, against the built binary).
 
 use super::{handle, tools::Server};
-use overrust_lsp::json::{Json, parse};
+use overrust_json::{Json, parse};
 
 fn ask(s: &mut Server, msg: &str) -> Json {
     handle(s, msg).expect("a reply")

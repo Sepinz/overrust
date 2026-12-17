@@ -2,7 +2,7 @@
 //! VS Code session, in the order VS Code sends them.
 
 use overrust_debug::dap::serve;
-use overrust_lsp::json::{Json, parse};
+use overrust_json::{Json, parse};
 use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;

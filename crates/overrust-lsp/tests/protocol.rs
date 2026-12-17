@@ -1,7 +1,7 @@
 //! The server driven through its real transport: framed JSON-RPC in, framed
 //! JSON-RPC out.
 
-use overrust_lsp::json::{Json, obj, parse};
+use overrust_json::{Json, obj, parse};
 use overrust_lsp::text::{Encoding, position, uri_of_path};
 use std::path::{Path, PathBuf};
 

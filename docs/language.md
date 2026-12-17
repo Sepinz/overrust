@@ -109,8 +109,8 @@ as `return` is. A `match` on an option takes the arms `Some(name)`,
 `None` and `_`, one pattern each; as a value it needs both cases or `_`
 (E0489). `match` and `if let`, as statements or values, copy the option
 first where a statement can, so the name keeps what it held; in a
-condition or a closure they read it where it is. Neither gives a struct
-value yet (E0335).
+condition or a closure they read it where it is. Either may give a
+struct or enum value (see Structs), but not in a condition or a closure (E0335).
 
 `if let` and `let .. else` copy the value first (one action), so the
 name keeps it whatever the body does to the option. `Some(x)` of a
@@ -755,6 +755,17 @@ players, arrays, other structs, and any other type.
   shorthand `Zone { center, radius, owner }`. Assignment copies, so
   changing a copy never changes the original. `==` and `!=` compare every
   field; `<` and the other orderings are errors (E0338).
+* **Chosen values.** An `if` / `else`, a `match` and an `if let` can give
+  a struct (or an enum, payloads included) to a variable, a field, an
+  element of an array of structs or a `let`:
+  `p = match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`.
+  Each arm's fields are stored in source order and only the arm taken
+  runs; an arm may read the variable it is stored in (`p = match k {
+  0 => P { a: p.b, b: p.a }, .. }` swaps the fields). The arms must be
+  the same struct. A `match` or an `if let` that gives a struct or an
+  enum is refused in a loop's condition and in a closure (E0335): store
+  it in a `let` first. A function returning a struct still cannot end
+  with a `match` (E0462).
 * **Methods** are inlined functions in an `impl` block. `&self` reads the
   value, `self` takes a copy, `&mut self` changes the variable it is
   called on (`zones[i].grow(1)` changes the array). `Self` names the
@@ -884,9 +895,11 @@ let busy = state != State::Idle;                    // a variant that carries no
 * **Not yet.** A variant cannot hold the enum itself (E0497); a field
   of a variant cannot be an array of structs (E0335); the fields of a
   variant are not read as `state.target` (E0420), only through a pattern;
-  and, as for structs, a `match` or an `if let` cannot produce an enum
-  value (E0335), nor can a function ending with one (E0462): assign the
-  enum in each arm, or end the function with `if .. else`. A `let` does
+  and, as for structs, a function ending with a `match` or an `if let`
+  that produces an enum value is refused (E0462): end it with
+  `if .. else`. A `match` or an `if let` as a value may produce an enum
+  (`e = match k { 0 => State::Idle, _ => State::Cooldown(k) }`), but
+  not in a condition or a closure (E0335). A `let` does
   not take a pattern (`let State::X(a) = s;`): use `if let` or `match`.
   A variable with
   no initialiser holds the first variant's tag (0) and zeros.

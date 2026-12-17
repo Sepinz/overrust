@@ -2,7 +2,7 @@
 //! real server, and what it wrote back.
 #![allow(dead_code)]
 
-use overrust_lsp::json::{Json, obj, parse};
+use overrust_json::{Json, obj, parse};
 use overrust_lsp::text::{Encoding, position, uri_of_path};
 use std::path::{Path, PathBuf};
 

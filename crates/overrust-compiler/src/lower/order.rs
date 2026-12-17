@@ -297,10 +297,8 @@ impl Lowerer<'_> {
     }
 
     /// [`Self::branch_value`] for a struct: the fields of the branch taken
-    /// when `cond` holds, and those of the other. Without statements, or
-    /// with ones that change only their own locals, each field is an
-    /// `If-Then-Else`; otherwise an `If` statement, emitted at `m`, copies
-    /// the fields of the branch taken into locals.
+    /// when `cond` holds, and those of the other. See
+    /// [`Self::branch_leaves_n`].
     pub(crate) fn branch_leaves(
         &mut self,
         m: Mark,
@@ -309,43 +307,118 @@ impl Lowerer<'_> {
         els: (Vec<Stmt>, Vec<Leaf>),
     ) -> Vec<Leaf> {
         let (then_stmts, tl) = then;
-        let (else_stmts, fl) = els;
+        self.branch_leaves_n(m, vec![(cond, then_stmts, tl)], els)
+    }
+
+    /// [`Self::branch_value`] for a struct and any number of branches:
+    /// `branches` are (condition, statements, fields) tried in order,
+    /// `default` the fields when none holds. Without statements, or with
+    /// ones that change only their own locals, each field is a chain of
+    /// `If-Then-Else`; otherwise an `If` statement, emitted at `m`, copies
+    /// the fields of the branch taken into locals. Every branch has the
+    /// same number of fields.
+    pub(crate) fn branch_leaves_n(
+        &mut self,
+        m: Mark,
+        branches: Vec<(ExprId, Vec<Stmt>, Vec<Leaf>)>,
+        default: (Vec<Stmt>, Vec<Leaf>),
+    ) -> Vec<Leaf> {
+        let (else_stmts, fl) = default;
         let ite = self.sp.if_then_else;
-        if self.local_only_since(&then_stmts, &m) && self.local_only_since(&else_stmts, &m) {
-            self.restore(then_stmts);
+        // The counts differ only in a tree with errors.
+        let width = branches
+            .iter()
+            .map(|b| b.2.len())
+            .fold(fl.len(), usize::min);
+        let plain = branches.iter().all(|b| self.local_only_since(&b.1, &m))
+            && self.local_only_since(&else_stmts, &m);
+        if plain {
+            let mut arms = Vec::with_capacity(branches.len());
+            for (c, stmts, leaves) in branches {
+                self.restore(stmts);
+                arms.push((c, leaves));
+            }
             self.restore(else_stmts);
-            return tl
-                .iter()
-                .zip(&fl)
-                .map(|(a, b)| {
-                    let t = self.leaf_ty(a);
-                    let (x, y) = (self.leaf_read(a), self.leaf_read(b));
-                    Leaf::V(self.b.value(ite, &[cond, x, y]), t)
+            return (0..width)
+                .map(|i| {
+                    let t = self.leaf_ty(&arms[0].1[i]);
+                    // Read in source order, the last arm last.
+                    let vals: Vec<ExprId> =
+                        arms.iter().map(|(_, ls)| self.leaf_read(&ls[i])).collect();
+                    let mut acc = self.leaf_read(&fl[i]);
+                    for ((c, _), v) in arms.iter().zip(vals).rev() {
+                        acc = self.b.value(ite, &[*c, v, acc]);
+                    }
+                    Leaf::V(acc, t)
                 })
                 .collect();
         }
         let n = self.int.intern("_t");
-        let (mut then_body, mut else_body) = (then_stmts, else_stmts);
-        let mut out = Vec::with_capacity(tl.len());
-        for (a, b) in tl.iter().zip(&fl) {
-            let t = self.leaf_ty(a);
+        let mut bodies: Vec<(ExprId, Vec<Stmt>)> = Vec::with_capacity(branches.len());
+        let mut leaf_sets: Vec<Vec<Leaf>> = Vec::with_capacity(branches.len());
+        for (c, stmts, leaves) in branches {
+            bodies.push((c, stmts));
+            leaf_sets.push(leaves);
+        }
+        let mut else_body = else_stmts;
+        let mut out = Vec::with_capacity(fl.len());
+        for (i, b) in fl.iter().enumerate().take(width) {
+            let t = self.leaf_ty(&leaf_sets[0][i]);
             let l = self.new_local(n, t);
             self.locals[l as usize].start = m.pos;
-            let (x, y) = (self.leaf_read(a), self.leaf_read(b));
-            then_body.push(self.store(l, x));
+            for (body, ls) in bodies.iter_mut().zip(&leaf_sets) {
+                let x = self.leaf_read(&ls[i]);
+                let st = self.store(l, x);
+                body.1.push(st);
+            }
+            let y = self.leaf_read(b);
             else_body.push(self.store(l, y));
             out.push((l, t));
         }
+        let mut arms = bodies.into_iter();
+        let (cond, then) = arms.next().expect("a conditional value has a branch");
         self.emit(Stmt::If {
             cond,
-            then: then_body,
-            elifs: Vec::new(),
+            then,
+            elifs: arms.collect(),
             els: Some(else_body),
             src: Src::NONE,
         });
         out.into_iter()
             .map(|(l, t)| Leaf::V(self.read_local(l), t))
             .collect()
+    }
+
+    /// [`Self::branch_value`] for values that are structs' fields (`ty` a
+    /// struct) or single values. Branches that disagree (an error was
+    /// reported for one) give an error value.
+    pub(crate) fn branch_val(
+        &mut self,
+        m: Mark,
+        branches: Vec<(ExprId, Vec<Stmt>, Val)>,
+        default: (Vec<Stmt>, Val),
+        ty: Type,
+    ) -> Val {
+        let (dstmts, dv) = default;
+        let Val::A(_, dl) = dv else {
+            let Val::S(d, _) = dv else { unreachable!() };
+            let mut singles = Vec::with_capacity(branches.len());
+            for (c, s, v) in branches {
+                match v {
+                    Val::S(e, _) => singles.push((c, s, e)),
+                    Val::A(..) => return Val::S(self.b.null(), Type::ERROR),
+                }
+            }
+            return Val::S(self.branch_value(m, singles, (dstmts, d), ty), ty);
+        };
+        let mut sets = Vec::with_capacity(branches.len());
+        for (c, s, v) in branches {
+            match v {
+                Val::A(_, l) if l.len() == dl.len() => sets.push((c, s, l)),
+                _ => return Val::S(self.b.null(), Type::ERROR),
+            }
+        }
+        Val::A(ty, self.branch_leaves_n(m, sets, (dstmts, dl)))
     }
 
     /// [`Lowerer::settle`] for every value of `v`, struct fields included.

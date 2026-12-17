@@ -5,7 +5,7 @@
 mod common;
 
 use common::{Session, diagnostics_for, response, scratch, uri};
-use overrust_lsp::json::{Json, obj};
+use overrust_json::{Json, obj};
 use overrust_lsp::text::{Encoding, offset, position};
 
 const SRC: &str = "global score: Number = 0;\n\

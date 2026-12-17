@@ -10,6 +10,7 @@ name = "overrust"
 path = "src/main.rs"
 
 [dependencies]
+overrust-json.workspace = true
 overrust-syntax.workspace = true
 overrust-compiler.workspace = true
 overrust-workshop.workspace = true

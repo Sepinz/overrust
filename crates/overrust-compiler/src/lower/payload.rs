@@ -1125,15 +1125,16 @@ impl<'a> Lowerer<'a> {
     }
 
     /// `match` on an enum with payloads, used as a value.
-    pub(crate) fn enum_match_value(
+    pub(crate) fn enum_match_val(
         &mut self,
         scrutinee: AstExpr,
         arms: &[MatchExprArm],
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         let Some((si, leaves, temps)) = self.value_scrutinee(scrutinee) else {
-            return (self.b.null(), Type::ERROR);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
             self.conditional_sub_call(self.span_of(a.value));
@@ -1141,7 +1142,7 @@ impl<'a> Lowerer<'a> {
         let tag = self.leaf_read(&leaves[0]);
         let nv = self.structs[si].variants.len();
         let mut covered = vec![false; nv];
-        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
+        let mut branches: Vec<(ExprId, Vec<Stmt>, Val)> = Vec::new();
         let mut default = None;
         let m = self.mark();
         let mut ty: Option<Type> = None;
@@ -1154,7 +1155,7 @@ impl<'a> Lowerer<'a> {
                     None => {
                         // Its value is still checked.
                         self.push_scope();
-                        self.expr(arm.value, expected.or(ty));
+                        self.arm_val(arm.value, expected.or(ty), agg);
                         self.pop_scope();
                         self.take_since(&m);
                         continue;
@@ -1176,7 +1177,8 @@ impl<'a> Lowerer<'a> {
             if let Some(p) = pats.first() {
                 self.bind_reads(si, p, &leaves);
             }
-            let (v, vt) = self.expr(arm.value, expected.or(ty));
+            let v = self.arm_val(arm.value, expected.or(ty), agg);
+            let vt = v.ty();
             self.pop_scope();
             let stmts = self.take_since(&m);
             ty = Some(match ty {
@@ -1216,7 +1218,7 @@ impl<'a> Lowerer<'a> {
                                 .join(", ")
                         ));
                     }
-                    return (self.b.null(), Type::ERROR);
+                    return Val::S(self.b.null(), Type::ERROR);
                 }
             }
         };
@@ -1224,9 +1226,9 @@ impl<'a> Lowerer<'a> {
         if branches.is_empty() {
             let (stmts, v) = default;
             self.restore(stmts);
-            return (v, ty);
+            return v;
         }
-        (self.branch_value(m, branches, default, ty), ty)
+        self.branch_val(m, branches, default, ty)
     }
 
     // ------------------------------------------------------------ if let
@@ -1320,7 +1322,8 @@ impl<'a> Lowerer<'a> {
 
     /// `if let Enum::Variant { .. } = cond { then } else { els }` used as
     /// a value.
-    pub(crate) fn enum_if_let_value(
+    #[allow(clippy::too_many_arguments)] // the match's parts, and whether its arms are structs
+    pub(crate) fn enum_if_let_val(
         &mut self,
         pat: AstExpr,
         cond: AstExpr,
@@ -1328,17 +1331,18 @@ impl<'a> Lowerer<'a> {
         els: AstExpr,
         expected: Option<Type>,
         span: Span,
-    ) -> (ExprId, Type) {
+        agg: bool,
+    ) -> Val {
         if self.calls_sub(then) || self.calls_sub(els) {
             self.conditional_sub_call(span);
         }
         let Some((si, leaves, temps)) = self.value_scrutinee(cond) else {
-            self.expr(then, expected);
-            self.expr(els, expected);
-            return (self.b.null(), Type::ERROR);
+            self.arm_val(then, expected, agg);
+            self.arm_val(els, expected, agg);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         let Some(p) = self.enum_pattern(si, pat) else {
-            return (self.b.null(), Type::ERROR);
+            return Val::S(self.b.null(), Type::ERROR);
         };
         let tag = self.leaf_read(&leaves[0]);
         let tv = self.structs[si].variants[p.vi].tag;
@@ -1347,17 +1351,18 @@ impl<'a> Lowerer<'a> {
         let m = self.mark();
         self.push_scope();
         self.bind_reads(si, &p, &leaves);
-        let (t, tt) = self.expr(then, expected);
+        let t = self.arm_val(then, expected, agg);
+        let tt = t.ty();
         self.pop_scope();
         let then_stmts = self.take_since(&m);
-        let (f, ft) = self.expr(els, expected.or(Some(tt)));
+        let f = self.arm_val(els, expected.or(Some(tt)), agg);
+        let ft = f.ty();
         let else_stmts = self.take_since(&m);
         for t in temps {
             self.touch_local(t);
         }
         let ty = self.unify(tt, ft, self.span_of(els));
-        let v = self.branch_value(m, vec![(c, then_stmts, t)], (else_stmts, f), ty);
-        (v, ty)
+        self.branch_val(m, vec![(c, then_stmts, t)], (else_stmts, f), ty)
     }
 }
 

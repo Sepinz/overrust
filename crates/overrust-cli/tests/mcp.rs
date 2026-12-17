@@ -1,7 +1,7 @@
 //! `overrust mcp`, `overrust debug` and `overrust trace`, run as an agent
 //! and a terminal run them: the built binary, over its standard streams.
 
-use overrust_lsp::json::{Json, parse};
+use overrust_json::{Json, parse};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 

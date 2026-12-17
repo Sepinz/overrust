@@ -10,7 +10,7 @@
 
 use crate::engine::Launch;
 use crate::map::{DebugMap, Loc};
-use overrust_lsp::json::{Json, obj};
+use overrust_json::{Json, obj};
 use overrust_workshop::sim::debug::{
     Control, Observer, Parked, Paused, ThreadView, VarRef, observe,
 };

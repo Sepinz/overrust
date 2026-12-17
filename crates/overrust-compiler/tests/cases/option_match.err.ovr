@@ -73,7 +73,8 @@ struct Zone {
 rule "If let values" {
     // An `if let` value needs an option.
     n = if let Some(x) = n { x } else { 0 };
-    // Not a struct value yet.
-    let z: Zone = if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } };
-    n = z.r;
+    // A struct value cannot be chosen in a condition.
+    while (if let Some(_x) = p { Zone { r: 1 } } else { Zone { r: 2 } }).r > 5 {
+        n = 1;
+    }
 }

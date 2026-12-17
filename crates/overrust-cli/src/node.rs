@@ -333,24 +333,10 @@ fn read_answer(r: &mut BufReader<ChildStdout>) -> Result<(&'static str, String),
     Ok((status, text))
 }
 
-/// `s` as a JSON string.
+/// `s` as a JSON string, safe to send as one line to Node.js.
 fn json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
+    overrust_json::write_str_js_safe(&mut out, s);
     out
 }
 
@@ -361,5 +347,6 @@ mod tests {
     #[test]
     fn json_strings_escape_what_json_needs() {
         assert_eq!(json_str("a\"b\\c\nd\u{1}é"), "\"a\\\"b\\\\c\\nd\\u0001é\"");
+        assert_eq!(json_str("a\u{2028}b\u{2029}"), "\"a\\u2028b\\u2029\"");
     }
 }

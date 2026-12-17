@@ -7,6 +7,22 @@ version may change the language.
 
 ## [Unreleased]
 
+### Added
+
+* **A `match` and an `if let` can produce a struct or an enum value.**
+  `p = match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`, an
+  `if let Some(x) = o { .. } else { .. }` and a `match` on an enum with
+  payloads (the payload bound in each arm) give their fields to a global,
+  a player variable, a field, a nested struct, an element of an array of
+  structs or a `let`, as `if` / `else` already did for two branches. Only
+  the arm taken runs, its fields in source order, and an arm may read the
+  variable the value is stored in (`p = match k { 0 => P { a: p.b, b: p.a },
+  .. }` swaps). Neither is allowed in a condition or a closure (E0335, with
+  the cure: store the value in a `let` first). A function ending with such a
+  `match` is still refused. Programs that do not use it compile to the same
+  text as before. tests/behaviour/match_values.ovr checks 51 cases in the
+  simulator in every mode (docs/language.md).
+
 ### Changed
 
 - `--goal size` now also writes a few 0s and 1s as `False` and `True` in
