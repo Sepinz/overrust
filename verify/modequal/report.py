@@ -151,7 +151,8 @@ def c5_md(x):
     L = ["## C5 Release identity", ""]
     if x["verdict"] == "NOT RUN":
         return L + [f"Not run: {x['note']}.", ""]
-    L += [x["rule"] + f". Other compiler: `{x['compare_exe']}`.", ""]
+    L += [x["rule"] + f". Other compiler: `{x['compare_exe']}`"
+          + (f", building `{x['compare_source']}`" if x.get("compare_source") else "") + ".", ""]
     L += table(["flags", "result", "cmd"],
                [[r["flags"], r["result"] + (f" ({r['diff_lines']} diff lines; behaviour "
                                             f"{'same' if r['behaviour_same'] else 'DIFFERENT'} {c(r['compare_cmd'])})"

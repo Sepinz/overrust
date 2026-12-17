@@ -32,6 +32,7 @@ class Ctx:
     out: str
     workers: int = 4
     compare_exe: str = None
+    compare_source: str = None      # C5: the mode as --compare-exe can build it
     quiet_machine: bool = False
     dx_runs: int = 20
     faults: int = 60

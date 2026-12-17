@@ -30,6 +30,7 @@ running).
 | `--mode PATH` | a folder (with `main.ovr`, or a package with `overrust.toml` and `src/main.ovr`) or one `.ovr` file |
 | `--scenarios DIR` | the folder with `scenarios.toml`; by default `<mode>/scenarios/`, then `verify/modequal/modes/<name>/` |
 | `--compare-exe PATH` | the other compiler for C5 (release identity); without it C5 is not run |
+| `--compare-source FILE` | C5: the mode's entry file as `--compare-exe` can build it, for when the mode's tests use newer language (an earlier `tests.ovr`, say). `--exe` must build it to the mode's own bytes, or C5 fails. Without it, a source the other compiler cannot build is KNOWN, not a failure |
 | `--faults N` | faults planted for C6 (default 60, at least 15) |
 | `--dx-runs N` | timed runs of `compile` and `check` (default 20) |
 | `--quiet-machine` | say the machine is quiet; otherwise the timings are marked "busy machine" |

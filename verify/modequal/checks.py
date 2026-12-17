@@ -246,15 +246,30 @@ def c5(ctx):
         return {"verdict": NOT_RUN, "note": "no --compare-exe: the release identity needs the candidate "
                                             "compiler that ships E1 and rc.5"}
     other = os.path.abspath(ctx.compare_exe)
-    rows, bad = [], []
+    src = os.path.abspath(ctx.compare_source) if ctx.compare_source else None
+    rows, bad, gaps = [], [], []
     for name, flags in FLAGSETS.items():
         pa, pb = ctx.tmp("c5", f"exe.{name}.ow"), ctx.tmp("c5", f"other.{name}.ow")
         ta, ra = compile_to(ctx, ctx.entry, pa, flags)
-        tb, rb = compile_to(ctx, ctx.entry, pb, flags, exe=other)
+        tb, rb = compile_to(ctx, src or ctx.entry, pb, flags, exe=other)
         row = {"flags": name, "cmds": [ra.cmd, rb.cmd]}
-        if ta is None or tb is None:
+        if src and ta is not None:
+            # the bridge: this compiler must build both sources to the same bytes, so the older source
+            # stands for the current one (they may differ only in test code, which no build emits)
+            tc, rc = compile_to(ctx, src, ctx.tmp("c5", f"exe-src.{name}.ow"), flags)
+            row["cmds"].append(rc.cmd)
+            if tc != ta:
+                row["result"] = "the two sources compile differently"
+                bad.append(f"{name}: --compare-source does not compile to the mode's bytes")
+                rows.append(row)
+                continue
+        if ta is None:
             row["result"] = "a build failed"
             bad.append(f"{name}: a build failed")
+        elif tb is None:
+            row["result"] = "the other compiler cannot build this source"
+            gaps.append(f"{name}: the other compiler cannot build this source; give --compare-source, a copy "
+                        f"of the mode it can build (an earlier tests file, say)")
         elif ta == tb:
             row["result"] = "identical"
         else:
@@ -268,9 +283,12 @@ def c5(ctx):
         rows.append(row)
     differs = [x for x in rows if x["result"] != "identical"]
     return {"verdict": FAIL if bad else KNOWN if differs else PASS, "rows": rows, "failures": bad,
-            "compare_exe": ctx.show(other),
+            "notes": gaps, "compare_exe": ctx.show(other),
+            "compare_source": ctx.show(src) if src else None,
             "rule": "identical output passes; a text difference whose behaviour `compare` finds the same is "
-                    "KNOWN until a qualified change explains it; a behaviour difference fails"}
+                    "KNOWN until a qualified change explains it; a behaviour difference fails. With "
+                    "--compare-source the other compiler builds that copy, and this compiler must build it "
+                    "to the mode's own bytes"}
 
 
 # C7 --------------------------------------------------------------------------------------------------

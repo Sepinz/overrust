@@ -59,6 +59,9 @@ def options(argv):
                                        "verify/modequal/modes/<name>)")
     p.add_argument("--exe", default=DEFAULT_EXE, help="the compiler (default: rc5.exe)")
     p.add_argument("--compare-exe", help="another compiler for C5, release identity")
+    p.add_argument("--compare-source", help="C5: the mode's entry file as --compare-exe can build it (when "
+                                            "its tests use newer language); --exe must build it to the "
+                                            "mode's own bytes")
     p.add_argument("--out", required=True, help="the folder for report.md, report.json and build/")
     p.add_argument("--workers", type=int, default=4, help="processes at once (default 4)")
     p.add_argument("--fault-seed", type=int, default=None,
@@ -105,7 +108,8 @@ def main(argv=None):
     m = modes.locate(o.mode, o.scenarios)
     r = Runner(exe, modes.REPO, limit=o.limit, min_disk_gb=o.min_disk, disk_path=out)
     r.check_disk(force=True)
-    ctx = Ctx(r, m, out, workers=o.workers, compare_exe=o.compare_exe, quiet_machine=o.quiet_machine,
+    ctx = Ctx(r, m, out, workers=o.workers, compare_exe=o.compare_exe, compare_source=o.compare_source,
+              quiet_machine=o.quiet_machine,
               dx_runs=o.dx_runs, faults=o.faults, fault_seed=o.fault_seed, lsp_latency=o.lsp_latency)
     ctx.combined_dir = ctx.tmp("mode")
     modes.copy_mode(m, ctx.combined_dir)
