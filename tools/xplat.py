@@ -11,7 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-EXE, OUT = sys.argv[1], sys.argv[2]
+EXE, OUT = str(Path(sys.argv[1]).resolve()), sys.argv[2]
 ROOT = Path(__file__).resolve().parent.parent
 FILES = sorted(p for d in ("examples", "crates", "verify", "docs") for ext in ("*.ovr", "*.opy")
                for p in (ROOT / d).rglob(ext) if "target" not in p.parts)
