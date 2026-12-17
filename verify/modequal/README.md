@@ -182,3 +182,7 @@ stop twice, step and show variables) and the editor latency hook.
 The reference predates C9; `--only C9` on koth-std and flagship (phase3/dev at `fdf8eaff`, rc.5 and
 `dev-9d1b43ed.exe`) finds nothing in any flag set. See `reference/koth-std-rc5/report.md` (the run is also in the durable evidence folder,
 `evidence/phase3-e1qual/koth-std-rc5/`, with its `build/`).
+
+## Phases
+
+`phases.py --overrust BIN --mode main.ovr --bounds WARMUP_END,PLAY_END,SESSION_END` gives the work per second of the warmup, of active play and of the full session, each over a stated window (it differences `cost` runs at each bound). Use it for any mode with a warmup: a single `cost --seconds N` is one mean over 0 to N. Lightline: `--bounds 15,255,521`.
