@@ -1,0 +1,37 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0() -> Number {
+    let mut v1 = feed;
+    wait(0.1);
+    let mut q2 = [(v1 * 2 + 8), v1, v1];
+    q2[1] = 8;
+    wait(0.4);
+    q2[2] += v1;
+    for eq2 in q2 { note(eq2); wait(0.2); note(eq2 + 1); }
+    let mut z3 = vector(v1, 8, 1);
+    wait(0.3);
+    note(x_component_of(z3) + z_component_of(z3));
+    let l4 = [v1, v1];
+    note(l4[0] + l4[1]);
+    l4[1]
+}
+rule "r0"  {
+    wait(0.5);
+    let me = 100;
+    feed = me;
+    note(f0() + me * 1000);
+    wait(0.2);
+}
+rule "r1"  {
+    wait(0.2);
+    let me = 200;
+    for t1 in 0..2 {
+    feed = me;
+    note(f0() + me * 1000);
+    }
+}

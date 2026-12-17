@@ -1,0 +1,25 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+
+#[subroutine(global)] fn f0() {
+    let mut v1 = feed;
+    note(3);
+    note(v1);
+    note(v1);
+    for i2 in 0..3 {
+    let mut v3 = (v1 + i2);
+    note((v1 * 3 + 8));
+    }
+}
+rule "r0"  {
+    wait(0.2);
+    let me = 100;
+    for t0 in 0..2 {
+    feed = me;
+    start_rule(f0, StartRuleBehavior::RestartRule);
+    wait(0.6);
+    }
+}

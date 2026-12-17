@@ -1,0 +1,69 @@
+global trace: [Number] = [];
+global feed: Number = 0;
+player mine: Number = 0;
+struct Pair { x: Number, y: Number }
+fn note(v: Number) { trace.push(v); }
+impl Pair { fn slow(&mut self, by: Number) { let old = self.x; wait(0.2); self.x = old + by; self.y += self.x; } }
+
+#[subroutine(player)] fn f0() -> Number {
+    let mut v1 = feed;
+    let l2 = [1, v1];
+    note(l2[0] + l2[1]);
+    v1 = l2[0];
+    (v1 + l2[0])
+}
+#[subroutine(player)] fn f1() {
+    let mut v3 = feed;
+    let mut w4 = 0;
+    while w4 < 1 {
+    w4 += 1;
+    wait(1);
+    }
+    let mut w5 = 0;
+    while w5 < 1 {
+    w5 += 1;
+    if (w5 + 7) % 3 == 1 { continue; }
+    }
+    let v6 = f0();
+    note(v6);
+    note((v6 * 2 + 9));
+    wait(0.3);
+    let l7 = [v6, 5];
+    note(l7[0] + l7[1]);
+}
+fn f2(p8: Number, p9: Number) -> Number {
+    let s10 = Pair { x: (p8 + p8), y: p9 };
+    note(s10.x + s10.y);
+    if (s10.y / 5) % 2 == 0 {
+    let mut z11 = vector(p8, s10.y, 1);
+    wait(0.3);
+    note(x_component_of(z11) + z_component_of(z11));
+    } else {
+    wait(0.5);
+    note(s10.y);
+    }
+    for i12 in 0..1 {
+    note(i12);
+    }
+    let s13 = Pair { x: 4, y: s10.x };
+    note(s13.x + s13.y);
+    let mut v14 = s10.y;
+    note(v14);
+    wait(0.1);
+    p9
+}
+rule "r0" on each_player(team: All, player: All) {
+    wait(0.9);
+    let me = 100 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    note(f0() + me * 1000);
+}
+rule "r1" on each_player(team: All, player: Slot0) {
+    wait(0.2);
+    let me = 200 + slot_of(event_player()) * 10 + (if team_of(event_player()) == Team::Team1 { 0 } else { 5 });
+    feed = me;
+    start_rule(f1, StartRuleBehavior::DoNothing);
+    wait(0.6);
+    feed = me;
+    start_rule(f1, StartRuleBehavior::DoNothing);
+}

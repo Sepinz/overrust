@@ -1,0 +1,50 @@
+// Session 2's cases for `x[i] = x[i] op y` where i can be negative. Expected values by hand from game readings:
+// a read at -1 is 0 (array.negative-index), a write at -1 goes to element 0 (arrays.ow Q8a). A Modify would give 15.
+global xs: Array<Number> = [];
+global i: Number = 0;
+global n: Number = 0;
+global y: Number = 5;
+global none: Array<Number> = [];
+player px: Array<Number> = [];
+player pi: Number = 0;
+
+struct S { hp: Number, mana: Number }
+global s: Array<S> = [];
+
+fn fresh() { xs = [10, 20, 30]; }
+fn put(k: Number) { xs[k] = xs[k] + 5; }
+#[subroutine]
+fn put_sub() { xs[i] = xs[i] + 5; }
+#[subroutine]
+fn lower_i() { i = -1; }
+fn below(k: Number) -> Number { k - 1 }
+
+#[test] fn literal() { fresh(); xs[-1] = xs[-1] + 5; assert_eq(xs[0], 5); assert_eq(xs[1], 20); assert_eq(xs.len(), 3); }
+#[test] fn global_index() { fresh(); i = -1; xs[i] = xs[i] + 5; assert_eq(xs[0], 5); }
+#[test] fn commuted() { fresh(); i = -1; xs[i] = 5 + xs[i]; assert_eq(xs[0], 5); }
+#[test] fn subtract() { fresh(); i = -1; xs[i] = xs[i] - 5; assert_eq(xs[0], -5); }
+#[test] fn multiply() { fresh(); i = -1; xs[i] = xs[i] * 5; assert_eq(xs[0], 0); }
+#[test] fn divide() { fresh(); i = -1; xs[i] = xs[i] / 5; assert_eq(xs[0], 0); }
+#[test] fn modulo() { fresh(); i = -1; xs[i] = xs[i] % 7; assert_eq(xs[0], 0); }
+#[test] fn minimum() { fresh(); i = -1; xs[i] = min(xs[i], y); assert_eq(xs[0], 0); }
+#[test] fn maximum() { fresh(); i = -1; xs[i] = max(xs[i], y); assert_eq(xs[0], 5); }
+#[test] fn minus_one_of_zero() { fresh(); i = 0; xs[i - 1] = xs[i - 1] + 5; assert_eq(xs[0], 5); }
+#[test] fn not_found() { fresh(); n = 99; xs[xs.index_of(n)] = xs[xs.index_of(n)] + 5; assert_eq(xs[0], 5); }
+#[test] fn last_of_empty() { fresh(); none = []; xs[none.len() - 1] = xs[none.len() - 1] + 5; assert_eq(xs[0], 5); }
+#[test] fn negative_modulo() { fresh(); n = -1; xs[n % 3] = xs[n % 3] + 5; assert_eq(xs[0], 5); }
+#[test] fn min_with_zero() { fresh(); i = -1; xs[min(i, 0)] = xs[min(i, 0)] + 5; assert_eq(xs[0], 5); }
+#[test] fn product_of_signs() { fresh(); i = -1; n = 1; xs[i * n] = xs[i * n] + 5; assert_eq(xs[0], 5); }
+#[test] fn inlined_argument() { fresh(); i = -1; put(i); assert_eq(xs[0], 5); }
+#[test] fn through_function() { fresh(); i = 0; xs[below(i)] = xs[below(i)] + 5; assert_eq(xs[0], 5); }
+#[test] fn in_subroutine() { fresh(); i = -1; put_sub(); assert_eq(xs[0], 5); }
+#[test] fn counting_down() { fresh(); i = 1; while i > -2 { xs[i] = xs[i] + 5; i -= 1; } assert_eq(xs[1], 25); assert_eq(xs[0], 5); }
+#[test] fn local_index() { fresh(); i = -1; let k = i; xs[k] = xs[k] + 5; assert_eq(xs[0], 5); }
+#[test] fn player_array() { let p = host_player(); p.px = [10, 20, 30]; p.pi = -1; p.px[p.pi] = p.px[p.pi] + 5; assert_eq(p.px[0], 5); }
+#[test] fn struct_field() { s = [S { hp: 10, mana: 1 }, S { hp: 20, mana: 2 }]; i = -1; s[i].hp = s[i].hp + 5; assert_eq(s[0].hp, 5); assert_eq(s[0].mana, 1); }
+#[test] fn lowered_after_a_guard() { fresh(); i = 0; if i >= 0 { i = i - 1; xs[i] = xs[i] + 5; } assert_eq(xs[0], 5); }
+#[test] fn lowered_by_a_call_after_a_guard() { fresh(); i = 2; if i >= 0 { lower_i(); xs[i] = xs[i] + 5; } assert_eq(xs[0], 5); }
+
+// `+=` asks for the Modify itself, so it adds to element 0 (e06-assumptions.ow A1).
+#[test] fn compound_is_the_modify() { fresh(); i = -1; xs[i] += 5; assert_eq(xs[0], 15); }
+// Ordinary indexes keep their values.
+#[test] fn ordinary_indexes() { fresh(); i = 1; xs[i] = xs[i] + 5; xs[xs.len()] = xs[xs.len()] + 7; xs[abs(i)] = xs[abs(i)] * 2; assert_eq(xs[1], 50); assert_eq(xs[3], 7); }

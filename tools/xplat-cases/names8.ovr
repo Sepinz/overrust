@@ -1,0 +1,10 @@
+global log: [Number] = [];
+global tick: Number = 0;
+#[subroutine] fn f0() { log.push(1); wait(0.1); start_rule(f1, StartRuleBehavior::DoNothing); }
+#[subroutine(player)] fn f1() { let a1 = tick; wait(0.1); log.push(a1); log.push(a1 + 1); }
+rule "r 0" { wait(0.3); tick += 1; f0(); }
+rule "r 1" { wait(0.3); tick += 1; f1(); }
+rule "r 2" on each_player(team: All, player: All) { wait(0.3); tick += 1;  }
+rule "r 3" { wait(0.3); tick += 1;  }
+rule "r 4" on each_player(team: All, player: All) { wait(0.3); tick += 1; f0(); f1(); }
+rule "r 5" { wait(0.3); tick += 1;  }
