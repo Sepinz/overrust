@@ -250,7 +250,8 @@ rely on them.
 A test can read what a living text, effect, beam or icon shows now. These
 values exist only in tests: the game has no such value, so a mode's rule
 or function that uses one is an error (E0474), and a test build that
-holds one (`overrust compile --test NAME`) cannot be pasted into the game.
+holds one (`overrust compile --test NAME`) cannot be pasted into the game,
+and OverRust refuses it as Workshop text input too (E0474).
 
 | Value | Gives |
 |---|---|

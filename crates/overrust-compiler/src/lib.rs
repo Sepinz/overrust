@@ -1052,12 +1052,43 @@ fn resolve_packages(
     packages::isolate(ast, int, names, &packages::Visible { deps }, diags);
 }
 
+/// E0474 for each value only tests have (`shown_string` and its kin, tagged
+/// `test`) that Workshop IR names: only `overrust test` runs them, and the
+/// game refuses text that has one (a `compile --test` build, say).
+fn refuse_test_values(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    let c = overrust_catalog::catalog();
+    let mut named: Vec<overrust_catalog::ValueId> = Vec::new();
+    for e in &prog.exprs {
+        if let overrust_workshop::ir::Expr::Value(v, _) = e
+            && c.value(*v).tags.has(overrust_catalog::Tags::TEST)
+            && !named.contains(v)
+        {
+            named.push(*v);
+        }
+    }
+    for v in named {
+        let f = c.value(v);
+        diags.push(
+            Diagnostic::error(
+                "E0474",
+                format!(
+                    "`{}` (`{}`) can only be used in a `#[test]` function",
+                    f.wname, f.ident
+                ),
+                Span::DUMMY,
+            )
+            .with_help("it reads the simulator, which only `overrust test` runs; the game has no such value. This text is a test build (`compile --test`), not a mode"),
+        );
+    }
+}
+
 /// Compiles a program that is already Workshop IR (read from Workshop text
 /// or from another language): its variables and subroutines keep their
 /// names and slots, and it goes through the same optimisations, counting
 /// and emission as OverRust source.
 pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compilation {
     let mut diags = Diagnostics::new();
+    refuse_test_values(&prog, &mut diags);
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
@@ -1735,6 +1766,24 @@ rule(\"r\")
             let c = compile_program(p, opts);
             assert!(c.output.is_some(), "{goal:?}: {:?}", c.diags.list);
         }
+    }
+
+    #[test]
+    fn workshop_text_with_a_test_value_is_refused() {
+        // A `compile --test` build read back as a mode (review F3).
+        let src = "variables { global: 0: x }\nrule(\"r\") { event { Ongoing - Global; } actions { Global.x = Test Shown Value(Null); Global.x = Test Shown Value(1); } }\n";
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let c = compile_program(p, Options::default());
+        assert!(c.output.is_none());
+        let e: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0474").collect();
+        assert_eq!(e.len(), 1, "once per value: {:?}", c.diags.list);
+        assert!(
+            e[0].message.contains("Test Shown Value"),
+            "{}",
+            e[0].message
+        );
     }
 
     /// The counts-only profile that hoisting takes is the full profile's

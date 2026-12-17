@@ -30,8 +30,9 @@ version may change the language.
   names evaluated again in its creator's context (`Evaluate Once` kept,
   `Local Player` the viewer), the others as created, so a test checks that a
   value updates live, or that it does not. They are values of tests only
-  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, and
-  `compile --test` warns that the game refuses a build that reads one.
+  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, as
+  in Workshop text given as a program, and `compile --test` warns that the
+  game refuses a build that reads one.
   `std::entity`'s `Pool` gains `raw_at(i)` and `raw_of(player)` to reach the
   ids it keeps. The flagship gains seven tests of its HUD: the team lines'
   scores and rounds, the clock line in each phase, the surge bars' sides,
