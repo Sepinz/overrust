@@ -358,6 +358,54 @@ fn every_rule_has_an_estimated_size() {
     assert!(t.contains(listed[0]) && t.contains(listed[1]), "{t}");
 }
 
+/// Two player variables, one global and a subroutine, in OverPy.
+const TALLY_OPY: &str = "globalvar total = 0
+playervar points = 0
+playervar streak
+subroutine reward
+
+rule \"Count\":
+    @Event eachPlayer
+    @Condition eventPlayer.isAlive()
+    eventPlayer.points += 1
+    eventPlayer.streak = eventPlayer.points * 2
+    reward()
+
+def reward():
+    @Name \"Reward\"
+    total += eventPlayer.streak
+";
+
+#[test]
+fn overpy_source_counts_its_variables_and_subroutines() {
+    // rc.5 reported 0 player variables and no subroutines for OverPy.
+    let d = scratch("overpy");
+    let f = write(&d, "tally.opy", TALLY_OPY);
+    let s = stats(&[&f]);
+    assert!(s.starts_with("mode        compiled\n"), "{s}");
+    assert_eq!(figure(&s, "global vars"), 1, "{s}");
+    assert_eq!(figure(&s, "player vars"), 2, "{s}");
+    assert!(
+        s.contains("subroutines       1 / 128 (1 rules, 1 used)"),
+        "{s}"
+    );
+    let (ok, json, err) = run(&["stats", &f, "--json", "-q"]);
+    assert!(ok, "{err}");
+    assert!(
+        json.contains("\"player\":{\"limit\":128,\"total\":2,\"used\":2")
+            && json.contains("\"subroutines\":{\"declared\":1,\"rules\":1,\"used\":1"),
+        "{json}"
+    );
+    // The figures are those of the Workshop text it compiles to.
+    let (ok, ow, err) = run(&["compile", &f]);
+    assert!(ok, "{err}");
+    let t = stats(&[&write(&d, "tally.ow", &ow)]);
+    assert_eq!(
+        without_time(&s).replacen("mode        compiled", "", 1),
+        without_time(&t).replacen("mode        as written", "", 1)
+    );
+}
+
 #[test]
 fn text_with_no_extension_is_workshop_text() {
     let d = scratch("noext");

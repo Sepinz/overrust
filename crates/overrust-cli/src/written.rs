@@ -219,10 +219,12 @@ pub(crate) fn print_unwritten(c: &overrust_compiler::Compilation, total: Duratio
     println!("time        {:>7.2} ms", total.as_secs_f64() * 1000.0);
 }
 
-/// `stats` of Workshop text after the optimiser: the compiled output, read
-/// back and counted as written.
-pub(crate) fn print_optimised(
+/// `stats` of the compiled output, read back and counted as written, under
+/// `mode`: Workshop text after the optimiser, or OverPy source as compiled
+/// (whose compilation tracks no variables or subroutines of its own).
+pub(crate) fn print_output(
     c: &overrust_compiler::Compilation,
+    mode: &str,
     total: Duration,
     json: bool,
 ) -> bool {
@@ -238,6 +240,6 @@ pub(crate) fn print_optimised(
         experimental: &c.experimental,
         timings: &c.timings,
     };
-    print(&analyse(&prog), OPTIMISED, total, Some(&compiled), json);
+    print(&analyse(&prog), mode, total, Some(&compiled), json);
     true
 }

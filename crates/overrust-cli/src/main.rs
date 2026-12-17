@@ -419,6 +419,8 @@ fn run(args: &Args) -> ExitCode {
     // and runs the optimised text as `compile` writes it.)
     let mut preread = None;
     let mut mode = written::COMPILED;
+    // OverPy source: `stats` counts the text it compiles to, as written.
+    let mut overpy = false;
     if written::measures(args) {
         match written::read(&args.input) {
             Err(e) => {
@@ -444,6 +446,9 @@ fn run(args: &Args) -> ExitCode {
                         "warning: `--optimise` changes nothing for source: it is always compiled"
                     );
                 }
+                overpy = text
+                    .as_deref()
+                    .is_some_and(|t| Language::detect(&args.input, t) == Language::OverPy);
                 preread = text;
             }
         }
@@ -524,9 +529,14 @@ fn run(args: &Args) -> ExitCode {
         Command::Stats => {
             // Workshop text after the optimiser is counted in the same
             // terms as text as written.
-            if mode != written::OPTIMISED {
+            // OverPy source, like Workshop text after the optimiser, is
+            // counted from its output: its compilation tracks no variables
+            // or subroutines of its own.
+            let from_output =
+                mode == written::OPTIMISED || (overpy && !args.by_function && !args.variables);
+            if !from_output {
                 print_stats_for(args, &c, &sm, mode, start.elapsed());
-            } else if !written::print_optimised(&c, start.elapsed(), args.cost_json) {
+            } else if !written::print_output(&c, mode, start.elapsed(), args.cost_json) {
                 if args.cost_json {
                     print!(
                         "{}",

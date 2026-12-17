@@ -86,6 +86,16 @@ version may change the language.
   leaves `Number(..)` and `Set Player Score` alone; `--experimental pack-strings`
   leaves an array with a text of spaces only.
 
+### Fixed
+
+* **`overrust stats` of OverPy source counts its player variables and
+  subroutines.** It reported 0 player variables and no subroutines (rc.5):
+  compiling OverPy tracks no variables of its own, so `stats` now counts
+  the Workshop text the source compiles to, as written, as it does for
+  Workshop text after `--optimise` (variables used and unused, subroutines
+  declared and used, strings and disabled code too). The `mode` line still
+  says `compiled`. `--by-function` and `--variables` are unchanged.
+
 ### Open
 
 - Q-P1: whether the game's profanity filter sees a word formed across the `0`
