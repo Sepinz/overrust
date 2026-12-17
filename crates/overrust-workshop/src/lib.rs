@@ -9,6 +9,7 @@ pub mod ir;
 pub mod numbers;
 pub mod parse;
 pub mod read;
+pub mod read_slots;
 pub mod rule_size;
 pub mod sim;
 pub mod special;

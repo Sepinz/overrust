@@ -23,6 +23,42 @@ version may change the language.
   text as before. tests/behaviour/match_values.ovr checks 51 cases in the
   simulator in every mode (docs/language.md).
 
+### Changed
+
+- `--goal size` now also writes a few 0s and 1s as `False` and `True` in
+  Number slots that were read in game with those values (`Wait(True)`, the y of
+  a `Vector` as `False`, an array index, `Skip If(c, True)`, `Random
+  Integer(False, True)`, `Set Match Time(True)`, ...; the list is
+  `read_slots::READ`, each with its run), an `If` of one action as `Skip If`
+  (negating only `!x`, `==`/`!=`, `Is Alive`/`Is Dead` and `<`/`>=` between two
+  numbers by what they are). `--goal size` does not pack string tables (see
+  Open). On the 48 corpus programs
+  OverRust compiles, `--goal size` is 3.74% smaller than the default goal (3.00%
+  in rc.5), with no program larger and the same behaviour in the simulator. The
+  default goal's output is unchanged (byte for byte on every program measured).
+  Everything else that `--experimental const-forms` writes, and every other
+  Number slot, stays as written under `--goal size`: nobody read it.
+- The simulator reads a True, False or Null in the Number slots that were read
+  in game as 1, 0 and 0 before an action records it or a value draws from it;
+  in any other Number slot the argument stays as written and the run records
+  `num.bool-argument-other`, now assumed (reported by `compare` and `test`). The
+  fidelity ledger gains `num.bool-argument` (measured), `num.bool-operand` and
+  `text.split-literal`. Run 17 of the 2026-12-13 sitting moved a dummy bot, not
+  the host; the ledger said the host.
+- `--experimental skip-if` also negates `Is Alive`/`Is Dead` and a `<`/`>=`
+  between two numbers by what they are (not `Min`, `Max`, `Number(x)`);
+  `--experimental const-forms` no longer leaves `String Slice` alone and
+  leaves `Number(..)` and `Set Player Score` alone; `--experimental pack-strings`
+  leaves an array with a text of spaces only.
+
+### Open
+
+- Q-P1: whether the game's profanity filter sees a word formed across the `0`
+  that joins the pieces of a packed string table (`c0ck`), and whether masking
+  changes the value of a split piece, is not measured. `--goal size` therefore
+  does not pack string tables (it was worth 24 corpus elements);
+  `--experimental pack-strings` still does, in any goal.
+
 ## [1.0.0-rc.5] - 2026-12-17
 
 The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two

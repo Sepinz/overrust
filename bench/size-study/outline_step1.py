@@ -89,6 +89,11 @@ def work(exe: str, f: Path, flags: list[str]):
         raise clipping.refuse_old(exe) from None
     a = v = cv = calls = 0.0
     for s in j["scenarios"]:
+        if s.get("per_second") is None:
+            # No tick ran in this scenario (a cap cut it at once): no figure,
+            # and the program counts as clipped.
+            clipped = [*clipped, s.get("name", "")]
+            continue
         w = s["per_second"]["on-change-strict"]
         a += w["action"]
         v += w["value"]

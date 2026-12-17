@@ -586,7 +586,7 @@ fn compile_full(
     nulldestroy::run(&mut prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
+    if opts.optimize && skip_ifs(&opts) {
         skipif::run(&mut prog);
     }
     let declared = |list: &[lower::VarInfo]| {
@@ -1081,7 +1081,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     unnest::verify(&prog, &mut diags);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && opts.experimental.skip_if {
+    if opts.optimize && skip_ifs(&opts) {
         skipif::run(&mut prog);
     }
     let whole = whole.map(|p| finish_whole(p, &opts, false));
@@ -1164,6 +1164,12 @@ fn nest_out(
     }
 }
 
+/// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
+/// size` (the user's goal, not the fallback of a program over the limit).
+fn skip_ifs(opts: &Options) -> bool {
+    opts.experimental.skip_if || opts.goal == goal::Goal::Size
+}
+
 /// The program as it was before outlining, finished as the output is, for
 /// the static analysis. An outlined subroutine stands for code of several
 /// rules but has one place in the source, so in the output a finding in one
@@ -1178,7 +1184,7 @@ fn finish_whole(
     unnest::unnest(&mut prog, &mut Diagnostics::new(), types);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if opts.experimental.skip_if {
+    if skip_ifs(opts) {
         skipif::run(&mut prog);
     }
     prog
@@ -1485,7 +1491,10 @@ fn optimize_passes(
             profiles = None;
         }
     }
-    let outlines = opts.experimental.outline || (size_outlines && opts.goal == goal::Goal::Size);
+    // The user asked for `--goal size` (not the fallback of a program over
+    // the element limit, which is made as before).
+    let size_forms = size_outlines && opts.goal == goal::Goal::Size;
+    let outlines = opts.experimental.outline || size_forms;
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {
@@ -1497,11 +1506,18 @@ fn optimize_passes(
         }
     }
     // Last: the shorter forms are not numbers any pass above can fold.
+    // Only the flag: whether the game's profanity masking changes the value
+    // of a split piece is not read (Q-P1), so `--goal size` does not pack.
     if opts.experimental.pack_strings {
-        packstrings::run(prog);
+        packstrings::run(prog, false);
     }
+    // `--goal size`: the `slot` context alone, in the slots and with the
+    // values read in game (`read_slots::READ`, `num.bool-argument`). The
+    // flag keeps the contexts it always had, in every slot.
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
+    } else if size_forms {
+        constforms::run_read(prog);
     }
     whole
 }

@@ -134,6 +134,52 @@ the simulator against the unoptimised program), the generator and differential s
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
+## `--goal size` writes the shorter forms (P1b steps 2 and 3)
+
+Besides outlining, `--goal size` runs two rewrites that each save elements
+and none of which changes what the program does (the other goals leave them
+off; `--experimental const-forms` and `skip-if` still turn them on under
+any goal). They run last, after outlining.
+
+* **Numbers in Number slots** (`const-forms`, read slots only). A literal 0
+  or 1 in a slot that was read in game with `False` or `True` in it is written
+  short, one element less each: `Wait(1)` as `Wait(True)`, `Skip If(c, 1)`,
+  `Vector(x, 0, z)` as `Vector(x, False, z)` (the y component only), `Random
+  Integer(0, 1)` as `(False, True)`, an index of `Value In Array` or of `Set` and
+  `Modify Global Variable At Index`, `Create HUD Text`'s sort order 1,
+  `Absolute Value`, `Round To Integer(1, ..)`, `Set Match Time(1)`, `Set Move
+  Speed`, `Players In Slot`, and the start and length of `String Slice` and
+  `Array Slice` as the pairs read. The list is `read_slots::READ` with the
+  run of each; any other slot (`Wait(0)`, `Damage`, `Set Status`, `Random Real`,
+  the throttle and acceleration actions, ...) is written as it was. Never in an
+  ordered comparison or a `For` bound (a False does not order as 0: `False < 0`
+  is True), an equality (`7 == True`), a stored number, an operand or a
+  `[literal]` value (Workshop settings). `--experimental const-forms` is the
+  wide form: every slot not excluded.
+* **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
+  A`, one element less, where the condition negates without a `Not`: `!x`,
+  `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a
+  number, a vector, hero select and bots), and `<`/`>=` between two numbers
+  by what they are (a number literal or a value the catalog types Number: the
+  IR has no proof for a variable). `>` and `<=` are not flipped (that pair
+  was not read), nor an order whose operands may be anything. Not in a rule
+  with a counted jump.
+* **String tables are not packed under `--goal size`.** `--experimental
+  pack-strings` writes a constant array of plain strings as one text split on
+  0 (`String Split(Custom String("Alpha0Bravo"), First Of(Null))`), in pieces
+  of at most 128 characters, where that is smaller; the pieces equalled the
+  literals, letter case and spaces included. `--goal size` leaves it off
+  (it was worth 24 corpus elements): the game's profanity filter reads 4 as a,
+  and whether it sees a word formed across the 0 that joins the pieces, or
+  whether masking changes the value of a split piece, is not measured (Q-P1).
+  The flag packs everything that qualifies, loops and conditions included.
+
+On the 48 corpus programs `--goal size` is now 3.74% (21,825 elements)
+smaller than the default goal, against 3.00% before; none is larger; the
+default goal's output is byte for byte what it was. Work moves by less than
+0.03%. The figures and the method are in
+[size-study.md](research/phase3/size-study.md), section 10.
+
 ## `operand-order` (O2)
 
 A chain of `&&` or `||` whose operands are all Bools and draw no random

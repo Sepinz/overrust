@@ -46,7 +46,11 @@
 //! `For` (`stop`, `step`), and the arguments of the values that compare an
 //! argument (`EXCLUDED`).
 //!
-//! The flag turns on `slot` only. The study sets `OVERRUST_CONST_FORMS`
+//! The flag turns on `slot` only, in every slot the catalog types Number
+//! that is not excluded. `--goal size` runs `slot` in the slots and with
+//! the values that were read in game and no others (`read_slots::READ`:
+//! `Wait(True)`, `Vector(x, False, z)`, `Skip If(c, True)`, ... each with
+//! its run); the flag is the wide form. The study sets `OVERRUST_CONST_FORMS`
 //! (a comma-separated list of the names above, or `all`) to measure each
 //! context on its own; that variable is for the study and goes with the
 //! prototype.
@@ -59,6 +63,7 @@ use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt};
+use overrust_workshop::read_slots;
 
 pub const SLOT: u32 = 1;
 pub const ARITH: u32 = 2;
@@ -98,7 +103,17 @@ pub fn contexts() -> u32 {
 
 /// Actions and values whose Number arguments the `slot` context leaves alone, each
 /// for the reason given with it (see `Cx::allowed`).
+///
+/// The simulator reads every Number slot as a number (`Sim::number_slots`,
+/// `num.bool-argument`), so `Ammo(p, 1)` and `Ammo(p, True)` are one draw
+/// and `String Slice` reads its bounds alike: the exclusions of the first
+/// prototype that stood for a gap in the simulator are gone where the game
+/// was read with a True or False in the slot (`String Slice`, F4d). The
+/// rest stay, each for a reason that is the game's, not the simulator's.
 const EXCLUDED: &[&str] = &[
+    // Slots not read in game: the simulator takes them as numbers like any
+    // other (`num.bool-argument-other`, derived), but these four stand in
+    // for values it does not compute, so no run can vouch for them.
     "ammo",
     "max_ammo",
     "objective_position",
@@ -107,20 +122,25 @@ const EXCLUDED: &[&str] = &[
     // unchanged, so the result could be the Bool.
     "min",
     "max",
+    // `Number(x)` is its argument (the game takes only a literal in it):
+    // a False there would be the value.
+    "number",
     // A precaution, not seen to matter: the destination ends up in a
     // variable.
     "chase_global_var_at_rate",
     "chase_global_var_over_time",
     "chase_player_var_at_rate",
     "chase_player_var_over_time",
-    // The simulator reads the slice's bounds only from numbers.
-    "string_slice",
     // They compare their argument with a distance, an angle or the time
     // since the action began (`<=`, `<`, `>=`): a False is not 0 in an
     // ordered comparison (F1q, F1r, 2026-12-12).
     "players_within_radius",
     "is_in_view_angle",
     "wait_until",
+    // F4i (2026-12-12; r9 run 16): the control failed, `Set Player Score`
+    // did not take in Team Deathmatch, so a False or True there was not
+    // read.
+    "set_player_score",
     // A precaution, not seen to matter: an effect's arguments are kept
     // and recorded as written.
     "create_effect",
@@ -143,6 +163,8 @@ enum At {
 
 struct Cx {
     on: u32,
+    /// Only the slots and values of `read_slots::READ` (`--goal size`).
+    read_only: bool,
     /// Study only: `OVERRUST_CONST_FORMS_ONLY=ident,ident` limits the
     /// `slot` context to arguments of these actions and values.
     only: Option<Vec<String>>,
@@ -150,11 +172,25 @@ struct Cx {
     changed: u32,
 }
 
-/// Rewrites `prog`; returns how many literals were shortened.
+/// Rewrites `prog` in the contexts `on`, in every slot the catalog types
+/// Number that is not excluded; returns how many literals were shortened.
+/// This is what `--experimental const-forms` does.
 pub fn run(prog: &mut Program, on: u32) -> u32 {
+    run_with(prog, on, false)
+}
+
+/// What `--goal size` does: the `slot` context in the slots and with the
+/// values that were read in game (`overrust_workshop::read_slots::READ`)
+/// and nowhere else.
+pub fn run_read(prog: &mut Program) -> u32 {
+    run_with(prog, SLOT, true)
+}
+
+fn run_with(prog: &mut Program, on: u32, read_only: bool) -> u32 {
     let mut b = Builder::from_program(std::mem::take(prog));
     let mut cx = Cx {
         on,
+        read_only,
         only: std::env::var("OVERRUST_CONST_FORMS_ONLY")
             .ok()
             .map(|v| v.split(',').map(str::to_string).collect()),
@@ -171,6 +207,15 @@ pub fn run(prog: &mut Program, on: u32) -> u32 {
     b.prog.rules = rules;
     *prog = b.prog;
     cx.changed
+}
+
+/// A positive 0 as `false`, a 1 as `true`; any other expression none.
+fn literal_01(b: &Builder, e: ExprId) -> Option<bool> {
+    match b.get(e) {
+        Expr::Num(n) if *n == 0.0 && n.is_sign_positive() => Some(false),
+        Expr::Num(n) if *n == 1.0 => Some(true),
+        _ => None,
+    }
 }
 
 fn number_slot(ty: overrust_catalog::Ty) -> bool {
@@ -256,13 +301,14 @@ impl Cx {
             && matches!(b.get(args[last - 1]), Expr::Literal(en, v)
                 if *en == sp.operation
                     && matches!(catalog().enum_(*en).variants[*v as usize].ident, "Add" | "Subtract"));
+        let orig: Vec<ExprId> = args.to_vec();
         for (i, a) in args.iter_mut().enumerate() {
             let at = if sets.contains(&id) && i == last {
                 At::Set
             } else if additive && i == last {
                 At::Modify
             } else if params.get(i).is_some_and(|p| number_slot(p.ty))
-                && self.allowed(catalog().action(id).ident)
+                && self.slot_ok(b, catalog().action(id), &orig, i)
             {
                 At::Slot
             } else {
@@ -272,11 +318,36 @@ impl Cx {
         }
     }
 
+    /// Whether argument `i` of a call of `f` may be written short: in
+    /// `read_only` mode, when it is in a row of `READ` whose parameters all
+    /// hold a literal 0 or 1 and whose values were read together; else
+    /// whenever the callee is not excluded.
+    fn slot_ok(&self, b: &Builder, f: &overrust_catalog::Func, args: &[ExprId], i: usize) -> bool {
+        if !self.read_only {
+            return self.allowed(f.ident);
+        }
+        read_slots::READ
+            .iter()
+            .filter(|r| r.ident == f.ident)
+            .any(|r| {
+                let at: Option<Vec<usize>> = r
+                    .params
+                    .iter()
+                    .map(|n| f.params.iter().position(|p| p.name == *n))
+                    .collect();
+                let Some(at) = at else { return false };
+                if !at.contains(&i) {
+                    return false;
+                }
+                let vals: Option<Vec<bool>> = at
+                    .iter()
+                    .map(|&k| args.get(k).and_then(|&a| literal_01(b, a)))
+                    .collect();
+                vals.is_some_and(|v| r.tuples.contains(&v.as_slice()))
+            })
+    }
+
     fn allowed(&self, ident: &str) -> bool {
-        // Values the simulator leaves to its oracle draw their stand-in
-        // from the representation of the arguments (`Ammo(p, 1)` and
-        // `Ammo(p, True)` are two draws), so no differential check can
-        // vouch for them.
         if EXCLUDED.contains(&ident) {
             return false;
         }
@@ -313,7 +384,7 @@ impl Cx {
                     } else if arith {
                         At::Arith
                     } else if params.get(i).is_some_and(|p| number_slot(p.ty))
-                        && self.allowed(catalog().value(v).ident)
+                        && self.slot_ok(b, catalog().value(v), &args, i)
                     {
                         At::Slot
                     } else {
@@ -363,5 +434,183 @@ impl Cx {
         };
         self.changed += 1;
         new
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use overrust_catalog::{Func, Ty};
+    use overrust_syntax::Diagnostics;
+    use overrust_workshop::parse::parse_workshop;
+
+    fn filler(ty: Ty) -> &'static str {
+        if ty.depth > 0 {
+            return "Empty Array";
+        }
+        match ty.base {
+            BaseTy::Number | BaseTy::Any => "7",
+            BaseTy::Bool => "True",
+            BaseTy::String => "Custom String(\"abc\")",
+            BaseTy::Vector => "Vector(1, 2, 3)",
+            BaseTy::Player => "Host Player",
+            BaseTy::Players => "All Players(All Teams)",
+            BaseTy::Team => "All Teams",
+            BaseTy::Hero => "Hero(Ana)",
+            BaseTy::Var => "A",
+            _ => "Null",
+        }
+    }
+
+    /// The call of `f` with `set[k].1` in the parameter named `set[k].0`,
+    /// 7 in the other Number slots, the catalog's default elsewhere.
+    fn call(f: &Func, set: &[(&str, &str)]) -> String {
+        let args: Vec<String> = f
+            .params
+            .iter()
+            .map(|p| match set.iter().find(|(n, _)| *n == p.name) {
+                Some((_, lit)) => (*lit).to_string(),
+                None if number_slot(p.ty) => "7".to_string(),
+                None => p.default.unwrap_or_else(|| filler(p.ty)).to_string(),
+            })
+            .collect();
+        format!("{}({})", f.wname, args.join(", "))
+    }
+
+    /// The arguments of the call `body` (an action or `Global.A = value`),
+    /// before and after `run_read`.
+    fn rewritten(f: &Func, is_action: bool, set: &[(&str, &str)]) -> Option<Vec<usize>> {
+        let c = call(f, set);
+        let body = if is_action {
+            format!("{c};")
+        } else {
+            format!("Global.A = {c};")
+        };
+        let src = format!(
+            "variables {{ global: 0: A 1: B }}\nrule(\"t\") {{ event {{ Ongoing - Global; }} actions {{ {body} }} }}"
+        );
+        let mut d = Diagnostics::new();
+        let mut p = parse_workshop(&src, 0, &mut d);
+        if d.has_errors() {
+            return None;
+        }
+        let args_of = |p: &Program| -> Vec<ExprId> {
+            let Some(Stmt::Action { args, .. }) = p.rules[0].actions.first() else {
+                return vec![];
+            };
+            if is_action {
+                return args.to_vec();
+            }
+            match p.expr(args[1]) {
+                Expr::Value(_, a) => a.to_vec(),
+                _ => vec![],
+            }
+        };
+        let before = args_of(&p);
+        // Only a number literal can be written short here; a call among the
+        // arguments (a default `Vector(0, 1, 0)`) is rewritten, if at all,
+        // by its own row.
+        let literal: Vec<bool> = before
+            .iter()
+            .map(|&e| matches!(p.expr(e), Expr::Num(_)))
+            .collect();
+        run_read(&mut p);
+        let after = args_of(&p);
+        if before.len() != after.len() {
+            return None;
+        }
+        Some(
+            (0..before.len())
+                .filter(|&i| literal[i] && before[i] != after[i])
+                .collect(),
+        )
+    }
+
+    /// `--goal size` rewrites a slot only where a row of `READ` says the
+    /// game was given that value there, and nowhere else: every callee
+    /// with a Number slot, each slot at 0 and at 1 (the others at 7), and
+    /// every tuple of 0 and 1 over the parameters of each multi-parameter
+    /// row.
+    #[test]
+    fn read_only_touches_nothing_outside_the_rows_read_in_game() {
+        let cat = catalog();
+        let mut swept = 0;
+        let mut bad = Vec::new();
+        let callees = cat
+            .actions
+            .iter()
+            .map(|f| (f, true))
+            .chain(cat.values.iter().map(|f| (f, false)));
+        for (f, is_action) in callees {
+            if f.tags.has(overrust_catalog::Tags::LITERAL) {
+                continue;
+            }
+            let rows: Vec<_> = read_slots::READ
+                .iter()
+                .filter(|r| r.ident == f.ident)
+                .collect();
+            // Single slots, at 0 and at 1.
+            for p in f.params.iter().filter(|p| number_slot(p.ty)) {
+                for v in [false, true] {
+                    let lit = if v { "1" } else { "0" };
+                    let Some(got) = rewritten(f, is_action, &[(p.name, lit)]) else {
+                        continue;
+                    };
+                    swept += 1;
+                    let want = rows
+                        .iter()
+                        .any(|r| r.params == [p.name] && r.tuples.contains(&[v].as_slice()));
+                    let at = f.params.iter().position(|q| q.name == p.name).unwrap();
+                    if got != if want { vec![at] } else { vec![] } {
+                        bad.push(format!("{} {} = {lit}: {got:?}", f.ident, p.name));
+                    }
+                }
+            }
+            // The rows of several parameters, over all their 0/1 tuples.
+            for r in rows.iter().filter(|r| r.params.len() > 1) {
+                for bits in 0..(1u32 << r.params.len()) {
+                    let vals: Vec<bool> = (0..r.params.len()).map(|k| bits >> k & 1 == 1).collect();
+                    let set: Vec<(&str, &str)> = r
+                        .params
+                        .iter()
+                        .zip(&vals)
+                        .map(|(n, v)| (*n, if *v { "1" } else { "0" }))
+                        .collect();
+                    let Some(got) = rewritten(f, is_action, &set) else {
+                        continue;
+                    };
+                    swept += 1;
+                    let at: Vec<usize> = r
+                        .params
+                        .iter()
+                        .map(|n| f.params.iter().position(|q| q.name == *n).unwrap())
+                        .collect();
+                    let want = r.tuples.contains(&vals.as_slice());
+                    if got != if want { at } else { vec![] } {
+                        bad.push(format!("{} {:?} = {vals:?}: {got:?}", f.ident, r.params));
+                    }
+                }
+            }
+        }
+        assert!(swept > 250, "only {swept} cases swept");
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn every_row_names_a_number_slot_of_a_callee_that_exists() {
+        for r in read_slots::READ {
+            let cat = catalog();
+            let f = cat
+                .action_by_ident(r.ident)
+                .map(|a| cat.action(a))
+                .or_else(|| cat.value_by_ident(r.ident).map(|v| cat.value(v)))
+                .unwrap_or_else(|| panic!("no callee {}", r.ident));
+            for n in r.params {
+                let p = f.params.iter().find(|p| p.name == *n);
+                assert!(p.is_some_and(|p| number_slot(p.ty)), "{} {n}", r.ident);
+            }
+            assert!(r.tuples.iter().all(|t| t.len() == r.params.len()));
+            assert!(!r.run.is_empty());
+        }
     }
 }

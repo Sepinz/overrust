@@ -683,13 +683,13 @@ where
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
                 }
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = self.oracle_typed(v, &vals, ev);
                 self.give_args(vals);
                 r
             }
             Op::Script(q) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
                     self.query(q, &vals, ev)
                 } else if matches!(q, Query::IsBot) {
@@ -757,7 +757,7 @@ where
                 }
             }
             Op::Str(op) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = match super::strings::eval(op, &vals) {
                     Some(v) => {
                         if super::strings::reads_unmeasured_punctuation(op, &vals) {
@@ -1112,7 +1112,7 @@ where
     /// The order is player (slot) order, not recorded (see the entry).
     /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
-        let vals = self.take_args(args, ev);
+        let vals = self.take_value_args(v, args, ev);
         let r = self.within_radius_of(v, &vals, ev);
         self.give_args(vals);
         r
@@ -1426,6 +1426,50 @@ where
             vals.push(x);
         }
         vals
+    }
+
+    /// [`Sim::take_args`] for the value `v`, the arguments in its `Number`
+    /// slots read as numbers ([`Sim::number_slots`]).
+    fn take_value_args(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Vec<Value> {
+        let mut vals = self.take_args(args, ev);
+        let f = self.cat.value(v);
+        self.number_slots(f.ident, &f.params, &mut vals);
+        vals
+    }
+
+    /// The arguments in the `Number` slots that were read in game with a
+    /// `True`, `False` or `Null` in them ([`crate::read_slots`]) read as
+    /// numbers: a `True` is 1, a `False` or `Null` is 0
+    /// (`num.bool-argument`), before an action records it or a value is
+    /// drawn from it. In any other `Number` slot the argument stays as
+    /// written (the callee reads it as a number where it reads one, as it
+    /// always did) and the run records `num.bool-argument-other`, which is
+    /// assumed, so a result that rests on it is reported.
+    pub(crate) fn number_slots(
+        &mut self,
+        ident: &str,
+        params: &[overrust_catalog::Param],
+        vals: &mut [Value],
+    ) {
+        let (mut read, mut other) = (false, false);
+        for (p, v) in params.iter().zip(vals.iter_mut()) {
+            if p.ty != overrust_catalog::Ty::NUMBER || !matches!(v, Value::Bool(_) | Value::Null) {
+                continue;
+            }
+            let value = !matches!(v, Value::Null | Value::Bool(false));
+            if crate::read_slots::is_read(ident, p.name, value) {
+                *v = Value::Num(v.to_num());
+                read = true;
+            } else {
+                other = true;
+            }
+        }
+        if read {
+            self.rely(super::fidelity::BOOL_ARGUMENT.dep());
+        }
+        if other {
+            self.rely(super::fidelity::BOOL_ARGUMENT_OTHER.dep());
+        }
     }
 
     pub(crate) fn give_args(&mut self, mut vals: Vec<Value>) {

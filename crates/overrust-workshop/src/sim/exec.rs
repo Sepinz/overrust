@@ -745,7 +745,9 @@ where
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
-        let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        let mut vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        let f = self.cat.action(id);
+        self.number_slots(f.ident, &f.params, &mut vals);
         let at = self.here();
         self.live.maker = ev;
         let made = self.world_effects(id, &vals, at);

@@ -17,34 +17,40 @@
 //! such a jump lands. It runs after the nesting pass, which cannot add a
 //! temporary inside a rule with a counted jump (it reports an error).
 //!
-//! `!c` is written without a `Not` (which would cost the saving). `Is Alive`
-//! as `Is Dead` is still left out, but no longer for want of evidence: A9
-//! did not cover a Null player, a player who left or hero select, and
-//! f5-alive.ow F5a, F5c, F5d (2026-12-12, game 2.26.0.0; F5e unexplained) did: `Is Alive ==
-//! !Is Dead` held for Null (Alive True, Dead False), the
-//! host at hero select. The rewrite is safe on
-//! that evidence; enabling it is a choice for a later change, since it
-//! changes this pass's output.
+//! `!c` is written without a `Not` (which would cost the saving):
 //!
 //! * `!x` is `x`: `If(!x)` runs when `x` is falsy, `Skip If(x)` skips when
 //!   it is truthy, for any type;
 //! * `a == b` is `a != b` and back (valid for every type, as `opt` uses);
-//! * with `OVERRUST_SKIP_IF=ordered` (study only, for the ceiling): `<` is
-//!   `>=` and `>` is `<=`, which is not proved for every type:
-//!   mixed-type comparisons are neither symmetric nor transitive
-//!   (`False < 0` and `False == 0` both hold), and the game's tolerance
-//!   in comparing numbers is not measured. OverPy's size mode writes it.
+//! * `Is Alive(p)` is `Is Dead(p)` and back: `Is Alive == !Is Dead` held in
+//!   every row read, for Null, a number, a vector, the host at hero select
+//!   and two bots (f5-alive.ow F5a, F5c, F5d, 2026-12-12; num-b.ow Q15,
+//!   2026-12-13; `world.alive-null`). Not read: an array, a Bool or a text
+//!   there (`world.alive-other`), a player who left dead (F5e unexplained,
+//!   `world.alive-left`);
+//! * `a < b` is `a >= b` and back, **only where both operands are numbers
+//!   by what they are**: a number literal or a value the catalog types
+//!   `Number` that makes its own number (not `Min`, `Max` or `Number(x)`,
+//!   which pass an argument on) (the IR carries no proof that a variable holds one: a
+//!   declared type is none, see `Program::bools`). `1 < 1.00001` False and
+//!   `1 >= 1.00001` True were read (numerics.ow N8), so the pair is
+//!   complementary within the tolerance band too (`num.order-tolerance`).
+//!   `>` and `<=` are left alone: that pair was not read, and mixed types
+//!   (a Bool is below every number, `num.order-false`) are neither
+//!   symmetric nor transitive. With `OVERRUST_SKIP_IF=ordered` (study only,
+//!   for the ceiling): all four flip for any operands, which is not sound.
 //!
-//! The count `True` is a Bool where a parameter wants a Number, the same
-//! unmeasured fact as `const-forms` (its `slot` context).
+//! The count `True` is a Bool where a parameter wants a Number: measured
+//! (f1e.ow F1e, `Skip If(True, True)` skipped one action,
+//! `num.bool-argument`).
 
-use overrust_catalog::catalog;
+use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
 use overrust_workshop::count::Counter;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt};
 
-/// Whether `<` and `>` may be flipped (the study's ceiling).
+/// Whether every ordered comparison may be flipped (the study's ceiling).
 fn ordered() -> bool {
     std::env::var("OVERRUST_SKIP_IF").is_ok_and(|v| v.split(',').any(|x| x == "ordered"))
 }
@@ -160,6 +166,22 @@ fn block(b: &mut Builder, stmts: &mut Vec<Stmt>, flip: bool, n: &mut u32) {
     }
 }
 
+/// Whether `e` is a number by what it is: a number literal, or a value the
+/// catalog types `Number` (a variable may hold anything).
+fn is_number(b: &Builder, e: ExprId) -> bool {
+    match b.get(e) {
+        Expr::Num(_) => true,
+        // `Min`, `Max` and `Number(x)` hand an argument on, which may be a
+        // Bool (a False does not order as 0: `False >= 0` was not read).
+        Expr::Value(v, _) => {
+            let f = catalog().value(*v);
+            let r = f.ret;
+            r.base == BaseTy::Number && r.depth == 0 && !matches!(f.ident, "min" | "max" | "number")
+        }
+        _ => false,
+    }
+}
+
 /// `!c` without a `Not`, or none.
 fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
     let sp = Special::get();
@@ -169,6 +191,14 @@ fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
     if v == sp.not {
         return Some(args[0]);
     }
+    if v == sp.is_alive || v == sp.is_dead {
+        let other = if v == sp.is_alive {
+            sp.is_dead
+        } else {
+            sp.is_alive
+        };
+        return Some(b.value(other, &args));
+    }
     if v == sp.compare && args.len() == 3 {
         let Expr::Literal(en, var) = *b.get(args[1]) else {
             return None;
@@ -176,11 +206,12 @@ fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
         if en != sp.operator {
             return None;
         }
+        let proven = is_number(b, args[0]) && is_number(b, args[2]);
         let neg = match catalog().enum_(en).variants[var as usize].ident {
             "Eq" => "Ne",
             "Ne" => "Eq",
-            "Lt" if flip => "Ge",
-            "Ge" if flip => "Lt",
+            "Lt" if flip || proven => "Ge",
+            "Ge" if flip || proven => "Lt",
             "Gt" if flip => "Le",
             "Le" if flip => "Gt",
             _ => return None,

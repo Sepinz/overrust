@@ -143,17 +143,17 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "const-forms",
         "size study P1",
-        "write 0 and 1 as False and True where a parameter is typed Number (one element less each)",
+        "write 0 and 1 as False and True where a parameter is typed Number (one element less each); `--goal size` runs its slot context",
     ),
     (
         "pack-strings",
         "size study P1",
-        "write a constant array of plain strings as one text split at run time",
+        "write a constant array of plain strings as one text split at run time (not run by `--goal size`: Q-P1)",
     ),
     (
         "skip-if",
         "size study P1",
-        "write an `If` of one action as `Skip If` with the count `True` (one element less)",
+        "write an `If` of one action as `Skip If` with the count `True` (one element less); `--goal size` runs it",
     ),
 ];
 
@@ -245,15 +245,15 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "const-forms",
-        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`). Check A11 measured `True`, `False` and `Null` in arithmetic and comparisons, not a Bool where a parameter wants a Number; until a check does, the flag stays off.",
+        "A prototype of the size study (P1). Writes a 0 or 1 argument of a parameter the catalog types Number as `False` or `True` (OverPy writes `Vector(10, False, 20)` and `Wait(True)`), in every such slot but the ones listed below. Only some slots were read in game with a True or False in them (2026-12-12 and 2026-12-13, `num.bool-argument`; the list is `read_slots::READ`: `Wait(True)`, `Skip(True)`, `Skip If(c, True)`, the y of `Vector` as False, `Random Integer(False, True)`, the index of `Value In Array` and of `Set`/`Modify Global Variable At Index`, `Create HUD Text`'s sort order True, `String Slice` and `Array Slice` by three pairs, `Absolute Value`, `Round To Integer(True)`, `Set Match Time(True)`, `Set Move Speed`, `Players In Slot`), and `--goal size` rewrites only those, with only those values. The flag also writes the rest, which nobody read, so it stays off by default. Never an ordered comparison or a `For` bound (a False does not order as 0, F1q, F1r), nor a `[literal]` value (Workshop settings). Slots the flag leaves alone: `Set Player Score` (F4i not read), `Min`, `Max`, `Chase`, the effect actions, `Players Within Radius`, `Is In View Angle`, `Wait Until`, and the oracle-drawn `Ammo` family. The other contexts (`OVERRUST_CONST_FORMS`, study only) are not sound.",
     ),
     (
         "pack-strings",
-        "A prototype of the size study (P1). An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16). The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. Assumes the parts of `String Split` equal the literals, which was measured for numbers' digits and punctuation, not for letter case or runs of spaces; and the load of splitting each time the array is evaluated is not measured.",
+        "An array of plain literal strings becomes one text split on `0` when the program runs (the encoding of `compressed`, whose characters passed in game, K1 to K16), in pieces of at most 128 characters, and only where that is smaller by the cost model. The strings must be non-empty and use only letters, the digits 1 to 9, spaces and the 26 measured marks. The pieces of `String Split` equalled the literals, letter case, double spaces and spaces at either end included (F2, 2026-12-12: `text.split-literal`). `--goal size` does not run it: whether the game's profanity masking changes the value of a split piece, or sees a word formed across the 0 that joins the pieces, is not read (Q-P1), and the load of splitting at every evaluation is not measured either. The flag packs everything that qualifies.",
     ),
     (
         "skip-if",
-        "A prototype of the size study (P1). `If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not` (`!x`, `==`/`!=`; not `Is Alive`/`Is Dead`, which A9 did not check for a Null player, one who left, or hero select; F5a, F5c, F5d of 2026-12-12 did (F5e unexplained), so they could be added). One element less per `If` not at the end of its rule. Assumes a Bool where `Skip If` wants a number of actions reads as 1 (the same unmeasured fact as const-forms); the `If` and `Skip If` run the same actions in the same order.",
+        "`If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not`: `!x`, `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held in every row read: F5a, Q15) and `<`/`>=` between two numbers by what they are (a number literal or a value the catalog types Number; `>` and `<=` are not a read pair). One element less per `If` not at the end of its rule. `--goal size` runs it by default. The count `True` was read in game (F1e). `OVERRUST_SKIP_IF=ordered` (study only) flips every ordered comparison, which is not sound.",
     ),
 ];
 
