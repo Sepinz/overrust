@@ -569,6 +569,11 @@ pub struct Outcome {
     pub reliance: fidelity::Reliance,
     /// Each tick's work, when `Config::series` asked for it.
     pub series: Vec<TickWork>,
+    /// Rules still in a `Wait` begun in the run's first two seconds that
+    /// would go on a second or more after its end: (rule, the second the
+    /// wait ends), the latest first. A run shorter than a mode's warmup
+    /// ends in one.
+    pub waiting: Vec<(usize, f64)>,
 }
 
 /// One tick's work by class (conditions under the every-tick model, as
@@ -752,6 +757,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// and the `Evaluate Once` values the entity keeps.
     shown_viewer: Option<u8>,
     shown_once: Box<[(crate::ir::ExprId, Value)]>,
+    /// `Outcome::waiting`, set when the run ends.
+    waiting: Vec<(usize, f64)>,
     /// While re-evaluating an entity keyed by variables: the variables
     /// read (`recurring::var_key`).
     traced: Option<Vec<u32>>,
@@ -1261,8 +1268,34 @@ where
                 return Some(tick);
             }
         }
+        sim.waiting = still_waiting(&instances, sim.tick);
         None
     }
+}
+
+/// The rules whose threads are in a plain `Wait` (not `Wait Until`) begun
+/// in the first two seconds that ends a second or more after tick `last`,
+/// the run's last: each rule once, with the second its wait ends, the
+/// latest first. Such a wait is a warmup's, or a setup's; a timer begun
+/// later is play's, and is left out.
+fn still_waiting(instances: &[Instance], last: u32) -> Vec<(usize, f64)> {
+    let second = (1.0 / TICK).round() as u32;
+    let far = last + second;
+    let mut w: Vec<(usize, u32)> = Vec::new();
+    for x in instances {
+        let Some(t) = &x.thread else { continue };
+        if matches!(t.wait, Wait::Until { .. }) || t.wake <= far || t.slept > 2 * second {
+            continue;
+        }
+        match w.iter_mut().find(|(r, _)| *r == x.rule) {
+            Some((_, wake)) => *wake = (*wake).max(t.wake),
+            None => w.push((x.rule, t.wake)),
+        }
+    }
+    w.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    w.into_iter()
+        .map(|(r, wake)| (r, f64::from(wake) * TICK))
+        .collect()
 }
 
 /// The value of one expression of a program, evaluated at tick 0 with no
@@ -1481,6 +1514,7 @@ where
             shown: None,
             shown_viewer: None,
             shown_once: Box::default(),
+            waiting: Vec::new(),
             traced: None,
             apart: false,
             chases: Vec::new(),
@@ -2960,6 +2994,7 @@ where
             rules: self.work,
             reliance: self.ledger.reliance(),
             series: self.series.map(|(_, rows)| rows).unwrap_or_default(),
+            waiting: self.waiting,
         }
     }
 

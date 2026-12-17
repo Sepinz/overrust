@@ -423,7 +423,9 @@ The server load is estimated only from prices measured in game: a prices
 file, or the built-in fitted table `fitted-2026-12-13` (below).
 
 OPTIONS:
-    --seconds <N>         How long each scenario runs (default 10)
+    --seconds <N>         How long each scenario runs (default 60: past a
+                          warmup. A run that ends inside a wait begun at
+                          the start, as a warmup's is, says so)
     --conditions <MODEL>  The condition model the rankings and suggestions
                           use: on-change-strict (default), on-change or
                           every-tick; the summary shows all three

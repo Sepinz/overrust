@@ -892,7 +892,7 @@ pub(crate) fn list() -> Json {
             "Profile",
             "Profile elements, simulated work per rule and server load: where the program spends its budget. A scenario a simulator cap cut short is flagged (WARNING: clipped; `clipped` in the JSON): its work figures are the cap's, not comparable.",
             vec![
-                ("seconds", n("Seconds of game (default 10)")),
+                ("seconds", n("Seconds of game (default 60)")),
                 ("test", s("Profile this #[test] build instead")),
                 (
                     "optimise",

@@ -41,6 +41,17 @@ version may change the language.
 
 ### Changed
 
+- `overrust cost` runs each scenario for 60 s unless `--seconds` says
+  otherwise (it was 10 s, the default of `simulate` and `test`, which stay
+  10 s): the flagship's 15 s warmup took the whole default run, which then
+  measured setup alone (flagship friction T1; condition values 3,367/s at
+  10 s against 30,331/s over 120 s). A run that ends while a rule is in a
+  wait it began in the first two seconds, as a warmup's is, says so (`note:
+  the run ended at 10.0 s with rule "Warmup" in a wait begun at the start
+  that ends at 15.0 s; ...`) and names a `--seconds` that runs past it; the
+  JSON gains a `waiting` list per scenario (`[{"rule":"Warmup",
+  "until":15.008}]`, empty when none). Nothing else in the text or the JSON
+  changes; a script that relies on the old length passes `--seconds 10`.
 - `--goal size` now also writes a few 0s and 1s as `False` and `True` in
   Number slots that were read in game with those values (`Wait(True)`, the y of
   a `Vector` as `False`, an array index, `Skip If(c, True)`, `Random

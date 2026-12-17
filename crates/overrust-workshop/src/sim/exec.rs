@@ -239,6 +239,8 @@ pub(crate) struct Thread {
     /// (action list, position) per call.
     pub frames: Frames,
     pub wake: u32,
+    /// The tick its current `Wait` began (its start, before any).
+    pub slept: u32,
     pub wait: Wait,
     pub prev_cond: bool,
     /// The values of the event that started it (test world).
@@ -349,6 +351,7 @@ impl Thread {
             root,
             frames: Frames::new((root, 0)),
             wake: tick,
+            slept: tick,
             wait: Wait::None,
             prev_cond: true,
             data: None,
@@ -358,6 +361,7 @@ impl Thread {
     pub fn restart(&mut self, tick: u32) {
         self.frames = Frames::new((self.root, 0));
         self.wake = tick;
+        self.slept = tick;
         self.wait = Wait::None;
     }
 }
@@ -488,6 +492,7 @@ where
                         f.1 = pc + 1;
                     }
                     t.wake = self.tick + ticks;
+                    t.slept = self.tick;
                     t.wait = w;
                     return Turn::Waiting;
                 }

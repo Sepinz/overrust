@@ -1731,6 +1731,56 @@ mod tests {
     }
 
     #[test]
+    fn cost_runs_past_a_warmup_and_says_when_it_did_not() {
+        let Ok(Parsed::Run(d)) = args("cost a.ovr") else {
+            panic!()
+        };
+        assert_eq!(d.seconds, args::COST_SECONDS);
+        let Ok(Parsed::Run(s)) = args("simulate a.ovr") else {
+            panic!()
+        };
+        assert_eq!(s.seconds, 10.0, "only cost's default is longer");
+        // A 20 s warmup begun at the start, then a 300 s round.
+        let src = "global n: Number = 0;\n\
+                   rule \"warmup\" {\n    wait(20);\n    n = 1;\n    wait(300);\n}\n\
+                   rule \"play\" when n == 1 {\n    small_message(all_players(), \"go\");\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.as_deref().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let run = |seconds: f64, json: bool| {
+            cost::report(
+                out,
+                &rule_sources(&c, &sm),
+                &lines,
+                &cost::Settings {
+                    seconds,
+                    goal: "balanced",
+                    set: Default::default(),
+                    conditions: Default::default(),
+                    prices: None,
+                    fitted: None,
+                    json,
+                    mode: "compiled",
+                },
+            )
+            .unwrap()
+        };
+        let short = run(10.0, false);
+        assert!(
+            short.contains(
+                "note: the run ended at 10.0 s with rule \"warmup\" in a wait begun at the start \
+                 that ends at 20.0 s"
+            ) && short.contains("`--seconds 50` runs past it"),
+            "{short}"
+        );
+        assert!(run(10.0, true).contains("\"waiting\":[{\"rule\":\"warmup\",\"until\":20"));
+        // Past the warmup, the round's wait began in play: no note.
+        let long = run(30.0, false);
+        assert!(!long.contains("note: the run ended"), "{long}");
+        assert!(run(30.0, true).contains("\"waiting\":[]"));
+    }
+
+    #[test]
     fn parses_experimental_flags() {
         let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental all") else {
             panic!()

@@ -13,6 +13,11 @@ pub(crate) const WATCH_POLL_MS: u64 = 250;
 /// How long `analyze --simulate` runs each scenario without `--seconds`.
 pub(crate) const ANALYZE_SECONDS: f64 = 60.0;
 
+/// How long `cost` runs each scenario without `--seconds`: past a warmup
+/// (the flagship's is 15 s; 10 s, the default until rc.5, ended inside it
+/// and measured setup alone).
+pub(crate) const COST_SECONDS: f64 = 60.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Command {
     Compile,
@@ -729,6 +734,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     }
     // Without a file: the project around the current folder.
     let input = input.unwrap_or_else(|| PathBuf::from("."));
+    if cmd == Command::Cost && !seconds_set {
+        seconds = COST_SECONDS;
+    }
     if cmd == Command::Analyze {
         opts.stretches = true;
         if !seconds_set {

@@ -161,7 +161,9 @@ not `skirmish`, in which a player dies every 10 s). `--scenario NAME` runs
 one named world instead (`skirmish`, `duel`, `full`, `brawl`, `bots`); a
 list is an error, as `simulate` runs one world.
 `cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
-(`--scenario` picks others). Between them you can see what a program does
+(`--scenario` picks others), for 60 s each (`--seconds`): long enough to
+leave a warmup. If a run ends while a rule is still in a wait it began at
+the start, as a warmup's is, the report says so and how long to run. Between them you can see what a program does
 and what it costs before taking it into a match. They are
 estimates from a model of the game; the Workshop itself is what counts.
 

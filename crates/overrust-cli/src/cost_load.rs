@@ -336,6 +336,16 @@ pub(crate) fn json(p: &Program, runs: &[Run], j: &Json) -> String {
         if let Some(t) = j.fitted {
             crate::cost_fitted::scenario_json(&mut s, t, r);
         }
+        s.push_str(",\"waiting\":[");
+        for (k, &(rule, until)) in r.outcome.waiting.iter().enumerate() {
+            if k > 0 {
+                s.push(',');
+            }
+            s.push_str("{\"rule\":");
+            string(&mut s, p.rules.get(rule).map_or("", |x| x.name.as_str()));
+            let _ = write!(s, ",\"until\":{}}}", num(until));
+        }
+        s.push(']');
         crate::testing::assumptions_json(&mut s, &r.outcome.reliance);
         s.push('}');
     }
