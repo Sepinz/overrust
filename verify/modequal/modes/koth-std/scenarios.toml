@@ -61,6 +61,10 @@ count = 1
 action = "Small Message"
 text = "You are on the hill"
 count = 1
+[[scenario.log]]
+action = "Create Icon"
+text = "(0, 3, 0)"
+count = 1
 
 [[scenario]]
 test = "scen_bots_join_and_leave"
@@ -91,8 +95,12 @@ text = "Team 2 captured the hill!"
 count = 1
 [[scenario.log]]
 action = "Play Effect"
-text = "Ring Explosion"
-count = 2
+text = "Ring Explosion | Team 1"
+count = 1
+[[scenario.log]]
+action = "Play Effect"
+text = "Ring Explosion | Team 2"
+count = 1
 
 [[scenario]]
 test = "scen_contested"
@@ -221,4 +229,37 @@ text = "Team 1"
 count = 1
 [[scenario.log]]
 action = "Declare Round Draw"
+max = 0
+# Team 1 owns the hill: a team 2 player killed at about 12 s gets 8 s, 1 s later; a team 1 player 4 s.
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 1 | 8"
+count = 1
+after = 12.9
+before = 13.2
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 0 | 4"
+count = 1
+after = 13.4
+before = 13.7
+
+[[scenario]]
+test = "scen_time_up_team2"
+covers = "match end (time up, team 2 ahead)"
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+
+[[scenario]]
+test = "scen_leaderboard"
+covers = "the leaderboard (players and HUD)"
+[[scenario.log]]
+action = "Small Message"
+text = 'Player 2 | "You are close to the lead (3 s behind)"'
+min = 1
+[[scenario.log]]
+action = "Small Message"
+text = 'Player 0 | "You are close to the lead'
 max = 0

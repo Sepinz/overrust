@@ -90,17 +90,21 @@ fn scen_bots_join_and_leave() {
 fn scen_capture() {
     let a = players_in_slot(0, Team::Team1);
     let b = players_in_slot(0, Team::Team2);
-    place(b, FAR);
-    place(a, vector(0, 0, 0));
+    // Just inside and just outside HILL_RADIUS (6).
+    place(a, vector(5.5, 0, 0));
+    place(b, vector(0, 0, 6.5));
     wait(5);
     assert_eq(capturer, 1);
+    assert(!contested, "a player 6.5 m away is off the hill");
     assert(progress >= 40 && progress <= 60);
     assert_eq(owner, 0);
-    wait(6);
+    wait_until(owner == 1, 10);
     assert_eq(owner, 1, "team 1 owns the hill");
-    assert_eq(capturer, 0);
-    assert_eq(progress, 0);
+    assert(total_time_elapsed() < 11.5, "one player captures in 10 s");
+    assert_eq(capturer, 0, "the capture resets the capturer");
+    assert_eq(progress, 0, "the capture resets the progress");
     assert(a.on_hill);
+    place(b, FAR);
     wait(4);
     assert(score1 >= 3);
     assert_eq(score2, 0);
@@ -134,7 +138,7 @@ fn scen_contested() {
     assert(!contested);
 }
 
-#[test(players: 2, seconds: 60)]
+#[test(players: 3, seconds: 60)]
 fn scen_overtime() {
     let a = players_in_slot(0, Team::Team1);
     let b = players_in_slot(0, Team::Team2);
@@ -150,8 +154,13 @@ fn scen_overtime() {
     assert(match_time() > 25, "overtime sets the clock to 30 s");
     let left = hill_left;
     assert(left > 0);
-    wait(5);
+    let c = players_in_slot(1, Team::Team1);
+    place(c, FAR);
+    wait(1);
+    place(c, vector(0, 0, 1));
+    wait(4);
     assert(overtime, "overtime lasts while contested");
+    assert(!c.on_hill, "entering the hill in overtime is not counted");
     place(b, FAR);
     wait(1);
     assert(!overtime, "overtime ends when the hill is no longer contested");
@@ -167,10 +176,10 @@ fn scen_match_end() {
     place(a, vector(0, 0, 0));
     wait(11);
     assert_eq(owner, 1);
-    score1 = WIN_SCORE - 2;
+    score1 = 98;
     wait(4);
-    assert(round.is_over(), "the round ends at WIN_SCORE");
-    assert(score1 >= WIN_SCORE);
+    assert(round.is_over(), "the round ends at 100 points");
+    assert_eq(score1, 100, "the round ends at exactly 100 points");
     let final1 = score1;
     wait(3);
     assert_eq(score1, final1, "no score after the end");
@@ -184,10 +193,10 @@ fn scen_match_end_team2() {
     place(b, vector(0, 0, 0));
     wait(11);
     assert_eq(owner, 2);
-    score2 = WIN_SCORE - 1;
+    score2 = 99;
     wait(3);
     assert(round.is_over());
-    assert(score2 >= WIN_SCORE);
+    assert_eq(score2, 100);
 }
 
 #[test(players: 2, seconds: 20)]
@@ -219,20 +228,30 @@ fn scen_leave_while_capturing() {
     assert_eq(number_of_players(Team::AllTeams), 2);
 }
 
-#[test(players: 2, seconds: 80)]
+#[test(players: 2, seconds: 90)]
 fn scen_hill_moves() {
     let a = players_in_slot(0, Team::Team1);
     let b = players_in_slot(0, Team::Team2);
     place(b, FAR);
     place(a, vector(0, 0, 0));
-    wait(12);
+    wait(52);
     assert_eq(owner, 1);
-    wait(50);
-    assert_eq(hill_index, 1, "the hill moves after HILL_TIME");
-    assert_eq(owner, 0, "a moved hill is neutral");
-    assert(!a.on_hill, "the old spot is not the hill");
-    assert_eq(entity_count(), 2, "the old ring and flag are replaced");
     assert(a.hill_time >= 30);
+    // Team 2 is part way through taking it when it moves.
+    place(a, FAR);
+    place(b, vector(0, 0, 0));
+    wait_until(hill_index == 1, 15);
+    let t = total_time_elapsed();
+    assert(t > 59.9 && t < 60.3, "the hill moves HILL_TIME (60 s) after the round begins");
+    assert_eq(owner, 0, "a moved hill is neutral");
+    assert_eq(progress, 0, "a moved hill starts with no progress");
+    assert_eq(capturer, 0);
+    wait(1);
+    assert(!b.on_hill, "the old spot is not the hill");
+    assert_eq(entity_count(), 2, "the old ring and flag are replaced");
+    place(b, vector(40, 2, -15));
+    wait(11);
+    assert_eq(owner, 2, "the hill is taken at its second place");
 }
 
 #[test(players: 2, seconds: 20)]
@@ -283,9 +302,40 @@ fn scen_time_up_lead() {
     kill(b, a);
     wait(0.5);
     assert(a.hill_time >= before + 2, "a kill on the hill adds hill time");
+    // Team 1 owns the hill: its players respawn in 4 s, team 2's in 8 s.
+    kill(a, b);
     wait(2);
     assert(score1 > score2);
     set_match_time(1);
     wait(3);
     assert(round.is_over(), "time up ends the round");
+}
+
+#[test(players: 2, seconds: 30)]
+fn scen_time_up_team2() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    place(a, FAR);
+    place(b, vector(0, 0, 0));
+    wait(13);
+    assert(score2 > score1);
+    set_match_time(1);
+    wait(3);
+    assert(round.is_over());
+}
+
+#[test(players: 3, seconds: 30)]
+fn scen_leaderboard() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    let c = players_in_slot(1, Team::Team1);
+    place(b, FAR);
+    place(c, FAR);
+    place(a, vector(0, 0, 0));
+    wait(3);
+    place(c, vector(1, 0, 0));
+    wait(9);
+    assert_eq(leader, a, "the player longest on the hill leads");
+    assert(c.hill_time > 0);
+    assert(c.hill_time < a.hill_time);
 }
