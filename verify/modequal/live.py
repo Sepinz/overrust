@@ -282,12 +282,14 @@ class SourceMap:
             o = parent
         return out
 
+    def name(self, c):
+        return f"{os.path.basename(self.sources[c[0]]) if c[0] < len(self.sources) else '?'}:{c[1]}"
+
     def where(self, line):
         ch = self.chain(line)
         if not ch:
             return "no source line"
-        name = lambda c: f"{os.path.basename(self.sources[c[0]]) if c[0] < len(self.sources) else '?'}:{c[1]}"  # noqa: E731
-        return name(ch[0]) + "".join(f" via {name(c)}" for c in ch[1:])
+        return self.name(ch[0]) + "".join(f" via {self.name(c)}" for c in ch[1:])
 
 
 def within(inner, outer):
@@ -406,6 +408,8 @@ def scan(text, smap, own):
                         "rule": rule["title"] + (f" (subroutine {rule['sub']})" if rule["sub"] else ""),
                         "action": a["name"], "line": a["line"], "source": smap.where(a["line"]),
                         "argument": f"{k} ({names[k] if k < len(names) else '?'})", "option": option,
+                        "param": names[k] if k < len(names) else None,
+                        "at": [smap.name(c) for c in here],
                         "reevaluated": re_eval, "verdict": KNOWN if re_eval is False else FAIL,
                         "variable": ("Global." if var[0] == "global" else "player ") + var[1],
                         "write": w["text"], "write_line": w["line"], "write_source": smap.where(w["line"]),
@@ -413,12 +417,32 @@ def scan(text, smap, own):
     return found, live
 
 
+# The compiler's own warning for an argument computed once (W0114, phase3/dev from 7dc64ac4): the argument's
+# parameter, the action, and where the statement is.
+WARNED = re.compile(r"warning\[W0114\]: the `(\w+)` argument of `(\w+)`[^\n]*\n\s*--> ([^\n]+?):(\d+):\d+")
+
+
+def warnings(text):
+    """The W0114 warnings of a compile's output: {(file name, line, parameter)}."""
+    return {(os.path.basename(f.strip()), int(ln), param) for param, _, f, ln in WARNED.findall(text or "")}
+
+
+def warned(found, said):
+    """A FAIL the compiler warns of (W0114 on that statement and parameter) is told to the author: KNOWN."""
+    for f in found:
+        keys = {(at.rsplit(":", 1)[0], int(at.rsplit(":", 1)[1]), f["param"]) for at in f.get("at", [])}
+        if f["verdict"] == FAIL and keys & said:
+            f["verdict"], f["warned"] = KNOWN, True
+            f["how"] += "; the compiler warns of it (W0114)"
+    return found
+
+
 def compile_scan(runner, src, out_dir, name, flags, own, cwd=None):
-    """Compile `src` with `flags` and a source map, and scan it: a row."""
+    """Compile `src` with `flags` and a source map, and scan it: a row. Not quiet, so W0114 is seen."""
     ow = os.path.join(out_dir, f"{name}.ow")
     mp = os.path.join(out_dir, f"{name}.map.json")
     os.makedirs(out_dir, exist_ok=True)
-    r = runner.run(["compile", src, "-o", ow, "--source-map", mp, "-q", *flags], cwd=cwd)
+    r = runner.run(["compile", src, "-o", ow, "--source-map", mp, *flags], cwd=cwd)
     if not r.ok or not os.path.isfile(ow) or not os.path.isfile(mp):
         return {"flags": name, "ok": False, "cmd": r.cmd, "findings": [], "live_actions": 0,
                 "error": (r.err or r.out)[-500:]}
@@ -426,8 +450,11 @@ def compile_scan(runner, src, out_dir, name, flags, own, cwd=None):
         text = f.read()
     with open(mp, encoding="utf-8") as f:
         smap = SourceMap(json.load(f))
+    said = warnings((r.err or "") + "\n" + (r.out or ""))
     found, live = scan(text, smap, own)
+    found = warned(found, said)
     return {"flags": name, "ok": True, "cmd": r.cmd, "findings": found, "live_actions": live,
+            "w0114": len(said),
             "output": os.path.relpath(ow, out_dir)}
 
 
@@ -452,7 +479,7 @@ RULE = ("each action with a re-evaluation option (the seven creations of the sim
         "compiler temporary (not a declared variable, and written by the action's own source statement or code "
         "inlined into it, or in a subroutine that statement called, or by code with no source line, by the "
         "source map) is frozen: FAIL when the action's option re-evaluates that argument, KNOWN when the "
-        "program's option leaves it out")
+        "program's option leaves it out or the compiler warns of that argument on that statement (W0114)")
 
 
 def c9(ctx):

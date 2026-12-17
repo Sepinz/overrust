@@ -296,6 +296,18 @@ class LiveArguments(unittest.TestCase):
         none, _ = live.scan(LIVE_TEXT, live.SourceMap({"lines": []}), {("global", "o"), ("global", "name")})
         self.assertEqual(none, [])
 
+    def test_w0114_makes_a_finding_known(self):
+        err = ("warning[W0114]: the `header` argument of `create_hud_text` uses a value computed once, when the "
+               "action runs: it will not update\n  --> c9\\p3_player_sub.ovr:10:37\n   |\n")
+        said = live.warnings(err)
+        self.assertEqual(said, {("p3_player_sub.ovr", 10, "header")})
+        mk = lambda at, param: {"verdict": "FAIL", "at": at, "param": param, "how": "x"}  # noqa: E731
+        hit, other_arg, other_line = mk(["p3_player_sub.ovr:10"], "header"), mk(["p3_player_sub.ovr:10"], "string"), \
+            mk(["p3_player_sub.ovr:11"], "header")
+        live.warned([hit, other_arg, other_line], said)
+        self.assertEqual((hit["verdict"], hit.get("warned")), ("KNOWN", True))
+        self.assertEqual((other_arg["verdict"], other_line["verdict"]), ("FAIL", "FAIL"))
+
     def test_parts_reads_and_writes(self):
         table = live.CREATIONS["Create HUD Text"][2]
         self.assertEqual(live.parts("Visible To Sort Order String and Color", table), {0, 1, 2, 3, 5, 6, 7, 8})
@@ -336,7 +348,7 @@ class LiveControls(unittest.TestCase):
     """C9's known positives and negative controls (c9/expected.toml) with rc.5 and rc.4, in every flag set.
     Needs the compilers; each one missing is skipped."""
 
-    def check(self, exe):
+    def check(self, exe, fixed=False):
         if not os.path.isfile(exe):
             self.skipTest(f"needs {exe}")
         out = tempfile.mkdtemp()
@@ -346,11 +358,14 @@ class LiveControls(unittest.TestCase):
                 with self.subTest(exe=os.path.basename(exe), program=c["file"]):
                     res = live.check_program(r, os.path.join(HERE, "c9", c["file"]), out)
                     self.assertTrue(all(x["ok"] for x in res["rows"]), res["rows"])
-                    self.assertEqual(res["verdict"], c["verdict"], res["failures"])
+                    want = c.get("fixed", c["verdict"]) if fixed else c["verdict"]
+                    self.assertEqual(res["verdict"], want, res["failures"])
                     for row in res["rows"]:
                         verdicts = {f["verdict"] for f in row["findings"]}
-                        self.assertEqual(verdicts, set() if c["verdict"] == PASS else {c["verdict"]}, row["flags"])
-                    if "reads" in c:
+                        self.assertEqual(verdicts, set() if want == PASS else {want}, row["flags"])
+                        if fixed and c.get("warned"):
+                            self.assertTrue(all(f.get("warned") for f in row["findings"]), row["flags"])
+                    if "reads" in c and want != PASS:
                         default = next(x for x in res["rows"] if x["flags"] == "default")
                         self.assertIn(c["reads"], {f["variable"] for f in default["findings"]})
         finally:
@@ -361,6 +376,11 @@ class LiveControls(unittest.TestCase):
 
     def test_rc4(self):
         self.check(RC4)
+
+    def test_c1_fixed(self):
+        """A build with the C1 fix: p1 and p2 pass, p3 is warned of (W0114). Set MODEQUAL_FIXED_EXE to another."""
+        self.check(os.environ.get("MODEQUAL_FIXED_EXE", r"C:\OverRust-durable\bin\left-rounds\dev-7dc64ac4.exe"),
+                   fixed=True)
 
 
 if __name__ == "__main__":

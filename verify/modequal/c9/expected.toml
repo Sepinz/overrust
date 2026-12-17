@@ -1,30 +1,37 @@
 # The C9 (live arguments) controls and what the check must say of each, in every flag set (default,
 # --goal size, --no-opt, --experimental all), with rc.5 and rc.4 (test_modequal.py, LiveArguments).
 # `reads`: the variable a finding names in the default build.
+# `fixed`: the verdict with a build that has the C1 fix (phase3/dev from 7dc64ac4), where it differs;
+# `warned`: that build's findings are all ones the compiler warns of (W0114).
 
 [[program]]
 file = "p1_match_param.ovr"
 verdict = "FAIL"
 reads = "Global.o"
 why = "C1 known positive: match on a parameter bound to a plain global, frozen in the parameter's variable"
+fixed = "PASS"
 
 [[program]]
 file = "p2_early_return.ovr"
 verdict = "FAIL"
 reads = "Global._ret"
 why = "C1 known positive: a helper with an early return, frozen in _ret"
+fixed = "PASS"
 
 [[program]]
 file = "p3_player_sub.ovr"
 verdict = "FAIL"
 reads = "player _rank"
 why = "a #[subroutine] helper's result read by a re-evaluated argument in a player rule (same class, wider than C1)"
+fixed = "KNOWN"
+warned = true
 
 [[program]]
 file = "k1_opted_out.ovr"
 verdict = "KNOWN"
 reads = "Global.o"
 why = "the c1 shape, but the author's option leaves the string out: not re-evaluated, so nothing is frozen"
+fixed = "PASS"  # with the fix the helper is one expression: no temporary at all
 
 [[program]]
 file = "n1_author_global.ovr"
