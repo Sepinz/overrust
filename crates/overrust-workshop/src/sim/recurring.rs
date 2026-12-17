@@ -382,7 +382,8 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::NormalizedHealth
                 | Op::OnObjective
                 | Op::Players(Life::OnObjective | Life::OffObjective)
-                | Op::CountPlayers(Life::OnObjective | Life::OffObjective) => false,
+                | Op::CountPlayers(Life::OnObjective | Life::OffObjective)
+                | Op::Shown(_) => false,
             }
         }
         Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) => true,

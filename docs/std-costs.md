@@ -106,6 +106,8 @@ elements are in the caller's: price those calls with this table.
 | `fn Pool::empty() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::len(&self) -> Number` | 3 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::holds(&self, owner: Player) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Pool::raw_at(&self, i: Number) -> Any` | 5 | 0 | 0 | 0 | 0 | fixed |
+| `fn Pool::raw_of(&self, owner: Player) -> Any` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::keep(&mut self, h: H, owner: Player, max: Number)` | 30 | 3 | 0 | 0 | 0 | fixed |
 | `fn Pool::release(&mut self, owner: Player)` | 44 | 5 | 0 | 0 | 0 | fixed |
 | `fn Pool::release_gone(&mut self)` | 48 | 4 | 0 | 0 | 0 | fixed |

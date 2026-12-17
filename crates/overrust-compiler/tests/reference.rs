@@ -57,6 +57,12 @@ fn notes(f: &Func, action: bool) -> Vec<&'static str> {
              with a `skip` keeps its actions exactly as written",
         );
     }
+    if f.tags.has(Tags::TEST) {
+        n.push(
+            "tests only: not an element of the game; the simulator answers it, in `#[test]` \
+             functions run by `overrust test` (docs/testing.md)",
+        );
+    }
     if f.tags.has(Tags::DEPRECATED) {
         n.push("deprecated: still accepted, superseded in the game");
     }

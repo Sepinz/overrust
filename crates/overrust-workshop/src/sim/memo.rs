@@ -443,7 +443,7 @@ fn kept(op: Op) -> bool {
         Script(q) => matches!(q, Query::IsBot),
         Oracle | RandInt | RandReal | RandValue | Randomized | Last(_) | Count(_)
         | WithinRadius | Role(_) | EventValue(_) | OnObjective | Str(_) | TotalTime | GlobalVar
-        | PlayerVar => false,
+        | PlayerVar | Shown(_) => false,
     }
 }
 

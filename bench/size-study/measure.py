@@ -134,7 +134,10 @@ def work(exe: str, f: Path, flags: list[str]):
     """Work per second, summed over scenarios, from `cost --json` under the
     on-change-strict model: actions, values and condition values (the last
     two at the goal weight 0.25), and the subroutine calls."""
-    r, err = run(exe, "cost", f, ["-q", *flags], ["--json"])
+    # `--seconds 10` pinned: the length these figures were measured at.
+    # `cost`'s default became 60 s (flagship friction T1); without it the
+    # work per second would change silently against earlier results.
+    r, err = run(exe, "cost", f, ["-q", *flags], ["--json", "--seconds", "10"])
     if r is None or r.returncode != 0:
         return None
     try:

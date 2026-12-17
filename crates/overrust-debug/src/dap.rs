@@ -274,6 +274,7 @@ impl Adapter {
             seed: args.get("seed").as_f64().map(|s| s as u64),
             stop_on_entry: args.get("stopOnEntry").as_bool().unwrap_or(false),
             optimize: args.get("optimize").as_bool().unwrap_or(true),
+            ..Target::default()
         };
         let (pkgs, deps) = match &self.packages {
             Some(f) => f(std::path::Path::new(&program))?,

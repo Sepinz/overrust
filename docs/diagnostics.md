@@ -138,7 +138,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
-| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
+| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq`, or a value only tests have (`shown_string` and its kin), outside a `#[test]` function and the functions tests call, or in Workshop text given as a program (a `compile --test` build) |
 | E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
 | E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have; or a test does not fit on the mode as `compile` gives it (more variables or subroutines of its own than the mode leaves, or an initial value only the test uses that calls a subroutine) |
 | E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]`, or that a rule or function of the mode calls |
@@ -535,7 +535,8 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   (Script Diagnostics, "size of largest rule"; on import the game says
   "CUSTOM GAME SETTINGS TOO LARGE", and Script Diagnostics repeats it with
   no figure). That measure is not the rule's text: the outline probe's
-  largest rule is 29 KB of text and measured 72 KB.
+  largest rule is 29 KB of text and measured 72 KB. `overrust stats`
+  lists the largest rules by this estimate (`--json`: every rule).
   `crates/overrust-workshop/src/rule_size.rs` estimates it per kind:
   about 30 bytes per number literal, 37 per global variable read, 31 per player variable read, 34 per bare variable name, 16 per value call, 23 per enum literal, 10 per action and 1 per character of a string. The estimate is fitted to 22 in-game readings (2026-12-12)
   and is within 2% of each. It warns when 1.05 times the estimate reaches

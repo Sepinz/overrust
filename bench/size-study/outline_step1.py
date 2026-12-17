@@ -76,7 +76,10 @@ def elements(exe: str, f: Path, flags: list[str]):
 
 
 def work(exe: str, f: Path, flags: list[str]):
-    r = run(exe, "cost", f, ["-q", *flags], ["--json"])
+    # `--seconds 10` pinned: the length these figures were measured at.
+    # `cost`'s default became 60 s (flagship friction T1); without it the
+    # work per second would change silently against earlier results.
+    r = run(exe, "cost", f, ["-q", *flags], ["--json", "--seconds", "10"])
     if r.returncode != 0:
         return None
     try:

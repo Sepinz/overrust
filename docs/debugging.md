@@ -172,6 +172,7 @@ overrust trace game.ovr --seconds 5
 overrust trace game.ovr --var score --no-actions
 overrust trace game.ovr --test scores --line 12 --values
 overrust trace game.ovr --summary
+overrust trace game.ovr --goal size --experimental outline
 ```
 
 A trace lists each action with its time, its number in the run, its
@@ -179,7 +180,9 @@ source line and its thread; `--var` adds variable changes (old and new
 value), and thread starts and ends are always there. `--summary` prints
 the actions run per source line and per thread, the busiest tick and
 the changes per variable: where a run's work went. `--message-format
-json` writes the trace as one JSON object.
+json` writes the trace as one JSON object. A trace (and `debug`) runs
+the build `compile` writes with the same `--goal` and `--experimental`
+(or `--no-opt`), so the actions it lists are the ones that build has.
 
 A trace keeps at most `--limit` entries (100,000 by default; about 50
 bytes each), and says when it was cut; the summary always counts the

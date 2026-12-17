@@ -274,10 +274,18 @@ impl Lang {
             .iter()
             .map(|f| name(take(format!("a:{}", f.ident), true)))
             .collect();
+        // A value only tests use is no element of the game: no table
+        // names it, and it is written in English in every language.
         let values = c
             .values
             .iter()
-            .map(|f| name(take(format!("v:{}", f.ident), true)))
+            .map(|f| {
+                if f.tags.has(crate::Tags::TEST) {
+                    Some(f.wname.into())
+                } else {
+                    name(take(format!("v:{}", f.ident), true))
+                }
+            })
             .collect();
         let events = c
             .events
@@ -376,6 +384,9 @@ impl Lang {
             line(format!("a:{}", f.ident), t.as_deref().unwrap_or("infix: "));
         }
         for (f, t) in c.values.iter().zip(&self.values) {
+            if f.tags.has(crate::Tags::TEST) {
+                continue;
+            }
             line(format!("v:{}", f.ident), t.as_deref().unwrap_or("infix: "));
         }
         for (ei, (e, ts)) in c.enums.iter().zip(&self.variants).enumerate() {

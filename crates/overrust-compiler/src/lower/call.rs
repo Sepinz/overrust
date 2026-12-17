@@ -608,6 +608,14 @@ impl<'a> Lowerer<'a> {
             );
             return None;
         }
+        if f.tags.has(Tags::TEST) && !self.in_test {
+            self.err(
+                "E0474",
+                format!("`{}` can only be used in a `#[test]` function", f.ident),
+                name_span,
+            )
+            .with_help("it reads the simulator, which only `overrust test` runs; the game has no such value");
+        }
         let value_id = match callee {
             Callee::Value(v) => Some(v),
             _ => None,

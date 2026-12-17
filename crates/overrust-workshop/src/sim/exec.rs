@@ -239,6 +239,8 @@ pub(crate) struct Thread {
     /// (action list, position) per call.
     pub frames: Frames,
     pub wake: u32,
+    /// The tick its current `Wait` began (its start, before any).
+    pub slept: u32,
     pub wait: Wait,
     pub prev_cond: bool,
     /// The values of the event that started it (test world).
@@ -349,6 +351,7 @@ impl Thread {
             root,
             frames: Frames::new((root, 0)),
             wake: tick,
+            slept: tick,
             wait: Wait::None,
             prev_cond: true,
             data: None,
@@ -358,6 +361,7 @@ impl Thread {
     pub fn restart(&mut self, tick: u32) {
         self.frames = Frames::new((self.root, 0));
         self.wake = tick;
+        self.slept = tick;
         self.wait = Wait::None;
     }
 }
@@ -488,6 +492,7 @@ where
                         f.1 = pc + 1;
                     }
                     t.wake = self.tick + ticks;
+                    t.slept = self.tick;
                     t.wait = w;
                     return Turn::Waiting;
                 }
@@ -745,13 +750,29 @@ where
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
+        // A creation the `shown_*` queries can read records the values of
+        // its `Evaluate Once`s as it evaluates them (`shown.rs`).
+        let records = self.shown.is_some() && super::shown::shows(id);
+        if records {
+            self.once_seen = Some(Vec::new());
+        }
         let mut vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        let seen = if records {
+            self.once_seen.take().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let f = self.cat.action(id);
         self.number_slots(f.ident, &f.params, &mut vals);
         let at = self.here();
         self.live.maker = ev;
         let made = self.world_effects(id, &vals, at);
         self.live.maker = None;
+        if let Some(k) = made
+            && self.shown.is_some()
+        {
+            self.keep_shown(id, k, args, &vals, seen, ev);
+        }
         if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
             self.rely(super::fidelity::ENTITY_CAP.dep());
         }

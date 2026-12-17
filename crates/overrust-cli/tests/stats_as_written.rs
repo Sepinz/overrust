@@ -307,6 +307,112 @@ fn source_is_still_reported_as_compiled() {
     assert!(figure(&off, "elements") >= figure(&s, "elements"));
 }
 
+/// The `rule_sizes` of `stats --json`: (name, KB), as listed.
+fn sizes(json: &str) -> Vec<(String, f64)> {
+    let at = json.find("\"rule_sizes\":").expect("rule_sizes");
+    let rules = &json[at..json[at..].find("]}").unwrap() + at];
+    rules
+        .split("{\"name\":\"")
+        .skip(1)
+        .map(|r| {
+            let (name, rest) = r.split_once('"').unwrap();
+            let kb = rest.split("\"kb\":").nth(1).unwrap();
+            let kb = kb.trim_end_matches(['}', ',', ']']).parse().unwrap();
+            (name.to_string(), kb)
+        })
+        .collect()
+}
+
+#[test]
+fn every_rule_has_an_estimated_size() {
+    // Flagship friction T6: how close each rule is to the game's 98 KB.
+    let d = scratch("sizes");
+    let src = "global n: Number = 0;\n\
+               rule \"big\" {\n    n = [1, 2, 3, 4, 5, 6, 7, 8].len();\n    small_message(all_players(), \"a longer message\");\n}\n\
+               rule \"small\" {\n    n = 1;\n}\n";
+    let f = write(&d, "main.ovr", src);
+    let s = stats(&[&f]);
+    let at = s
+        .find("largest rules, estimated KB (the game refuses a rule of 98; provisional")
+        .unwrap_or_else(|| panic!("{s}"));
+    let listed: Vec<&str> = s[at..].lines().skip(1).take(2).collect();
+    assert!(
+        listed[0].ends_with("  big") && listed[1].ends_with("  small"),
+        "{s}"
+    );
+    let (_, json, _) = run(&["stats", &f, "--json", "-q"]);
+    assert!(json.contains("\"rule_sizes\":{\"limit_kb\":98,\"provisional\":true,\"rules\":[{\"name\":\"big\",\"kb\":"), "{json}");
+    let compiled = sizes(&json);
+    assert_eq!(compiled.len(), 2, "{json}");
+    assert!(
+        compiled[0].1 > compiled[1].1 && compiled[1].1 > 0.0,
+        "{json}"
+    );
+    // The Workshop text it compiles to has the same sizes, as written.
+    let (ok, ow, err) = run(&["compile", &f]);
+    assert!(ok, "{err}");
+    let o = write(&d, "main.ow", &ow);
+    let (_, written, _) = run(&["stats", &o, "--json", "-q"]);
+    assert_eq!(sizes(&written), compiled);
+    let t = stats(&[&o]);
+    assert!(t.contains(listed[0]) && t.contains(listed[1]), "{t}");
+}
+
+/// Two player variables, one global and a subroutine, in OverPy.
+const TALLY_OPY: &str = "globalvar total = 0
+playervar points = 0
+playervar streak
+subroutine reward
+
+rule \"Count\":
+    @Event eachPlayer
+    @Condition eventPlayer.isAlive()
+    eventPlayer.points += 1
+    eventPlayer.streak = eventPlayer.points * 2
+    reward()
+
+def reward():
+    @Name \"Reward\"
+    total += eventPlayer.streak
+";
+
+#[test]
+fn overpy_source_counts_its_variables_and_subroutines() {
+    // rc.5 reported 0 player variables and no subroutines for OverPy.
+    let d = scratch("overpy");
+    let f = write(&d, "tally.opy", TALLY_OPY);
+    let s = stats(&[&f]);
+    assert!(s.starts_with("mode        compiled\n"), "{s}");
+    assert_eq!(figure(&s, "global vars"), 1, "{s}");
+    assert_eq!(figure(&s, "player vars"), 2, "{s}");
+    assert!(
+        s.contains("subroutines       1 / 128 (1 rules, 1 used)"),
+        "{s}"
+    );
+    let (ok, json, err) = run(&["stats", &f, "--json", "-q"]);
+    assert!(ok, "{err}");
+    assert!(
+        json.contains("\"player\":{\"limit\":128,\"total\":2,\"used\":2")
+            && json.contains("\"subroutines\":{\"declared\":1,\"rules\":1,\"used\":1"),
+        "{json}"
+    );
+    // The figures are those of the Workshop text it compiles to.
+    let (ok, ow, err) = run(&["compile", &f]);
+    assert!(ok, "{err}");
+    let t = stats(&[&write(&d, "tally.ow", &ow)]);
+    assert_eq!(
+        without_time(&s).replacen("mode        compiled", "", 1),
+        without_time(&t).replacen("mode        as written", "", 1)
+    );
+    // What they would report on, OverPy is compiled without: refused, not
+    // a summary of zeros (review F5).
+    for flag in ["--variables", "--by-function"] {
+        let (ok, out, err) = run(&["stats", &f, flag]);
+        assert!(!ok && out.is_empty(), "{flag}: {out}");
+        assert!(err.contains("need OverRust source"), "{flag}: {err}");
+    }
+}
+
 #[test]
 fn text_with_no_extension_is_workshop_text() {
     let d = scratch("noext");

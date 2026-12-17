@@ -337,6 +337,17 @@ fn compile_overpy(
     c
 }
 
+/// The OverRust name of a value only tests have (`catalog/testing.def`)
+/// that Workshop text `out` calls, if it calls one.
+fn test_only_value(out: &str) -> Option<&'static str> {
+    overrust_catalog::catalog()
+        .values
+        .iter()
+        .filter(|f| f.tags.has(overrust_catalog::Tags::TEST))
+        .find(|f| out.contains(&format!("{}(", f.wname)))
+        .map(|f| f.ident)
+}
+
 /// The index of the test named `name` among the program's tests, found by
 /// compiling it without tests.
 fn test_index(args: &Args, name: &str) -> Result<usize, String> {
@@ -408,6 +419,8 @@ fn run(args: &Args) -> ExitCode {
     // and runs the optimised text as `compile` writes it.)
     let mut preread = None;
     let mut mode = written::COMPILED;
+    // OverPy source: `stats` counts the text it compiles to, as written.
+    let mut overpy = false;
     if written::measures(args) {
         match written::read(&args.input) {
             Err(e) => {
@@ -432,6 +445,15 @@ fn run(args: &Args) -> ExitCode {
                     eprintln!(
                         "warning: `--optimise` changes nothing for source: it is always compiled"
                     );
+                }
+                overpy = text
+                    .as_deref()
+                    .is_some_and(|t| Language::detect(&args.input, t) == Language::OverPy);
+                if overpy && (args.by_function || args.variables) {
+                    eprintln!(
+                        "error: `--by-function` and `--variables` need OverRust source: OverPy is compiled without the functions and allocator they report on (`stats` alone counts its variables and subroutines)"
+                    );
+                    return ExitCode::from(2);
                 }
                 preread = text;
             }
@@ -466,6 +488,13 @@ fn run(args: &Args) -> ExitCode {
         // `watch` returned above.
         Command::Check | Command::Watch => {}
         Command::Compile => {
+            if args.test.is_some()
+                && let Some(q) = test_only_value(out)
+            {
+                eprintln!(
+                    "warning: this test reads `{q}`, which only the simulator answers (`overrust test`): the game refuses this text"
+                );
+            }
             // With `--copy`, the output goes to the clipboard instead of
             // the terminal, unless `-o -` asks for both.
             let res = match &args.output {
@@ -506,9 +535,13 @@ fn run(args: &Args) -> ExitCode {
         Command::Stats => {
             // Workshop text after the optimiser is counted in the same
             // terms as text as written.
-            if mode != written::OPTIMISED {
+            // OverPy source, like Workshop text after the optimiser, is
+            // counted from its output: its compilation tracks no variables
+            // or subroutines of its own.
+            let from_output = mode == written::OPTIMISED || overpy;
+            if !from_output {
                 print_stats_for(args, &c, &sm, mode, start.elapsed());
-            } else if !written::print_optimised(&c, start.elapsed(), args.cost_json) {
+            } else if !written::print_output(&c, mode, start.elapsed(), args.cost_json) {
                 if args.cost_json {
                     print!(
                         "{}",
@@ -835,6 +868,7 @@ fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
         alloc: Default::default(),
         timings: Default::default(),
         heaviest: Vec::new(),
+        rule_sizes: Vec::new(),
         experimental: Vec::new(),
         rules: Vec::new(),
         lines: Vec::new(),
@@ -1273,6 +1307,7 @@ fn print_stats(c: &Compilation, mode: &str, total: Duration) {
             println!("    {n:>7}  {name}");
         }
     }
+    print!("{}", accounting::sizes_text(&c.rule_sizes));
     let t = &c.timings;
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     println!(
@@ -1710,6 +1745,56 @@ mod tests {
         // The inlined body names its line and the call; the wait its own.
         assert!(r.contains("a.ovr:3 via a.ovr:6]"), "{r}");
         assert!(r.contains("a.ovr:7]"), "{r}");
+    }
+
+    #[test]
+    fn cost_runs_past_a_warmup_and_says_when_it_did_not() {
+        let Ok(Parsed::Run(d)) = args("cost a.ovr") else {
+            panic!()
+        };
+        assert_eq!(d.seconds, args::COST_SECONDS);
+        let Ok(Parsed::Run(s)) = args("simulate a.ovr") else {
+            panic!()
+        };
+        assert_eq!(s.seconds, 10.0, "only cost's default is longer");
+        // A 20 s warmup begun at the start, then a 300 s round.
+        let src = "global n: Number = 0;\n\
+                   rule \"warmup\" {\n    wait(20);\n    n = 1;\n    wait(300);\n}\n\
+                   rule \"play\" when n == 1 {\n    small_message(all_players(), \"go\");\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.as_deref().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let run = |seconds: f64, json: bool| {
+            cost::report(
+                out,
+                &rule_sources(&c, &sm),
+                &lines,
+                &cost::Settings {
+                    seconds,
+                    goal: "balanced",
+                    set: Default::default(),
+                    conditions: Default::default(),
+                    prices: None,
+                    fitted: None,
+                    json,
+                    mode: "compiled",
+                },
+            )
+            .unwrap()
+        };
+        let short = run(10.0, false);
+        assert!(
+            short.contains(
+                "note: the run ended at 10.0 s with rule \"warmup\" in a wait begun at the start \
+                 that ends at 20.0 s"
+            ) && short.contains("`--seconds 50` runs past it"),
+            "{short}"
+        );
+        assert!(run(10.0, true).contains("\"waiting\":[{\"rule\":\"warmup\",\"until\":20"));
+        // Past the warmup, the round's wait began in play: no note.
+        let long = run(30.0, false);
+        assert!(!long.contains("note: the run ended"), "{long}");
+        assert!(run(30.0, true).contains("\"waiting\":[]"));
     }
 
     #[test]

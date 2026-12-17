@@ -273,6 +273,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
     );
     let _ = writeln!(s, "elements {elements}   as the game's editor counts them");
     cost_load::clip_warnings(s, runs);
+    waiting_note(s, p, runs);
     let _ = writeln!(s);
     let _ = write!(s, "simulated work per second  ");
     for r in runs {
@@ -312,6 +313,28 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], (goal, mode): (&str, &str)
             r.scenario.about
         );
     }
+}
+
+/// The note that a run ended inside a long `Wait`: the latest one of any
+/// scenario, which a warmup the run is shorter than would be. Nothing when
+/// no run did.
+fn waiting_note(s: &mut String, p: &Program, runs: &[Run]) {
+    let Some((r, rule, until)) = runs
+        .iter()
+        .filter_map(|r| r.outcome.waiting.first().map(|&(i, t)| (r, i, t)))
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+    else {
+        return;
+    };
+    let name = p.rules.get(rule).map_or("?", |x| x.name.as_str());
+    let _ = writeln!(
+        s,
+        "note: the run ended at {:.1} s with rule \"{name}\" in a wait begun at the start that \
+         ends at {until:.1} s; if that is a warmup or setup, these figures are only its: \
+         `--seconds {}` runs past it",
+        r.seconds,
+        (until / 10.0).ceil() * 10.0 + 30.0
+    );
 }
 
 /// Work units: actions plus values at the goals' weight.

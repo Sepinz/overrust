@@ -34,7 +34,7 @@ pub struct Slots {
 }
 
 /// What a program as written consumes.
-#[derive(Clone, Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Written {
     /// Rules, conditions and actions as the game counts them: disabled ones
     /// are in the totals.
@@ -55,6 +55,9 @@ pub struct Written {
     pub strings: u32,
     /// The costliest rules, by elements, costliest first.
     pub heaviest: Vec<(String, u32)>,
+    /// Every rule's estimated size in the game's KB, largest first
+    /// ([`crate::rule_size::by_rule`]; provisional).
+    pub sizes: Vec<(String, f64)>,
 }
 
 /// Counts `p`, as read from Workshop text, as it was written.
@@ -113,6 +116,7 @@ pub fn analyse(p: &Program) -> Written {
     rules.sort_by_key(|r| std::cmp::Reverse(r.1));
     rules.truncate(HEAVIEST);
     w.heaviest = rules;
+    w.sizes = crate::rule_size::by_rule(p);
     w
 }
 

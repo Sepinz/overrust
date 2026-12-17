@@ -55,6 +55,15 @@ fn common(
         }
         "--seed" => run.target.seed = Some(number(it, "--seed")?),
         "--no-opt" => run.target.optimize = false,
+        "--goal" => run.target.goal = crate::args::goal_arg(it.next())?,
+        "--experimental" => {
+            if !crate::args::experimental_arg(it.next(), &mut run.target.experimental)? {
+                return Err(
+                    "`--experimental help` is a command of its own: `overrust --experimental help`"
+                        .into(),
+                );
+            }
+        }
         _ => return Ok(false),
     }
     Ok(true)

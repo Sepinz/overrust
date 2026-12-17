@@ -92,7 +92,8 @@ bundled, as the release workflow does.
 | `overrust.path` | `overrust` | The executable. Left at `overrust`, the bundled one is used if there is one, else `overrust` on `PATH`. |
 | `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
 | `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
-| `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
+| `overrust.simulateSeconds` | `10` | Game seconds *Simulate* runs. |
+| `overrust.costSeconds` | empty | Game seconds *Cost Profile* runs each scenario; empty leaves it to `overrust cost` (60 s, past a warmup). |
 | `overrust.elementHints` | `true` | Show each line's elements at its end (type and parameter hints are not affected). |
 | `overrust.trace.server` | `off` | Log protocol messages to the *OverRust* output. |
 

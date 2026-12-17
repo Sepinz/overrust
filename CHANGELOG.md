@@ -22,9 +22,54 @@ version may change the language.
   `match` is still refused. Programs that do not use it compile to the same
   text as before. tests/behaviour/match_values.ovr checks 51 cases in the
   simulator in every mode (docs/language.md).
+* **Tests can read what a text or effect shows** (flagship friction T3).
+  `shown_string(id, viewer)`, `shown_to(id, player)`, `shown_color(id,
+  viewer)`, `shown_sort_order(id)`, `shown_value(id)`, `shown_position(id)`
+  and `shown_radius(id)` give what a living HUD or in-world text, progress
+  bar, effect, beam or icon shows now: the parts its re-evaluation option
+  names evaluated again in its creator's context (`Evaluate Once` kept,
+  `Local Player` the viewer), the others as created, so a test checks that a
+  value updates live, or that it does not. They are values of tests only
+  (`catalog/testing.def`, tagged `test`): anywhere else they are E0474, as
+  in Workshop text given as a program, and `compile --test` warns that the
+  game refuses a build that reads one.
+  `std::entity`'s `Pool` gains `raw_at(i)` and `raw_of(player)` to reach the
+  ids it keeps. The flagship gains seven tests of its HUD: the team lines'
+  scores and rounds, the clock line in each phase, the surge bars' sides,
+  the board's ranks, every sort order, each panel's player, and a beacon's
+  ring and label following its owner (docs/testing.md, "What a text or
+  effect shows"; fidelity entry `entity.shown`).
+* **`overrust stats` gives each rule's estimated size** against the game's
+  98 KB per rule (flagship friction T6), from the provisional model W0503
+  uses (`overrust_workshop::rule_size`): the text lists the ten largest
+  (`largest rules, estimated KB ...`, the flagship's `lay_out_round` 15.0),
+  and `--json` gains `rule_sizes` (`{"limit_kb":98,"provisional":true,
+  "rules":[{"name":"lay_out_round","kb":15.00},...]}`, every rule, largest
+  first; the JSON `schema` stays 1, as only a key is added). Source and the
+  Workshop text it compiles to give the same sizes.
 
 ### Changed
 
+- `overrust trace` and `overrust debug` take `--goal` and `--experimental`,
+  as `compile` does, and run that build (`trace game.ovr --goal size` lists
+  the `Skip If` the size goal writes for a one-action `If`). They took only
+  `--no-opt` before, so a trace of a size build was not possible.
+- `overrust help stats`, `help cost`, the command list and
+  docs/reference/README.md say why Workshop text is measured as written by
+  default (rc.5): the figures are those of the text the game will count when
+  pasted, and `--optimise` measures the text `compile` would write from it.
+  `help cost` lists `--optimise`, which it lacked. The default is unchanged.
+- `overrust cost` runs each scenario for 60 s unless `--seconds` says
+  otherwise (it was 10 s, the default of `simulate` and `test`, which stay
+  10 s): the flagship's 15 s warmup took the whole default run, which then
+  measured setup alone (flagship friction T1; condition values 3,367/s at
+  10 s against 30,331/s over 120 s). A run that ends while a rule is in a
+  wait it began in the first two seconds, as a warmup's is, says so (`note:
+  the run ended at 10.0 s with rule "Warmup" in a wait begun at the start
+  that ends at 15.0 s; ...`) and names a `--seconds` that runs past it; the
+  JSON gains a `waiting` list per scenario (`[{"rule":"Warmup",
+  "until":15.008}]`, empty when none). Nothing else in the text or the JSON
+  changes; a script that relies on the old length passes `--seconds 10`.
 - `--goal size` now also writes a few 0s and 1s as `False` and `True` in
   Number slots that were read in game with those values (`Wait(True)`, the y of
   a `Vector` as `False`, an array index, `Skip If(c, True)`, `Random
@@ -50,6 +95,18 @@ version may change the language.
   `--experimental const-forms` no longer leaves `String Slice` alone and
   leaves `Number(..)` and `Set Player Score` alone; `--experimental pack-strings`
   leaves an array with a text of spaces only.
+
+### Fixed
+
+* **`overrust stats` of OverPy source counts its player variables and
+  subroutines.** It reported 0 player variables and no subroutines (rc.5):
+  compiling OverPy tracks no variables of its own, so `stats` now counts
+  the Workshop text the source compiles to, as written, as it does for
+  Workshop text after `--optimise` (variables used and unused, subroutines
+  declared and used, strings and disabled code too). The `mode` line still
+  says `compiled`. `--by-function` and `--variables`, which report on the
+  functions and allocator OverPy is compiled without, are refused for it
+  (they printed tables of zeros), as for Workshop text.
 
 ### Open
 

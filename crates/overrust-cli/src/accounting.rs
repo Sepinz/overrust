@@ -205,6 +205,46 @@ fn split_json(out: &mut String, v: &VarSplit, extra: Option<(u32, u32)>) {
     out.push('}');
 }
 
+/// How many rules the text of `stats` lists by size.
+const LARGEST: usize = 10;
+
+/// `stats`: the largest rules by estimated size, against the game's limit
+/// per rule (flagship friction T6). Nothing for a program with no rules.
+pub(crate) fn sizes_text(sizes: &[(String, f64)]) -> String {
+    use overrust_workshop::rule_size::RULE_LIMIT_KB;
+    let mut s = String::new();
+    if sizes.is_empty() {
+        return s;
+    }
+    let _ = writeln!(
+        s,
+        "largest rules, estimated KB (the game refuses a rule of {RULE_LIMIT_KB}; provisional, can be 15% low):"
+    );
+    for (name, kb) in sizes.iter().take(LARGEST) {
+        let _ = writeln!(s, "    {kb:>7.1}  {name}");
+    }
+    s
+}
+
+/// `stats --json`: `rule_sizes`, every rule's estimated size, largest
+/// first, with the game's limit.
+fn sizes_json(o: &mut String, sizes: &[(String, f64)]) {
+    use overrust_workshop::rule_size::RULE_LIMIT_KB;
+    let _ = write!(
+        o,
+        ",\"rule_sizes\":{{\"limit_kb\":{RULE_LIMIT_KB},\"provisional\":true,\"rules\":["
+    );
+    for (i, (name, kb)) in sizes.iter().enumerate() {
+        if i > 0 {
+            o.push(',');
+        }
+        o.push_str("{\"name\":");
+        string(o, name);
+        let _ = write!(o, ",\"kb\":{kb:.2}}}");
+    }
+    o.push_str("]}");
+}
+
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
@@ -256,6 +296,7 @@ pub(crate) fn json_compiled(
         o.push('}');
     }
     o.push(']');
+    sizes_json(&mut o, &c.rule_sizes);
     if let Some(r) = report {
         o.push_str(",\"by_function\":{\"functions\":[");
         for (i, row) in r.rows.iter().enumerate() {
@@ -362,6 +403,7 @@ pub(crate) fn json_written(w: &Written, mode: &str, total: Duration) -> String {
         o.push('}');
     }
     o.push(']');
+    sizes_json(&mut o, &w.sizes);
     o.push(',');
     kv(&mut o, "time_ms", format!("{:.2}", ms(total)));
     o.push_str("}\n");

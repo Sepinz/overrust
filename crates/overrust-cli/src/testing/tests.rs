@@ -528,6 +528,81 @@ fn tests_count_the_entities_alive() {
     );
 }
 
+/// What texts and effects show: the parts the option re-evaluates follow
+/// the variables, the others keep the creation's values; `Evaluate Once`
+/// keeps its creation value; `Local Player` is the viewer asked about;
+/// viewers who do not see a text read null.
+const SHOWN: &str = "global score: Number = 0;\n\
+    global i: Number = 0;\n\
+    global live: Any;\n\
+    global frozen: Any;\n\
+    global ring: Any;\n\
+    global mine: Array<Any>;\n\
+    global own: Any;\n\
+    player points: Number;\n\
+    rule \"make\" when number_of_players() == 2 {\n\
+        create_hud_text(all_players(), format!(\"Score {}\", score), \"sub\", null, HudLocation::Top, 3, Color::Red, Color::Blue, Color::White, HudReevaluation::VisibleToAndString);\n\
+        live = last_text_id();\n\
+        create_hud_text(all_players(), format!(\"Score {}\", score), null, null, HudLocation::Top, 4, Color::Green, Color::White, Color::White, HudReevaluation::VisibleTo);\n\
+        frozen = last_text_id();\n\
+        create_effect(all_players(), Effect::Ring, Color::Red, vector(score, 0, 0), score + 1, EffectReevaluation::VisibleToPositionAndRadius);\n\
+        ring = last_created_entity();\n\
+        for i in 0..2 {\n\
+            create_progress_bar_hud_text(evaluate_once(players_in_slot(0, if i == 0 { Team::Team1 } else { Team::Team2 })), evaluate_once(i) * 10 + score, \"bar\", HudLocation::Left, 9, Color::Yellow, Color::White, ProgressBarHudReevaluation::VisibleToAndValues);\n\
+            mine.push(last_text_id());\n\
+        }\n\
+        create_in_world_text(all_players(), format!(\"{} pts\", local_player().points), vector(1, 2, 3), 1, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString, Color::White);\n\
+        own = last_text_id();\n\
+    }\n\
+    #[test(players: 2)]\nfn reads_what_is_shown() {\n\
+        wait(0.1);\n\
+        let p = players_in_slot(0, Team::Team1);\n\
+        let q = players_in_slot(0, Team::Team2);\n\
+        assert_eq(shown_string(live, p), \"Score 0\\nsub\");\n\
+        assert_eq(shown_color(live, p), Color::Red);\n\
+        assert_eq(shown_sort_order(live), 3);\n\
+        score = 5;\n\
+        assert_eq(shown_string(live, q), \"Score 5\\nsub\", \"re-evaluated\");\n\
+        assert_eq(shown_string(frozen, q), \"Score 0\", \"kept from the creation\");\n\
+        assert_eq(shown_position(ring), vector(5, 0, 0));\n\
+        assert_eq(shown_radius(ring), 6);\n\
+        assert_eq(shown_color(ring, p), Color::Red);\n\
+        assert_eq(shown_sort_order(ring), null);\n\
+        assert(shown_to(mine[0], p));\n\
+        assert(!shown_to(mine[0], q), \"evaluate_once keeps the loop's player\");\n\
+        assert(shown_to(mine[1], q));\n\
+        assert_eq(shown_value(mine[1]), 15, \"evaluate_once keeps the loop's index\");\n\
+        assert_eq(shown_string(mine[0], q), null, \"a viewer who does not see it reads null\");\n\
+        p.points = 4;\n\
+        q.points = 9;\n\
+        assert_eq(shown_string(own, p), \"4 pts\");\n\
+        assert_eq(shown_string(own, q), \"9 pts\", \"local_player is the viewer\");\n\
+        assert_eq(shown_position(own), vector(1, 2, 3));\n\
+        destroy_hud_text(live);\n\
+        assert(!shown_to(live, p));\n\
+        assert_eq(shown_string(live, p), null);\n\
+    }\n";
+
+#[test]
+fn tests_read_what_texts_and_effects_show() {
+    passes(SHOWN);
+}
+
+#[test]
+fn a_shown_value_is_for_tests_only() {
+    let src =
+        "global x: Any;\nrule \"r\" {\n    x = shown_string(last_text_id(), host_player());\n}\n";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    assert!(
+        c.diags
+            .list
+            .iter()
+            .any(|d| d.code == "E0474" && d.message.contains("shown_string")),
+        "{:?}",
+        c.diags.list
+    );
+}
+
 /// Passes only because the simulator's `==` has no tolerance (the game's
 /// has one, check A16).
 const NEAR: &str = "global x: Number = 1.0005;\n\
