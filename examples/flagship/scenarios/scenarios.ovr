@@ -111,6 +111,35 @@ fn scen_match_end() {
     assert_eq(round.number(), 1, "no next round after the match");
 }
 
+#[test(players: 2, seconds: 20)]
+fn scen_match_end_team2() {
+    sc_live(ROUND_TIME);
+    sides[1].rounds = 1;
+    sides[1].score = ROUND_TARGET - 1;
+    sc_give(2, Owner::Team2);
+    wait(1.5);
+    assert(round.is_over(), "Team 2 reaches ROUND_TARGET");
+    assert(match_over);
+    assert_eq(sides[1].rounds, ROUNDS_TO_WIN);
+    assert_eq(sides[0].rounds, 0);
+}
+
+// Level rounds at the match's end cannot happen in play (a round gives one
+// side one round, and the match ends as soon as a side has two). Forced
+// here, it pins the tie-break the code has: a side needs strictly more
+// rounds to be the winner named first, so a level match goes to Team 2.
+#[test(players: 2, seconds: 20)]
+fn scen_match_end_level_rounds() {
+    sc_live(ROUND_TIME);
+    sides[0].rounds = 1;
+    sides[1].rounds = 2;
+    sides[0].score = ROUND_TARGET;
+    wait(0.5);
+    assert(match_over);
+    assert_eq(sides[0].rounds, 2);
+    assert_eq(sides[1].rounds, 2);
+}
+
 // ---------------------------------------------------------------- overtime
 
 #[test(players: 2, seconds: 30)]

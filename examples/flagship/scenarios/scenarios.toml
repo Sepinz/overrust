@@ -13,9 +13,21 @@ source = "scenarios.ovr"
 # No other program plays this mode, so there is nothing fair to compare its resources with.
 against = []
 
-# Static-analysis findings explained (C4): "CODE@file:line" = "why". `overrust analyze` reported no
-# finding on the mode at 1.0.0-rc.5 (docs/research/phase3/flagship-friction.md).
+# Static-analysis findings explained (C4): "CODE@file:line" = "why". `analyze --simulate` finds no
+# proven, simulated or possible hazard; these are the heuristic W0608 notes of `analyze --all` (13 at
+# fdf8eaff). Each is a rule that loops over a wait and reads the current state again on every pass,
+# by design: none relies on a value it wrote before its wait staying unchanged.
 [explained]
+"W0608@beacons.ovr:62" = 'advance(), run by rule "Beacons", which loops every TICK: sides[].line (read by reachable()) is read fresh each pass; captured() and the round reset change it between passes, and the next pass must see the new line'
+"W0608@beacons.ovr:66" = 'advance(), run by the "Beacons" loop: beacons[].capturer is compared with the side on the beacon now; when another side or a reset changed it during the wait, progress restarting from 0 is the rule of the mode'
+"W0608@beacons.ovr:75" = 'captured(), reached from the "Beacons" loop: the aura and link pools are read when the capture happens, after whatever deaths, leaves and resets changed them during the wait; Pool keep/release/clear act on the current arrays only'
+"W0608@beacons.ovr:85" = 'check_beacon(), run by the "Beacons" loop: beacons[].owner is read as it is now; a capture or reset between passes is meant to be seen'
+"W0608@beacons.ovr:98" = 'check_beacon(), run by the "Beacons" loop: decay starts from the progress as it is now (a reset to 0 is meant to be seen); max(0, ...) keeps it from going below 0 (test progress_decays_to_zero_and_no_lower)'
+"W0608@beacons.ovr:117" = 'rule "Score" waits a second and adds to sides[].surge as it is now; a round reset (fresh_side) between ticks is meant to restart it'
+"W0608@hud.ovr:64" = 'rule "Panels" loops every second over the players and asks the pool as it is now whether each has a panel; the ui sweep removing a leaver during the wait is meant to be seen'
+"W0608@entity.ovr:166" = 'std::entity Pool code inlined into the "Beacons" loop (auras, links): it walks the current ids of the pool and keeps no copy across the wait'
+"W0608@entity.ovr:248" = 'std::entity Pool code inlined into rule "Panels" (panels): it walks the current ids of the pool and keeps no copy across the wait'
+"W0608@entity.ovr:406" = 'std::entity Pool::release_gone, run by the leave sweeps after their one-second wait (E2, U1): reading the owners as they are after the wait is the point of the wait (docs/std/entity.md)'
 
 # Warnings at the default lint level that are justified (DX): none; `overrust check` is clean. The one
 # W0605 (hud.ovr, rule "HUD") is allowed in the source with its reason (flagship-friction.md, D2).
@@ -151,6 +163,38 @@ action = "Big Message"
 text = '"Round 2"'
 max = 0
 
+[[scenario]]
+test = "scen_match_end_team2"
+covers = "match end: Team 2 wins the match"
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins round 1"
+count = 1
+[[scenario.log]]
+action = "Big Message"
+text = "Team 2 wins the match"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+max = 0
+
+[[scenario]]
+test = "scen_match_end_level_rounds"
+covers = "match end: the tie-break of level rounds (forced; not reachable in play)"
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 2"
+count = 1
+[[scenario.log]]
+action = "Declare Team Victory"
+text = "Team 1"
+max = 0
+
 # ---------------------------------------------------------------- overtime
 
 [[scenario]]
@@ -249,8 +293,29 @@ count = 1
 action = "Small Message"
 text = "Denied!"
 count = 1
+# Both lines are empty, so neither side is behind: both wait RESPAWN_AHEAD (9 s), not RESPAWN_BEHIND.
+# The simulator caps every respawn at 2 s, so only the log can show the time the mode asked for.
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 1 | 9"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "Player 0 | 9"
+count = 1
+[[scenario.log]]
+action = "Set Respawn Max Time"
+text = "| 5"
+max = 0
 
 # ----------------------------------------------------------------- cleanup
+#
+# Faults the qualification of fdf8eaff found uncaught are now caught by tests in tests.ovr, except four
+# that only the log shows (scen_match_end_team2, scen_match_end_level_rounds, scen_denial). Two are
+# caught only through state, not through a game difference: a leave sweep that does not lower its flag
+# (`sweep`, `ui_sweep`) still sweeps every leaver, because the rule then loops every second for the rest
+# of the match. That costs server time and changes nothing a player sees, so the_leave_sweeps_lower_their_flags
+# asserts the flags themselves.
 
 [[scenario]]
 test = "scen_death_cleanup"
