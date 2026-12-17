@@ -1,7 +1,17 @@
 # Next in-game sheet
 
-The sheet below "Done on 2026-12-13" was run that day: [report](../results/2026-12-13-sitting.md). The next
-sheet (2026-12-17) is ready for the owner's approval.
+The sheet below "Done on 2026-12-13" was run that day: [report](../results/2026-12-13-sitting.md). Rows 1 to 5
+of the 2026-12-17 sheet were run on 2026-12-17 with the owner's approval: [report](../results/2026-12-17-sitting.md).
+Rows 6 to 8 are deferred until those results are assessed.
+
+**Outcomes of 2026-12-17 (rows 1 to 5):**
+- Row 1: S12 and A21d settled; A21a to A21c inconclusive (C3 control failed).
+- Row 2: `condition-order` saves -12.3 load; `operand-order` saves nothing.
+- Row 3: not run (paste refused, fixed: `de0c3c8a639aba95`).
+- Row 4: refused at import, so O7 is impossible as specified.
+- Row 5: G11 4/4 PASS.
+
+Still open: row 3 with the fixed paste; rows 6 to 8; a new C3 probe (see the report).
 
 Not scheduled. Overwatch is launched only with the owner's approval. The method follows the
 2026-12-12 and 2026-12-13 sittings:
@@ -31,7 +41,7 @@ Minutes include import and start-up.
 |---|---|---|---|---|---|
 | 1 | **S12/A21, semantic:** does the game skip an operand after a decisive one, in a rule's condition list (S12a, S12r), and inside `And`/`Or` in a value, an `If` and one condition (A21a to A21d)? The probe is one `Nearest Walkable Position`, read as a rise of Server Load Peak, three trials a row | `facts3/s12-a21.ow` (`cc100adfc6738429`) | T0 nothing evaluated reads "skipped"; C1 the probe alone "ran" with a median rise of 30 or more; C2 `True && probe`, C3 `probe && False`, S12c `[True, probe]` "ran" | 4 | S12a skipped and S12r ran: `condition-order`'s premise holds one evaluation at a time. A21 rows skipped: `operand-order` can save, and the simulator (which evaluates both) is wrong on work; ran: `operand-order` saves nothing. A21d: whether OverRust's split of `&&` into separate conditions is itself a saving |
 | 2 | **S12/A21, load:** `condition-order`'s output against the written order (40 rules); `operand-order`'s output against the written `And` (160 a tick) | `load/sitting4/pastes/Z1-order.ow` (`0f3a947e53b694b6`) | P:value positive (the scale); F3-AA within 2.0 of 0 | 8.3 | Whether `--experimental condition-order` saves load in game (registered units predict -3.58, the fitted table -14.50): with row 1 it decides the pass's promotion (owner's decision), the largest work lever measured (-20.6% of the corpus's work). X:operand: A21 by load at ten times O2's old dose |
-| 3 | **F3, Call Subroutine:** `Call Subroutine` of a one-action subroutine against the action inline, 1500 and 3000 a tick | `load/sitting4/pastes/Z2-calls.ow` (`baf390924be6afde`) | as row 2 | 8.3 | The price of a call (registered units count it as one action: +22.4 and +44.7; the 2026-12-01 bound says at most +2.8 and +5.6). Prices outline's `balanced` rate, and so F7 (outline under the default goal, +3,659 calls a second on the corpus) |
+| 3 | **F3, Call Subroutine:** `Call Subroutine` of a one-action subroutine against the action inline, 1500 and 3000 a tick | `load/sitting4/pastes/Z2-calls.ow` (`de0c3c8a639aba95`; `baf390924be6afde` was refused on 2026-12-17) | as row 2 | 8.3 | The price of a call (registered units count it as one action: +22.4 and +44.7; the 2026-12-01 bound says at most +2.8 and +5.6). Prices outline's `balanced` rate, and so F7 (outline under the default goal, +3,659 calls a second on the corpus) |
 | 4 | **Q-S1:** one Workshop setting (same category, name, default, range) written at six places: does it import, does the lobby list it once, does every place read the lobby's value? | `facts3/qs1-settings.ow` (`85a66472f304fbe8`) | "S1 control", written once, reads 5, then the lobby's 37 | 5 | All yes: `const-settings` (O7) may write the setting at every read, freeing up to 292 globals on the corpus. Refused, listed twice, or a place not following the lobby: O7 is off |
 | 5 | **G11, `Event Player` at the third call level** (Session 1's priority): three each-player callers in one tick, then after waits; a write to `Event Player`'s variable three levels down; `Last Created Entity` at three levels (lower priority, cheap) | `facts3/g11-depth3.ow` (`ccfe72a60df716e7`, `--no-opt`) | each caller's level-0 read is itself; all three instances ran; the rule's own effect is not Null | 2.5 | PASS: lift the depth cap to 3 for `Event Player`-only sequences in player and subroutine rules, the relaxed outline variant (HO-1 -4.91% against -2.91%, which meets T1). FAIL: the cap stays 2 outside damage-taken rules |
 | 6 | **F1j repeat**, `v + True`, `v - True`, `v * True` beside an unobscured `v + 1` (optional: 2026-12-13's num-a Q1a, Q1d, Q1e already settled it) | `facts3/f1j-repeat.ow` (`8a9e7990c643347a`) | `v + (1,1,1)` = (2,3,4); `v + 1` = 1 | 1.5 | Confirms `num.coercion` for a vector and a Bool on a clean screen; drop it first if time is short |
