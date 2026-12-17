@@ -44,7 +44,7 @@ measure.
 | P2 hoist temporaries | `2576a9a` | corpus globals 2,418 to 2,391; the four 128-global programs end at 127 (+7 elements each, a recorded deviation) |
 | P1 size study | `3b9ecd9` | [size-study.md](../research/phase3/size-study.md); `const-forms`, `pack-strings`, `skip-if` experimental, default output unchanged |
 | P3 hoisting profile | `b77c598` | corpus compile time 2,489 to 1,652 ms; median 4.00 to 2.24 us per element on programs of 1,000+ elements; **target 1.5 not reached**: hot loops still simulate, by design |
-| P1b step 1: `--goal size` outlines | `c1c7de8` | -3.00% elements against the default goal (HO-1: -2.91%, Session 2), work +0.395%; **T1 (3.5%) missed** by keeping calls within two levels (cap 3: -3.62%, none: -3.67%; in-game G9); `Call Subroutine` load unpriced in the work units (in-game bound about 0.03 per 1,000 calls a second); OverPy's size mode still 0.7% smaller (rc.4: 3.9%); compile time 1.27x the default goal's |
+| P1b step 1: `--goal size` outlines | `c1c7de8` | -3.00% elements against the default goal (HO-1: -2.91%, Session 2), work +0.395%; **T1 (3.5%) missed** by keeping calls within two levels (cap 3: -3.62%, none: -3.67%; in-game G9); `Call Subroutine` load unpriced in the work units (in-game bound about 0.03 per 1,000 calls a second); OverPy's size mode still 0.7% smaller (rc.4: 3.9%); compile time 1.27x the default goal's when measured; against 1.0.0-rc.4 on the 48 corpus programs, 2.2x (median program 1.38x, slowest 4.1x; Session 2, round 9) |
 | P3b simulator memo | `052224c` | identical output on 92 programs; corpus compile time a further -13% |
 | P4 compile-speed | none | already in rc.4 |
 

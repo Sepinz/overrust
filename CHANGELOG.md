@@ -180,7 +180,7 @@ initial value, in a parameter's default or as `Self::f(..)`.
   change the mode, near the Workshop's limits included, and a test using
   a helper package with initial values is no longer refused as "not run"
   (rc.5 review, rounds 7 and 8). A test that needs more than the mode
-  leaves fails before it runs, saying how much it needs (E0476); a
+  leaves fails before it runs, saying how much it needs (E0476, at the test); a
   test's elements do not count against the element limit, as its build
   is only simulated. The debugger still runs a test's build compiled as a
   whole, and now says so when it starts.
@@ -189,7 +189,10 @@ initial value, in a parameter's default or as `Self::f(..)`.
   A dependency the mode does not use (declared only, or used by tests
   only) no longer changes how the mode compiles: nothing of it is kept,
   so a method of the same name as one of the mode's no longer changes a
-  `let` (text only; also in 1.0.0-rc.4; review N8).
+  `let` (text only; also in 1.0.0-rc.4; review N8). Its `impl Trait for
+  T` of a type it does not declare stays, as such a method can be called
+  without naming the package, but nothing of the package ships for it
+  unless the mode reaches it otherwise, as in 1.0.0-rc.4.
   The check that a test's build holds the mode as shipped is now exact:
   every rule byte for byte, and every variable and subroutine of the mode
   with its number and name (compiler-made names were numbered anew in
@@ -222,7 +225,10 @@ initial value, in a parameter's default or as `Self::f(..)`.
   3% fewer elements than `--goal size` gave in 1.0.0-rc.4 (565,906 against
   583,300), none larger, at 0.34% more simulated work (at most 4.31%). It
   can use many more subroutines, up to the 128. The search for repeats
-  makes `--goal size` compile more slowly than before. The default goal
+  makes `--goal size` compile more slowly than before: 2.2 times
+  1.0.0-rc.4's time on the 48 corpus programs (median program 1.38 times,
+  slowest 4.1 times), where the default goal now compiles them 32.5%
+  faster than 1.0.0-rc.4 (rc.5 review, round 9). The default goal
   does not outline.
   Refusals new for every goal that outlines: a sequence that calls a
   subroutine which can wait stays in its rule, the rules of a recursive
@@ -427,6 +433,12 @@ None of these gives wrong output.
 * A struct named like a type parameter of a generic function or `impl`
   hides the parameter there, and calls through it are refused (E0440).
   Rename the struct or the parameter. In 1.0.0-rc.4 too.
+* N9: a trait method a package implements for a type it does not
+  declare (`impl KT for Number`), called from a mode that uses nothing of
+  that package by name, is refused (E0410) if it reads the package's
+  globals: the package counts as unused, so its globals are not kept.
+  A `use` alone does not count; name something of the package
+  (`tk::f()`, or `use tk::f;` and a call of `f`). In 1.0.0-rc.4 too.
 * The debugger (`overrust debug --test`, and editors through the debug
   adapter) runs a test compiled with the whole program, with debug
   information, not on the mode as `compile` gives it as `overrust test`

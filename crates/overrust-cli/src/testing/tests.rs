@@ -852,3 +852,25 @@ fn only_declared_names_are_shared_with_the_mode() {
         },
     );
 }
+
+/// Round 9 (LOW 1): "does not fit" is reported at the test function, so
+/// editors and `--message-format json` can point at it.
+#[test]
+fn does_not_fit_is_at_the_test() {
+    let mut src = String::from("global o: Number;\n");
+    let calls: String = (0..126).map(|i| format!("s{i}(); ")).collect();
+    for i in 0..126 {
+        src.push_str(&format!("#[subroutine] fn s{i}() {{ o += {i}; }}\n"));
+    }
+    src.push_str(&format!("rule \"r\" {{ {calls}}}\n"));
+    let at = src.len();
+    src.push_str(&format!("#[test] fn t() {{ {calls}}}\n"));
+    let opts = Options {
+        test: Some(0),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", &src, opts);
+    let d = (c.diags.list.iter().find(|d| d.code == "E0476")).expect("E0476");
+    let start = usize::try_from(d.span.lo).unwrap();
+    assert!(start >= at && start < src.len(), "{d:?}");
+}

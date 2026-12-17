@@ -192,7 +192,7 @@ rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); 
 ```
 
 * `enum Phase`: Setup (before play), playing, or over.
-* `struct Round`: The phase, the round number (1 for the first) and when the phase began. Make one with [`Round::new`]: a `Round` given no initial value is round 0, in setup since time 0, until `next` is called.
+* `struct Round`: The phase, the round number (1 for the first) and when the phase began. Make one with [`Round::new`]: a `Round` given no initial value is round 0, in setup since time 0; `begin` and `end` change its phase and when it began, and `next` makes it round 1.
 * `Round::fn new() -> Self`: Round 1, in setup from now.
 * `Round::fn begin(&mut self)`: Starts play.
 * `Round::fn end(&mut self)`: Ends the round.

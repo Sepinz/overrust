@@ -519,8 +519,12 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
         .collect();
     // An `impl Trait for T` of a type the package does not declare
     // (`Number`, a std type, another package's) can be called by method
-    // syntax without naming the package: kept, with its trait, even when
-    // the package is not used.
+    // syntax without naming the package: kept, with its trait and the
+    // functions they name, even when the package is not used. They are
+    // visible, not shipped: what they name of variables, subroutines and
+    // rules is kept only if the mode reaches it otherwise, as in
+    // 1.0.0-rc.4 (round 9: a dependency used by nothing shipped them).
+    let mut visible: Vec<usize> = Vec::new();
     for (i, it) in ast.items.iter().enumerate() {
         let p = pk.of(it.span);
         if let ItemKind::Impl {
@@ -532,8 +536,8 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
             && !used[usize::from(p)]
             && !by_name.contains_key(&(p, ty.sym))
         {
-            stack.push(i);
-            stack.extend(resolve(*tr));
+            visible.push(i);
+            visible.extend(resolve(*tr));
         }
     }
     while let Some(i) = stack.pop() {
@@ -541,6 +545,13 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
             continue;
         }
         stack.extend(refs[i].iter().copied());
+    }
+    while let Some(i) = visible.pop() {
+        if keep[i] || costly(&ast.items[i], subroutine) {
+            continue;
+        }
+        keep[i] = true;
+        visible.extend(refs[i].iter().copied());
     }
     // A package the build does not use keeps nothing, functions and
     // `impl`s included: nothing can name them, and decisions made over

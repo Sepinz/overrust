@@ -629,7 +629,12 @@ fn compile_full(
                     true
                 }
                 Err(why) => {
-                    diags.push(Diagnostic::error("E0476", why, Span::DUMMY));
+                    // At the test that does not fit (round 9, LOW 1).
+                    let at = opts
+                        .test
+                        .and_then(|i| tests.get(i))
+                        .map_or(Span::DUMMY, |t| t.span);
+                    diags.push(Diagnostic::error("E0476", why, at));
                     false
                 }
             }

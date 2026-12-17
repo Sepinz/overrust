@@ -559,3 +559,58 @@ fn every_way_to_reach_a_package_keeps_it() {
         );
     }
 }
+
+/// Round 9 (I1): an unused package's `impl Trait for T` of a foreign type
+/// stays visible, but nothing of the package it names ships: no global,
+/// player variable, subroutine or initial value; a mode at 128 globals
+/// still compiles.
+#[test]
+fn a_visible_impl_ships_nothing_of_an_unused_package() {
+    let s = Sandbox::new("visible");
+    for d in ["kit", "tk", "m"] {
+        std::fs::create_dir_all(s.path(d)).unwrap();
+    }
+    let toml = |name: &str, deps: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\noverrust = \"1.0\"\n\
+             entry = \"lib.ovr\"\n\n[dependencies]\n{deps}"
+        )
+    };
+    s.write("kit/overrust.toml", &toml("kit", ""));
+    s.write("kit/lib.ovr", "pub trait KT { fn kv(self) -> Number; }\n");
+    s.write(
+        "tk/overrust.toml",
+        &toml("tk", "kit = { path = \"../kit\" }\n"),
+    );
+    let manifest = |deps: &str| toml("m", deps).replace("lib.ovr", "main.ovr");
+    let compile = |deps: &str, main: &str| -> Option<String> {
+        s.write("m/overrust.toml", &manifest(deps));
+        s.write("m/main.ovr", main);
+        let o = s.run("m", &["compile", "-q", "--offline", "-o", "out.ow"]);
+        o.status.success().then(|| s.read("m/out.ow"))
+    };
+    let deps = "kit = { path = \"../kit\" }\ntk = { path = \"../tk\" }\n";
+    let small = "global o: Number;\nrule \"r\" { wait(0.5); o = 1; }\n";
+    let globals: String = (0..128)
+        .map(|i| format!("global g{i}: Number;\n"))
+        .collect();
+    let sets: String = (0..128).map(|i| format!("g{i} = {i}; ")).collect();
+    let full = format!("{globals}rule \"r\" {{ {sets}}}\n");
+    for lib in [
+        "use kit::KT;\nglobal tg: Number = 5;\nimpl KT for Vector { fn kv(self) -> Number { self.x + tg } }\n",
+        "use kit::KT;\nglobal tg: Number = 5;\n#[subroutine] fn ts() { wait(0.1); tg += 1; }\n\
+         impl KT for Vector { fn kv(self) -> Number { ts(); return self.x + tg; } }\n",
+        "use kit::KT;\nplayer tp: Number = 5;\n\
+         impl KT for Vector { fn kv(self) -> Number { return self.x + event_player().tp; } }\n",
+    ] {
+        s.write("tk/lib.ovr", lib);
+        for main in [small, full.as_str()] {
+            let alone = compile("", main).expect("compiles alone");
+            assert_eq!(
+                compile(deps, main).as_deref(),
+                Some(alone.as_str()),
+                "{lib}"
+            );
+        }
+    }
+}
