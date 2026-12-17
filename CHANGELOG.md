@@ -5,6 +5,17 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [Unreleased]
+
+### Fixed: wrong in game
+
+* **Fixed: an array literal of structs read an earlier element after a
+  later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
+  where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
+  element's fields are now read before a later element's statements run,
+  as struct-literal fields and function arguments already were.
+  tests/behaviour/array_literal_order.ovr checks 7 cases in every mode.
+
 ## [1.0.0-rc.5] - 2026-12-17
 
 The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two

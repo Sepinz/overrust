@@ -1,0 +1,69 @@
+//! An array literal of structs evaluates its elements in the order
+//! written: an element's fields are read before a later element's
+//! statements run, as struct-literal fields and function arguments are.
+//! Run in the simulator in every optimisation mode (tests/simulate.rs);
+//! the inputs are globals set at run time, so nothing folds away. The
+//! last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global k: Number = 0;
+global arr: Array<P> = [];
+global na: Array<Number> = [];
+
+struct P {
+    a: Number,
+    b: Number,
+}
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// Writes `k`, which an earlier element reads.
+fn setk(v: Number) -> Number {
+    k = v;
+    v
+}
+
+rule "Order" {
+    wait(0.016);
+    k = 1;
+    arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }];
+    check(arr[0].a == 1 && arr[0].b == 2, "a plain field is read before a later element");
+    check(arr[1].a == 7 && k == 7, "the later element's call runs");
+
+    k = 0;
+    arr = [P { a: match k { 0 => 1, _ => 3 }, b: k + 2 }, P { a: setk(7), b: 0 }];
+    check(arr[0].a == 1 && arr[0].b == 2, "a match field is taken before a later element");
+
+    k = 0;
+    arr = [if k == 0 { P { a: 1, b: 2 } } else { P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
+    check(arr[0].a == 1 && arr[0].b == 2, "an if element is taken before a later element");
+
+    k = 0;
+    let l = [if k == 0 { P { a: k + 1, b: 2 } } else { P { a: 3, b: 4 } }, P { a: setk(7), b: 0 }];
+    check(l[0].a == 1 && l[0].b == 2, "a let holds the elements in order");
+
+    k = 3;
+    arr = [P { a: k, b: k }, P { a: k + 1, b: setk(9) }, P { a: k, b: 0 }];
+    check(arr[0].a == 3 && arr[0].b == 3 && arr[1].a == 4 && arr[2].a == 9, "three elements, the call in the middle");
+
+    k = 0;
+    na = [match k { 0 => 1, _ => 3 }, setk(7)];
+    check(na[0] == 1 && na[1] == 7, "an array of numbers in order");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == 7 && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
