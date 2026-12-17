@@ -66,6 +66,12 @@ def write(path, text):
 def locate(path, scenarios=None):
     """The mode at `path` with its scenarios (from `scenarios` if given)."""
     path = os.path.abspath(path)
+    if os.path.isfile(path) and os.path.basename(path) == "main.ovr":
+        # A main.ovr is the entry of the mode in its folder: copy its modules too (a mode split into
+        # files, such as examples/flagship, compiles only with them).
+        path = os.path.dirname(path)
+        if os.path.basename(path) == "src" and os.path.isfile(os.path.join(os.path.dirname(path), "overrust.toml")):
+            path = os.path.dirname(path)
     if os.path.isfile(path):
         folder, entry = os.path.dirname(path), path
         name = os.path.basename(folder) if os.path.basename(path) == "main.ovr" else os.path.splitext(
