@@ -144,8 +144,13 @@ fn layouts() -> &'static FxHashMap<ActionId, &'static Layout> {
     })
 }
 
+/// Whether action `id` makes an entity the queries can read.
+pub(crate) fn shows(id: ActionId) -> bool {
+    layouts().contains_key(&id)
+}
+
 /// `Evaluate Once`.
-fn evaluate_once() -> ValueId {
+pub(crate) fn evaluate_once() -> ValueId {
     static V: OnceLock<ValueId> = OnceLock::new();
     *V.get_or_init(|| catalog().must_value("evaluate_once"))
 }
@@ -231,6 +236,7 @@ where
         kind: usize,
         args: &[ExprId],
         vals: &[Value],
+        seen: Vec<(ExprId, Value)>,
         ev: Option<u8>,
     ) {
         if self.shown.is_none() || !layouts().contains_key(&id) {
@@ -240,15 +246,20 @@ where
             return;
         };
         let parts = super::reeval::creation(id).map_or(0, |c| parts_of(id, vals.get(c.param)));
-        // The `Evaluate Once` values, read again now: nothing has run
-        // since the action evaluated them.
+        // The `Evaluate Once` values the creation itself evaluated (`seen`),
+        // never evaluated again: by now Last Text ID, the entity counts and
+        // the random draws have moved on. One in a branch the creation did
+        // not take kept no value: null.
         let mut at = Vec::new();
         for &a in args {
             once_args(self.prog, a, &mut at);
         }
         let once: Box<[(ExprId, Value)]> = at
             .into_iter()
-            .map(|e| (e, self.quiet_eval(e, ev, None)))
+            .map(|e| {
+                let v = seen.iter().find(|(s, _)| *s == e).map(|(_, v)| v.clone());
+                (e, v.unwrap_or(Value::Null))
+            })
             .collect();
         let made = Made {
             kind,
@@ -444,6 +455,76 @@ mod tests {
         let ret = |n: &str| c.value(c.must_value(n)).ret.base;
         assert_eq!(ret("shown_position"), BaseTy::Vector);
         assert_eq!(ret("shown_to"), BaseTy::Bool);
+    }
+
+    /// Runs Workshop text from the start with four players; the globals.
+    fn run(src: &str) -> (Vec<(String, Value)>, Vec<super::super::Effect>) {
+        let mut d = overrust_syntax::Diagnostics::new();
+        let p = crate::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let cfg = super::super::Config {
+            ticks: 30,
+            ..super::super::Config::from_start()
+        };
+        let o = super::super::simulate(&p, &cfg);
+        (o.globals, o.effects)
+    }
+
+    fn global(g: &[(String, Value)], name: &str) -> String {
+        let v = g.iter().find(|(n, _)| n == name).map(|(_, v)| v).unwrap();
+        format!("{v:?}")
+    }
+
+    /// The string a creation showed when it ran.
+    fn created(e: &[super::super::Effect], k: usize) -> String {
+        let hud = catalog().must_action("create_hud_text");
+        format!(
+            "{:?}",
+            e.iter().filter(|x| x.action == hud).nth(k).unwrap().args[1]
+        )
+    }
+
+    const HUD: &str = "Null, Null, Left, 0, Color(White), Color(White), Color(White)";
+
+    #[test]
+    fn evaluate_once_keeps_what_the_creation_evaluated() {
+        // Neither `Last Text ID` (moved on after the creation) nor a random
+        // draw (the next one) may be evaluated again.
+        let src = format!(
+            "variables {{ global: 0: prev 1: line 2: luck 3: a 4: b 5: score }}
+rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+  Create HUD Text(All Players(All Teams), Custom String(\"first\"), {HUD}, Visible To, Default Visibility);
+  Global.prev = Last Text ID;
+  Create HUD Text(All Players(All Teams), Custom String(\"{{0}} {{1}}\", Evaluate Once(Last Text ID == Global.prev), Global.score), {HUD}, Visible To and String, Default Visibility);
+  Global.line = Last Text ID;
+  Create HUD Text(All Players(All Teams), Custom String(\"{{0}} {{1}}\", Evaluate Once(Random Integer(1, 1000000)), Global.score), {HUD}, Visible To and String, Default Visibility);
+  Global.luck = Last Text ID;
+  Wait(0.1, Ignore Condition);
+  Global.a = Test Shown String(Global.line, Host Player);
+  Global.b = Test Shown String(Global.luck, Host Player);
+}} }}"
+        );
+        let (g, e) = run(&src);
+        assert!(created(&e, 1).contains("True 0"), "{}", created(&e, 1));
+        assert_eq!(global(&g, "a"), created(&e, 1));
+        assert_eq!(global(&g, "b"), created(&e, 2));
+    }
+
+    #[test]
+    fn only_evaluate_once_keeps_its_value() {
+        // `Update Every Frame` of the same argument follows it.
+        let src = format!(
+            "variables {{ global: 0: line 1: a 2: score }}
+rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+  Create HUD Text(All Players(All Teams), Custom String(\"{{0}} {{1}}\", Evaluate Once(Global.score), Update Every Frame(Global.score)), {HUD}, Visible To and String, Default Visibility);
+  Global.line = Last Text ID;
+  Global.score = 7;
+  Wait(0.1, Ignore Condition);
+  Global.a = Test Shown String(Global.line, Host Player);
+}} }}"
+        );
+        let (g, _) = run(&src);
+        assert!(global(&g, "a").contains("\"0 7\""), "{}", global(&g, "a"));
     }
 
     #[test]

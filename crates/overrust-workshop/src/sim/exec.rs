@@ -750,7 +750,18 @@ where
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
+        // A creation the `shown_*` queries can read records the values of
+        // its `Evaluate Once`s as it evaluates them (`shown.rs`).
+        let records = self.shown.is_some() && super::shown::shows(id);
+        if records {
+            self.once_seen = Some(Vec::new());
+        }
         let mut vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        let seen = if records {
+            self.once_seen.take().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let f = self.cat.action(id);
         self.number_slots(f.ident, &f.params, &mut vals);
         let at = self.here();
@@ -760,7 +771,7 @@ where
         if let Some(k) = made
             && self.shown.is_some()
         {
-            self.keep_shown(id, k, args, &vals, ev);
+            self.keep_shown(id, k, args, &vals, seen, ev);
         }
         if made.is_none() && self.live.last_refused() == Some(super::entities::Counts::Entity) {
             self.rely(super::fidelity::ENTITY_CAP.dep());

@@ -786,10 +786,23 @@ where
             // `Evaluate Once` in what a `shown_*` query reads: as created.
             Op::First
                 if !self.shown_once.is_empty()
+                    && v == super::shown::evaluate_once()
                     && let Some(&a) = args.first()
                     && let Some(kept) = self.kept_once(a) =>
             {
                 kept
+            }
+            // `Evaluate Once` in a creation a query may read: recorded.
+            Op::First
+                if self.once_seen.is_some()
+                    && !self.reevaluating
+                    && v == super::shown::evaluate_once() =>
+            {
+                let r = self.arg(args, 0, ev);
+                if let (Some(seen), Some(&a)) = (self.once_seen.as_mut(), args.first()) {
+                    seen.push((a, r.clone()));
+                }
+                r
             }
             Op::Number | Op::First => self.arg(args, 0, ev),
             Op::Setting => self.arg(args, 2, ev),
