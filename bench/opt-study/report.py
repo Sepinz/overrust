@@ -202,3 +202,21 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def passes(result: str, set_: str) -> None:
+    """Elements each default pass removes (taken off against the default),
+    and the optimiser as a whole (`--no-opt`), per set."""
+    r = json.load(open(result, encoding="utf-8"))
+    names = ["noopt"] + [f"off-{x}" for x in ("fold", "long-strings", "inline-locals", "living-players",
+                                               "loop-builtins", "hoist")]
+    prog = [v for v in r.values() if v.get("set") == set_ and el(v, "default") is not None
+            and all(el(v, c) is not None for c in names)]
+    base = sum(el(v, "default") for v in prog)
+    print(f"### passes ({set_}: {len(prog)} programs compiling in every configuration; default {base:,})")
+    print("| configuration | elements | vs default | programs changed |")
+    print("|---|---:|---:|---:|")
+    for c in names:
+        e = sum(el(v, c) for v in prog)
+        ch = sum(1 for v in prog if el(v, c) != el(v, "default"))
+        print(f"| {c} | {e:,} | {pct(e, base)} | {ch} |")

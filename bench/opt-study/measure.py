@@ -49,6 +49,9 @@ CONFIGS = {
     "size-forms": ["--goal", "size", "--experimental", "const-forms,skip-if,pack-strings"],
     "speed": ["--goal", "speed"],
     "cond-order": ["--experimental", "condition-order"],
+    "noopt": ["--no-opt"],
+    **{f"off-{x}": [f"--no-opt={x}"] for x in ("fold", "long-strings", "inline-locals", "living-players",
+                                                 "loop-builtins", "hoist")},
 }
 PROTOS = ["dead-vars", "dead-vars-chase", "zero-vars", "const-globals", "const-globals-all", "const-settings",
           "dead-vars+zero-vars+const-globals", "inline-subs"]
@@ -168,7 +171,10 @@ def sim(exe: str, f: Path, world: str):
     g = {x["name"]: json.dumps(x["value"], sort_keys=True) for x in j["globals"]}
     pv = {(p["player"], x["name"]): json.dumps(x["value"], sort_keys=True)
           for p in j["player_variables"] for x in p["variables"]}
-    return {"stop": json.dumps(j["stop"], sort_keys=True), "effects": eff, "effects_total": j["effects_total"],
+    # The stop's `source` names the file and line, which differ between two
+    # texts of one program: compare the reason and the tick.
+    st = j["stop"] and [j["stop"].get("reason"), j["stop"].get("tick")]
+    return {"stop": json.dumps(st), "effects": eff, "effects_total": j["effects_total"],
             "g": g, "p": pv, "clipped": bool((j.get("clipped") or {}).get("clipped"))}
 
 
@@ -203,6 +209,8 @@ def one(key: str, f: Path, a, scratch: Path) -> dict:
                                  or str(r.get("at", "")).startswith("std")}
                                 for r in inl]
             d["glue"] = bf.get("glue")
+    if not a.protos:
+        return d
     tag = hashlib.sha1(key.encode()).hexdigest()[:12]
     w = scratch / tag
     w.mkdir(parents=True, exist_ok=True)
@@ -221,7 +229,7 @@ def one(key: str, f: Path, a, scratch: Path) -> dict:
         d["proto"] = {"roundtrip": {"stats": summary(stats(exe, base, [])),
                                     "work": work(exe, base, []) if a.work else None}}
         base_sims = None
-        for v in PROTOS:
+        for v in (a.only_protos.split(",") if a.only_protos else PROTOS):
             out = w / (v.replace("+", "_") + ".ow")
             r = run([study, "proto", v, str(base), str(out)])
             if r is None or r.returncode != 0:
@@ -255,7 +263,9 @@ def main() -> int:
     ap.add_argument("--no-work", dest="work", action="store_false")
     ap.add_argument("--no-behaviour", dest="behaviour", action="store_false")
     ap.add_argument("--base", default="default", help="configuration whose output the prototypes rewrite")
-    ap.add_argument("--configs", default=",".join(CONFIGS), help="configurations measured from source")
+    ap.add_argument("--protos", dest="only_protos", default="", help="comma-separated prototype variants")
+    ap.add_argument("--no-protos", dest="protos", action="store_false")
+    ap.add_argument("--configs", default="default,size,outline,size-forms,speed,cond-order", help="configurations measured from source")
     ap.add_argument("--only", default="", help="substring filter on keys (testing)")
     ap.add_argument("-j", type=int, default=4)
     a = ap.parse_args()

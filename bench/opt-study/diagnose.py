@@ -36,7 +36,9 @@ def simj(exe, f, world):
 def first_diff(a, b) -> str:
     if a is None or b is None:
         return "no-run"
-    if json.dumps(a["stop"]) != json.dumps(b["stop"]):
+    def st(x):
+        return x["stop"] and [x["stop"].get("reason"), x["stop"].get("tick")]
+    if st(a) != st(b):
         return "stop"
     ea, eb = a["effects"], b["effects"]
     for x, y in zip(ea, eb):
@@ -95,8 +97,7 @@ def main() -> int:
                 d = sorted({first_diff(base[x], simj(exe, out, x)) for x in M.WORLDS})
                 if d != ["same"]:
                     line[v] = d
-                    line[v + ":stop"] = sorted({json.dumps((base[x] or {}).get("stop")) + " / "
-                                                + json.dumps((base[x] or {}).get("clipped", {}).get("cap"))
+                    line[v + ":stop"] = sorted({json.dumps(((base[x] or {}).get("stop") or {}).get("reason"))
                                                 for x in M.WORLDS})
                     line[v + ":kinds"] = {k: n for k, n in rep.items() if ":kind:" in k}
                     tally.update(f"{v}:{x}" for x in d)

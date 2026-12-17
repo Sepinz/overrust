@@ -23,8 +23,10 @@
 //!   every action that writes it (`Set`, `Modify`, at-index forms)
 //!   and its declaration (`dead-vars-chase`: also `Chase` and `Stop
 //!   Chasing`, which the simulator lists as effects); not in rules that jump
-//!   by counting actions; a write whose value draws a random number is
-//!   kept (the game cannot tell, the simulator's random stream can);
+//!   by counting actions; a write whose value draws a random number, or a
+//!   value the simulator stands in for from a stream (`Ammo`, `Max Ammo`,
+//!   `Objective Position`, `Direction From Angles`), is kept (the game
+//!   cannot tell, the simulator's streams can);
 //! * `const-globals`: a global set exactly once, to a constant, at the top
 //!   of the first non-subroutine rule (`Ongoing - Global`, no conditions),
 //!   before any wait, call or jump, and read nowhere before that, is
@@ -36,7 +38,10 @@
 //! * `inline-subs`: a subroutine with one `Call Subroutine` site (and no
 //!   `Start Rule`) is written in place of the call, if its body has no
 //!   `Abort`, `Loop`, counted jump, or `Break`/`Continue` outside a loop of
-//!   its own; not into a rule that jumps by counting actions;
+//!   its own; not into a rule that jumps by counting actions; a body that
+//!   reads event values only into a subroutine, or (`Event Player` alone)
+//!   into a player rule: the game refuses event values in a global rule,
+//!   and the others are not available in every event;
 //! * `zero-vars`: a variable read but never written anywhere is read as
 //!   `0` (the game's initial value of a variable) and its declaration
 //!   goes.
@@ -412,7 +417,16 @@ fn draws_random(p: &Program, id: ExprId) -> bool {
     let mut r = false;
     visit(p, id, &mut |_, e| {
         if let Expr::Value(v, _) = e {
-            if catalog().value(*v).ident.starts_with("random_") {
+            let f = catalog().value(*v);
+            // The simulator draws a stand-in for these from a stream too
+            // (size study, section 4): dropping an evaluation would move
+            // its later draws, which the game cannot see but `compare` can.
+            if f.ident.starts_with("random_")
+                || matches!(
+                    f.wname,
+                    "Ammo" | "Max Ammo" | "Objective Position" | "Direction From Angles"
+                )
+            {
                 r = true;
             }
         }
@@ -1040,6 +1054,21 @@ fn inline_subs(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
             if ci == ri || sp.counted_jumps(&p.rules[ci].actions) {
                 continue;
             }
+            // The game refuses event values (`Event Player`, ...) written in
+            // a global rule; in a subroutine called from one they read Null
+            // (G8). Such a body stays a subroutine.
+            // Other event values (`Victim`, `Event Damage`, ...) are not
+            // available in every event: only a player rule may take a body
+            // that reads `Event Player` alone, and a subroutine any body.
+            let ctx = event_values(p, &p.rules[ri].actions);
+            let ok = match p.rules[ci].event {
+                EventHeader::Subroutine(_) => true,
+                EventHeader::Player { .. } => ctx.iter().all(|n| *n == "Event Player"),
+                EventHeader::Global(_) => ctx.is_empty(),
+            };
+            if !ok {
+                continue;
+            }
             let body = p.rules[ri].actions.clone();
             let exprs = std::mem::take(&mut p.exprs);
             let view = Program {
@@ -1062,6 +1091,24 @@ fn inline_subs(p: &mut Program, rep: &mut BTreeMap<String, i64>) {
             break;
         }
     }
+}
+
+/// The event values (catalog `ctx`) `stmts` read, by Workshop name.
+fn event_values(p: &Program, stmts: &[Stmt]) -> Vec<&'static str> {
+    let mut roots = Vec::new();
+    stmt_exprs(stmts, &mut roots);
+    let mut out = Vec::new();
+    for r in roots {
+        visit(p, r, &mut |_, e| {
+            if let Expr::Value(v, _) = e {
+                let f = catalog().value(*v);
+                if f.tags.has(Tags::CTX) && !out.contains(&f.wname) {
+                    out.push(f.wname);
+                }
+            }
+        });
+    }
+    out
 }
 
 fn calls_sub(p: &Program, stmts: &[Stmt], s: SubIdx) -> bool {
