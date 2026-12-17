@@ -567,7 +567,9 @@ Done so far:
   `world.hero-health` (measured, heroes.ow): each hero's own pools; how
   damage takes them is `world.health-pools` (assumed).
 * `Set Respawn Max Time` shortens the respawn to the shorter of it and
-  the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
+  the assumed 2 s (not measured: runs 13 and 14 of 2026-12-13, Skirmish,
+  an enemy bot killed in the host's spawn room, showed about 10 s;
+  `world.respawn-time`); `Disable Built-In Game Mode Respawning` keeps a dead
   player dead (a pending respawn is dropped) until respawning is enabled
   again, which starts a full delay (`world.respawn-settings`, unknown).
   `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the

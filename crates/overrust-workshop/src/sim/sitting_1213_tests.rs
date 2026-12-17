@@ -508,6 +508,35 @@ fn q6a_a_player_who_left_has_not_spawned() {
     assert!(!relies_on(&o, "world.spawned-left"));
 }
 
+// `Has Spawned` of a value that is not a player is unmeasured: the
+// simulator answers True and records `world.spawned-other`; of a player in
+// the match it records neither row.
+#[test]
+fn has_spawned_of_a_non_player_is_recorded() {
+    let run = |arg: &str| {
+        bots(
+            &format!(
+                "{VARS}rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+                    Create Dummy Bot(Hero(Ana), Team 2, 2, Vector(0, 0, 0), Forward);
+                    Global.bot = Last Created Entity;
+                    Wait(1, Ignore Condition);
+                    Global.a = Has Spawned({arg}); }} }}"
+            ),
+            200,
+        )
+    };
+    let o = run("Global.bot");
+    assert_eq!(global(&o, "a"), "True");
+    assert!(!relies_on(&o, "world.spawned-other"));
+    assert!(!relies_on(&o, "world.spawned-left"));
+    for arg in ["Null", "5"] {
+        let o = run(arg);
+        assert_eq!(global(&o, "a"), "True", "{arg}");
+        assert!(relies_on(&o, "world.spawned-other"), "{arg}");
+    }
+    assert_eq!(evidence_of("world.spawned-other"), Evidence::Assumed);
+}
+
 // The argument of `Has Spawned` is now evaluated, to see whether it names a
 // leaver, but it is counted as before (not at all): no work count moves.
 #[test]

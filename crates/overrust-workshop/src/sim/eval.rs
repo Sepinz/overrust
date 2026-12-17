@@ -1647,7 +1647,10 @@ where
                             Value::Bool(true)
                         }
                     }
-                    _ => Value::Bool(true),
+                    _ => {
+                        self.rely(fidelity::SPAWNED_OTHER.dep());
+                        Value::Bool(true)
+                    }
                 }
             }
             Op::OnObjective => match self.arg(args, 0, ev) {
