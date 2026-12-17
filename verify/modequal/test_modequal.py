@@ -13,6 +13,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import live                 # noqa: E402
 import mode as modes        # noqa: E402
 import mutate               # noqa: E402
 import report               # noqa: E402
@@ -22,6 +23,7 @@ from context import FAIL, KNOWN, NOT_RUN, PASS, worst     # noqa: E402
 from tool import Runner, execute, quote, rel             # noqa: E402
 
 EXE = os.environ.get("MODEQUAL_EXE", r"C:\OverRust-durable\bin\left-rounds\rc5.exe")
+RC4 = os.environ.get("MODEQUAL_RC4", r"C:\OverRust-durable\bin\left-rounds\rc4.exe")
 
 
 def act(tick, action, args, thread='rule "r"', frames=None):
@@ -240,6 +242,125 @@ class WithCompiler(unittest.TestCase):
         self.assertNotEqual(bad, src)
         _, res = self.run_tests({m.entry: bad})
         self.assertTrue(any(v["result"] == "failed" for v in res.values()))
+
+
+LIVE_TEXT = '''variables
+{
+	global:
+		0: owner
+		1: o
+		2: name
+}
+
+rule("make")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.o = Global.owner;
+		Global.name = Custom String("a, b. c");
+		Create In-World Text(All Players(All Teams), (Global.o == 1) ? Global.name : Custom String("x.y"), Vector(0, 0, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);
+		Create HUD Text(Evaluate Once(Global.o), Global.o, Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To, Default Visibility);
+		Event Player.hud[2] += 1;
+	}
+}
+'''
+
+
+class LiveArguments(unittest.TestCase):
+    """C9 without the compiler: the parser, the provenance rule and the option table."""
+
+    def scan(self, lines):
+        smap = live.SourceMap({"sources": ["m.ovr"], "origins": [[0, 7, 5, -1], [0, 6, 5, -1]], "lines": lines})
+        return live.scan(LIVE_TEXT, smap, {("global", "owner")})
+
+    def test_temporary_of_the_creating_statement(self):
+        found, n = self.scan([[18, 0], [19, 1], [20, 0], [21, 0]])
+        self.assertEqual(n, 2)
+        by = {(f["action"], f["variable"]): f for f in found}
+        f = by[("Create In-World Text", "Global.o")]
+        self.assertEqual((f["verdict"], f["argument"], f["source"]), ("FAIL", "1 (header)", "m.ovr:7"))
+        self.assertNotIn(("Create In-World Text", "Global.name"), by, "the author's statement (line 6)")
+        g = by[("Create HUD Text", "Global.o")]
+        self.assertEqual(g["verdict"], "KNOWN", "the header is not re-evaluated under `Visible To`")
+        self.assertEqual(len(found), 2, "Evaluate Once(Global.o) in visible_to is read once by choice")
+
+    def test_unmapped_writes_are_glue_and_declared_variables_are_the_authors(self):
+        found, _ = self.scan([[20, 0], [21, 0]])
+        self.assertTrue(all("no source line" in f["how"] for f in found))
+        self.assertEqual({f["variable"] for f in found}, {"Global.o", "Global.name"})
+        none, _ = live.scan(LIVE_TEXT, live.SourceMap({"lines": []}), {("global", "o"), ("global", "name")})
+        self.assertEqual(none, [])
+
+    def test_parts_reads_and_writes(self):
+        table = live.CREATIONS["Create HUD Text"][2]
+        self.assertEqual(live.parts("Visible To Sort Order String and Color", table), {0, 1, 2, 3, 5, 6, 7, 8})
+        self.assertEqual(live.parts("None", table), set())
+        self.assertIsNone(live.parts("Direction and Turn Rate", table))
+        self.assertEqual(live.parts("True", live.OTHERS["Start Scaling Player"][2]), {1})
+        self.assertEqual(live.reads('Custom String("Global.x {0}", Global.leader.hill_time, 0.5)'),
+                         {("global", "leader"), ("player", "hill_time")})
+        self.assertEqual(live.reads("Evaluate Once(Global.a[Global.b]) + Event Player.c"), {("player", "c")})
+        self.assertEqual(live.action("Global.x[Global.i] = 1;", 1)["writes"], ("global", "x"))
+        self.assertEqual(live.action("Event Player.x -= 1;", 1)["writes"], ("player", "x"))
+        self.assertIsNone(live.action("If(Global.x == 1);", 1)["writes"])
+        self.assertEqual(live.action("Modify Player Variable(Event Player, k, Add, 1);", 1)["writes"],
+                         ("player", "k"))
+        self.assertEqual(live.action("For Global Variable(i, 0, 3, 1);", 1)["writes"], ("global", "i"))
+
+    def test_declared_with_struct_fields(self):
+        d = tempfile.mkdtemp()
+        try:
+            f = os.path.join(d, "m.ovr")
+            modes.write(f, "struct Pair { left: Number, right: Box }\nstruct Box { w: Number }\n"
+                           "global p: Pair;\nplayer score: Number = 0;\nglobal hill: Circle;\n")
+            got = live.declared([f])
+            for v in [("global", "p"), ("global", "p_left"), ("global", "p_right_w"), ("player", "score"),
+                      ("global", "hill_center")]:
+                self.assertIn(v, got)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def controls():
+    import tomllib
+    with open(os.path.join(HERE, "c9", "expected.toml"), "rb") as f:
+        return tomllib.load(f)["program"]
+
+
+class LiveControls(unittest.TestCase):
+    """C9's known positives and negative controls (c9/expected.toml) with rc.5 and rc.4, in every flag set.
+    Needs the compilers; each one missing is skipped."""
+
+    def check(self, exe):
+        if not os.path.isfile(exe):
+            self.skipTest(f"needs {exe}")
+        out = tempfile.mkdtemp()
+        try:
+            r = Runner(exe, modes.REPO, limit=120, disk_path=out)
+            for c in controls():
+                with self.subTest(exe=os.path.basename(exe), program=c["file"]):
+                    res = live.check_program(r, os.path.join(HERE, "c9", c["file"]), out)
+                    self.assertTrue(all(x["ok"] for x in res["rows"]), res["rows"])
+                    self.assertEqual(res["verdict"], c["verdict"], res["failures"])
+                    for row in res["rows"]:
+                        verdicts = {f["verdict"] for f in row["findings"]}
+                        self.assertEqual(verdicts, set() if c["verdict"] == PASS else {c["verdict"]}, row["flags"])
+                    if "reads" in c:
+                        default = next(x for x in res["rows"] if x["flags"] == "default")
+                        self.assertIn(c["reads"], {f["variable"] for f in default["findings"]})
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+    def test_rc5(self):
+        self.check(EXE)
+
+    def test_rc4(self):
+        self.check(RC4)
 
 
 if __name__ == "__main__":

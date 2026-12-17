@@ -1,0 +1,11 @@
+// C9 negative control: the author snapshots a helper's value in a `let` (its own statement) and shows it.
+// The variables the create reads were written by the author's statement, not by the create's: a `let`
+// is a value taken once by the language's rules. Must not be flagged.
+global owner: Number;
+fn owner_name(o: Number) -> String {
+    return match o { 1 => "Team 1", 2 => "Team 2", _ => "Nobody" };
+}
+rule "make" {
+    let name = owner_name(owner);
+    create_in_world_text(all_players(), name, vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);
+}

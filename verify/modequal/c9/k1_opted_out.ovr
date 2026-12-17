@@ -1,0 +1,11 @@
+// C9 KNOWN control: the c1 defect's shape (a match on a parameter bound to a plain global, frozen in a
+// temporary), but the author's re-evaluation option leaves the string out: the game never re-evaluates
+// it, so the temporary changes nothing the player sees. A finding, KNOWN, not FAIL.
+enum Owner { None, Team1, Team2 }
+global owner: Owner;
+fn owner_name(o: Owner) -> String {
+    return match o { Owner::Team1 => "Team 1", Owner::Team2 => "Team 2", Owner::None => "Nobody" };
+}
+rule "make" {
+    create_in_world_text(all_players(), owner_name(owner), vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToAndPosition);
+}

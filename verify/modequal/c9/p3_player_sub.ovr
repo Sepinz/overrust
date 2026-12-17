@@ -1,0 +1,11 @@
+// C9 positive: a #[subroutine] helper called from a re-evaluated argument in a player rule. The caller
+// sets the parameter, calls, and the create reads the subroutine's result variable, set once.
+player kills: Number;
+#[subroutine]
+fn rank(k: Number) -> String {
+    if k > 10 { return "Veteran"; }
+    return "Rookie";
+}
+rule "hud" on each_player() {
+    create_hud_text(event_player(), rank(kills), null, null, HudLocation::Left, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}

@@ -1,0 +1,10 @@
+// C9 negative control: pure helpers (one expression, each parameter used once) are inlined into the
+// re-evaluated arguments with no temporary, so the shown values stay live. Must not be flagged.
+global owner: Number;
+global spot: Vector;
+fn doubled(o: Number) -> Number { o * 2 + 1 }
+fn lifted(v: Vector) -> Vector { v + vector(0, 3, 0) }
+rule "make" {
+    create_hud_text(all_players(), format!("Score: {}", doubled(owner)), null, null, HudLocation::Top, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    create_effect(all_players(), Effect::Ring, Color::White, lifted(spot), 6, EffectReevaluation::VisibleToPositionAndRadius);
+}

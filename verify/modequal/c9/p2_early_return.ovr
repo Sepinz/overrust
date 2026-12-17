@@ -1,0 +1,10 @@
+// C9 known positive (defect C1, reported by Session 1; evidence/phase3-qual/c1/c2.ovr): a helper with an
+// early `return`, inlined with a `While`/`Break` that sets `_ret` once before the creation.
+global owner: Number;
+fn owner_name(o: Number) -> String {
+    if o == 1 { return "Team 1"; }
+    return "Other";
+}
+rule "make" {
+    create_in_world_text(all_players(), owner_name(owner), vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);
+}

@@ -1,0 +1,10 @@
+// C9 known positive (defect C1, reported by Session 1; evidence/phase3-qual/c1/c1.ovr): a `match` on a
+// parameter bound to a plain global. The parameter becomes a variable set once before the creation.
+enum Owner { None, Team1, Team2 }
+global owner: Owner;
+fn owner_name(o: Owner) -> String {
+    return match o { Owner::Team1 => "Team 1", Owner::Team2 => "Team 2", Owner::None => "Nobody" };
+}
+rule "make" {
+    create_in_world_text(all_players(), owner_name(owner), vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);
+}

@@ -17,12 +17,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import checks          # noqa: E402
+import live            # noqa: E402
 import measure         # noqa: E402
 import mode as modes   # noqa: E402
 import mutate          # noqa: E402
 import proc            # noqa: E402
 import report          # noqa: E402
-from context import FAIL, KNOWN, PASS, Ctx, worst   # noqa: E402
+from context import FAIL, KNOWN, NOT_RUN, PASS, Ctx, worst   # noqa: E402
 from tool import LowDisk, Runner, rel   # noqa: E402
 
 DEFAULT_EXE = r"C:\OverRust-durable\bin\left-rounds\rc5.exe"
@@ -68,6 +69,8 @@ def options(argv):
     p.add_argument("--min-disk", type=float, default=5.0, help="GB of free disk kept (default 5)")
     p.add_argument("--skip", action="append", default=[], choices=["C6", "dx"],
                    help="leave a slow part out (reported as not run)")
+    p.add_argument("--only", type=str.upper, choices=["C9"],
+                   help="run only this check (C9, live arguments): no tests, traces or measurements")
     o = p.parse_args(argv)
     if o.faults < 15:
         p.error("--faults must be at least 15 (the plan's minimum)")
@@ -111,6 +114,9 @@ def main(argv=None):
         compiled, rc = checks.compile_to(ctx, ctx.entry, ctx.tmp("mode.ow"), [])
         if compiled is None:
             raise SystemExit(f"modequal: the mode does not compile [{r.line(rc.cmd)}]:\n{rc.err[-2000:]}")
+        if o.only:
+            say("C9 only")
+            return only_c9(o, ctx, r, m, exe, version, start, say, argv)
         say("tests and traces")
         checks.run_all_tests(ctx)
         k = {}
@@ -141,11 +147,13 @@ def main(argv=None):
         else:
             say("developer experience")
             dx = measure.dx(ctx)
+        say("C9")
+        k["C9"] = live.c9(ctx)
         k["C7"]["termination"] = term = checks.termination(ctx)
         if not term["ok"]:
             k["C7"]["verdict"] = FAIL
             k["C7"]["failures"].append(f"{len(term['late'])} command(s) ran out of time")
-        k = {n: k[n] for n in ("C1", "C2", "C3", "C4", "C5", "C6", "C7")}
+        k = {n: k[n] for n in ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C9")}
     except LowDisk as e:
         print(f"modequal: stopped: {e}", file=sys.stderr)
         proc.stop_all()
@@ -160,16 +168,39 @@ def main(argv=None):
     parts = {"correctness": {"verdict": correctness, "checks": k}, "resources": res, "performance": perf,
              "dx": dx}
     verdict = worst(correctness, res["verdict"], perf["verdict"], dx["verdict"])
-    head = {"mode": m.name, "mode_path": rel(o.mode, modes.REPO), "mode_files": [rel(f, modes.REPO) for f in m.sources],
+    head = header(o, m, exe, version, start, left, argv)
+    report.write(out, {"verdict": verdict, "head": head, "parts": parts, "not_implemented": NOT_IMPLEMENTED},
+                 r)
+    say(f"verdict {verdict}: {os.path.join(out, 'report.md')}")
+    if left:
+        print(f"modequal: {len(left)} process(es) left running were killed", file=sys.stderr)
+        return 3
+    return {PASS: 0, KNOWN: 1, FAIL: 2}[verdict]
+
+
+def header(o, m, exe, version, start, left, argv):
+    return {"mode": m.name, "mode_path": rel(o.mode, modes.REPO), "mode_files": [rel(f, modes.REPO) for f in m.sources],
             "scenarios": rel(m.scen_dir, modes.REPO) if m.scen_dir else "none",
             "exe": rel(exe, modes.REPO), "exe_version": version, "exe_sha256": sha256(exe),
             "compare_exe": rel(o.compare_exe, modes.REPO) if o.compare_exe else None,
             "harness_commit": git_head(), "date": datetime.date.today().isoformat(),
             "argv": "python -I verify/modequal/run.py " + " ".join(sys.argv[1:] if argv is None else argv),
-            "seconds": round(time.monotonic() - start, 1), "left_running": [list(x) for x in left]}
-    report.write(out, {"verdict": verdict, "head": head, "parts": parts, "not_implemented": NOT_IMPLEMENTED},
-                 r)
-    say(f"verdict {verdict}: {os.path.join(out, 'report.md')}")
+            "seconds": round(time.monotonic() - start, 1), "left_running": [list(x) for x in left],
+            "only": o.only}
+
+
+def only_c9(o, ctx, r, m, exe, version, start, say, argv):
+    """`--only C9`: the live-arguments check alone; the other checks and parts are reported as not run and
+    the verdict is C9's."""
+    k = {"C9": live.c9(ctx)}
+    left = proc.survivors([exe])
+    skipped = {"verdict": NOT_RUN, "note": "not run (--only C9)"}
+    parts = {"correctness": {"verdict": k["C9"]["verdict"], "checks": k}, "resources": dict(skipped),
+             "performance": dict(skipped), "dx": dict(skipped)}
+    verdict = k["C9"]["verdict"]
+    report.write(ctx.out, {"verdict": verdict, "head": header(o, m, exe, version, start, left, argv),
+                           "parts": parts, "not_implemented": ["--only C9: only C9 was run"]}, r)
+    say(f"verdict {verdict} (C9 only): {os.path.join(ctx.out, 'report.md')}")
     if left:
         print(f"modequal: {len(left)} process(es) left running were killed", file=sys.stderr)
         return 3

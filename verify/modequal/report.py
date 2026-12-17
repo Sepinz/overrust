@@ -39,7 +39,7 @@ def markdown(d):
          f"Harness `verify/modequal` at `{h['harness_commit']}`, {h['date']}. Compiler `{h['exe']}` "
          f"({h['exe_version']}, sha256 `{h['exe_sha256'][:16]}…`). Mode `{h['mode_path']}` "
          f"({', '.join(h['mode_files'])}); scenarios `{h['scenarios']}`. Run: `{h['argv']}`.", "",
-         f"**Overall verdict: {d['verdict']}**", "",
+         f"**Overall verdict: {d['verdict']}**" + (f" (only {h['only']} was run)" if h.get("only") else ""), "",
          "Every number carries the id of the command that produced it, e.g. [c12]; the commands are listed "
          "in full at the end, as typed from the repository root (`overrust` is the compiler above). Files "
          "under `build/` are in this report's folder.", ""]
@@ -53,9 +53,13 @@ def markdown(d):
           "awaiting its explanation). FAIL: anything else. C8 (in game) is outside the harness.", ""]
     L += findings(d)
     k = p["correctness"]["checks"]
-    L += c1_md(k["C1"]) + c2_md(k["C2"]) + c3_md(k["C3"]) + c4_md(k["C4"]) + c5_md(k["C5"])
-    L += c6_md(k["C6"]) + c7_md(k["C7"])
-    L += res_md(p["resources"]) + perf_md(p["performance"]) + dx_md(p["dx"])
+    for name, md in (("C1", c1_md), ("C2", c2_md), ("C3", c3_md), ("C4", c4_md), ("C5", c5_md), ("C6", c6_md),
+                     ("C7", c7_md), ("C9", c9_md)):
+        if name in k:
+            L += md(k[name])
+    for title, key, md in (("2. Resources", "resources", res_md), ("3. Performance", "performance", perf_md),
+                           ("4. Developer experience", "dx", dx_md)):
+        L += md(p[key]) if "note" not in p[key] else [f"## {title}", "", f"{p[key]['verdict']}: {p[key]['note']}.", ""]
     L += ["## Plan items not implemented by the harness", ""] + [f"- {x}" for x in d["not_implemented"]] + [""]
     L += ["## Commands", ""]
     L += table(["id", "command", "exit", "s"], [[x["id"], f"`{x['command']}`", ("TIMEOUT" if x["timed_out"]
@@ -75,7 +79,7 @@ def findings(d):
                 items.append(f"- {cn} ({ch['verdict']}): {f}")
             for f in ch.get("notes", []):
                 items.append(f"- {cn}: {f}")
-    for g in d["parts"]["correctness"]["checks"]["C3"].get("gaps", []):
+    for g in d["parts"]["correctness"]["checks"].get("C3", {}).get("gaps", []):
         items.append(f"- C3 gap ({g['scenario']}): {g['what']}")
     L += items or ["Nothing."]
     return L + [""]
@@ -178,6 +182,24 @@ def c7_md(x):
     t = x.get("termination")
     if t:
         L += ["", f"Termination: {t['commands']} commands, {'none' if t['ok'] else len(t['late'])} ran out of time."]
+    return L + [""]
+
+
+def c9_md(x):
+    n = x["counts"]
+    L = ["## C9 Live arguments", "", x["rule"] + ".", "",
+         f"**{n['fail']} FAIL** and {n['known']} KNOWN findings (an argument the program's option does not "
+         "re-evaluate) over the flag sets.", ""]
+    L += table(["flags", "actions with re-evaluation", "findings", "compiled text", "cmd"],
+               [[r["flags"], r["live_actions"], len(r["findings"]) if r["ok"] else "BUILD FAILED",
+                 f"build/c9/{r['output']}" if r.get("output") else "-", c(r["cmd"])] for r in x["rows"]])
+    rows = [[r["flags"], f["verdict"], f["rule"], f"{f['action']} (out line {f['line']}, {f['source']})",
+             f["argument"], f["option"], f["variable"],
+             f"`{f['write']}` (out line {f['write_line']}, {f['write_source']}): {f['how']}"]
+            for r in x["rows"] for f in r["findings"]]
+    if rows:
+        L += ["", "Findings:", ""]
+        L += table(["flags", "verdict", "rule", "action", "argument", "option", "reads", "the write"], rows)
     return L + [""]
 
 

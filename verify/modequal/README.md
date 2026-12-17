@@ -2,12 +2,14 @@
 
 A harness that judges one OverRust game mode against the registered plan,
 [docs/qualification/plans/e1-flagship.md](../../docs/qualification/plans/e1-flagship.md): correctness (C1 to
-C7; C8 is in game), resources, performance and the developer-experience items that a program can check. It is
+C7, and C9, live arguments; C8 is in game), resources, performance and the developer-experience items that a program can check. It is
 proven on `examples/koth-std` (the reference report is in `reference/koth-std-rc5/`) and judges E1, unchanged,
 once Session 1 names a commit.
 
     python -I verify/modequal/run.py --mode examples/koth-std --out DIR
     python -I verify/modequal/run.py --mode examples/flagship --out DIR --compare-exe rc5.exe --exe candidate.exe
+    python -I verify/modequal/run.py --mode examples/flagship/main.ovr --out DIR --only C9   # C9 alone
+    python -I verify/modequal/live.py PROGRAM.ovr... [--exe rc4.exe]                       # C9 on programs
     python -I verify/modequal/test_modequal.py              # the harness's own tests
 
 Python's standard library only (3.11 or later, for `tomllib`). Every process has a time limit (`--limit`,
@@ -33,6 +35,7 @@ running).
 | `--quiet-machine` | say the machine is quiet; otherwise the timings are marked "busy machine" |
 | `--lsp-latency PATH` | a built `edit_latency` example (`crates/overrust-lsp/examples/edit_latency.rs`): measure the language server of `--exe` |
 | `--skip C6`, `--skip dx` | leave a slow part out (reported as not run) |
+| `--only C9` | run only C9 (four compiles, seconds): no tests, traces or measurements; the other parts are reported as not run and the verdict is C9's |
 
 ## Verdicts
 
@@ -81,6 +84,64 @@ survivors asked for (the hill moving, streaks, bot churn, time up with a lead or
 | C5 | the mode compiled by both compilers in four flag sets: identical (PASS), differing text with the same behaviour by `compare` (KNOWN, until a qualified change explains it), different behaviour (FAIL); the first diff lines are shown |
 | C6 | single faults in the mode's source (comparisons, `&&`/`\|\|`, `!`, numbers ±1, dropped resets and steps, teams, `min`/`max`, `+`/`-`; never in comments or strings), drawn round-robin over the kinds; each judged by the tests and scenarios (assertions and logs). PASS at 80% caught of the faults that compile, counting every survivor; a survivor is "equivalent" (same compiled text), "no difference seen" in `compare`'s worlds (possibly equivalent: read it), or "missing test" |
 | C7 | `verify/qual`'s CLI takes a compiler and generates its own programs, so its per-program oracles are applied here: frozen (the mode compiles to the same bytes with and without its tests, four flag sets), determinism (again, another folder and path, a copy; test verdicts twice), budgets (no test build refused for room, E0476) and termination (no command of the run ran out of time) |
+| C9 | live arguments: no argument the game re-evaluates reads a compiler temporary (`live.py`, below) |
+
+### C9 Live arguments
+
+Defect C1 (rc.4 and rc.5, reported by Session 1): a helper inlined into an argument the game re-evaluates (HUD
+and in-world text, effects, icons, beams, progress bars) is frozen when its inlining needs a temporary (a `match` on
+a parameter bound to a plain global, an early `return`): the compiler sets a variable before the creating action
+and the action reads it, so the shown value never changes. No diagnostic; `compare` and the tests see only the
+creation. C9 reads the compiled text and its source map (`compile --source-map`, docs/source-maps.md) in the four
+flag sets:
+
+- **Which arguments are re-evaluated.** The seven creations and the parameters each part of their option covers
+  are ported from the simulator's table, `crates/overrust-workshop/src/sim/reeval.rs` (`CREATIONS`, tested there
+  against the catalog's parameter names; a part may cover more than its name, e.g. an in-world text's scale goes
+  with `Position`). The other actions with a re-evaluation option (`Create Projectile Effect`, `Set Objective
+  Description`, `Start Facing`/`Accelerating`/`Throttle In Direction`, damage and healing modifications, `Start
+  Assist`, the four `Chase` actions, and the Bool options of `Start Forcing Player Position`, `Start Scaling
+  Player`/`Barriers`, `Start Modifying Hero Voice Lines`, `Add Health Pool To Player`) are read from the parameter
+  names of `catalog/actions.def`. A missing option takes the catalog's default.
+- **Which reads are temporaries.** For each such action, the variables (global or player, by name) its arguments
+  read outside `Evaluate Once(...)` that an earlier action of the same thread wrote: earlier in the rule's actions,
+  or in a subroutine called before it. The write is a compiler temporary when the variable is not one the program
+  declares (`global`/`player`, with the fields of struct variables, `hill_center`), and the source map puts the
+  write in the creating action's own source statement or in code inlined into it (its origin chain ends with the
+  action's), or in a subroutine that statement called, or gives the write no source line (optimiser glue).
+  Names are not used: c1's temporary is the parameter's own name (`Global.o`), and an author's ephemeral `let`
+  is pooled as `_tmp0`. `stats --variables` gives counts only, and `explain` per-line elements, so neither
+  identifies a variable.
+- **Verdict.** A finding whose argument the action's option re-evaluates FAILS; one whose argument the
+  program's option leaves out is KNOWN (the optimiser's O8 drops only parts whose arguments are all constant,
+  so a variable-reading argument outside the option was left out by the author). Each finding names the rule,
+  the action and its output and source lines, the argument, the option, the variable and the write.
+
+The controls are in `c9/` with their expected outcomes (`c9/expected.toml`), run with rc.5 and rc.4 in every
+flag set by `test_modequal.py` (`LiveControls`): c1 and c2 of the report (`p1_match_param`, `p2_early_return`)
+and a `#[subroutine]` result in a player rule (`p3_player_sub`) FAIL; the c1 shape with the string left out of
+the option (`k1_opted_out`) is KNOWN; the author's own global written earlier in the rule (`n1_author_global`),
+the author's own `let` of a helper's value (`n2_author_let`) and pure one-expression helpers (`n3_pure_helper`)
+PASS.
+
+What C9 can miss or mis-flag:
+
+- It trusts the source map. An optimisation that merges statements gives the result "the origin of one of them,
+  or none" (docs/source-maps.md): a temporary attributed to another statement is missed; one with no origin is
+  flagged as glue, which could flag a deliberate unmapped snapshot. OverPy input has no origins, so for it only
+  declared-variable reads are excluded and the glue rule is off.
+- A `let` of the author's (its own statement) is never flagged, even when the value it holds is a helper's
+  temporary: by the language a `let` is a value taken once.
+- Reads and writes are matched by variable name and scope; a player variable written for one player and read
+  for another counts. Writes in another thread (`Start Rule`, other rules), and a write after the action that a
+  loop brings before it on the next pass, are not considered.
+- The declarations are found by a regular expression over the mode's files and the repository's std, which can
+  differ from the std built into the compiler under test; a helper that writes a declared variable (a side effect)
+  is not flagged even when the action then reads it.
+- A `#[subroutine]` result read by a re-evaluated argument is flagged (`p3_player_sub`): it is frozen the same
+  way, though language.md says the caller reads the result once.
+- The part-to-parameter table for the non-creation actions is not modelled by the simulator; `Add Health Pool To
+  Player`'s Bool option is taken to cover its maximum health and recoverable flag.
 
 Resources: `stats --json --variables --by-function` in four flag sets against 32,768 elements, 128 globals,
 128 player variables and 128 subroutines (shared temporaries and hoisted ones apart), the heaviest rule, the
@@ -116,5 +177,6 @@ stop twice, step and show variables) and the editor latency hook.
 
 ## koth-std on rc.5
 
-See `reference/koth-std-rc5/report.md` (the run is also in the durable evidence folder,
+The reference predates C9; `--only C9` on koth-std and flagship (phase3/dev at `fdf8eaff`, rc.5 and
+`dev-9d1b43ed.exe`) finds nothing in any flag set. See `reference/koth-std-rc5/report.md` (the run is also in the durable evidence folder,
 `evidence/phase3-e1qual/koth-std-rc5/`, with its `build/`).

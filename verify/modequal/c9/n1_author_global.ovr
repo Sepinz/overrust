@@ -1,0 +1,7 @@
+// C9 negative control: the re-evaluated string reads the author's own global, written earlier in the
+// same rule by the author's own statement. Not a compiler temporary: must not be flagged.
+global owner: Number;
+rule "make" {
+    owner = 1;
+    create_hud_text(all_players(), format!("Owner: team {}", owner), null, null, HudLocation::Top, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}
