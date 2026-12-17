@@ -181,3 +181,50 @@ fn the_default_goal_keeps_its_numbers() {
         "{o}"
     );
 }
+
+const TABLES: &str = r#"
+global cold: Array<String>;
+global hot_while: Array<String>;
+global hot_filter: Array<String>;
+global hot_loop: Array<String>;
+global n: Number = 0;
+rule "Cold" {
+    cold = ["Alpha one", "Bravo two", "Charlie three", "Delta four"];
+}
+rule "While" {
+    while n < 3 {
+        hot_while = ["While one", "While two", "While three", "While four"];
+        n += 1;
+        wait(1);
+    }
+}
+rule "Closure" {
+    hot_filter = ["Closure one", "Closure two", "Closure three", "Closure four"].filter(|s| ["Inner one", "Inner two", "Inner three", "Inner four"].contains(s));
+}
+rule "Loops" on each_player(team: All, player: All) when n < 9 {
+    hot_loop = ["Loops one", "Loops two", "Loops three", "Loops four"];
+    wait(1);
+    loop_if_condition_is_true();
+}
+"#;
+
+#[test]
+fn goal_size_packs_a_string_table_unless_it_is_evaluated_again_and_again() {
+    let o = size_out(TABLES);
+    // The table of a rule that runs once is one split text.
+    assert!(
+        o.contains("String Split(Custom String(\"Alpha one0Bravo two"),
+        "{o}"
+    );
+    assert!(!o.contains("Custom String(\"Alpha one\")"), "{o}");
+    // A While, a closure and a rule that loops keep their arrays.
+    for k in ["While one", "Inner one", "Loops one"] {
+        assert!(o.contains(&format!("Custom String(\"{k}\")")), "{k}: {o}");
+        assert!(!o.contains(&format!("{k}0")), "{k}: {o}");
+    }
+    // The array a closure runs over is evaluated once: packed.
+    assert!(o.contains("Closure one0Closure two"), "{o}");
+    // The flag packs them all, as it did.
+    let f = out(TABLES, "pack-strings");
+    assert!(f.contains("While one0While two"), "{f}");
+}

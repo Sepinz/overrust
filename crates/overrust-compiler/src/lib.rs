@@ -1506,8 +1506,11 @@ fn optimize_passes(
         }
     }
     // Last: the shorter forms are not numbers any pass above can fold.
+    // `--goal size` leaves out an array that is evaluated again and again.
     if opts.experimental.pack_strings {
-        packstrings::run(prog);
+        packstrings::run(prog, false);
+    } else if size_forms {
+        packstrings::run(prog, true);
     }
     // `--goal size`: the `slot` context alone (a Number parameter given
     // True or False, measured: `num.bool-argument`). The flag keeps the
