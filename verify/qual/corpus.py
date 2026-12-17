@@ -720,3 +720,110 @@ rule "driver" {
     wait(4);
     destroy_dummy_bot(Team::Team2, 4);
 }""", lambda p: _differs_not(p, "fn only_tests() { let mut r = 0; r += 1; }"))
+
+
+# --- Rounds 6 to 8, and what the feature generators found ---
+
+def not_refused(*flags):
+    """No test is \"not run\" (a test may fail on its own merits)."""
+    def judge(p):
+        r = p.command("test", "main.ovr", "-q", *flags)
+        if "not run" in r.out + r.err:
+            raise Wrong("a test is \"not run\": " + " ".join((r.out + r.err).split())[-160:])
+    return judge
+
+
+def refuses_one(*codes):
+    def judge(p):
+        code = p.refusal()
+        if code not in codes:
+            raise Wrong(f"{code or 'accepted'}, not {' or '.join(codes)}")
+    return judge
+
+
+known("N5c", "n5-left: a `left` rule hides N5's E0407 for an initialiser that calls the subroutine", """
+player kills: Number = 0;
+global g: Number = score();
+global o: Number;
+#[subroutine] fn score() -> Number { return kills * 2; }
+rule "l" on left(team: All, player: All) { o = score(); }
+rule "p" on each_player(team: All, slot: All) { kills = score(); }""", refuses_one("E0407", "E0504"))
+known("R6-3", "notrun3: a test that names `std::vec` makes another right test \"not run\"", """
+global hits: Number;
+struct Pair { lo: Number, hi: Number }
+fn record(ok: Bool) { if ok { hits += 1; } }
+rule "setup" { let a = Pair { lo: 1, hi: 4 }; record(a.hi > a.lo); }
+#[test] fn setup_records() { wait(1); assert(hits == 1); }
+#[test] fn midpoint_halves() { assert(std::vec::midpoint(vector(0, 0, 0), vector(2, 2, 2)) == vector(1, 1, 1)); }""",
+      test_runs())
+known("N3d", "unused-body: two functions nobody calls change how a struct mode is compiled", """
+global checks: Number = 0;
+struct P { x: Number, y: Number }
+struct Q { p: P, n: Number }
+global g: Q = Q { p: P { x: 1, y: 2 }, n: 3 };
+fn check(ok: Bool) { if !ok { checks += 1; } }
+rule "Fields" { let mut a = Q { p: g.p, n: 2 }; check(a.n == 2); }""",
+      lambda p: _same(p, "fn fl(v: Vector) -> Vector { v } fn other(a: Vector) -> Vector { fl(a) }"))
+known("R7-4", "under `--experimental const-tables` a test's own constant array makes it \"not run\" (std array.ovr)", """
+use std::array::*;
+global limit: Number = 4;
+#[test]
+fn counts_elements_that_pass() {
+    let xs = [1, 5, 9, 3];
+    assert_eq(count_where(xs, |x| x > 4), 2);
+    assert_eq(count_where(xs, |x| x > limit), 2);
+    assert_eq(count_where(xs, |x| x > 100), 0);
+}""", not_refused("--experimental", "const-tables"))
+
+PKG_TK = {"overrust.toml": package("m", tk="tk"), "tk/overrust.toml": package("tk")}
+known("R8-1", "pkg-init: a test that uses a package with an initialised global is \"not run\" (HIGH)", """
+global o: Number;
+rule "r" { wait(0.5); o = 3; }
+#[test] fn t() { assert_eq(tk::tkf(2), 3); }""", test_runs(),
+      tree={**PKG_TK, "tk/lib.ovr": "global tcfg: Number = 1;\npub fn tkf(n: Number) -> Number { return n + tcfg; }\n"})
+known("R8-2", "pkg-rule: a test that uses a package with a rule is \"not run\" when the mode has a subroutine (HIGH)", """
+global o: Number;
+#[subroutine] fn s() { wait(0.1); o += 1; }
+rule "r" { wait(0.5); s(); }
+#[test] fn t() { assert_eq(tk::tkf(2), 3); }""", test_runs(),
+      tree={**PKG_TK, "tk/lib.ovr": "global tcfg: Number;\npub fn tkf(n: Number) -> Number { return n + 1; }\n"
+                                    "rule \"tk rule\" { wait(0.3); tcfg = tcfg + 1; }\n"})
+
+
+def near_limit(lines, *flags):
+    def judge(p):
+        r = p.command("test", "main.ovr", "-q", *flags)
+        said = r.out + r.err
+        if r.code != 0 and "not run" in said:
+            raise Wrong("a right test is \"not run\": " + " ".join(said.split())[-160:])
+        if r.code != 0 and not re.search(r"too many |out of (global|player) variables|Workshop allows", said):
+            raise Wrong("the test does not pass: " + " ".join(said.split())[-160:])
+    return judge
+
+
+SORTS = ("global arr: [Number] = [3, 1, 4, 1, 5, 9, 2, 6];\nglobal out: Number;\n"
+         "rule \"r\" { wait(0.1); let mut s = 0; for i in 0..8 { s += arr.sorted()[i] * (arr.len() + 1) + "
+         "arr.sorted()[7 - i]; } out = s; g0 = arr.sorted()[0] + arr.len(); }\n")
+known("R8-3a", "notrun-plain122: with 122 globals a plain right test is \"not run\"",
+      "".join(f"global g{i}: Number;\n" for i in range(122)) + SORTS +
+      "#[test(seconds: 3)] fn t() { wait(1); let a = out; let b = a + 1; assert_eq(b, 311); }", near_limit(()))
+known("R8-3b", "notrun-globals118: with 118 globals a test calling a subroutine is \"not run\"",
+      "".join(f"global g{i}: Number;\n" for i in range(118)) + SORTS +
+      "#[subroutine] fn w(k: Number) -> Number { let a = k * 2; wait(0.1); let b = a + k; wait(0.1); return a + b; }\n"
+      "rule \"p\" on each_player(team: All, slot: All) { g1 = w(2); }\n"
+      "#[test(seconds: 3)] fn t() { let x = w(3); assert_eq(x, 15); wait(1); assert_eq(out, 310); }", near_limit(()))
+_SAY = 'small_message(all_players(), format!("{} {} {}", o, arr[0], arr[1])); o += arr[2] * 2; o -= arr[0]; ' \
+       'small_message(all_players(), format!("{} {}", o, arr.len()));'
+known("R8-3c", "notrun-subs126: with 126 subroutines and `--goal size` a right test is \"not run\"",
+      "global o: Number;\nglobal arr: [Number] = [1, 2, 3];\n"
+      f'rule "a" {{ {_SAY} ' + " ".join(f"s{i}({i});" for i in range(126)) + " }\n"
+      f'rule "b" {{ wait(1); {_SAY} }}\nrule "c" {{ wait(2); {_SAY} }}\n'
+      "#[test(seconds: 5)] fn t() { s0(5); s1(6); wait(3); assert(o > 0); }\n" +
+      "".join(f"#[subroutine] fn s{i}(k: Number) {{ wait(0.05); o += k; }}\n" for i in range(126)),
+      near_limit((), "--goal", "size"))
+known("N7", "a package only tests use counts against the mode's global limit in `compile`",
+      "".join(f"global g{i}: Number;\n" for i in range(128)) +
+      'rule "r" { wait(1); ' + " ".join(f"g{i} = {i};" for i in range(128)) + " }\n"
+      "#[test] fn t() { assert_eq(tk::tkf(2), 3); }", compiles,
+      tree={**PKG_TK, "tk/lib.ovr": "global tkticks: Number;\n"
+                                    "pub fn tkf(n: Number) -> Number { tkticks += 1; return n + 1; }\n"})

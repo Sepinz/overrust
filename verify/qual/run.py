@@ -34,7 +34,7 @@ WORKERS = 6
 # The seeds of each check in the fast and the deep mode.
 CHECKS = {"known": (1, 1), "isolation": (24, 400), "carry": (20, 400), "tested": (30, 400), "packages": (12, 250),
           "termination": (40, 800), "equivalence": (40, 1500),
-          "live": (60, 1500), "order": (40, 800), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
+          "live": (60, 1500), "order": (40, 800), "verdicts": (60, 400), "frozen": (60, 400), "vsrc4": (60, 400), "noopt": (60, 400), "diag": (30, 200), "repeat": (20, 120), "mutants": (40, 200), "left": (40, 1200), "released": (40, 1500), "budgets": (6, 150),
           "determinism": (5, 100), "sweep": (1, 1)}
 LIMITS = (6, 20)            # seconds for one command, fast and deep
 LEFT = 3                    # seconds a killed process has to go
@@ -291,7 +291,7 @@ def say(text):
 def group(found):
     groups = collections.OrderedDict()
     for case, f in found:
-        groups.setdefault((case.check, f.signature, f.note), []).append((case, f))
+        groups.setdefault((case.check, f.signature, f.note, f.known), []).append((case, f))
     return groups
 
 
@@ -320,7 +320,7 @@ def head():
 
 def report(o, ctx, out, groups, saved, errors, figures, seconds, skipped):
     rows, at = [], 0
-    for (check, signature, note), members in groups.items():
+    for (check, signature, note, _), members in groups.items():
         first = saved[at]
         at += min(len(members), SAVED)
         rows.append({"check": check, "signature": signature, "count": len(members), "note": note,
