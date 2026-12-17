@@ -5,6 +5,36 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [Unreleased]
+
+### Changed
+
+- `--goal size` now also writes the numbers 0 and 1 as `False` and `True`
+  where a parameter is typed Number (`Wait(1)` as `Wait(True)`, `Vector(10,
+  0, 5)` as `Vector(10, False, 5)`: one element less each), an `If` of one
+  action as `Skip If` (negating only `!x`, `==`/`!=`, `Is Alive`/`Is Dead`
+  and `<`/`>=` between two numbers by what they are), and a constant array of
+  plain strings as one split text (not where the array is evaluated again
+  and again: in a loop, a closure, a rule that loops). On the 48 corpus
+  programs OverRust compiles, `--goal size` is 4.95% smaller than the
+  default goal (3.00% in rc.5), with no program larger and the same
+  behaviour in the simulator. The default goal's output is unchanged
+  (byte for byte on every program measured). The shorter forms rest on
+  facts read in game on 2026-12-12 and 2026-12-13: a True, False or Null in
+  a Number slot reads as 1, 0 and 0, a False does not order as 0 (so
+  never in an ordered comparison or a `For` bound), `Is Alive` is
+  `!Is Dead` for Null and at hero select, and `String Split` on 0 gives
+  back the literals, letter case and spaces included.
+- The simulator reads every Number parameter as a number: a `True`, `False`
+  or `Null` given there is 1, 0 and 0 before an action records it or a
+  value draws from it. The fidelity ledger gains `num.bool-argument`
+  (measured; `num.bool-argument-other` for the slots not read, derived),
+  `num.bool-operand` and `text.split-literal`.
+- `--experimental skip-if` also negates `Is Alive`/`Is Dead` and a `<`/`>=`
+  between two numbers by what they are; `--experimental const-forms` no
+  longer leaves `String Slice` alone and leaves `Number(..)` and `Set
+  Player Score` alone; `--experimental pack-strings` is unchanged.
+
 ## [1.0.0-rc.5] - 2026-12-17
 
 The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two

@@ -457,7 +457,8 @@ fn initial_values_are_their_own_row_and_the_header_is_glue() {
 fn outlined_code_is_a_row_with_its_callers() {
     // Three rules repeat `a = 1; b = 2; c = 3;` (6 elements). The size
     // goal makes it a subroutine: its header and 6 are the subroutine's;
-    // each rule keeps its header, the call (1), the wait (2) and its own
+    // each rule keeps its header, the call (1), the wait (`Wait(True)`
+    // under that goal: 1 less than `Wait(1)`, so 1) and its own
     // assignment (2).
     let src = "global a: Number = 0;\nglobal b: Number = 0;\nglobal c: Number = 0;\n\
          rule \"one\" { a = 1; b = 2; c = 3; wait(1); a = 7; }\n\
@@ -478,9 +479,9 @@ fn outlined_code_is_a_row_with_its_callers() {
         ]
     );
     for rule in ["one", "two", "three"] {
-        assert_eq!(row(&r, &format!("rule \"{rule}\"")).own, 1 + 1 + 2 + 2);
+        assert_eq!(row(&r, &format!("rule \"{rule}\"")).own, 1 + 1 + 1 + 2);
     }
-    assert_eq!((r.total, r.glue.total()), (7 + 18, 0));
+    assert_eq!((r.total, r.glue.total()), (7 + 15, 0));
     // Without the size goal nothing is outlined and the rules hold it.
     let plain = rows(src, Goal::Balanced);
     assert!(plain.rows.iter().all(|x| x.kind != Kind::Outlined));

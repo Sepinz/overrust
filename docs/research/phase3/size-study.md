@@ -753,3 +753,180 @@ level for `Attacker` and `Last Created Entity`, `Restart When True` in the
 callee, `Wait Until` in damage rules; and a wait with `Abort When False`,
 a waiting call from a global or damage rule, and a program that creates
 `Last Text ID` with `Create In-World Text`.
+
+## 10. P1b steps 2 to 4 (results)
+
+_2026-12-17. Branch `phase3/size-forms` from `main` (`f18f98b3`, 1.0.0-rc.5),
+four commits: the simulator reads Number slots as numbers; `--goal size` runs
+`const-forms` (slot), `skip-if` and `pack-strings`. Release builds of `main`
+and of each commit, `bench/size-study/outline_step1.py` (elements, work, a
+SHA-256 of the compiled text, compile time; only counts leave the script),
+`outline_step1_report.py` and a small aggregate of its output over all 48 compilable programs,
+`outline_step1_behaviour.py` (in memory), `measure.py` for the default-goal
+figures of the F7 question. The licensed corpus was passed by path; no
+program or output of it was opened, printed, copied or diffed; Session 2's
+held-out corpus was not run or opened. `outline_step1.py` and `measure.py`
+needed one fix: a scenario in which no tick ran has no `per_second`, and now
+counts as clipped._
+
+**What the game was read to do (in-game facts used).** Measured on 2026-12-12
+and 2026-12-13 (game 2.26.0.0), recorded in `docs/fidelity.md`:
+`num.bool-argument` (a True, False or Null in a Number slot is 1, 0, 0: F1a to
+F1e, F1g, F4a, F4b, F4d, F4e, F4j, r9-f1f, r9-slots, arrays F4c),
+`num.bool-operand` (F1h, F1i), `num.order-false` (a False does not order as
+0: F1q, F1r), `world.alive-null` (F5a, Q15), `text.split-literal` (F2: the
+pieces of `String Split` on 0 equal the literals, case and spaces included;
+`==` on texts tells case), `num.vector-plus-number` (Q1; not used here).
+The brief listed F1f, F4c, F4g/F4h and a vector plus a number as open; the
+ledger and `C:/OverRust-durable/evidence/sitting-2026-12-13/NOTES.md` record
+them as read on 2026-12-13 (runs 11, 15, 17, 18), so the slots of `Set Move
+Speed`, `Array Slice` and `Players In Slot` are rewritten. F4i is still open
+(its control failed: `Set Player Score` did not take), so `Set Player
+Score` is left as written. If the owner wants those three slots off as well,
+they are one name each in `constforms::EXCLUDED`.
+
+### 10.1 Step 1: the simulator (no change to any output)
+
+Every Number slot of every action and value now reads a True, False or Null
+as the number before the action records it or a value draws from it
+(`Sim::number_slots`). A sweep over every catalog callee with a Number slot
+(477 slots, a number against True, and 0 against False and Null, in the
+default and the scripted world, `number_slot_tests.rs`) failed on 304 of 516
+before the change (effects recorded `True` for `1`, oracle draws were keyed
+by the form written) and fails on none after. It left out the `[literal]`
+callees (Workshop settings) and `Number(x)`, which is its argument. New
+ledger entries: `num.bool-argument` (measured), `num.bool-argument-other`
+(derived, for the slots not read), `num.bool-operand` (measured),
+`text.split-literal` (measured). `const-forms` drops its `String Slice`
+exclusion (F4d); it keeps `Ammo`, `Max Ammo`, `Objective Position` and
+`Direction From Angles` (their slots were not read: the simulator now draws
+alike for both forms, but only the derived entry covers them), `Min`, `Max`,
+`Chase`, the effect actions, and gains `Number` and `Set Player Score`.
+Side effect: an oracle draw keyed by a `Null` in a Number slot is now keyed
+by 0, so the simulated work of some programs moved by a hair (default goal,
+corpus 5,751,958 to 5,752,550 units/s, +0.01%), with the default goal's
+compiled text unchanged on every program.
+
+### 10.2 Elements (`overrust stats`, `--goal size`)
+
+| set | default | `--goal size` on main | + step 2 (const-forms slot) | + step 3 (skip-if) | + step 4 (pack-strings) |
+|---|---:|---:|---:|---:|---:|
+| corpus, 48 programs | 583,451 | 565,920 (-3.00%) | 555,372 (-4.81%) | 554,681 (-4.93%) | **554,591 (-4.95%)** |
+| 23 workloads | 37,250 | 24,043 (-35.5%) | 23,766 | 23,765 | 23,731 (-36.3%) |
+| `bench/size-examples/` (16) | 2,166 | 2,160 | 2,102 | 2,099 | 1,925 (-11.1%) |
+| `examples/` (6) | 2,182 | 2,178 | 2,133 | 2,124 | 2,124 |
+
+Saved by each step on the corpus: 10,548, 691, 90 (11,329 in all). No
+program is larger than under the default goal, or than under `--goal size`
+on main, in any set. Steps 3 and 4 save less than as prototypes on the
+default goal (-728, -263, F7 below): outlining has already taken some of the
+shapes, and the string guard leaves arrays in loops.
+
+### 10.3 Work, compile time
+
+Work (`overrust cost --json`, on-change-strict, units = action + 0.25 x
+(value + condition value), per second, summed over skirmish, full and brawl;
+the 46 corpus programs whose work no simulator cap clipped): `--goal size`
+5,776,838 on main, 5,777,433 after step 2 (+0.010%), 5,776,110 after step 3,
+5,776,095 after step 4 (-0.013% against main's size; the largest single
+program +0.35%, none over +5%). Against the default goal of the same build
+(5,752,550): **+0.41%** (main: +0.43%), inside T1/T2's +0.6%. The 23
+workloads: 221,290 to 221,289 (+10.1% over the default goal, as before, the
+generated `rulesN` programs); the largest single workload moved +1.09% at
+step 3 (not investigated). The
+model has no cost for reading a Bool as a number, for `Skip If` against
+`If`/`End`, or for `String Split`, so none of this is a measurement of server
+load.
+
+Compile time (`overrust compile`, best of 3 per program, one at a time, the
+machine busy with other work): corpus, 46 programs, `--goal size` 6.556 s on
+main and 6.652 s now (+1.5%); the default goal 4.957 s and 4.848 s (-2.2%,
+noise). The three passes are linear walks; the cost is outlining's, as in
+section 9.
+
+### 10.4 Behaviour
+
+`outline_step1_behaviour.py` (`simulate --json`, default against `--goal
+size`, in the default world, duel, skirmish, full and brawl, 10 s; effects,
+final variables, stop reason compared in memory): the same in every world
+on all 93 programs that compile (23 workloads, 48 corpus, 6 examples, 16 size
+examples), none differs. `overrust compare` of the two compiled texts (all
+worlds and `bots`, 10 s) for our own 45 programs (the licensed corpus is not
+compiled to disk): the same on all 45. **Limit**: both builds run the same
+simulator, which takes a True in a Number slot as 1 (`num.bool-argument`), so
+this checks that the rewrites are what the ledger says, not that the ledger
+is the game.
+
+### 10.5 What each enabled rewrite rests on
+
+| rewrite | in-game fact | what it needs besides |
+|---|---|---|
+| `const-forms` slot: a 0 or 1 argument of a Number parameter as `False`/`True` | `num.bool-argument`: Wait, Vector, Random Integer, array index, Skip, Skip If, Set/Modify At Index, String Slice, Absolute Value, Round To Integer, Set Match Time, Set Move Speed, Players In Slot, Array Slice, HUD sort order (the other slots by the game converting to the parameter's type: derived) | never an ordered comparison or a `For` bound (`num.order-false`), an equality, a stored number, an operand or a `[literal]` value (catalog tag); `Min`, `Max`, `Chase`, the effects, `Players Within Radius`, `Is In View Angle`, `Wait Until`, `Set Player Score`, `Ammo`, `Max Ammo`, `Objective Position`, `Direction From Angles`, `Number` as written |
+| `skip-if`: `If(c) A End` as `Skip If(!c, True) A` | `Skip If(True, True)` skipped one action (F1e); the `If` and `Skip If` run the same actions in the same order | the body is one plain action, the rule has no counted jump |
+| negation `!x`, `==`/`!=` | none: valid for every type | |
+| negation `Is Alive` <-> `Is Dead` | `Is Alive == !Is Dead` for Null, 5, a vector, the host at hero select, two bots (F5a, Q15; `world.alive-null`) | not read: a Bool, a text, an array there (`world.alive-other`, assumed); a player who left dead (`world.alive-left`) |
+| negation `<` <-> `>=` | `1 < 1.00001` False and `1 >= 1.00001` True (N8), so the pair is complementary inside the tolerance band | both operands numbers **by what they are**: a number literal or a value the catalog types Number. The IR holds no proof for a variable (a declared type is none: `Program::bools` is empty by design), so none is claimed |
+| `pack-strings`: a constant string array as one split text | `String Split` on 0 returns the literals, case and spaces included; `==` tells case (F2, `text.split-literal`); the 26 marks and 1 to 9 (K1 to K16) | pieces of at most 128 characters (A15); kept only if smaller; not in a loop, closure, looping rule or subroutine called from one; never a `[literal]` value |
+
+**Left off, and why.** `>` and `<=` flips (that pair was not read:
+`num.order-tolerance` derived); flips between operands the IR cannot prove
+numeric (so, on the corpus, nearly all of the study's 269-element "ordered"
+gain stays unreached: no number proof reaches the IR; item 6 of section 6);
+every `const-forms` context but `slot` (arith, modify, set, cmp-eq, cmp-ord,
+cmp-one: section 4 gives why); the slots listed above; string tables in loops
+(the load of `String Split` on every evaluation is unmeasured and not
+modelled, so there is no price to weigh against the elements: never packed
+there, not packed "unless the price says so"); anything that rests on F4i.
+
+### 10.6 Against the targets
+
+T2 (corpus 5.8% in the study, 5.5% target on HO-1): **not met on the
+corpus**: 4.95%. The shortfall is mostly step 1's, which stays at 3.00%
+instead of 3.9% (the depth cap and G1/G3 guards, section 9), then 0.1 point
+less from const-forms than the prototype (-1.94% against -2.04% on the
+default goal, because outlining took some of the shapes). Work +0.41% inside
++0.6%; no program larger. Session 2's reading of rc.5 had OverPy's size
+mode 0.7% smaller than M1 `--goal size` (3.00%); that would put it near 3.7%,
+and `--goal size` now 1.2 points below it. That is inferred from their figure,
+not measured here (OverPy was not run), on 40 programs both compile. HO-1 was
+not run.
+
+### 10.7 F7: do any of these belong in the default goal?
+
+The three prototypes behind `--experimental`, default goal, same build (48
+corpus programs; 23 workloads; 16 size examples; work as in 10.3):
+
+| flag | corpus elements | corpus work | 23 workloads | size examples | programs smaller / larger |
+|---|---:|---:|---:|---:|---|
+| `const-forms` (slot) | -11,298 (-1.94%) | 0 (no modelled cost) | -277 | -58 | 38 / 0 |
+| `skip-if` (new negations) | -728 (-0.12%) | -0.02% | -1 | -3 | 35 / 0 |
+| `pack-strings` (flag: loops too) | -263 (-0.05%) | -0.00% | -34 | -174 | 11 / 0 |
+
+Numbers only; **the default goal is not changed here**. What the numbers
+say: `const-forms` slot is the one that pays (1.94%, no program larger, no
+work in the model) and rests on measured facts, with one thing the model
+does not price: the server cost of reading a Bool as a number, which is
+presumably nil but is not measured. `skip-if` saves work in the model (a
+`Skip If` is one action against two) and elements (0.12%), but its
+negations are the ones with residual unread rows (`world.alive-other`).
+`pack-strings` saves 0.05% on the corpus and adds a `String Split` at
+each evaluation that is not priced anywhere; it belongs to `--goal size`
+only until `String Split`'s load is measured. The owner and reviewers decide.
+
+### 10.8 Gate
+
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -j 4 -- -D
+warnings` and `cargo nextest run --workspace --cargo-profile ci --locked`
+(1,925 tests, the generator and differential suites in every mode including
+`--goal size`) pass, as do the doc tests and `std_costs --check`. The first
+full run had two failures, both expected consequences, fixed in the same
+change: `accounting::outlined_code_is_a_row_with_its_callers` (a `Wait(True)`
+is one element less under `--goal size`) and `perf_baseline` (the `size` rows
+only: elements 2,511 to 2,478 and 2,636 to 2,614 for `checks` and `verify`,
+`koth` 776 to 762, `tour` 91 to 88; actions a second fall, since `Skip If`
+is one action for an `If` and an `End`; values a second rise by 0.8% to
+2.0%, the `True` count of each `Skip If`). The baseline was re-recorded; the
+default and speed rows did not move. Default goal byte-identical to `main` on
+23/23 workloads, 48/48 corpus programs, 6/6 `examples/` and 16/16 size
+examples, for the builds of steps 2, 3 and 4 (SHA-256 of the compiled text,
+in the script).

@@ -134,6 +134,50 @@ the simulator against the unoptimised program), the generator and differential s
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
+## `--goal size` writes the shorter forms (P1b steps 2 to 4)
+
+Besides outlining, `--goal size` runs three rewrites that each save elements
+and none of which changes what the program does (the other goals leave them
+off; `--experimental const-forms`, `skip-if` and `pack-strings` still turn
+them on under any goal). They run last, after outlining.
+
+* **Numbers in Number slots** (`const-forms`, `slot` context). A literal 0 or
+  1 given to a parameter the catalog types Number is written `False` or
+  `True` (`Wait(1)` as `Wait(True)`, `Vector(10, 0, 5)` as `Vector(10,
+  False, 5)`, an array index): one element less each. The game reads a True,
+  False or Null in such a slot as 1, 0 and 0 (read in game for `Wait`,
+  `Vector`, `Random Integer`, array indexes, `Skip`, `Skip If`, `Set ... At
+  Index`, `String Slice`, `Absolute Value`, `Round To Integer`, `Set Match
+  Time`, `Set Move Speed`, `Players In Slot`, `Array Slice`; the rest are
+  taken alike). Never in an ordered comparison or a `For` bound (a False
+  does not order as 0: `False < 0` is True), an equality (`7 == True`), a
+  stored number, an operand, a `[literal]` value (Workshop settings), or the
+  slots left out for want of a reading: `Set Player Score`, `Min`, `Max`,
+  `Chase`, the effect actions, `Players Within Radius`, `Is In View Angle`,
+  `Wait Until`, `Ammo`, `Max Ammo`, `Objective Position`, `Direction From
+  Angles`.
+* **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
+  A`, one element less, where the condition negates without a `Not`: `!x`,
+  `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a
+  number, a vector, hero select and bots), and `<`/`>=` between two numbers
+  by what they are (a number literal or a value the catalog types Number: the
+  IR has no proof for a variable). `>` and `<=` are not flipped (that pair
+  was not read), nor an order whose operands may be anything. Not in a rule
+  with a counted jump.
+* **String tables.** A constant array of plain strings becomes one text split
+  on 0 (`String Split(Custom String("Alpha0Bravo"), First Of(Null))`), in
+  pieces of at most 128 characters, where that is smaller. The pieces equalled
+  the literals, letter case and spaces included. Not for an array that is
+  evaluated again and again (in a `While` or `For`, a closure of an array
+  function, a rule that loops, a subroutine called from those): the load of
+  splitting at every evaluation is not measured, so no price exists.
+
+On the 48 corpus programs `--goal size` is now 4.95% (28,860 elements)
+smaller than the default goal, against 3.00% before; none is larger; the
+default goal's output is byte for byte what it was. Work moves by less than
+0.02%. The figures and the method are in
+[size-study.md](research/phase3/size-study.md), section 10.
+
 ## `operand-order` (O2)
 
 A chain of `&&` or `||` whose operands are all Bools and draw no random

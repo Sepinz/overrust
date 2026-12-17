@@ -29,7 +29,8 @@ counter live across a recursive call in the loop is now E0464
   `index_of` on nested arrays, folding at the number ceiling); tests no
   longer change the mode they test, and a test runs against the mode
   exactly as `compile` gives it; `--goal size` outlines repeated code
-  into subroutines; the unstable libraries `std::entity` and `std::ui`
+  into subroutines and writes the shorter forms of numbers, `If`s and
+  string tables (Unreleased); the unstable libraries `std::entity` and `std::ui`
   (provisional APIs, explicit glue rules); W0503 for rules near the
   game's size limit.
 * New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
@@ -319,8 +320,10 @@ counter live across a recursive call in the loop is now E0464
     test outlines random programs, inlines the calls back and requires the
     original program.
     Since P1b step 1 `--goal size` runs it (rate 0, no profile): 3.00% fewer
-    elements on the corpus than the default goal; see
-    [optimisation.md](optimisation.md).
+    elements on the corpus than the default goal; since steps 2 to 4 it
+    also writes 0 and 1 in Number slots as `False`/`True`, a one-action `If`
+    as `Skip If` and constant string tables as one split text: 4.95% on the
+    48 corpus programs. See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
