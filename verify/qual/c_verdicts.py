@@ -4,10 +4,75 @@ Feature programs (forge.py). The right tests' values are computed from the sourc
 test is its right one off by one, or `assert(false)`. A test build refused for a Workshop limit near the
 limit is accepted (round 8). A failure that one feature, taken away, makes go is named as the known
 defect that feature stands for (forgework.ABLATIONS); otherwise it is new.
-Cannot see: tests with their own players or events; values that are not numbers."""
+A test that "does not fit on the mode" (E0476) is accepted when it says so truly: N needed, M left, N > M, M
+equal to 128 less the slots of that kind the mode's compiled text declares (as `compile` gives it), and `compile --test NAME` says
+E0476 with a span inside the test function. Otherwise it is a finding: wrong numbers, no E0476, or a span outside.
+Cannot see: whether N itself is right (what the test needs is the build's own count); tests with their own players
+or events; values that are not numbers."""
+
+import json
+import re
 
 import forgework as fw
 from core import Finding
+from tool import Work
+
+FIT = re.compile(r"does not fit on the mode: it needs (\d+) (global variables?|player variables?|subroutines?) of its own,"
+                 r" and the mode leaves (\d+) of the Workshop's (\d+)")
+
+
+def used_in(text):
+    """{"global": n, "player": n, "subroutine": n}: the slots the compiled text declares, and the limit (128)."""
+    used, block, section = {"global": 0, "player": 0, "subroutine": 0}, None, None
+    for line in text.splitlines():
+        s = line.strip()
+        if line in ("variables", "subroutines"):
+            block, section = line, ("subroutine" if line == "subroutines" else None)
+        elif line == "}":
+            block = None
+        elif block == "variables" and s in ("global:", "player:"):
+            section = s[:-1]
+        elif block and section and re.match(r"\d+: ", s):
+            used[section] += 1
+    return used
+
+
+def left_of(used, kind):
+    """What the mode leaves of `kind` of the Workshop's 128."""
+    return 128 - used["subroutine" if kind.startswith("subroutine") else kind.split()[0]]
+
+
+def fit_wrongs(ctx, p, verdict):
+    """Judge every "does not fit" answer; return (what is wrong, the names rightly refused)."""
+    out, fine, stats = [], [], None
+    for name in p.right + p.wrong:
+        result, message = verdict.get(name, ("missing", ""))
+        m = FIT.search(message)
+        if result != "failed" or not m:
+            continue
+        need, kind, left, limit = int(m.group(1)), m.group(2), int(m.group(3)), int(m.group(4))
+        with Work(p.files()) as w:
+            if stats is None:          # the mode as `compile` gives it, in the row's flags
+                r = ctx.exe.compile(w.path, *p.flags, "-q", "--no-analysis")
+                stats = used_in(r.out) if r.code == 0 else {}
+            d = ctx.exe("compile", "main.ovr", *p.flags, "--test", name, "--message-format", "json", cwd=w.path)
+        said = [json.loads(x) for x in (d.out + "\n" + d.err).splitlines() if x.startswith("{")]
+        e = next((x for x in said if x.get("code") == "E0476"), None)
+        lines = p.files()["main.ovr"].splitlines()
+        start = next((i + 1 for i, x in enumerate(lines) if x.startswith(f"fn {name}(")), 0)
+        end = next((i + 1 for i in range(start, len(lines)) if lines[i] == "}"), 0)
+        truth = left_of(stats, kind) if stats else None
+        if need <= left or (truth is not None and truth != left):
+            out.append(("fit numbers", f"{name}: says it needs {need} and the mode leaves {left}; the mode leaves {truth}"))
+        elif e is None:
+            out.append(("fit unsaid", f"{name}: `test` says it does not fit, `compile --test` has no E0476"))
+        elif not (e.get("file", "").endswith("main.ovr") and start <= e.get("line", 0) and e.get("end_line", 0) <= end):
+            out.append(("fit span", f"{name}: E0476 at {e.get('file')}:{e.get('line')}-{e.get('end_line')}, "
+                                    f"the test is lines {start}-{end}"))
+        else:
+            fine.append(name)
+            ctx.count("verdicts: a test rightly does not fit (E0476)")
+    return out, fine
 
 
 def cases(ctx, seeds, start=0):
@@ -41,7 +106,10 @@ def wrongs(p, verdict):
     return out
 
 
-SIGNATURES = {"not run": "a right test is not run", "fails": "a right test fails", "missing": "a test gives no result",
+SIGNATURES = {"fit numbers": "a test does not fit, by numbers that are not true",
+              "fit unsaid": "a test does not fit, and E0476 is not said",
+              "fit span": "E0476 is not at the test",
+              "not run": "a right test is not run", "fails": "a right test fails", "missing": "a test gives no result",
               "unsaid": "near a limit a test's build does not compile, and says not why",
               "wrong passes": "a wrong test passes", "wrong not judged": "a wrong test fails for another reason"}
 
@@ -55,7 +123,10 @@ def run(ctx, p):
         f = fw.refusal(ctx, p, r, "the mode")
         return [f] if f else []
     r, verdict = fw.tests(ctx, p)
-    bad = wrongs(p, verdict)
+    fits, fine = fit_wrongs(ctx, p, verdict)
+    if fine:        # rightly refused: as good as passed for a right test, as failed for a wrong one
+        verdict = {**verdict, **{n: ("passed" if n in p.right else "failed", "") for n in fine}}
+    bad = fits + wrongs(p, verdict)
     if not verdict:
         f = fw.refusal(ctx, p, r, "the tests' build")
         return [f] if f else []

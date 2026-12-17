@@ -410,5 +410,40 @@ class Forge(unittest.TestCase):
             self.assertEqual(q.tests[:len(p.tests)], p.tests)
 
 
+class Round10(unittest.TestCase):
+    def test_slots_are_counted_from_the_text(self):
+        import c_verdicts
+        text = "variables\n{\n\tglobal:\n\t\t0: a\n\t\t1: b\n\tplayer:\n\t\t0: c\n}\nsubroutines\n{\n\t0: s\n}\n"
+        self.assertEqual(c_verdicts.used_in(text), {"global": 2, "player": 1, "subroutine": 1})
+        self.assertEqual(c_verdicts.left_of(c_verdicts.used_in(text), "global variables"), 126)
+        m = c_verdicts.FIT.search("the test does not fit on the mode: it needs 3 global variables of its own, "
+                                  "and the mode leaves 1 of the Workshop's 128")
+        self.assertEqual(m.groups(), ("3", "global variables", "1", "128"))
+
+    def test_unused_packages_are_left_out_and_their_folders_deleted(self):
+        import pkggraph
+        for i, row in enumerate(pkggraph.rows(2, 0)):
+            g = pkggraph.graph(row, i)
+            a, b = g.files(True), g.files(False)
+            self.assertEqual(a["main.ovr"], b["main.ovr"])
+            for d in g.direct:
+                self.assertIn(f"{d} = ", a["overrust.toml"])
+                self.assertEqual(f"{d} = " in b["overrust.toml"], d in g.used, row)
+            reached = {n.split("/")[0] for n in b if "/" in n}
+            self.assertTrue(set(g.used) <= reached)
+            for n in reached:       # nothing kept that no used package reaches
+                self.assertTrue(n in g.used or any(n in g.packages[u][1] for u in reached), (n, row))
+
+    def test_a_text_difference_and_a_one_sided_error_are_told_apart(self):
+        import c_pkggraph
+        ok = SimpleNamespace(code=0, out="a\nb\n", err="")
+        other = SimpleNamespace(code=0, out="a\nc\n", err="")
+        bad = SimpleNamespace(code=1, out="", err="error[E0330]: cannot find struct `KitS`\n")
+        self.assertIsNone(c_pkggraph.differs(ok, ok))
+        self.assertEqual(c_pkggraph.differs(ok, other)[0], "text")
+        self.assertEqual(c_pkggraph.differs(bad, ok)[0::2], ("error", "E0330"))
+        self.assertIsNone(c_pkggraph.differs(bad, bad))
+
+
 if __name__ == "__main__":
     unittest.main()

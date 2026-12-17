@@ -869,3 +869,22 @@ impl S { fn stop(self) -> Number { return self.n * 2; } }
 rule "r" { let a = S { n: 3 }; o = a.stop() + a.n; }
 #[test] fn t() { wait(1); assert_eq(o, 9); }
 #[test] fn timer_counts() { let c = std::timer::Countdown::of(3); assert(c.remaining() > 2); }""", test_runs())
+
+# Round 10 (rc5-round10/foreign-impl): the shapes of `pkggraph`'s seeded cases, as regression entries.
+_KIT10 = {"kit/lib.ovr": "pub struct KitS { n: Number }\npub fn kmk() -> Number { return 1; }\n",
+          "kit/overrust.toml": package("kit"), "tk/overrust.toml": package("tk", kit="../kit")}
+known("N8b", "differs: an unused dependency's `&mut self` trait method on its dependency's struct, named like the "
+      "mode's method, changes the compiled mode", """
+global o: Number; global q: Number; struct S { n: Number } impl S { fn get(self) -> Number { return self.n * 2; } }
+rule "r" { let a = S { n: 3 }; o = a.get() + a.n; q = kit::kmk(); }""", lambda p: _same_tree(p),
+      tree={**_KIT10, "overrust.toml": package("app", kit="kit", tk="tk"),
+            "tk/lib.ovr": "use kit::KitS;\npub trait KT { fn get(&mut self) -> Number; }\n"
+                          "impl KT for KitS { fn get(&mut self) -> Number { self.n += 1; return self.n; } }\n"
+                          "pub fn mk() -> Number { return kit::kmk(); }\n"})
+known("R10-1", "fails: an unused dependency that impls a trait for its dependency's struct makes `compile` fail "
+      "(E0330)", """
+global o: Number; struct S { n: Number } impl S { fn get(self) -> Number { return self.n * 2; } }
+rule "r" { let a = S { n: 3 }; o = a.get() + a.n; }""", lambda p: _same_tree(p),
+      tree={**_KIT10, "overrust.toml": package("app", tk="tk"),
+            "tk/lib.ovr": "use kit::KitS;\npub trait KT { fn zz(self) -> Number; }\n"
+                          "impl KT for KitS { fn zz(self) -> Number { return 1; } }\n"})
