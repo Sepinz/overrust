@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [Unreleased]
+## [1.0.0-rc.5] - 2026-12-17
 
 The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two
 unstable libraries, and better tools. Compile and paste a mode again if it
