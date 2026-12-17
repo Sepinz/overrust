@@ -2,10 +2,10 @@
 //! calls, from the compiler's index.
 
 use crate::features::locate_in;
-use crate::json::{Json, obj};
 use crate::server::{Project, Server, name_of_uri};
 use crate::walk::{Callable, callables};
 use overrust_compiler::index::RefKind;
+use overrust_json::{Json, obj};
 use overrust_syntax::Span;
 use std::io::Write;
 

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust-workshop", "crates/overrust-compiler", "crates/overrust-cli", "crates/overrust-lsp", "crates/overrust-debug", "crates/overrust-pkg"]
+members = ["crates/overrust-json", "crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust-workshop", "crates/overrust-compiler", "crates/overrust-cli", "crates/overrust-lsp", "crates/overrust-debug", "crates/overrust-pkg"]
 
 [workspace.package]
 version = "1.0.0-rc.5"
@@ -10,6 +10,7 @@ repository = "https://github.com/Sepinz/overrust"
 rust-version = "1.88"
 
 [workspace.dependencies]
+overrust-json = { path = "crates/overrust-json" }
 overrust-syntax = { path = "crates/overrust-syntax" }
 overrust-catalog = { path = "crates/overrust-catalog" }
 overrust-workshop = { path = "crates/overrust-workshop" }

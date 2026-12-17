@@ -2,11 +2,11 @@
 //! was inferred to have, and the name of the parameter each argument of a
 //! call goes to.
 
-use crate::json::{Json, obj};
 use crate::server::Project;
 use crate::text::LineIndex;
 use crate::walk::{Node, all_items, walk};
 use overrust_compiler::index::{Ref, RefKind};
+use overrust_json::{Json, obj};
 use overrust_syntax::ast::{ExprKind, ItemKind, StmtKind};
 use overrust_syntax::{FileId, Span};
 use std::collections::HashMap;

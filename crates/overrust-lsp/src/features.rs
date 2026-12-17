@@ -4,10 +4,10 @@
 //! semantic index ([`overrust_compiler::index`]), so the editor and the
 //! compiler never disagree about a name.
 
-use crate::json::{Json, obj};
 use crate::server::{Costs, Project, Server, name_of_uri};
 use overrust_catalog::catalog;
 use overrust_compiler::index::{Ref, RefKind, catalog_detail};
+use overrust_json::{Json, obj};
 use overrust_syntax::ast::ItemKind;
 use overrust_syntax::{FileId, Span};
 use std::collections::BTreeMap;

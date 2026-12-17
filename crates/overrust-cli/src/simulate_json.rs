@@ -5,7 +5,7 @@
 //! rounded to the two decimals of the text report.
 
 use crate::simulate::{At, stop_text};
-use overrust_lsp::json::{Json, obj, obj_of, parse};
+use overrust_json::{Json, obj, obj_of, parse};
 use overrust_workshop::sim::scenario::Scenario;
 use overrust_workshop::sim::value::Value;
 use overrust_workshop::sim::{Config, Outcome, Stop, TICK};
@@ -189,7 +189,7 @@ pub(crate) fn render(
 mod tests {
     use crate::simulate::{Opts, report_with};
     use overrust_compiler::srcmap::SourceLines;
-    use overrust_lsp::json::{Json, parse};
+    use overrust_json::{Json, parse};
     use overrust_workshop::sim::scenario::by_name;
     use overrust_workshop::sim::value::write_num;
 

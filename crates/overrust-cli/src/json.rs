@@ -11,27 +11,10 @@
 //! position just after the span. A diagnostic without a source position
 //! has `"file":null` and no line or column fields.
 
+use overrust_json::write_str as string;
 use overrust_syntax::{Diagnostic, Severity, SourceMap};
 use overrust_workshop::{Origin, Src};
 use std::fmt::Write;
-
-pub(crate) fn string(out: &mut String, s: &str) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
 
 fn list(out: &mut String, items: &[String]) {
     out.push('[');

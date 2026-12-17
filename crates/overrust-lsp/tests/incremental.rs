@@ -9,8 +9,8 @@ mod common;
 
 use common::{scratch, uri};
 use overrust_compiler::{Options, analysis::Level, compile_str};
+use overrust_json::{Json, obj, parse};
 use overrust_lsp::Config;
-use overrust_lsp::json::{Json, obj, parse};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

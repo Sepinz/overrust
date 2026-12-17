@@ -184,8 +184,8 @@ impl<'a> LineIndex<'a> {
     }
 
     /// The protocol range of the bytes `lo..hi`.
-    pub fn range(&self, lo: usize, hi: usize) -> crate::json::Json {
-        use crate::json::obj;
+    pub fn range(&self, lo: usize, hi: usize) -> overrust_json::Json {
+        use overrust_json::obj;
         let pos = |o: usize| {
             let (l, c) = self.position(o);
             obj([("line", l.into()), ("character", c.into())])

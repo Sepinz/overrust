@@ -12,7 +12,7 @@ use crate::map::DebugMap;
 use crate::prepare::{Target, prepare};
 use crate::session::Session;
 use overrust_compiler::{FileLoader, PackageInfo, PackageSource};
-use overrust_lsp::json::{Json, obj, parse};
+use overrust_json::{Json, obj, parse};
 use overrust_lsp::server::read_message;
 use overrust_workshop::sim::debug::VarRef;
 use std::io::{self, BufRead, Write};

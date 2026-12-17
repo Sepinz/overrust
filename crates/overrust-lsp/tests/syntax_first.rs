@@ -7,8 +7,8 @@
 mod common;
 
 use common::{Session, scratch, uri};
+use overrust_json::{Json, obj};
 use overrust_lsp::Config;
-use overrust_lsp::json::{Json, obj};
 use std::time::Duration;
 
 const GOOD: &str = "global x: Number = 0;\nrule \"R\" { x = 1; }\n";

@@ -14,7 +14,6 @@ pub mod cache;
 mod calls;
 pub mod features;
 mod hints;
-pub mod json;
 mod outline;
 mod semantic;
 pub mod server;

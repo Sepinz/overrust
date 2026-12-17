@@ -10,7 +10,7 @@
 
 use crate::cost::Run;
 use crate::cost_load::MODELS;
-use crate::json::string;
+use overrust_json::write_str as string;
 use overrust_workshop::sim::ConditionModel;
 use overrust_workshop::sim::entity_work::EntityWork;
 use overrust_workshop::sim::prices::fitted::{self, Extras, LoadEstimate};

@@ -6,7 +6,7 @@
 //! `verify/load/decode.py`); without one, no load is estimated.
 
 use crate::cost::Run;
-use crate::json::string;
+use overrust_json::write_str as string;
 use overrust_workshop::ir::Program;
 use overrust_workshop::sim::prices::table::Table;
 use overrust_workshop::sim::prices::{Estimate, Prices};

@@ -892,9 +892,9 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.n += 
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("clipped").as_bool(), Some(true));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         for sc in scenarios {
@@ -942,9 +942,9 @@ clipping: none
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("clipped").as_bool(), Some(false));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         for sc in scenarios {
@@ -994,9 +994,9 @@ clipping: none
             },
         )
         .unwrap();
-        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        let j = overrust_json::parse(&out).expect("valid JSON");
         assert_eq!(j.get("conditions").as_str(), Some("every-tick"));
-        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+        let overrust_json::Json::Arr(scenarios) = j.get("scenarios") else {
             panic!("{out}")
         };
         assert!(!scenarios.is_empty());
@@ -1011,7 +1011,7 @@ clipping: none
             }
             assert!(sc.at(&["load", m, "load"]).as_f64().is_some());
         }
-        let overrust_lsp::json::Json::Arr(rules) = j.get("rules") else {
+        let overrust_json::Json::Arr(rules) = j.get("rules") else {
             panic!("{out}")
         };
         assert_eq!(rules.len(), 2);
