@@ -98,7 +98,17 @@ pub fn contexts() -> u32 {
 
 /// Actions and values whose Number arguments the `slot` context leaves alone, each
 /// for the reason given with it (see `Cx::allowed`).
+///
+/// The simulator reads every Number slot as a number (`Sim::number_slots`,
+/// `num.bool-argument`), so `Ammo(p, 1)` and `Ammo(p, True)` are one draw
+/// and `String Slice` reads its bounds alike: the exclusions of the first
+/// prototype that stood for a gap in the simulator are gone where the game
+/// was read with a True or False in the slot (`String Slice`, F4d). The
+/// rest stay, each for a reason that is the game's, not the simulator's.
 const EXCLUDED: &[&str] = &[
+    // Slots not read in game: the simulator takes them as numbers like any
+    // other (`num.bool-argument-other`, derived), but these four stand in
+    // for values it does not compute, so no run can vouch for them.
     "ammo",
     "max_ammo",
     "objective_position",
@@ -107,20 +117,25 @@ const EXCLUDED: &[&str] = &[
     // unchanged, so the result could be the Bool.
     "min",
     "max",
+    // `Number(x)` is its argument (the game takes only a literal in it):
+    // a False there would be the value.
+    "number",
     // A precaution, not seen to matter: the destination ends up in a
     // variable.
     "chase_global_var_at_rate",
     "chase_global_var_over_time",
     "chase_player_var_at_rate",
     "chase_player_var_over_time",
-    // The simulator reads the slice's bounds only from numbers.
-    "string_slice",
     // They compare their argument with a distance, an angle or the time
     // since the action began (`<=`, `<`, `>=`): a False is not 0 in an
     // ordered comparison (F1q, F1r, 2026-12-12).
     "players_within_radius",
     "is_in_view_angle",
     "wait_until",
+    // F4i (2026-12-12; r9 run 16): the control failed, `Set Player Score`
+    // did not take in Team Deathmatch, so a False or True there was not
+    // read.
+    "set_player_score",
     // A precaution, not seen to matter: an effect's arguments are kept
     // and recorded as written.
     "create_effect",
@@ -273,10 +288,6 @@ impl Cx {
     }
 
     fn allowed(&self, ident: &str) -> bool {
-        // Values the simulator leaves to its oracle draw their stand-in
-        // from the representation of the arguments (`Ammo(p, 1)` and
-        // `Ammo(p, True)` are two draws), so no differential check can
-        // vouch for them.
         if EXCLUDED.contains(&ident) {
             return false;
         }

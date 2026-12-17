@@ -63,6 +63,28 @@ pub const CREATIONS: &[(&str, &[&str])] = &[
     ("last_assist_id", &["start_assist"]),
 ];
 
+/// The callees whose `Number` slots were read in game with a `True` or a
+/// `False` in them (`num.bool-argument`); any other is taken the same way
+/// (`num.bool-argument-other`).
+const READ_SLOTS: &[&str] = &[
+    "wait",
+    "skip",
+    "skip_if",
+    "set_global_var_at_index",
+    "modify_global_var_at_index",
+    "set_match_time",
+    "set_move_speed",
+    "create_hud_text",
+    "vector",
+    "random_integer",
+    "value_in_array",
+    "string_slice",
+    "abs",
+    "round_to_integer",
+    "players_in_slot",
+    "array_slice",
+];
+
 /// The handle of the `n`th object (from 1) of kind `k` of [`CREATIONS`].
 pub(crate) fn handle(k: usize, n: u32) -> u64 {
     let mut h = 0x6c62_272e_07bb_0142 ^ k as u64;
@@ -683,13 +705,13 @@ where
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
                 }
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = self.oracle_typed(v, &vals, ev);
                 self.give_args(vals);
                 r
             }
             Op::Script(q) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
                     self.query(q, &vals, ev)
                 } else if matches!(q, Query::IsBot) {
@@ -757,7 +779,7 @@ where
                 }
             }
             Op::Str(op) => {
-                let vals = self.take_args(args, ev);
+                let vals = self.take_value_args(v, args, ev);
                 let r = match super::strings::eval(op, &vals) {
                     Some(v) => {
                         if super::strings::reads_unmeasured_punctuation(op, &vals) {
@@ -1112,7 +1134,7 @@ where
     /// The order is player (slot) order, not recorded (see the entry).
     /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
-        let vals = self.take_args(args, ev);
+        let vals = self.take_value_args(v, args, ev);
         let r = self.within_radius_of(v, &vals, ev);
         self.give_args(vals);
         r
@@ -1426,6 +1448,43 @@ where
             vals.push(x);
         }
         vals
+    }
+
+    /// [`Sim::take_args`] for the value `v`, the arguments in its `Number`
+    /// slots read as numbers ([`Sim::number_slots`]).
+    fn take_value_args(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Vec<Value> {
+        let mut vals = self.take_args(args, ev);
+        let f = self.cat.value(v);
+        self.number_slots(f.ident, &f.params, &mut vals);
+        vals
+    }
+
+    /// The arguments in the `Number` slots of `params` read as numbers: a
+    /// `True` is 1, a `False` or `Null` is 0 (`num.bool-argument`, and
+    /// `num.bool-argument-other` for the callees not read in game). The
+    /// game converts what it is given to the slot's type, so a value that
+    /// is kept, recorded or hashed (an effect's arguments, a stand-in's
+    /// draw) sees the number, not the form it was written in.
+    pub(crate) fn number_slots(
+        &mut self,
+        ident: &str,
+        params: &[overrust_catalog::Param],
+        vals: &mut [Value],
+    ) {
+        let mut read = false;
+        for (p, v) in params.iter().zip(vals.iter_mut()) {
+            if p.ty == overrust_catalog::Ty::NUMBER && matches!(v, Value::Bool(_) | Value::Null) {
+                *v = Value::Num(v.to_num());
+                read = true;
+            }
+        }
+        if read {
+            self.rely(if READ_SLOTS.contains(&ident) {
+                super::fidelity::BOOL_ARGUMENT.dep()
+            } else {
+                super::fidelity::BOOL_ARGUMENT_OTHER.dep()
+            });
+        }
     }
 
     pub(crate) fn give_args(&mut self, mut vals: Vec<Value>) {

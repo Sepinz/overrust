@@ -3014,6 +3014,8 @@ mod evidence_tests;
 #[cfg(test)]
 mod geometry_tests;
 #[cfg(test)]
+mod number_slot_tests;
+#[cfg(test)]
 mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;
