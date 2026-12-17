@@ -186,63 +186,56 @@ error[E0420]: no field `tag` on type `State`
    |
    = help: the fields of an enum's variants are read with `match` or `if let`
 
-error[E0335]: a `match` cannot produce a struct value yet
-  --> payload_enums.err.ovr:74:13
+error[E0335]: a `match` that produces a struct or enum value cannot be used in a condition or a closure
+  --> payload_enums.err.ovr:74:12
    |
-74 |     let s = match state { State::Idle => State::Idle, _ => state };
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+74 |     while (match state { State::Idle => State::Idle, _ => state }) == State::Idle {
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = help: use `if` / `else`, or a `match` statement that assigns a variable
-
-warning[W0108]: unused variable `s`
-  --> payload_enums.err.ovr:74:9
-   |
-74 |     let s = match state { State::Idle => State::Idle, _ => state };
-   |         ^
-   |
-   = help: it is never read; remove it, or name it `_s` if that is deliberate
+   = note: its fields are chosen by statements before this one, and a condition or a closure has none
+   = help: store the value in a `let` first, outside the condition or closure
 
 error[E0333]: a `State` cannot be used as a single value here
-  --> payload_enums.err.ovr:78:30
+  --> payload_enums.err.ovr:80:30
    |
-78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+80 |     match s { State::Idle => State::Cooldown(1), _ => s }
    |                              ^^^^^^^^^^^^^^^^^^
    |
    = note: a struct is stored as its fields; the Workshop has no value holding them all
    = help: use one of its fields, or pass it to a function or variable of its type
 
 warning[W0103]: expression statement has no effect
-  --> payload_enums.err.ovr:78:30
+  --> payload_enums.err.ovr:80:30
    |
-78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+80 |     match s { State::Idle => State::Cooldown(1), _ => s }
    |                              ^^^^^^^^^^^^^^^^^^
 
 error[E0333]: a `State` cannot be used as a single value here
-  --> payload_enums.err.ovr:78:55
+  --> payload_enums.err.ovr:80:55
    |
-78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+80 |     match s { State::Idle => State::Cooldown(1), _ => s }
    |                                                       ^
    |
    = note: a struct is stored as its fields; the Workshop has no value holding them all
    = help: use one of its fields, or pass it to a function or variable of its type
 
 warning[W0103]: expression statement has no effect
-  --> payload_enums.err.ovr:78:55
+  --> payload_enums.err.ovr:80:55
    |
-78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+80 |     match s { State::Idle => State::Cooldown(1), _ => s }
    |                                                       ^
 
 error[E0462]: `next` must end with a value of type `State`
-  --> payload_enums.err.ovr:78:5
+  --> payload_enums.err.ovr:80:5
    |
-78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+80 |     match s { State::Idle => State::Cooldown(1), _ => s }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = help: a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead
 
 error[E0313]: mismatched types: expected `State`, found `()`
-  --> payload_enums.err.ovr:82:13
+  --> payload_enums.err.ovr:84:13
    |
-82 |     state = next(state);
+84 |     state = next(state);
    |             ^^^^^^^^^^^
 
