@@ -194,10 +194,10 @@ def dx(ctx):
     if not fmt["idempotent"]:
         bad.append("`overrust fmt` is not idempotent on the mode")
     dbg = debugger(ctx)
-    if not dbg["ok"]:
+    if dbg["ok"] is False:
         bad.append("the CLI debugger did not stop, step and show variables")
     lsp = latency(ctx)
-    verdict = FAIL if bad else KNOWN if lsp["verdict"] == NOT_RUN else PASS
+    verdict = FAIL if bad else KNOWN if lsp["verdict"] == NOT_RUN or dbg["ok"] is None else PASS
     return {"verdict": verdict, "compile": comp, "check": chk, "machine": machine, "warnings": warns,
             "warnings_cmd": w["cmd"], "fmt": fmt, "debugger": dbg, "lsp": lsp, "failures": bad,
             "not_automated": ["the debugger in a real editor (DAP, isolated profile): the CLI debugger is "
@@ -226,11 +226,11 @@ def formatting(ctx):
 def debugger(ctx):
     """`overrust debug --test` with a breakpoint on the line of the mode the first scenario runs most:
     it must stop there, step, and show locals and globals."""
-    if not ctx.mode.scenarios:
-        return {"ok": False, "note": "no scenario to debug"}
-    s = ctx.mode.scenarios[0]
     cfg = ctx.mode.config.get("debug", {})
-    test, line = cfg.get("test", s.test), cfg.get("line")
+    names = [s.test for s in ctx.mode.scenarios] + sorted(ctx.tests.get("default", {}))
+    if not names and "test" not in cfg:
+        return {"ok": None, "note": "the mode has no test or scenario to debug"}
+    test, line = cfg.get("test", names[0] if names else None), cfg.get("line")
     got = ctx.traces.get((test, "default"))
     limit = modes.line_offset(ctx.mode, None)
     if line is None and got:
@@ -238,7 +238,7 @@ def debugger(ctx):
                  if x["file"] == ctx.combined and x["line"] < limit]
         line = lines[0]["line"] if lines else None
     if line is None:
-        return {"ok": False, "note": "no line of the mode was run by the scenario"}
+        return {"ok": None, "test": test, "note": "no line of the mode was run by the test"}
     script = f"break {ctx.combined}:{line}\ncontinue\nstep\nlocals\nglobals\ncontinue\nquit\n"
     r = ctx.r.run(["debug", ctx.combined, "--test", test, "--commands", "-"], cwd=ctx.combined_dir,
                   stdin=script, stdin_name="(the commands below)", limit=120)

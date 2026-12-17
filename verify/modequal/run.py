@@ -155,7 +155,7 @@ def main(argv=None):
     if dx is None:
         dx = {"verdict": "NOT RUN", "compile": None, "check": None, "machine": "-", "warnings": [],
               "warnings_cmd": None, "fmt": {"idempotent": True, "already_formatted": True, "files": []},
-              "debugger": {"ok": False}, "lsp": {"verdict": "NOT RUN", "how": "-"}, "failures": [],
+              "debugger": {"ok": None, "note": "skipped"}, "lsp": {"verdict": "NOT RUN", "how": "-"}, "failures": [],
               "not_automated": ["skipped (--skip dx)"]}
     parts = {"correctness": {"verdict": correctness, "checks": k}, "resources": res, "performance": perf,
              "dx": dx}

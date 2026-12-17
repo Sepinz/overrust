@@ -248,7 +248,8 @@ def dx_md(x):
           "source is never written).", ""]
     d = x["debugger"]
     L += [f"Debugger (CLI, `debug --test {d.get('test')}`, breakpoint at line {d.get('line')}): "
-          f"{'stops, steps and shows variables' if d['ok'] else 'FAILED'} ({d.get('stops')} stops) {c(d.get('cmd'))}."]
+          + ("not run: " + d.get("note", "") if d["ok"] is None else
+             f"{'stops, steps and shows variables' if d['ok'] else 'FAILED'} ({d.get('stops')} stops) {c(d.get('cmd'))}.")]
     if d.get("commands"):
         L += ["", "```text"] + d["commands"] + ["```"]
     lsp = x["lsp"]
