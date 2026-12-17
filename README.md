@@ -70,11 +70,14 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.4](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4)
-> is a release candidate (2026-12-12).** It adds Phase II: generics and
-> traits, enums with payloads, `Option<Player>`, closure parameters,
-> `#[each]`, arrays of structs, and output in the 15 Workshop text
-> languages. The compiler builds real game modes; see the
+> **[1.0.0-rc.5](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5)
+> is a release candidate (2026-12-17).** The first Phase III release:
+> fixes of programs that were wrong in game, tests that no longer change
+> the mode they test, `--goal size` outlining, and two unstable libraries,
+> `std::entity` and `std::ui`. It builds on 1.0.0-rc.4's Phase II
+> (generics and traits, enums with payloads, `Option<Player>`, arrays of
+> structs, the 15 Workshop text languages). The compiler builds real game
+> modes; see the
 > [known limitations](#status-and-limitations). Please
 > [report anything that does not work](https://github.com/Sepinz/overrust/issues).
 
@@ -282,8 +285,9 @@ rows listed below. The element counter matched the editor on every
 calibration paste and golden output. The simulator has been checked
 against what the game showed. How Phase II was qualified, with every
 accepted limitation and trade-off, is in
-[its report](docs/qualification/phase2-final.md); how 1.0.0-rc.4 was
-checked is in [its qualification report](docs/qualification/v1.0.0-rc.4.md).
+[its report](docs/qualification/phase2-final.md); how 1.0.0-rc.5 was
+checked, in game included, is in
+[its qualification report](docs/qualification/v1.0.0-rc.5.md).
 
 Things to know before you rely on it:
 
@@ -316,13 +320,20 @@ Things to know before you rely on it:
   few readings (global or player variable reads, comments, subroutine
   calls) can be up to 15% over the estimate, so the warning can miss it.
 * **Compile time** is 4-22% and memory 3-8% above 1.0.0-rc.1, an accepted
-  trade-off for the Phase II features.
+  trade-off for the Phase II features. In 1.0.0-rc.5 the default goal
+  compiles 32.5% faster than rc.4 on the corpus, and `--goal size`, which
+  now outlines repeated code, 2.2 times slower.
+* **`--goal size` and tests:** in a mode near the 128-subroutine limit,
+  outlining can leave a test too few subroutines; the test then fails
+  before it runs (E0476). Run it at the default goal.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 
 **What's next.** Phase II, the work after 1.0.0-rc.1, was released in
 1.0.0-rc.4 on 2026-12-12 ([design](docs/design/phase2.md),
-[qualification](docs/qualification/phase2-final.md)). The focus now is
+[qualification](docs/qualification/phase2-final.md)), and the first
+Phase III work in 1.0.0-rc.5 on 2026-12-17
+([plan](docs/design/phase3.md)). The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -345,6 +356,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.5](docs/qualification/v1.0.0-rc.5.md) | Phase III's first release: the release checks, in game, the debugger in an editor and compiler mutation |
 | [1.0.0-rc.4](docs/qualification/v1.0.0-rc.4.md) | Phase II: the release checks ([Phase II qualification](docs/qualification/phase2-final.md)) |
 | [1.0.0-rc.3](docs/qualification/v1.0.0-rc.3.md) | A fix release: a conditional value ran the statements of the branch not taken |
 | [1.0.0-rc.2](docs/qualification/v1.0.0-rc.2.md) | A fix release: a `for` counter lost across a recursive call |

@@ -242,6 +242,25 @@ check of 9-14 ms and the syntax parse, not a 40 ms check. Options measured:
 `examples/edit_latency.rs` measures it over stdio against `overrust lsp`
 (see its header); `examples/profile.rs` gives the compiler's phases.
 
+## Open qualification gaps (tracked until closed)
+
+Faults the rc.5 mutation run planted that no qualification check caught
+([v1.0.0-rc.5.md](../qualification/v1.0.0-rc.5.md#mutation-of-the-compiler)).
+On 1.0.0-rc.5 itself each program behaves correctly; the gap is in the
+checks. Accepted for rc.5 by the owner on 2026-12-17, to be closed in
+Phase III: a case in the named check that the mutant fails, then the
+mutant run again.
+
+| Gap | Fault | The program a check must hold | Check to extend | State |
+|---|---|---|---|---|
+| M16 | the built-in-type fallback of an unused package's visible impls is false | an unused dependency's `impl KT for Number { fn zz(self) -> Number { return self + 1; } }`, called as `3.zz()` by the mode, compiles (`Global.o = 4;`, as rc.4) | `known` (a compile-succeeds case) and `pkggraph` (a dimension "the mode calls an unused package's impl", against rc.4) | open |
+| M18 | an unused package's visible impls are not kept at all | the same program | as M16 | open |
+| M21 | a test's build leaves out a helper package's rules | a test that waits and reads a value a helper package's own rule set (`assert_eq(th::get(), 7)`) passes | `verdicts` (a helper package whose rule a test depends on) | open |
+| M17 | costly items kept through a visible impl | an unused package's impl naming its global and subroutine ships neither | `pkggraph` `fixed/visible-costly` | closed during rc.5 qualification |
+
+Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
+and subroutine renumbering; the workspace tests were not run per mutant.
+
 ## In-game questions G1 to G10: answered 2026-12-12
 
 Game 2.26.0.0 (build 155905.1); `outline.ow` of `phase3/bench`, 21 of 21

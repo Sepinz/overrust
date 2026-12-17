@@ -10,7 +10,8 @@ version may change the language.
 The first Phase III work on top of 1.0.0-rc.4: fixes found in game, two
 unstable libraries, and better tools. Compile and paste a mode again if it
 has a loop or a local in a `left` rule, or calls a `#[subroutine]` in an
-initial value, in a parameter's default or as `Self::f(..)`.
+initial value, in a parameter's default or as `Self::f(..)`. How this
+release was checked: [docs/qualification/v1.0.0-rc.5.md](docs/qualification/v1.0.0-rc.5.md).
 
 ### Fixed: wrong in game
 
@@ -451,6 +452,12 @@ None of these gives wrong output.
   dependencies the mode does not use: a declared but unused dependency
   can stop the mode compiling. Rename one method, or leave out the
   dependency the mode does not need. In 1.0.0-rc.4 too.
+* R8-3c: with `--goal size`, which outlines repeated code into
+  subroutines, a mode near the Workshop's 128 subroutines can leave a
+  test too few of its own; the test then fails before it runs (E0476,
+  "the test does not fit on the mode"), where 1.0.0-rc.4 ran it. The
+  mode itself is unchanged. Run such a test at the default goal, or free
+  a subroutine.
 * The debugger (`overrust debug --test`, and editors through the debug
   adapter) runs a test compiled with the whole program, with debug
   information, not on the mode as `compile` gives it as `overrust test`

@@ -1,6 +1,10 @@
 # Status
 
-_Last updated: 2026-12-12, for 1.0.0-rc.4 (released 2026-12-12): Phase II, on top of
+_Last updated: 2026-12-17, for 1.0.0-rc.5 (released 2026-12-17): the first
+Phase III work, on top of 1.0.0-rc.4 ([plan](design/phase3.md); how it was
+checked: [qualification/v1.0.0-rc.5.md](qualification/v1.0.0-rc.5.md);
+what it changes: the [CHANGELOG](../CHANGELOG.md)). 1.0.0-rc.4
+(2026-12-12) released Phase II, on top of
 1.0.0-rc.3. How Phase II was qualified, with every accepted limitation,
 deferred feature and trade-off:
 [qualification/phase2-final.md](qualification/phase2-final.md); the
@@ -20,6 +24,14 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.5 (Phase III, first release): programs that were wrong
+  in game fixed (default arguments, `left` rules, subroutine arguments,
+  `index_of` on nested arrays, folding at the number ceiling); tests no
+  longer change the mode they test, and a test runs against the mode
+  exactly as `compile` gives it; `--goal size` outlines repeated code
+  into subroutines; the unstable libraries `std::entity` and `std::ui`
+  (provisional APIs, explicit glue rules); W0503 for rules near the
+  game's size limit.
 * New in 1.0.0-rc.4 (Phase II; [design](design/phase2.md)):
   generic functions and structs, traits with default methods, and `impl`
   on built-in types ([F](qualification/phase2-F-generics.md)); `Option`
@@ -608,6 +620,15 @@ on either.
 
 ## Known limitations
 
+* 1.0.0-rc.5's known issues (none gives wrong output; the CHANGELOG has
+  each with its workaround): a struct named like a type parameter hides
+  it (E0440); an unused package's trait method for a type it does not
+  declare is refused if it reads the package's globals (E0410); two
+  traits giving one type methods of the same name are refused (E0303);
+  an unused dependency's method can change how a `let` is written, not
+  what it does; and with `--goal size` a mode near the 128-subroutine
+  limit can leave a test too few subroutines (E0476, where rc.4 ran it).
+  `--goal size` compiles 2.2 times slower than in rc.4.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
