@@ -165,7 +165,9 @@ def c5_md(x):
 
 def c6_md(x):
     L = ["## C6 Test adequacy", "", x["rule"] + ".", "",
-         f"{x['planted']} faults planted of {x['sites']} sites; {x['stillborn']} did not compile; of the "
+         f"{x['planted']} faults planted of {x['sites']} sites"
+         + (f" (random draw, seed {x['seed']})" if x.get('seed') is not None else " (fixed spread draw)") + "; "
+         f"{x['stillborn']} did not compile; of the "
          f"{x['judged']} that did, **{x['caught']} caught ({pct(x['score'])})**, {x['survived']} survived "
          f"({x['equivalent']} equivalent by their text, {x['possibly_equivalent']} with no difference seen in "
          f"the simulated worlds). Without those two: {pct(x['score_without_equivalents'])}.", ""]

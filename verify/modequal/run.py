@@ -61,6 +61,8 @@ def options(argv):
     p.add_argument("--compare-exe", help="another compiler for C5, release identity")
     p.add_argument("--out", required=True, help="the folder for report.md, report.json and build/")
     p.add_argument("--workers", type=int, default=4, help="processes at once (default 4)")
+    p.add_argument("--fault-seed", type=int, default=None,
+                   help="draw C6's faults at random with this seed (default: the fixed spread draw)")
     p.add_argument("--faults", type=int, default=60, help="faults planted for C6 (default 60, at least 15)")
     p.add_argument("--dx-runs", type=int, default=20, help="runs of compile and check timed (default 20)")
     p.add_argument("--quiet-machine", action="store_true", help="the machine is quiet: timings are a reference")
@@ -104,7 +106,7 @@ def main(argv=None):
     r = Runner(exe, modes.REPO, limit=o.limit, min_disk_gb=o.min_disk, disk_path=out)
     r.check_disk(force=True)
     ctx = Ctx(r, m, out, workers=o.workers, compare_exe=o.compare_exe, quiet_machine=o.quiet_machine,
-              dx_runs=o.dx_runs, faults=o.faults, lsp_latency=o.lsp_latency)
+              dx_runs=o.dx_runs, faults=o.faults, fault_seed=o.fault_seed, lsp_latency=o.lsp_latency)
     ctx.combined_dir = ctx.tmp("mode")
     modes.copy_mode(m, ctx.combined_dir)
     start = time.monotonic()

@@ -12,6 +12,7 @@ compile). A survivor is classified: `same text` when it compiles to the mode's o
 equivalent, to be confirmed by reading it); else `missing test`."""
 
 import os
+import random
 import re
 
 import mode as modes
@@ -106,7 +107,7 @@ def sites(path):
     return lines, out
 
 
-def choose(m, limit):
+def choose(m, limit, seed=None):
     """Faults drawn round-robin over the kinds and files, up to `limit`."""
     pools = []
     for path in m.sources:
@@ -119,6 +120,11 @@ def choose(m, limit):
     by_kind = {}
     for p in pools:
         by_kind.setdefault(p[0], []).append(p)
+    if seed is not None:
+        # A random draw, for a score not measured against the faults the tests were written for.
+        rng = random.Random(seed)
+        for items in by_kind.values():
+            rng.shuffle(items)
     chosen, k = [], 0
     kinds = [k for k in by_kind]
     while len(chosen) < limit and any(by_kind.values()):
@@ -142,7 +148,7 @@ def plant(item):
 
 
 def run(ctx, original_text):
-    chosen, total = choose(ctx.mode, ctx.faults)
+    chosen, total = choose(ctx.mode, ctx.faults, ctx.fault_seed)
     rows = []
 
     def judge(item):
@@ -202,7 +208,7 @@ def run(ctx, original_text):
     score = caught / judged if judged else 0.0
     score_ex = caught / (judged - equivalent - possibly) if judged - equivalent - possibly else 0.0
     verdict = PASS if judged >= 15 and score >= 0.8 else FAIL
-    return {"verdict": verdict, "rows": rows, "sites": total, "planted": len(rows), "stillborn": stillborn,
+    return {"verdict": verdict, "rows": rows, "sites": total, "planted": len(rows), "seed": ctx.fault_seed, "stillborn": stillborn,
             "judged": judged, "caught": caught, "survived": judged - caught, "equivalent": equivalent,
             "possibly_equivalent": possibly, "score": round(score, 3), "score_without_equivalents":
             round(score_ex, 3),

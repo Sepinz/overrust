@@ -35,6 +35,7 @@ class Ctx:
     quiet_machine: bool = False
     dx_runs: int = 20
     faults: int = 60
+    fault_seed: int = None
     lsp_latency: str = None
     combined_dir: str = None        # the copy of the mode with the scenarios appended
     traces: dict = field(default_factory=dict)      # (test, flags name) -> trace JSON
