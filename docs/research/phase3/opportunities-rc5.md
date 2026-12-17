@@ -148,7 +148,7 @@ work, condition-order -15.9% work. Workloads (23): size -35.5% and outline
 -35.0%, dominated by the generated `rulesN` (not representative, as the M1
 qualification says).
 
-Fitted-table load (secondary, experimental): see section 4.
+Fitted-table load (secondary, experimental): section 4.
 
 ### By pass not applied
 
@@ -336,7 +336,36 @@ variables that only the harness reads.
 
 ## 4. Server cost on the fitted table (secondary)
 
-FITTED_PLACEHOLDER
+Experimental and **not validated** (`--prices fitted-2026-12-13`, rev 2):
+Server Load Average, on-change-strict, the estimate of the priced classes
+only, summed over skirmish, full and brawl. Only the relative change means
+anything. Registered work units beside it, as everywhere else in this
+document.
+
+| configuration | corpus (46) units | fitted | public (130) units | fitted |
+|---|---:|---:|---:|---:|
+| `--goal size` | +0.43% | 0.00% | +0.71% | -0.08% |
+| outline at the default goal | +0.06% | 0.00% | +0.46% | 0.00% |
+| size-forms (in progress) | +0.41% | -0.04% | +0.76% | -0.02% |
+| `condition-order` | -20.56% | -21.95% | -15.92% | -9.91% |
+
+| prototype (corpus, against the round trip) | units | fitted (load) |
+|---|---:|---:|
+| `dead-vars` | -113.5 | -0.012 |
+| `zero-vars` | -1,901 | -0.94 |
+| `const-globals` | +57 | +0.014 |
+| `const-settings` | +24,845 | +15.3 (of 5,306) |
+| `inline-subs` | -597 | 0.000 |
+
+Reading: the two measures agree in sign and rank wherever both price
+something. Where they differ, the difference is `Call Subroutine`: the
+fitted table assumes it costs 0 (class `call_subroutine`, "assumed zero"),
+the work units count it as one action. So outlining's +0.06% and
+`inline-subs`' -597 units are the call actions and nothing else; F3 decides
+which measure is right about them. `condition-order` comes out at least as
+large on the fitted table (-22% on the corpus), so its rank does not depend
+on the weight of a condition value. Workloads: `--goal size` +10.1% units
+(calls of the outlined `rulesN` bodies), 0.00% fitted, the same split.
 
 ## 5. Prototypes: what they do, and why they are sound
 
