@@ -30,7 +30,7 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503 and W0114 (E0117 otherwise). See
+It takes analysis codes, `W06xx`, W0503, W0114 and W0512 (E0117 otherwise). See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 

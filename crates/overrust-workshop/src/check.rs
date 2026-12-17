@@ -288,9 +288,10 @@ pub struct SettingRef {
     /// The setting's name as written: the text of its `Custom String`, or
     /// the name argument as Workshop text would show it otherwise.
     pub name: String,
-    /// The whole setting (kind, category, name, default, range, order),
-    /// written out: two places with the same are the same setting.
-    pub whole: String,
+    /// The setting's identity: its kind, category and name, written out.
+    /// Two places with the same write the same setting (whatever their
+    /// default, range or sort order).
+    pub identity: String,
 }
 
 /// A name as the game compares Workshop settings' names: "ignoring case
@@ -302,11 +303,14 @@ pub fn setting_name_key(name: &str) -> String {
         .collect()
 }
 
-/// A place that writes a Workshop setting again: the same setting as an
-/// earlier place (`same`), or another whose name is the same ignoring case
-/// and spacing. The game refuses the text at import: "Each Workshop
-/// Setting may only be referenced once and must have a unique Name
-/// (ignoring case and spacing)" (sitting 2026-12-17).
+/// A place that writes a Workshop setting again: the same setting (kind,
+/// category and name) as an earlier place (`same`), which the game refuses
+/// at import ("Each Workshop Setting may only be referenced once and must
+/// have a unique Name (ignoring case and spacing)", sitting 2026-12-17,
+/// the same setting at six places); or another setting whose name is the
+/// same ignoring case and spacing, which that message says is refused but
+/// which no sitting has seen refused: five settings of different kinds
+/// named alike imported on 2026-12-05 (an earlier build).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingRepeat {
     pub first: SettingRef,
@@ -356,27 +360,38 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
 }
 
 /// The places of `refs` that write a setting again ([`SettingRepeat`]),
-/// in order. Each is paired with the first place of its name.
+/// in order. A place of a setting written before is paired with that
+/// setting's first place; the first place of another setting whose name
+/// is alike, with the first place of the first setting of that name.
 pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
-    let mut first: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    use std::collections::HashMap;
+    let mut by_identity: HashMap<&str, usize> = HashMap::new();
+    let mut by_name: HashMap<String, usize> = HashMap::new();
     let mut found = Vec::new();
     for (i, r) in refs.iter().enumerate() {
-        match first.entry(setting_name_key(&r.name)) {
-            std::collections::hash_map::Entry::Occupied(f) => {
-                let f = &refs[*f.get()];
-                found.push(SettingRepeat {
-                    first: f.clone(),
-                    again: r.clone(),
-                    same: f.whole == r.whole,
-                });
+        let (first, same) = match by_identity.get(r.identity.as_str()) {
+            Some(&f) => (Some(f), true),
+            None => {
+                by_identity.insert(&r.identity, i);
+                let key = setting_name_key(&r.name);
+                (by_name.get(&key).copied(), false)
             }
-            std::collections::hash_map::Entry::Vacant(v) => {
-                v.insert(i);
-            }
+        };
+        by_name.entry(setting_name_key(&r.name)).or_insert(i);
+        if let Some(f) = first {
+            found.push(SettingRepeat {
+                first: refs[f].clone(),
+                again: r.clone(),
+                same,
+            });
         }
     }
     found
 }
+
+/// The warning for two different Workshop settings whose names are alike
+/// ignoring case and spacing (see [`SettingRepeat`]).
+pub const NAME_CLASH: &str = "W0512";
 
 /// For each expression, whether a setting is in it.
 fn holds_setting(prog: &Program, settings: &[ValueId]) -> Vec<bool> {
@@ -426,16 +441,17 @@ fn setting_refs_in(
         }
         match prog.expr(e) {
             Expr::Value(v, args) if settings.contains(v) => {
-                let name = args
-                    .get(1)
-                    .map_or_else(String::new, |&a| setting_name(prog, a));
-                let mut whole = String::new();
-                write_expr(prog, e, &mut whole);
+                let text = |i: usize| {
+                    args.get(i)
+                        .map_or_else(String::new, |&a| setting_name(prog, a))
+                };
+                let name = text(1);
+                let identity = format!("{}\u{0}{}\u{0}{name}", catalog().value(*v).ident, text(0));
                 out.push(SettingRef {
                     rule,
                     src,
                     name,
-                    whole,
+                    identity,
                 });
             }
             // Pushed in reverse, so the first argument is looked at first.
@@ -647,6 +663,22 @@ mod tests {
         let rep = repeated_settings(&r);
         assert_eq!(rep.len(), 1);
         assert!(rep[0].same);
+    }
+
+    #[test]
+    fn a_repeat_is_paired_with_its_own_setting() {
+        let a =
+            "Workshop Setting Integer(Custom String(\"c\"), Custom String(\"N\"), 0, 0, 100, 0)";
+        let b = "Workshop Setting Toggle(Custom String(\"c\"), Custom String(\"n\"), True, 0)";
+        let (_, r) = refs(&format!(
+            "\t\tGlobal.a = {a};\n\t\tGlobal.a = {b};\n\t\tGlobal.a = {b};"
+        ));
+        let rep = repeated_settings(&r);
+        assert_eq!(rep.len(), 2);
+        assert!(!rep[0].same);
+        assert_eq!(rep[0].first.name, "N");
+        assert!(rep[1].same);
+        assert_eq!(rep[1].first.name, "n");
     }
 
     #[test]

@@ -203,7 +203,8 @@ see [language.md](language.md#closure-parameters)).
 | E0503 | cannot load module `…`: … |
 | E0505 | internal error: `…` runs in a `left` rule and keeps a value on the player who left. The compiler checks its own output for this; please report it. |
 | E0506 | subroutine `…` is defined by more than one rule. The game refuses such a text at import ("Multiple rules define the same subroutine", seen 2026-12-17). Reported at the second rule's head, the first as a secondary label. Checked for Workshop text as read and as compiled, OverPy (`def f():` written twice) and, as a check of its own output, OverRust; a `disabled` rule counts |
-| E0507 | Workshop setting "…" is written at more than one place; or two different Workshop settings are named "…"; or settings "…" and "…" have the same name, ignoring case and spacing. The game refuses such a text at import ("Each Workshop Setting may only be referenced once and must have a unique Name (ignoring case and spacing)", seen 2026-12-17). Read the setting at one place into a global variable and read the variable elsewhere. Checked on what the game is given: Workshop text as read and as compiled, OverPy and OverRust as compiled, so a setting written once in a function that is inlined into two rules is refused at the second |
+| E0507 | Workshop setting "…" is written at more than one place: one setting (the same kind, category and name, whatever its default, range or sort order) at two places. The game refuses such a text at import ("Each Workshop Setting may only be referenced once and must have a unique Name (ignoring case and spacing)", seen 2026-12-17). Read the setting at one place into a global variable and read the variable elsewhere. Checked on what the game is given: Workshop text as read and as compiled, OverPy and OverRust as compiled, so a setting written once in a function that is inlined into two rules is refused at the second |
+| W0512 | two different Workshop settings are named "…", or settings "…" and "…" have the same name, ignoring case and spacing. The game's message on refusing a text (2026-12-17) says names must be unique ignoring case and spacing, but five settings of different kinds all named "p1" imported on 2026-12-05 (an earlier build), and settings of one kind named alike but for case or spacing were never tried: the game may refuse the text. Reported once, as written. `#[allow(W0512)]` on the rule silences it |
 | E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
 | E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
@@ -216,7 +217,7 @@ see [language.md](language.md#closure-parameters)).
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
 | E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, a `settings` block holds a setting, value or list name the language's settings table lacks, or a decimal where that language's copies drop the decimal point, or the language gives the element the same name as another one that takes the same arguments (tr-TR `Hız` is both Speed Of and Velocity Of), so the text could not be read back as written; a Balanced Overwatch mode named like its base mode (de-DE `Eskorte`) reads back as the base mode, which the game holds it as, so it is refused and the base mode is written instead. The output would mix languages, or say something else, and the game would refuse it or misread it. A `settings` block is translated into the words the game's own copies write, except that a percentage is written `n%` in every language (the only form the game imports) and a mode or hero switch written `On` or `Off` takes the language's `On`/`Off` word, but only where a paste with that word has imported (fr-FR, it-IT, ko-KR, pl-PL, ru-RU); in the other languages such a switch is E0520 (the switch word is not proven to import). A switch written `Enabled` or `Disabled` is translated as copied, and the game refuses it on import wherever that word differs from its `Off`/`On` (English included). |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
-| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`), W0503 or W0114: `#[allow(W0605, W0608)]` |
+| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`), W0503, W0114 or W0512: `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | E0548 | a part that reads `Local Player` where the compiler would have to move it into a temporary global, to fix a nest (E0535) or a type the game refuses (E0536). The game accepts a local value only inside a visual or HUD action ("Local values may only be used in visual or HUD actions", seen 2026-12-10), never in a variable, so the compiler leaves it where it is written and refuses the statement. Compute the part that reads `local_player()` outside the nested or mistyped place, or write it directly in the HUD or visual action |
@@ -558,7 +559,7 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   subroutines. The readings and the
   probes that would settle the model are in `verify/rulesize/` and
   `docs/design/phase3-work-packages.md` (question 9).
-* **E0506**, **E0507**: seen in game on 2026-12-17 (game 2.26.0.1 -
+* **E0506**, **E0507**, **W0512**: seen in game on 2026-12-17 (game 2.26.0.1 -
   156318.1): a paste with one subroutine defined in two rules, and one
   with one Workshop setting written at six places, were refused at import
   with the words quoted above; `check` passed both. Fidelity ledger:
@@ -569,13 +570,15 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   the optimiser's merging of two reads in one rule into one temporary is
   taken, and `--no-opt` of the same source can be refused. A test's build
   (`overrust test`, `compile --test`) is not checked. Not tried in game,
-  and assumed: a `disabled` rule, action or condition counts as written;
-  a name is compared with every other setting's, whatever its category
-  and kind; spacing is any white space. The name rule rests on the game's
-  message only: the locale probe of 2026-12-05 (an earlier game build)
-  imported five settings of different kinds all named "p1"
-  (`verify/locale/4-values.ow`, which `check` now refuses), so either
-  the rule is newer than that build or it does not reach across kinds.
+  and assumed: a `disabled` rule, action or condition counts as written.
+  Only the repeat of one setting is measured, so only it is an error. The
+  name rule rests on the game's message alone, and the locale probe of
+  2026-12-05 (an earlier game build) imported five settings of different
+  kinds all named "p1" in one category (`verify/locale/4-values.ow`):
+  either the rule is newer than that build or it does not reach across
+  kinds. Two settings named alike are therefore W0512, a warning (ledger
+  `import.setting-name-unique`), compared with every other setting's name
+  whatever its category and kind, spacing being any white space.
 * **W0601**: a Workshop loop that iterates many times without waiting
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not

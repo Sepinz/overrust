@@ -1,10 +1,12 @@
 //! What the game wants written once (sitting 2026-12-17, game
 //! 2.26.0.1 - 156318.1): a subroutine defined by one rule (E0506), and a
-//! Workshop setting written at one place, under a name no other setting
-//! has ignoring case and spacing (E0507). Checked for Workshop text as
-//! read and as compiled, for OverPy, and for OverRust as compiled: a
-//! setting written once in the source can still be written twice by
-//! inlining.
+//! Workshop setting (kind, category and name) written at one place
+//! (E0507). Two different settings named alike ignoring case and spacing
+//! are a warning (W0512): the game's message says they are refused, but
+//! five of different kinds named alike imported on 2026-12-05. Checked for
+//! Workshop text as read and as compiled, for OverPy, and for OverRust as
+//! compiled: a setting written once in the source can still be written
+//! twice by inlining.
 
 use overrust_compiler::{Compilation, Options, compile_program, compile_str};
 use overrust_syntax::{Diagnostics, SourceMap};
@@ -18,6 +20,10 @@ fn codes(c: &Compilation) -> Vec<&'static str> {
         .filter(|d| d.severity == overrust_syntax::diag::Severity::Error)
         .map(|d| d.code)
         .collect()
+}
+
+fn warnings(c: &Compilation, code: &str) -> usize {
+    c.diags.list.iter().filter(|d| d.code == code).count()
 }
 
 fn settings_in(out: &str) -> usize {
@@ -197,7 +203,7 @@ fn settings_in_two_rules_are_refused() {
 }
 
 #[test]
-fn names_alike_but_for_case_and_spacing_are_refused() {
+fn names_alike_but_for_case_and_spacing_are_a_warning() {
     let other = r#"Workshop Setting Toggle(Custom String("d"), Custom String("s1Value"), True, 0)"#;
     let t = text(&rule(
         "r",
@@ -206,18 +212,30 @@ fn names_alike_but_for_case_and_spacing_are_refused() {
         &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};"),
     ));
     let c = ow(&t);
-    assert_eq!(codes(&c), ["E0507"]);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert!(c.output.is_some());
+    // Said once, as read: not again for the compiled program.
+    assert_eq!(warnings(&c, "W0512"), 1, "{:?}", c.diags.list);
+    let d = c.diags.list.iter().find(|d| d.code == "W0512").unwrap();
     assert!(
-        c.diags.list[0]
-            .message
+        d.message
             .contains("\"S1 value\" and \"s1Value\" have the same name, ignoring case and spacing"),
         "{}",
-        c.diags.list[0].message
+        d.message
+    );
+    // Both readings are cited.
+    assert!(
+        d.notes
+            .iter()
+            .any(|n| n.contains("2026-12-17") && n.contains("2026-12-05")),
+        "{:?}",
+        d.notes
     );
 }
 
 #[test]
-fn two_settings_of_one_name_are_refused() {
+/// The 2026-12-05 locale probe imported five kinds named alike: a warning.
+fn two_settings_of_one_name_and_two_kinds_are_a_warning() {
     let other =
         r#"Workshop Setting Real(Custom String("c"), Custom String("S1 value"), 5, 0, 100, 0)"#;
     let t = text(&rule(
@@ -227,14 +245,57 @@ fn two_settings_of_one_name_are_refused() {
         &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};"),
     ));
     let c = ow(&t);
-    assert_eq!(codes(&c), ["E0507"]);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0512"), 1);
     assert!(
-        c.diags.list[0]
+        c.diags.list.iter().any(|d| d
             .message
-            .contains("two different Workshop settings are named \"S1 value\""),
-        "{}",
-        c.diags.list[0].message
+            .contains("two different Workshop settings are named \"S1 value\"")),
+        "{:?}",
+        c.diags.list
     );
+}
+
+/// One setting is its kind, category and name: written again with another
+/// default, range or sort order, it is still written twice.
+#[test]
+fn the_same_setting_with_another_default_is_refused() {
+    let other =
+        r#"Workshop Setting Integer(Custom String("c"), Custom String("S1 value"), 7, 0, 50, 2)"#;
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};"),
+    ));
+    assert_eq!(codes(&ow(&t)), ["E0507"]);
+}
+
+/// A repeat is told as one even after another setting named alike.
+#[test]
+fn a_repeat_after_a_name_clash_is_still_refused() {
+    let other =
+        r#"Workshop Setting Toggle(Custom String("c"), Custom String("s1 VALUE"), True, 0)"#;
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {other};\n\t\tGlobal.b = {other};"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0512"), 1);
+}
+
+/// The locale probe that imported on 2026-12-05 passes `check`, with the
+/// warning only.
+#[test]
+fn the_locale_probe_of_2026_12_05_passes_with_warnings() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify/locale/4-values.ow");
+    let c = ow(&std::fs::read_to_string(path).unwrap());
+    assert!(codes(&c).is_empty(), "{:?}", codes(&c));
+    assert_eq!(warnings(&c, "W0512"), 4);
+    assert!(c.output.is_some());
 }
 
 #[test]
@@ -378,21 +439,30 @@ rule "two" { a = S + 1; }
 }
 
 #[test]
-fn names_alike_in_source_are_refused_at_the_second() {
+fn names_alike_in_source_are_a_warning_at_the_second() {
     let src = r#"global a: Number = 0;
 global b: Bool = false;
 rule "one" { a = workshop_setting_integer("c", "Round Time", 5, 0, 100, 0); }
 rule "two" { b = workshop_setting_toggle("d", "roundtime", true, 0); }
 "#;
     let c = ovr(src);
-    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
-    let d = &c.diags.list[0];
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0512"), 1);
+    let d = c.diags.list.iter().find(|d| d.code == "W0512").unwrap();
     assert!(
         d.message.contains("\"Round Time\" and \"roundtime\""),
         "{}",
         d.message
     );
     assert!(src[d.span.lo as usize..d.span.hi as usize].starts_with("b = "));
+    // `#[allow(W0512)]` on the rule silences it.
+    let allowed = src.replace("rule \"two\"", "#[allow(W0512)]\nrule \"two\"");
+    let c = ovr(&allowed);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0512"), 0, "{:?}", c.diags.list);
+    // On the other rule it does not.
+    let elsewhere = src.replace("rule \"one\"", "#[allow(W0512)]\nrule \"one\"");
+    assert_eq!(warnings(&ovr(&elsewhere), "W0512"), 1);
 }
 
 /// A test's build is run, not pasted: a setting both the mode and a test

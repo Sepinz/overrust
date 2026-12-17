@@ -668,7 +668,14 @@ fn compile_full(
     // A test's build is run, not pasted: what it shares with the mode
     // (a setting both read) is not a repeat.
     if opts.test.is_none() {
-        unique::check(&prog, &prog.rules, None, unique::Stage::Source, &mut diags);
+        unique::check(
+            &prog,
+            &prog.rules,
+            None,
+            unique::Stage::Source,
+            &lowered.allows,
+            &mut diags,
+        );
     }
     let debug = opts
         .debug_info
@@ -1105,6 +1112,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         &prog.rules,
         Some(&prog.reading),
         unique::Stage::Read,
+        &[],
         &mut diags,
     );
     // What the reader noted describes the program as read: the passes below
@@ -1169,6 +1177,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             &prog.rules,
             None,
             unique::Stage::Compiled,
+            &[],
             &mut diags,
         );
     }

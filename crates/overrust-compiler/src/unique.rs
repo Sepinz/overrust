@@ -1,17 +1,22 @@
 //! What the game wants written once, checked before a program is given
 //! out: each subroutine defined by one rule (E0506), and each Workshop
-//! setting written at one place, under a name no other setting has
-//! ignoring case and spacing (E0507). The game refuses a text that breaks
-//! either at import (sitting 2026-12-17, game 2.26.0.1 - 156318.1; ledger
-//! entries `import.subroutine-unique` and `import.setting-unique`).
+//! setting (kind, category and name) written at one place (E0507). The
+//! game refused a text that broke either at import (sitting 2026-12-17,
+//! game 2.26.0.1 - 156318.1; ledger entries `import.subroutine-unique` and
+//! `import.setting-unique`). Two different settings whose names are alike
+//! ignoring case and spacing are a warning (W0512): the game's message
+//! says such names are refused, but five settings of different kinds
+//! named alike imported on 2026-12-05 (`import.setting-name-unique`).
 //!
 //! The check reads Workshop IR, so it is the same for every front end:
 //! OverRust source is checked as compiled, Workshop text as read and as
 //! compiled, OverPy as its front end lowered it and as compiled.
 
-use overrust_syntax::{Diagnostic, Diagnostics, Span};
+use crate::analysis::Allow;
+use overrust_syntax::{Diagnostic, Diagnostics, Severity, Span};
 use overrust_workshop::check::{
-    SettingRef, SettingRepeat, repeated_settings, setting_refs, subroutines_defined_twice,
+    NAME_CLASH, SettingRef, SettingRepeat, repeated_settings, setting_refs,
+    subroutines_defined_twice,
 };
 use overrust_workshop::ir::{Program, Reading, Rule, Src, SubIdx};
 
@@ -34,15 +39,23 @@ pub(crate) enum Stage {
 
 /// Reports what `rules` of `prog` write more than once. `reading` is the
 /// reading of a program read from text (its rule heads and what the IR
-/// drops). Returns whether anything was reported.
+/// drops). `allows` are the `#[allow]`s of OverRust source: W0512 is
+/// silenced in a rule they cover. Returns whether an error was reported.
 pub(crate) fn check(
     prog: &Program,
     rules: &[Rule],
     reading: Option<&Reading>,
     stage: Stage,
+    allows: &[Allow],
     diags: &mut Diagnostics,
 ) -> bool {
-    let before = diags.list.len();
+    let errors = |d: &Diagnostics| {
+        d.list
+            .iter()
+            .filter(|x| x.severity == Severity::Error)
+            .count()
+    };
+    let before = errors(diags);
     let rule_at = |i: usize| -> Span {
         rules[i]
             .origin
@@ -59,9 +72,14 @@ pub(crate) fn check(
         diags.push(at.subroutine(sub, first, again));
     }
     for r in repeated_settings(&setting_refs(prog, rules, reading)) {
-        diags.push(at.setting(&r));
+        if r.same {
+            diags.push(at.setting(&r));
+        } else if stage != Stage::Compiled && !at.allowed(allows, &r.again) {
+            // Names do not change in compiling: said once, as read.
+            diags.push(at.name_clash(&r));
+        }
     }
-    diags.list.len() > before
+    errors(diags) > before
 }
 
 /// What a report needs to say where things are.
@@ -104,14 +122,33 @@ impl Places<'_> {
         d
     }
 
-    /// E0507 for a setting written again.
+    /// E0507 for a setting (its kind, category and name) written again.
     fn setting(&self, r: &SettingRepeat) -> Diagnostic {
-        let message = if r.same {
-            format!(
-                "Workshop setting \"{}\" is written at more than one place",
-                r.again.name
-            )
-        } else if r.first.name == r.again.name {
+        let message = format!(
+            "Workshop setting \"{}\" is written at more than one place",
+            r.again.name
+        );
+        let mut d = self
+            .pair(Diagnostic::error("E0507", message, self.place(&r.again)), r, "written")
+            .with_help(format!(
+                "the game refuses the text at import (\"{SETTING_REFUSAL}\", seen 2026-12-17)"
+            ))
+            .with_help(match self.stage {
+                Stage::Source => "read the setting at one place into a global variable, `global s: Number = workshop_setting_integer(..);`, and read the variable everywhere else",
+                _ => "read the setting at one place into a global variable, and read the variable everywhere else",
+            });
+        for (span, call) in inlined_at(self.prog, r.again.src) {
+            d = d.with_secondary(span, call);
+        }
+        if self.stage == Stage::Compiled {
+            d = d.with_note(BY_COMPILER);
+        }
+        d
+    }
+
+    /// W0512 for another setting named like an earlier one.
+    fn name_clash(&self, r: &SettingRepeat) -> Diagnostic {
+        let message = if r.first.name == r.again.name {
             format!(
                 "two different Workshop settings are named \"{}\"",
                 r.again.name
@@ -122,33 +159,42 @@ impl Places<'_> {
                 r.first.name, r.again.name
             )
         };
+        let mut d = self
+            .pair(Diagnostic::warning(NAME_CLASH, message, self.place(&r.again)), r, "named")
+            .with_note(format!(
+                "the game's message on refusing a text (2026-12-17) suggests it may be refused: \"{SETTING_REFUSAL}\"; but five settings of different kinds all named \"p1\" imported on 2026-12-05, and settings of one kind named alike but for case or spacing were never tried"
+            ))
+            .with_help("give each setting a name of its own");
+        if self.stage == Stage::Source {
+            d = d.with_help("or `#[allow(W0512)]` on the rule, if the names are meant");
+        }
+        d
+    }
+
+    /// `d` at `r.again`, labelled with its rule, and the first place.
+    fn pair(&self, d: Diagnostic, r: &SettingRepeat, said: &str) -> Diagnostic {
         let again = self.place(&r.again);
-        let mut d = Diagnostic::error("E0507", message, again)
-            .with_label(format!("in rule \"{}\"", self.rules[r.again.rule].name));
+        let d = d.with_label(format!("in rule \"{}\"", self.rules[r.again.rule].name));
         let first = self.place(&r.first);
-        let said = if r.same { "written" } else { "named" };
         let rule = &self.rules[r.first.rule].name;
-        d = if first != Span::DUMMY && first != again {
+        if first != Span::DUMMY && first != again {
             d.with_secondary(first, format!("first {said} here, in rule \"{rule}\""))
         } else {
             d.with_note(format!("first {said} in rule \"{rule}\""))
-        };
-        d = d
-            .with_help(format!(
-                "the game refuses the text at import (\"{SETTING_REFUSAL}\", seen 2026-12-17)"
-            ))
-            .with_help(match (r.same, self.stage) {
-                (false, _) => "give each setting a name of its own",
-                (true, Stage::Source) => "read the setting at one place into a global variable, `global s: Number = workshop_setting_integer(..);`, and read the variable everywhere else",
-                (true, _) => "read the setting at one place into a global variable, and read the variable everywhere else",
-            });
-        for (span, call) in inlined_at(self.prog, r.again.src) {
-            d = d.with_secondary(span, call);
         }
-        if self.stage == Stage::Compiled {
-            d = d.with_note(BY_COMPILER);
-        }
-        d
+    }
+
+    /// Whether an `#[allow(W0512)]` covers the place (its rule or the
+    /// statement).
+    fn allowed(&self, allows: &[Allow], r: &SettingRef) -> bool {
+        let at = [self.rules[r.rule].origin, Some(self.place(r))];
+        allows.iter().any(|&(sp, code)| {
+            code == NAME_CLASH
+                && at
+                    .iter()
+                    .flatten()
+                    .any(|o| *o != Span::DUMMY && sp.lo <= o.lo && o.lo < sp.hi)
+        })
     }
 
     /// Where a place is: its statement, or its rule for a condition.
