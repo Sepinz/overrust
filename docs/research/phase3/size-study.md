@@ -1005,3 +1005,19 @@ re-recorded (elements only; the default and speed rows did not move). Default
 goal byte-identical to `main` on 23/23 workloads, 48/48 corpus programs, 6/6
 `examples/` and 16/16 size examples, for each of the three builds (SHA-256 of
 the compiled text, in the script).
+
+### 10.11 After the merge of `phase3/dev` (`e6a89aa0`)
+
+`pack-strings` is out of `--goal size` (10.9) and `phase3/dev` is merged
+(`CHANGELOG.md` was the only conflict). On the merged build, against a build of
+`e6a89aa0`: the default goal's compiled text (SHA-256) is identical on 23/23
+workloads, 48/48 corpus programs, 7/7 `examples/` (dev added one) and 16/16
+size examples. `--goal size` against the default goal: corpus 561,626 of
+583,451, **-3.74%** (21,825 elements), none larger; 23 workloads 23,778 of
+37,250; size examples 2,124 of 2,166; examples 5,139 of 5,263. Work against
+the default goal +0.41%. Behaviour (default against `--goal size`, five
+worlds, 10 s) the same on all 94 programs; `overrust compare` the same on our
+46. Gate on the merged tree: fmt, clippy `-D warnings`, `cargo nextest run
+--workspace --cargo-profile ci` (1,951 tests, none failed), `std_costs --check`,
+the `web` profile build for `wasm32-wasip1`, and the doc tests all pass;
+`perf_baseline` did not move.
