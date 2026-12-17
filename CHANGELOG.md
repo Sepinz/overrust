@@ -155,6 +155,32 @@ version may change the language.
   cases in every mode, and tests/live_args.rs every argument of every
   such action.
 
+### Fixed: refused at import
+
+* **`check` and `compile` refuse two things the game refuses at import.**
+  Seen 2026-12-17 (game 2.26.0.1 - 156318.1), both passed by rc.5 `check`:
+  **E0506**, a subroutine defined by more than one rule ("Multiple rules
+  define the same subroutine"), and **E0507**, a Workshop setting written
+  at more than one place, or two settings whose names are the same
+  ignoring case and spacing ("Each Workshop Setting may only be referenced
+  once and must have a unique Name (ignoring case and spacing)"). Workshop
+  text is checked as read and as compiled, OverPy and OverRust as
+  compiled. OverRust could write a setting twice: a function that reads
+  one, called from two rules (or twice in one rule with `--no-opt`), or a
+  rule condition and an action that both read it; OverPy could too (a
+  macro used twice, a `def` written twice). They are now refused at the
+  place that repeats it; read the setting once into a global
+  (`global s: Number = workshop_setting_integer(..);`). A `const` cannot
+  hold a setting (E0312), the standard library reads none, and every
+  program that compiled before and has no such repeat compiles to the same
+  text (every tracked `.ovr` under `examples/`, `crates/*/tests/` and
+  `bench/size-examples/`, default goal and `--goal size`). The name rule rests on the game's message: a probe of
+  2026-12-05, on an earlier build, imported five settings of different
+  kinds named alike (`verify/locale/4-values.ow`, now refused).
+  `const-settings` (opportunity O7 of the size study: a setting written at
+  each read of the global that holds it) is impossible as specified.
+  Ledger: `import.subroutine-unique`, `import.setting-unique`.
+
 ### Added: warnings
 
 * **W0114: an argument the game keeps evaluating will not update.** Where

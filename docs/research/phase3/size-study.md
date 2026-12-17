@@ -1021,3 +1021,17 @@ worlds, 10 s) the same on all 94 programs; `overrust compare` the same on our
 --workspace --cargo-profile ci` (1,951 tests, none failed), `std_costs --check`,
 the `web` profile build for `wasm32-wasip1`, and the doc tests all pass;
 `perf_baseline` did not move.
+
+### 10.12 `const-settings` (O7) is impossible as specified
+
+O7 of the rc.5 opportunities draft (`docs/research/phase3/opportunities-rc5.md`
+on `phase3/opt-study`), `const-settings`, would read a global set once to a
+Workshop setting as the setting itself, writing the setting at each read and
+freeing the global (292 globals over 16 corpus programs). It needed the game
+to take one setting written at several places. It does not: the Q-S1 paste
+(`bench/ingame/facts3/qs1-settings.ow` on `phase3/sitting-prep`, one
+setting at six places) was refused at import on 2026-12-17 (game 2.26.0.1 - 156318.1): "Each Workshop
+Setting may only be referenced once and must have a unique Name (ignoring
+case and spacing)". So a setting is written at one place, and O7 is not
+pursued. `check` and `compile` now refuse a repeated setting (E0507; ledger
+`import.setting-unique`).
