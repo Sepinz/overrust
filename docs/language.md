@@ -30,7 +30,7 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes only analysis codes, `W06xx` (E0117 otherwise). See
+It takes analysis codes, `W06xx`, W0503 and W0114 (E0117 otherwise). See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 
@@ -109,8 +109,8 @@ as `return` is. A `match` on an option takes the arms `Some(name)`,
 `None` and `_`, one pattern each; as a value it needs both cases or `_`
 (E0489). `match` and `if let`, as statements or values, copy the option
 first where a statement can, so the name keeps what it held; in a
-condition or a closure they read it where it is. Neither gives a struct
-value yet (E0335).
+condition, a closure or an argument the game keeps evaluating they read
+it where it is. Neither gives a struct value yet (E0335).
 
 `if let` and `let .. else` copy the value first (one action), so the
 name keeps it whatever the body does to the option. `Some(x)` of a
@@ -292,7 +292,11 @@ counter, and it keeps its last value after the loop.
 * `match` is an expression too, and needs a `_` arm (E0489):
   `let speed = match round { 1 => 5, 2 | 3 => 8, _ => 10 };`. It compiles
   to nested `If-Then-Else`. A scrutinee that is not a plain variable is
-  stored in a temporary first, so it is computed once.
+  stored in a temporary first, so it is computed once, except in an
+  argument the game keeps evaluating (see
+  [below](#arguments-that-keep-evaluating)): there a temporary would
+  freeze it, so it is read again in each arm's test. Only a random
+  scrutinee is still stored there (and W0114 says it will not update).
 * A `match` on an enum or a `Bool` needs no `_` when its arms name every
   case: `match phase { Phase::Lobby => 1, Phase::Playing | Phase::Ended => 2 }`.
   The last arm is then taken without a test of its own, so a value that
@@ -926,11 +930,9 @@ it runs, so the compiler keeps this order itself:
 
 None of this costs anything in an expression whose operands make no such
 calls. Arguments of actions the game keeps re-evaluating (HUD text,
-effects, `chase_*`, the condition of `wait_until`; see below) stay live
-reads, as they must: a call with statements in one runs those statements
-once, before the action, and the rest of the argument is not copied to a
-temporary, so it reads the current values each time the game evaluates
-it.
+effects, `chase_*`, the condition of `wait_until`; see
+[below](#arguments-that-keep-evaluating)) stay live reads, as they must:
+none of the temporaries above is made there.
 
 ## Locals and variable slots
 
@@ -969,10 +971,36 @@ Workshop variable. The allocator keeps that cheap:
 
 `create_hud_text`, `create_effect`, `create_in_world_text`, `chase_*`,
 `start_*` and every action with a `reevaluation` argument read their
-arguments again on later ticks: `create_hud_text(header: format!("{}",
-score))` shows the score as it changes. The compiler knows this and never
-moves such an argument into a temporary variable. [The
-reference](reference/actions.md) marks these actions.
+arguments again on later ticks, and `wait_until` its condition:
+`create_hud_text(header: format!("{}", score))` shows the score as it
+changes. Which arguments, the action's re-evaluation option says
+(`HudReevaluation::VisibleTo` leaves the texts out); an action without one
+re-evaluates all its values. [The reference](reference/actions.md) marks
+these actions. The compiler keeps such an argument an expression that
+reads the current values:
+
+* No part of it is moved into a temporary variable: not an operand, not a
+  `match` scrutinee (each arm's test reads it again), not the option of an
+  `if let` or `match`.
+* A function called in it whose body can be written as one expression is
+  inlined as one: `let`s of values, early returns written
+  `if c { return a; }`, and a final value, `if`/`else`, `match` or
+  `if let` whose arms are values, become nested `If-Then-Else`. Its
+  parameters are read where the body reads them (substituted), never
+  copied into a variable, even a computed argument used twice: the game
+  computes it again, as it computes the whole argument again. So
+  `fn owner_name(o: Owner) -> String { return match o { .. }; }` in
+  `create_in_world_text(all_players(), owner_name(owner), ..)` follows
+  `owner`. Only a random argument (or `let`) read twice is drawn once
+  into a variable, as everywhere.
+* A value that needs actions before the action (a `#[subroutine]`, a
+  function with a loop, a `let mut` or other statements, a call that
+  changes a variable) is computed by those actions, once, when the action
+  runs, and the argument reads what they computed: it will not update.
+  W0114 says so, naming the argument. Compute such a value into a
+  variable that a rule keeps up to date, or write it as an expression.
+  An argument in `evaluate_once(..)`, one the re-evaluation option leaves
+  out, and `#[allow(W0114)]` on the rule or function, give no warning.
 
 ## Modules and packages
 

@@ -231,6 +231,11 @@ impl Lowerer<'_> {
         }) && self.local_only_since(stmts, m)
     }
 
+    /// The variables `stmts` write (a player variable for any player).
+    pub(crate) fn vars_written(&self, stmts: &[Stmt]) -> Vec<(VarScope, VarIdx)> {
+        Effects::of(self.sp, &self.b, stmts).vars
+    }
+
     /// Puts statements taken by [`Self::take_since`] back, unchanged.
     pub(crate) fn restore(&mut self, stmts: Vec<Stmt>) {
         if let Some(b) = self.blocks.last_mut() {

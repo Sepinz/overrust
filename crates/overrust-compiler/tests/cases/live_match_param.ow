@@ -1,0 +1,18 @@
+variables
+{
+	global:
+		0: owner
+}
+
+rule("make")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create In-World Text(All Players(All Teams), (Global.owner == 1) ? Custom String("Team 1") : ((Global.owner == 2) ? Custom String("Team 2") : Custom String("Nobody")), Vector(0, 0, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);
+	}
+}

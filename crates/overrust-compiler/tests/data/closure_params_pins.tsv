@@ -31,12 +31,12 @@ crates/overrust-compiler/tests/behaviour/fields_v03.ovr	0e040b1d11216120:2983	a8
 crates/overrust-compiler/tests/behaviour/generics.ovr	5fabfdf9c460dce5:13577	6f83c20c61f585b9:13619
 crates/overrust-compiler/tests/behaviour/init_joined.ovr	3ed80b2b711ac670:1949	5e3eefc38b80957a:1963
 crates/overrust-compiler/tests/behaviour/live.ovr	7e29b92dcbf07495:2145	f80e626ca503cb15:2152
-crates/overrust-compiler/tests/behaviour/live_v03.ovr	9914e550792a8460:2270	4eb90528dda9e128:2277
+crates/overrust-compiler/tests/behaviour/live_v03.ovr	32ea29a363edcec2:3792	8e6f758ff2cc1622:3799
 crates/overrust-compiler/tests/behaviour/match_exhaustive.ovr	5a3a3ea6bd08115e:5312	3cc3e83c022744be:5326
 crates/overrust-compiler/tests/behaviour/option.ovr	4ef4900cb380563f:8573	f7eb241c06d23e0e:8602
 crates/overrust-compiler/tests/behaviour/option_direct.ovr	490acee0d8efaa28:11457	e632cc074cc04a85:11530
 crates/overrust-compiler/tests/behaviour/option_match.ovr	17adcd8897fa27c6:6019	87075926486e9aee:6026
-crates/overrust-compiler/tests/behaviour/option_try.ovr	b11a95e57332b4c6:11707	00a656aa853be8ce:11721
+crates/overrust-compiler/tests/behaviour/option_try.ovr	d307d71bbebde365:12464	073822568d236115:12478
 crates/overrust-compiler/tests/behaviour/payload_enums.ovr	26bdab9bfc99ce1c:25351	81a48d656bbd3842:25379
 crates/overrust-compiler/tests/behaviour/places.ovr	c8710199fb095ceb:7850	84f7f62170cb07c7:7864
 crates/overrust-compiler/tests/behaviour/places_v03.ovr	5503979389aa5c09:5361	8dd8bf3becc892f3:5375
@@ -90,7 +90,7 @@ crates/overrust-compiler/tests/cases/omit_end.ovr	0e0097687885d7e8:907	b44c51a31
 crates/overrust-compiler/tests/cases/option.err.ovr	7dcee767743471fc:10210	7dcee767743471fc:10210
 crates/overrust-compiler/tests/cases/option_direct.ovr	5db673ebc9a2493c:2902	cec80896cf9fa530:2958
 crates/overrust-compiler/tests/cases/option_match.err.ovr	8a21a8c8c013c093:2484	8a21a8c8c013c093:2484
-crates/overrust-compiler/tests/cases/option_try.err.ovr	cf0a6092596da7f5:3224	cf0a6092596da7f5:3224
+crates/overrust-compiler/tests/cases/option_try.err.ovr	0209aa7e193a5915:3965	0209aa7e193a5915:3965
 crates/overrust-compiler/tests/cases/outline.ovr	f68a51ba72ee083d:1326	f68a51ba72ee083d:1326
 crates/overrust-compiler/tests/cases/parse.err.ovr	696e74f09ece39fe:346	696e74f09ece39fe:346
 crates/overrust-compiler/tests/cases/payload_enums.err.ovr	091474b60486715a:8303	091474b60486715a:8303

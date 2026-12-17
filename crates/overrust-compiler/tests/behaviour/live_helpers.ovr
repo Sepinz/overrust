@@ -1,0 +1,122 @@
+//! A helper called in an argument the game keeps evaluating stays live
+//! when its body can be written as one expression (C1): the parameter is
+//! read in place, not copied once into a variable. Run in the simulator
+//! in every optimisation mode (tests/simulate.rs): each chase follows the
+//! globals its helper reads after they change. A `#[subroutine]` needs
+//! actions first: its value is computed once (W0114, allowed here), and
+//! the chase keeps it. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+enum Owner {
+    None,
+    Team1,
+    Team2,
+}
+
+struct P {
+    a: Number,
+    b: Number,
+}
+
+global owner: Owner = Owner::None;
+global n: Number = 0;
+global who: Option<Player> = None;
+global a: Number = 0;
+global b: Number = 0;
+global c: Number = 0;
+global d: Number = 0;
+global e: Number = 0;
+global f: Number = 0;
+global done_at: Number = 0;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// C1's first repro: a `match` on a parameter bound to a global.
+fn level(o: Owner) -> Number {
+    return match o { Owner::Team1 => 10, Owner::Team2 => 20, Owner::None => 0 };
+}
+
+/// C1's second repro: an early `return` in an `if`.
+fn early(k: Number) -> Number {
+    if k == 1 { return 100; }
+    return 200;
+}
+
+/// A struct `if` / `else` and a `let` of it.
+fn pm(k: Number) -> P {
+    if k == 0 { P { a: 1, b: 2 } } else { P { a: k, b: 30 } }
+}
+
+fn total(k: Number) -> Number {
+    let q = pm(k);
+    q.a + q.b
+}
+
+/// An option tested with `if let`.
+fn present(o: Option<Player>) -> Number {
+    if let Some(_p) = o { 7 } else { 3 }
+}
+
+#[subroutine]
+fn ranked(k: Number) -> Number {
+    if k > 0 { return 50; }
+    return 5;
+}
+
+rule "Live" {
+    // After the players have joined: `all_players()` is empty before.
+    wait(1.2);
+    chase_global_var_at_rate(a, level(owner), 100000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(b, early(n), 100000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(c, total(n), 100000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(e, present(who), 100000, ChaseRateReevaluation::DestinationAndRate);
+    wait(0.1);
+    check(a == 0 && b == 200 && c == 3 && e == 3, "the first values");
+    owner = Owner::Team2;
+    n = 1;
+    who = Some(all_players()[0]);
+    wait(0.5);
+    check(a == 20, "a match on a parameter follows the global");
+    check(b == 100, "an early return follows the global");
+    check(c == 31, "a struct if follows the global");
+    check(e == 7, "an if let follows the global");
+    check(done_at > 1.2 && done_at < 1.9, "a wait_until condition with a helper follows the global");
+    stop_chasing_global_var(a);
+    stop_chasing_global_var(b);
+    stop_chasing_global_var(c);
+    stop_chasing_global_var(e);
+}
+
+rule "Waiter" {
+    wait(0.016);
+    wait_until(early(n) == 100, 3);
+    done_at = total_time_elapsed();
+}
+
+#[allow(W0114)]
+rule "Frozen" {
+    wait(0.016);
+    chase_global_var_at_rate(d, ranked(f), 100000, ChaseRateReevaluation::DestinationAndRate);
+    wait(0.1);
+    f = 1;
+    wait(0.5);
+    check(d == 5, "a subroutine's value is computed once");
+    stop_chasing_global_var(d);
+}
+
+rule "Report" {
+    wait(2.5);
+    if checks == 7 && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
