@@ -22,6 +22,24 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
+/// Saves `text` as `path` in one step, by renaming a finished file over it,
+/// as editors that save safely do. A plain write empties the file first, and
+/// a round that compiled the empty file in between is a different test.
+fn save(path: &Path, text: &str) {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text).unwrap();
+    let start = Instant::now();
+    // Windows refuses the rename while the watcher has the file open.
+    while let Err(e) = std::fs::rename(&tmp, path) {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "cannot save {}: {e}",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 struct Out {
     ok: bool,
     stdout: String,
@@ -202,19 +220,19 @@ fn watch_compiles_again_when_the_file_changes() {
     assert!(first.contains("rule"), "{first}");
 
     // A change that compiles writes the new output.
-    std::fs::write(&f, GOOD_TOO).unwrap();
+    save(&f, GOOD_TOO);
     w.wait_for("the second round", |s| s.matches("watch: ok").count() == 2);
     let second = std::fs::read_to_string(&out).unwrap();
     assert_ne!(first, second);
 
     // A change that does not compile reports it and leaves the output.
-    std::fs::write(&f, BAD).unwrap();
+    save(&f, BAD);
     let err = w.wait_for("the failed round", |s| s.contains("watch: failed"));
     assert!(err.contains("cannot find function `nope`"), "{err}");
     assert_eq!(std::fs::read_to_string(&out).unwrap(), second);
 
     // And fixing it compiles again.
-    std::fs::write(&f, GOOD).unwrap();
+    save(&f, GOOD);
     w.wait_for("the fixed round", |s| s.matches("watch: ok").count() == 3);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), first);
 }
