@@ -348,6 +348,13 @@ fn rapid_edits_end_with_the_diagnostics_of_the_last_text() {
         version += 1;
         let text = program(30, kind);
         l.change(&u, &text, version);
+        // The answer for the last text first (a check may wait up to the
+        // 400 ms debounce, and run long on a loaded machine), then any
+        // late answer for an older text.
+        assert!(
+            l.wait_for(&u, version, Duration::from_secs(20)).is_some(),
+            "kind {last}: no answer for the last text"
+        );
         let all = l.settle(Duration::from_millis(400));
         let mine: Vec<&Published> = all.iter().filter(|p| p.0 == u).collect();
         let final_one = mine.last().unwrap();
