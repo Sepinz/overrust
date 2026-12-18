@@ -736,6 +736,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     if cmd == Command::Stats && (by_function || variables || cost_json) {
         opts.account = true;
     }
+    // A run of the unoptimised build is never given out.
+    if cmd == Command::Simulate && !opts.optimize {
+        opts.unshipped = true;
+    }
     Ok(Parsed::Run(Box::new(Args {
         cmd,
         input,

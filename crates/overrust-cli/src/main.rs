@@ -590,8 +590,10 @@ fn run(args: &Args) -> ExitCode {
                 eprintln!("error: `explain` needs a file, not standard input");
                 return ExitCode::from(2);
             }
+            // Baselines to compare with, never given out.
             let plain = Options {
                 optimize: false,
+                unshipped: true,
                 ..args.opts
             };
             let r = compile_file(&args.input, plain, args.flags).and_then(|(p, psm)| {
@@ -715,6 +717,7 @@ fn compare(
         let lang = Language::detect(p, &text);
         let opts = Options {
             optimize: !no_opt && lang != Language::Workshop,
+            unshipped: no_opt,
             debug_info: lang == Language::OverRust,
             ..Options::default()
         };
@@ -1352,6 +1355,11 @@ fn explain_without(
     if !opts.optimize {
         return Ok(Vec::new());
     }
+    // Baselines to compare with, never given out.
+    let opts = Options {
+        unshipped: true,
+        ..opts
+    };
     let mut out = Vec::new();
     for p in overrust_compiler::passes::PASSES {
         if opts.passes.is_on(p.name) {

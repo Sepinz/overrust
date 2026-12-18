@@ -2153,7 +2153,12 @@ impl<'a> Lowerer<'a> {
                     let n = self.name(id.sym).to_string();
                     overrust_workshop::analysis::CODES
                         .iter()
-                        .chain(&[overrust_workshop::rule_size::WARNING_CODE, live::FROZEN])
+                        .chain(&[
+                            overrust_workshop::rule_size::WARNING_CODE,
+                            live::FROZEN,
+                            overrust_workshop::check::NAME_CLASH,
+                            overrust_workshop::check::DISABLED_REPEAT,
+                        ])
                         .find(|c| c.eq_ignore_ascii_case(&n))
                         .copied()
                 }
@@ -2163,14 +2168,16 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}",
+                        "{}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
-                        live::FROZEN
+                        live::FROZEN,
+                        overrust_workshop::check::NAME_CLASH,
+                        overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503 or W0114",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0114, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));

@@ -239,6 +239,8 @@ pub fn prepare(
     let root = sm.add(path.to_string(), text);
     let opts = |test| Options {
         optimize: target.optimize,
+        // The unoptimised build is run, never given out.
+        unshipped: !target.optimize,
         goal: target.goal,
         experimental: target.experimental,
         debug_info: true,

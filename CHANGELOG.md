@@ -155,6 +155,47 @@ version may change the language.
   cases in every mode, and tests/live_args.rs every argument of every
   such action.
 
+### Fixed: refused at import
+
+* **`check` and `compile` refuse two things the game refuses at import.**
+  Seen 2026-12-17 (game 2.26.0.1 - 156318.1), both passed by rc.5 `check`:
+  **E0506**, a subroutine defined by more than one rule ("Multiple rules
+  define the same subroutine"), and **E0507**, one Workshop setting (kind,
+  category and name) written at more than one place ("Each Workshop
+  Setting may only be referenced once and must have a unique Name
+  (ignoring case and spacing)"). Workshop
+  text is checked as read and as compiled, OverPy and OverRust as
+  compiled. OverRust could write a setting twice: a function that reads
+  one, called from two rules (or twice in one rule with `--no-opt`), or a
+  rule condition and an action that both read it; OverPy could too (a
+  macro used twice, a `def` written twice). They are now refused at the
+  place that repeats it; read the setting once into a global
+  (`global s: Number = workshop_setting_integer(..);`). A `const` cannot
+  hold a setting (E0312), the standard library reads none, and every
+  program that compiled before and has no such repeat compiles to the same
+  text (every tracked `.ovr` under `examples/`, `crates/*/tests/` and
+  `bench/size-examples/`, default goal and `--goal size`).
+  **W0512** warns of two different settings whose names are the same
+  ignoring case and spacing: the game's message says they are refused, but
+  a probe of 2026-12-05, on an earlier build, imported five settings of
+  different kinds named alike (`verify/locale/4-values.ow`, which passes
+  `check` with the warning), and one kind named alike but for case or
+  spacing was never tried. `#[allow(W0512)]` takes it.
+  Both refusals were seen of enabled code, so both errors need every place
+  involved enabled; a repeat with a disabled rule, action or condition is
+  **W0513**, a warning that says it was never tried (`#[allow(W0513)]`
+  takes it). OverPy projects define a subroutine again with `@Disabled`
+  (156 of the 1,972 OverPy corpus files): they warn and compile as before.
+  Builds only looked at are not checked: a test's build, `explain`'s
+  baselines, the editor's unoptimised costs, and `simulate`, `debug`,
+  `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
+  The editor checks OverPy programs as `check` does. In Workshop text the
+  report underlines the whole action.
+  `const-settings` (opportunity O7 of the size study: a setting written at
+  each read of the global that holds it) is impossible as specified.
+  Ledger: `import.subroutine-unique`, `import.setting-unique`,
+  `import.setting-name-unique`, `import.unique-disabled`.
+
 ### Added: warnings
 
 * **W0114: an argument the game keeps evaluating will not update.** Where

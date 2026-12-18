@@ -937,7 +937,12 @@ impl<W: Write> Server<W> {
             // An OverPy project: its main file and everything it includes.
             let mut d = Diagnostics::new();
             let mut load = |p: &Path| seen.load(p).map_err(|e| e.to_string());
-            overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
+            let prog = overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
+            // What `check` reports of it as well: it compiles nothing
+            // after an error.
+            if !d.has_errors() {
+                overrust_compiler::check_import(&prog, &mut d);
+            }
             d
         } else {
             // Heuristic findings too: the editor shows them as hints.
@@ -1006,6 +1011,7 @@ impl<W: Write> Server<W> {
         let optimised = build(Options::default())?;
         let plain = build(Options {
             optimize: false,
+            unshipped: true,
             ..Options::default()
         })?;
         let c = Rc::new(Costs { optimised, plain });
