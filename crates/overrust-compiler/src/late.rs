@@ -66,10 +66,31 @@ pub type Work<'a> = &'a dyn Fn((&Program, &Program), u32) -> Option<(f64, f64)>;
 
 /// The most rules that run over the longer time, times its ticks, in one
 /// scenario: a profile or a measurement of more is not taken, and the first
-/// decision stands. The first profile is a twelfth of it; this is about 270
-/// rules' worth, a hundred milliseconds or less of simulation for each of
-/// the three runs (`runtime.ow`, with its 150, is under it).
+/// decision stands. The first profile is a twelfth of it; this is 266
+/// rules' worth, about 0.3 s of simulation at the cap for each of the three
+/// runs (measured; `runtime.ow`, with its 150, is under it).
+///
+/// Over the cap the decision of the first profile stands whole, and the
+/// moves in late code are not priced: a quality cliff, not a slope. On a
+/// probe of 270 rules sharing one variable the late rule reads, the
+/// extension made 10 hoists under the cap and 4 (the first profile's) over
+/// it. A program with a widely shared state variable (a phase, a round)
+/// that every rule writes will be over it however few of them are late.
 const MAX_RULE_TICKS: usize = 1_000_000;
+
+/// Rule-ticks the longer profile and the measurements have simulated, for
+/// tests of what a compile costs (a count, where time is noisy).
+static SIMULATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// See [`SIMULATED`].
+pub fn simulated() -> u64 {
+    SIMULATED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn count_simulated(p: &Program, keep: &[bool], runs: u64) {
+    let n = (slice::size(p, keep) as u64) * u64::from(LONGEST) * runs;
+    SIMULATED.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// Whether the rules `keep` names, of `p`, may be simulated over [`LONGEST`]
 /// ticks.
@@ -102,6 +123,7 @@ fn extended(p: &Program, ps: &[Profile], blind: &[usize], run: Run<'_>) -> Optio
     if !affordable(p, &keep) {
         return None;
     }
+    count_simulated(p, &keep, 1);
     let long = run(&slice::without(p, &keep), LONGEST);
     (long.len() == ps.len()).then(|| fill_unreached(ps, &long, &starts, since))
 }
@@ -206,6 +228,7 @@ fn not_worse(first: &Program, later: &Program, work: Work<'_>) -> bool {
         }
         (first, later)
     };
+    count_simulated(x, &vec![true; x.rules.len()], 2);
     // Less work, or the same work in fewer elements: a tie is not worth the
     // elements it costs.
     match work((x, y), LONGEST) {

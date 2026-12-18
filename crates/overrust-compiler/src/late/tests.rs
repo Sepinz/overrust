@@ -858,3 +858,82 @@ fn the_slice_for_the_longer_profile_holds_every_late_rule() {
     let more = extended(&p, &ps, &[1], &run).expect("late");
     assert!(more[0].counts[2].iter().any(|&n| n > 0), "rule c");
 }
+
+/// A rule for each player, with or without a filter, depends on who is
+/// there and as what: the rules that add bots, force heroes or move players
+/// are kept with it.
+#[test]
+fn a_rule_for_each_player_keeps_the_rules_that_change_the_players() {
+    for header in [
+        "Ongoing - Each Player; All; Ana;",
+        "Ongoing - Each Player; All; All;",
+    ] {
+        let p = program(&format!(
+            "rule(\"late\") {{ event {{ {header} }} actions {{ Wait(8, Ignore Condition); Global.y = 1; }} }}
+            rule(\"bot\") {{ event {{ Ongoing - Global; }} actions {{ Create Dummy Bot(Hero(Ana), Team 1, 0, Null, Null); }} }}
+            rule(\"force\") {{ event {{ Ongoing - Global; }} actions {{ Wait(10, Ignore Condition); Start Forcing Player To Be Hero(Host Player, Hero(Ana)); }} }}
+            rule(\"team\") {{ event {{ Ongoing - Global; }} actions {{ Move Player To Team(Host Player, Team 2, 0); }} }}
+            rule(\"calm\") {{ event {{ Ongoing - Global; }} actions {{ Global.n = 1; }} }}"
+        ));
+        assert_eq!(
+            slice::of(&p, &[1]),
+            [false, true, true, true, true, false],
+            "{header}"
+        );
+    }
+}
+
+/// The guard's slice is the union of both programs': a writer that only
+/// the later decision's differing rule reads is simulated (and `&&` of the
+/// two would not).
+#[test]
+fn the_guard_keeps_what_either_decision_depends_on() {
+    // Both programs are the same but for the first rule's action; the
+    // later reads `k`, which `writer` writes.
+    let text = |action: &str| {
+        program(&format!(
+            "rule(\"differ\") {{ event {{ Ongoing - Global; }} actions {{ {action} Wait(1, Ignore Condition); Loop If Condition Is True; }} }}
+            rule(\"writer\") {{ event {{ Ongoing - Global; }} actions {{ Global.k = 2; Wait(1, Ignore Condition); Loop If Condition Is True; }} }}
+            rule(\"other\") {{ event {{ Ongoing - Global; }} actions {{ Global.n = 1; Wait(1, Ignore Condition); Loop If Condition Is True; }} }}"
+        ))
+    };
+    let first = text("Global.y = 1;");
+    let mut later = first.clone();
+    // `Global.y = Global.k;`: the value is a read of variable 6, `k`.
+    let read = later.add(Expr::Global(overrust_workshop::ir::VarIdx(6)));
+    if let Stmt::Action { args, .. } = &mut later.rules[1].actions[0] {
+        args[1] = read;
+    }
+    assert_ne!(first.rules[1], later.rules[1]);
+    let seen = std::cell::RefCell::new(Vec::new());
+    let work = |(a, b): (&Program, &Program), _: u32| {
+        *seen.borrow_mut() = [a, b]
+            .iter()
+            .map(|p| p.rules.iter().map(|r| r.disabled).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+        Some((2.0, 1.0))
+    };
+    assert!(not_worse(&first, &later, &work));
+    let seen = seen.borrow();
+    // Rule 2 is `writer`: kept in both programs; rule 3, `other`, not.
+    assert!(!seen[0][2] && !seen[1][2], "{seen:?}");
+    assert!(seen[0][3] && seen[1][3], "{seen:?}");
+}
+
+/// The threshold: 266 rules over the longer time are simulated, 267 are not.
+#[test]
+fn the_cap_is_pinned() {
+    let rules = |n: usize| -> Program {
+        let one = "rule(\"r\") { event { Ongoing - Global; } actions { Global.n = 1; Wait(1, Ignore Condition); Loop If Condition Is True; } }";
+        program(&one.repeat(n))
+    };
+    // `program` adds a subroutine rule: n + 1 rules are kept below.
+    let at = |n: usize| {
+        let p = rules(n - 1);
+        let keep = vec![true; p.rules.len()];
+        assert_eq!(slice::size(&p, &keep), n);
+        affordable(&p, &keep)
+    };
+    assert!(at(266));
+    assert!(!at(267));
+}

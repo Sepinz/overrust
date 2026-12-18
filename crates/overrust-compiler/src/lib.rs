@@ -1475,6 +1475,13 @@ fn measure_work(
 }
 
 /// The envelope of `ps`, or none when no run went the whole way.
+/// Rule-ticks that the longer profile and the measured decisions have
+/// simulated in this process: a count to test the cost of a compile by.
+#[doc(hidden)]
+pub fn late_simulated_rule_ticks() -> u64 {
+    late::simulated()
+}
+
 pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }

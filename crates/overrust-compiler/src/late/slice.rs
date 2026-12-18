@@ -22,13 +22,24 @@
 //! * draw random numbers, if one of them does: the draws are one sequence.
 //!
 //! What the sliced rules cannot see, they cannot depend on: nothing else
-//! writes a variable they read, changes the world they read or moves the
-//! random generator under them. The scripted world (players joining, dying)
-//! is the same in both programs.
+//! writes a variable they read, changes the world they read (a rule for each
+//! player reads it: who is there, as which hero, in which team) or moves the
+//! random generator under them. What the script does (players joining and
+//! dying at set times) is the same with any rules, and is the same in both
+//! programs of a measurement.
+//!
+//! Whole-program limits of the simulator do not apply to a slice: its caps
+//! on actions and ticks, on effects and on array length are reached by the
+//! work of all the rules, and a slice does less. A program that the
+//! simulator stops over the longer time (it would be clipped, in `cost`) is
+//! profiled and measured in its slice to the end: the counts and the work
+//! are those of the rules that are in it, which is what is priced, and the
+//! guard compares the work of rules that run the same in both programs. The
+//! stop of the whole is not asked of the slice, as a run of 60 s stopped at
+//! 10 s would be: the first profile, of the whole program over 5 s, is.
 
 use super::{Var, VarSet, effects_of, reads_of, subroutine_rules};
 use crate::hoist::{is_random, reads_world, rule_effects};
-use overrust_catalog::catalog;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx};
 
 /// What the closure needs to know of a rule.
@@ -85,7 +96,7 @@ fn exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
     }
 }
 
-fn facts(p: &Program, r: &Rule, each_player: Option<overrust_catalog::EventId>) -> Facts {
+fn facts(p: &Program, r: &Rule) -> Facts {
     let mut f = Facts::default();
     let mut es: Vec<ExprId> = r.conditions.clone();
     exprs(&r.actions, &mut es);
@@ -104,18 +115,18 @@ fn facts(p: &Program, r: &Rule, each_player: Option<overrust_catalog::EventId>) 
     f.changes_world = world;
     let stmts: Vec<&Stmt> = r.actions.iter().collect();
     f.calls = effects_of(p, &stmts).1;
-    f.by_event = match &r.event {
-        EventHeader::Player { event, .. } => Some(*event) != each_player,
-        _ => false,
-    };
+    // A rule for each player runs for the players there are, with the hero,
+    // team and slot its filter names: it depends on what adds players
+    // (bots) and moves them (teams, forced heroes), as one started by an
+    // event does on what causes it.
+    f.by_event = matches!(r.event, EventHeader::Player { .. });
     f
 }
 
 /// The rules that the counts of `roots` (indices into `p.rules`) depend on,
 /// the roots included.
 pub fn of(p: &Program, roots: &[usize]) -> Vec<bool> {
-    let each = catalog().event_by_ident("ongoing_each_player");
-    let all: Vec<Facts> = p.rules.iter().map(|r| facts(p, r, each)).collect();
+    let all: Vec<Facts> = p.rules.iter().map(|r| facts(p, r)).collect();
     let subs = subroutine_rules(p);
     let mut keep = vec![false; p.rules.len()];
     for &i in roots {

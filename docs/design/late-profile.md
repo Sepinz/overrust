@@ -176,6 +176,23 @@ and the time doubles with the rules. Two things did it, each shown by a test.
   programs lose their outline decision from the longer profile (their slices
   are too big), and are as before this feature; outline is experimental.
 
+The cap is a cliff, not a slope. Over it the first profile's decision stands
+whole and the moves in late code are not priced at all: on a probe of 270
+rules that all write the variable the late rule reads, the extension made 10
+hoists under the cap and 4 over it. A program with one widely shared state
+variable (a phase, a round) that many rules write will be over it however few
+rules are late. A run at the cap costs about 0.3 s for each of the three runs
+(measured), not the 0.1 s first estimated. A rule for each player, filtered or
+not, keeps the rules that add or move players (bots, forced heroes, teams), as
+one started by a world event keeps those that change the world.
+
+The simulator's whole-program limits (actions, ticks, effects, array length)
+are reached by the work of all the rules, and a slice does less: a program the
+whole run would stop is profiled and measured in its slice to the end. What is
+priced is the work of the rules in the slice, which is what the counts and the
+guard compare; the clipping of the whole, which `cost` reports, is not asked of
+the slice (the first profile, over 5 s of the whole program, is).
+
 The measurement no longer skips scenarios. The version that did read the
 counts of the merged profile, in which a rule seen in one scenario and late in
 another keeps zeros in the other: a scenario the rule runs late in could be

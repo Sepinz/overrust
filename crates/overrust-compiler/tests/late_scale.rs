@@ -10,7 +10,7 @@
 //! The programs are Session 2's scale probe (`gen_scale.py` of the
 //! qualification of 89b99c17): `n` early rules that each count in an array
 //! element, `wait(8); go = 1`, and one rule `when go == 1` with a counted
-//! loop. Times are the least of two compiles, and the bounds leave room:
+//! loop. Times are the least of three compiles, and the bounds leave room:
 //! linear growth doubles with the rules, the failure grew 6-fold from 400 to
 //! 2,000 rules and 40-fold against a compile with no profile at all.
 
@@ -42,7 +42,7 @@ fn scale_program(n: usize) -> String {
     s
 }
 
-/// The least time of two compiles (seconds) and the output.
+/// The least time of three compiles (seconds) and the output.
 fn compile(n: usize, goal: Goal) -> (f64, String) {
     compile_src(&scale_program(n), goal)
 }
@@ -50,7 +50,7 @@ fn compile(n: usize, goal: Goal) -> (f64, String) {
 fn compile_src(src: &str, goal: Goal) -> (f64, String) {
     let mut least = f64::MAX;
     let mut out = String::new();
-    for _ in 0..2 {
+    for _ in 0..3 {
         let opts = Options {
             goal,
             ..Options::default()
@@ -63,25 +63,58 @@ fn compile_src(src: &str, goal: Goal) -> (f64, String) {
     (least, out)
 }
 
+/// The rule-ticks a compile simulated for the longer profile and the
+/// measured decisions, in this process (the two tests share it).
+fn simulated_by(f: impl FnOnce()) -> u64 {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let before = overrust_compiler::late_simulated_rule_ticks();
+    f();
+    overrust_compiler::late_simulated_rule_ticks() - before
+}
+
+/// What is simulated does not grow with the early rules: a few rules, not
+/// the thousands. The failure simulated every rule 3,750 ticks, three
+/// times, 22 million rule-ticks at 2,000 rules; the late rule and what it
+/// depends on are a few rules. A count, where a time is noisy.
 #[test]
-fn a_late_rule_does_not_make_the_compile_grow_faster_than_the_program() {
+fn a_late_rule_makes_the_compile_simulate_its_own_rules_only() {
     for goal in [Goal::Balanced, Goal::Speed] {
         for n in [400, 2000] {
-            // The same program with the loop starting at once: the profile
-            // of the first seconds (the part that is not this change's) is
-            // as long, and nothing is late.
-            let at_once = scale_program(n).replace("wait(8);", "wait(0.1);");
-            let (early, _) = compile_src(&at_once, goal);
-            let (late, _) = compile(n, goal);
-            // The failure was 2.3 times at 100 rules and 21 at 2,000. The
-            // allowance is for the work of finding that the loop is late
-            // and measuring what it costs, some milliseconds.
+            let src = scale_program(n);
+            let ticks = simulated_by(|| {
+                let opts = Options {
+                    goal,
+                    ..Options::default()
+                };
+                let (c, _) = compile_str("scale.ovr", &src, opts);
+                assert!(c.output.is_some());
+            });
+            // The late rule, the rule that starts it and the program's
+            // subroutine, for the profile and the two decisions: under 40
+            // rules' worth of 60 s, at any size.
+            assert!(ticks > 0, "{goal:?}, {n} rules: the longer profile ran");
             assert!(
-                late <= early * 1.6 + 0.03,
-                "{goal:?}, {n} rules: {late} s against {early} s"
+                ticks <= 40 * 3750,
+                "{goal:?}, {n} rules: {ticks} rule-ticks simulated"
             );
         }
     }
+}
+
+/// A loose check of the time as well, at the size where the failure was
+/// 25 times and noise is 2 or 3: the same program with the loop starting
+/// at once has the same first profile and nothing late.
+#[test]
+fn a_late_rule_does_not_make_the_compile_far_slower() {
+    let n = 2000;
+    let at_once = scale_program(n).replace("wait(8);", "wait(0.1);");
+    let (early, _) = compile_src(&at_once, Goal::Balanced);
+    let (late, _) = compile(n, Goal::Balanced);
+    assert!(
+        late <= early * 4.0 + 0.1,
+        "{late} s against {early} s with nothing late"
+    );
 }
 
 /// The late loop is still priced, at any size: the longer profile is not
