@@ -684,14 +684,23 @@ where
 
     fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
         let op = self.ops[v.0 as usize];
+        // A `shown_*` query's viewer. (Not match guards: `if let` guards
+        // need a newer Rust than the minimum supported, 1.88.)
+        if matches!(op, Op::Oracle)
+            && v == super::recurring::local_player()
+            && let Some(p) = self.shown_viewer
+        {
+            return Value::Player(p);
+        }
+        // `Evaluate Once` in what a `shown_*` query reads: as created.
+        if matches!(op, Op::First)
+            && !self.shown_once.is_empty()
+            && v == super::shown::evaluate_once()
+            && let Some(kept) = args.first().and_then(|&a| self.kept_once(a))
+        {
+            return kept;
+        }
         match op {
-            // A `shown_*` query's viewer.
-            Op::Oracle
-                if let Some(p) = self.shown_viewer
-                    && v == super::recurring::local_player() =>
-            {
-                Value::Player(p)
-            }
             Op::Oracle => {
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
@@ -782,15 +791,6 @@ where
                 };
                 self.give_args(vals);
                 r
-            }
-            // `Evaluate Once` in what a `shown_*` query reads: as created.
-            Op::First
-                if !self.shown_once.is_empty()
-                    && v == super::shown::evaluate_once()
-                    && let Some(&a) = args.first()
-                    && let Some(kept) = self.kept_once(a) =>
-            {
-                kept
             }
             // `Evaluate Once` in a creation a query may read: recorded.
             Op::First
