@@ -124,6 +124,26 @@ mod tests {
         );
     }
 
+    /// A lone `\r` ends a line for the lexer, so the printer must not
+    /// join the comments on either side of it into one (a `//!` line
+    /// with a classic Mac line end failed `fmt`).
+    #[test]
+    fn a_lone_carriage_return_separates_comments() {
+        for src in [
+            "//! a\r//! b\nglobal x: Number = 0;\n",
+            "// a\r// b\nglobal x: Number = 0;\n",
+            "global x: Number = 0; // a\r// b\n",
+            "// a\r\r// b\nglobal x: Number = 0;\n",
+        ] {
+            let out = fmt(src);
+            let again = fmt(&out);
+            assert_eq!(out, again, "{src:?}");
+            assert_eq!(out.matches("//").count(), 2, "{src:?} -> {out:?}");
+        }
+        let blank = fmt("// a\r\r// b\nglobal x: Number = 0;\n");
+        assert!(blank.starts_with("// a\n\n// b\n"), "{blank:?}");
+    }
+
     #[test]
     fn comments_stay_where_they_were() {
         same(
