@@ -762,6 +762,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     once_seen: Option<Vec<(crate::ir::ExprId, Value)>>,
     /// `Outcome::waiting`, set when the run ends.
     waiting: Vec<(usize, f64)>,
+    /// `Profile::parked`, set when the run ends.
+    parked: Vec<(usize, f64)>,
     /// While re-evaluating an entity keyed by variables: the variables
     /// read (`recurring::var_key`).
     traced: Option<Vec<u32>>,
@@ -1007,6 +1009,12 @@ pub struct Profile {
     pub patterns: Vec<BTreeMap<u32, u64>>,
     /// Simulated seconds the counts cover.
     pub seconds: f64,
+    /// Rules with a thread in a timed `Wait` when the run ended (not a
+    /// `Wait Until`, which an event ends), in rule order, with the second
+    /// the wait ends: what such a rule does after the last action that ran
+    /// first runs then, later than the counts reach. Of an envelope, the
+    /// first profile's.
+    pub parked: Vec<(usize, f64)>,
 }
 
 /// How a rule condition behaved: checks, values evaluated, and checks it
@@ -1058,6 +1066,7 @@ pub fn profile_counts(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
         low: counts.clone(),
         counts,
         seconds,
+        parked: std::mem::take(&mut sim.parked),
         ..Profile::default()
     };
     (sim.outcome(), prof)
@@ -1098,6 +1107,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
         conditions,
         patterns,
         seconds,
+        parked: std::mem::take(&mut sim.parked),
     };
     (sim.outcome(), prof)
 }
@@ -1272,6 +1282,7 @@ where
             }
         }
         sim.waiting = still_waiting(&instances, sim.tick);
+        sim.parked = still_parked(&instances);
         None
     }
 }
@@ -1296,6 +1307,31 @@ fn still_waiting(instances: &[Instance], last: u32) -> Vec<(usize, f64)> {
         }
     }
     w.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    w.into_iter()
+        .map(|(r, wake)| (r, f64::from(wake) * TICK))
+        .collect()
+}
+
+/// The rules with a thread in a timed `Wait` at the end of the run (a rule
+/// that ended, or waits for a condition, has none), each once, with the
+/// second its wait ends (the latest, if it has several threads), in rule
+/// order.
+fn still_parked(instances: &[Instance]) -> Vec<(usize, f64)> {
+    let mut w: Vec<(usize, u32)> = Vec::new();
+    for x in instances {
+        let Some(t) = x
+            .thread
+            .as_ref()
+            .filter(|t| !matches!(t.wait, Wait::Until { .. }))
+        else {
+            continue;
+        };
+        match w.iter_mut().find(|(r, _)| *r == x.rule) {
+            Some((_, wake)) => *wake = (*wake).max(t.wake),
+            None => w.push((x.rule, t.wake)),
+        }
+    }
+    w.sort_unstable_by_key(|&(r, _)| r);
     w.into_iter()
         .map(|(r, wake)| (r, f64::from(wake) * TICK))
         .collect()
@@ -1519,6 +1555,7 @@ where
             shown_once: Box::default(),
             once_seen: None,
             waiting: Vec::new(),
+            parked: Vec::new(),
             traced: None,
             apart: false,
             chases: Vec::new(),

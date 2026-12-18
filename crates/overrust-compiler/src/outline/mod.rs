@@ -99,6 +99,15 @@ const RULE_COST: u32 = 1;
 /// at run time when a profile is given. Returns how many subroutines were
 /// added.
 pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
+    outline_seen(p, profile, rate).0
+}
+
+/// [`outline`], and the rules (indices into `p.rules` before it) with an
+/// occurrence of a sequence it outlined that the profile never ran (no
+/// entry, in any scenario): its calls were priced as free there, which is
+/// known only for code the profile reached. None without a profile or at
+/// rate 0, where calls are free anyway.
+pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (usize, Vec<usize>) {
     let mut kinds = Kinds::of(p);
     let sp = overrust_workshop::Special::get();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
@@ -112,10 +121,14 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         })
         .collect();
     let mut added = 0;
+    let mut blind: Vec<usize> = Vec::new();
     while p.subroutine_names.len() < MAX_SUBROUTINES {
         let Some(found) = best_candidate(p, &weights, &kinds, seconds, rate) else {
             break;
         };
+        if profile.is_some() && rate > 0.0 {
+            blind.extend(&found.unseen);
+        }
         let best = &found.seq;
         let sub_reads = if found.touched == 0 {
             0
@@ -189,7 +202,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         kinds.graph(p);
         added += 1;
     }
-    added
+    (added, blind)
 }
 
 /// Finds the sequence whose outlining saves the most: elements, less the
@@ -204,7 +217,15 @@ fn best_candidate(
     let counter = Counter::new(p);
     let mut blocks: Blocks = Vec::new();
     let sp = overrust_workshop::Special::get();
-    let infos: Vec<RuleInfo> = p.rules.iter().map(|r| RuleInfo::new(p, r, kinds)).collect();
+    let infos: Vec<RuleInfo> = p
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(index, r)| RuleInfo {
+            index,
+            ..RuleInfo::new(p, r, kinds)
+        })
+        .collect();
     let sub_reads = kinds.sub_reads(p);
     for ((r, w), info) in p.rules.iter().zip(weights).zip(&infos) {
         // A rule that jumps by counting actions keeps its layout.
@@ -256,6 +277,7 @@ fn best_candidate(
         }
         Best {
             seq,
+            unseen: g.unseen.clone(),
             need: g.need,
             class: g.class,
             touched,
@@ -270,6 +292,8 @@ fn best_candidate(
 /// The sequence chosen, and what limits where it may be used.
 struct Best {
     seq: Vec<Stmt>,
+    /// The rules with an occurrence of it that the profile never entered.
+    unseen: Vec<usize>,
     /// The event values it reads, and the class of rules that may share it.
     need: u32,
     class: u64,
@@ -288,6 +312,8 @@ struct Best {
 /// What a rule reads of the `Last ...` values.
 struct RuleInfo<'a> {
     rule: &'a Rule,
+    /// Its place in the program's rules (0 where not asked).
+    index: usize,
     /// Per kind, the statements of the rule that read it.
     totals: Counts,
     /// How deep calls reach the rule (0 for a rule, not a subroutine).
@@ -301,6 +327,7 @@ impl<'a> RuleInfo<'a> {
     fn new(p: &Program, rule: &'a Rule, kinds: &Kinds) -> Self {
         RuleInfo {
             rule,
+            index: 0,
             totals: kinds.touches.totals(p, &rule.actions),
             depth_in: kinds.depth_in(rule),
             any: rule.actions.iter().fold(0, |f, s| {
@@ -336,6 +363,8 @@ struct Group {
     count: u32,
     /// Times the counted occurrences were entered, together.
     runs: u64,
+    /// The rules of the counted occurrences the profile never entered.
+    unseen: Vec<usize>,
     /// (block, end) of the last counted occurrence, to skip overlaps.
     last: (usize, usize),
     /// The event values the sequence reads, and which rules may share it.
@@ -440,6 +469,9 @@ fn collect(
                     }
                     g.count += 1;
                     g.runs += runs(i);
+                    if runs(i) == 0 {
+                        g.unseen.push(info.index);
+                    }
                     g.last = (id, j + 1);
                 }
                 None => {
@@ -452,6 +484,11 @@ fn collect(
                             cost,
                             count: 1,
                             runs: runs(i),
+                            unseen: if runs(i) == 0 {
+                                vec![info.index]
+                            } else {
+                                Vec::new()
+                            },
                             last: (id, j + 1),
                             need,
                             class,
