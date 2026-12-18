@@ -29,6 +29,7 @@ import budget_cases as BC  # noqa: E402
 
 GOALS = {"default": [], "size": ["--goal", "size"]}
 MODEL = "on-change-strict"
+CLIPPED = set()
 
 
 class PMC(ctypes.Structure):
@@ -70,14 +71,18 @@ def work(binary, build, seconds, timeout):
     if p is None or p.returncode != 0:
         return None
     d = json.loads(p.stdout)
-    return {s["name"]: units(s["per_second"][MODEL]) for s in d["scenarios"]}
+    w = {s["name"]: units(s["per_second"][MODEL]) for s in d["scenarios"] if s.get("per_second")}
+    if d.get("clipped"):
+        CLIPPED.add(str(build))
+    return w
 
 
-def one(binary, name, kind, text, out, long_s, timeout):
+def one(binary, name, kind, text, out, long_s, timeout, src=None):
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
-    src = d / f"case.{kind}"
-    src.write_text(text, encoding="utf-8", newline="\n")
+    if src is None:
+        src = d / f"case.{kind}"
+        src.write_text(text, encoding="utf-8", newline="\n")
     row = {"case": name, "goals": {}}
     for g, flags in GOALS.items():
         build = d / f"{g}.ow"
@@ -97,6 +102,7 @@ def one(binary, name, kind, text, out, long_s, timeout):
             r["subroutines"] = (js.get("subroutines") or {}).get("used")
         r["w60"] = work(binary, build, 60, timeout)
         r["wlong"] = work(binary, build, long_s, timeout)
+        r["clipped"] = str(build) in CLIPPED
         row["goals"][g] = r
     ref, size = row["goals"].get("default", {}), row["goals"].get("size", {})
     if "error" in ref or "error" in size:
