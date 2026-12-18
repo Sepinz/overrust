@@ -14,7 +14,7 @@ that first runs later has a count of zero there, and a zero is read as
 
 | Decision | Reads the profile | A count of zero means |
 |---|---|---|
-| Hoisting, `--goal balanced` | only when a move out of a loop costs elements and the stake test (`hoist::at_stake`: more than 1% of the program, or a hot loop) asks for it | the work saved is nil, so a move that costs elements is declined; a move that saves elements is made either way |
+| Hoisting, `--goal balanced` | only when a move out of a loop costs elements and the stake test (`hoist::at_stake`: more than 1% of the program, or a hot loop) asks for it | the work saved is nil, so a move that costs elements is declined; a move that saves elements is made unless it also costs work, which is priced at nil: then the first profile makes it, and a profile that has seen the code may not (`examples/flagship` keeps one `_hoist` more under a 5 s profile than under the late one: 1 element less, 13 work units a second more) |
 | Hoisting, `--goal speed` and rates above balanced | always | the same; and a move that saves elements but costs work is made, because the work it costs is nil too |
 | `--experimental outline` (rate above 0) | every candidate sequence | its calls cost nothing: it is outlined, at any speed it really runs |
 | `--experimental condition-order` | the check counts and the patterns of each rule | a rule with a condition never checked is left as it is (`condorder::costs`): unknown, not cold. Not changed here |
@@ -88,27 +88,49 @@ the load pastes under outline).
 
 The rule: see `crates/overrust-compiler/src/late.rs`. A rule with a thread
 parked in a timed `Wait` when the profile ends (`Profile::parked`) and
-actions after the last one that ran is late; a rule that never ran is late
+actions after the last one that ran is late, if those before it are sure to
+end (no `while`, whose condition may never turn false, and no `Loop`: a rule
+that polls in a `while n >= 0` loop is not late, which the trigger of the
+first version paid 60 s for); a rule that never ran is late
 when what a late rule's tail writes can make its conditions true (`go ==
 1` after `wait(8); go = 1;`, not `go == 2`); a tail that calls a subroutine
 brings the subroutine in. Gates that are not variables (match time, events,
 `Wait Until`) are not followed.
 
-The longer profile is merged with the first: a statement the first profile
-counted keeps its count, and only a statement it never counted takes the
-count of the 60 s profile, scaled to the first profile's duration as if it
-had run only from the second the late code starts. So a build decides what
-it decided before about everything the first profile saw, and the only
-changes are the moves in late code. (The first version used the 60 s counts
-for everything; see 1.)
+The longer profile is merged with the first (`fill_unreached`). The merged
+profile is in the time of the late code, from the second it starts to the end
+of the 60 s run, in a whole number `f` of the first profile's durations
+(`f = round((60 - start) / 5.008)`): every count of the first profile is
+multiplied by `f`, so its rates and the ratio of a loop's body to its entries
+are exactly what they were; an action that no scenario of the first profile
+counted, in a rule found late, takes its count from the 60 s run as it is.
+Nothing else changes. Scaling each late count by a fraction and rounding
+(the first version) lost the ratios in loops that run a few times in the 60 s
+(a body of 3 runs per entry came out as 2), and decided against a hoist the
+5 s profile had made rightly: `late_worse.ovr` of the review did 0.65% more
+work.
+
+That is the merge. It does not make every decision about code the first
+profile saw the same as before: the pass is a greedy search with 8
+temporaries, and a move in late code that is now made (or no longer made)
+changes what is left for the moves after it. So the pass runs again from the
+program it started with, and the rest is a measurement: the extended
+decision is kept only if it does no more work than the first profile's over
+the same 60 s, in every scenario (`late::not_worse`, two more runs of the
+program). A fuzz of 800 random programs, in five goals, finds none that does
+more work than the build before this change; before the measurement a
+program of 600 did, by 0.001%, from the model's rounding of the work a hoist
+costs.
 
 Hoisting records, for each move it weighed in code that never ran, the rule
 it is in (`Hoisted::blind`): only moves out of a loop that is likely to run
 often (`Pass::hot`), under a rule action that never ran. Outlining records
 the rules of the unseen occurrences of the sequences it takes
-(`outline::outline_seen`). Both are asked of the late analysis; if it finds
-a late rule, the program is profiled again for 60 s (counts only) and the
-pass runs again from the program it started with.
+(`outline::outline_seen`; the subroutines it makes hold copies of
+occurrences already listed under their own rules). Both are asked of the late
+analysis; if it finds a late rule, the program is profiled again for 60 s
+(counts only), the pass runs again from the program it started with, and the
+result is kept if it passes the measurement above.
 
 ## Results
 
@@ -125,41 +147,50 @@ all scenarios; work in the units above per second.
 | | | this change | 261,560 | 2,733,395.3 |
 | | speed | before | 308,700 | 2,730,133.3 |
 | | | 60 s always | 309,025 | 2,720,490.7 |
-| | | this change | 308,708 | 2,720,495.5 |
+| | | this change | 308,887 | 2,720,492.3 |
 | corpus (46) | default | before = this change | 556,819 | 5,881,360.5 |
 | | | 60 s always | 556,734 | 5,881,666.5 |
 | | outline | before | 540,371 | 5,884,959.9 |
 | | | 60 s always | 540,281 | 5,885,283.3 |
-| | | this change | 540,372 | 5,884,933.7 |
+| | | this change | 540,371 | 5,884,958.1 |
 | | speed | before | 557,591 | 5,890,754.8 |
 | | | 60 s always | 557,554 | 5,890,009.6 |
-| | | this change | 557,594 | 5,890,753.4 |
+| | | this change | 557,592 | 5,890,754.5 |
 
 Programs that change with this change: in-repo default 2 (`examples/flagship`:
 +1 element, -0.08% work; `verify/runtime/runtime.ow`: +6, -14.5%); outline
-20 (all work down or equal, the largest -28%); speed 2; corpus default 0,
-outline 5 (+0 to +1 element, -0.4 to -24 work units), speed 1 (+3 elements,
--1.5 work units). No program does more work. `overrust compare A B --scenario
-all,bots` reports the same behaviour for every one of them, at 10 s and at 60
-s (26 in-repo and 6 corpus program-configurations).
+20 (all work down, the largest -28%); speed 47 (44 load pastes and the
+two above: +4 elements each for 0.0 to 0.1 work units, which is what speed
+asks); corpus default 0, outline 4 (+0 elements, -0.4 to -0.5 work units),
+speed 1 (+1 element, -0.3). No program does more work: not at the default
+goal, under outline, nor under speed, and neither in 1,400 fuzzed programs
+(below). `overrust compare A B --scenario all,bots` reports the same
+behaviour for every one of them, at 10 s and at 60 s (71 in-repo and 5 corpus
+program-configurations).
+
+Fuzz (the reviewer's generator: late rules with random expressions, loops
+and gates; five goals; the build before this change against this one): 1,400
+programs, none does more work with the measurement in; without it, 1 of 600
+did (+0.001%, a hoist whose cost the model rounded down).
 
 Compile time, total over the set, best of 3 to 9 runs, release build, one
 process at a time (seconds):
 
 | Set | Goal | Before | This change | 60 s always |
 |---|---|---|---|---|
-| bench/modes (1) | default | 0.02 | 0.02 | 0.02 |
-| examples (8) | default | 0.16 | 0.17 | 0.21 |
-| in-repo sources (140) | default | 2.55 | 2.54 | 2.64 |
-| corpus (48) | default | 2.20 | 2.20 | 6.94 |
-| in-repo sources (140) | outline | 2.70 | 2.86 | 3.34 |
-| corpus (48) | outline | 6.44 | 13.88 | 30.39 |
-| in-repo sources (140) | speed | 2.94 | 2.97 | 3.51 |
-| corpus (48) | speed | 2.67 | 3.38 | 11.69 |
+| bench/modes (1) | default | 0.04 | 0.04 | 0.03 |
+| examples (8) | default | 0.15 | 0.21 | 0.20 |
+| in-repo sources (140) | default | 2.74 | 2.76 | 2.86 |
+| corpus (48) | default | 2.25 | 2.27 | 7.02 |
+| in-repo sources (140) | outline | 2.80 | 3.03 | 3.45 |
+| corpus (48) | outline | 5.91 | 16.10 | 28.65 |
+| in-repo sources (140) | speed | 2.46 | 2.49 | 2.92 |
+| corpus (48) | speed | 2.58 | 3.71 | 11.19 |
 
-At the default goal no corpus program takes the longer profile (the slowest
-gains 0.02 s). With `--goal speed` one does (+0.56 s); with `--experimental
-outline` 21 do, by 0.1 to 0.9 s each. The in-repo `.ow` pastes are not in
+At the default goal no corpus program takes the longer profile. In the
+examples, `flagship` does (+0.05 s: the 60 s profile, and two runs of 60 s
+to measure the programs it decides between). With `--goal speed` one corpus
+program does; with `--experimental outline` about 20 do, by 0.1 to 1 s each. The in-repo `.ow` pastes are not in
 the timed sets (`compile` takes them without `--optimise`, which the harness
 adds); the in-repo sources are the `.ovr` and `.opy` files.
 
@@ -169,8 +200,8 @@ adds); the in-repo sources are the `.ovr` and `.opy` files.
   event, a hero, `Match Time`, a `Wait Until`, or a player's state stays as
   unreached as the profile found it, as before.
 * A start after 55 s is left alone: too few seconds of it would be profiled.
-* `--experimental outline` pays for the longer profile in 20 of 48 corpus
-  programs, though it changes 5: its trigger has no equivalent of the hot
+* `--experimental outline` pays for the longer profile in about 20 of 48
+  corpus programs, though it changes 4 (2.7x the corpus's time): its trigger has no equivalent of the hot
   loop test (an outlined sequence's runs per second are not bounded by what
   the weights know). A bound on the calls the unseen occurrences could add,
   from the enclosing loops, would remove most of that.
@@ -179,3 +210,8 @@ adds); the in-repo sources are the `.ovr` and `.opy` files.
 * The rate of late code is its count over the seconds after its first
   possible start. A payload that starts later than the earliest late rule
   is rated a little low.
+* The measurement of the extended decision is two more simulations of 60 s
+  per program that takes it, run together; it could stop at the first
+  scenario that is worse.
+* A rule that polls in a `while` before its payload is not found late, even
+  if the loop ends. Only `for` loops, and what has no loop, are sure to.

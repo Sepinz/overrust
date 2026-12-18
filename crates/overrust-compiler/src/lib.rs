@@ -1436,6 +1436,44 @@ fn profile_scenarios(
     })
 }
 
+/// The work of `a` and of `b` over `ticks` in every scenario: actions and a
+/// quarter of the values they evaluate (what hoisting prices), summed over
+/// the scenarios, all run together. None if a run stopped.
+fn measure_work(
+    (a, b): (&overrust_workshop::Program, &overrust_workshop::Program),
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    ticks: u32,
+) -> Option<(f64, f64)> {
+    let one = |p: &overrust_workshop::Program, s: &overrust_workshop::sim::scenario::Scenario| {
+        let o = overrust_workshop::sim::simulate(p, &s.config_for_decisions(ticks));
+        o.stop
+            .is_none()
+            .then_some(o.cost.actions as f64 + o.cost.values as f64 * 0.25)
+    };
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = [a, b]
+            .into_iter()
+            .flat_map(|p| worlds.iter().map(move |&s| (p, s)))
+            .map(|(p, s)| {
+                std::thread::Builder::new()
+                    .stack_size(STACK_SIZE)
+                    .spawn_scoped(sc, move || one(p, s))
+                    .map_err(|_| (p, s))
+            })
+            .collect();
+        let work: Option<Vec<f64>> = hs
+            .into_iter()
+            .map(|h| match h {
+                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Err((p, s)) => one(p, s),
+            })
+            .collect();
+        let work = work?;
+        let (x, y) = work.split_at(worlds.len());
+        Some((x.iter().sum(), y.iter().sum()))
+    })
+}
+
 /// The envelope of `ps`, or none when no run went the whole way.
 pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
@@ -1533,6 +1571,9 @@ fn optimize_passes(
         profile_scenarios(p, &worlds, true, None, lean || ticks > PROFILE_TICKS, ticks)
     };
     let short = |p: &overrust_workshop::Program| run(p, PROFILE_TICKS);
+    let work = |ps: (&overrust_workshop::Program, &overrust_workshop::Program), ticks: u32| {
+        measure_work(ps, &worlds, ticks)
+    };
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.
@@ -1561,7 +1602,7 @@ fn optimize_passes(
         let before = (profiles.is_none() && opts.goal != goal::Goal::Size)
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
         let mut done = if let Some(ps) = profiles.take() {
-            let (done, ps, l) = late::hoist(prog, ps, opts.goal, &run);
+            let (done, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
             (profiles, longer) = (Some(ps), l);
             done
         } else {
@@ -1591,7 +1632,7 @@ fn optimize_passes(
             } else {
                 (prog.rules, prog.global_names) = before;
                 let ps = short(prog);
-                let (d, ps, l) = late::hoist(prog, ps, opts.goal, &run);
+                let (d, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
                 (done, profiles, longer) = (d, Some(ps), l);
             }
         }
@@ -1609,7 +1650,7 @@ fn optimize_passes(
     if outlines {
         if rate > 0.0 {
             let ps = profiles.unwrap_or_else(|| short(prog));
-            late::outline(prog, ps, longer, rate, &run);
+            late::outline(prog, ps, longer, rate, (&run, &work));
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);

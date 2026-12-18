@@ -122,12 +122,15 @@ pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (u
         .collect();
     let mut added = 0;
     let mut blind: Vec<usize> = Vec::new();
+    let original = p.rules.len();
     while p.subroutine_names.len() < MAX_SUBROUTINES {
         let Some(found) = best_candidate(p, &weights, &kinds, seconds, rate) else {
             break;
         };
         if profile.is_some() && rate > 0.0 {
-            blind.extend(&found.unseen);
+            // A subroutine made by this pass holds copies of occurrences
+            // already listed under their own rules: not again.
+            blind.extend(found.unseen.iter().filter(|&&i| i < original));
         }
         let best = &found.seq;
         let sub_reads = if found.touched == 0 {

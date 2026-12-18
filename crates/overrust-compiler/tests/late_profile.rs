@@ -184,3 +184,33 @@ fn outlining_prices_a_late_loop() {
     assert!(work(&size) > work(&late) * 1.1);
     same_behaviour(&plain, &late);
 }
+
+/// Hoisting a product that the first profile hoists, in code that starts at
+/// 8 s or 10 s, must not do more work than leaving it out (the review's
+/// `late_worse`, and a fuzzed program of two late rules): the counts of the
+/// late loop's body kept their ratio to its entries, and the extended
+/// decision is measured. Under `--goal speed` both are hoisted and cost less
+/// than the `--goal size` build.
+#[test]
+fn a_late_hoist_does_not_cost_work() {
+    let worse = include_str!("data/late_worse.ovr");
+    for (name, src) in [
+        ("late_worse 10", worse.to_string()),
+        ("late_worse 8", worse.replace("wait(10)", "wait(8)")),
+        ("late_worse 20", worse.replace("wait(10)", "wait(20)")),
+        (
+            "two rules",
+            include_str!("data/late_wait10_loop.ovr").to_string(),
+        ),
+    ] {
+        let (speed, _) = build(&src, Goal::Speed, false);
+        let (size, _) = build(&src, Goal::Size, false);
+        assert!(speed.contains("Global._hoist"), "{name}");
+        assert!(
+            work(&speed) <= work(&size),
+            "{name}: {} {}",
+            work(&speed),
+            work(&size)
+        );
+    }
+}
