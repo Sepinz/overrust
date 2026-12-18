@@ -77,6 +77,44 @@ rule "A" when never == 1 { bump(); }
 rule "B" when never == 2 { bump(); }
 rule "R" { wait(1); small_message(all_players(), format!("{}", acc)); }
 """, {"subs_eq": 0})
+    # m6c: a large body (24 statements) at 4 call sites no scenario reaches: made a subroutine it saves many
+    # elements, and its only price is 4 cold calls (4 units) over a cap of W_ref + 1. Refused unless cold calls
+    # are free.
+    c["m6c-cold-calls-large-body"] = ("ovr", _never() + """
+global out: Array<Number> = [0, 0, 0, 0];
+global g: Array<Number> = [1, 2, 3, 4, 5, 6];
+fn bulk() {
+    out[0] = out[0] + g[0] * 2;
+    out[1] = out[1] + g[1] * 3;
+    out[2] = out[2] + g[2] * 4;
+    out[3] = out[3] + g[3] * 5;
+    out[0] = out[0] + g[4] * 6;
+    out[1] = out[1] + g[5] * 7;
+    out[2] = out[2] + g[0] * 8;
+    out[3] = out[3] + g[1] * 9;
+    out[0] = out[0] + g[2] * 10;
+    out[1] = out[1] + g[3] * 11;
+    out[2] = out[2] + g[4] * 12;
+    out[3] = out[3] + g[5] * 13;
+    out[0] = out[0] + g[0] * 14;
+    out[1] = out[1] + g[1] * 15;
+    out[2] = out[2] + g[2] * 16;
+    out[3] = out[3] + g[3] * 17;
+    out[0] = out[0] + g[4] * 18;
+    out[1] = out[1] + g[5] * 19;
+    out[2] = out[2] + g[0] * 20;
+    out[3] = out[3] + g[1] * 21;
+    out[0] = out[0] + g[2] * 22;
+    out[1] = out[1] + g[3] * 23;
+    out[2] = out[2] + g[4] * 24;
+    out[3] = out[3] + g[5] * 25;
+}
+rule "A" when never == 1 { bulk(); }
+rule "B" when never == 2 { bulk(); }
+rule "C" when never == 3 { bulk(); }
+rule "D" when never == 4 { bulk(); }
+rule "R" { wait(1); small_message(all_players(), format!("{}", out[0])); }
+""", {"subs_eq": 0})
     # m13: W_ref about 3 x 60 x 25 units, so 0.6% is about 27: two cold calls (2 units) fit, with their
     # parameter writes counted at one unit or more each per call... tuned so that calls alone fit and calls
     # with writes do not. Expectation: refused (0 subroutines).
