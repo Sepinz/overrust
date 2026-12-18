@@ -965,17 +965,22 @@ impl Pass {
                 -(d_elements + self.rate * d_work)
             };
             // Code the profile never ran has no work in it, so a move out
-            // of it costs and saves none: priced as if it were cold, which
-            // it may not be (it may start after the profile ends). Only
+            // of it that costs elements and is paid for by the work it
+            // saves is declined as if the code were cold, which it may
+            // not be (it may start after the profile ends). (A move that
+            // saves elements and costs work is made at no cost there:
+            // it can only be dropped for a few elements, which is not
+            // worth a longer profile.) Only
             // under an action of the rule that never ran (a branch not
             // taken, in an action that ran, is not late), and in a loop
-            // that is likely to run often (`hot`): the work a move out of
-            // another could save is too little to look for.
+            // that runs often enough per entry to repay the move (`counted`):
+            // the work a move out of another could save is too little to
+            // look for.
             if self.rate > 0.0
                 && most == 0
                 && (self.nest == 0 || self.top_unseen)
-                && (needs_work || per_entry > 0.0)
-                && self.hot(list, v)
+                && needs_work
+                && self.counted(list, v)
                 && !self.blind_seen.contains(&(self.rule, e))
                 && self.slot_for(p, stmts, held, e, first, last).is_some()
                 && self.safe(p, e, sh, spans, first, last)
@@ -1018,6 +1023,17 @@ impl Pass {
         let depth = list.iter().map(|(_, o)| o.depth).max().unwrap_or(0);
         let trips = list.iter().map(|(_, o)| o.trips).max().unwrap_or(1);
         self.loops + depth >= 2 || trips as f64 * (values - 1.0) >= TRIP_BREAK_EVEN
+    }
+
+    /// Whether the loops around the copies have constant bounds and run
+    /// them often enough per entry to repay the move (`TRIP_BREAK_EVEN`
+    /// evaluations saved): the half of [`Pass::hot`] that does not rest on
+    /// loops of unknown length. A longer profile is worth its time for
+    /// that, and not for a loop nested in a rule-level loop that may run
+    /// once.
+    fn counted(&self, list: &[(ExprId, Occ)], values: f64) -> bool {
+        let trips = list.iter().map(|(_, o)| o.trips).max().unwrap_or(1);
+        trips as f64 * (values - 1.0) >= TRIP_BREAK_EVEN
     }
 
     /// A temporary free over the statements `first..=last` of the current

@@ -59,10 +59,9 @@ version may change the language.
   a move depends on code that a rule parked in a timed `wait` will start, the
   program is profiled for 60 s and decided again; what the first profile ran
   is decided as before. Programs with no such code are untouched and compile
-  as fast: on the in-repo programs `--goal size` and every default output but
-  two are unchanged (`examples/flagship`, one element more for 0.08% less
-  work; `verify/runtime/runtime.ow`, 6 more for 14.5% less), and none does
-  more work.
+  as fast: on the in-repo programs every default output but one is unchanged
+  (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less work), and
+  none does more work.
 - `overrust trace` and `overrust debug` take `--goal` and `--experimental`,
   as `compile` does, and run that build (`trace game.ovr --goal size` lists
   the `Skip If` the size goal writes for a one-action `If`). They took only

@@ -62,7 +62,8 @@ pub type Run<'a> = &'a dyn Fn(&Program, u32) -> Vec<Profile>;
 /// The work of two programs over a number of ticks, in every scenario
 /// (actions and a quarter of the values they evaluate, as hoisting prices
 /// them); none if a run stopped.
-pub type Work<'a> = &'a dyn Fn((&Program, &Program), u32) -> Option<(f64, f64)>;
+/// Only the scenarios `mask` says (all, if it is not one flag for each).
+pub type Work<'a> = &'a dyn Fn((&Program, &Program), u32, &[bool]) -> Option<(f64, f64)>;
 
 /// `ps`, profiles of `p` over its first seconds, merged with a profile over
 /// [`LONGEST`] ticks, if the rules `blind` (indices into `p.rules`) hold late
@@ -136,8 +137,26 @@ fn fill_unreached(short: &[Profile], long: &[Profile], rules: &[bool], since: f6
 /// Whether `later` does no more work over the longer time than `first`:
 /// the decision from the longer profile is kept only if it is not worse than
 /// the first profile's, as measured, which no model of the work can promise.
-fn not_worse(first: &Program, later: &Program, work: Work<'_>) -> bool {
-    matches!(work((first, later), LONGEST), Some((a, b)) if b <= a)
+fn not_worse(first: &Program, later: &Program, ps: &[Profile], work: Work<'_>) -> bool {
+    // A scenario in which no rule that differs ever ran does the same work
+    // in both programs: only the others are run.
+    let differing: Vec<usize> = if first.rules.len() == later.rules.len() {
+        (0..first.rules.len())
+            .filter(|&i| first.rules[i] != later.rules[i])
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mask: Vec<bool> = ps
+        .iter()
+        .map(|pr| {
+            differing.is_empty() && first.rules.len() != later.rules.len()
+                || differing
+                    .iter()
+                    .any(|&i| pr.counts.get(i).is_some_and(|c| c.iter().any(|&n| n > 0)))
+        })
+        .collect();
+    matches!(work((first, later), LONGEST, &mask), Some((a, b)) if b <= a)
 }
 
 /// Hoists `prog` from `ps`, its profile over the first seconds. When a move
@@ -167,7 +186,7 @@ pub fn hoist(
         // The same program is as good as itself, and costs no run.
         let same =
             (&first_prog.rules, &first_prog.global_names) == (&prog.rules, &prog.global_names);
-        if same || not_worse(&first_prog, prog, work) {
+        if same || not_worse(&first_prog, prog, &more, work) {
             return (later, more, true);
         }
     }
@@ -194,7 +213,7 @@ pub fn outline(
     };
     if let Some(more) = extended(&start, &ps, &blind, run) {
         crate::outline::outline(&mut start, envelope_of(&more).as_ref(), rate);
-        if start.rules == prog.rules || not_worse(prog, &start, work) {
+        if start.rules == prog.rules || not_worse(prog, &start, &more, work) {
             *prog = start;
         }
     }
@@ -659,8 +678,8 @@ mod tests {
         }
     }
 
-    fn measured(ps: (&Program, &Program), ticks: u32) -> Option<(f64, f64)> {
-        crate::measure_work(ps, &worlds(), ticks)
+    fn measured(ps: (&Program, &Program), ticks: u32, mask: &[bool]) -> Option<(f64, f64)> {
+        crate::measure_work(ps, &worlds(), ticks, mask)
     }
 
     /// Hoists `p` as [`hoist`] does with the real measure; the number of
@@ -711,6 +730,19 @@ mod tests {
         // Two trips: not a loop that is likely to run often (M15).
         let mut p = late_loop("8", 1, 2, INVARIANT);
         assert_eq!(hoisted(&mut p, Goal::Speed).0, 0, "two trips");
+        // A loop of unknown length in a loop that may run once: nested, but
+        // not known to run often (what `hot` takes, and `counted` does not).
+        let mut p = program(
+            "rule(\"start\") { event { Ongoing - Global; } actions {
+                Wait(8, Ignore Condition);
+                While(True);
+                    For Global Variable(_tmp0, 0, Global.n, 1);
+                        Global.b += ((Global.k * Global.m) + 3);
+                    End;
+                    Wait(0.1, Ignore Condition);
+                End; } }",
+        );
+        assert_eq!(hoisted(&mut p, Goal::Speed).0, 0, "unknown trips");
         // The loop is in an action of the rule that ran (an `if` never
         // taken), not in one after the wait (M16).
         let mut p = program(
@@ -723,6 +755,22 @@ mod tests {
                 Wait(8, Ignore Condition); Global.go = 1; } }",
         );
         assert_eq!(hoisted(&mut p, Goal::Speed).0, 0, "branch not taken");
+        // Three copies in the loop: moving it saves elements, and costs
+        // work only the profile could price, which a few elements do not
+        // pay a longer profile for.
+        let e = "((Global.k * Global.m) + 3)";
+        let mut p = program(&format!(
+            "rule(\"start\") {{ event {{ Ongoing - Global; }} actions {{
+                Wait(8, Ignore Condition);
+                For Global Variable(_tmp0, 0, 60, 1);
+                    Global.b += {e}; Global.a += {e}; Global.x += {e};
+                End; }} }}"
+        ));
+        assert_eq!(
+            hoisted(&mut p, Goal::Speed).0,
+            0,
+            "saves elements, costs work"
+        );
         // Five copies of the value, four of them outside the loop: moving
         // it saves elements and work, and needs no profile (M17).
         let e = "((Global.k * Global.m) + 3)";
@@ -733,14 +781,40 @@ mod tests {
                 For Global Variable(_tmp0, 0, 60, 1); Global.b += {e}; End; }} }}"
         ));
         assert_eq!(hoisted(&mut p, Goal::Speed).0, 0, "saves elements");
-        // The same, with the copies in the loop only: it costs elements,
+        // One copy in the loop: moving it costs elements,
         // so late work decides.
         let mut p = program(&format!(
             "rule(\"start\") {{ event {{ Ongoing - Global; }} actions {{
                 Wait(8, Ignore Condition);
-                For Global Variable(_tmp0, 0, 60, 1); Global.b += {e}; Global.a += {e}; End; }} }}"
+                For Global Variable(_tmp0, 0, 60, 1); Global.b += {e}; End; }} }}"
         ));
         assert_eq!(hoisted(&mut p, Goal::Speed).0, 1, "costs elements");
+    }
+
+    /// The guard runs only the scenarios in which a rule that differs ran.
+    #[test]
+    fn the_guard_runs_only_the_scenarios_where_the_programs_differ() {
+        let p = late_loop("8", 1, 60, INVARIANT);
+        let mut ps = short(&p);
+        assert!(ps.len() >= 3);
+        let mut later = p.clone();
+        later.rules[2].disabled = true;
+        let seen = std::cell::RefCell::new(Vec::new());
+        let work = |_: (&Program, &Program), _: u32, mask: &[bool]| {
+            *seen.borrow_mut() = mask.to_vec();
+            Some((1.0, 1.0))
+        };
+        // The rule ran in the second scenario only.
+        ps[1].counts[2][0] = 1;
+        assert!(not_worse(&p, &later, &ps, &work));
+        let mut want = vec![false; ps.len()];
+        want[1] = true;
+        assert_eq!(*seen.borrow(), want);
+        // A subroutine more: every scenario.
+        let mut more = later.clone();
+        more.rules.push(more.rules[0].clone());
+        assert!(not_worse(&p, &more, &ps, &work));
+        assert_eq!(*seen.borrow(), vec![true; ps.len()]);
     }
 
     /// A tail behind a `while` is not sure to be reached: no longer profile.
@@ -784,7 +858,7 @@ mod tests {
             let more = extended(&p, &ps, &blind, &run).expect("late");
             let mut q = p.clone();
             crate::hoist::hoist(&mut q, envelope_of(&more).as_ref(), Goal::Speed);
-            let (a, b) = measured((&reference, &q), 1500).unwrap();
+            let (a, b) = measured((&reference, &q), 1500, &[]).unwrap();
             assert!(b <= a + 1e-9, "wait {wait}: {a:?} then {b:?}");
         }
     }
@@ -804,7 +878,7 @@ mod tests {
             (None, Some(1.0), false),
             (Some(2.0), None, false),
         ] {
-            let work = |_: (&Program, &Program), _: u32| first.zip(later);
+            let work = |_: (&Program, &Program), _: u32, _: &[bool]| first.zip(later);
             let longer = Cell::new(0);
             let run = runner(&longer);
             let mut q = p.clone();
@@ -827,7 +901,7 @@ mod tests {
     fn a_longer_run_that_lost_a_scenario_leaves_the_first_decision() {
         let p = worse("8");
         let reference = first_decision(&p, Goal::Speed);
-        let all = |_: (&Program, &Program), _: u32| Some((0.0, 0.0));
+        let all = |_: (&Program, &Program), _: u32, _: &[bool]| Some((0.0, 0.0));
         for take in [0, 1, worlds().len() - 1] {
             let run = |q: &Program, t: u32| -> Vec<Profile> {
                 let mut v = crate::profile_scenarios(q, &worlds(), false, None, true, t);
@@ -891,7 +965,7 @@ mod tests {
         for (first, later, kept) in [(2.0, 1.0, false), (1.0, 2.0, true), (1.0, 1.0, false)] {
             let longer = Cell::new(0);
             let run = runner(&longer);
-            let work = |_: (&Program, &Program), _: u32| Some((first, later));
+            let work = |_: (&Program, &Program), _: u32, _: &[bool]| Some((first, later));
             let mut p = late_loop("8", 1, 60, REPEATED);
             let before = p.rules.len();
             let ps = short(&p);

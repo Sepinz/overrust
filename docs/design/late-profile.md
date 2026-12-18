@@ -124,7 +124,8 @@ costs.
 
 Hoisting records, for each move it weighed in code that never ran, the rule
 it is in (`Hoisted::blind`): only moves out of a loop that is likely to run
-often (`Pass::hot`), under a rule action that never ran. Outlining records
+often (`Pass::counted`: constant bounds), under a rule action that never ran,
+that cost elements. Outlining records
 the rules of the unseen occurrences of the sequences it takes
 (`outline::outline_seen`; the subroutines it makes hold copies of
 occurrences already listed under their own rules). Both are asked of the late
@@ -141,13 +142,13 @@ all scenarios; work in the units above per second.
 |---|---|---|---|---|
 | in-repo (290) | default | before | 307,725 | 2,740,835.2 |
 | | | 60 s always | 307,731 | 2,731,215.0 |
-| | | this change | 307,732 | 2,731,201.8 |
+| | | this change | 307,731 | 2,731,215.0 |
 | | outline | before | 261,256 | 3,171,098.1 |
 | | | 60 s always | 261,530 | 2,733,439.3 |
-| | | this change | 261,560 | 2,733,395.3 |
+| | | this change | 261,559 | 2,733,408.5 |
 | | speed | before | 308,700 | 2,730,133.3 |
 | | | 60 s always | 309,025 | 2,720,490.7 |
-| | | this change | 308,887 | 2,720,492.3 |
+| | | this change | 308,706 | 2,720,513.1 |
 | corpus (46) | default | before = this change | 556,819 | 5,881,360.5 |
 | | | 60 s always | 556,734 | 5,881,666.5 |
 | | outline | before | 540,371 | 5,884,959.9 |
@@ -155,63 +156,72 @@ all scenarios; work in the units above per second.
 | | | this change | 540,371 | 5,884,958.1 |
 | | speed | before | 557,591 | 5,890,754.8 |
 | | | 60 s always | 557,554 | 5,890,009.6 |
-| | | this change | 557,592 | 5,890,754.5 |
+| | | this change | 557,591 | 5,890,754.8 |
 
-Programs that change with this change: in-repo default 2 (`examples/flagship`:
-+1 element, -0.08% work; `verify/runtime/runtime.ow`: +6, -14.5%); outline
-20 (all work down, the largest -28%); speed 47 (44 load pastes and the
-two above: +4 elements each for 0.0 to 0.1 work units, which is what speed
-asks); corpus default 0, outline 4 (+0 elements, -0.4 to -0.5 work units),
-speed 1 (+1 element, -0.3). No program does more work: not at the default
-goal, under outline, nor under speed, and neither in 1,400 fuzzed programs
-(below). `overrust compare A B --scenario all,bots` reports the same
-behaviour for every one of them, at 10 s and at 60 s (71 in-repo and 5 corpus
-program-configurations).
+Programs that change with this change: in-repo default 1
+(`verify/runtime/runtime.ow`: +6 elements, -14.5% work), speed 1 (the
+same); outline 19 (all work down, the largest -28%); corpus default 0, speed
+0, outline 4 (+0 elements, -0.4 to -0.5 work units). No program does more
+work: not at the default goal, under outline, nor under speed, and neither
+in 2,000 fuzzed programs (below). `overrust compare A B --scenario all,bots`
+reports the same behaviour for every one of them, at 10 s and at 60 s.
 
 Fuzz (the reviewer's generator: late rules with random expressions, loops
-and gates; five goals; the build before this change against this one): 1,400
+and gates; five goals; the build before this change against this one): 2,000
 programs, none does more work with the measurement in; without it, 1 of 600
 did (+0.001%, a hoist whose cost the model rounded down).
 
-Compile time, total over the set, best of 3 to 9 runs, release build, one
-process at a time (seconds):
+Compile time, total over the set, median of 3 runs for each program,
+release build, one process at a time (seconds):
 
 | Set | Goal | Before | This change | 60 s always |
 |---|---|---|---|---|
-| bench/modes (1) | default | 0.04 | 0.04 | 0.03 |
-| examples (8) | default | 0.15 | 0.21 | 0.20 |
-| in-repo sources (140) | default | 2.74 | 2.76 | 2.86 |
-| corpus (48) | default | 2.25 | 2.27 | 7.02 |
-| in-repo sources (140) | outline | 2.80 | 3.03 | 3.45 |
-| corpus (48) | outline | 5.91 | 16.10 | 28.65 |
-| in-repo sources (140) | speed | 2.46 | 2.49 | 2.92 |
-| corpus (48) | speed | 2.58 | 3.71 | 11.19 |
+| bench/modes (1) | default | 0.02 | 0.02 | 0.02 |
+| examples (8) | default | 0.16 | 0.16 | 0.20 |
+| in-repo sources (140) | default | 2.40 | 2.40 | 2.51 |
+| corpus (48) | default | 2.26 | 2.27 | 7.05 |
+| in-repo sources (140) | speed | 3.08 | 3.07 | 3.59 |
+| corpus (48) | speed | 2.73 | 2.72 | 11.91 |
+| in-repo sources (140) | outline | 3.38 | 3.68 | 4.23 |
+| corpus (48) | outline | 7.73 | 20.01 | 37.30 |
 
-At the default goal no corpus program takes the longer profile. In the
-examples, `flagship` does (+0.05 s: the 60 s profile, and two runs of 60 s
-to measure the programs it decides between). With `--goal speed` one corpus
-program does; with `--experimental outline` about 20 do, by 0.1 to 1 s each. The in-repo `.ow` pastes are not in
-the timed sets (`compile` takes them without `--optimise`, which the harness
-adds); the in-repo sources are the `.ovr` and `.opy` files.
+At the default and speed goals no program in the sets takes the longer
+profile except `runtime.ow` (not timed: `.ow`).
 
+Two things keep it that way. `examples/flagship` took the 60 s profile in
+the first version, doubling its 31 ms compile (the 60 s profile 13 ms, the
+measurement of the two decisions 20 ms) for one `_hoist` dropped: -13 work
+units a second of 16,310 (0.08%) for one element. Its late rule (a 15 s
+warmup, then a loop over the players inside a rule-level loop) passed the
+static `hot` test, which counts a loop nested in another whatever its length.
+The test for a longer profile is now the half of it that is about loops with
+constant bounds (`Pass::counted`: trips x (values - 1) >= `TRIP_BREAK_EVEN`),
+the loops whose length is known to repay the move. And only moves that cost
+elements and are paid for by the work they save count (the first version also
+took the moves that save elements and cost work, priced at nil in code never
+run): a corpus program under `--goal speed` paid 1.5 s for 0.00005% less work
+on them. The measurement runs only the scenarios in which a rule that differs
+between the two decisions ran, and not at all if the decisions are the same
 ## What is not solved
 
 * The late code is found through variables only. A rule that waits for an
   event, a hero, `Match Time`, a `Wait Until`, or a player's state stays as
   unreached as the profile found it, as before.
 * A start after 55 s is left alone: too few seconds of it would be profiled.
-* `--experimental outline` pays for the longer profile in about 20 of 48
-  corpus programs, though it changes 4 (2.7x the corpus's time): its trigger has no equivalent of the hot
-  loop test (an outlined sequence's runs per second are not bounded by what
-  the weights know). A bound on the calls the unseen occurrences could add,
-  from the enclosing loops, would remove most of that.
 * `--experimental condition-order` still decides from the first 5 seconds;
   its profile has per-condition statistics that the merge does not carry.
 * The rate of late code is its count over the seconds after its first
   possible start. A payload that starts later than the earliest late rule
   is rated a little low.
-* The measurement of the extended decision is two more simulations of 60 s
-  per program that takes it, run together; it could stop at the first
-  scenario that is worse.
 * A rule that polls in a `while` before its payload is not found late, even
   if the loop ends. Only `for` loops, and what has no loop, are sure to.
+* The guard does not stop at the first scenario that comes out worse: its
+  simulations run together, one thread each, so there is nothing to cancel
+  (20 cores here, and the longest scenario is the wall time).
+* `--experimental outline` is experimental and pays 2.6x on the corpus (7.7 s
+  to 20.0 s; 3.38 s to 3.68 s on the in-repo sources): about 20 programs take
+  the longer profile and the measurement, and it decides 4 differently. Its
+  trigger has the static test of `hot` and none of `counted`; a bound on the
+  calls an unseen occurrence could add from the loops around it is open.
+* `condition-order` and moves that save elements but cost work in late code
+  (the dropped class above) stay decided from the first 5 seconds.
