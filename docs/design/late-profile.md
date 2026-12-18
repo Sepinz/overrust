@@ -133,6 +133,78 @@ analysis; if it finds a late rule, the program is profiled again for 60 s
 (counts only), the pass runs again from the program it started with, and the
 result is kept if it passes the measurement above.
 
+## Cost at scale
+
+The first version simulated the whole program for 60 s, three times (the
+profile, and the two decisions measured), for any program with one late rule
+that had a move to price. Session 2's scale probe (`gen_scale.py` of the
+qualification of 89b99c17; `tests/late_scale.rs` has the generator) is `n`
+cheap early rules, `wait(8); go = 1`, and one late rule with a 12-trip loop:
+the early rules have nothing to do with it, and compile time went from 0.15 s
+at 2,000 rules to 3.5 s. Median of 5, seconds, before this change
+(ab8e7b03), the version that caused it (89b99c17), and now:
+
+| Rules | Default | Speed | Outline |
+|---|---|---|---|
+| 100 | 0.021, 0.049, 0.025 | 0.020, 0.051, 0.025 | 0.023, 0.052, 0.028 |
+| 400 | 0.030, 0.145, 0.037 | 0.030, 0.144, 0.037 | 0.040, 0.145, 0.047 |
+| 1,000 | 0.063, 0.475, 0.076 | 0.065, 0.679, 0.076 | 0.101, 0.499, 0.116 |
+| 2,000 | 0.153, 3.486, 0.168 | 0.185, 4.720, 0.161 | 0.273, 3.104, 0.293 |
+
+At 2,000 rules that is 1.10, 0.87 and 1.07 times the time before the change,
+and the time doubles with the rules. Two things did it, each shown by a test.
+
+* **Only what the late rules depend on is simulated** (`late/slice.rs`). The
+  rules kept are those that, transitively, write a variable a kept rule reads
+  (or name it as the target of an action that is not an assignment, a chase),
+  call or are called by a kept subroutine; if a kept rule reads the world or
+  is started by a world event, every rule with an action that is not
+  harmless; if a kept rule draws random numbers, every rule that does. What
+  the kept rules cannot see, they cannot depend on, so their counts are the
+  same as in the whole program (`the_counts_of_a_late_rule_are_the_same_in_the_slice`).
+  The rest of the rules are disabled in the program that is simulated. The
+  guard does the same for the rules that differ between the two decisions: the
+  work of every other rule is the same in both, so the sums compare as they
+  would whole. A slice is exact for the scale probe (early rules touch an
+  array the late rule does not read) and for what has no world in it; it is
+  most of the program where the late rules read the world (`runtime.ow`).
+* **A cap** (`MAX_RULE_TICKS`): a slice of more than about 270 rules (a
+  million rule-ticks, the 60 s run of 266 rules) is not simulated, and the
+  first decision stands. `runtime.ow` (150 rules) and every in-repo program
+  that took the longer profile are under it; nothing in the in-repo sets or the
+  corpus lost a decision to it at the default and speed goals. Four corpus
+  programs lose their outline decision from the longer profile (their slices
+  are too big), and are as before this feature; outline is experimental.
+
+The cap is a cliff, not a slope. Over it the first profile's decision stands
+whole and the moves in late code are not priced at all: on a probe of 270
+rules that all write the variable the late rule reads, the extension made 10
+hoists under the cap and 4 over it. A program with one widely shared state
+variable (a phase, a round) that many rules write will be over it however few
+rules are late. A run at the cap costs about 0.3 s for each of the three runs
+(measured), not the 0.1 s first estimated. A rule for each player, filtered or
+not, keeps the rules that add or move players (bots, forced heroes, teams), as
+one started by a world event keeps those that change the world.
+
+The simulator's whole-program limits (actions, ticks, effects, array length)
+are reached by the work of all the rules, and a slice does less: a program the
+whole run would stop is profiled and measured in its slice to the end. What is
+priced is the work of the rules in the slice, which is what the counts and the
+guard compare; the clipping of the whole, which `cost` reports, is not asked of
+the slice (the first profile, over 5 s of the whole program, is).
+
+The measurement no longer skips scenarios. The version that did read the
+counts of the merged profile, in which a rule seen in one scenario and late in
+another keeps zeros in the other: a scenario the rule runs late in could be
+skipped, and a decision that does more work there accepted. Now every scenario
+is run (`the_guard_measures_the_scenario_where_a_rule_runs_late`).
+
+A gate variable written inside an `if` in the tail was reported as missed
+(`adv/mask_l8_r12.ovr`): it is found (`a_gate_written_in_an_if_in_the_tail_is_found`).
+What that program gets less of than `plain_l8.ovr` is the envelope's rule:
+a move's savings are credited at the fewest runs in any scenario, and the late
+loop never runs in the scenarios with six players or fewer, so fewer moves pay.
+
 ## Results
 
 Elements and work are the sums over the programs that run unclipped, 60 s,
@@ -227,10 +299,12 @@ gained 29 and 5 elements for identical work).
 * The guard does not stop at the first scenario that comes out worse: its
   simulations run together, one thread each, so there is nothing to cancel
   (20 cores here, and the longest scenario is the wall time).
-* `--experimental outline` is experimental and pays 2.6x on the corpus (7.7 s
-  to 20.0 s; 3.38 s to 3.68 s on the in-repo sources): about 20 programs take
-  the longer profile and the measurement, and it decides 4 differently. Its
-  trigger has the static test of `hot` and none of `counted`; a bound on the
-  calls an unseen occurrence could add from the loops around it is open.
+* `--experimental outline` is experimental and pays 1.6x on the corpus (6.9 s
+  to 11.1 s, median of 3, 19.7 s before the slice and the cap; 3.66 s to 4.02
+  s on the in-repo sources): about 20 programs take the longer profile and the
+  measurement, though the longer profile decides 4 differently, and 4 more
+  have slices over the cap. Its trigger has the static test of `hot` and none
+  of `counted`; a bound on the calls an unseen occurrence could add from the
+  loops around it is open.
 * `condition-order` and moves that save elements but cost work in late code
   (the dropped class above) stay decided from the first 5 seconds.

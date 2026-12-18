@@ -1443,14 +1443,7 @@ fn measure_work(
     (a, b): (&overrust_workshop::Program, &overrust_workshop::Program),
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
     ticks: u32,
-    mask: &[bool],
 ) -> Option<(f64, f64)> {
-    let worlds: Vec<_> = worlds
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| mask.len() != worlds.len() || mask[*i])
-        .map(|(_, &s)| s)
-        .collect();
     let one = |p: &overrust_workshop::Program, s: &overrust_workshop::sim::scenario::Scenario| {
         let o = overrust_workshop::sim::simulate(p, &s.config_for_decisions(ticks));
         o.stop
@@ -1482,6 +1475,13 @@ fn measure_work(
 }
 
 /// The envelope of `ps`, or none when no run went the whole way.
+/// Rule-ticks that the longer profile and the measured decisions have
+/// simulated in this process: a count to test the cost of a compile by.
+#[doc(hidden)]
+pub fn late_simulated_rule_ticks() -> u64 {
+    late::simulated()
+}
+
 pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
@@ -1578,9 +1578,9 @@ fn optimize_passes(
         profile_scenarios(p, &worlds, true, None, lean || ticks > PROFILE_TICKS, ticks)
     };
     let short = |p: &overrust_workshop::Program| run(p, PROFILE_TICKS);
-    let work = |ps: (&overrust_workshop::Program, &overrust_workshop::Program),
-                ticks: u32,
-                mask: &[bool]| measure_work(ps, &worlds, ticks, mask);
+    let work = |ps: (&overrust_workshop::Program, &overrust_workshop::Program), ticks: u32| {
+        measure_work(ps, &worlds, ticks)
+    };
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.

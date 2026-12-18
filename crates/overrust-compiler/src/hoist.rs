@@ -52,7 +52,7 @@ use overrust_syntax::intern::FxBuild;
 
 type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
 use overrust_workshop::count::Counter;
-use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarIdx, VarScope};
+use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 use overrust_workshop::sim::Profile;
 use std::sync::OnceLock;
 
@@ -1436,6 +1436,20 @@ pub(crate) fn random_values() -> &'static [ValueId] {
 /// that reads it, never be assigned to a variable.
 pub(crate) fn reads_local(p: &Program, e: ExprId) -> bool {
     Facts::default().shape(p, e).local
+}
+
+/// Whether an expression reads the world (a position, a player, ...): not
+/// a variable, a constant or arithmetic on them.
+pub(crate) fn reads_world(p: &Program, e: ExprId) -> bool {
+    Facts::default().shape(p, e).world
+}
+
+/// The variables the actions of a rule write, and whether one of them may
+/// change what the world reads.
+pub(crate) fn rule_effects(p: &Program, r: &Rule) -> (FxHashSet<(VarScope, u16)>, bool) {
+    let mut fx = Effects::default();
+    r.actions.iter().for_each(|s| effects(p, s, &mut fx));
+    (fx.writes, fx.world)
 }
 
 /// Whether evaluating an expression draws random values.
