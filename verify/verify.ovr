@@ -36,6 +36,10 @@ global done: Number = 0;
 // The check running now, shown at the top. If the game stops, the last
 // value shown says where.
 global stage: Number = 0;
+global a12_all: Array<Player> = [];
+global a12_living: Array<Player> = [];
+global a12_dead: Array<Player> = [];
+global a12_ana: Array<Player> = [];
 
 // Run-time constants (set at the start of the test rule, never folded).
 global zero: Number = 0;
@@ -499,17 +503,26 @@ rule "OverRust verification" {
 
     // A12: counting a player list is the matching Number Of value, for
     // each team, with live and dead dummy bots in the game.
+    // Each list goes through a global first: compared directly, the optimiser
+    // rewrites the count into the very value it is compared with, and the
+    // check could not fail (it did, until 2026-12-18).
     let mut counts = true;
     for t in [Team::AllTeams, Team::Team1, Team::Team2] {
+        a12_all = all_players(t);
+        a12_living = all_living_players(t);
+        a12_dead = all_dead_players(t);
+        a12_ana = players_on_hero(Hero::Ana, t);
         counts = counts
-            && all_players(t).len() == number_of_players(t)
-            && all_living_players(t).len() == number_of_living_players(t)
-            && all_dead_players(t).len() == number_of_dead_players(t)
-            && players_on_hero(Hero::Ana, t).len() == number_of_heroes(Hero::Ana, t);
+            && a12_all.len() == number_of_players(t)
+            && a12_living.len() == number_of_living_players(t)
+            && a12_dead.len() == number_of_dead_players(t)
+            && a12_ana.len() == number_of_heroes(Hero::Ana, t);
     }
+    a12_all = all_players(Team::AllTeams);
+    a12_living = all_living_players(Team::AllTeams);
     report(33, 2097152, "A12 Count Of(player list) == Number Of", counts,
-        format!("players {} / {}   living {} / {}", all_players(Team::AllTeams).len(), number_of_players(Team::AllTeams),
-            all_living_players(Team::AllTeams).len(), number_of_living_players(Team::AllTeams)));
+        format!("players {} / {}   living {} / {}", a12_all.len(), number_of_players(Team::AllTeams),
+            a12_living.len(), number_of_living_players(Team::AllTeams)));
 
     // A13: string functions at their edges, as the game computed them on
     // the first run: out of range is "", the slice start is rounded and
