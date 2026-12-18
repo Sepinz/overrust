@@ -760,6 +760,25 @@ mod tests {
         assert_eq!(rep[1].first.name, "n");
     }
 
+    /// The category is part of a setting's identity: the same kind and
+    /// name in two categories are two settings (W0512 at most, never
+    /// E0507's "the same setting"). Session 2's mutant X5 dropped it.
+    #[test]
+    fn the_same_name_in_another_category_is_another_setting() {
+        let a =
+            "Workshop Setting Integer(Custom String(\"c\"), Custom String(\"N\"), 0, 0, 100, 0)";
+        let b =
+            "Workshop Setting Integer(Custom String(\"d\"), Custom String(\"N\"), 0, 0, 100, 0)";
+        let (_, r) = refs(&format!("\t\tGlobal.a = {a};\n\t\tGlobal.a = {b};"));
+        assert_eq!(r.len(), 2);
+        assert_ne!(r[0].identity, r[1].identity);
+        let rep = repeated_settings(&r);
+        assert_eq!(rep.len(), 1);
+        assert!(!rep[0].same);
+        let (_, same) = refs(&format!("\t\tGlobal.a = {a};\n\t\tGlobal.a = {a};"));
+        assert!(repeated_settings(&same)[0].same);
+    }
+
     #[test]
     fn a_setting_named_by_another_value_is_named_as_written() {
         let s = "Workshop Setting Toggle(Custom String(\"c\"), Custom String(\"{0}\", 1), True, 0)";
