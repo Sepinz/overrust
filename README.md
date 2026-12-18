@@ -71,7 +71,7 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.6](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6)
-> is a release candidate (TBD).** A corrective release for 1.0.0-rc.5:
+> is a release candidate (2026-12-18).** A corrective release for 1.0.0-rc.5:
 > a function called in a HUD text, an effect or a chase now follows the
 > values it reads, an array literal of structs and a branch not taken run
 > in the right order, and W0114 says where an argument cannot update.

@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: TBD, for 1.0.0-rc.6 (released TBD): a corrective release
+_Last updated: 2026-12-18, for 1.0.0-rc.6 (released 2026-12-18): a corrective release
 for 1.0.0-rc.5, with three fixes of programs that were wrong in game, a
 fourth found in their review, and W0114
 ([qualification/v1.0.0-rc.6.md](qualification/v1.0.0-rc.6.md)).
