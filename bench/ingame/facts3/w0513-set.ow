@@ -1,0 +1,38 @@
+settings
+{
+    main {
+        Description: "OverRust W0513b: one Workshop setting read by an enabled action and again by a DISABLED action. Does the text import? If it does: is S value listed once, and does the enabled read follow the lobby (5, then 37)?"
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: stage
+}
+
+rule("W0513b: read the setting")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.a = Workshop Setting Integer(Custom String("OverRust W0513"), Custom String("S value"), 5, 0, 100, 0);
+		disabled Global.b = Workshop Setting Integer(Custom String("OverRust W0513"), Custom String("S value"), 5, 0, 100, 0);
+		Global.stage = 1;
+		Create HUD Text(All Players(All Teams), Custom String("W0513b stage {0}: enabled read {1}, disabled read {2}", Global.stage, Global.a, Global.b), Null, Null, Left, 0, Color(Yellow), Color(White), Color(White), String, Default Visibility);
+	}
+}

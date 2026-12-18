@@ -1,0 +1,70 @@
+settings
+{
+    main {
+        Description: "OverRust W0513a: subroutine f defined by a DISABLED rule (first) and again by an enabled rule. Does the text import? If it does, the HUD reads which definition ran."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: ran_enabled
+		1: ran_disabled
+		2: stage
+}
+
+subroutines
+{
+	0: f
+}
+
+disabled rule("W0513a: f, disabled definition")
+{
+	event
+	{
+		Subroutine;
+		f;
+	}
+
+	actions
+	{
+		Global.ran_disabled += 1;
+	}
+}
+
+rule("W0513a: f, enabled definition")
+{
+	event
+	{
+		Subroutine;
+		f;
+	}
+
+	actions
+	{
+		Global.ran_enabled += 1;
+	}
+}
+
+rule("W0513a: call f")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Call Subroutine(f);
+		Global.stage = 1;
+		Create HUD Text(All Players(All Teams), Custom String("W0513a stage {0}: enabled ran {1}, disabled ran {2}", Global.stage, Global.ran_enabled, Global.ran_disabled), Null, Null, Left, 0, Color(Yellow), Color(White), Color(White), String, Default Visibility);
+	}
+}

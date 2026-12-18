@@ -4,3 +4,5 @@ s12-a21.ow	cc100adfc6738429d4bf01b24e2e91a9dbb7c4437b7b72cdeeae89742ff143da	s12-
 qs1-settings.ow	85a66472f304fbe88834f7005c7ae1e2fc04bbe7c0c1394f5d114cfa9b8a9ee5	qs1-settings.ovr	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
 g11-depth3.ow	ccfe72a60df716e73f5f2c04b307cd1755d6d7d0884874805d0cffe5a2b75125	g11-depth3.ovr (--no-opt)	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
 f1j-repeat.ow	8a9e7990c643347a72f97ca76739c78c9ae113fd26419ce2b28f911e78f6035e	f1j-repeat.ovr	rc5 (overrust 1.0.0-rc.5), sha256 8f05f77638519543d6c78eedfb7bcfd659ab2274771c7f19ffe2c10655cb4099
+w0513-sub.ow	59ab2a65a7d0992853fdb578d6b9e362ad9b6a6686bade573227f5042d1e7a08	(hand-written Workshop text)	none; checked with dev-1313aa8b (W0513 only)
+w0513-set.ow	5d7050ca62e6a29653d7623f646c2ddb40e466775875eacfab408f857c6936a0	(hand-written Workshop text)	none; checked with dev-1313aa8b (W0513 only)
