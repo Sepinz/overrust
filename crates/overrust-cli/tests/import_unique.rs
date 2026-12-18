@@ -7,8 +7,12 @@ use std::process::Command;
 
 const EXE: &str = env!("CARGO_BIN_EXE_overrust");
 
-fn scratch() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("overrust-import-unique-{}", std::process::id()));
+/// A folder of its own for each test: tests run on threads of one process.
+fn scratch(test: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!(
+        "overrust-import-unique-{}-{test}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -34,7 +38,7 @@ rule(\"two\")\n{\n\tevent\n\t{\n\t\tSubroutine;\n\t\tf;\n\t}\n\n\tactions\n\t{\n
 
 #[test]
 fn check_and_compile_refuse_workshop_text_the_game_refuses() {
-    let d = scratch();
+    let d = scratch("refuse");
     let f = d.join("z.ow");
     std::fs::write(&f, TEXT).unwrap();
     let f = f.to_string_lossy().into_owned();
@@ -74,7 +78,7 @@ rule \"one\" { a = s1(); b = s1(); }\n";
 /// --no-opt` is: its output can be pasted.
 #[test]
 fn baselines_that_are_never_given_out_are_not_refused() {
-    let d = scratch();
+    let d = scratch("baselines");
     let f = d.join("g2.ovr");
     std::fs::write(&f, G2).unwrap();
     let f = f.to_string_lossy().into_owned();
