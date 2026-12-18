@@ -27,6 +27,13 @@ fixed = "KNOWN"
 warned = true
 
 [[program]]
+file = "p4_prefix_match_tail.ovr"
+verdict = "FAIL"
+reads = "Global._ret"
+why = "C1 positive: an early return then a `match` tail; rc.6 mutant M12 (the match-after-prefix arm removed) froze it, unseen by the workspace tests"
+fixed = "PASS"
+
+[[program]]
 file = "k1_opted_out.ovr"
 verdict = "KNOWN"
 reads = "Global.o"

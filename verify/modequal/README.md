@@ -121,7 +121,7 @@ flag sets:
 
 The controls are in `c9/` with their expected outcomes (`c9/expected.toml`), run with rc.5 and rc.4 in every
 flag set by `test_modequal.py` (`LiveControls`): c1 and c2 of the report (`p1_match_param`, `p2_early_return`)
-and a `#[subroutine]` result in a player rule (`p3_player_sub`) FAIL; the c1 shape with the string left out of
+a `#[subroutine]` result in a player rule (`p3_player_sub`), and an early `return` followed by a `match` tail (`p4_prefix_match_tail`, added after rc.6's mutant M12 froze it unseen by the workspace tests) FAIL; the c1 shape with the string left out of
 the option (`k1_opted_out`) is KNOWN; the author's own global written earlier in the rule (`n1_author_global`),
 the author's own `let` of a helper's value (`n2_author_let`) and pure one-expression helpers (`n3_pure_helper`)
 PASS.

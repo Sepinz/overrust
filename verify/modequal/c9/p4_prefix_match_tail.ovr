@@ -1,0 +1,13 @@
+// C9 positive (found by mutation of the rc.6 port, 2026-12-18): a helper whose `match` tail follows an early
+// `return`. Before the C1 fix it is inlined with a temporary set once before the creation; with the fix the
+// whole body is one expression (live.rs `tail`, the `match` arm after a prefix). Mutant M12 of rc.6 (that arm
+// removed) survived the workspace tests and the other controls: it froze this text, warned by W0114.
+global k: Number = 0;
+fn shown(v: Number) -> Number {
+    if v > 5 { return 0; }
+    match v { 1 => 5, _ => 7 }
+}
+rule "make" {
+    wait(0.016);
+    create_hud_text(all_players(), format!("{}", shown(k)), null, null, HudLocation::Top, 0, Color::White, Color::White, Color::White, HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+}
