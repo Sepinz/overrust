@@ -56,12 +56,15 @@ version may change the language.
   zero runs there and looked cold: a move out of it that costs elements was
   declined, and the outline pass called it free (`--experimental outline`
   added 18.4% work for 14 elements on a hot loop starting at 8 s). When such
-  a move depends on code that a rule parked in a timed `wait` will start, the
-  program is profiled for 60 s and decided again; what the first profile ran
-  is decided as before. Programs with no such code are untouched and compile
-  as fast: on the in-repo programs every default output but one is unchanged
-  (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less work), and
-  none does more work.
+  a move that costs elements depends on code that a rule parked in a timed
+  `wait` will start, the program is profiled for 60 s and decided again, and
+  the new decision is kept only if it is measured to do no more work (and,
+  for the same work, no more elements). What the first profile ran keeps its
+  counts; the search for moves is greedy, so its decisions can still change
+  through the late ones. Programs with no such code are untouched and compile
+  as fast: of the in-repo programs one default output changes
+  (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less work), and no
+  program tested does more work.
 - `overrust trace` and `overrust debug` take `--goal` and `--experimental`,
   as `compile` does, and run that build (`trace game.ovr --goal size` lists
   the `Skip If` the size goal writes for a one-action `If`). They took only

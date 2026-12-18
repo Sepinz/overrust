@@ -1601,8 +1601,6 @@ fn optimize_passes(
     if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
         profiles = Some(short(prog));
     }
-    // `profiles` is the longer one (`late`).
-    let mut longer = false;
     if opts.passes.hoist() {
         // Profiles that are there but empty (every run stopped) would come
         // out the same again: the simulation is deterministic.
@@ -1610,7 +1608,9 @@ fn optimize_passes(
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
         let mut done = if let Some(ps) = profiles.take() {
             let (done, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
-            (profiles, longer) = (Some(ps), l);
+            // The merged profile is not for outlining: it prices from
+            // what it measures itself.
+            profiles = (!l).then_some(ps);
             done
         } else {
             hoist::hoist(prog, None, opts.goal)
@@ -1640,13 +1640,12 @@ fn optimize_passes(
                 (prog.rules, prog.global_names) = before;
                 let ps = short(prog);
                 let (d, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
-                (done, profiles, longer) = (d, Some(ps), l);
+                (done, profiles) = (d, (!l).then_some(ps));
             }
         }
         if done.moved > 0 {
             // The profiles describe the program before hoisting.
             profiles = None;
-            longer = false;
         }
     }
     // The user asked for `--goal size` (not the fallback of a program over
@@ -1657,7 +1656,7 @@ fn optimize_passes(
     if outlines {
         if rate > 0.0 {
             let ps = profiles.unwrap_or_else(|| short(prog));
-            late::outline(prog, ps, longer, rate, (&run, &work));
+            late::outline(prog, ps, rate, (&run, &work));
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);

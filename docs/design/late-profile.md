@@ -202,6 +202,10 @@ took the moves that save elements and cost work, priced at nil in code never
 run): a corpus program under `--goal speed` paid 1.5 s for 0.00005% less work
 on them. The measurement runs only the scenarios in which a rule that differs
 between the two decisions ran, and not at all if the decisions are the same
+program. A tie in work goes to the decision with fewer elements, which is the
+first when the longer one costs more (a later review found two programs that
+gained 29 and 5 elements for identical work).
+
 ## What is not solved
 
 * The late code is found through variables only. A rule that waits for an
@@ -210,9 +214,14 @@ between the two decisions ran, and not at all if the decisions are the same
 * A start after 55 s is left alone: too few seconds of it would be profiled.
 * `--experimental condition-order` still decides from the first 5 seconds;
   its profile has per-condition statistics that the merge does not carry.
-* The rate of late code is its count over the seconds after its first
-  possible start. A payload that starts later than the earliest late rule
-  is rated a little low.
+* The rate of a late rule is its count over the seconds from its own start,
+  in whole multiples of the merged profile's window: off by up to a third
+  (a window 1.5 times as long is counted once). A rule that is gated by
+  more than one variable starts at the latest of them, which is a guess for
+  an `or`.
+* A merged profile is not given to outlining: when hoisting keeps one, the
+  outline pass profiles the first seconds again and decides, and guards,
+  for itself.
 * A rule that polls in a `while` before its payload is not found late, even
   if the loop ends. Only `for` loops, and what has no loop, are sure to.
 * The guard does not stop at the first scenario that comes out worse: its
