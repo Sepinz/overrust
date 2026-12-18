@@ -445,6 +445,31 @@ fn struct_and_option_matches_stay_live() {
     );
 }
 
+/// A `match` tail after an early return stays live: the return becomes
+/// the outer `If-Then-Else` and the `match` its else value, with no W0114
+/// (Session 2's rc.6 mutant M12 removed that arm and went unnoticed).
+#[test]
+fn a_match_tail_after_an_early_return_stays_live() {
+    let o = compile(
+        "global v: Number;\n\
+         fn shown(v: Number) -> Number {\n    if v > 5 { return 0; }\n    match v { 1 => 5, _ => 7 }\n}\n\
+         rule \"r\" {\n    create_hud_text(all_players(), shown(v));\n}\n",
+    );
+    assert!(
+        o.frozen.is_empty() && o.errors.is_empty(),
+        "{:?} {:?}",
+        o.errors,
+        o.frozen
+    );
+    let text = o.text.unwrap();
+    let actions = actions_of(&text);
+    assert_eq!(actions.len(), 1, "{text}");
+    assert!(
+        actions[0].contains("(Global.v > 5) ? 0 : ((Global.v == 1) ? 5 : 7)"),
+        "{text}"
+    );
+}
+
 /// A scrutinee that is not a plain variable is read again in each arm's
 /// test in a live argument; a random one is drawn once, and W0114 says so.
 #[test]
