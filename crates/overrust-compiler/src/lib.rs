@@ -115,6 +115,11 @@ pub struct Options {
     /// Records what `overrust stats --by-function` needs ([`Compilation::account`]);
     /// nothing it records changes the output.
     pub account: bool,
+    /// A build only looked at, never given out (`explain`'s baselines, the
+    /// editor's unoptimised costs, `simulate --no-opt`): what the game
+    /// refuses at import (E0506, E0507) is not checked, as in a test's
+    /// build. `compile --no-opt` is checked: its output can be pasted.
+    pub unshipped: bool,
 }
 
 impl Default for Options {
@@ -141,6 +146,7 @@ impl Default for Options {
             allow_scripts: false,
             allow_hooks: false,
             account: false,
+            unshipped: false,
         }
     }
 }
@@ -667,7 +673,7 @@ fn compile_full(
     }
     // A test's build is run, not pasted: what it shares with the mode
     // (a setting both read) is not a repeat.
-    if opts.test.is_none() {
+    if opts.test.is_none() && !opts.unshipped {
         unique::check(
             &prog,
             &prog.rules,
@@ -1095,6 +1101,21 @@ fn refuse_test_values(prog: &overrust_workshop::Program, diags: &mut Diagnostics
     }
 }
 
+/// What [`compile_program`] reports of `prog` as read that the game
+/// refuses at import (E0506, E0507) or may refuse (W0512, W0513), without
+/// compiling it: for an editor, which shows a program's diagnostics as it
+/// is written.
+pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    unique::check(
+        prog,
+        &prog.rules,
+        Some(&prog.reading),
+        unique::Stage::Read,
+        &[],
+        diags,
+    );
+}
+
 /// Compiles a program that is already Workshop IR (read from Workshop text
 /// or from another language): its variables and subroutines keep their
 /// names and slots, and it goes through the same optimisations, counting
@@ -1106,15 +1127,16 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let t = Instant::now();
     let mut prog = prog;
     // As read: the text itself is what the game would refuse, whatever
-    // the passes below make of it.
-    let refused = unique::check(
-        &prog,
-        &prog.rules,
-        Some(&prog.reading),
-        unique::Stage::Read,
-        &[],
-        &mut diags,
-    );
+    // the passes below make of it. A build never given out is not.
+    let refused = opts.unshipped
+        || unique::check(
+            &prog,
+            &prog.rules,
+            Some(&prog.reading),
+            unique::Stage::Read,
+            &[],
+            &mut diags,
+        );
     // What the reader noted describes the program as read: the passes below
     // change it, and the note must not be taken for theirs.
     prog.reading = Default::default();

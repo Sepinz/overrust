@@ -259,23 +259,65 @@ pub fn setting_values() -> &'static [ValueId] {
     V.get_or_init(|| ids_of(SETTING_VALUES))
 }
 
-/// Two rules that define one subroutine: the game refuses the text at
-/// import ("Multiple rules define the same subroutine", sitting
-/// 2026-12-17, game 2.26.0.1 - 156318.1). Each pair is the first rule that
-/// defines it and a later one, by index into `rules`; a third rule makes a
-/// second pair with the first.
-pub fn subroutines_defined_twice(rules: &[Rule]) -> Vec<(SubIdx, usize, usize)> {
-    let mut first: Vec<Option<usize>> = vec![None; 256];
+/// A later rule that defines a subroutine an earlier rule defines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubroutineRepeat {
+    pub sub: SubIdx,
+    /// The earlier rule and the later one, by index into the rules.
+    pub first: usize,
+    pub again: usize,
+    /// Both rules are enabled. The game refuses that at import ("Multiple
+    /// rules define the same subroutine", sitting 2026-12-17, game
+    /// 2.26.0.1 - 156318.1); a pair with a disabled rule was never tried.
+    pub enabled: bool,
+}
+
+/// The rules that define a subroutine again. An enabled rule is paired
+/// with the first enabled rule that defines it, when there is one; any
+/// other rule, with the first rule that defines it. So each rule after the
+/// first makes one pair, and the pairs of enabled rules are the measured
+/// refusal.
+pub fn subroutines_defined_twice(rules: &[Rule]) -> Vec<SubroutineRepeat> {
+    let mut first: Vec<Firsts> = vec![Firsts::default(); 256];
     let mut found = Vec::new();
     for (i, r) in rules.iter().enumerate() {
-        if let EventHeader::Subroutine(s) = r.event {
-            match first[usize::from(s.0)] {
-                Some(f) => found.push((s, f, i)),
-                None => first[usize::from(s.0)] = Some(i),
+        if let EventHeader::Subroutine(sub) = r.event {
+            let at = &mut first[usize::from(sub.0)];
+            if let Some((first, enabled)) = at.pair(i, !r.disabled) {
+                found.push(SubroutineRepeat {
+                    sub,
+                    first,
+                    again: i,
+                    enabled,
+                });
             }
         }
     }
     found
+}
+
+/// The first place of something, and its first enabled place.
+#[derive(Clone, Copy, Default)]
+struct Firsts {
+    any: Option<usize>,
+    enabled: Option<usize>,
+}
+
+impl Firsts {
+    /// Records place `i` and gives the earlier place it repeats, if any,
+    /// with whether both are enabled.
+    fn pair(&mut self, i: usize, enabled: bool) -> Option<(usize, bool)> {
+        let found = match (enabled, self.enabled, self.any) {
+            (true, Some(f), _) => Some((f, true)),
+            (_, _, Some(f)) => Some((f, false)),
+            (_, _, None) => None,
+        };
+        self.any.get_or_insert(i);
+        if enabled {
+            self.enabled.get_or_insert(i);
+        }
+        found
+    }
 }
 
 /// One place a Workshop setting is written.
@@ -292,6 +334,9 @@ pub struct SettingRef {
     /// Two places with the same write the same setting (whatever their
     /// default, range or sort order).
     pub identity: String,
+    /// Whether the place is enabled: its rule, its action (and the blocks
+    /// around it) or its condition.
+    pub enabled: bool,
 }
 
 /// A name as the game compares Workshop settings' names: "ignoring case
@@ -316,6 +361,8 @@ pub struct SettingRepeat {
     pub first: SettingRef,
     pub again: SettingRef,
     pub same: bool,
+    /// Both places are enabled: the refusal measured is of enabled code.
+    pub enabled: bool,
 }
 
 /// At most this many places are listed: a program over it repeats a
@@ -325,8 +372,9 @@ const MOST_PLACES: usize = 10_000;
 /// Every place `rules` write a Workshop setting, in the order the text
 /// has them. With `reading` (a program as read from text, see
 /// [`Reading`]), the disabled conditions and the statements the reader
-/// dropped, which the text has too, are counted as well. Disabled rules
-/// and actions are counted: the game reads them at import.
+/// dropped, which the text has too, are counted as well. Disabled rules,
+/// conditions and actions are listed, marked as such
+/// ([`SettingRef::enabled`]).
 pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -> Vec<SettingRef> {
     let settings = setting_values();
     if !prog
@@ -341,16 +389,28 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
     for (i, r) in rules.iter().enumerate() {
         let seen = reading.and_then(|x| x.rules.get(i));
         let disabled = seen.map_or(&[][..], |s| &s.disabled_conditions[..]);
-        for &c in r.conditions.iter().chain(disabled) {
-            setting_refs_in(prog, &holds, c, i, Src::NONE, &mut out);
+        let on = !r.disabled;
+        let conditions = r.conditions.iter().map(|&c| (c, on));
+        for (c, enabled) in conditions.chain(disabled.iter().map(|&c| (c, false))) {
+            let at = Place {
+                rule: i,
+                src: Src::NONE,
+                enabled,
+            };
+            setting_refs_in(prog, &holds, c, at, &mut out);
         }
         let mut roots = Vec::new();
-        stmt_roots(&r.actions, &mut roots);
+        stmt_roots(&r.actions, on, &mut roots);
         if let Some(s) = seen {
-            stmt_roots(&s.lost, &mut roots);
+            stmt_roots(&s.lost, on, &mut roots);
         }
-        for (e, src) in roots {
-            setting_refs_in(prog, &holds, e, i, src, &mut out);
+        for (e, src, enabled) in roots {
+            let at = Place {
+                rule: i,
+                src,
+                enabled,
+            };
+            setting_refs_in(prog, &holds, e, at, &mut out);
         }
         if out.len() >= MOST_PLACES {
             break;
@@ -360,29 +420,32 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
 }
 
 /// The places of `refs` that write a setting again ([`SettingRepeat`]),
-/// in order. A place of a setting written before is paired with that
-/// setting's first place; the first place of another setting whose name
-/// is alike, with the first place of the first setting of that name.
+/// in order. An enabled place of a setting written before is paired with
+/// that setting's first enabled place, when there is one; any other place
+/// of it, with its first place. The first place of another setting whose
+/// name is alike is paired with the first place of the first setting of
+/// that name.
 pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
     use std::collections::HashMap;
-    let mut by_identity: HashMap<&str, usize> = HashMap::new();
+    let mut by_identity: HashMap<&str, Firsts> = HashMap::new();
     let mut by_name: HashMap<String, usize> = HashMap::new();
     let mut found = Vec::new();
     for (i, r) in refs.iter().enumerate() {
-        let (first, same) = match by_identity.get(r.identity.as_str()) {
-            Some(&f) => (Some(f), true),
-            None => {
-                by_identity.insert(&r.identity, i);
-                let key = setting_name_key(&r.name);
-                (by_name.get(&key).copied(), false)
-            }
+        let key = setting_name_key(&r.name);
+        let firsts = by_identity.entry(&r.identity).or_default();
+        let known = firsts.any.is_some();
+        let pair = match firsts.pair(i, r.enabled) {
+            Some((f, enabled)) => Some((f, true, enabled)),
+            None if !known => by_name.get(&key).map(|&f| (f, false, false)),
+            None => None,
         };
-        by_name.entry(setting_name_key(&r.name)).or_insert(i);
-        if let Some(f) = first {
+        by_name.entry(key).or_insert(i);
+        if let Some((f, same, enabled)) = pair {
             found.push(SettingRepeat {
                 first: refs[f].clone(),
                 again: r.clone(),
                 same,
+                enabled: enabled && same,
             });
         }
     }
@@ -392,6 +455,11 @@ pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
 /// The warning for two different Workshop settings whose names are alike
 /// ignoring case and spacing (see [`SettingRepeat`]).
 pub const NAME_CLASH: &str = "W0512";
+
+/// The warning for a subroutine defined twice, or a setting written
+/// twice, where a place involved is disabled: the game's refusal was seen
+/// of enabled code only.
+pub const DISABLED_REPEAT: &str = "W0513";
 
 /// For each expression, whether a setting is in it.
 fn holds_setting(prog: &Program, settings: &[ValueId]) -> Vec<bool> {
@@ -425,12 +493,19 @@ fn holds_setting(prog: &Program, settings: &[ValueId]) -> Vec<bool> {
 
 /// The settings written in `root`, each place once (an expression shared
 /// by two places of the text is written at both).
+/// Where an expression is: its rule, its statement, whether it is enabled.
+#[derive(Clone, Copy)]
+struct Place {
+    rule: usize,
+    src: Src,
+    enabled: bool,
+}
+
 fn setting_refs_in(
     prog: &Program,
     holds: &[bool],
     root: ExprId,
-    rule: usize,
-    src: Src,
+    at: Place,
     out: &mut Vec<SettingRef>,
 ) {
     let settings = setting_values();
@@ -448,10 +523,11 @@ fn setting_refs_in(
                 let name = text(1);
                 let identity = format!("{}\u{0}{}\u{0}{name}", catalog().value(*v).ident, text(0));
                 out.push(SettingRef {
-                    rule,
-                    src,
+                    rule: at.rule,
+                    src: at.src,
                     name,
                     identity,
+                    enabled: at.enabled,
                 });
             }
             // Pushed in reverse, so the first argument is looked at first.
@@ -521,11 +597,14 @@ fn write_expr(prog: &Program, e: ExprId, out: &mut String) {
 }
 
 /// The expressions of `stmts`, each with the statement it belongs to.
-fn stmt_roots(stmts: &[Stmt], out: &mut Vec<(ExprId, Src)>) {
+fn stmt_roots(stmts: &[Stmt], on: bool, out: &mut Vec<(ExprId, Src, bool)>) {
     for s in stmts {
         let src = s.src();
         match s {
-            Stmt::Action { args, .. } => out.extend(args.iter().map(|&a| (a, src))),
+            Stmt::Action { args, disabled, .. } => {
+                let on = on && !disabled;
+                out.extend(args.iter().map(|&a| (a, src, on)));
+            }
             Stmt::If {
                 cond,
                 then,
@@ -533,19 +612,19 @@ fn stmt_roots(stmts: &[Stmt], out: &mut Vec<(ExprId, Src)>) {
                 els,
                 ..
             } => {
-                out.push((*cond, src));
-                stmt_roots(then, out);
+                out.push((*cond, src, on));
+                stmt_roots(then, on, out);
                 for (c, b) in elifs {
-                    out.push((*c, src));
-                    stmt_roots(b, out);
+                    out.push((*c, src, on));
+                    stmt_roots(b, on, out);
                 }
                 if let Some(b) = els {
-                    stmt_roots(b, out);
+                    stmt_roots(b, on, out);
                 }
             }
             Stmt::While { cond, body, .. } => {
-                out.push((*cond, src));
-                stmt_roots(body, out);
+                out.push((*cond, src, on));
+                stmt_roots(body, on, out);
             }
             Stmt::For {
                 player,
@@ -555,9 +634,9 @@ fn stmt_roots(stmts: &[Stmt], out: &mut Vec<(ExprId, Src)>) {
                 body,
                 ..
             } => {
-                out.extend(player.iter().map(|&p| (p, src)));
-                out.extend([(*start, src), (*stop, src), (*step, src)]);
-                stmt_roots(body, out);
+                out.extend(player.iter().map(|&p| (p, src, on)));
+                out.extend([(*start, src, on), (*stop, src, on), (*step, src, on)]);
+                stmt_roots(body, on, out);
             }
         }
     }
@@ -691,19 +770,60 @@ mod tests {
 
     #[test]
     fn subroutines_defined_twice_pairs_each_repeat_with_the_first() {
-        let rule = |name: &str| Rule {
+        let rule = |name: &str, disabled: bool| Rule {
             name: name.into(),
             event: EventHeader::Subroutine(SubIdx(3)),
             conditions: Vec::new(),
             actions: Vec::new(),
-            disabled: false,
+            disabled,
             origin: None,
         };
-        let rules = [rule("a"), rule("b"), rule("c")];
+        let pair = |first, again, enabled| SubroutineRepeat {
+            sub: SubIdx(3),
+            first,
+            again,
+            enabled,
+        };
+        let rules = [rule("a", false), rule("b", false), rule("c", false)];
         assert_eq!(
             subroutines_defined_twice(&rules),
-            [(SubIdx(3), 0, 1), (SubIdx(3), 0, 2)]
+            [pair(0, 1, true), pair(0, 2, true)]
         );
         assert!(subroutines_defined_twice(&rules[..1]).is_empty());
+    }
+
+    #[test]
+    fn an_enabled_repeat_is_paired_with_the_first_enabled_rule() {
+        let rule = |disabled: bool| Rule {
+            name: "s".into(),
+            event: EventHeader::Subroutine(SubIdx(0)),
+            conditions: Vec::new(),
+            actions: Vec::new(),
+            disabled,
+            origin: None,
+        };
+        let found = subroutines_defined_twice(&[rule(true), rule(false), rule(true), rule(false)]);
+        let pairs: Vec<_> = found
+            .iter()
+            .map(|r| (r.first, r.again, r.enabled))
+            .collect();
+        assert_eq!(pairs, [(0, 1, false), (0, 2, false), (1, 3, true)]);
+    }
+
+    #[test]
+    fn a_repeat_with_a_disabled_place_is_marked() {
+        let at = |rule: usize, enabled: bool| SettingRef {
+            rule,
+            src: Src::NONE,
+            name: "n".into(),
+            identity: "k\0c\0n".into(),
+            enabled,
+        };
+        let rep = repeated_settings(&[at(0, false), at(1, true), at(2, true)]);
+        let pairs: Vec<_> = rep
+            .iter()
+            .map(|r| (r.first.rule, r.again.rule, r.same, r.enabled))
+            .collect();
+        assert_eq!(pairs, [(0, 1, true, false), (1, 2, true, true)]);
     }
 }

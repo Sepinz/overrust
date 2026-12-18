@@ -7,6 +7,9 @@
 //! ignoring case and spacing are a warning (W0512): the game's message
 //! says such names are refused, but five settings of different kinds
 //! named alike imported on 2026-12-05 (`import.setting-name-unique`).
+//! Both refusals were seen of enabled code: a repeat where a rule, action
+//! or condition involved is disabled is a warning (W0513), as the game was
+//! never seen with one (`import.unique-disabled`).
 //!
 //! The check reads Workshop IR, so it is the same for every front end:
 //! OverRust source is checked as compiled, Workshop text as read and as
@@ -15,10 +18,10 @@
 use crate::analysis::Allow;
 use overrust_syntax::{Diagnostic, Diagnostics, Severity, Span};
 use overrust_workshop::check::{
-    NAME_CLASH, SettingRef, SettingRepeat, repeated_settings, setting_refs,
-    subroutines_defined_twice,
+    DISABLED_REPEAT, NAME_CLASH, SettingRef, SettingRepeat, SubroutineRepeat, repeated_settings,
+    setting_refs, subroutines_defined_twice,
 };
-use overrust_workshop::ir::{Program, Reading, Rule, Src, SubIdx};
+use overrust_workshop::ir::{Program, Reading, Rule, Src};
 
 /// The game's words when it refuses a subroutine defined twice.
 const SUBROUTINE_REFUSAL: &str = "Multiple rules define the same subroutine";
@@ -40,7 +43,8 @@ pub(crate) enum Stage {
 /// Reports what `rules` of `prog` write more than once. `reading` is the
 /// reading of a program read from text (its rule heads and what the IR
 /// drops). `allows` are the `#[allow]`s of OverRust source: W0512 is
-/// silenced in a rule they cover. Returns whether an error was reported.
+/// silenced in a rule they cover, W0513 too. Returns whether an error was
+/// reported.
 pub(crate) fn check(
     prog: &Program,
     rules: &[Rule],
@@ -68,15 +72,31 @@ pub(crate) fn check(
         rule_at: &rule_at,
         stage,
     };
-    for (sub, first, again) in subroutines_defined_twice(rules) {
-        diags.push(at.subroutine(sub, first, again));
+    // Warnings are said once, as read: names do not change in compiling,
+    // and what is disabled is not compiled.
+    let warn = stage != Stage::Compiled;
+    for r in subroutines_defined_twice(rules) {
+        let places = [rules[r.again].origin, Some(rule_at(r.again))];
+        if r.enabled || (warn && !at.allowed(allows, DISABLED_REPEAT, &places)) {
+            diags.push(at.subroutine(&r));
+        }
     }
     for r in repeated_settings(&setting_refs(prog, rules, reading)) {
-        if r.same {
-            diags.push(at.setting(&r));
-        } else if stage != Stage::Compiled && !at.allowed(allows, &r.again) {
-            // Names do not change in compiling: said once, as read.
-            diags.push(at.name_clash(&r));
+        let code = match (r.same, r.enabled) {
+            (true, true) => {
+                diags.push(at.setting(&r));
+                continue;
+            }
+            (true, false) => DISABLED_REPEAT,
+            (false, _) => NAME_CLASH,
+        };
+        let places = [rules[r.again.rule].origin, Some(at.place(&r.again))];
+        if warn && !at.allowed(allows, code, &places) {
+            diags.push(if r.same {
+                at.setting(&r)
+            } else {
+                at.name_clash(&r)
+            });
         }
     }
     errors(diags) > before
@@ -91,27 +111,33 @@ struct Places<'a> {
 }
 
 impl Places<'_> {
-    /// E0506 for the subroutine `sub` that rule `again` defines after rule
-    /// `first`.
-    fn subroutine(&self, sub: SubIdx, first: usize, again: usize) -> Diagnostic {
+    /// E0506 for a subroutine that rule `again` defines after rule
+    /// `first`; W0513 when either rule is disabled.
+    fn subroutine(&self, r: &SubroutineRepeat) -> Diagnostic {
+        let (first, again) = (r.first, r.again);
         let name = self
             .prog
             .subroutine_names
-            .get(usize::from(sub.0))
+            .get(usize::from(r.sub.0))
             .and_then(Option::as_deref)
-            .map_or_else(|| format!("#{}", sub.0), str::to_string);
-        let mut d = Diagnostic::error(
-            "E0506",
-            format!(
-                "subroutine `{name}` is defined by more than one rule: \"{}\" and \"{}\"",
-                self.rules[first].name, self.rules[again].name
-            ),
-            (self.rule_at)(again),
-        )
-        .with_label("defined again here")
-        .with_help(format!(
-            "the game refuses the text at import (\"{SUBROUTINE_REFUSAL}\", seen 2026-12-17): keep one rule for the subroutine"
-        ));
+            .map_or_else(|| format!("#{}", r.sub.0), str::to_string);
+        let message = format!(
+            "subroutine `{name}` is defined by more than one rule: \"{}\" and \"{}\"",
+            self.rules[first].name, self.rules[again].name
+        );
+        let at = (self.rule_at)(again);
+        let mut d = if r.enabled {
+            Diagnostic::error("E0506", message, at).with_help(format!(
+                "the game refuses the text at import (\"{SUBROUTINE_REFUSAL}\", seen 2026-12-17): keep one rule for the subroutine"
+            ))
+        } else {
+            self.unmeasured(
+                Diagnostic::warning(DISABLED_REPEAT, message, at),
+                SUBROUTINE_REFUSAL,
+                "keep one rule for the subroutine, or delete the disabled one",
+            )
+        }
+        .with_label("defined again here");
         let at = (self.rule_at)(first);
         if at != Span::DUMMY && at != (self.rule_at)(again) {
             d = d.with_secondary(at, "first defined here");
@@ -128,15 +154,29 @@ impl Places<'_> {
             "Workshop setting \"{}\" is written at more than one place",
             r.again.name
         );
-        let mut d = self
-            .pair(Diagnostic::error("E0507", message, self.place(&r.again)), r, "written")
-            .with_help(format!(
-                "the game refuses the text at import (\"{SETTING_REFUSAL}\", seen 2026-12-17)"
-            ))
-            .with_help(match self.stage {
-                Stage::Source => "read the setting at one place into a global variable, `global s: Number = workshop_setting_integer(..);`, and read the variable everywhere else",
-                _ => "read the setting at one place into a global variable, and read the variable everywhere else",
-            });
+        let fix = match self.stage {
+            Stage::Source => {
+                "read the setting at one place into a global variable, `global s: Number = workshop_setting_integer(..);`, and read the variable everywhere else"
+            }
+            _ => {
+                "read the setting at one place into a global variable, and read the variable everywhere else"
+            }
+        };
+        let at = self.place(&r.again);
+        let mut d = if r.enabled {
+            self.pair(Diagnostic::error("E0507", message, at), r, "written")
+                .with_help(format!(
+                    "the game refuses the text at import (\"{SETTING_REFUSAL}\", seen 2026-12-17)"
+                ))
+                .with_help(fix)
+        } else {
+            let d = self.pair(
+                Diagnostic::warning(DISABLED_REPEAT, message, at),
+                r,
+                "written",
+            );
+            self.unmeasured(d, SETTING_REFUSAL, fix)
+        };
         for (span, call) in inlined_at(self.prog, r.again.src) {
             d = d.with_secondary(span, call);
         }
@@ -171,6 +211,20 @@ impl Places<'_> {
         d
     }
 
+    /// W0513's notes: what was seen, and that this was not; then `fix`.
+    fn unmeasured(&self, d: Diagnostic, refusal: &str, fix: &str) -> Diagnostic {
+        let d = d
+            .with_note(format!(
+                "the game refused this at import when both places were enabled (\"{refusal}\", seen 2026-12-17); here one is disabled, which was never tried: the game may refuse the text"
+            ))
+            .with_help(fix);
+        if self.stage == Stage::Source {
+            d.with_help("or `#[allow(W0513)]` on the rule, if it is meant")
+        } else {
+            d
+        }
+    }
+
     /// `d` at `r.again`, labelled with its rule, and the first place.
     fn pair(&self, d: Diagnostic, r: &SettingRepeat, said: &str) -> Diagnostic {
         let again = self.place(&r.again);
@@ -184,12 +238,11 @@ impl Places<'_> {
         }
     }
 
-    /// Whether an `#[allow(W0512)]` covers the place (its rule or the
+    /// Whether an `#[allow(code)]` covers one of `at` (a rule or a
     /// statement).
-    fn allowed(&self, allows: &[Allow], r: &SettingRef) -> bool {
-        let at = [self.rules[r.rule].origin, Some(self.place(r))];
-        allows.iter().any(|&(sp, code)| {
-            code == NAME_CLASH
+    fn allowed(&self, allows: &[Allow], code: &str, at: &[Option<Span>]) -> bool {
+        allows.iter().any(|&(sp, c)| {
+            c == code
                 && at
                     .iter()
                     .flatten()

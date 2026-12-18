@@ -181,10 +181,20 @@ version may change the language.
   different kinds named alike (`verify/locale/4-values.ow`, which passes
   `check` with the warning), and one kind named alike but for case or
   spacing was never tried. `#[allow(W0512)]` takes it.
+  Both refusals were seen of enabled code, so both errors need every place
+  involved enabled; a repeat with a disabled rule, action or condition is
+  **W0513**, a warning that says it was never tried (`#[allow(W0513)]`
+  takes it). OverPy projects define a subroutine again with `@Disabled`
+  (156 of the 1,972 OverPy corpus files): they warn and compile as before.
+  Builds only looked at are not checked: a test's build, `explain`'s
+  baselines, the editor's unoptimised costs, and `simulate`, `debug`,
+  `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
+  The editor checks OverPy programs as `check` does. In Workshop text the
+  report underlines the whole action.
   `const-settings` (opportunity O7 of the size study: a setting written at
   each read of the global that holds it) is impossible as specified.
   Ledger: `import.subroutine-unique`, `import.setting-unique`,
-  `import.setting-name-unique`.
+  `import.setting-name-unique`, `import.unique-disabled`.
 
 ### Added: warnings
 

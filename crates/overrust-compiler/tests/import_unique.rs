@@ -3,7 +3,9 @@
 //! Workshop setting (kind, category and name) written at one place
 //! (E0507). Two different settings named alike ignoring case and spacing
 //! are a warning (W0512): the game's message says they are refused, but
-//! five of different kinds named alike imported on 2026-12-05. Checked for
+//! five of different kinds named alike imported on 2026-12-05. A repeat
+//! with a disabled rule, action or condition is a warning (W0513): the
+//! refusals were seen of enabled code only. Checked for
 //! Workshop text as read and as compiled, for OverPy, and for OverRust as
 //! compiled: a setting written once in the source can still be written
 //! twice by inlining.
@@ -121,16 +123,46 @@ fn one_rule_for_each_subroutine_is_taken() {
     assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
 }
 
-/// A disabled rule is read at import like any other (assumed: not tried
-/// in game), so it counts.
+/// The game refused two enabled rules; a disabled one was never tried:
+/// a warning, which says so.
 #[test]
-fn a_disabled_rule_defines_its_subroutine_too() {
+fn a_disabled_rule_defining_the_subroutine_again_is_a_warning() {
     let t = text(&format!(
         "{}disabled {}",
         rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
         rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
     ));
-    assert_eq!(codes(&ow(&t)), ["E0506"]);
+    let c = ow(&t);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert!(c.output.is_some());
+    assert_eq!(warnings(&c, "W0513"), 1, "{:?}", c.diags.list);
+    let d = c.diags.list.iter().find(|d| d.code == "W0513").unwrap();
+    assert!(d.message.contains("`f`"), "{}", d.message);
+    assert!(
+        d.notes.iter().any(|n| n.contains("never tried")),
+        "{:?}",
+        d.notes
+    );
+    // The disabled rule first, then an enabled one: the same.
+    let t = text(&format!(
+        "disabled {}{}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
+    ));
+    assert_eq!(warnings(&ow(&t), "W0513"), 1);
+    // A third, enabled rule after the disabled one is refused with the
+    // first, enabled one.
+    let t = text(&format!(
+        "{}disabled {}{}",
+        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
+        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
+        rule("three", SUB_F, "", "\t\tGlobal.a = 3;"),
+    ));
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0506"], "{:?}", c.diags.list);
+    let e = c.diags.list.iter().find(|d| d.code == "E0506").unwrap();
+    assert!(e.message.contains("\"one\" and \"three\""), "{}", e.message);
+    assert_eq!(warnings(&c, "W0513"), 1);
 }
 
 /// The text is refused as written, though the optimiser would merge the
@@ -170,17 +202,88 @@ fn a_setting_in_a_condition_and_an_action_is_refused() {
     assert_eq!(codes(&ow(&t)), ["E0507"]);
 }
 
-/// A disabled condition is in the text, which the game reads (assumed:
-/// not tried in game), though the IR drops it.
+/// A disabled condition is in the text, though the IR drops it: a repeat
+/// with it was never tried in game, so it is a warning.
 #[test]
-fn a_setting_in_a_disabled_condition_counts() {
+fn a_setting_in_a_disabled_condition_is_a_warning() {
     let t = text(&rule(
         "r",
         GLOBAL,
         &format!("\t\tdisabled {SETTING} == 5;"),
         &format!("\t\tGlobal.a = {SETTING};"),
     ));
-    assert_eq!(codes(&ow(&t)), ["E0507"]);
+    let c = ow(&t);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
+}
+
+#[test]
+fn a_setting_in_a_disabled_action_or_rule_is_a_warning() {
+    let action = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tdisabled Global.b = {SETTING};"),
+    ));
+    let c = ow(&action);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
+    let rules = text(&format!(
+        "{}disabled {}",
+        rule("one", GLOBAL, "", &format!("\t\tGlobal.a = {SETTING};")),
+        rule("two", GLOBAL, "", &format!("\t\tGlobal.b = {SETTING};")),
+    ));
+    let c = ow(&rules);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
+    // Inside a block of a disabled rule too.
+    let block = text(&format!(
+        "{}disabled {}",
+        rule("one", GLOBAL, "", &format!("\t\tGlobal.a = {SETTING};")),
+        rule(
+            "two",
+            GLOBAL,
+            "",
+            &format!("\t\tIf(True);\n\t\tGlobal.b = {SETTING};\n\t\tEnd;")
+        ),
+    ));
+    let c = ow(&block);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
+    // A third, enabled place is refused with the first.
+    let third = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!(
+            "\t\tGlobal.a = {SETTING};\n\t\tdisabled Global.b = {SETTING};\n\t\tGlobal.b = {SETTING};"
+        ),
+    ));
+    let c = ow(&third);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
+}
+
+/// In Workshop text, E0507 underlines the whole action that writes the
+/// setting again.
+#[test]
+fn a_repeat_in_text_underlines_the_whole_action() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {SETTING};"),
+    ));
+    let c = ow(&t);
+    let d = c.diags.list.iter().find(|d| d.code == "E0507").unwrap();
+    assert_eq!(
+        &t[d.span.lo as usize..d.span.hi as usize],
+        format!("Global.b = {SETTING};")
+    );
+    assert_eq!(
+        &t[d.secondary[0].span.lo as usize..d.secondary[0].span.hi as usize],
+        format!("Global.a = {SETTING};")
+    );
 }
 
 #[test]
@@ -488,12 +591,81 @@ fn reads_it() {
     assert!(settings_in(c.output.as_deref().unwrap()) >= 2);
 }
 
+/// Builds only looked at, never given out (`explain`'s baselines, the
+/// editor's unoptimised costs, `simulate --no-opt`), are not checked;
+/// `compile --no-opt` is.
+#[test]
+fn an_unshipped_build_is_not_judged() {
+    let src = r#"global a: Number = 0;
+global b: Number = 0;
+fn s1() -> Number { workshop_setting_integer("c", "S1 value", 5, 0, 100, 0) }
+rule "one" { a = s1(); b = s1(); }
+"#;
+    let c = ovr_with(
+        src,
+        Options {
+            optimize: false,
+            unshipped: true,
+            ..Options::default()
+        },
+    );
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(settings_in(c.output.as_deref().unwrap()), 2);
+    // Workshop text likewise.
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!("\t\tGlobal.a = {SETTING};\n\t\tGlobal.b = {SETTING};"),
+    ));
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(&t, 0, &mut d);
+    let c = compile_program(
+        prog,
+        Options {
+            unshipped: true,
+            ..Options::default()
+        },
+    );
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+}
+
+/// A disabled rule of the source is written disabled: a repeat with it
+/// is W0513, which `#[allow(W0513)]` on that rule silences.
+#[test]
+fn a_repeat_in_a_disabled_rule_of_source_is_a_warning() {
+    let src = r#"global a: Number = 0;
+global b: Number = 0;
+rule "one" { a = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0); }
+#[disabled]
+rule "two" { b = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0); }
+"#;
+    let c = ovr(src);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1, "{:?}", c.diags.list);
+    let allowed = src.replace("#[disabled]", "#[disabled]\n#[allow(W0513)]");
+    let c = ovr(&allowed);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 0, "{:?}", c.diags.list);
+}
+
 // --- OverPy ---
 
 #[test]
 fn overpy_a_setting_written_twice_is_refused() {
     let src = "globalvar a\nglobalvar b\n#!define S createWorkshopSetting(int[0:100], \"c\", \"S1\", 5, 0)\n\nrule \"one\":\n    a = S\n\nrule \"two\":\n    b = S\n";
     assert_eq!(codes(&opy(src)), ["E0507"]);
+}
+
+/// The 155 OverPy corpus files E0506 refused in review all define one
+/// subroutine twice by name, once `@Disabled` (structure reported only):
+/// a warning.
+#[test]
+fn overpy_a_subroutine_defined_again_disabled_is_a_warning() {
+    let src = "globalvar a\nsubroutine f\n\ndef f():\n    a = 1\n\ndef f():\n    @Disabled\n    a = 2\n\nrule \"r\":\n    f()\n";
+    let c = opy(src);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1);
 }
 
 #[test]

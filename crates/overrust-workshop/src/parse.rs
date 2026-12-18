@@ -1394,6 +1394,12 @@ impl<'a, 'd> Parser<'a, 'd> {
         self.expect(T::Semi, "`;`")?;
         let sp = self.span(start_tok);
         let sp = Span::new(start_sp.lo, sp.hi);
+        // The action's place is the whole of it, up to its `;`: a report
+        // on it underlines the action (it starts where it did).
+        let end = self.span(self.lx.toks[self.lx.pos - 1]).hi;
+        if let Some(o) = at.index().and_then(|i| self.b.prog.origins.get_mut(i)) {
+            o.span = Span::new(o.span.lo, end.max(o.span.hi));
+        }
         let sp_ = self.special();
         match stmt {
             Stmt::Action { id, ref args, .. } if !disabled && id == sp_.r#if => {

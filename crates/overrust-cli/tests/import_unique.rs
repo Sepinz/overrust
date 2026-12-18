@@ -62,3 +62,32 @@ fn check_and_compile_refuse_workshop_text_the_game_refuses() {
     assert!(ok, "{err}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Review repro g2.ovr: a setting inlined twice into one rule. The
+/// optimised build reads it once; the unoptimised one writes it twice.
+const G2: &str = "global a: Number = 0;\nglobal b: Number = 0;\n\
+fn s1() -> Number { workshop_setting_integer(\"c\", \"S1 value\", 5, 0, 100, 0) }\n\
+rule \"one\" { a = s1(); b = s1(); }\n";
+
+/// Builds only looked at, never given out, are not refused: `explain`'s
+/// unoptimised and pass-off baselines and `simulate --no-opt`. `compile
+/// --no-opt` is: its output can be pasted.
+#[test]
+fn baselines_that_are_never_given_out_are_not_refused() {
+    let d = scratch();
+    let f = d.join("g2.ovr");
+    std::fs::write(&f, G2).unwrap();
+    let f = f.to_string_lossy().into_owned();
+    for args in [
+        &["explain", &f][..],
+        &["simulate", "--no-opt", "--seconds", "1", &f][..],
+        &["compile", &f][..],
+    ] {
+        let (ok, err) = run(args);
+        assert!(ok, "{args:?}: {err}");
+        assert!(!err.contains("E0507"), "{args:?}: {err}");
+    }
+    let (ok, err) = run(&["compile", "--no-opt", &f]);
+    assert!(!ok, "{err}");
+    assert!(err.contains("error[E0507]"), "{err}");
+}
