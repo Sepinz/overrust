@@ -1339,10 +1339,18 @@ impl<'a> Lowerer<'a> {
         let mut cols: Vec<Vec<ExprId>> = vec![Vec::with_capacity(elems.len()); tys.len()];
         for (k, &x) in elems.iter().enumerate() {
             let later = self.hazard(&elems[k + 1..]);
+            let mut m = self.mark();
             let (et, ls) = self.agg(x, Some(ty.elem()))?;
             if !ty.elem().accepts(et) {
                 self.check_assign(ty.elem(), et, self.span_of(x));
                 return None;
+            }
+            // Elements are evaluated in the order written: the fields of
+            // earlier ones are read before this one's statements run.
+            for (c, &t) in cols.iter_mut().zip(&tys) {
+                for e in c.iter_mut() {
+                    *e = self.settle(&mut m, *e, t);
+                }
             }
             for (c, l) in cols.iter_mut().zip(ls) {
                 let l = self.copy_leaf_before(l, later);

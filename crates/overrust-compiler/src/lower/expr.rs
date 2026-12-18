@@ -550,7 +550,7 @@ impl<'a> Lowerer<'a> {
                 self.expect_bool(at, self.span_of(l));
                 self.expect_bool(bt, self.span_of(r));
                 let rhs = self.take_since(&m);
-                if self.local_only_since(&rhs, &m) {
+                if self.plain_since(&rhs, &m) {
                     self.restore(rhs);
                     let v = if op == BinOp::And { sp.and } else { sp.or };
                     return (self.b.value(v, &[a, b]), Type::BOOL);
@@ -818,8 +818,9 @@ impl Lowerer<'_> {
         let mut temp = None;
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s
-        } else if !self.in_condition && self.lambda_depth == 0 {
-            // Computed once, not once per arm.
+        } else if self.may_copy_scrutinee(s) {
+            // Computed once, not once per arm (but read in place where the
+            // game keeps evaluating: see `may_copy_scrutinee`).
             let n = self.int.intern("_match");
             let t = self.new_local(n, st);
             self.write_local(t, s);

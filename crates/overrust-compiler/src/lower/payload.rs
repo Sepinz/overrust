@@ -837,7 +837,7 @@ impl<'a> Lowerer<'a> {
             let e = self.read_place(&p);
             let stable =
                 crate::opt::is_stable_read(&self.b, e) || crate::opt::is_constant(&self.b, e);
-            if stable || !may_copy {
+            if stable || !may_copy || !self.may_copy_scrutinee(e) {
                 out.push(l);
                 continue;
             }

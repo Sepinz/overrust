@@ -415,7 +415,7 @@ impl Lowerer<'_> {
     ) -> (ExprId, Option<Binding>) {
         let ot = Type::of(Base::Option(o));
         let stable = crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s);
-        if !self.in_condition && self.lambda_depth == 0 {
+        if self.may_copy_scrutinee(s) {
             if let Some(name) = bind {
                 let (b, held) = self.held(name, s, o, direct);
                 return (held, Some(b));

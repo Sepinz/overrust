@@ -43,9 +43,16 @@ impl Lowerer<'_> {
             .consts
             .iter()
             .any(|c| matches!(c.1, super::ConstState::InProgress));
+        // The helper it runs in: one whose statements run before a live
+        // action (`live_outer`), or one inlined as an expression inside a
+        // live argument (entered with `live_args` above 0).
+        let inside = (self.live_base > 0)
+            .then(|| self.inline_stack.last().copied())
+            .flatten();
         let helper = self
             .live_outer
             .flatten()
+            .or(inside)
             .and_then(|fi| self.decl_of(fi))
             .map(|f| format!(" (it runs in `{}`)", self.name(f.name.sym)));
         let why = if in_const {

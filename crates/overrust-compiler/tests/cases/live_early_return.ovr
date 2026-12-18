@@ -1,0 +1,10 @@
+// C1: an early `return` in an `if`, in an argument the game keeps
+// evaluating, becomes `If-Then-Else` reading `owner` in place (no While, no copy).
+global owner: Number;
+fn owner_name(o: Number) -> String {
+    if o == 1 { return "Team 1"; }
+    return "Other";
+}
+rule "make" {
+    create_in_world_text(all_players(), owner_name(owner), vector(0, 0, 0), 1.0, Clipping::DoNotClip, InWorldTextReevaluation::VisibleToPositionAndString);
+}

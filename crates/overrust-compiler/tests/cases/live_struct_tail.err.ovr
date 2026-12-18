@@ -1,0 +1,14 @@
+// A helper that gives a struct through an `if let` after a `let`, in an
+// argument the game keeps evaluating: a struct `if let` value is refused
+// (E0335), and nothing else is reported (no E0313 for its value, no
+// unused-variable warning for the option or the `let` it reads).
+struct P { a: Number, b: Number }
+global who: Option<Player> = None;
+global a1: Number = 0;
+fn pm(o: Option<Player>) -> P {
+    let z = 1;
+    if let Some(_x) = o { P { a: z, b: 1 } } else { P { a: 2, b: 2 } }
+}
+rule "r" {
+    chase_global_var_at_rate(a1, pm(who).a, 100000, ChaseRateReevaluation::DestinationAndRate);
+}

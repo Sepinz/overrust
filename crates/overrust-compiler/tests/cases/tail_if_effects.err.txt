@@ -12,9 +12,3 @@ error[E0313]: mismatched types: expected `A`, found `B`
 36 |     if c == 1 { A { x: 1 } } else { B { x: 1, y: 2 } }
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error[E0313]: expected a struct, found `A`
-  --> tail_if_effects.err.ovr:40:13
-   |
-40 |     let p = mk();
-   |             ^^^^
-

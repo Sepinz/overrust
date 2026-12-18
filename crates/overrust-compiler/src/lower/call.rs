@@ -643,6 +643,8 @@ impl<'a> Lowerer<'a> {
         if live {
             self.live_args += 1;
         }
+        // Live arguments whose values need actions run first (W0114).
+        let mut frozen: Vec<(usize, Span)> = Vec::new();
         for a in args {
             let idx = match a.name {
                 Some(nm) => {
@@ -732,6 +734,9 @@ impl<'a> Lowerer<'a> {
             if let Some(s) = srcs.get_mut(idx) {
                 *s = Some(a.value);
             }
+            if live && self.frozen_by(lowered.0, self.stmts_since(&m)) {
+                frozen.push((idx, self.span_of(a.value)));
+            }
             // Arguments are evaluated left to right, except where the game
             // keeps evaluating them: there they stay live reads.
             if !reevaluates(f) {
@@ -773,6 +778,9 @@ impl<'a> Lowerer<'a> {
             }
         }
         out.extend(extra.iter().map(|x| x.0));
+        if live {
+            self.warn_frozen(f, &out, &frozen);
+        }
         if let Some(d) = crate::refused::refused(
             self.cat,
             &self.b,
@@ -1629,7 +1637,27 @@ impl<'a> Lowerer<'a> {
         // (they run first), and not when the argument reads a closure's
         // element and the body has a closure of its own (the element would
         // be that closure's).
-        let body_emits = expr_fn && self.fn_emits_with(fi, &closure_args);
+        // In an argument the game keeps evaluating, a body that can be
+        // written as one expression is one, and its parameters are read
+        // where they are used (C1, `live.rs`).
+        let live = self.live_args > 0
+            && !self.in_condition
+            && self.lambda_depth == 0
+            && recv_places.is_none()
+            && !self.has_closure_param(fi)
+            && !self.fn_calls_sub.get(fi).copied().unwrap_or(false);
+        // A body that needs actions first (a call with side effects, a
+        // `?`, a subroutine) keeps the lowering it has elsewhere: its lets
+        // and parameters must be read before those actions run.
+        let live_emits = live && self.live_emits(fi);
+        let live_body =
+            live && !expr_fn && !live_emits && f.ret.is_some() && super::live::expressible(&f.body);
+        let body_emits = if live && expr_fn {
+            live_emits
+        } else {
+            expr_fn && self.fn_emits_with(fi, &closure_args)
+        };
+        let expr_fn = expr_fn || live_body;
         let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         // The caller's scopes are kept where a closure passed to this call
@@ -1737,7 +1765,17 @@ impl<'a> Lowerer<'a> {
                         )
                         .with_help("loop over the array with `for` and call the function there");
                     }
-                    let by_value = if twice || late { no_locals } else { expr_fn };
+                    // In a live argument, a value that is not a plain read
+                    // and is read more than once is computed once (W0114):
+                    // substituting it would multiply its cost (`live.rs`).
+                    let costly = live_body
+                        && !no_locals
+                        && self.must_copy(e, self.uses(&f.body.stmts, p.name.sym).whole, true);
+                    let by_value = if twice || late || costly {
+                        no_locals
+                    } else {
+                        expr_fn
+                    };
                     if by_value || crate::opt::is_constant(&self.b, e) {
                         self.bind_value(p.name, e, ty, true);
                     } else {
@@ -1760,6 +1798,14 @@ impl<'a> Lowerer<'a> {
                         .with_help("loop over the array with `for` and call the function there");
                     }
                     let in_place = expr_fn && !late;
+                    // Bound in place, a random field read more than once is
+                    // drawn once (as a random scalar argument is), and in a
+                    // live argument so is a field that is not a plain read.
+                    let leaves = if in_place && !no_locals {
+                        self.live_copies(p.name.sym, &f.body.stmts, ty, leaves, live_body)
+                    } else {
+                        leaves
+                    };
                     let leaves = self.bind_struct_param(
                         p.name.sym,
                         &f.body,
@@ -1781,14 +1827,17 @@ impl<'a> Lowerer<'a> {
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
         let mut result = Val::S(self.b.null(), Type::VOID);
         let stmts = &f.body.stmts;
-        let early = stmts.iter().enumerate().any(|(i, s)| {
-            let tail =
-                i + 1 == stmts.len() && matches!(s.kind, overrust_syntax::ast::StmtKind::Return(_));
-            (!tail && returns(s)) || self.has_try(&s.kind)
-        });
+        let early = !live_body
+            && stmts.iter().enumerate().any(|(i, s)| {
+                let tail = i + 1 == stmts.len()
+                    && matches!(s.kind, overrust_syntax::ast::StmtKind::Return(_));
+                (!tail && returns(s)) || self.has_try(&s.kind)
+            });
         let saved_exit = self.fn_exit.take();
         let saved_exit_agg = self.fn_exit_agg.take();
-        if early {
+        if live_body {
+            result = self.live_body(stmts, ret_ty);
+        } else if early {
             result = self.early_body(stmts, ret_ty);
         } else {
             for (i, s) in stmts.iter().enumerate() {
@@ -1837,7 +1886,9 @@ impl<'a> Lowerer<'a> {
                 if rt.is_struct() && stmts.last().is_some_and(is_value_match) {
                     d.help.push(STRUCT_TAIL_MATCH.into());
                 }
-            } else {
+            } else if result.ty() != Type::ERROR {
+                // An error value stays one: retyped, it would be reported
+                // again where it is used (E0313).
                 self.check_val(rt, &result, sp);
                 result = match result {
                     Val::S(e, _) => Val::S(e, rt),
@@ -2303,7 +2354,7 @@ pub(super) fn vector_sum_type(other: Type) -> Type {
 /// action ran (HUDs, in-world text, effects, beams, chase/start actions),
 /// and `wait_until`, whose condition it evaluates until it holds.
 fn reevaluates(f: &overrust_catalog::Func) -> bool {
-    f.reevaluates() || f.ident == "wait_until"
+    super::live::keeps_live(f)
 }
 
 /// Whether `e` is a variable, or a field or element of one: something

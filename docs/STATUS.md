@@ -1,6 +1,10 @@
 # Status
 
-_Last updated: 2026-12-17, for 1.0.0-rc.5 (released 2026-12-17): the first
+_Last updated: 2026-12-18, for 1.0.0-rc.6 (released 2026-12-18): a corrective release
+for 1.0.0-rc.5, with three fixes of programs that were wrong in game, a
+fourth found in their review, and W0114
+([qualification/v1.0.0-rc.6.md](qualification/v1.0.0-rc.6.md)).
+1.0.0-rc.5 (2026-12-17) released the first
 Phase III work, on top of 1.0.0-rc.4 ([plan](design/phase3.md); how it was
 checked: [qualification/v1.0.0-rc.5.md](qualification/v1.0.0-rc.5.md);
 what it changes: the [CHANGELOG](../CHANGELOG.md)). 1.0.0-rc.4
@@ -24,6 +28,13 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.6 (corrective): a function called in an argument the
+  game keeps evaluating (HUD and in-world texts, effects, chases,
+  `start_*` actions, `wait_until`) is inlined as one expression and
+  follows the values it reads, and W0114 names an argument whose value
+  is computed once; an array literal of structs reads each element
+  before a later element's call runs; a branch not taken runs no loop; a
+  random field of a struct read twice is drawn once.
 * New in 1.0.0-rc.5 (Phase III, first release): programs that were wrong
   in game fixed (default arguments, `left` rules, subroutine arguments,
   `index_of` on nested arrays, folding at the number ceiling); tests no
@@ -628,7 +639,10 @@ on either.
   an unused dependency's method can change how a `let` is written, not
   what it does; and with `--goal size` a mode near the 128-subroutine
   limit can leave a test too few subroutines (E0476, where rc.4 ran it).
-  `--goal size` compiles 2.2 times slower than in rc.4.
+  `--goal size` compiles 2.2 times slower than in rc.4. They remain in
+  1.0.0-rc.6, which adds one: an enum-valued `match` or `if let` refused
+  in an argument the game keeps evaluating (E0335) can be followed by an
+  E0313 where its value is passed on.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are

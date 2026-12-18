@@ -1,0 +1,92 @@
+//! Helpers in arguments the game keeps evaluating, where substituting a
+//! value in place would change it (ADV-1, ADV-3 of the C1 review). Run in
+//! the simulator in every optimisation mode (tests/simulate.rs); the last
+//! message is `DONE ok`.
+//!
+//! * A `let` read after a later `let` whose call changes what it read
+//!   keeps the value from before the call: the helper runs as statements
+//!   (W0114), as it does anywhere else, whatever the re-evaluation option
+//!   or `evaluate_once(..)`.
+//! * A random field of a struct, bound by a `let` or a parameter and read
+//!   twice, is drawn once: `q.a - q.a` is 0.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+struct P {
+    a: Number,
+    b: Number,
+}
+
+global g: Number = 0;
+global s: Number = 0;
+global d1: Number = 0;
+global d2: Number = 0;
+global d3: Number = 0;
+global d4: Number = 0;
+global d5: Number = 0;
+global d6: Number = 0;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+/// The value of `g` before `bump`, then after it.
+fn lets() -> Number {
+    let a = g;
+    let b = bump();
+    a * 100 + b
+}
+
+fn diff(p: P) -> Number {
+    p.a - p.a
+}
+
+fn letdiff(x: Number) -> Number {
+    let q = P { a: random_real(0, 1) + x, b: 0 };
+    q.a - q.a
+}
+
+fn mk(x: Number) -> P {
+    P { a: random_real(0, 1) + x, b: x }
+}
+
+fn letdiff2(x: Number) -> Number {
+    let q = mk(x);
+    q.a - q.a
+}
+
+#[allow(W0114)]
+rule "Order" {
+    wait(0.016);
+    g = 5;
+    chase_global_var_at_rate(d1, lets(), 100000, ChaseRateReevaluation::DestinationAndRate);
+    g = 5;
+    chase_global_var_at_rate(d2, evaluate_once(lets()), 100000, ChaseRateReevaluation::DestinationAndRate);
+    g = 5;
+    chase_global_var_at_rate(d3, lets(), 100000, ChaseRateReevaluation::None);
+    chase_global_var_at_rate(d4, diff(P { a: random_real(0, 1), b: 0 }) * 1000, 100000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(d5, letdiff(s) * 1000, 100000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(d6, letdiff2(s) * 1000, 100000, ChaseRateReevaluation::DestinationAndRate);
+    wait(0.5);
+    check(d1 == 506, "a let read after a later let's side effect");
+    check(d2 == 506, "the same in evaluate_once");
+    check(d3 == 506, "the same with the option None");
+    check(d4 == 0, "a random field of a struct parameter is drawn once");
+    check(d5 == 0, "a random field of a struct let is drawn once");
+    check(d6 == 0, "a random field of a struct a helper returns is drawn once");
+    if checks == 6 && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

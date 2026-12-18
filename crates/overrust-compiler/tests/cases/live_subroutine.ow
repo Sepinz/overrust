@@ -1,0 +1,49 @@
+variables
+{
+	player:
+		0: kills
+		1: rank_k
+		2: rank_ret
+		3: _rank
+}
+
+subroutines
+{
+	0: rank
+}
+
+rule("hud")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.rank_k = Event Player.kills;
+		Call Subroutine(rank);
+		Event Player._rank = Event Player.rank_ret;
+		Create HUD Text(Event Player, Event Player._rank, Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("rank")
+{
+	event
+	{
+		Subroutine;
+		rank;
+	}
+
+	actions
+	{
+		If(Event Player.rank_k > 10);
+			Event Player.rank_ret = Custom String("Veteran");
+			Abort;
+		End;
+		Event Player.rank_ret = Custom String("Rookie");
+	}
+}
