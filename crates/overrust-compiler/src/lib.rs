@@ -15,6 +15,7 @@ pub mod experimental;
 pub mod goal;
 mod hoist;
 pub mod index;
+mod late;
 mod leftcheck;
 pub mod lower;
 mod nulldestroy;
@@ -350,7 +351,7 @@ fn package_costs(
 
 const HEAVIEST: usize = 10;
 
-/// Simulated ticks (5 seconds) profiled to price outlining.
+/// Simulated ticks (5 seconds) profiled to price hoisting and outlining.
 const PROFILE_TICKS: u32 = 313;
 
 /// Variable index used by `element_count!()` until the count is known. It
@@ -1389,21 +1390,23 @@ fn profile_all(
     threads: bool,
     model: Option<ConditionModel>,
 ) -> Vec<Profile> {
-    profile_scenarios(p, worlds, threads, model, false)
+    profile_scenarios(p, worlds, threads, model, false, PROFILE_TICKS)
 }
 
 /// [`profile_all`]; with `lean`, only the counts of runs are kept (see
-/// `sim::profile_counts`), which is all hoisting reads.
+/// `sim::profile_counts`), which is all hoisting reads. `ticks` is how long
+/// each scenario runs.
 fn profile_scenarios(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
     threads: bool,
     model: Option<ConditionModel>,
     lean: bool,
+    ticks: u32,
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
         // Same-tick join: see `Scenario::config_for_decisions`.
-        let cfg = s.config_for_decisions(PROFILE_TICKS);
+        let cfg = s.config_for_decisions(ticks);
         let (outcome, profile) = match model {
             None if lean => overrust_workshop::sim::profile_counts(p, &cfg),
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
@@ -1433,8 +1436,53 @@ fn profile_scenarios(
     })
 }
 
+/// The work of `a` and of `b` over `ticks` in every scenario: actions and a
+/// quarter of the values they evaluate (what hoisting prices), summed over
+/// the scenarios, all run together. None if a run stopped.
+fn measure_work(
+    (a, b): (&overrust_workshop::Program, &overrust_workshop::Program),
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    ticks: u32,
+    mask: &[bool],
+) -> Option<(f64, f64)> {
+    let worlds: Vec<_> = worlds
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| mask.len() != worlds.len() || mask[*i])
+        .map(|(_, &s)| s)
+        .collect();
+    let one = |p: &overrust_workshop::Program, s: &overrust_workshop::sim::scenario::Scenario| {
+        let o = overrust_workshop::sim::simulate(p, &s.config_for_decisions(ticks));
+        o.stop
+            .is_none()
+            .then_some(o.cost.actions as f64 + o.cost.values as f64 * 0.25)
+    };
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = [a, b]
+            .into_iter()
+            .flat_map(|p| worlds.iter().map(move |&s| (p, s)))
+            .map(|(p, s)| {
+                std::thread::Builder::new()
+                    .stack_size(STACK_SIZE)
+                    .spawn_scoped(sc, move || one(p, s))
+                    .map_err(|_| (p, s))
+            })
+            .collect();
+        let work: Option<Vec<f64>> = hs
+            .into_iter()
+            .map(|h| match h {
+                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Err((p, s)) => one(p, s),
+            })
+            .collect();
+        let work = work?;
+        let (x, y) = work.split_at(worlds.len());
+        Some((x.iter().sum(), y.iter().sum()))
+    })
+}
+
 /// The envelope of `ps`, or none when no run went the whole way.
-fn envelope_of(ps: &[Profile]) -> Option<Profile> {
+pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
     (!ps.is_empty()).then(|| envelope(ps))
 }
 
@@ -1524,7 +1572,15 @@ fn optimize_passes(
     // Hoisting reads only the counts of runs; outlining reads more, but
     // only to price the calls it adds, which at rate 0 are free.
     let lean = !(opts.experimental.outline && rate > 0.0);
-    let run = |p: &overrust_workshop::Program| profile_scenarios(p, &worlds, true, None, lean);
+    // The longer profile (`late`) is read for its counts, which is all
+    // either pass prices from.
+    let run = |p: &overrust_workshop::Program, ticks: u32| {
+        profile_scenarios(p, &worlds, true, None, lean || ticks > PROFILE_TICKS, ticks)
+    };
+    let short = |p: &overrust_workshop::Program| run(p, PROFILE_TICKS);
+    let work = |ps: (&overrust_workshop::Program, &overrust_workshop::Program),
+                ticks: u32,
+                mask: &[bool]| measure_work(ps, &worlds, ticks, mask);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.
@@ -1543,15 +1599,22 @@ fn optimize_passes(
     // out of a loop that costs elements: hoist by elements first, and again
     // from the start with a profile if such a move came up.
     if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
-        profiles = Some(run(prog));
+        profiles = Some(short(prog));
     }
     if opts.passes.hoist() {
-        let env = profiles.as_deref().and_then(envelope_of);
         // Profiles that are there but empty (every run stopped) would come
         // out the same again: the simulation is deterministic.
         let before = (profiles.is_none() && opts.goal != goal::Goal::Size)
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
-        let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
+        let mut done = if let Some(ps) = profiles.take() {
+            let (done, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
+            // The merged profile is not for outlining: it prices from
+            // what it measures itself.
+            profiles = (!l).then_some(ps);
+            done
+        } else {
+            hoist::hoist(prog, None, opts.goal)
+        };
         if let Some(before) = before.filter(|_| done.wants_profile) {
             // A move out of a loop that costs elements pays only in the
             // work it saves. When all of them together cost few elements,
@@ -1575,9 +1638,9 @@ fn optimize_passes(
                 (prog.rules, prog.global_names) = first;
             } else {
                 (prog.rules, prog.global_names) = before;
-                let ps = run(prog);
-                done = hoist::hoist(prog, envelope_of(&ps).as_ref(), opts.goal);
-                profiles = Some(ps);
+                let ps = short(prog);
+                let (d, ps, l) = late::hoist(prog, ps, opts.goal, (&run, &work));
+                (done, profiles) = (d, (!l).then_some(ps));
             }
         }
         if done.moved > 0 {
@@ -1592,8 +1655,8 @@ fn optimize_passes(
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {
-            let ps = profiles.unwrap_or_else(|| run(prog));
-            outline::outline(prog, envelope_of(&ps).as_ref(), rate);
+            let ps = profiles.unwrap_or_else(|| short(prog));
+            late::outline(prog, ps, rate, (&run, &work));
         } else {
             // Calls are free: elements alone decide, no simulation.
             outline::outline(prog, None, 0.0);
@@ -1860,8 +1923,8 @@ rule(\"r\")
             let mut d = Diagnostics::new();
             let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
             let worlds = ScenarioSet::default().list();
-            let full = profile_scenarios(&p, &worlds, false, None, false);
-            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            let full = profile_scenarios(&p, &worlds, false, None, false, PROFILE_TICKS);
+            let lean = profile_scenarios(&p, &worlds, false, None, true, PROFILE_TICKS);
             assert_eq!(full.len(), worlds.len(), "{name}");
             assert_eq!(full.len(), lean.len(), "{name}");
             for (a, b) in full.iter().zip(&lean) {
@@ -1900,8 +1963,8 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
             let mut d = Diagnostics::new();
             let p = overrust_workshop::parse_workshop(src, 0, &mut d);
             assert!(!d.has_errors(), "{name}: {:?}", d.list);
-            let full = profile_scenarios(&p, &worlds, false, None, false);
-            let lean = profile_scenarios(&p, &worlds, false, None, true);
+            let full = profile_scenarios(&p, &worlds, false, None, false, PROFILE_TICKS);
+            let lean = profile_scenarios(&p, &worlds, false, None, true, PROFILE_TICKS);
             assert_eq!(full.len(), lean.len(), "{name}");
             assert_eq!(full.is_empty(), !runs, "{name}");
             for (a, b) in full.iter().zip(&lean) {
