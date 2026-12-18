@@ -1,0 +1,236 @@
+//! C3 probe (proposed for the next sheet; not approved, not run).
+//!
+//! On 2026-12-17 (row 1) the control C3, `r = (probe != v0) && f` with `f` a
+//! global holding False, read "skipped" in 3 of 3 trials, while the
+//! simulator evaluates the probe, and Z1's X:operand found no saving from
+//! operand order by load. This asks which forms skip, before A21a to A21c
+//! are read again. Same harness as s12-a21 (one Nearest Walkable Position,
+//! Server Load Peak before and 0.25 s after, three trials a row; "ran" if
+//! every rise is at least half of C1's median, "skipped" if every rise is
+//! under a quarter of it). Literal operands (`probe && false`) are not
+//! asked: the optimiser folds them, probe and all, so OverRust never writes
+//! them.
+//!
+//! The simulator evaluates both operands in every row ("ran"). A row that
+//! reads "skipped" is a FAIL against it; nothing is concluded about game
+//! behaviour unless T0, C1 and C2 hold.
+
+settings {
+    main {
+        Description: "OverRust C3 probe: which And/Or in a value skips its probe? Pick a hero, stand still and touch nothing for 2 minutes; read the screen when the top line says stage 99."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global stage: Number = 0;
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global ctrl_ok: Number = 0;
+global ctrl_bad: Number = 0;
+global only_row: Number = 0;
+global one: Number = 0;
+global f: Bool = false;
+global t: Bool = false;
+global tru: Bool = false;
+global hp = null;
+global v0 = null;
+global r = null;
+global x: Number = 0;
+global p0: Number = 0;
+global ref: Number = 0;
+global d: Array<Number> = [];
+global gate_closed: Number = 0;
+global gate_open: Number = 1;
+
+/// The probe: one Nearest Walkable Position, near the host and 3 m up.
+fn nwp(k: Number) -> Vector {
+    nearest_walkable_position(hp + vector(0, 3, k * 0.01))
+}
+
+fn show(right: Bool, order: Number, head: String, values: String, color: Color) {
+    if right {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Right, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    } else {
+        create_hud_text(visible_to: all_players(), header: head, subheader: values, location: HudLocation::Left, sort_order: order, header_color: color, subheader_color: Color::White, reevaluation: HudReevaluation::None);
+    }
+}
+
+/// Two rows at the head of each column, kept free of results.
+fn spacers() {
+    show(false, 0, "-", "-", Color::Gray);
+    show(false, 1, "-", "-", Color::Gray);
+    show(true, 0, "-", "-", Color::Gray);
+    show(true, 1, "-", "-", Color::Gray);
+}
+
+/// Before a trial: let the last spike leave the 2 s window, then read.
+fn before() {
+    wait(3);
+    p0 = server_load_peak();
+}
+
+/// After a trial: the rise of Server Load Peak.
+fn after() {
+    wait(0.25);
+    d.push(server_load_peak() - p0);
+}
+
+/// 2 ran (every d at least half of C1's median), 0 skipped (every d under
+/// a quarter of it), 1 mixed.
+fn verdict() -> Number {
+    if d.sorted()[0] >= 0.5 * ref { 2 } else if d.sorted()[2] < 0.25 * ref { 0 } else { 1 }
+}
+
+fn word(v: Number) -> String {
+    if v == 2 { "ran" } else if v == 0 { "skipped" } else { "mixed" }
+}
+
+fn rises() -> String {
+    format!("d {} {} {}", d[0], d[1], d[2])
+}
+
+/// A row with a simulator prediction (`sim`: 2 ran, 0 skipped).
+fn row(right: Bool, order: Number, bit: Number, id: String, sim: Number) {
+    let v = verdict();
+    if v == 1 {
+        show(right, order, format!("MIXED  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Yellow);
+    } else if v == sim {
+        show(right, order, format!("PASS  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Green);
+        passed += 1;
+    } else {
+        show(right, order, format!("FAIL  {}", id), format!("{}  {}  (sim {})", rises(), word(v), word(sim)), Color::Red);
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn ctrl(right: Bool, order: Number, id: String, want: Number) {
+    let v = verdict();
+    if v == want && ref >= 30 {
+        show(right, order, format!("CONTROL ok  {}", id), format!("{}  {}  ({})", rises(), word(v), word(want)), Color::SkyBlue);
+        ctrl_ok += 1;
+    } else {
+        show(right, order, format!("CONTROL FAILED  {}", id), format!("{}  {}  ({})", rises(), word(v), word(want)), Color::Orange);
+        ctrl_bad += 1;
+    }
+}
+
+fn mine(n: Number) -> Bool {
+    only_row == 0 || only_row == n
+}
+
+rule "C3 probe" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("C3 probe   stage {}  (99 = done)", stage),
+        subheader: format!("{} pass {} fail  code {}  ctl {} ok {} bad", passed, failed, fail_mask, ctrl_ok, ctrl_bad),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
+    one = 1;
+    f = one > 5;
+    t = one > 0;
+    tru = one > 0;
+    hp = position_of(host_player());
+    spacers();
+
+    stage = 1;
+    d = [];
+    for i in 0..3 {
+        before();
+        after();
+    }
+    let base = d;
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(1) {
+            r = nwp(i) != v0;
+        }
+        after();
+    }
+    ref = d.sorted()[1];
+    ctrl(false, 3, "C1  the probe alone", 2);
+    d = base;
+    ctrl(false, 2, "T0  nothing evaluated", 0);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(2) {
+            r = t && nwp(i) != v0;
+        }
+        after();
+    }
+    ctrl(false, 4, "C2  t && probe", 2);
+    stage = 2;
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(3) {
+            r = nwp(i) != v0 && f;
+        }
+        after();
+    }
+    row(false, 5, 1, "C3g  probe && f (global False), C3 again", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(5) {
+            r = nwp(i) != v0 && one > 5;
+        }
+        after();
+    }
+    row(false, 7, 4, "C3e  probe && (one > 5), an expression", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(6) {
+            if nwp(i) != v0 && f { x += 1; }
+        }
+        after();
+    }
+    row(false, 8, 8, "C3i  If(probe && f)", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(7) {
+            r = f && nwp(i) != v0;
+        }
+        after();
+    }
+    row(true, 2, 16, "A21a  f && probe (global False)", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(9) {
+            r = nwp(i) != v0 || t;
+        }
+        after();
+    }
+    row(true, 4, 64, "O1g  probe || t (global True)", 2);
+    d = [];
+    for i in 0..3 {
+        before();
+        if mine(11) {
+            r = t || nwp(i) != v0;
+        }
+        after();
+    }
+    row(true, 6, 256, "A21b  t || probe (global True)", 2);
+    stage = 99;
+}
