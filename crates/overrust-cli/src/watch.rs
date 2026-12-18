@@ -25,6 +25,11 @@ fn stamps(files: &[PathBuf]) -> Vec<Stamp> {
     files.iter().map(|f| stamp(f)).collect()
 }
 
+/// Whether a file's stamp is no longer the one recorded for it.
+fn changed_since(before: &[(PathBuf, Stamp)]) -> bool {
+    before.iter().any(|(f, s)| stamp(f) != *s)
+}
+
 /// The `mod` names an OverRust source declares (`mod name;`, `pub` allowed).
 fn mods_of(text: &str) -> Vec<&str> {
     text.lines()
@@ -78,7 +83,13 @@ fn files_of(sm: &SourceMap, input: &Path) -> Vec<PathBuf> {
 
 /// One round: compile, report, and write or copy the output. Returns the
 /// files to watch for the next.
-fn round(args: &Args) -> Vec<PathBuf> {
+///
+/// `before` holds the files' stamps from before the compile read them. If
+/// one has changed since, the compile may have read it half-written (an
+/// editor that empties a file and then writes it), so the round reports
+/// nothing and leaves the output alone: the next look sees the change and
+/// compiles again.
+fn round(args: &Args, before: &[(PathBuf, Stamp)]) -> Vec<PathBuf> {
     let start = Instant::now();
     let (c, sm) = match compile_file(&args.input, args.opts, args.flags) {
         Ok(r) => r,
@@ -87,8 +98,12 @@ fn round(args: &Args) -> Vec<PathBuf> {
             return vec![args.input.clone()];
         }
     };
-    report(&c, &sm, args);
     let files = files_of(&sm, &args.input);
+    if changed_since(before) {
+        eprintln!("watch: a file changed while compiling; compiling again");
+        return files;
+    }
+    report(&c, &sm, args);
     match &c.output {
         None => eprintln!(
             "watch: failed with {} error{}; waiting for a change",
@@ -140,7 +155,7 @@ pub(crate) fn run(args: &Args) -> ExitCode {
         // Stamped before the compile reads the files: a save while it runs
         // is a change the next look finds.
         let before: Vec<(PathBuf, Stamp)> = files.iter().map(|f| (f.clone(), stamp(f))).collect();
-        files = round(args);
+        files = round(args, &before);
         let seen: Vec<Stamp> = files
             .iter()
             .map(|f| {
@@ -185,6 +200,20 @@ mod tests {
         assert_ne!(stamp(&f), one);
         let _ = std::fs::remove_file(&f);
         assert_eq!(stamp(&f), None);
+    }
+
+    #[test]
+    fn a_file_changed_after_its_stamp_is_seen_as_changed() {
+        let f =
+            std::env::temp_dir().join(format!("overrust-watch-since-{}.txt", std::process::id()));
+        std::fs::write(&f, "rule").unwrap();
+        let before = vec![(f.clone(), stamp(&f))];
+        assert!(!changed_since(&before));
+        // An editor that empties the file before writing it.
+        std::fs::write(&f, "").unwrap();
+        assert!(changed_since(&before));
+        let _ = std::fs::remove_file(&f);
+        assert!(changed_since(&before));
     }
 
     #[test]
