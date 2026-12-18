@@ -62,7 +62,10 @@ version may change the language.
   for the same work, no more elements). What the first profile ran keeps its
   counts; the search for moves is greedy, so its decisions can still change
   through the late ones. Programs with no such code are untouched and compile
-  as fast: of the in-repo programs one default output changes
+  as fast, and the longer profile simulates only the rules the late rules
+  depend on, and not at all above about 270 rules of them, so a program of
+  2,000 rules compiles in 1.1 times the time it did (3.5 s with the whole
+  program simulated). Of the in-repo programs one default output changes
   (`verify/runtime/runtime.ow`, 6 more elements for 14.5% less work), and no
   program tested does more work.
 - `overrust trace` and `overrust debug` take `--goal` and `--experimental`,

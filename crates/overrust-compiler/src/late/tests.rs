@@ -72,8 +72,8 @@ fn runner(longer: &Cell<u32>) -> impl Fn(&Program, u32) -> Vec<Profile> + use<'_
     }
 }
 
-fn measured(ps: (&Program, &Program), ticks: u32, mask: &[bool]) -> Option<(f64, f64)> {
-    crate::measure_work(ps, &worlds(), ticks, mask)
+fn measured(ps: (&Program, &Program), ticks: u32) -> Option<(f64, f64)> {
+    crate::measure_work(ps, &worlds(), ticks)
 }
 
 /// Hoists `p` as [`hoist`] does with the real measure; the number of
@@ -188,32 +188,6 @@ fn only_moves_that_late_work_could_decide_take_a_longer_profile() {
     assert_eq!(hoisted(&mut p, Goal::Speed).0, 1, "costs elements");
 }
 
-/// The guard runs only the scenarios in which a rule that differs ran.
-#[test]
-fn the_guard_runs_only_the_scenarios_where_the_programs_differ() {
-    let p = late_loop("8", 1, 60, INVARIANT);
-    let mut ps = short(&p);
-    assert!(ps.len() >= 3);
-    let mut later = p.clone();
-    later.rules[2].disabled = true;
-    let seen = std::cell::RefCell::new(Vec::new());
-    let work = |_: (&Program, &Program), _: u32, mask: &[bool]| {
-        *seen.borrow_mut() = mask.to_vec();
-        Some((2.0, 1.0))
-    };
-    // The rule ran in the second scenario only.
-    ps[1].counts[2][0] = 1;
-    assert!(not_worse(&p, &later, &ps, &work));
-    let mut want = vec![false; ps.len()];
-    want[1] = true;
-    assert_eq!(*seen.borrow(), want);
-    // A subroutine more: every scenario.
-    let mut more = later.clone();
-    more.rules.push(more.rules[0].clone());
-    assert!(not_worse(&p, &more, &ps, &work));
-    assert_eq!(*seen.borrow(), vec![true; ps.len()]);
-}
-
 /// A tail behind a `while` is not sure to be reached: no longer profile.
 #[test]
 fn a_tail_behind_a_loop_that_may_not_end_is_not_late() {
@@ -255,7 +229,7 @@ fn the_merged_profile_decides_no_worse_than_the_first() {
         let more = extended(&p, &ps, &blind, &run).expect("late");
         let mut q = p.clone();
         crate::hoist::hoist(&mut q, envelope_of(&more).as_ref(), Goal::Speed);
-        let (a, b) = measured((&reference, &q), 1500, &[]).unwrap();
+        let (a, b) = measured((&reference, &q), 1500).unwrap();
         assert!(b <= a + 1e-9, "wait {wait}: {a:?} then {b:?}");
     }
 }
@@ -274,7 +248,7 @@ fn the_extended_decision_is_kept_only_if_it_is_not_worse() {
         (None, Some(1.0), false),
         (Some(2.0), None, false),
     ] {
-        let work = |_: (&Program, &Program), _: u32, _: &[bool]| first.zip(later);
+        let work = |_: (&Program, &Program), _: u32| first.zip(later);
         let longer = Cell::new(0);
         let run = runner(&longer);
         let mut q = p.clone();
@@ -297,7 +271,7 @@ fn the_extended_decision_is_kept_only_if_it_is_not_worse() {
 fn a_longer_run_that_lost_a_scenario_leaves_the_first_decision() {
     let p = worse("8");
     let reference = first_decision(&p, Goal::Speed);
-    let all = |_: (&Program, &Program), _: u32, _: &[bool]| Some((0.0, 0.0));
+    let all = |_: (&Program, &Program), _: u32| Some((0.0, 0.0));
     for take in [0, 1, worlds().len() - 1] {
         let run = |q: &Program, t: u32| -> Vec<Profile> {
             let mut v = crate::profile_scenarios(q, &worlds(), false, None, true, t);
@@ -342,7 +316,7 @@ fn a_worse_outlining_is_dropped() {
     for (first, later, kept) in [(2.0, 1.0, false), (1.0, 2.0, true), (1.0, 1.0, true)] {
         let longer = Cell::new(0);
         let run = runner(&longer);
-        let work = |_: (&Program, &Program), _: u32, _: &[bool]| Some((first, later));
+        let work = |_: (&Program, &Program), _: u32| Some((first, later));
         let mut p = late_loop("8", 1, 60, REPEATED);
         let before = p.rules.len();
         let ps = short(&p);
@@ -547,21 +521,17 @@ fn a_wait_until_is_not_parked() {
 #[test]
 fn a_tie_in_work_goes_to_the_fewer_elements() {
     let p = late_loop("8", 1, 60, INVARIANT);
-    let ps = short(&p);
     let mut fewer = p.clone();
     fewer.rules[2].actions.pop();
     let mut more = p.clone();
     let extra = more.rules[2].actions[0].clone();
     more.rules[2].actions.push(extra);
-    let tie = |_: (&Program, &Program), _: u32, _: &[bool]| Some((1.0, 1.0));
-    let less = |_: (&Program, &Program), _: u32, _: &[bool]| Some((2.0, 1.0));
-    assert!(
-        not_worse(&p, &fewer, &ps, &tie),
-        "same work, fewer elements"
-    );
-    assert!(!not_worse(&p, &more, &ps, &tie), "same work, more elements");
-    assert!(not_worse(&p, &more, &ps, &less), "less work");
-    assert!(!not_worse(&p, &p.clone(), &ps, &tie) || p.rules == p.clone().rules);
+    let tie = |_: (&Program, &Program), _: u32| Some((1.0, 1.0));
+    let less = |_: (&Program, &Program), _: u32| Some((2.0, 1.0));
+    assert!(not_worse(&p, &fewer, &tie), "same work, fewer elements");
+    assert!(!not_worse(&p, &more, &tie), "same work, more elements");
+    assert!(not_worse(&p, &more, &less), "less work");
+    assert!(!not_worse(&p, &p.clone(), &tie) || p.rules == p.clone().rules);
 }
 
 /// Starts: the soonest of the writers opens a gate (a), the latest of the
@@ -693,7 +663,198 @@ fn a_stopped_run_is_not_measured() {
         "rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 1; End; } }",
     );
     let fine = worse("8");
-    assert!(crate::measure_work((&fine, &fine), &worlds(), 300, &[]).is_some());
-    assert!(crate::measure_work((&fine, &spin), &worlds(), 300, &[]).is_none());
-    assert!(crate::measure_work((&spin, &fine), &worlds(), 300, &[]).is_none());
+    assert!(crate::measure_work((&fine, &fine), &worlds(), 300).is_some());
+    assert!(crate::measure_work((&fine, &spin), &worlds(), 300).is_none());
+    assert!(crate::measure_work((&spin, &fine), &worlds(), 300).is_none());
+}
+
+/// A gate variable written inside an `if` in the tail starts the rule that
+/// reads it: the write may not happen, and nothing is lost by looking.
+#[test]
+fn a_gate_written_in_an_if_in_the_tail_is_found() {
+    let p = program(
+        "rule(\"a\") { event { Ongoing - Global; } actions {
+            Wait(8, Ignore Condition);
+            If(Count Of(All Players(All Teams)) > 6); Global.go = 1; End; } }
+        rule(\"c\") { event { Ongoing - Global; } conditions { Global.go == 1; } actions {
+            Global.x = 1; Wait(1, Ignore Condition); Loop If Condition Is True; } }",
+    );
+    assert_eq!(late_rules(&p, &short(&p))[2].map(f64::round), Some(8.0));
+}
+
+/// What the slice keeps. Roots: rule 1 (`late`, on `go`).
+#[test]
+fn the_slice_is_what_the_late_rules_depend_on() {
+    let rules = |extra: &str| {
+        program(&format!(
+            "rule(\"late\") {{ event {{ Ongoing - Global; }} conditions {{ Global.go == 1; }} actions {{
+                For Global Variable(_tmp0, 0, 12, 1); Global.y += Global.g * Global.e; End; Wait(0.25, Ignore Condition); Loop If Condition Is True; }} }}
+            rule(\"init\") {{ event {{ Ongoing - Global; }} actions {{ Wait(8, Ignore Condition); Global.go = 1; }} }}
+            rule(\"early\") {{ event {{ Ongoing - Global; }} actions {{ Global.n += 1; Wait(0.5, Ignore Condition); Loop If Condition Is True; }} }}
+            {extra}"
+        ))
+    };
+    let kept = |p: &Program| slice::of(p, &[1]);
+    // The writers of `go` are kept (the subroutine of `program`, and
+    // `init`), a rule that touches nothing it reads not.
+    assert_eq!(kept(&rules("")), [true, true, true, false]);
+    // A writer of what the late rule reads in its loop.
+    let k = kept(&rules(
+        "rule(\"w\") { event { Ongoing - Global; } actions { Global.g = 3; } }",
+    ));
+    assert!(k[4], "a writer of `g`");
+    // A chase moves a variable too.
+    let k = kept(&rules(
+        "rule(\"c\") { event { Ongoing - Global; } actions { Chase Global Variable Over Time(g, 5, 2, Destination and Duration); } }",
+    ));
+    assert!(k[4], "a chase of `g`");
+    // A rule that calls a subroutine the late rule calls, and one called.
+    let p = program(
+        "rule(\"s\") { event { Subroutine; s; } actions { Global.y = 1; } }
+        rule(\"late\") { event { Ongoing - Global; } conditions { Global.go == 1; } actions { Call Subroutine(s); Wait(1, Ignore Condition); Loop If Condition Is True; } }
+        rule(\"other\") { event { Ongoing - Global; } actions { Call Subroutine(s); Wait(1, Ignore Condition); Loop If Condition Is True; } }",
+    );
+    // Rule 0 is the program's own subroutine `s`; the one above is rule 1.
+    assert_eq!(slice::of(&p, &[2]), [true, true, true, true]);
+    // The world: a late rule that reads it keeps every rule that changes it;
+    // one that does not, does not.
+    let reads = "rule(\"late\") { event { Ongoing - Global; } conditions { Is Alive(Host Player); } actions { Global.y = 1; Wait(1, Ignore Condition); Loop If Condition Is True; } }";
+    let moves = "rule(\"kill\") { event { Ongoing - Global; } actions { Kill(Host Player, Null); Wait(1, Ignore Condition); Loop If Condition Is True; } }";
+    let p = program(&format!("{reads} {moves}"));
+    assert_eq!(slice::of(&p, &[1]), [false, true, true]);
+    let p = program(&format!(
+        "{} {moves}",
+        reads.replace("Is Alive(Host Player)", "Global.go == 1")
+    ));
+    assert_eq!(slice::of(&p, &[1]), [true, true, false]);
+    // The random generator: a late rule that draws keeps the rules that draw.
+    let p = program(
+        "rule(\"late\") { event { Ongoing - Global; } actions { Global.y = Random Integer(0, 9); Wait(1, Ignore Condition); Loop If Condition Is True; } }
+        rule(\"draws\") { event { Ongoing - Global; } actions { Global.z = Random Integer(0, 9); Wait(1, Ignore Condition); Loop If Condition Is True; } }
+        rule(\"calm\") { event { Ongoing - Global; } actions { Global.n = 1; Wait(1, Ignore Condition); Loop If Condition Is True; } }",
+    );
+    assert_eq!(slice::of(&p, &[1]), [false, true, true, false]);
+}
+
+/// The counts of a late rule are the same in the slice as in the whole
+/// program: the slice is exact for what it is for.
+#[test]
+fn the_counts_of_a_late_rule_are_the_same_in_the_slice() {
+    let early: String = (0..30)
+        .map(|i| format!("rule(\"e{i}\") {{ event {{ Ongoing - Global; }} actions {{ Global.n += {i}; Wait(0.5, Ignore Condition); Loop If Condition Is True; }} }}"))
+        .collect();
+    let p = program(&format!(
+        "{early}
+        rule(\"init\") {{ event {{ Ongoing - Global; }} actions {{ Wait(8, Ignore Condition); Global.go = 1; }} }}
+        rule(\"late\") {{ event {{ Ongoing - Global; }} conditions {{ Global.go == 1; }} actions {{
+            For Global Variable(_tmp0, 0, 12, 1); Global.y += Global.g * Global.e; End; Wait(0.25, Ignore Condition); Loop If Condition Is True; }} }}"
+    ));
+    let late = p.rules.len() - 1;
+    let keep = slice::of(&p, &[late]);
+    assert_eq!(slice::size(&p, &keep), 3);
+    let whole = crate::profile_scenarios(&p, &worlds(), false, None, true, LONGEST);
+    let cut = crate::profile_scenarios(
+        &slice::without(&p, &keep),
+        &worlds(),
+        false,
+        None,
+        true,
+        LONGEST,
+    );
+    assert_eq!(whole.len(), cut.len());
+    for (w, c) in whole.iter().zip(&cut) {
+        assert!(w.counts[late].iter().any(|&n| n > 0));
+        assert_eq!(w.counts[late], c.counts[late]);
+        assert_eq!(w.counts[late - 1], c.counts[late - 1]);
+    }
+}
+
+/// A slice that is too big to simulate over the longer time is not: no
+/// longer profile, and no measurement (the first decision stands).
+#[test]
+fn what_is_too_big_to_simulate_is_not() {
+    let many: String = (0..300)
+        .map(|i| format!("rule(\"w{i}\") {{ event {{ Ongoing - Global; }} actions {{ Global.k = {i}; Wait(0.5, Ignore Condition); Loop If Condition Is True; }} }}"))
+        .collect();
+    // 300 writers of what the late rule reads.
+    let p = program(&format!(
+        "{many}
+        rule(\"init\") {{ event {{ Ongoing - Global; }} actions {{ Wait(8, Ignore Condition); Global.go = 1; }} }}
+        rule(\"late\") {{ event {{ Ongoing - Global; }} conditions {{ Global.go == 1; }} actions {{
+            For Global Variable(_tmp0, 0, 60, 1); {INVARIANT} End; Wait(0.25, Ignore Condition); Loop If Condition Is True; }} }}"
+    ));
+    let late = p.rules.len() - 1;
+    let ps = short(&p);
+    let longer = Cell::new(0);
+    let run = runner(&longer);
+    assert!(extended(&p, &ps, &[late], &run).is_none());
+    assert_eq!(longer.get(), 0);
+    let mut q = p.clone();
+    q.rules[late].disabled = false;
+    q.rules[late].actions.pop();
+    let any = |_: (&Program, &Program), _: u32| Some((2.0, 1.0));
+    assert!(!not_worse(&p, &q, &any));
+    // Without the writers it is small, and goes through.
+    let p = late_loop("8", 1, 60, INVARIANT);
+    let ps = short(&p);
+    assert!(extended(&p, &ps, &[2], &run).is_some());
+}
+
+/// The guard runs every scenario: a rule that runs late in one scenario
+/// only, seen early in another (so its counts there are not zero, and in
+/// this one they are), is measured in the one it is late in. A decision
+/// that does more work in a scenario with more players is not worse by
+/// being fine in the others.
+#[test]
+fn the_guard_measures_the_scenario_where_a_rule_runs_late() {
+    // The loop runs only when there are players enough (from the start in
+    // some scenarios, never in others).
+    let src = |extra: &str| {
+        program(&format!(
+            "rule(\"a\") {{ event {{ Ongoing - Global; }} actions {{
+                Wait(8, Ignore Condition);
+                If(Count Of(All Players(All Teams)) > 6);
+                    For Global Variable(_tmp0, 0, 60, 1); Global.z += Global._tmp0; {extra} End;
+                End;
+                Wait(0.25, Ignore Condition); Loop If Condition Is True; }} }}"
+        ))
+    };
+    let (first, later) = (
+        src(""),
+        src("Global.y += Global._tmp0 * 3; Global.y += Global._tmp0 * 5;"),
+    );
+    let (a, b) = measured((&first, &later), LONGEST).unwrap();
+    assert!(
+        b > a,
+        "the later does more work where there are players: {a} {b}"
+    );
+    assert!(!not_worse(&first, &later, &measured));
+    assert!(not_worse(&later, &first, &measured));
+}
+
+/// A rule started by a world event depends on the world, whatever it reads:
+/// the rules that change the world are kept.
+#[test]
+fn a_rule_started_by_an_event_keeps_the_rules_that_change_the_world() {
+    let p = program(
+        "rule(\"late\") { event { Player Died; All; All; } actions { Global.y = 1; } }
+        rule(\"kill\") { event { Ongoing - Global; } actions { Kill(Host Player, Null); Wait(1, Ignore Condition); Loop If Condition Is True; } }
+        rule(\"calm\") { event { Ongoing - Global; } actions { Global.n = 1; Wait(1, Ignore Condition); Loop If Condition Is True; } }",
+    );
+    assert_eq!(slice::of(&p, &[1]), [false, true, true, false]);
+}
+
+/// Every late rule is simulated for its counts, not only the ones with a
+/// move to price: here `c` starts with the rest and has no loop to hoist.
+#[test]
+fn the_slice_for_the_longer_profile_holds_every_late_rule() {
+    let p = program(&format!(
+        "rule(\"a\") {{ event {{ Ongoing - Global; }} actions {{ Wait(8, Ignore Condition); For Global Variable(_tmp0, 0, 60, 1); {INVARIANT} End; Global.go = 1; Wait(0.5, Ignore Condition); Loop If Condition Is True; }} }}
+        rule(\"c\") {{ event {{ Ongoing - Global; }} conditions {{ Global.go == 1; }} actions {{ Global.x = 1; Wait(0.5, Ignore Condition); Loop If Condition Is True; }} }}"
+    ));
+    let ps = short(&p);
+    let longer = Cell::new(0);
+    let run = runner(&longer);
+    let more = extended(&p, &ps, &[1], &run).expect("late");
+    assert!(more[0].counts[2].iter().any(|&n| n > 0), "rule c");
 }

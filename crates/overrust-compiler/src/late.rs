@@ -62,8 +62,20 @@ pub type Run<'a> = &'a dyn Fn(&Program, u32) -> Vec<Profile>;
 /// The work of two programs over a number of ticks, in every scenario
 /// (actions and a quarter of the values they evaluate, as hoisting prices
 /// them); none if a run stopped.
-/// Only the scenarios `mask` says (all, if it is not one flag for each).
-pub type Work<'a> = &'a dyn Fn((&Program, &Program), u32, &[bool]) -> Option<(f64, f64)>;
+pub type Work<'a> = &'a dyn Fn((&Program, &Program), u32) -> Option<(f64, f64)>;
+
+/// The most rules that run over the longer time, times its ticks, in one
+/// scenario: a profile or a measurement of more is not taken, and the first
+/// decision stands. The first profile is a twelfth of it; this is about 270
+/// rules' worth, a hundred milliseconds or less of simulation for each of
+/// the three runs (`runtime.ow`, with its 150, is under it).
+const MAX_RULE_TICKS: usize = 1_000_000;
+
+/// Whether the rules `keep` names, of `p`, may be simulated over [`LONGEST`]
+/// ticks.
+fn affordable(p: &Program, keep: &[bool]) -> bool {
+    slice::size(p, keep) * LONGEST as usize <= MAX_RULE_TICKS
+}
 
 /// `ps`, profiles of `p` over its first seconds, merged with a profile over
 /// [`LONGEST`] ticks, if the rules `blind` (indices into `p.rules`) hold late
@@ -83,7 +95,14 @@ fn extended(p: &Program, ps: &[Profile], blind: &[usize], run: Run<'_>) -> Optio
         return None;
     }
     let since = starts.iter().flatten().copied().reduce(f64::min)?;
-    let long = run(p, LONGEST);
+    // Only what the late rules depend on is simulated, if that is all that
+    // is affordable.
+    let roots: Vec<usize> = (0..starts.len()).filter(|&i| starts[i].is_some()).collect();
+    let keep = slice::of(p, &roots);
+    if !affordable(p, &keep) {
+        return None;
+    }
+    let long = run(&slice::without(p, &keep), LONGEST);
     (long.len() == ps.len()).then(|| fill_unreached(ps, &long, &starts, since))
 }
 
@@ -161,28 +180,35 @@ fn fill_unreached(
 /// Whether `later` does no more work over the longer time than `first`:
 /// the decision from the longer profile is kept only if it is not worse than
 /// the first profile's, as measured, which no model of the work can promise.
-fn not_worse(first: &Program, later: &Program, ps: &[Profile], work: Work<'_>) -> bool {
-    // A scenario in which no rule that differs ever ran does the same work
-    // in both programs: only the others are run.
-    let differing: Vec<usize> = if first.rules.len() == later.rules.len() {
-        (0..first.rules.len())
+fn not_worse(first: &Program, later: &Program, work: Work<'_>) -> bool {
+    // Only the rules that differ, and what their counts depend on, are run:
+    // the rest does the same work in both.
+    let (a, b);
+    let (x, y) = if first.rules.len() == later.rules.len() {
+        let differing: Vec<usize> = (0..first.rules.len())
             .filter(|&i| first.rules[i] != later.rules[i])
-            .collect()
+            .collect();
+        let keep: Vec<bool> = slice::of(first, &differing)
+            .into_iter()
+            .zip(slice::of(later, &differing))
+            .map(|(p, q)| p || q)
+            .collect();
+        if !affordable(first, &keep) {
+            return false;
+        }
+        a = slice::without(first, &keep);
+        b = slice::without(later, &keep);
+        (&a, &b)
     } else {
-        Vec::new()
+        let all = vec![true; first.rules.len().max(later.rules.len())];
+        if !affordable(first, &all) || !affordable(later, &all) {
+            return false;
+        }
+        (first, later)
     };
-    let mask: Vec<bool> = ps
-        .iter()
-        .map(|pr| {
-            differing.is_empty() && first.rules.len() != later.rules.len()
-                || differing
-                    .iter()
-                    .any(|&i| pr.counts.get(i).is_some_and(|c| c.iter().any(|&n| n > 0)))
-        })
-        .collect();
     // Less work, or the same work in fewer elements: a tie is not worth the
     // elements it costs.
-    match work((first, later), LONGEST, &mask) {
+    match work((x, y), LONGEST) {
         Some((a, b)) => {
             let elements = |p: &Program| crate::program_elements(p, &p.rules);
             b < a || (b == a && elements(later) < elements(first))
@@ -218,7 +244,7 @@ pub fn hoist(
         // The same program is as good as itself, and costs no run.
         let same =
             (&first_prog.rules, &first_prog.global_names) == (&prog.rules, &prog.global_names);
-        if same || not_worse(&first_prog, prog, &more, work) {
+        if same || not_worse(&first_prog, prog, work) {
             return (later, more, true);
         }
     }
@@ -239,7 +265,7 @@ pub fn outline(prog: &mut Program, ps: Vec<Profile>, rate: f64, (run, work): (Ru
     }
     if let Some(more) = extended(&start, &ps, &blind, run) {
         crate::outline::outline(&mut start, envelope_of(&more).as_ref(), rate);
-        if start.rules == prog.rules || not_worse(prog, &start, &more, work) {
+        if start.rules == prog.rules || not_worse(prog, &start, work) {
             *prog = start;
         }
     }
@@ -628,6 +654,8 @@ fn reads_of(p: &Program, e: ExprId) -> Vec<Var> {
     v.dedup();
     v
 }
+
+mod slice;
 
 #[cfg(test)]
 mod tests;
