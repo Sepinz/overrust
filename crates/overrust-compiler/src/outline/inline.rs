@@ -206,16 +206,34 @@ fn walk(b: &[Stmt], f: &mut impl FnMut(&Stmt)) {
 /// of the call, if it may be; `None` if not, with the program unchanged
 /// but for unused expressions.
 fn try_one(p: &mut Program, kinds: &Kinds, s: SubIdx, ci: usize) -> Option<()> {
-    let mut defs = p
-        .rules
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| matches!(r.event, EventHeader::Subroutine(t) if t == s));
-    let (ri, sub_rule) = defs.next()?;
-    if defs.next().is_some() || ri == ci {
+    let ri = sub_rule(p, s, ci)?;
+    if !may_move(p, kinds, s, ri, ci) {
         return None;
     }
-    let caller = &p.rules[ci];
+    let actions = p.rules[ri].actions.clone();
+    let body = returns_out(p, &actions)?;
+    let mut new_caller = p.rules[ci].clone();
+    if !splice(p, &mut new_caller.actions, s, &body) || !no_larger(p, ri, ci, &new_caller) {
+        return None;
+    }
+    p.rules[ci].actions = new_caller.actions;
+    Some(())
+}
+
+/// The rule of subroutine `s`, when it has one rule and that is not the
+/// caller `ci`.
+fn sub_rule(p: &Program, s: SubIdx, ci: usize) -> Option<usize> {
+    let mut defs = (p.rules.iter().enumerate())
+        .filter(|(_, r)| matches!(r.event, EventHeader::Subroutine(t) if t == s))
+        .map(|(ri, _)| ri);
+    let ri = defs.next()?;
+    (defs.next().is_none() && ri != ci).then_some(ri)
+}
+
+/// Whether the body of `s` (rule `ri`) means in the caller `ci` what it
+/// means as a subroutine, but for its `Abort`s (see the module docs).
+fn may_move(p: &Program, kinds: &Kinds, s: SubIdx, ri: usize, ci: usize) -> bool {
+    let (sub_rule, caller) = (&p.rules[ri], &p.rules[ci]);
     if sub_rule.disabled
         || caller.disabled
         || !sub_rule.conditions.is_empty()
@@ -227,35 +245,26 @@ fn try_one(p: &mut Program, kinds: &Kinds, s: SubIdx, ci: usize) -> Option<()> {
         || crate::control::fixed_layout(&caller.actions)
         || crate::control::fixed_layout(&sub_rule.actions)
     {
-        return None;
+        return false;
     }
     // What the body touches, through what it calls too.
     let mut t = super::touch::Touch::default();
     for x in &sub_rule.actions {
         t.union(&kinds.touches.touch(p, x));
     }
-    if !events_fit(caller, t.events) || !lasts_fit(p, kinds, s, caller, &sub_rule.actions, &t) {
-        return None;
-    }
-    let body = returns_out(p, &sub_rule.actions.clone())?;
-    // Elements and the rule's size, before and after.
-    let mut new_caller = p.rules[ci].clone();
-    if !splice(p, &mut new_caller.actions, s, &body) {
-        return None;
-    }
+    events_fit(caller, t.events) && lasts_fit(p, kinds, s, caller, &sub_rule.actions, &t)
+}
+
+/// Whether `new_caller`, the caller `ci` with the body of rule `ri` in
+/// place of its call, has no more elements than the two had, and is not
+/// near the size limit.
+fn no_larger(p: &Program, ri: usize, ci: usize, new_caller: &Rule) -> bool {
     let counter = Counter::new(p);
     let before = counter.rule(&p.rules[ci]).elements + counter.rule(&p.rules[ri]).elements;
-    let after = counter.rule(&new_caller).elements;
-    if after > before {
-        return None;
-    }
+    let after = counter.rule(new_caller).elements;
     // A rule near the size limit (W0503) grows no further: its size may
     // have been read in game (`#[allow(W0503)]`), or the author split it.
-    if may_exceed_limit(&Shape::of(p, &new_caller)) {
-        return None;
-    }
-    p.rules[ci].actions = new_caller.actions;
-    Some(())
+    after <= before && !may_exceed_limit(&Shape::of(p, new_caller))
 }
 
 /// Whether the `Last ...` values the body touches (`t`) mean the same in
@@ -273,11 +282,6 @@ fn lasts_fit(
     body: &[Stmt],
     t: &Touch,
 ) -> bool {
-    let call = overrust_workshop::Special::get().call_subroutine;
-    let is_the_call = |x: &Stmt| {
-        matches!(x, Stmt::Action { id, args, .. } if *id == call
-            && args.first().is_some_and(|a| matches!(p.expr(*a), Expr::SubRef(u) if *u == s)))
-    };
     let kinds_touched = t.reads | t.creates;
     if kinds_touched == 0 {
         return true;
@@ -285,47 +289,51 @@ fn lasts_fit(
     if matches!(caller.event, EventHeader::Subroutine(_)) {
         return false;
     }
-    for k in 0..MAX_KINDS {
-        let bit = 1u32 << k;
-        if kinds_touched & bit == 0 {
-            continue;
+    (0..MAX_KINDS).all(|k| {
+        kinds_touched & (1u32 << k) == 0
+            || (made_first(p, kinds, body, k) && !caller_reads(p, kinds, s, caller, 1u32 << k))
+    })
+}
+
+/// Whether the first top-level statement of `body` that touches kind `k`
+/// makes it, and does not read it.
+fn made_first(p: &Program, kinds: &Kinds, body: &[Stmt], k: usize) -> bool {
+    let bit = 1u32 << k;
+    let first = body.iter().find(|x| {
+        let tx = kinds.touches.touch(p, x);
+        (tx.reads | tx.creates) & bit != 0
+    });
+    first.is_some_and(|x| {
+        kinds.touches.creates_top(x) == Some(k) && kinds.touches.touch(p, x).reads & bit == 0
+    })
+}
+
+/// Whether `caller` reads the kind `bit` anywhere but in its call of `s`
+/// (the body that goes), its conditions included.
+fn caller_reads(p: &Program, kinds: &Kinds, s: SubIdx, caller: &Rule, bit: u32) -> bool {
+    let call = overrust_workshop::Special::get().call_subroutine;
+    let is_the_call = |x: &Stmt| {
+        matches!(x, Stmt::Action { id, args, .. } if *id == call
+            && args.first().is_some_and(|a| matches!(p.expr(*a), Expr::SubRef(u) if *u == s)))
+    };
+    let mut read = false;
+    walk(&caller.actions, &mut |x| {
+        if is_the_call(x) {
+        } else if !matches!(x, Stmt::If { .. } | Stmt::While { .. } | Stmt::For { .. }) {
+            read |= kinds.touches.touch(p, x).reads & bit != 0;
+        } else {
+            // The statement's own conditions.
+            read |= kinds.touches.touch(p, &shallow(x)).reads & bit != 0;
         }
-        // The first top-level statement of the body that touches it.
-        let first = body.iter().find(|x| {
-            let tx = kinds.touches.touch(p, x);
-            (tx.reads | tx.creates) & bit != 0
-        });
-        let made_first = first.is_some_and(|x| {
-            kinds.touches.creates_top(x) == Some(k) && kinds.touches.touch(p, x).reads & bit == 0
-        });
-        if !made_first {
-            return false;
-        }
-        // The caller reads it nowhere but in the call that goes (the body).
-        let mut read = 0;
-        walk(&caller.actions, &mut |x| {
-            if is_the_call(x) {
-            } else if !matches!(x, Stmt::If { .. } | Stmt::While { .. } | Stmt::For { .. }) {
-                read += (kinds.touches.touch(p, x).reads & bit != 0) as u32;
-            } else {
-                // The statement's own conditions.
-                let own = kinds.touches.touch(p, &shallow(x)).reads;
-                read += (own & bit != 0) as u32;
-            }
-        });
-        for &c in &caller.conditions {
-            let probe = Stmt::While {
-                cond: c,
-                body: Vec::new(),
-                src: overrust_workshop::ir::Src::NONE,
-            };
-            read += (kinds.touches.touch(p, &probe).reads & bit != 0) as u32;
-        }
-        if read > 0 {
-            return false;
-        }
-    }
-    true
+    });
+    read || caller.conditions.iter().any(|&c| {
+        let probe = Stmt::While {
+            cond: c,
+            body: Vec::new(),
+            src: overrust_workshop::ir::Src::NONE,
+        };
+        kinds.touches.touch(p, &probe).reads & bit != 0
+    })
 }
 
 /// `s` without the statements in it: what it evaluates itself.
@@ -494,43 +502,56 @@ fn rewrite(p: &mut Program, b: &[Stmt], k: &[Stmt]) -> Option<Vec<Stmt>> {
                 });
             }
         }
-        Stmt::If {
-            cond,
-            then,
-            elifs,
-            els,
-            src,
-        } => {
+        Stmt::If { .. } => {
             let after = rewrite(p, &b[i + 1..], k)?;
-            let empty: Vec<Stmt> = Vec::new();
-            let arms: Vec<&[Stmt]> = std::iter::once(&then[..])
-                .chain(elifs.iter().map(|(_, x)| &x[..]))
-                .chain(std::iter::once(els.as_deref().unwrap_or(&empty)))
-                .collect();
-            let open = arms.iter().filter(|x| !always_aborts(x)).count();
-            if !after.is_empty() && open > 1 {
-                return None;
-            }
-            let mut new = Vec::with_capacity(arms.len());
-            for x in &arms {
-                let cont: &[Stmt] = if always_aborts(x) { &[] } else { &after };
-                new.push(rewrite(p, x, cont)?);
-            }
-            let new_els = new.pop().expect("an else arm");
-            let mut new = new.into_iter();
-            let new_then = new.next().expect("a then arm");
-            let new_elifs = elifs.iter().map(|(c, _)| *c).zip(new).collect();
-            out.push(Stmt::If {
-                cond: *cond,
-                then: new_then,
-                elifs: new_elifs,
-                els: (els.is_some() || !new_els.is_empty()).then_some(new_els),
-                src: *src,
-            });
+            out.push(rewrite_if(p, s, &after)?);
         }
         Stmt::While { .. } | Stmt::For { .. } => return None,
     }
     Some(out)
+}
+
+/// The `If` `s`, one of whose branches may abort, followed by `after`
+/// (rewritten already): `after` goes to the end of the one branch that
+/// may end normally (an `Else` when `s` has none), none to a branch that
+/// always aborts. `None` when two or more may end normally and `after` is
+/// not empty (it would be copied), or a branch cannot be rewritten.
+fn rewrite_if(p: &mut Program, s: &Stmt, after: &[Stmt]) -> Option<Stmt> {
+    let Stmt::If {
+        cond,
+        then,
+        elifs,
+        els,
+        src,
+    } = s
+    else {
+        return None;
+    };
+    let empty: Vec<Stmt> = Vec::new();
+    let arms: Vec<&[Stmt]> = std::iter::once(&then[..])
+        .chain(elifs.iter().map(|(_, x)| &x[..]))
+        .chain(std::iter::once(els.as_deref().unwrap_or(&empty)))
+        .collect();
+    let open = arms.iter().filter(|x| !always_aborts(x)).count();
+    if !after.is_empty() && open > 1 {
+        return None;
+    }
+    let mut new = Vec::with_capacity(arms.len());
+    for x in &arms {
+        let cont: &[Stmt] = if always_aborts(x) { &[] } else { after };
+        new.push(rewrite(p, x, cont)?);
+    }
+    let new_els = new.pop().expect("an else arm");
+    let mut new = new.into_iter();
+    let new_then = new.next().expect("a then arm");
+    let new_elifs = elifs.iter().map(|(c, _)| *c).zip(new).collect();
+    Some(Stmt::If {
+        cond: *cond,
+        then: new_then,
+        elifs: new_elifs,
+        els: (els.is_some() || !new_els.is_empty()).then_some(new_els),
+        src: *src,
+    })
 }
 
 /// The most conditions [`same_paths`] enumerates (`2^n` paths).

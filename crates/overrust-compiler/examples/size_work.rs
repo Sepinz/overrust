@@ -2,7 +2,7 @@
 //! long run, the size goal's against the default goal's say. Not part of
 //! the CLI, and no compile path runs it (`overrust_compiler::research`).
 //!
-//! `cargo run --release -p overrust-compiler --example size_work -- A.ow B.ow [SECONDS] [MARK] [brief]`
+//! `cargo run --release -p overrust-compiler --features research --example size_work -- A.ow B.ow [SECONDS] [MARK] [brief]`
 //!
 //! Both are run for `SECONDS` (300) in each default scenario, and in the
 //! `bots` world where either makes dummy bots, with a mark every `MARK`

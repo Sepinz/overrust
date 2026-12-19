@@ -715,6 +715,7 @@ pub const RESPAWN_TICKS: u32 = 125;
 
 /// What a run had done by the end of a tick
 /// ([`profile_counts_on_change_marked`]).
+#[doc(hidden)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mark {
     /// Ticks run.
@@ -1098,7 +1099,8 @@ pub fn profile_counts_on_change(prog: &Program, cfg: &Config) -> (Outcome, Profi
 /// [`profile_counts_on_change`], with what the run had done at the end
 /// of every `mark` ticks ([`Mark`]), in order: what the size goal's
 /// research tool reads work at the marks of one long run by
-/// (`overrust-compiler`'s `size_work` example).
+/// (`overrust-compiler`'s `size_work` example, a research aid).
+#[doc(hidden)]
 pub fn profile_counts_on_change_marked(
     prog: &Program,
     cfg: &Config,
