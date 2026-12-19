@@ -490,3 +490,111 @@ fn a_function_whose_subroutine_changes_what_the_analysis_finds_stays_inlined() {
     );
     assert!(!has_sub(&c.output.expect("compiles"), "texts"));
 }
+
+// ---- The copies made for `left` rules and initial values (review of
+// 6484b152, HIGH-1): each is a subroutine of the function with callers of
+// its own, checked as the function's own subroutine is.
+
+/// The unoptimised and the `--goal size` builds act alike in the world
+/// where a dummy bot leaves (which fires `left` rules).
+fn same_behaviour_with_bots(src: &str) {
+    let reference = program(&output(
+        src,
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+    ));
+    let optimised = program(&output(src, size()));
+    for s in ScenarioSet::parse("bots").expect("scenarios").list() {
+        let cfg = s.config(500);
+        let (a, b) = (simulate(&reference, &cfg), simulate(&optimised, &cfg));
+        assert!(!a.effects.is_empty(), "the reference does nothing");
+        assert_eq!(difference(&a, &b), None, "world {}", s.name);
+    }
+}
+
+/// A rule that adds a dummy bot and takes it away after a second, which
+/// fires the `left` rules.
+const BOT_LEAVES: &str = "rule \"Setup\" { one = 1; \
+    create_dummy_bot(Hero::Ana, Team::Team2, 5, vector(0, 0, 0), vector(0, 0, 1)); \
+    wait(1); destroy_dummy_bot(Team::Team2, 5); }\n";
+
+#[test]
+fn a_counted_jump_in_a_left_rule_keeps_the_function_inlined() {
+    // The review's `f2_left_copy_skip.ovr`: the `left` rule's calls run
+    // `note_left`, a copy of its own; as calls, the jump would pass over
+    // the writing of the arguments instead of the copies' actions.
+    let src = format!(
+        "global one: Number = 0;\nglobal gate: Bool = false;\nglobal seen: Number = 0;\n\
+         global trace: Array<Number> = [];\n\
+         fn note(k: Number, m: Number) {{ seen += k * m + one; trace = trace.append_to_array(k); \
+         small_message(all_players(), format!(\"note {{}} {{}} {{}}\", k, m, seen)); \
+         small_message(all_players(), format!(\"note2 {{}} {{}} {{}}\", k + m, m * 2, seen * 2)); }}\n\
+         {BOT_LEAVES}\
+         rule \"Join\" on each_player(team: All, player: All) {{ wait(0.2); gate = true; \
+         note(slot_of(event_player()) + one, 2); note(slot_of(event_player()) + 10, 3); }}\n\
+         rule \"Left\" on left(team: All, player: All) {{ skip_if(gate, 2); note(100, one); \
+         note(200, one + one); small_message(all_players(), format!(\"LEFT {{}} {{}}\", seen, trace)); }}\n"
+    );
+    let out = output(&src, size());
+    assert!(!has_sub(&out, "note_left"), "{out}");
+    same_behaviour_with_bots(&src);
+    // Without the jump, the function and its copy are made.
+    let plain = src.replace("skip_if(gate, 2); ", "");
+    let out = output(&plain, size());
+    assert!(has_sub(&out, "note") && has_sub(&out, "note_left"), "{out}");
+    same_behaviour_with_bots(&plain);
+}
+
+/// `mark` makes an icon and reads `Last Created Entity` itself: a kind
+/// the program tracks (it makes icons), which no check read across a call.
+const MARK: &str = "global one: Number = 0;\nglobal seen: Number = 0;\n\
+    global ids: Array<EntityId> = [];\nglobal got: EntityId = null;\n\
+    fn mark(k: Number) -> Number { seen += k + one; \
+    create_icon(all_players(), vector(1, 0, 0), Icon::Flag, IconReevaluation::None, Color::White, true); \
+    ids = [last_created_entity()]; \
+    small_message(all_players(), format!(\"mark {} {} {}\", k, seen, ids)); \
+    small_message(all_players(), format!(\"mark2 {} {}\", k * 2, seen * 3)); seen }\n\
+    rule \"Clean\" { wait(30); destroy_all_icons(); }\n";
+
+#[test]
+fn a_last_value_a_left_rule_reads_after_the_call_keeps_the_function_inlined() {
+    let src = format!(
+        "{MARK}{BOT_LEAVES}\
+         rule \"Join\" on each_player(team: All, player: All) {{ wait(0.2); \
+         seen += mark(slot_of(event_player()) + one); seen += mark(slot_of(event_player()) + 10); }}\n\
+         rule \"Left\" on left(team: All, player: All) {{ seen += mark(100); got = last_created_entity(); \
+         seen += mark(200); small_message(all_players(), format!(\"LEFT {{}} {{}}\", got, ids)); }}\n"
+    );
+    let out = output(&src, size());
+    assert!(!has_sub(&out, "mark_left"), "{out}");
+    same_behaviour_with_bots(&src);
+    // Not read after the call: made, the copy too.
+    let plain = src.replace("got = last_created_entity(); ", "");
+    let out = output(&plain, size());
+    assert!(has_sub(&out, "mark") && has_sub(&out, "mark_left"), "{out}");
+}
+
+#[test]
+fn a_last_value_an_initial_value_reads_after_the_call_keeps_the_function_inlined() {
+    // The initial values run a copy of their own too (`mark_global`).
+    let src = format!(
+        "{MARK}global first: Number = mark(1);\nglobal crossed: EntityId = last_created_entity();\n\
+         global second: Number = mark(2);\n\
+         rule \"Join\" on each_player(team: All, player: All) {{ wait(0.2); \
+         seen += mark(slot_of(event_player()) + 10); seen += mark(slot_of(event_player()) + 20); \
+         small_message(all_players(), format!(\"J {{}} {{}} {{}}\", crossed, first, second)); }}\n"
+    );
+    let out = output(&src, size());
+    assert!(!has_sub(&out, "mark_global"), "{out}");
+    same_behaviour(&src);
+    let plain = src
+        .replace("global crossed: EntityId = last_created_entity();\n", "")
+        .replace("{} {} {}\", crossed, first", "{} {}\", first");
+    let out = output(&plain, size());
+    assert!(
+        has_sub(&out, "mark") && has_sub(&out, "mark_global"),
+        "{out}"
+    );
+}

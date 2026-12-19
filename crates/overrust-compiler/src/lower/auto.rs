@@ -80,25 +80,32 @@ impl Lowerer<'_> {
     /// game keeps evaluating.
     pub(crate) fn auto_table(&self) -> Vec<AutoFn> {
         (self.auto_fns.iter())
-            .map(|&(fi, sub)| AutoFn {
-                fi,
-                calls: self.fn_calls.get(fi).copied().unwrap_or(0),
-                sub,
-                live: sub.is_some()
-                    && self
-                        .locals
-                        .iter()
-                        .any(|l| l.owner == SUB_OWNER_BASE + fi as u32 && (l.reeval || l.pinned)),
-                raw: self.raw_control.get(fi).copied().unwrap_or(0) != 0,
-                hot: self.hot_calls.get(fi).copied().unwrap_or(false),
-                span: {
-                    let sp = self.fn_item(fi).span;
-                    (sp.lo, sp.hi)
-                },
-                params: match &self.fn_item(fi).kind {
-                    ItemKind::Fn(f) => f.params.len() as u32,
-                    _ => 0,
-                },
+            .map(|&(fi, sub)| {
+                // The function and its copies, by their index.
+                let own: Vec<usize> = std::iter::once(fi)
+                    .chain((0..self.fns.len()).filter(|&c| self.fns[c].copy_of == Some(fi)))
+                    .collect();
+                AutoFn {
+                    fi,
+                    calls: self.fn_calls.get(fi).copied().unwrap_or(0),
+                    sub,
+                    copies: own[1..].iter().filter_map(|&c| self.fns[c].sub).collect(),
+                    live: sub.is_some()
+                        && self.locals.iter().any(|l| {
+                            (l.reeval || l.pinned)
+                                && own.iter().any(|&c| l.owner == SUB_OWNER_BASE + c as u32)
+                        }),
+                    raw: self.raw_control.get(fi).copied().unwrap_or(0) != 0,
+                    hot: self.hot_calls.get(fi).copied().unwrap_or(false),
+                    span: {
+                        let sp = self.fn_item(fi).span;
+                        (sp.lo, sp.hi)
+                    },
+                    params: match &self.fn_item(fi).kind {
+                        ItemKind::Fn(f) => f.params.len() as u32,
+                        _ => 0,
+                    },
+                }
             })
             .collect()
     }

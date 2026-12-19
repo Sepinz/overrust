@@ -744,9 +744,14 @@ pub struct AutoFn {
     pub calls: u32,
     /// The subroutine it was made, if it is in [`With::auto_subs`].
     pub sub: Option<SubIdx>,
-    /// Its body has a local (a parameter included) that an argument the
-    /// game keeps evaluating reads: as a subroutine, the next call would
-    /// change what that argument shows.
+    /// The copies of that subroutine made for calls where there is no
+    /// player to keep its locals on (`left` rules, the initial values of
+    /// globals, a test: `Lowerer::own_copy`): each is a subroutine of the
+    /// function too, with callers of its own.
+    pub copies: Vec<SubIdx>,
+    /// Its body, or a copy's, has a local (a parameter included) that an
+    /// argument the game keeps evaluating reads: as a subroutine, the next
+    /// call would change what that argument shows.
     pub live: bool,
     /// Its body runs a control action of its own (see
     /// [`Lowerer::raw_control`]): as a subroutine, it would act on the

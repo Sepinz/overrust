@@ -18,6 +18,7 @@ fn lowered(n: usize) -> Lowered {
             hot: false,
             span: (0, 0),
             params: 1,
+            copies: Vec::new(),
         })
         .collect();
     l
@@ -175,6 +176,7 @@ fn made(names: &[&str], made: &[(usize, u8)]) -> Lowered {
             hot: false,
             span: (0, 0),
             params: 0,
+            copies: Vec::new(),
         })
         .collect();
     l

@@ -314,9 +314,11 @@ fn deepest_with(p: &Program, kinds: &Kinds) -> u8 {
 
 /// Of the functions `new`, made subroutines in `low` (compiled to `p`),
 /// those that do not mean what their inlined copies meant (see the module
-/// docs). The subroutines made before that call one of them, or that one
-/// of them calls, are checked again: a new call changes how deep they are
-/// and what a `Last ...` value crosses. `None` when the set as a whole
+/// docs). Every subroutine made of a function is checked, the copies for
+/// `left` rules, initial values and tests included: each has callers of
+/// its own. The subroutines made before that call one of them, or that
+/// one of them calls, are checked again: a new call changes how deep they
+/// are and what a `Last ...` value crosses. `None` when the set as a whole
 /// does not do: one of those no longer fits, or calls go deeper than
 /// outlining allows.
 fn misfits(low: &Lowered, p: &Program, new: &[usize], deepest_before: u8) -> Option<Vec<usize>> {
@@ -325,42 +327,49 @@ fn misfits(low: &Lowered, p: &Program, new: &[usize], deepest_before: u8) -> Opt
     if deepest_now > MAX_DEPTH && deepest_now > deepest_before {
         return None;
     }
-    // Each made function's subroutine in `p`, if it is still there.
-    let sub_of = |fi: usize| -> Option<Option<usize>> {
-        let f = low.auto.iter().find(|f| f.fi == fi)?;
-        let sub = f.sub?;
-        let name = low
-            .subroutine_names
-            .get(usize::from(sub.0))
-            .cloned()
-            .flatten();
-        Some(
-            p.subroutine_names
-                .iter()
-                .position(|n| n.is_some() && *n == name),
-        )
-    };
     let bad: Vec<usize> = new
         .iter()
         .copied()
-        .filter(|&fi| !fits(low, p, &kinds, fi, sub_of(fi)))
+        .filter(|&fi| !fits(low, p, &kinds, fi))
         .collect();
-    let new_subs: Vec<usize> = new.iter().filter_map(|&fi| sub_of(fi).flatten()).collect();
+    let new_subs: Vec<usize> = new
+        .iter()
+        .flat_map(|&fi| subs_of(low, p, fi).into_iter().flatten().flatten())
+        .collect();
     let neighbours = (low.auto.iter())
         .filter(|g| g.sub.is_some() && !new.contains(&g.fi))
         .filter(|g| {
-            sub_of(g.fi).flatten().is_some_and(|s| {
+            (subs_of(low, p, g.fi).into_iter().flatten().flatten()).any(|s| {
                 new_subs
                     .iter()
                     .any(|&n| sub_calls(p, n, s) || sub_calls(p, s, n))
             })
         });
     for g in neighbours {
-        if !fits(low, p, &kinds, g.fi, sub_of(g.fi)) {
+        if !fits(low, p, &kinds, g.fi) {
             return None;
         }
     }
     Some(bad)
+}
+
+/// Each subroutine made of function `fi` in `low`, the original first and
+/// then its copies, by its place in `p` (`None` for one that is gone from
+/// `p`); `None` if `fi` was not made one.
+fn subs_of(low: &Lowered, p: &Program, fi: usize) -> Option<Vec<Option<usize>>> {
+    let f = low.auto.iter().find(|f| f.fi == fi)?;
+    let sub = f.sub?;
+    let place = |s: &SubIdx| {
+        let name = low
+            .subroutine_names
+            .get(usize::from(s.0))
+            .cloned()
+            .flatten();
+        p.subroutine_names
+            .iter()
+            .position(|n| n.is_some() && *n == name)
+    };
+    Some(std::iter::once(&sub).chain(&f.copies).map(place).collect())
 }
 
 /// Whether the rule of subroutine `a` calls subroutine `b`.
@@ -375,19 +384,30 @@ fn rule_of(p: &Program, s: usize) -> Option<&Rule> {
         .find(|r| matches!(r.event, EventHeader::Subroutine(SubIdx(i)) if usize::from(i) == s))
 }
 
-/// Whether function `fi`, made subroutine `sub` of `p` (`Some(None)` if it
-/// is gone from `p`, `None` if it was not made), means what its inlined
-/// copies meant.
-fn fits(low: &Lowered, p: &Program, kinds: &Kinds, fi: usize, sub: Option<Option<usize>>) -> bool {
+/// Whether function `fi`, made subroutines of `p` (see [`subs_of`]), means
+/// what its inlined copies meant: every subroutine made of it fits.
+fn fits(low: &Lowered, p: &Program, kinds: &Kinds, fi: usize) -> bool {
     let Some(f) = low.auto.iter().find(|f| f.fi == fi) else {
         return false;
     };
-    // Gone: inlining wrote it back in place of its one call, with what that
-    // pass allows. Nothing is gained by making it, and its own checks
-    // could not run: refused.
-    let (false, false, Some(Some(s))) = (f.live, f.raw, sub) else {
+    if f.live || f.raw {
+        return false;
+    }
+    let Some(subs) = subs_of(low, p, fi) else {
         return false;
     };
+    // The original gone: inlining wrote it back in place of its one call,
+    // with what that pass allows. Nothing is gained by making it, and its
+    // own checks could not run: refused. A copy gone (one call from a
+    // `left` rule, say) was written in place by the same pass, which
+    // refuses what a call there would change (a counted jump, a `Last
+    // ...` value): no call of it is left to check.
+    subs[0].is_some() && subs.iter().flatten().all(|&s| sub_fits(p, kinds, s))
+}
+
+/// Whether subroutine `s` of `p`, made of a function, means with its
+/// callers what the function's inlined copies meant.
+fn sub_fits(p: &Program, kinds: &Kinds, s: usize) -> bool {
     // A body with a counted jump keeps its actions exactly as written
     // (language.md): no copy in it becomes a call, whatever the jump
     // passes over. The function may come from a body that jumps (a raw
@@ -555,7 +575,6 @@ fn is_call(p: &Program, x: &Stmt, s: SubIdx) -> bool {
         && args.first().is_some_and(|a| matches!(p.expr(*a), Expr::SubRef(t) if *t == s)))
 }
 
-/// Whether `b` calls `s` anywhere.
 /// Whether `b` has a call of `s`, enabled or disabled, at any depth.
 fn names(p: &Program, b: &[Stmt], s: SubIdx) -> bool {
     let call = overrust_workshop::Special::get().call_subroutine;
@@ -568,6 +587,7 @@ fn names(p: &Program, b: &[Stmt], s: SubIdx) -> bool {
     })
 }
 
+/// Whether `b` has an enabled call of `s`, at any depth.
 fn calls(p: &Program, b: &[Stmt], s: SubIdx) -> bool {
     b.iter().any(|x| {
         is_call(p, x, s)

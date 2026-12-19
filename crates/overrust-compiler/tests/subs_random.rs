@@ -14,8 +14,11 @@
 //! in the caller over the call, `return`, and the control actions written
 //! in the source (`abort()`, `abort_if()`, `skip_if()` in a function, in
 //! the rule over a call or in a function the call is inlined from,
-//! `r#break()` in a function's own loop or the caller's), and functions
-//! that wait while another rule calls them. Every path leaves a trace in
+//! `r#break()` in a function's own loop or the caller's), functions
+//! that wait while another rule calls them, and a function called from
+//! player rules and a `left` rule, maybe under a `skip_if()` over its
+//! calls (its `_left` copy is a subroutine of its own; the `bots` world
+//! runs the `left` rule). Every path leaves a trace in
 //! an array the program shows, so a path that runs a statement it should
 //! not, or skips one, shows.
 //!
@@ -75,9 +78,10 @@ fn program(text: &str) -> Program {
     p
 }
 
-/// The worlds both builds run in: the scripted one and each scenario.
+/// The worlds both builds run in: the scripted one and each scenario, the
+/// one where a dummy bot leaves (which fires `left` rules) included.
 fn worlds() -> Vec<(String, Config)> {
-    let mut w: Vec<(String, Config)> = ScenarioSet::parse("all")
+    let mut w: Vec<(String, Config)> = ScenarioSet::parse("skirmish,duel,full,brawl,bots")
         .expect("scenarios")
         .list()
         .into_iter()
@@ -488,13 +492,46 @@ fn ovr_program(seed: u64) -> String {
         g.rng.below(3),
         g.rng.below(3)
     );
+    // One program in three has a function `fl` that only a player rule
+    // and a `left` rule call, twice each: it keeps its locals on the
+    // player, so the `left` rule's calls run a copy of their own
+    // (`fl_left`), a subroutine with callers of its own. Half of those
+    // `left` rules have a counted jump over the calls. A dummy bot leaves
+    // after a second.
+    if g.rng.chance(35) {
+        let mut body = String::new();
+        g.block(0, &mut body, false);
+        let _ = writeln!(
+            src,
+            "fn fl(k: Number) {{ small_message(all_players(), format!(\"fl {{}} {{}}\", k, log.len())); \
+             small_message(all_players(), format!(\"fl {{}} {{}}\", k * 2, a)); {body}}}"
+        );
+        src.push_str(
+            "rule \"Bot\" { create_dummy_bot(Hero::Ana, Team::Team2, 5, vector(0, 0, 0), vector(0, 0, 1)); \
+             wait(1); destroy_dummy_bot(Team::Team2, 5); }\n\
+             rule \"P\" on each_player(team: All, player: All) { wait(0.2); fl(slot_of(event_player())); fl(40); }\n",
+        );
+        let jump = if g.rng.chance(50) {
+            format!(
+                "skip_if(a == {}, {});\n    ",
+                g.rng.below(2),
+                1 + g.rng.below(2)
+            )
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            src,
+            "rule \"L\" on left(team: All, player: All) {{\n    {jump}fl(30);\n    fl(31);\n    \
+             small_message(all_players(), format!(\"L {{}}\", log));\n}}"
+        );
+    }
     src
 }
 
 #[test]
 fn functions_made_subroutines_act_as_their_copies_did() {
-    let mut made = 0;
-    let mut n = 0;
+    let (mut made, mut left, mut n) = (0, 0, 0);
     for seed in seeds() {
         let src = ovr_program(seed);
         if std::env::var("SUBS_RANDOM_SEED").is_ok() {
@@ -508,6 +545,7 @@ fn functions_made_subroutines_act_as_their_copies_did() {
         let reference = program(&compile(unoptimised()));
         let out = compile(size());
         made += usize::from((0..3).any(|f| out.contains(&format!("rule(\"f{f}\")"))));
+        left += usize::from(out.contains("rule(\"fl_left\")"));
         n += 1;
         if let Some(d) = differs(&reference, &program(&out)) {
             panic!("seed {seed}: {d}\n--- program\n{src}\n--- compiled\n{out}");
@@ -519,5 +557,6 @@ fn functions_made_subroutines_act_as_their_copies_did() {
             made * 4 >= n,
             "only {made} of {n} programs had a function made a subroutine"
         );
+        assert!(left > 0, "no program had a copy for a `left` rule made");
     }
 }
