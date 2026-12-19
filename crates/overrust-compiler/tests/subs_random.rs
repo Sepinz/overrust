@@ -164,26 +164,64 @@ impl Gen {
         }
     }
 
+    /// `If`, a chain of up to three `Else If`s, maybe an `Else`.
+    fn branch(&mut self, depth: u32, out: &mut String) {
+        let c = self.cond();
+        let _ = write!(out, "If({c}); ");
+        self.block(depth + 1, out);
+        while self.rng.chance(40) && out.matches("Else If").count() < 6 {
+            let c = self.cond();
+            let _ = write!(out, "Else If({c}); ");
+            self.block(depth + 1, out);
+        }
+        if self.rng.chance(60) {
+            out.push_str("Else; ");
+            self.block(depth + 1, out);
+        }
+        out.push_str("End; ");
+    }
+
+    /// A loop of the body: three runs at most.
+    fn body_loop(&mut self, out: &mut String) {
+        out.push_str("Global.w = 0; While(Global.w < 3); Global.w += 1; ");
+        self.trace(out);
+        if self.rng.chance(20) {
+            let c = self.cond();
+            let _ = write!(out, "Abort If({c}); ");
+        }
+        if self.rng.chance(30) {
+            let c = self.cond();
+            let _ = write!(out, "If({c}); Break; End; ");
+        }
+        out.push_str("End; ");
+    }
+
+    /// What refers to the subroutine itself or to the calling rule
+    /// (`crate::control`): the subroutine stays.
+    fn refers_to_the_call(&mut self, out: &mut String) {
+        self.trace(out);
+        let c = self.cond();
+        let _ = match self.rng.below(7) {
+            // Restarts the subroutine, once (the caller resets `l`).
+            0 => write!(out, "Global.l += 1; Loop If(Global.l < 2); "),
+            1 => write!(out, "Global.l += 1; If(Global.l < 2); Loop; End; "),
+            2 => write!(out, "Wait(0.016, Abort When False); "),
+            3 => write!(out, "Wait(0.016, Restart When True); "),
+            4 => write!(
+                out,
+                "Abort If Condition Is False; Loop If Condition Is False; "
+            ),
+            // Outside a loop of the body: the caller's `For`.
+            5 => write!(out, "If({c}); Break; End; "),
+            _ => write!(out, "If({c}); Continue; End; "),
+        };
+    }
+
     fn stmt(&mut self, depth: u32, out: &mut String) {
         let k = if depth >= 3 { 3 } else { self.rng.below(12) };
         match k {
             0..=3 => self.trace(out),
-            4 => {
-                let c = self.cond();
-                let _ = write!(out, "If({c}); ");
-                self.block(depth + 1, out);
-                // A chain of up to three `Else If`s.
-                while self.rng.chance(40) && out.matches("Else If").count() < 6 {
-                    let c = self.cond();
-                    let _ = write!(out, "Else If({c}); ");
-                    self.block(depth + 1, out);
-                }
-                if self.rng.chance(60) {
-                    out.push_str("Else; ");
-                    self.block(depth + 1, out);
-                }
-                out.push_str("End; ");
-            }
+            4 => self.branch(depth, out),
             5 => {
                 self.trace(out);
                 out.push_str("Abort; ");
@@ -192,46 +230,14 @@ impl Gen {
                 let c = self.cond();
                 let _ = write!(out, "Abort If({c}); ");
             }
-            7 => {
-                // A loop of the body: three runs at most.
-                out.push_str("Global.w = 0; While(Global.w < 3); Global.w += 1; ");
-                self.trace(out);
-                if self.rng.chance(20) {
-                    let c = self.cond();
-                    let _ = write!(out, "Abort If({c}); ");
-                }
-                if self.rng.chance(30) {
-                    let c = self.cond();
-                    let _ = write!(out, "If({c}); Break; End; ");
-                }
-                out.push_str("End; ");
-            }
+            7 => self.body_loop(out),
             8 => out.push_str("Wait(0.016, Ignore Condition); "),
             9 => {
                 let c = self.cond();
                 let _ = write!(out, "Skip If({c}, 1); ");
                 self.trace(out);
             }
-            10 if self.rng.chance(40) => {
-                // What refers to the subroutine itself or to the calling
-                // rule (`crate::control`): the subroutine stays.
-                self.trace(out);
-                let c = self.cond();
-                let _ = match self.rng.below(7) {
-                    // Restarts the subroutine, once (the caller resets `l`).
-                    0 => write!(out, "Global.l += 1; Loop If(Global.l < 2); "),
-                    1 => write!(out, "Global.l += 1; If(Global.l < 2); Loop; End; "),
-                    2 => write!(out, "Wait(0.016, Abort When False); "),
-                    3 => write!(out, "Wait(0.016, Restart When True); "),
-                    4 => write!(
-                        out,
-                        "Abort If Condition Is False; Loop If Condition Is False; "
-                    ),
-                    // Outside a loop of the body: the caller's `For`.
-                    5 => write!(out, "If({c}); Break; End; "),
-                    _ => write!(out, "If({c}); Continue; End; "),
-                };
-            }
+            10 if self.rng.chance(40) => self.refers_to_the_call(out),
             _ => {
                 // A subroutine of its own, called once from here.
                 if !self.nested && depth == 0 {
@@ -343,44 +349,50 @@ impl Fns {
         }
     }
 
+    /// `if`, maybe with an `else`.
+    fn branch(&mut self, depth: u32, out: &mut String, raw: bool) {
+        let c = self.cond();
+        let _ = write!(out, "if {c} {{ ");
+        self.block(depth + 1, out, raw);
+        out.push_str("} ");
+        if self.rng.chance(50) {
+            out.push_str("else { ");
+            self.block(depth + 1, out, raw);
+            out.push_str("} ");
+        }
+    }
+
+    /// A control action written in the source.
+    fn raw_control(&mut self, out: &mut String) {
+        let c = self.cond();
+        match self.rng.below(3) {
+            0 => {
+                let _ = write!(out, "if {c} {{ abort(); }} ");
+            }
+            1 => {
+                let _ = write!(out, "abort_if({c}); ");
+            }
+            _ => {
+                let _ = write!(out, "skip_if({c}, 1); ");
+                self.trace(out);
+            }
+        }
+    }
+
     /// A statement of a function body; `raw`: control actions written in
     /// the source may appear.
     fn stmt(&mut self, depth: u32, out: &mut String, raw: bool) {
         let k = if depth >= 3 { 0 } else { self.rng.below(10) };
         match k {
             0..=3 => self.trace(out),
-            4 => {
-                let c = self.cond();
-                let _ = write!(out, "if {c} {{ ");
-                self.block(depth + 1, out, raw);
-                out.push_str("} ");
-                if self.rng.chance(50) {
-                    out.push_str("else { ");
-                    self.block(depth + 1, out, raw);
-                    out.push_str("} ");
-                }
-            }
+            4 => self.branch(depth, out, raw),
             5 => {
                 let c = self.cond();
                 let _ = write!(out, "if {c} {{ ");
                 self.trace(out);
                 out.push_str("return; } ");
             }
-            6 if raw => {
-                let c = self.cond();
-                match self.rng.below(3) {
-                    0 => {
-                        let _ = write!(out, "if {c} {{ abort(); }} ");
-                    }
-                    1 => {
-                        let _ = write!(out, "abort_if({c}); ");
-                    }
-                    _ => {
-                        let _ = write!(out, "skip_if({c}, 1); ");
-                        self.trace(out);
-                    }
-                }
-            }
+            6 if raw => self.raw_control(out),
             7 => {
                 // The function's own loop, with a `break` of its own.
                 let c = self.cond();
@@ -415,6 +427,25 @@ fn ovr_program(seed: u64) -> String {
          rule \"busy\" { while true { busy += 1; busy = busy * 2 % 97; busy += 3; busy = busy * 5 % 89; \
          busy += 7; busy = busy * 3 % 83; busy += 5; busy = busy * 7 % 79; busy += 2; busy = busy * 4 % 73; wait(0.016); } }\n",
     );
+    let raws = ovr_functions(&mut g, &mut src);
+    ovr_rule_a(&mut g, &mut src, raws);
+    // Another rule calling the functions at the same time: where one
+    // waits, the other's arguments must not take its parameters' place.
+    let _ = writeln!(
+        src,
+        "rule \"B\" {{\n    wait(0.1);\n    f{}(7);\n    f{}(8);\n    small_message(all_players(), format!(\"B {{}}\", log));\n}}",
+        g.rng.below(3),
+        g.rng.below(3)
+    );
+    if g.rng.chance(35) {
+        ovr_left(&mut g, &mut src);
+    }
+    src
+}
+
+/// `helper`, `f0` to `f2` and `g`; for each `f`, whether it (or the
+/// helper) has control actions written in the source.
+fn ovr_functions(g: &mut Fns, src: &mut String) -> [bool; 3] {
     let mut helper = String::new();
     let raw = g.rng.chance(30);
     g.block(2, &mut helper, raw);
@@ -438,6 +469,12 @@ fn ovr_program(seed: u64) -> String {
         "fn g(k: Number) {{ skip_if(a == 1, {}); f0(k); log.push(900); }}",
         1 + g.rng.below(2)
     );
+    raws
+}
+
+/// Rule `A`: seven calls of the `f`s, maybe a counted jump of its own
+/// over one, a call of `g`, calls in a loop of its own.
+fn ovr_rule_a(g: &mut Fns, src: &mut String, raws: [bool; 3]) {
     // A counted jump makes the whole rule keep its actions as written, so
     // one program in five has one of its own (`jumps`), and one in five
     // calls `g`.
@@ -476,49 +513,40 @@ fn ovr_program(seed: u64) -> String {
         }
     }
     src.push_str("    small_message(all_players(), format!(\"{}\", log));\n}\n");
-    // Another rule calling the functions at the same time: where one
-    // waits, the other's arguments must not take its parameters' place.
+}
+
+/// A function `fl` that only a player rule and a `left` rule call, twice
+/// each: it keeps its locals on the player, so the `left` rule's calls
+/// run a copy of their own (`fl_left`), a subroutine with callers of its
+/// own. Half of those `left` rules have a counted jump over the calls. A
+/// dummy bot leaves after a second.
+fn ovr_left(g: &mut Fns, src: &mut String) {
+    let mut body = String::new();
+    g.block(0, &mut body, false);
     let _ = writeln!(
         src,
-        "rule \"B\" {{\n    wait(0.1);\n    f{}(7);\n    f{}(8);\n    small_message(all_players(), format!(\"B {{}}\", log));\n}}",
-        g.rng.below(3),
-        g.rng.below(3)
+        "fn fl(k: Number) {{ small_message(all_players(), format!(\"fl {{}} {{}}\", k, log.len())); \
+         small_message(all_players(), format!(\"fl {{}} {{}}\", k * 2, a)); {body}}}"
     );
-    // One program in three has a function `fl` that only a player rule
-    // and a `left` rule call, twice each: it keeps its locals on the
-    // player, so the `left` rule's calls run a copy of their own
-    // (`fl_left`), a subroutine with callers of its own. Half of those
-    // `left` rules have a counted jump over the calls. A dummy bot leaves
-    // after a second.
-    if g.rng.chance(35) {
-        let mut body = String::new();
-        g.block(0, &mut body, false);
-        let _ = writeln!(
-            src,
-            "fn fl(k: Number) {{ small_message(all_players(), format!(\"fl {{}} {{}}\", k, log.len())); \
-             small_message(all_players(), format!(\"fl {{}} {{}}\", k * 2, a)); {body}}}"
-        );
-        src.push_str(
-            "rule \"Bot\" { create_dummy_bot(Hero::Ana, Team::Team2, 5, vector(0, 0, 0), vector(0, 0, 1)); \
-             wait(1); destroy_dummy_bot(Team::Team2, 5); }\n\
-             rule \"P\" on each_player(team: All, player: All) { wait(0.2); fl(slot_of(event_player())); fl(40); }\n",
-        );
-        let jump = if g.rng.chance(50) {
-            format!(
-                "skip_if(a == {}, {});\n    ",
-                g.rng.below(2),
-                1 + g.rng.below(2)
-            )
-        } else {
-            String::new()
-        };
-        let _ = writeln!(
-            src,
-            "rule \"L\" on left(team: All, player: All) {{\n    {jump}fl(30);\n    fl(31);\n    \
-             small_message(all_players(), format!(\"L {{}}\", log));\n}}"
-        );
-    }
-    src
+    src.push_str(
+        "rule \"Bot\" { create_dummy_bot(Hero::Ana, Team::Team2, 5, vector(0, 0, 0), vector(0, 0, 1)); \
+         wait(1); destroy_dummy_bot(Team::Team2, 5); }\n\
+         rule \"P\" on each_player(team: All, player: All) { wait(0.2); fl(slot_of(event_player())); fl(40); }\n",
+    );
+    let jump = if g.rng.chance(50) {
+        format!(
+            "skip_if(a == {}, {});\n    ",
+            g.rng.below(2),
+            1 + g.rng.below(2)
+        )
+    } else {
+        String::new()
+    };
+    let _ = writeln!(
+        src,
+        "rule \"L\" on left(team: All, player: All) {{\n    {jump}fl(30);\n    fl(31);\n    \
+         small_message(all_players(), format!(\"L {{}}\", log));\n}}"
+    );
 }
 
 #[test]

@@ -168,51 +168,54 @@ fn one_call(caller: &str, body: &str) -> (String, usize) {
     ))
 }
 
+/// Callers and bodies with a counted jump: the call stays.
+const JUMPS: &[(&str, &str)] = &[
+    // The caller's jump over the call, under it, after it.
+    (
+        "Skip If(Global.a == 0, 2); Call Subroutine(s); Global.b = 1; Global.b += 1;",
+        "Global.a += 1; Global.a += 2; Global.a += 3;",
+    ),
+    (
+        "Skip If(Global.a == 0, 0); Call Subroutine(s); Global.b = 1;",
+        "Global.a += 1;",
+    ),
+    (
+        "Call Subroutine(s); Skip(1); Global.b = 1;",
+        "Global.a += 1;",
+    ),
+    // A count worked out when it runs (OverPy's `switch`).
+    (
+        "Skip(Global.a); Call Subroutine(s); Global.b = 1;",
+        "Global.a += 1;",
+    ),
+    // A disabled jump: the layout is kept all the same.
+    (
+        "disabled Skip(1); Call Subroutine(s); Global.b = 1;",
+        "Global.a += 1;",
+    ),
+    // The body's jump, inside it or past its end.
+    (
+        "Call Subroutine(s); Global.b = 1;",
+        "Skip If(Global.a == 0, 1); Global.a += 1;",
+    ),
+    (
+        "Call Subroutine(s); Global.b = 1;",
+        "Skip If(Global.a == 0, 2); Global.a += 1;",
+    ),
+    (
+        "Call Subroutine(s);",
+        "Skip If(Global.a == 0, 1); Global.a += 1; Abort If(Global.a > 2); Global.b = 1;",
+    ),
+    // A jump nested in a block.
+    (
+        "If(Global.a == 1); Skip(1); Global.b = 2; End; Call Subroutine(s);",
+        "Global.a += 1;",
+    ),
+];
+
 #[test]
 fn a_counted_jump_in_the_caller_or_the_body_keeps_the_subroutine() {
-    for (caller, body) in [
-        // The caller's jump over the call, under it, after it.
-        (
-            "Skip If(Global.a == 0, 2); Call Subroutine(s); Global.b = 1; Global.b += 1;",
-            "Global.a += 1; Global.a += 2; Global.a += 3;",
-        ),
-        (
-            "Skip If(Global.a == 0, 0); Call Subroutine(s); Global.b = 1;",
-            "Global.a += 1;",
-        ),
-        (
-            "Call Subroutine(s); Skip(1); Global.b = 1;",
-            "Global.a += 1;",
-        ),
-        // A count worked out when it runs (OverPy's `switch`).
-        (
-            "Skip(Global.a); Call Subroutine(s); Global.b = 1;",
-            "Global.a += 1;",
-        ),
-        // A disabled jump: the layout is kept all the same.
-        (
-            "disabled Skip(1); Call Subroutine(s); Global.b = 1;",
-            "Global.a += 1;",
-        ),
-        // The body's jump, inside it or past its end.
-        (
-            "Call Subroutine(s); Global.b = 1;",
-            "Skip If(Global.a == 0, 1); Global.a += 1;",
-        ),
-        (
-            "Call Subroutine(s); Global.b = 1;",
-            "Skip If(Global.a == 0, 2); Global.a += 1;",
-        ),
-        (
-            "Call Subroutine(s);",
-            "Skip If(Global.a == 0, 1); Global.a += 1; Abort If(Global.a > 2); Global.b = 1;",
-        ),
-        // A jump nested in a block.
-        (
-            "If(Global.a == 1); Skip(1); Global.b = 2; End; Call Subroutine(s);",
-            "Global.a += 1;",
-        ),
-    ] {
+    for (caller, body) in JUMPS {
         let (out, n) = one_call(caller, body);
         assert_eq!(n, 0, "{caller} / {body}: {out}");
     }

@@ -354,65 +354,72 @@ fn calls_every_tick_are_made_and_add_work() {
     same_behaviour(&src);
 }
 
-/// The longest chain of `Call Subroutine`s from a rule that is not a
-/// subroutine's.
-fn deepest_chain(p: &Program) -> usize {
-    use overrust_workshop::ir::{EventHeader, Expr, Stmt};
+/// The subroutines `b` calls, at any depth of its blocks.
+fn callees(p: &Program, b: &[overrust_workshop::ir::Stmt], out: &mut Vec<usize>) {
+    use overrust_workshop::ir::{Expr, Stmt};
     let call = overrust_catalog::catalog()
         .action_by_ident("call_subroutine")
         .expect("call_subroutine");
-    fn callees(p: &Program, b: &[Stmt], call: overrust_catalog::ActionId, out: &mut Vec<usize>) {
-        for s in b {
-            match s {
-                Stmt::Action { id, args, .. } if *id == call => {
-                    if let Some(Expr::SubRef(i)) = args.first().map(|a| p.expr(*a)) {
-                        out.push(usize::from(i.0));
-                    }
+    for s in b {
+        match s {
+            Stmt::Action { id, args, .. } if *id == call => {
+                if let Some(Expr::SubRef(i)) = args.first().map(|a| p.expr(*a)) {
+                    out.push(usize::from(i.0));
                 }
-                Stmt::If {
-                    then, elifs, els, ..
-                } => {
-                    callees(p, then, call, out);
-                    for (_, x) in elifs {
-                        callees(p, x, call, out);
-                    }
-                    if let Some(x) = els {
-                        callees(p, x, call, out);
-                    }
-                }
-                Stmt::While { body, .. } | Stmt::For { body, .. } => callees(p, body, call, out),
-                Stmt::Action { .. } => {}
             }
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                callees(p, then, out);
+                for (_, x) in elifs {
+                    callees(p, x, out);
+                }
+                if let Some(x) = els {
+                    callees(p, x, out);
+                }
+            }
+            Stmt::While { body, .. } | Stmt::For { body, .. } => callees(p, body, out),
+            Stmt::Action { .. } => {}
         }
     }
-    let of = |b: &[Stmt]| {
+}
+
+/// How deep the chain of calls from subroutine `s` goes, `s` included.
+fn sub_depth(p: &Program, s: usize, seen: u32) -> usize {
+    use overrust_workshop::ir::EventHeader;
+    let body = p
+        .rules
+        .iter()
+        .find(|r| matches!(r.event, EventHeader::Subroutine(i) if usize::from(i.0) == s));
+    let below = body.map_or(0, |r| {
         let mut v = Vec::new();
-        callees(p, b, call, &mut v);
-        v
-    };
-    fn depth(p: &Program, s: usize, of: &dyn Fn(&[Stmt]) -> Vec<usize>, seen: u32) -> usize {
-        let body = p
-            .rules
-            .iter()
-            .find(|r| matches!(r.event, EventHeader::Subroutine(i) if usize::from(i.0) == s));
-        let below = body.map_or(0, |r| {
-            (of(&r.actions).into_iter())
-                .map(|c| {
-                    if seen > 64 {
-                        0
-                    } else {
-                        depth(p, c, of, seen + 1)
-                    }
-                })
-                .max()
-                .unwrap_or(0)
-        });
-        1 + below
-    }
+        callees(p, &r.actions, &mut v);
+        (v.into_iter())
+            .map(|c| {
+                if seen > 64 {
+                    0
+                } else {
+                    sub_depth(p, c, seen + 1)
+                }
+            })
+            .max()
+            .unwrap_or(0)
+    });
+    1 + below
+}
+
+/// The longest chain of `Call Subroutine`s from a rule that is not a
+/// subroutine's.
+fn deepest_chain(p: &Program) -> usize {
+    use overrust_workshop::ir::EventHeader;
     (p.rules.iter())
         .filter(|r| !matches!(r.event, EventHeader::Subroutine(_)))
-        .flat_map(|r| of(&r.actions))
-        .map(|s| depth(p, s, &of, 0))
+        .flat_map(|r| {
+            let mut v = Vec::new();
+            callees(p, &r.actions, &mut v);
+            v
+        })
+        .map(|s| sub_depth(p, s, 0))
         .max()
         .unwrap_or(0)
 }
