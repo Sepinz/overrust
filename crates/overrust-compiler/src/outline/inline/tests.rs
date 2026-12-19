@@ -250,3 +250,46 @@ fn a_rule_near_the_size_limit_takes_nothing() {
     let (out, n) = one_call(&format!("{big} Call Subroutine(s);"), "Global.a += 1;");
     assert_eq!(n, 0, "{}", &out[..200]);
 }
+
+#[test]
+fn a_body_that_would_cost_elements_in_place_stays() {
+    // Each `Abort If(c)` becomes `If(Not c)` and its `End`: three of them
+    // cost more than the call and the rule save.
+    let three = "Abort If(Global.a == 1); Global.b = 1; Abort If(Global.a == 2); Global.b = 2; \
+        Abort If(Global.a == 3); Global.b = 3;";
+    let (out, n) = one_call("Call Subroutine(s);", three);
+    assert_eq!(n, 0, "{out}");
+    // One is paid for.
+    let (out, n) = one_call(
+        "Call Subroutine(s);",
+        "Abort If(Global.a == 1); Global.b = 1;",
+    );
+    assert_eq!(n, 1, "{out}");
+}
+
+#[test]
+fn code_after_two_branches_that_may_end_normally_is_never_copied() {
+    // Copied into the `Else If` and the `Else`, `Global.a = 3` would cost
+    // less than the call and the rule save; the subroutine stays all the
+    // same (the module docs). With one such branch it goes there.
+    let body = "If(Global.a == 1); Abort; Else If(Global.a == 2); Global.b = 1; Else; Global.b = 2; End; Global.a = 3;";
+    let (out, n) = one_call("Call Subroutine(s);", body);
+    assert_eq!(n, 0, "{out}");
+    let one_open = "If(Global.a == 1); Abort; Else; Global.b = 2; End; Global.a = 3;";
+    let (out, n) = one_call("Call Subroutine(s);", one_open);
+    assert_eq!(n, 1, "{out}");
+    assert!(out.contains("Global.a = 3;"), "{out}");
+}
+
+#[test]
+fn a_loop_is_a_branch_that_may_end_normally() {
+    // The `Else` holds a loop and no `Abort`: the code after the `If` goes
+    // there, and the body is written in place.
+    let (out, n) = one_call(
+        "Call Subroutine(s); Global.b = 9;",
+        "If(Global.a == 1); Abort; Else; While(Global.b < 3); Global.b += 1; End; End; Global.a = 4;",
+    );
+    assert_eq!(n, 1, "{out}");
+    assert!(!out.contains("Abort"), "{out}");
+    assert!(out.contains("Global.a = 4;"), "{out}");
+}

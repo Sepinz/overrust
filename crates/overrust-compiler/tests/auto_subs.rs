@@ -447,3 +447,46 @@ fn no_chain_of_calls_is_deeper_than_outlining_allows() {
     assert!(deepest_chain(&program(&out)) <= 3, "{out}");
     same_behaviour(&src);
 }
+
+#[test]
+fn the_event_player_is_read_no_deeper_than_two_calls() {
+    // `f` reads `Event Player`. Made a subroutine under `d1` it is two
+    // calls deep; under `d2` as well it would be three, a level G9 read
+    // only for a rule for damage taken: it stays inlined there.
+    let b = body("k + n");
+    let f = format!(
+        "global n: Number = 0;\nplayer mine: Number = 0;\n\
+         fn f(k: Number) {{ mine += k + slot_of(event_player()); {b} }}\n"
+    );
+    let rule = "rule \"a\" on each_player(team: All, player: All) { wait(0.1); d1(1); d1(mine); \
+        small_message(event_player(), format!(\"{} {}\", n, mine)); }\n";
+    let two =
+        format!("{f}#[subroutine(player)]\nfn d1(k: Number) {{ n += k; f(k); f(k + 2); }}\n{rule}");
+    assert!(has_sub(&output(&two, size()), "f"), "{two}");
+    let three = format!(
+        "{f}#[subroutine(player)]\nfn d2(k: Number) {{ n += k; f(k); f(k + 1); }}\n\
+         #[subroutine(player)]\nfn d1(k: Number) {{ n += k; d2(k); d2(k + 2); }}\n{rule}"
+    );
+    let out = output(&three, size());
+    assert!(has_sub(&out, "d2") && !has_sub(&out, "f"), "{out}");
+    same_behaviour(&three);
+}
+
+#[test]
+fn a_function_whose_subroutine_changes_what_the_analysis_finds_stays_inlined() {
+    // Inlined twice, the start creates 140 texts (W0606). Made a
+    // subroutine, the finding would not be the same: refused.
+    let b = body("k + n");
+    let src = format!(
+        "global n: Number = 0;\nglobal m: Number = 0;\n\
+         fn texts(k: Number) {{ n += k; {b} for i in 0..70 {{ create_hud_text(all_players(), \"x\"); }} }}\n\
+         rule \"a\" {{ m = 2; texts(m); texts(m * 3); }}\n"
+    );
+    let (c, _) = compile_str("t.ovr", &src, size());
+    assert!(
+        c.diags.list.iter().any(|d| d.code == "W0606"),
+        "{:?}",
+        c.diags.list
+    );
+    assert!(!has_sub(&c.output.expect("compiles"), "texts"));
+}
