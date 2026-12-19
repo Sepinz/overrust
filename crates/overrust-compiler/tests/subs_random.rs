@@ -25,7 +25,6 @@
 //! `SUBS_RANDOM_PROGRAMS` sets the number of programs of each kind
 //! (default 40); `SUBS_RANDOM_SEED` runs one seed and prints its program.
 
-use overrust_compiler::experimental::Experimental;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_program, compile_str};
 use overrust_syntax::Diagnostics;
@@ -298,21 +297,14 @@ fn a_subroutine_written_in_place_of_its_call_acts_as_it_did() {
             .output
             .expect("compiles");
         let reference = program(&reference);
-        for opts in [
-            size(),
-            Options {
-                experimental: Experimental::only("inline-subs"),
-                ..Options::default()
-            },
-        ] {
-            let out = compile_program(prog.clone(), opts)
-                .output
-                .expect("compiles");
-            inlined += usize::from(!out.contains("rule(\"s\")"));
-            runs += 1;
-            if let Some(d) = differs(&reference, &program(&out)) {
-                panic!("seed {seed}: {d}\n--- program\n{text}\n--- compiled\n{out}");
-            }
+        let opts = size();
+        let out = compile_program(prog.clone(), opts)
+            .output
+            .expect("compiles");
+        inlined += usize::from(!out.contains("rule(\"s\")"));
+        runs += 1;
+        if let Some(d) = differs(&reference, &program(&out)) {
+            panic!("seed {seed}: {d}\n--- program\n{text}\n--- compiled\n{out}");
         }
     }
     // The generator must reach the pass: most bodies can be inlined.

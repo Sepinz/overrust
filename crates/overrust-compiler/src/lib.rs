@@ -1676,10 +1676,7 @@ fn optimize_passes(
     // Before outlining, whose budget of subroutines it frees. Not in a
     // test's build, whose own rules (set aside here) may call the mode's
     // subroutines: the mode is compiled on its own for it (`onto_mode`).
-    if (opts.experimental.inline_subs || size_forms)
-        && prog.mode_rules.is_none()
-        && outline::inline::inline_single_calls(prog) > 0
-    {
+    if size_forms && prog.mode_rules.is_none() && outline::inline::inline_single_calls(prog) > 0 {
         // The profiles describe the program before.
         profiles = None;
     }

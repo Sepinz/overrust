@@ -1,6 +1,6 @@
 //! `inline-subs` (M3-a): a subroutine with one `Call Subroutine` is written
-//! in place of the call under `--goal size` and `--experimental
-//! inline-subs`; the default goal keeps every subroutine. Each case is
+//! in place of the call under `--goal size` (and no other goal: there is
+//! no flag for it); the default goal keeps every subroutine. Each case is
 //! judged by the shape of the output (which subroutines go, what the
 //! caller holds) and, where the simulator can see it, by running both
 //! builds in every scenario against the unoptimised program.
@@ -12,7 +12,6 @@
 //! shape assertions. `tests/behaviour/inline_subs.ovr` checks the values
 //! in every mode.
 
-use overrust_compiler::experimental::Experimental;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_program, compile_str};
 use overrust_syntax::Diagnostics;
@@ -25,13 +24,6 @@ use overrust_workshop::sim::{Config, simulate};
 fn size() -> Options {
     Options {
         goal: Goal::Size,
-        ..Options::default()
-    }
-}
-
-fn flag() -> Options {
-    Options {
-        experimental: Experimental::only("inline-subs"),
         ..Options::default()
     }
 }
@@ -100,7 +92,7 @@ fn calls(out: &str, name: &str) -> (usize, bool) {
 const HEAD: &str = "global n: Number = 0;\nglobal m: Number = 0;\n";
 
 #[test]
-fn the_size_goal_and_the_flag_inline_a_single_call_and_the_default_does_not() {
+fn the_size_goal_inlines_a_single_call_and_the_default_does_not() {
     let src = format!(
         "{HEAD}#[subroutine(global)]\nfn once(k: Number) {{ n += k; small_message(all_players(), format!(\"{{}}\", n)); }}\n\
          rule \"r\" {{ wait(0.1); m = 3; once(m); once_more(); }}\n\
@@ -108,12 +100,11 @@ fn the_size_goal_and_the_flag_inline_a_single_call_and_the_default_does_not() {
     );
     let base = output(&src, Options::default());
     assert_eq!(calls(&base, "once"), (1, true));
-    for opts in [size(), flag()] {
-        let out = output(&src, opts);
-        assert_eq!(calls(&out, "once"), (0, false), "{out}");
-        assert_eq!(calls(&out, "once_more"), (0, false), "{out}");
-        same_behaviour(&src, opts);
-    }
+    let opts = size();
+    let out = output(&src, opts);
+    assert_eq!(calls(&out, "once"), (0, false), "{out}");
+    assert_eq!(calls(&out, "once_more"), (0, false), "{out}");
+    same_behaviour(&src, opts);
 }
 
 #[test]
@@ -122,20 +113,20 @@ fn two_calls_a_start_rule_and_recursion_keep_the_subroutine() {
         "{HEAD}#[subroutine(global)]\nfn twice() {{ n += 1; small_message(all_players(), format!(\"{{}}\", n)); }}\n\
          rule \"r\" {{ twice(); }}\nrule \"s\" {{ wait(0.2); twice(); }}\n"
     );
-    assert_eq!(calls(&output(&two, flag()), "twice"), (2, true));
+    assert_eq!(calls(&output(&two, size()), "twice"), (2, true));
     let started = format!(
         "{HEAD}#[subroutine(global)]\nfn bg() {{ n += 1; small_message(all_players(), format!(\"{{}}\", n)); }}\n\
          rule \"r\" {{ bg(); }}\nrule \"s\" {{ wait(0.2); start_rule(bg, StartRuleBehavior::RestartRule); }}\n"
     );
-    let out = output(&started, flag());
+    let out = output(&started, size());
     assert_eq!(calls(&out, "bg"), (1, true), "{out}");
     let recursive = format!(
         "{HEAD}#[subroutine(global)]\nfn down(k: Number) {{ if k <= 0 {{ return; }} n += k; down(k - 1); }}\n\
          rule \"r\" {{ wait(0.1); m = 3; down(m); small_message(all_players(), format!(\"{{}}\", n)); }}\n"
     );
-    let out = output(&recursive, flag());
+    let out = output(&recursive, size());
     assert!(out.contains("rule(\"down\")"), "{out}");
-    same_behaviour(&recursive, flag());
+    same_behaviour(&recursive, size());
 }
 
 #[test]
@@ -146,16 +137,16 @@ fn early_returns_become_else_arms() {
          m = 40; n = clamp(m); small_message(all_players(), format!(\"{{}}\", n)); }}\n"
     );
     // Two calls: kept. One call (below): inlined with its `return`.
-    assert!(output(&src, flag()).contains("rule(\"clamp\")"));
+    assert!(output(&src, size()).contains("rule(\"clamp\")"));
     let one = format!(
         "{HEAD}#[subroutine(global)]\nfn clamp(x: Number) -> Number {{ if x > 10 {{ return 10; }} n += 1; x + 1 }}\n\
          rule \"r\" {{ wait(0.1); m = 40; m = clamp(m); small_message(all_players(), format!(\"{{}} {{}}\", m, n)); }}\n"
     );
-    let out = output(&one, flag());
+    let out = output(&one, size());
     assert_eq!(calls(&out, "clamp"), (0, false), "{out}");
     assert!(!out.contains("Abort"), "{out}");
     assert!(out.contains("Else;"), "{out}");
-    same_behaviour(&one, flag());
+    same_behaviour(&one, size());
 }
 
 #[test]
@@ -165,16 +156,16 @@ fn a_waiting_subroutine_is_inlined_with_its_wait() {
          rule \"r\" {{ wait(0.1); slow(); small_message(all_players(), format!(\"{{}}\", n)); }}\n\
          rule \"s\" {{ wait(0.2); small_message(all_players(), format!(\"{{}}\", n)); }}\n"
     );
-    let out = output(&src, flag());
+    let out = output(&src, size());
     assert_eq!(calls(&out, "slow"), (0, false), "{out}");
-    same_behaviour(&src, flag());
+    same_behaviour(&src, size());
     // A wait that tests the calling rule's conditions stays a subroutine
     // (G5 read one level only).
     let cond = format!(
         "{HEAD}#[subroutine(global)]\nfn slow() {{ n += 1; wait(0.25, WaitBehavior::AbortWhenFalse); n += 1; }}\n\
          rule \"r\" when m == 0 {{ wait(0.1); slow(); }}\n"
     );
-    assert_eq!(calls(&output(&cond, flag()), "slow"), (1, true));
+    assert_eq!(calls(&output(&cond, size()), "slow"), (1, true));
 }
 
 #[test]
@@ -183,9 +174,9 @@ fn the_event_player_and_its_variables_are_the_caller_s() {
          #[subroutine(player)]\nfn mark(k: Number) { mine += k + slot_of(event_player()); }\n\
          rule \"p\" on each_player(team: All, player: All) { wait(0.1); mark(10); total += mine; \
          small_message(event_player(), format!(\"{}\", mine)); }\n";
-    let out = output(src, flag());
+    let out = output(src, size());
     assert_eq!(calls(&out, "mark"), (0, false), "{out}");
-    same_behaviour(src, flag());
+    same_behaviour(src, size());
 }
 
 #[test]
@@ -193,7 +184,7 @@ fn damage_values_move_into_a_rule_whose_event_gives_them() {
     let src = "global seen: Number = 0;\n\
          #[subroutine(player)]\nfn note() { seen += event_damage(); small_message(all_players(), format!(\"{}\", victim())); }\n\
          rule \"hurt\" on took_damage(team: All, player: All) { note(); }\n";
-    let out = output(src, flag());
+    let out = output(src, size());
     assert_eq!(calls(&out, "note"), (0, false), "{out}");
 }
 
@@ -320,11 +311,10 @@ fn code_after_an_if_never_runs_on_a_path_that_returned() {
     let src = "global a: Number = 0;\nglobal b: Number = 0;\nglobal d: Number = 0;\n\
         #[subroutine]\nfn s() {\n    if a == 1 {\n        d += 1;\n        if b == 0 { return; }\n    } else {\n        return;\n    }\n    b += 10;\n}\n\
         rule \"r\" {\n    wait(0.1);\n    a = 1;\n    s();\n    small_message(all_players(), format!(\"{} {}\", b, d));\n}\n";
-    for opts in [size(), flag()] {
-        let out = output(src, opts);
-        assert_eq!(calls(&out, "s"), (0, false), "{out}");
-        same_behaviour(src, opts);
-    }
+    let opts = size();
+    let out = output(src, opts);
+    assert_eq!(calls(&out, "s"), (0, false), "{out}");
+    same_behaviour(src, opts);
 }
 
 #[test]
@@ -334,11 +324,10 @@ fn workshop_text_with_a_partly_aborting_arm_is_written_in_place() {
         Small Message(All Players(All Teams), Custom String(\"{0} {1}\", Global.b, Global.d)); } }\n\
         rule(\"s\") { event { Subroutine; s; } actions { If(Global.a == 1); If(Global.b == 0); Global.d += 100; Abort; End; \
         Global.d += 5; Else; Global.d += 9; Abort; End; Global.b += 10; } }\n";
-    for opts in [size(), flag()] {
-        let out = ow(src, opts);
-        assert_eq!(calls(&out, "s"), (0, false), "{out}");
-        same_program_behaviour(&program(src), opts);
-    }
+    let opts = size();
+    let out = ow(src, opts);
+    assert_eq!(calls(&out, "s"), (0, false), "{out}");
+    same_program_behaviour(&program(src), opts);
 }
 
 #[test]
@@ -355,11 +344,10 @@ fn code_that_would_be_copied_or_an_abort_in_a_loop_keeps_the_subroutine() {
             Small Message(All Players(All Teams), Custom String(\"{{0}} {{1}}\", Global.b, Global.d)); }} }}\n\
             rule(\"s\") {{ event {{ Subroutine; s; }} actions {{ {body} }} }}\n"
         );
-        for opts in [size(), flag()] {
-            let out = ow(&src, opts);
-            assert_eq!(calls(&out, "s"), (1, true), "{out}");
-            same_program_behaviour(&program(&src), opts);
-        }
+        let opts = size();
+        let out = ow(&src, opts);
+        assert_eq!(calls(&out, "s"), (1, true), "{out}");
+        same_program_behaviour(&program(&src), opts);
     }
 }
 
@@ -380,11 +368,10 @@ fn overpy_with_a_partly_aborting_arm_is_written_in_place() {
         &mut d,
     );
     assert!(!d.has_errors(), "{:?}", d.list);
-    for opts in [size(), flag()] {
-        let out = compile_program(prog.clone(), opts)
-            .output
-            .expect("compiles");
-        assert_eq!(out.matches("Call Subroutine(").count(), 0, "{out}");
-        same_program_behaviour(&prog, opts);
-    }
+    let opts = size();
+    let out = compile_program(prog.clone(), opts)
+        .output
+        .expect("compiles");
+    assert_eq!(out.matches("Call Subroutine(").count(), 0, "{out}");
+    same_program_behaviour(&prog, opts);
 }
