@@ -4,8 +4,9 @@
 //! goal's and the size goal's, say).
 //!
 //! The size goal keeps no bound on the work it adds (docs/optimisation.md);
-//! this is how a build's work over a long run is measured for the record,
-//! to the 300 s that phase3/m3a-subs checked in its compile path. A
+//! this is how a build's work over a long run is measured for the record
+//! (to 300 s, say, the run an earlier branch, phase3/m3a-subs, checked in
+//! its compile path; no compile path here measures work). A
 //! program's work at mark `T` is its work units over the first `T`
 //! seconds, per second: an action 1, a value outside rule conditions a
 //! quarter (`sim::TICK_UNITS`), the counts `sim::Mark` keeps. The values of

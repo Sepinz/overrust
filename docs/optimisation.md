@@ -263,8 +263,8 @@ elements) do 11.0% more work. No figure here bounds another program.
 
 The work of two builds over a long run, at every 10 s, is printed by the
 research example `size_work` (`cargo run --release -p overrust-compiler
---example size_work -- default.ow size.ow 300 10`), which is not part of
-the CLI or of any compile: its marks count actions and the values outside
+--features research --example size_work -- default.ow size.ow 300 10`),
+which is not part of the CLI or of any compile: its marks count actions and the values outside
 rule conditions, and its end figure is the one `overrust cost` gives.
 
 ## `operand-order` (O2)

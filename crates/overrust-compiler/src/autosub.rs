@@ -41,7 +41,9 @@
 //!   level);
 //! * of the event values it reads at most `Event Player`, and then is no
 //!   more than two calls deep (G11, the third level, is not read);
-//! * no chain of calls is deeper than outlining allows (`MAX_DEPTH`);
+//! * no chain of calls is deeper than outlining allows (`MAX_DEPTH`),
+//!   or than the program's deepest chain before, where that was deeper
+//!   already: a set refuses only a chain past both;
 //! * no call of it lies in a body (after inlining) with a counted jump,
 //!   `skip()`, `skip_if()` or a bare `Else`, enabled or not: such a body
 //!   keeps its actions exactly as written (`crate::control::fixed_layout`);
@@ -323,7 +325,7 @@ fn deepest_with(p: &Program, kinds: &Kinds) -> u8 {
 /// one of them calls, are checked again: a new call changes how deep they
 /// are and what a `Last ...` value crosses. `None` when the set as a whole
 /// does not do: one of those no longer fits, or calls go deeper than
-/// outlining allows.
+/// outlining allows and than the program's deepest chain before.
 fn misfits(low: &Lowered, p: &Program, new: &[usize], deepest_before: u8) -> Option<Vec<usize>> {
     let kinds = Kinds::of(p);
     let deepest_now = deepest_with(p, &kinds);
