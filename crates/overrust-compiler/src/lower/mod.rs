@@ -8,6 +8,7 @@
 //! Workshop variables afterwards by [`crate::alloc`].
 
 pub mod aliases;
+mod auto;
 mod bare;
 pub(crate) mod call;
 pub(crate) mod callers;
@@ -472,6 +473,23 @@ pub struct Lowerer<'a> {
     /// With accounting: how often each function was called while lowering
     /// (`overrust stats --by-function`), by function index.
     fn_calls: Vec<u32>,
+    /// Functions to lower as subroutines of their own (F2).
+    pub(crate) auto_subs: AutoSubs,
+    /// The functions that may be (see [`AutoFn`]), and the subroutine each
+    /// was made.
+    pub(crate) auto_fns: Vec<(usize, Option<SubIdx>)>,
+    /// By function index: whether its body, with what it inlines, runs a
+    /// control action of its own (`abort()`, `r#loop()`, `skip(..)`, a
+    /// `r#break()` outside its own loops, ...), which acts on the
+    /// subroutine instead of the caller once the function is one (F2):
+    /// [`RAW_LEAVES`] and [`RAW_JUMPS`].
+    pub(crate) raw_control: Vec<u8>,
+    /// By function index: whether a call of it lies in a loop (of the
+    /// caller or of a body the call is inlined into).
+    pub(crate) hot_calls: Vec<bool>,
+    /// The loops around the body being inlined, in the bodies it is
+    /// inlined into (`loop_depth` counts its own).
+    pub(crate) outer_loops: u32,
     account: bool,
     /// With accounting: the items that declare globals and players.
     init_spans: Vec<Span>,
@@ -623,6 +641,8 @@ pub struct Lowered {
     /// In a test's build, how many rules are the mode's: the test's
     /// copies and its rule come after them.
     pub mode_rules: Option<usize>,
+    /// The functions that may be made subroutines of their own (F2).
+    pub auto: Vec<AutoFn>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -648,6 +668,7 @@ pub fn lower_with_test(
         translation: with.translation,
         per_player: with.per_player,
         account: with.account,
+        auto_subs: with.auto_subs,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
@@ -671,6 +692,74 @@ pub struct With {
     /// A test's build whose own part is kept on the mode compiled apart:
     /// it may use [`TEST_ROOM`] variables and subroutines.
     pub roomy: bool,
+    /// Functions lowered as subroutines of their own (F2, `--goal size`).
+    pub auto_subs: AutoSubs,
+}
+
+/// Functions that are lowered as subroutines of their own, though not
+/// declared `#[subroutine]` (F2, `--goal size`, see `autosub.rs`): by
+/// their index among the program's functions, which is the same in every
+/// lowering of one program.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct AutoSubs {
+    bits: [u64; 16],
+}
+
+impl AutoSubs {
+    /// Functions past this index are never made subroutines.
+    pub const MAX: usize = 1024;
+
+    pub fn has(&self, fi: usize) -> bool {
+        fi < Self::MAX && self.bits[fi / 64] & (1 << (fi % 64)) != 0
+    }
+
+    pub fn with(mut self, fi: usize) -> Self {
+        if fi < Self::MAX {
+            self.bits[fi / 64] |= 1 << (fi % 64);
+        }
+        self
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bits.iter().all(|&b| b == 0)
+    }
+}
+
+/// [`Lowerer::raw_control`]: an action that leaves the body (`Abort`,
+/// `Loop`, `Skip`, their `If` forms).
+const RAW_LEAVES: u8 = 1;
+/// [`Lowerer::raw_control`]: a `Break` or `Continue` outside the body's own
+/// loops.
+const RAW_JUMPS: u8 = 2;
+
+/// A function that may be made a subroutine of its own (F2): one that is
+/// not declared one, takes no closure and no `&mut self`, is not generic,
+/// returns nothing and has a body.
+#[derive(Clone, Debug)]
+pub struct AutoFn {
+    /// Its index among the program's functions.
+    pub fi: usize,
+    /// Calls lowered (with [`With::account`]): inlined copies, or the call
+    /// sites of the subroutine it was made.
+    pub calls: u32,
+    /// The subroutine it was made, if it is in [`With::auto_subs`].
+    pub sub: Option<SubIdx>,
+    /// Its body has a local (a parameter included) that an argument the
+    /// game keeps evaluating reads: as a subroutine, the next call would
+    /// change what that argument shows.
+    pub live: bool,
+    /// Its body runs a control action of its own (see
+    /// [`Lowerer::raw_control`]): as a subroutine, it would act on the
+    /// subroutine.
+    pub raw: bool,
+    /// A call of it lies in a loop: as a subroutine, each run of the loop
+    /// would add a call and the writing of the arguments.
+    pub hot: bool,
+    /// Where it is declared (its item, a global offset): the statements
+    /// inlined from it have their origin there.
+    pub span: (u32, u32),
+    /// Its parameters, written at each call of the subroutine.
+    pub params: u32,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -700,6 +789,7 @@ struct Mode {
     translation: Option<&'static crate::po::Translation>,
     per_player: Option<&'static crate::viewer::PerPlayer>,
     account: bool,
+    auto_subs: AutoSubs,
 }
 
 fn lower_impl(
@@ -743,6 +833,7 @@ fn lower_by(
         translation,
         per_player,
         account,
+        auto_subs,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -869,6 +960,11 @@ fn lower_by(
         inline_stack: Vec::new(),
         inlined: 0,
         fn_calls: Vec::new(),
+        auto_subs,
+        auto_fns: Vec::new(),
+        raw_control: Vec::new(),
+        hot_calls: Vec::new(),
+        outer_loops: 0,
         init_spans: Vec::new(),
         account,
         emits_memo: Default::default(),
@@ -943,6 +1039,7 @@ fn lower_by(
         struct_vars[i] += 1;
     }
     let fn_table = if account { l.fn_table() } else { Vec::new() };
+    let auto = l.auto_table();
     let init_spans = std::mem::take(&mut l.init_spans);
     let left_copies = (l.fns.iter().enumerate())
         .filter_map(|(fi, f)| {
@@ -972,6 +1069,7 @@ fn lower_by(
             struct_packed,
             mode_rules: l.mode_rules,
             room: l.room,
+            auto,
         },
         index,
     ))
@@ -1062,6 +1160,57 @@ impl<'a> Lowerer<'a> {
                 self.fn_calls.resize(self.fns.len().max(fi + 1), 0);
             }
             self.fn_calls[fi] += 1;
+            if self.loop_depth + self.outer_loops > 0 {
+                if self.hot_calls.len() <= fi {
+                    self.hot_calls.resize(fi + 1, false);
+                }
+                self.hot_calls[fi] = true;
+            }
+        }
+    }
+
+    /// Marks function `fi` with `bits` of [`Lowerer::raw_control`].
+    fn mark_raw_control(&mut self, fi: usize, bits: u8) {
+        if self.raw_control.len() <= fi {
+            self.raw_control.resize(fi + 1, 0);
+        }
+        self.raw_control[fi] |= bits;
+    }
+
+    /// A control action `a` written in the source: marks the function
+    /// whose body is being inlined when `a`'s scope is that body
+    /// (`crate::control`): it ends, restarts or jumps within it, tests the
+    /// rule's conditions, or is a `Break` or `Continue` outside its loops.
+    /// (Its `return`s are the compiler's: they never come here.)
+    pub(crate) fn note_control(&mut self, a: overrust_catalog::ActionId) {
+        use crate::control::{Control, Scope};
+        let bits = match Control::get().scope(a) {
+            Scope::Returns | Scope::Restarts | Scope::Counts | Scope::RuleConditions => RAW_LEAVES,
+            Scope::LoopJump if self.loop_depth == 0 => RAW_JUMPS,
+            Scope::LoopJump | Scope::Waits | Scope::Free => 0,
+        };
+        if bits != 0
+            && let Some(&fi) = self.inline_stack.last()
+        {
+            self.mark_raw_control(fi, bits);
+        }
+    }
+
+    /// After inlining `fi` into the body on top of the inline stack: that
+    /// body runs `fi`'s control actions too, but for a `break` or
+    /// `continue` that one of its own loops takes.
+    pub(crate) fn pass_control(&mut self, fi: usize) {
+        let bits = self.raw_control.get(fi).copied().unwrap_or(0);
+        let Some(&caller) = self.inline_stack.last() else {
+            return;
+        };
+        let keep = if self.loop_depth == 0 {
+            bits
+        } else {
+            bits & RAW_LEAVES
+        };
+        if keep != 0 {
+            self.mark_raw_control(caller, keep);
         }
     }
 
@@ -2352,7 +2501,9 @@ impl<'a> Lowerer<'a> {
                             Some(SubIdx(self.subroutine_names.len() as u8 - 1))
                         }
                     } else {
-                        None
+                        let n = self.workshop_name(f.name);
+                        let n = self.name(n).to_string();
+                        self.auto_sub(item, f, None, n)
                     };
                     self.check_closure_decl(f, sub.is_some());
                     self.check_generic_decl(f, item.attr(self.sym.subroutine).is_some());
@@ -2383,6 +2534,7 @@ impl<'a> Lowerer<'a> {
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.name_auto_subs();
         self.check_declared_bounds();
         self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);

@@ -6,8 +6,10 @@
 pub mod account;
 pub mod alloc;
 pub mod analysis;
+mod autosub;
 pub mod condorder;
 mod constforms;
+mod control;
 pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
@@ -190,6 +192,13 @@ pub type PackageSource =
 /// program (a chain of 10,000 `||`) needs far more than the 1 MiB main
 /// thread of Windows. The memory is reserved, not used, until it is needed.
 pub const STACK_SIZE: usize = 512 << 20;
+
+/// What the scoped thread `h` returned; a panic on it is raised again here,
+/// with its own payload: a simulation that panicked is never taken for one
+/// that ran.
+pub(crate) fn joined<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
 
 /// The name of the file on disk that `path` reaches only by ignoring case
 /// (`helper.ovr` for `Helper.ovr`), if there is one and no exact match.
@@ -518,6 +527,7 @@ fn compile_full(
         per_player: opts.per_player,
         account: opts.account,
         roomy: opts.test.is_some() && !opts.debug_info,
+        auto_subs: lower::AutoSubs::default(),
     };
     // The mode never sees its tests; they are checked on their own.
     let mut tests_said = None;
@@ -542,6 +552,12 @@ fn compile_full(
         }
         tests_said = Some(said);
     }
+    // F2: which functions to make subroutines, by compiling with each.
+    let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
+        autosub::auto_subs(&ast, &mut int, sm, &opts, with, &diags)
+    } else {
+        with
+    };
     let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
     if let Some(said) = tests_said {
         diags.extend(said);
@@ -587,20 +603,7 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, true)
-    } else {
-        (None, None)
-    };
-    // Last, whatever put an array function inside another's closure there.
-    nest_out(&mut prog, nested, &mut diags, true);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    // Verified in game (check A7): blocks that close a rule need no `End`.
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && skip_ifs(&opts) {
-        skipif::run(&mut prog);
-    }
+    let whole = finish_passes(&mut prog, &opts, &mut diags, true);
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
@@ -1155,18 +1158,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, false)
-    } else {
-        (None, None)
-    };
-    nest_out(&mut prog, nested, &mut diags, false);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && skip_ifs(&opts) {
-        skipif::run(&mut prog);
-    }
+    let whole = finish_passes(&mut prog, &opts, &mut diags, false);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1257,6 +1249,32 @@ fn nest_out(
             unnest::unnest(prog, diags, types);
         }
     }
+}
+
+/// The passes from the allocated program to the final IR: optimised for
+/// the goal, array functions nested out, the `Skip If` forms. The result is
+/// the program before outlining, if it was outlined.
+fn finish_passes(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    diags: &mut Diagnostics,
+    types: bool,
+) -> Option<overrust_workshop::Program> {
+    let (nested, whole) = if opts.optimize {
+        optimize_within_limit(prog, opts, diags, types)
+    } else {
+        (None, None)
+    };
+    // Last, whatever put an array function inside another's closure there.
+    nest_out(prog, nested, diags, types);
+    unnest::verify(prog, diags);
+    nulldestroy::run(prog);
+    // Verified in game (check A7): blocks that close a rule need no `End`.
+    prog.omit_trailing_end = !opts.portable;
+    if opts.optimize && skip_ifs(opts) {
+        skipif::run(prog);
+    }
+    whole
 }
 
 /// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
@@ -1429,7 +1447,7 @@ fn profile_scenarios(
             .collect();
         hs.into_iter()
             .filter_map(|h| match h {
-                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Ok(h) => joined(h),
                 Err(s) => one(s),
             })
             .collect()
@@ -1464,7 +1482,7 @@ fn measure_work(
         let work: Option<Vec<f64>> = hs
             .into_iter()
             .map(|h| match h {
-                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Ok(h) => joined(h),
                 Err((p, s)) => one(p, s),
             })
             .collect();
@@ -1652,6 +1670,16 @@ fn optimize_passes(
     // the element limit, which is made as before).
     let size_forms = size_outlines && opts.goal == goal::Goal::Size;
     let outlines = opts.experimental.outline || size_forms;
+    // Before outlining, whose budget of subroutines it frees. Not in a
+    // test's build, whose own rules (set aside here) may call the mode's
+    // subroutines: the mode is compiled on its own for it (`onto_mode`).
+    if (opts.experimental.inline_subs || size_forms)
+        && prog.mode_rules.is_none()
+        && outline::inline::inline_single_calls(prog) > 0
+    {
+        // The profiles describe the program before.
+        profiles = None;
+    }
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {
@@ -1702,6 +1730,26 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The payload of the panic `f` raised, if it raised one.
+    fn payload(f: impl FnOnce()) -> Option<String> {
+        let e = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).err()?;
+        let text = (e.downcast_ref::<&str>().map(|s| s.to_string()))
+            .or_else(|| e.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        Some(text)
+    }
+
+    #[test]
+    fn a_panic_on_a_scoped_thread_is_raised_again_with_its_payload() {
+        let got = payload(|| {
+            std::thread::scope(|sc| {
+                let h = sc.spawn(|| -> u32 { std::panic::panic_any("the run panicked") });
+                joined(h)
+            });
+        });
+        assert_eq!(got.as_deref(), Some("the run panicked"));
+    }
 
     /// A program of one rule, with `n` global variables declared (`v0`..)
     /// and `actions` as its body.

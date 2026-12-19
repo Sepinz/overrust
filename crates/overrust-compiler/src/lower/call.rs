@@ -803,6 +803,7 @@ impl<'a> Lowerer<'a> {
         }
         match callee {
             Callee::Action(a) => {
+                self.note_control(a);
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
                     self.mark_yield();
                 }
@@ -1686,6 +1687,7 @@ impl<'a> Lowerer<'a> {
             self.closure_active += 1;
         }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        self.outer_loops += saved_loop;
         let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
 
         let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
@@ -1914,6 +1916,8 @@ impl<'a> Lowerer<'a> {
             .expect("pushed with the callee's scope");
         self.put_scopes(caller_scopes);
         self.loop_depth = saved_loop;
+        self.outer_loops -= saved_loop;
+        self.pass_control(fi);
         self.closure_body = saved_closure_body;
         if takes_closure {
             self.closure_active -= 1;

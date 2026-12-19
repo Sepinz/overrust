@@ -891,7 +891,12 @@ impl Lowerer<'_> {
         m: &Item,
         f: &FnDecl,
     ) -> Option<SubIdx> {
-        if m.attr(self.sym.subroutine).is_none() || !f.generics.is_empty() {
+        if m.attr(self.sym.subroutine).is_none() {
+            let st = target.st?;
+            let name = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
+            return self.auto_sub(m, f, Some(st), name);
+        }
+        if !f.generics.is_empty() {
             return None;
         }
         if target

@@ -4,6 +4,7 @@
 
 use super::touch::{EV_DAMAGE, EV_PLAYER, EV_VICTIM, TESTED_VALUES, Touch, Touches};
 use super::weights::blocks_of;
+use crate::control::{Control, Scope};
 use overrust_catalog::{ActionId, catalog};
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubIdx};
 
@@ -32,11 +33,6 @@ const TESTED_EVENTS: &[&str] = &[
 pub struct Kinds {
     pub call: ActionId,
     pub brk: ActionId,
-    /// Actions that must not move into a subroutine.
-    pub pinned: Vec<ActionId>,
-    /// The actions that refer to the conditions of the rule that runs
-    /// them (`Abort If Condition Is False`, `Loop If ...`).
-    cond_acts: Vec<ActionId>,
     /// Per subroutine, how far below it a wait is: 0 for none, 1 if it waits
     /// itself, 2 if it calls one that does, and so on (capped at
     /// `WAIT_CAP`, which is also a call to an unknown target or a cycle
@@ -67,30 +63,9 @@ impl Kinds {
 
     pub fn new() -> Self {
         let c = catalog();
-        let names = |l: &[&str]| -> Vec<ActionId> { l.iter().map(|n| c.must_action(n)).collect() };
-        let cond = [
-            "abort_if_condition_is_false",
-            "abort_if_condition_is_true",
-            "loop_if_condition_is_false",
-            "loop_if_condition_is_true",
-        ];
-        let mut pinned = names(&[
-            "wait",
-            "wait_until",
-            "abort",
-            "abort_if",
-            "loop",
-            "loop_if",
-            "skip",
-            "skip_if",
-            "continue",
-        ]);
-        pinned.extend(names(&cond));
         Kinds {
             call: c.must_action("call_subroutine"),
             brk: c.must_action("break"),
-            pinned,
-            cond_acts: names(&cond),
             wait_depth: Vec::new(),
             cond_ref: Vec::new(),
             cyclic: Vec::new(),
@@ -103,7 +78,8 @@ impl Kinds {
     /// does and how deep calls go. Run again after the program changes.
     pub fn graph(&mut self, p: &Program) {
         let n = p.subroutine_names.len();
-        let wait = [self.pinned[0], self.pinned[1]];
+        let ctl = Control::get();
+        let wait = [ctl.wait, ctl.wait_until];
         let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut from_rules: Vec<usize> = Vec::new();
         let mut wait_depth = vec![0u8; n];
@@ -210,6 +186,23 @@ impl Kinds {
         }
     }
 
+    /// Whether subroutine `i`, or one it calls, may wait.
+    pub fn waits_sub(&self, i: usize) -> bool {
+        self.wait_depth.get(i).is_none_or(|&d| d > 0)
+    }
+
+    /// Whether subroutine `i` is on a call cycle (recursion).
+    pub fn cyclic_sub(&self, i: usize) -> bool {
+        self.cyclic.get(i).copied().unwrap_or(true)
+    }
+
+    /// Whether subroutine `i`, or one it calls, refers to the calling
+    /// rule's conditions (`Abort If Condition Is ...`, a `Wait` that is not
+    /// `Ignore Condition`).
+    pub fn cond_ref_sub(&self, i: usize) -> bool {
+        self.cond_ref.get(i).copied().unwrap_or(true)
+    }
+
     /// Whether the rule's body must stay as it is: the rule of a
     /// subroutine on a call cycle.
     pub fn cyclic_rule(&self, r: &Rule) -> bool {
@@ -310,7 +303,14 @@ impl Kinds {
                         && !self.cond_ref.get(i).copied().unwrap_or(false)
                 })
             }
-            Stmt::Action { id, .. } => !self.pinned.contains(id) && (*id != self.brk || in_loop),
+            // What `crate::control` says is scoped to the body stays: a
+            // `Break` moves with a loop of the sequence. (A `Continue`
+            // stays even then: not read in a subroutine.)
+            Stmt::Action { id, .. } => match Control::get().scope(*id) {
+                Scope::Free => true,
+                Scope::LoopJump => *id == self.brk && in_loop,
+                _ => false,
+            },
             Stmt::If {
                 then, elifs, els, ..
             } => {
@@ -329,19 +329,6 @@ pub fn callee(p: &Program, args: &[ExprId]) -> Option<usize> {
     match p.expr(*args.first()?) {
         Expr::SubRef(SubIdx(i)) => Some(usize::from(*i)),
         _ => None,
-    }
-}
-
-/// Whether a `Wait`'s behaviour argument is `Ignore Condition` (G2's), the
-/// default when it is not written. Any other one tests the calling rule's
-/// conditions.
-fn plain_wait(p: &Program, args: &[ExprId]) -> bool {
-    match args.get(1).map(|e| p.expr(*e)) {
-        None => true,
-        Some(Expr::Literal(e, v)) => {
-            catalog().enum_(*e).variants[usize::from(*v)].wname == "Ignore Condition"
-        }
-        Some(_) => false,
     }
 }
 
@@ -370,17 +357,17 @@ fn scan_calls(
 ) {
     for s in block {
         if let Stmt::Action { id, args, .. } = s {
+            // The condition actions, and a `Wait` that is `Abort When
+            // False` or `Restart When True`: they test the calling rule's
+            // conditions, as G5 did one level up (`crate::control`).
+            if Control::get().scope_in(p, *id, args) == Scope::RuleConditions {
+                f.conds = true;
+            }
             if wait.contains(id) {
                 f.waits = true;
                 if *id == wait[1] {
                     f.until = true;
-                } else if !plain_wait(p, args) {
-                    // `Abort When False`, `Restart When True`: they test
-                    // the calling rule's conditions, as G5 did one level up.
-                    f.conds = true;
                 }
-            } else if k.cond_acts.contains(id) {
-                f.conds = true;
             } else if *id == k.call {
                 match callee(p, args) {
                     Some(i) => edges.push(i),

@@ -71,6 +71,9 @@ pub struct Experimental {
     pub pack_strings: bool,
     /// Write an `If` of one action as `Skip If` (size study P1 prototype).
     pub skip_if: bool,
+    /// Write a subroutine called from one place in place of its call
+    /// (M3-a, opportunity O6); `--goal size` runs it.
+    pub inline_subs: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -154,6 +157,11 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "skip-if",
         "size study P1",
         "write an `If` of one action as `Skip If` with the count `True` (one element less); `--goal size` runs it",
+    ),
+    (
+        "inline-subs",
+        "A10, Q3, G3, G5, G8",
+        "write a subroutine that has one `Call Subroutine` (and no `Start Rule`) in place of the call; `--goal size` runs it",
     ),
 ];
 
@@ -255,6 +263,10 @@ pub const LIMITS: &[(&str, &str)] = &[
         "skip-if",
         "`If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not`: `!x`, `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held in every row read: F5a, Q15) and `<`/`>=` between two numbers by what they are (a number literal or a value the catalog types Number; `>` and `<=` are not a read pair). One element less per `If` not at the end of its rule. `--goal size` runs it by default. The count `True` was read in game (F1e). `OVERRUST_SKIP_IF=ordered` (study only) flips every ordered comparison, which is not sound.",
     ),
+    (
+        "inline-subs",
+        "A subroutine with one `Call Subroutine` and no other reference (no `Start Rule`) is written in place of the call, before outlining. A call runs the body in the caller's thread with its event values (A10, G3, G7, G9), so it runs the same in place but for what refers to the subroutine: `Abort` returns to the caller (Q3) and is rewritten (into the branches it ends; one in a loop keeps the subroutine); `Loop`, `Loop If`, a bare `Else`, condition actions and a `Wait` that is not `Ignore Condition` (G5 read one level), recursion, event values the caller's event does not give (G8 refuses them in global rules), a `Last ...` value that would cross the call (other than the kinds G1 and G6 lifted) keep it, and so does a `Skip`, a `Skip If` or a bare `Else` in the caller or the body: a counted jump keeps its actions exactly as written. A caller near the rule size limit (W0503) keeps the call. Off under the other goals. Under `--goal size` on the corpus it saves 1,015 elements (0.18%) and changes the output of 29 of 48 programs, and the subroutines it frees are what outlining uses; against the size goal without it, 15 programs do less work over 300 s and 7 more (at most 0.52%, `overrust cost`).",
+    ),
 ];
 
 impl Experimental {
@@ -285,6 +297,7 @@ impl Experimental {
             "const-forms" => &mut self.const_forms,
             "pack-strings" => &mut self.pack_strings,
             "skip-if" => &mut self.skip_if,
+            "inline-subs" => &mut self.inline_subs,
             _ => return None,
         })
     }
@@ -354,6 +367,7 @@ impl Experimental {
             self.const_forms,
             self.pack_strings,
             self.skip_if,
+            self.inline_subs,
         ];
         FLAGS
             .iter()
