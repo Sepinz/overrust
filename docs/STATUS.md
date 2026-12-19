@@ -323,7 +323,12 @@ counter live across a recursive call in the loop is now E0464
     elements on the corpus than the default goal; since steps 2 to 4 it
     also writes 0 and 1 in the Number slots read in game as `False`/`True`, a one-action `If`
     as `Skip If`: 3.74% on the 48 corpus programs (string tables stay as
-    written under `--goal size` until Q-P1 is read). See [optimisation.md](optimisation.md).
+    written under `--goal size` until Q-P1 is read). Since M3-a it also
+    writes a subroutine called once in place of its call and compiles a
+    function called twice or more as a subroutine where that is smaller:
+    3.92%. The size goal puts elements first and keeps no bound on the work
+    it adds (corpus, summed: +0.28% at 300 s, one program +1.34%, +3.80% at
+    60 s; probes up to +20.3%). See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
