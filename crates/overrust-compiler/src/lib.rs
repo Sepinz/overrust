@@ -29,6 +29,9 @@ mod packstrings;
 pub mod passes;
 pub mod po;
 pub mod refused;
+/// Research aid (the `size_work` example): not the compiler's path.
+#[doc(hidden)]
+pub mod research;
 pub mod serverload;
 pub mod settings;
 mod skipif;
