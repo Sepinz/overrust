@@ -48,13 +48,19 @@ impl Lowerer<'_> {
             && st.is_none_or(|s| self.structs[usize::from(s)].generics.is_empty())
     }
 
-    /// Gives each subroutine made of a function a name no other subroutine
-    /// has (`name_2`, `name_3`, ...), within the Workshop's length.
+    /// Gives each subroutine made of a function a Workshop name no other
+    /// subroutine has: the function's with only ASCII letters, digits and
+    /// `_` (`café` gives `caf`), numbered where it is taken (`name_2`,
+    /// `name_3`, ...), within the Workshop's length. The copies of it
+    /// (`Lowerer::own_copy`) are named after it, so after this.
     pub(crate) fn name_auto_subs(&mut self) {
         let made: Vec<SubIdx> = self.auto_fns.iter().filter_map(|x| x.1).collect();
         for s in made {
             let i = usize::from(s.0);
-            let Some(base) = self.subroutine_names[i].clone() else {
+            let Some(base) = self.subroutine_names[i]
+                .as_deref()
+                .map(crate::names::ascii_name)
+            else {
                 continue;
             };
             let taken = |names: &[Option<String>], n: &str| {
@@ -63,6 +69,7 @@ impl Lowerer<'_> {
                     .enumerate()
                     .any(|(j, x)| j != i && x.as_deref() == Some(n))
             };
+            // ASCII: a character is a byte.
             let mut name: String = base.chars().take(MAX_NAME_LEN).collect();
             let mut k = 2;
             while taken(&self.subroutine_names, &name) {

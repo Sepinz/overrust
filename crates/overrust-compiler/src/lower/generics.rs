@@ -922,14 +922,14 @@ impl Lowerer<'_> {
             return None;
         }
         let full = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
-        if full.len() > MAX_NAME_LEN {
+        if !crate::names::is_workshop_name(&full) {
             self.err(
                 "E0302",
                 format!("subroutine name `{full}` is not a valid Workshop name"),
                 f.name.span,
             )
             .with_note(format!(
-                "a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"
+                "a method's subroutine is named `Struct_method`: ASCII letters, digits or `_`, at most {MAX_NAME_LEN} characters"
             ));
         }
         if self.subroutine_names.len() >= self.room {

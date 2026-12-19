@@ -20,6 +20,7 @@ pub mod index;
 mod late;
 mod leftcheck;
 pub mod lower;
+mod names;
 mod nulldestroy;
 pub mod opt;
 mod outline;

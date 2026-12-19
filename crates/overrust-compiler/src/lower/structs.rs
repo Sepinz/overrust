@@ -434,12 +434,19 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// `zone_centre`: the Workshop name of a struct variable's leaf.
+    /// `zone_centre`: the Workshop name of a struct variable's leaf. A
+    /// field's name keeps only what a Workshop name may hold (`größe`
+    /// gives `gre`, `crate::names`); the variable's own is checked (E0302).
     fn leaf_var_name(&mut self, var: Sym, path: &[Sym], k: usize) -> Sym {
         let mut s = self.name(var).to_string();
         for p in path {
             s.push('_');
-            s.push_str(self.name(*p));
+            let field = self.name(*p);
+            if field.is_ascii() {
+                s.push_str(field);
+            } else {
+                s.push_str(&crate::names::ascii_name(field));
+            }
         }
         if s.len() > MAX_VAR_NAME {
             let tail = format!("_{k}");

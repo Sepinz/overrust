@@ -1,0 +1,231 @@
+//! Every name in the Workshop text is one the Workshop accepts: ASCII
+//! letters, digits or `_`, at most 32 of them (E0302). OverRust names may
+//! hold any letter; what the compiler names after them (F2's subroutines
+//! under `--goal size`, a method's `Struct_method`, the variables of
+//! parameters and locals) keeps only what the Workshop takes. The second
+//! review of de573d5b found F2 writing `café` and `Zähler_add`.
+
+use overrust_compiler::goal::Goal;
+use overrust_compiler::{FsLoader, Options, compile, compile_str};
+use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_workshop::ir::Program;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::compare::difference;
+use overrust_workshop::sim::scenario::ScenarioSet;
+use overrust_workshop::sim::simulate;
+use std::path::{Path, PathBuf};
+
+const MAX_NAME_LEN: usize = 32;
+
+fn size() -> Options {
+    Options {
+        goal: Goal::Size,
+        ..Options::default()
+    }
+}
+
+fn program(text: &str) -> Program {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    p
+}
+
+fn output(src: &str, opts: Options) -> Program {
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(!c.diags.has_errors(), "{:?}", c.diags.list);
+    program(&c.output.expect("compiles"))
+}
+
+/// The names in `p` the Workshop does not accept.
+fn bad_names(p: &Program) -> Vec<String> {
+    let ok = |n: &str| {
+        !n.is_empty()
+            && n.len() <= MAX_NAME_LEN
+            && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    (p.subroutine_names.iter())
+        .chain(&p.global_names)
+        .chain(&p.player_names)
+        .flatten()
+        .filter(|n| !ok(n))
+        .cloned()
+        .collect()
+}
+
+/// The default and the `--goal size` builds of `src` act alike in every
+/// scenario; the size build's subroutines are returned, sorted.
+fn size_names(src: &str) -> Vec<String> {
+    let default = output(src, Options::default());
+    let small = output(src, size());
+    assert_eq!(bad_names(&default), Vec::<String>::new());
+    assert_eq!(bad_names(&small), Vec::<String>::new());
+    for s in ScenarioSet::parse("all").expect("scenarios").list() {
+        let cfg = s.config(500);
+        let (a, b) = (simulate(&default, &cfg), simulate(&small, &cfg));
+        assert!(!a.effects.is_empty(), "the program does nothing");
+        assert_eq!(difference(&a, &b), None, "world {}", s.name);
+    }
+    let mut names: Vec<String> = small.subroutine_names.into_iter().flatten().collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_function_with_a_non_ascii_name_is_made_a_subroutine_with_an_ascii_one() {
+    // The review's `n14_names.ovr`.
+    let src = "global one: Number = 0;\nglobal seen: Number = 0;\n\
+        fn café(k: Number) { seen += k * 3 + one; \
+        small_message(all_players(), format!(\"cafe {} {}\", k, seen)); \
+        small_message(all_players(), format!(\"cafe2 {} {}\", k * 2, seen * 2)); }\n\
+        fn r#match(k: Number) { seen += k * 5 + one; \
+        small_message(all_players(), format!(\"match {} {}\", k, seen)); \
+        small_message(all_players(), format!(\"match2 {} {}\", k * 7, seen * 3)); }\n\
+        rule \"Setup\" { one = 1; }\n\
+        rule \"Join\" on each_player(team: All, player: All) { wait(0.2); \
+        café(slot_of(event_player())); café(slot_of(event_player()) + 10); \
+        r#match(slot_of(event_player()) + 3); r#match(slot_of(event_player()) + 30); }\n";
+    assert_eq!(size_names(src), ["caf", "match"]);
+    // Taken already: numbered.
+    let taken = src.replace(
+        "rule \"Setup\" { one = 1; }",
+        "#[subroutine]\nfn caf() { one = 1; }\nrule \"Setup\" { caf(); wait(0.1); caf(); }",
+    );
+    assert_eq!(size_names(&taken), ["caf", "caf_2", "match"]);
+}
+
+#[test]
+fn a_method_of_a_struct_with_a_non_ascii_name_is_made_one_with_an_ascii_name() {
+    // The review's `n14c_method_name.ovr`.
+    let src = "global one: Number = 0;\nglobal seen: Number = 0;\n\
+        struct Zähler { n: Number }\n\
+        impl Zähler { fn add(self, k: Number) { seen += self.n * k + one; \
+        small_message(all_players(), format!(\"add {} {}\", k, seen)); \
+        small_message(all_players(), format!(\"add2 {} {}\", k * 3, seen * 2)); } }\n\
+        rule \"Setup\" { one = 1; }\n\
+        rule \"Join\" on each_player(team: All, player: All) { wait(0.2); \
+        let z = Zähler { n: slot_of(event_player()) + one }; z.add(2); \
+        z.add(slot_of(event_player()) + 5); }\n";
+    assert_eq!(size_names(src), ["Zhler_add"]);
+}
+
+#[test]
+fn a_declared_subroutine_with_a_non_ascii_name_is_refused() {
+    // The review's `n14b_user_sub.ovr`, and a method's `Struct_method`,
+    // which no goal may write as it is.
+    for src in [
+        "global seen: Number = 0;\n#[subroutine]\nfn café(k: Number) { seen += k; }\n\
+         rule \"Join\" on each_player(team: All, player: All) { café(1); café(2); }\n",
+        "global seen: Number = 0;\nstruct Zähler { n: Number }\n\
+         impl Zähler { #[subroutine]\nfn add(self, k: Number) { seen += self.n * k; } }\n\
+         rule \"Join\" on each_player(team: All, player: All) { let z = Zähler { n: 1 }; z.add(2); z.add(3); }\n",
+    ] {
+        for opts in [Options::default(), size()] {
+            let (c, _) = compile_str("t.ovr", src, opts);
+            assert!(
+                c.diags.list.iter().any(|d| d.code == "E0302"),
+                "{:?}",
+                c.diags.list
+            );
+        }
+    }
+}
+
+/// Every `.ovr` file of the repository, but builds, the held-out sets
+/// and the sets kept for another study.
+fn programs() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let skip = ["target", "competitors", "out", ".git", "qual", "modequal"];
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !skip.contains(&name.as_str()) && !name.contains("heldout") {
+                    stack.push(p);
+                }
+            } else if name.ends_with(".ovr") {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// For each program that compiles alone under `--goal size`, the names in
+/// its output the Workshop does not accept.
+fn size_outputs_bad_names(files: &[PathBuf]) -> (usize, Vec<String>) {
+    let mut compiled = 0;
+    let mut bad = Vec::new();
+    for f in files {
+        let Ok(src) = std::fs::read_to_string(f) else {
+            continue;
+        };
+        let mut sm = SourceMap::new();
+        let root = sm.add(f.to_string_lossy().into_owned(), src);
+        let Some(text) = compile(&mut sm, root, &FsLoader, size()).output else {
+            continue;
+        };
+        compiled += 1;
+        let names = bad_names(&program(&text));
+        if !names.is_empty() {
+            bad.push(format!("{}: {names:?}", f.display()));
+        }
+    }
+    (compiled, bad)
+}
+
+#[test]
+fn every_name_a_size_build_writes_is_a_workshop_name() {
+    let files = programs();
+    let parts = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
+    let chunk = files.len().div_ceil(parts).max(1);
+    let (compiled, bad) = std::thread::scope(|s| {
+        let jobs: Vec<_> = (files.chunks(chunk))
+            .map(|c| s.spawn(|| size_outputs_bad_names(c)))
+            .collect();
+        (jobs.into_iter()).fold((0, Vec::new()), |(n, mut all), j| {
+            let (k, b) = j.join().expect("no panic");
+            all.extend(b);
+            (n + k, all)
+        })
+    });
+    assert!(compiled > 150, "only {compiled} programs compiled");
+    eprintln!("{compiled} programs compiled");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+#[test]
+fn the_variables_of_fields_with_non_ascii_names_have_ascii_names() {
+    // A struct variable takes a Workshop variable per field, named after
+    // the path to it: `o_wärme` was written as it is at every goal.
+    let src = "struct Innen { tiefe: Number, länge: Number }\n\
+        struct Ort { wärme: Number, innen: Innen }\n\
+        global o: Ort = Ort { wärme: 1, innen: Innen { tiefe: 2, länge: 3 } };\n\
+        player mine: Ort = Ort { wärme: 4, innen: Innen { tiefe: 5, länge: 6 } };\n\
+        global ganz_langer_name_fuer_den_ort: Ort = Ort { wärme: 1, innen: Innen { tiefe: 2, länge: 3 } };\n\
+        rule \"R\" on each_player(team: All, player: All) { wait(0.1); o.innen.länge += 1; mine.wärme += o.wärme; \
+        small_message(all_players(), format!(\"{} {} {}\", o.innen.länge, mine.wärme, \
+        ganz_langer_name_fuer_den_ort.innen.länge)); }\n";
+    for opts in [Options::default(), size()] {
+        let p = output(src, opts);
+        assert_eq!(bad_names(&p), Vec::<String>::new());
+        let globals: Vec<&str> = p
+            .global_names
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        assert!(
+            globals.contains(&"o_wrme") && globals.contains(&"o_innen_lnge"),
+            "{globals:?}"
+        );
+        assert!(p.player_names.iter().flatten().any(|n| n == "mine_wrme"));
+    }
+}

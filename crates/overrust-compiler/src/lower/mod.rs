@@ -2014,9 +2014,7 @@ impl<'a> Lowerer<'a> {
 
     fn check_ident_name(&mut self, id: Ident, what: &str) {
         let n = self.name(id.sym);
-        let bad =
-            n.len() > MAX_NAME_LEN || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-        if bad {
+        if !crate::names::is_workshop_name(n) {
             let n = n.to_string();
             self.err("E0302", format!("{what} name `{n}` is not a valid Workshop name"), id.span)
                 .with_note(format!("Workshop names must be ASCII letters, digits or `_`, at most {MAX_NAME_LEN} characters"));
