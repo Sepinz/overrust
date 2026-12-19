@@ -18,7 +18,7 @@ that first runs later has a count of zero there, and a zero is read as
 | Hoisting, `--goal speed` and rates above balanced | always | the same; and a move that saves elements but costs work is made, because the work it costs is nil too |
 | `--experimental outline` (rate above 0) | every candidate sequence | its calls cost nothing: it is outlined, at any speed it really runs |
 | `--experimental condition-order` | the check counts and the patterns of each rule | a rule with a condition never checked is left as it is (`condorder::costs`): unknown, not cold. Not changed here |
-| `--goal size` | none (rate 0) | not read; the size work budget is another branch |
+| `--goal size` | none (rate 0) | not read: the size goal keeps no bound on work |
 
 A payload loop behind `wait(8)`, a mode with a setup phase, a long first
 `wait`: all look cold. `repro/q2_outline_late_start.ovr` of the study (a loop

@@ -328,7 +328,8 @@ counter live across a recursive call in the loop is now E0464
     function called twice or more as a subroutine where that is smaller:
     3.92%. The size goal puts elements first and keeps no bound on the work
     it adds (corpus, summed: +0.28% at 300 s, one program +1.34%, +3.80% at
-    60 s; probes up to +20.3%). See [optimisation.md](optimisation.md).
+    60 s; in-repo programs up to +31.2%, `tests/behaviour/checks.ovr`;
+    probes written for it up to +20.3%). See [optimisation.md](optimisation.md).
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an

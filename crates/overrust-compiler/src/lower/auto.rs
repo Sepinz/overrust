@@ -210,8 +210,9 @@ const RAW_LEAVES: u8 = 1;
 const RAW_JUMPS: u8 = 2;
 
 /// A function that may be made a subroutine of its own (F2): one that is
-/// not declared one, takes no closure and no `&mut self`, is not generic,
-/// returns nothing and has a body.
+/// not declared one, takes no closure, no `&mut self` and no default
+/// argument, is not generic, has a body, and returns nothing or has a
+/// body that cannot be written as one expression (`Lowerer::may_be_auto`).
 #[derive(Clone, Debug)]
 pub struct AutoFn {
     /// Its index among the program's functions.

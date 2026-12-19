@@ -198,11 +198,11 @@ against the default build before shipping it.
 Besides outlining and the shorter forms above, `--goal size` runs two
 passes (M3-a, Phase III):
 
-* **inline-subs** (`--experimental inline-subs` under the other goals): a
-  subroutine with one `Call Subroutine` and no other reference is written
+* **inline-subs** (`--goal size` only): a subroutine with one `Call
+  Subroutine` and no other reference is written
   in place of its call, before outlining, so the call, the rule and the
   subroutine slot are saved and outlining can use the slot. What stays a
-  subroutine is listed under the flag (`overrust --experimental help`):
+  subroutine (`src/outline/inline.rs`):
   `Abort` is rewritten into the branches it ends, a `Loop`, condition
   actions, a `Wait` that is not `Ignore Condition`, recursion, event values
   the caller's event does not give, a `Last ...` value that would cross
@@ -214,9 +214,12 @@ passes (M3-a, Phase III):
   elements; the conditions it must meet (no wait, no control action of its
   own, no `Last ...` value across the call, at most `Event Player` of the
   event values, no call under a counted jump, nothing new said) are in
-  `src/autosub.rs`. Each candidate set costs one more compilation, at
-  most 12 after the first (about 2 ms more for the flagship, which it
-  leaves as it was).
+  `src/autosub.rs`. Every subroutine made of the function is checked,
+  the copies `left` rules and the initial values of globals call
+  included, with their own callers. The pass costs one more lowering,
+  then one compilation of the program as it is and one per candidate
+  set, at most 12 sets: at most 13 more compilations (about 2 ms more
+  for the flagship, which it leaves as it was).
 
 Measured (2026-12-19, against dev 2c23db30; the work as `overrust cost`
 meters it, on-change-strict, an action 1 and a value a quarter, summed

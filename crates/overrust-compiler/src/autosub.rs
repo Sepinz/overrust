@@ -10,8 +10,10 @@
 //!
 //! A candidate ([`crate::lower::AutoFn`]) is a function the program (or a
 //! library) declares without `#[subroutine]`, not generic, with no closure
-//! parameter, no `&mut self`, no return value and a body, that was inlined
-//! at least twice. The calling convention is `#[subroutine]`'s
+//! parameter, no `&mut self`, no default argument and a body, that returns
+//! nothing or has a body that cannot be written as one expression, and
+//! that was inlined at least twice. The calling convention is
+//! `#[subroutine]`'s
 //! (`lower/subcall.rs`): the caller evaluates the arguments, left to right,
 //! writes them to the parameters' variables, and calls; the subroutine
 //! runs with the caller's event values (A10).
@@ -59,8 +61,9 @@
 //! loops are refused above because there that is paid on every pass.
 //!
 //! The candidates are tried as one set, and a set that does not do is
-//! split in two (see [`choose`]), at most [`MAX_TRIALS`] compilations
-//! after the first: the time the pass takes stays a small multiple of one
+//! split in two (see [`choose`]): one more lowering to count the calls,
+//! the program compiled as it is, then at most [`MAX_TRIALS`] compilations
+//! of sets: the time the pass takes stays a small multiple of one
 //! compilation however many functions the program has.
 //!
 //! Generic functions stay inlined: a subroutine is one copy of the code,

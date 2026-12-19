@@ -50,19 +50,22 @@ version may change the language.
 
 * **`--goal size` writes a subroutine called once in place of its call,
   and compiles a function called twice or more as a subroutine where that
-  is smaller** (M3-a). The first (`--experimental inline-subs` under the
-  other goals) frees subroutine slots for outlining; the second (F2) applies
-  only to OverRust functions with no call in a loop, no wait, no control
-  action of their own and no `Last ...` value across the call, and keeps a
-  set of them only if the whole program, compiled again, is smaller and
-  says nothing new (at most 12 more compilations). On the 48 corpus
+  is smaller** (M3-a). The first frees subroutine slots for outlining;
+  the second (F2) applies only to OverRust functions with no call in a
+  loop, no wait, no control action of their own and no `Last ...` value
+  across the call, and keeps a set of them only if the whole program,
+  compiled again, is smaller and says nothing new (one more lowering and
+  at most 13 more compilations: the program as it is, then at most 12
+  sets). On the 48 corpus
   programs OverRust compiles the size goal is 3.92% smaller than the default
   goal (3.74% before; inline-subs saves 1,015 elements in 29 programs, F2
   none); on the 32 in-repo programs that compile alone 4.28% (3.98%). Compile time of the size
   goal on the corpus, summed: 4.70 s against 4.45 s. The default and speed
   goals' output is byte for byte what it was. Both passes keep the
   Workshop's limits (tests/size_limits.rs) and the behaviour
-  (tests/inline_subs.rs, tests/auto_subs.rs, tests/subs_random.rs).
+  (tests/inline_subs.rs, tests/auto_subs.rs, tests/subs_random.rs); F2
+  checks each subroutine made of a function, the copies `left` rules and
+  the initial values of globals call included, with their callers.
 
 ### Changed
 
@@ -71,14 +74,15 @@ version may change the language.
   Measured with `overrust cost` against the default goal on the corpus,
   summed: +0.41% at 60 s, +0.43% at 130 s, +0.28% at 300 s (+0.39%,
   +0.40%, +0.24% before M3-a); 6 of the 43 programs rated at 300 s do more
-  than 0.6% more, the most +1.34% (+3.80% at 60 s). On in-repo programs and
-  probes written to make it add work, up to +20.3%; F2 alone takes
-  tests/behaviour/checks.ovr from +8.1% to +31.2% for 308 fewer elements
-  (each call writes a text argument the inlined copy evaluated only when a
-  check failed). That section of the
+  than 0.6% more, the most +1.34% (+3.80% at 60 s). On in-repo programs,
+  up to +31.2%: F2 alone takes tests/behaviour/checks.ovr from +8.1% to
+  +31.2% for 308 fewer elements (each call writes a text argument the
+  inlined copy evaluated only when a check failed). On probes written to
+  make it add work, up to +20.3%. That section of the
   document said the size goal moved work by under 0.03%; it gave too short
   a run. The research example `size_work` prints two builds' work at every
-  10 s of a long run; it is not part of the CLI or of any compile.
+  10 s of a long run; it is not part of the CLI or of any compile, and is
+  built only with the compiler's `research` feature.
 - Hoisting and `--experimental outline` price code that first runs after
   the optimiser's 5-second profile from a longer one (docs/design/late-profile.md).
   A payload loop behind a `wait(8)`, or a mode with a setup phase, counted
