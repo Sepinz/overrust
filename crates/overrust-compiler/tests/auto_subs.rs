@@ -598,3 +598,29 @@ fn a_last_value_an_initial_value_reads_after_the_call_keeps_the_function_inlined
         "{out}"
     );
 }
+
+#[test]
+fn a_function_whose_own_subroutine_is_written_in_place_stays_inlined() {
+    // One call from the player rule, two from the `left` rule: the calls
+    // count three, but `note` has one, and inline-subs writes it in place.
+    // The set was judged with `note` a subroutine; without it, it is not
+    // the set the checks passed, and the function stays inlined, its copy
+    // too (it would save elements: refusing is the cautious choice).
+    let src = format!(
+        "global one: Number = 0;\nglobal seen: Number = 0;\nglobal trace: Array<Number> = [];\n\
+         fn note(k: Number, m: Number) {{ seen += k * m + one; trace = trace.append_to_array(k); \
+         small_message(all_players(), format!(\"note {{}} {{}} {{}}\", k, m, seen)); \
+         small_message(all_players(), format!(\"note2 {{}} {{}} {{}}\", k + m, m * 2, seen * 2)); }}\n\
+         {BOT_LEAVES}\
+         rule \"Join\" on each_player(team: All, player: All) {{ wait(0.2); \
+         note(slot_of(event_player()) + one, 2); }}\n\
+         rule \"Left\" on left(team: All, player: All) {{ note(100, one); \
+         note(200, one + one); small_message(all_players(), format!(\"LEFT {{}} {{}}\", seen, trace)); }}\n"
+    );
+    let out = output(&src, size());
+    assert!(
+        !has_sub(&out, "note") && !has_sub(&out, "note_left"),
+        "{out}"
+    );
+    same_behaviour_with_bots(&src);
+}

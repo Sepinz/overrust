@@ -295,3 +295,30 @@ fn the_compilations_after_the_first_are_twelve_at_most() {
     });
     assert_eq!(builds, 12);
 }
+
+#[test]
+fn a_neighbour_is_found_and_checked_through_the_copies() {
+    // `f` new, with its copy `f_left`; `g` made before, whose own
+    // subroutine inline-subs wrote in place, leaving its copy `g_left`,
+    // which `f_left` calls. `g` is a neighbour through the copies alone,
+    // and with its own subroutine gone it no longer fits: the set does
+    // not do.
+    let text = "variables { global: 0: a } subroutines { 0: f 1: f_left 2: g_left }\n\
+        rule(\"r\") { event { Ongoing - Global; } actions { Call Subroutine(f); Call Subroutine(f); } }\n\
+        rule(\"l\") { event { Ongoing - Global; } actions { Wait(1, Ignore Condition); Call Subroutine(f_left); Call Subroutine(f_left); } }\n\
+        rule(\"f\") { event { Subroutine; f; } actions { Global.a += 1; Global.a += 2; } }\n\
+        rule(\"f_left\") { event { Subroutine; f_left; } actions { Global.a += 1; Call Subroutine(g_left); } }\n\
+        rule(\"g_left\") { event { Subroutine; g_left; } actions { Global.a += 3; } }\n";
+    let p = workshop(text);
+    let mut low = made(&["f", "f_left", "g", "g_left"], &[(0, 0), (1, 2)]);
+    low.auto[0].copies = vec![SubIdx(1)];
+    low.auto[1].copies = vec![SubIdx(3)];
+    assert_eq!(misfits(&low, &p, &[0], 0), None);
+    // With `g`'s own subroutine there, it fits, and so does the set.
+    let with_g = text.replace("2: g_left }", "2: g_left 3: g }").replace(
+        "Global.a += 2; } }",
+        "Global.a += 2; Call Subroutine(g); } }\n\
+             rule(\"g\") { event { Subroutine; g; } actions { Global.a += 3; } }",
+    );
+    assert_eq!(misfits(&low, &workshop(&with_g), &[0], 0), Some(vec![]));
+}
