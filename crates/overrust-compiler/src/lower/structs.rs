@@ -389,6 +389,7 @@ impl<'a> Lowerer<'a> {
                 let idx = VarIdx(*next as u16);
                 let base = self.workshop_name(d.name);
                 let name = self.leaf_var_name(base, &path, k);
+                let name = self.unique_leaf_name(name, global);
                 if let Some(prev) = self
                     .items
                     .get(&(self.ast.packages.of(d.name.span), name))
@@ -450,9 +451,34 @@ impl<'a> Lowerer<'a> {
         }
         if s.len() > MAX_VAR_NAME {
             let tail = format!("_{k}");
-            s.truncate(MAX_VAR_NAME - tail.len());
+            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
             s.push_str(&tail);
         }
+        self.int.intern(&s)
+    }
+
+    /// `name`, or numbered (`_2`, `_3`, ..., cut to fit) where a variable
+    /// of the same kind already has it: two leaves' paths can give one
+    /// name (`v.a_b` and `v_a.b`; `größe` and `grße`, both `gre`), and
+    /// the Workshop takes each name once.
+    fn unique_leaf_name(&mut self, name: Sym, global: bool) -> Sym {
+        let list = if global { &self.globals } else { &self.players };
+        let taken = |s: &str| list.iter().any(|v| self.name(v.name) == s);
+        let base = self.name(name).to_string();
+        if !taken(&base) {
+            return name;
+        }
+        let mut n = 2;
+        let s = loop {
+            let tail = format!("_{n}");
+            let mut s = base.clone();
+            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
+            s.push_str(&tail);
+            if !taken(&s) {
+                break s;
+            }
+            n += 1;
+        };
         self.int.intern(&s)
     }
 

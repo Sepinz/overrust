@@ -119,6 +119,10 @@ fn a_declared_subroutine_with_a_non_ascii_name_is_refused() {
         "global seen: Number = 0;\nstruct Zähler { n: Number }\n\
          impl Zähler { #[subroutine]\nfn add(self, k: Number) { seen += self.n * k; } }\n\
          rule \"Join\" on each_player(team: All, player: All) { let z = Zähler { n: 1 }; z.add(2); z.add(3); }\n",
+        // A long struct variable's name, cut for its fields' variables:
+        // cut inside `ü`, it was a crash.
+        "struct S { abc: Number, d: Number }\nglobal ganz_langer_name_fuer_den_ortüüüü: S = S { abc: 1, d: 2 };\n\
+         rule \"R\" { wait(0.1); small_message(all_players(), format!(\"{}\", ganz_langer_name_fuer_den_ortüüüü.abc)); }\n",
     ] {
         for opts in [Options::default(), size()] {
             let (c, _) = compile_str("t.ovr", src, opts);
@@ -227,5 +231,37 @@ fn the_variables_of_fields_with_non_ascii_names_have_ascii_names() {
             "{globals:?}"
         );
         assert!(p.player_names.iter().flatten().any(|n| n == "mine_wrme"));
+    }
+}
+
+#[test]
+fn two_fields_whose_variables_would_share_a_name_have_a_name_each() {
+    // `größe` and `grße` both keep `gre`; `v.a_b` and `v_a.b` are both
+    // `v_a_b`, which was written twice.
+    for (src, names) in [
+        (
+            "struct S { größe: Number, grße: Number }\nglobal v: S = S { größe: 1, grße: 2 };\n\
+             rule \"R\" { wait(0.1); v.größe += 1; small_message(all_players(), format!(\"{} {}\", v.größe, v.grße)); }\n",
+            ["v_gre", "v_gre_2"],
+        ),
+        (
+            "struct P { b: Number }\nstruct Q { a_b: Number }\nglobal v_a: P = P { b: 1 };\nglobal v: Q = Q { a_b: 2 };\n\
+             rule \"R\" { wait(0.1); v.a_b += 1; small_message(all_players(), format!(\"{} {}\", v_a.b, v.a_b)); }\n",
+            ["v_a_b", "v_a_b_2"],
+        ),
+    ] {
+        for opts in [Options::default(), size()] {
+            let p = output(src, opts);
+            assert_eq!(bad_names(&p), Vec::<String>::new());
+            let globals: Vec<&str> = p
+                .global_names
+                .iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(globals, names);
+        }
+        let (default, small) = (output(src, Options::default()), output(src, size()));
+        assert_eq!(default.global_names, small.global_names);
     }
 }

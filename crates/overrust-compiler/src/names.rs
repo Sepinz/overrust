@@ -24,6 +24,15 @@ pub(crate) fn ascii_name(name: &str) -> String {
     s
 }
 
+/// `s` cut to at most `n` bytes, at a character's start.
+pub(crate) fn cut(s: &mut String, n: usize) {
+    let mut n = n.min(s.len());
+    while !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    s.truncate(n);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -37,6 +46,16 @@ mod tests {
         assert_eq!(ascii_name("ß"), "_");
         assert_eq!(ascii_name(""), "_");
         assert_eq!(ascii_name("é1x"), "_1x");
+    }
+
+    #[test]
+    fn a_name_is_cut_at_a_character_s_start() {
+        let mut s = String::from("abü");
+        cut(&mut s, 3);
+        assert_eq!(s, "ab");
+        let mut s = String::from("abc");
+        cut(&mut s, 8);
+        assert_eq!(s, "abc");
     }
 
     #[test]
