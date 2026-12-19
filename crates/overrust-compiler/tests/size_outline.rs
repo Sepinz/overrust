@@ -20,6 +20,8 @@
 //! damage taken, death and elimination rules (G3, G7). What the evidence
 //! did not cover keeps its guard, and its test here.
 
+mod called_twice;
+use called_twice::called_twice;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
@@ -230,29 +232,6 @@ fn slow() { wait_until(n > 3, 5); n += 5; }";
         assert!(!moved_slow(&out), "{defs}: {out}");
         same_behaviour(&src, Goal::Size);
     }
-}
-
-/// The probe with each rule that calls a subroutine copied (`_again`) and
-/// each call made twice: no subroutine of it is then called once, and so
-/// none is inlined (`inline-subs`), which would shorten the chains the
-/// probe is about.
-fn called_twice(src: &str) -> String {
-    let mut out = String::from(src);
-    for r in src.split("\nrule(\"").skip(1) {
-        let (name, rest) = r.split_once('"').expect("a rule name");
-        if !rest.contains("Subroutine;") && rest.contains("Call Subroutine(") {
-            let body = r.split("\nrule(").next().unwrap_or(r);
-            out.push_str(&format!("\nrule(\"{name}_again{}", &body[name.len()..]));
-        }
-    }
-    // A subroutine's calls, each made twice.
-    out.split('\n')
-        .map(|l| match l.trim_start().starts_with("Call Subroutine(") {
-            true => format!("{l}\n{l}"),
-            false => l.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 #[test]

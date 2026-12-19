@@ -34,8 +34,10 @@ pub mod refused;
 /// built only with the `research` feature.
 #[cfg(feature = "research")]
 pub mod research;
+mod scoped;
 pub mod serverload;
 pub mod settings;
+use scoped::joined;
 mod skipif;
 pub mod srcmap;
 pub mod stdcosts;
@@ -197,13 +199,6 @@ pub type PackageSource =
 /// program (a chain of 10,000 `||`) needs far more than the 1 MiB main
 /// thread of Windows. The memory is reserved, not used, until it is needed.
 pub const STACK_SIZE: usize = 512 << 20;
-
-/// What the scoped thread `h` returned; a panic on it is raised again here,
-/// with its own payload: a simulation that panicked is never taken for one
-/// that ran.
-pub(crate) fn joined<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
-    h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
-}
 
 /// The name of the file on disk that `path` reaches only by ignoring case
 /// (`helper.ovr` for `Helper.ovr`), if there is one and no exact match.
@@ -1732,26 +1727,6 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The payload of the panic `f` raised, if it raised one.
-    fn payload(f: impl FnOnce()) -> Option<String> {
-        let e = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).err()?;
-        let text = (e.downcast_ref::<&str>().map(|s| s.to_string()))
-            .or_else(|| e.downcast_ref::<String>().cloned())
-            .unwrap_or_default();
-        Some(text)
-    }
-
-    #[test]
-    fn a_panic_on_a_scoped_thread_is_raised_again_with_its_payload() {
-        let got = payload(|| {
-            std::thread::scope(|sc| {
-                let h = sc.spawn(|| -> u32 { std::panic::panic_any("the run panicked") });
-                joined(h)
-            });
-        });
-        assert_eq!(got.as_deref(), Some("the run panicked"));
-    }
 
     /// A program of one rule, with `n` global variables declared (`v0`..)
     /// and `actions` as its body.

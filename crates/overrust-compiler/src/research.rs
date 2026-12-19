@@ -89,7 +89,7 @@ pub fn runs(p: &Program, list: &[&'static Scenario], seconds: f64, mark_seconds:
             .collect();
         (hs.into_iter())
             .map(|h| match h {
-                Ok(h) => crate::joined(h),
+                Ok(h) => crate::scoped::joined(h),
                 Err(s) => one(p, s, ticks, every),
             })
             .collect()
