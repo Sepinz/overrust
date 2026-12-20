@@ -355,6 +355,34 @@ fn player_variables_whose_fields_meet_have_a_name_each() {
 }
 
 #[test]
+fn a_method_s_subroutine_named_as_a_function_s_is_numbered() {
+    // `S.m` is `S_m`, and so is `fn S_m`, which keeps it: both were
+    // written `S_m`, every call `Call Subroutine(S_m)`.
+    let src = "global seen: Number = 0;\nstruct S { n: Number }\n\
+         impl S { #[subroutine]\nfn m(self, k: Number) { seen += self.n * k; } }\n\
+         #[subroutine]\nfn S_m() { seen += 100; }\n\
+         rule \"R\" on each_player(team: All, player: All) { let z = S { n: 1 }; z.m(2); z.m(3); S_m(); S_m(); \
+         small_message(all_players(), format!(\"{}\", seen)); }\n";
+    for opts in [Options::default(), size()] {
+        let (c, _) = compile_str("t.ovr", src, opts);
+        let text = c.output.expect("compiles");
+        let p = program(&text);
+        assert_eq!(
+            p.subroutine_names.iter().flatten().collect::<Vec<_>>(),
+            ["S_m", "S_m_2"]
+        );
+        // The function keeps its name: its calls are `S_m`'s; the
+        // method's are `S_m_2`'s.
+        assert_eq!(text.matches("Call Subroutine(S_m)").count(), 2, "{text}");
+        assert_eq!(text.matches("Call Subroutine(S_m_2)").count(), 2, "{text}");
+    }
+    // Two functions of one name are refused as before (E0303): two names
+    // the user wrote never meet.
+    let src = "#[subroutine]\nfn a() { }\n#[subroutine]\nfn a() { }\nrule \"R\" { a(); }\n";
+    assert!(errors(src).iter().any(|e| e.0 == "E0303"));
+}
+
+#[test]
 fn a_subroutine_named_after_a_function_is_not_led_by_an_underscore() {
     // `ß` keeps nothing and `é1x` a digit first: `_` and `_1x` were
     // written, which the debugger takes for the compiler's own.

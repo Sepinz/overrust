@@ -711,6 +711,16 @@ Use one for code that is long or called from many places.
   A `#[subroutine(player)]` has one set per player, so only two rules of
   the same player calling it at once clash.
 
+* **Names.** A `#[subroutine] fn` of the program's own is named as
+  written, which must be a Workshop name (ASCII letters, digits or `_`,
+  E0302). A method's subroutine is named `Struct_method`, a package
+  function's `package_function`, and a function `--goal size` makes a
+  subroutine after the function, with only ASCII letters, digits and `_`
+  (`café` is `caf`; a name left empty or led by a digit or by an `_` it
+  did not have is led by `f`: `ß` is `f`, `é1x` is `f_1x`). Where such a
+  name is one another subroutine has, it is numbered, `S_m_2`, `S_m_3`,
+  ..., in declaration order; a name you wrote keeps it.
+
 How the calls are compiled, and what is verified in the game, is in
 [the v0.3 design note](design/v0.3-calling-convention-and-structs.md).
 

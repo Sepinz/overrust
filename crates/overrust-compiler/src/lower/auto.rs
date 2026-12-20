@@ -48,6 +48,42 @@ impl Lowerer<'_> {
             && st.is_none_or(|s| self.structs[usize::from(s)].generics.is_empty())
     }
 
+    /// Gives each subroutine declared `#[subroutine]` whose name the
+    /// compiler made (a method's `Struct_method`, a package's function's
+    /// `package_function`) a name no subroutine declared before it, nor
+    /// one the source names, has: numbered (`S_m_2`, `S_m_3`, ...) in the
+    /// order they are declared. A name the source writes (a `#[subroutine]`
+    /// function of the program's own) is kept; two of those cannot meet,
+    /// as two functions of one name are refused (E0303). The subroutines
+    /// made of functions are named after ([`Self::name_auto_subs`]).
+    pub(crate) fn unique_declared_subs(&mut self) {
+        let auto: Vec<usize> = (self.auto_fns.iter())
+            .filter_map(|x| x.1.map(|s| usize::from(s.0)))
+            .collect();
+        let mut kept: Vec<String> = (self.written_subs.iter())
+            .filter_map(|&i| self.subroutine_names[i].clone())
+            .collect();
+        for i in 0..self.subroutine_names.len() {
+            if auto.contains(&i) || self.written_subs.contains(&i) {
+                continue;
+            }
+            let Some(base) = self.subroutine_names[i].clone() else {
+                continue;
+            };
+            let mut name = base.clone();
+            let mut k = 2;
+            while kept.contains(&name) {
+                let tail = format!("_{k}");
+                let mut s = base.clone();
+                crate::names::cut(&mut s, MAX_NAME_LEN - tail.len());
+                name = s + &tail;
+                k += 1;
+            }
+            kept.push(name.clone());
+            self.subroutine_names[i] = Some(name);
+        }
+    }
+
     /// Gives each subroutine made of a function a Workshop name no other
     /// subroutine has: the function's with only ASCII letters, digits and
     /// `_` (`café` gives `caf`), numbered where it is taken (`name_2`,

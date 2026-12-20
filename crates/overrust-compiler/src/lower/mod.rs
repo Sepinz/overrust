@@ -480,6 +480,10 @@ pub struct Lowerer<'a> {
     /// The functions that may be (see [`AutoFn`]), and the subroutine each
     /// was made.
     pub(crate) auto_fns: Vec<(usize, Option<SubIdx>)>,
+    /// The subroutines named as the source writes them (a `#[subroutine]`
+    /// function of the program's own): they keep their names
+    /// ([`Self::unique_declared_subs`]).
+    pub(crate) written_subs: Vec<usize>,
     /// By function index: whether its body, with what it inlines, runs a
     /// control action of its own (`abort()`, `r#loop()`, `skip(..)`, a
     /// `r#break()` outside its own loops, ...), which acts on the
@@ -898,6 +902,7 @@ fn lower_by(
         fn_calls: Vec::new(),
         auto_subs,
         auto_fns: Vec::new(),
+        written_subs: Vec::new(),
         raw_control: Vec::new(),
         hot_calls: Vec::new(),
         outer_loops: 0,
@@ -2369,6 +2374,9 @@ impl<'a> Lowerer<'a> {
                             None
                         } else {
                             let n = self.workshop_name(f.name);
+                            if n == f.name.sym {
+                                self.written_subs.push(self.subroutine_names.len());
+                            }
                             self.subroutine_names.push(Some(self.name(n).to_string()));
                             Some(SubIdx(self.subroutine_names.len() as u8 - 1))
                         }
@@ -2406,6 +2414,7 @@ impl<'a> Lowerer<'a> {
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.unique_declared_subs();
         self.name_auto_subs();
         self.check_declared_bounds();
         self.finish_collecting_instances();
