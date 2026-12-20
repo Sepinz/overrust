@@ -1167,18 +1167,25 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::Call { callee, args } => {
+                // A call that runs actions (a function with statements, such
+                // as one that writes a variable) has an effect (D1).
+                let acts = self.expr_emits(e);
                 if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
+                    && !acts
                 {
                     self.warn("W0102", "unused value", span)
                         .with_note("calling a value function as a statement has no effect");
                 }
             }
             ExprKind::MethodCall { recv, method, args } => {
+                // A `&mut self` method that returns a value still mutates.
+                let acts = self.expr_emits(e);
                 if let Some((_, t)) = self.method_call(*recv, *method, args, span, true)
                     && t != Type::VOID
                     && !t.is_error()
+                    && !acts
                 {
                     self.warn("W0102", "unused value", span)
                         .with_note("calling a value function as a statement has no effect");
