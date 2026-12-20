@@ -137,8 +137,12 @@ What does not move into a subroutine, and why:
   that kind with `Create Effect` only, when every chain starts at an
   `Ongoing - Global` rule (G11d, both ways, from such a rule). A
   subroutine some global rule or other player event reaches keeps two
-  levels, as does every other sequence. Automatic subroutines follow the
-  same rule for `Event Player`: three calls deep only for a subroutine
+  levels, as does every other sequence. A chain is any rule naming the
+  subroutine, `Start Rule` as well as `Call Subroutine`, through any
+  number of subroutines; a call or start whose target is not a plain name,
+  and a test's build (whose test rules may call any subroutine), turn the
+  G11 lifts off for every subroutine. Automatic subroutines follow the same
+  rule for `Event Player`: three calls deep only for a subroutine
   every chain to which starts at an each-player or damage-taken rule
   (evidence: `sitting-2026-12-17/NOTES.md` row 5, `pastes/g11-depth3.ow`;
   `tests/outline_third_level.rs`);

@@ -113,7 +113,7 @@ version may change the language.
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
   sequence reading `Event Player` alone three calls deep where every
-  chain of calls starts at an `Ongoing - Each Player` or `Player Took
+  chain of calls and `Start Rule`s starts at an `Ongoing - Each Player` or `Player Took
   Damage` rule (the events G11 and G9 read it from), and one touching
   `Last Created Entity` alone (made by `Create Effect`) where every chain
   starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,176
