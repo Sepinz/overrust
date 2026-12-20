@@ -176,7 +176,9 @@ version may change the language.
   write `s::A` or `s::new()`: E0510 said there was no package `s` and
   that the program depended on it. Such paths now reach the item; a path
   that names nothing of it is E0510 saying that the item hides the
-  package, with the item's kind.
+  package, with the item's kind (for a value path of an enum, E0412 with
+  that note). Where the package that writes the path does not depend on
+  `s`, E0510 says so and who does, as before.
 
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):
