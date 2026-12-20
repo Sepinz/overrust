@@ -85,7 +85,15 @@ version may change the language.
   at 60 s (+0.028% at 300 s), 6 of the 7 rated programs it changes doing
   more (at most +0.33%): each piece the game checks is a `Compare` and a
   `False` of its own. That is why the default and speed goals do not run
-  it. None of the 159 in-repo programs changes.
+  it, nor a numeric `--goal` (a rate, not the goal `size`), with one
+  exception: a program those goals make larger than the element limit is
+  optimised again for size (W0502), and that fallback splits too, so its
+  output changes and it may now fit where it gave E0501. `Is Alive` and
+  `Is Dead` are not taken for each other's negation (not read in game for
+  an array or a player who left while dead): such a piece is
+  `Is Alive(p) == False`, at no element cost. `--no-opt=de-morgan` turns
+  it off, and `--no-opt=filter-split` the speed goal's filter-split. None
+  of the 159 in-repo programs changes.
 
 ### Changed
 

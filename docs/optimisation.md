@@ -295,6 +295,16 @@ Two rewrites of Bool chains, each in the goal named, and a fix of
 add no element, and refuse (leave as written) an operand that draws a
 random value or is not known to be a Bool.
 
+**Which goal.** Each runs under its goal by name, as the other rewrites of
+one goal do (`--goal size`'s `Skip If`, single-call inlining, shorter
+constant forms and outlining): a number given to `--goal` is an exchange
+rate, which only the decisions priced by it read (hoisting, and outlining
+under `--experimental outline`). So `--goal 0` and `--goal 1e9` run
+neither rewrite, though they are size's and speed's rates. The one
+exception is a program over the element limit (below). `--no-opt=filter-split`
+and `--no-opt=de-morgan` turn one off, and `overrust explain` reports each
+in its goal.
+
 **Which operands are Bools.** A comparison, `Not`, a value the catalog
 says returns a Bool, an `And`, `Or` or `If-Then-Else` of Bools, a node
 the type checker proved one, and a read of a variable whose every write
@@ -389,6 +399,17 @@ So it is a trade of elements for work, which only `--goal size` takes. The
 compile CPU of the size goal on the corpus, summed (median of 3): 4.77 s
 before, 4.80 s with it. In-repo no program has such a condition: the size
 goal's output of the 159 in-repo programs is byte for byte what it was.
+
+**Over the element limit.** A program that the default or speed goal makes
+larger than the Workshop's 32,768 elements is optimised again for size
+(W0502), and that fallback splits too: it is `--goal size`'s optimisation
+without outlining, single-call inlining, the shorter constant forms and
+`Skip If`, which follow the goal asked for. So the default goal's output
+changes only for a program over the limit that takes the fallback, where
+the split can make it fit: 4,200 rules `when !(a || b)` gave E0501 at
+33,603 elements before and now compile (`tests/size_fallback.rs`, which
+also simulates such a program against its input). A program within the
+limit is made at the default goal exactly as before.
 
 ### `condition-order` decides over 60 s
 

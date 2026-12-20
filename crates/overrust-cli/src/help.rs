@@ -51,7 +51,7 @@ GLOBAL OPTIONS:
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
                           inline-locals, living-players, loop-builtins,
-                          hoist
+                          filter-split (speed), de-morgan (size), hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements: also outlines repeated
@@ -59,7 +59,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           with no bound), balanced
                           (default), speed (least work), or a number:
                           elements one simulated action per second is
-                          worth
+                          worth (a rate only: the rewrites of size and
+                          speed run under those names alone)
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
                           (comma-separated; default skirmish,full,brawl),

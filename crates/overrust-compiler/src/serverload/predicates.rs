@@ -35,6 +35,14 @@ use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{Expr, ExprId, Program};
 
+/// [`run`] where it belongs: under `--goal speed` by name (not a rate,
+/// see `passes`), unless `--no-opt=filter-split`.
+pub(crate) fn run_in(prog: &mut Program, opts: &crate::Options) {
+    if opts.goal == crate::goal::Goal::Speed && opts.passes.filter_split() {
+        run(prog);
+    }
+}
+
 /// Rewrites `prog`; returns how many filters were split.
 pub fn run(prog: &mut Program) -> usize {
     let vars = bool_vars(prog, &prog.rules);
@@ -217,6 +225,27 @@ mod tests {
             let (fast, plain) = (build(&src, Goal::Speed), build(&src, Goal::Balanced));
             assert_eq!(filters(&fast), filters(&plain) + 1, "{expr}\n{fast}");
         }
+    }
+
+    #[test]
+    fn only_the_speed_goal_by_name_splits() {
+        let src = prog("n = xs.filter(|x| x > 3 && x < g).len();");
+        let plain = filters(&build(&src, Goal::Balanced));
+        // A number is a rate, not the goal `speed`, even speed's own.
+        for goal in [
+            Goal::Size,
+            Goal::Rate(crate::goal::SPEED_RATE),
+            Goal::Rate(0.0),
+        ] {
+            assert_eq!(filters(&build(&src, goal)), plain, "{goal:?}");
+        }
+        let off = Options {
+            goal: Goal::Speed,
+            passes: crate::passes::Passes::default().without("filter-split"),
+            ..Default::default()
+        };
+        let out = compile_str("t.ovr", &src, off).0.output.expect("compiles");
+        assert_eq!(filters(&out), plain, "--no-opt=filter-split\n{out}");
     }
 
     #[test]

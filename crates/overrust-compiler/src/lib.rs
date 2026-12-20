@@ -1409,8 +1409,10 @@ fn optimize_within_limit(
             ..*opts
         },
         types,
-        // The program stays as it was before `--goal size` outlined: a
-        // program that went over the limit is not made differently now.
+        // The size goal's passes as they read the goal they are given (De
+        // Morgan splits here), without what follows the goal asked for:
+        // outlining, single-call inlining, the shorter constant forms and
+        // `Skip If` (`skip_ifs`) stay as before W0502 took this path.
         false,
     );
     diags.push(Diagnostic::warning(
@@ -1667,14 +1669,10 @@ fn optimize_passes(
     if opts.experimental.operand_order {
         serverload::operands::run(prog);
     }
-    // After operand-order, whose first operand is the one filtered first.
-    if opts.goal == goal::Goal::Speed {
-        serverload::predicates::run(prog);
-    }
-    // Before condition-order, which may then order the pieces.
-    if opts.goal == goal::Goal::Size {
-        demorgan::run(prog);
-    }
+    // After operand-order, whose first operand is the one filtered first;
+    // before condition-order, which may then order De Morgan's pieces.
+    serverload::predicates::run_in(prog, opts);
+    demorgan::run_in(prog, opts);
     if opts.experimental.condition_order {
         order_conditions(prog, &worlds);
     }
@@ -1731,8 +1729,8 @@ fn optimize_passes(
             profiles = None;
         }
     }
-    // The user asked for `--goal size` (not the fallback of a program over
-    // the element limit, which is made as before).
+    // The user asked for `--goal size`, not the fallback of a program over
+    // the element limit (`optimize_within_limit`).
     let size_forms = size_outlines && opts.goal == goal::Goal::Size;
     let outlines = opts.experimental.outline || size_forms;
     // Before outlining, whose budget of subroutines it frees. Not in a

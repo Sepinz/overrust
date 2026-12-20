@@ -40,10 +40,19 @@ use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{Expr, ExprId, Program};
 
-/// Splits every rule condition of `prog` that allows it. Run under
-/// `--goal size` only: it saves elements, and the work it adds (a
-/// `Compare` and a `False` for each operand checked) is not always
-/// repaid by the conditions the game stops before.
+/// [`run`] where it belongs: under `--goal size` by name (not `--goal 0`,
+/// see `passes`), unless `--no-opt=de-morgan`. It saves elements, and the
+/// work it adds (a `Compare` and a `False` for each operand checked) is
+/// not always repaid by the conditions the game stops before. A program
+/// over the element limit at another goal is optimised again with the
+/// goal `size` (W0502), so it is split there too.
+pub(crate) fn run_in(prog: &mut Program, opts: &crate::Options) {
+    if opts.goal == crate::goal::Goal::Size && opts.passes.de_morgan() {
+        run(prog);
+    }
+}
+
+/// Splits every rule condition of `prog` that allows it.
 pub(crate) fn run(prog: &mut Program) {
     let vars = bool_vars(prog, &prog.rules);
     let mut b = Builder::from_program(std::mem::take(prog));
@@ -167,7 +176,8 @@ mod tests {
     #[test]
     fn only_the_size_goal_splits() {
         let src = format!("{G}rule \"r\" when !(a || b) {{ hits += 1; }}\n");
-        for goal in [Goal::Balanced, Goal::Speed] {
+        // A number is a rate, not the goal `size`, even size's own.
+        for goal in [Goal::Balanced, Goal::Speed, Goal::Rate(0.0)] {
             let opts = Options {
                 goal,
                 ..Default::default()
@@ -176,6 +186,12 @@ mod tests {
             assert_eq!(conditions(&out, "r").len(), 1, "{goal:?}: {out}");
         }
         assert_eq!(conditions(&build(&src), "r").len(), 2);
+        let off = Options {
+            passes: crate::passes::Passes::default().without("de-morgan"),
+            ..size()
+        };
+        let out = compile_str("t.ovr", &src, off).0.output.expect("compiles");
+        assert_eq!(conditions(&out, "r").len(), 1, "--no-opt=de-morgan: {out}");
     }
 
     fn elements(out: &str) -> u32 {
