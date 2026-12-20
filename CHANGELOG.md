@@ -113,13 +113,14 @@ version may change the language.
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
   sequence reading `Event Player` alone three calls deep where every
-  chain of calls and `Start Rule`s starts at an `Ongoing - Each Player` or `Player Took
-  Damage` rule (the events G11 and G9 read it from), and one touching
+  chain of calls starts at an `Ongoing - Each Player` or `Player Took
+  Damage` rule (the events G11 and G9 read it from; nothing a `Start
+  Rule` reaches, which no sitting read), and one touching
   `Last Created Entity` alone (made by `Create Effect`) where every chain
-  starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,176
-  elements fewer in 25 of 48 programs (-0.57%, none larger); limiting
+  starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,163
+  elements fewer in 25 of 48 programs (-0.56%, none larger); limiting
   the roots so cost 512 of the 3,688 a lift from any player or subroutine
-  rule took. Work, measured for that wider lift: -0.007% summed at 60,
+  rule took, and leaving out what a `Start Rule` reaches 13 more. Work, measured for that wider lift: -0.007% summed at 60,
   130 and 300 s, 9 programs doing more, the most +0.64% (in a program the
   limit now leaves as it was). No in-repo output changes. The default
   and speed goals' outputs are unchanged. Every changed corpus output

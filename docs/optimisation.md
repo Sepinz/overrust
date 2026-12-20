@@ -67,13 +67,15 @@ shrinks by one element (776 to 775); the generated 1,000-rule workload,
 which repeats its shapes, by 40%. The default goal's output does not
 change.
 
-The third level that G11 read (below) takes 3,176 more elements from 25
-of the 48 corpus programs (560,362 to 557,186, -0.57%; none larger), in
+The third level that G11 read (below) takes 3,163 more elements from 25
+of the 48 corpus programs (560,362 to 557,199, -0.56%; none larger), in
 the outlined subroutines and the automatic ones alike. Allowing it only
 where every chain of calls starts at the events the sittings read it
 from (review of 3b51e34a) costs 512 of the 3,688 a lift from any player
 or subroutine rule took (11 programs, the most 471 elements in one); the
-`Last Created Entity` part of that limit costs none. Work was measured for
+`Last Created Entity` part of that limit costs none. Leaving out what a
+`Start Rule` reaches (re-reviews of 9f7bde61 and 156345f0) costs 13 more
+(4 programs, at most 7 in one). Work was measured for
 the wider lift, against the size goal's output before, with the rc.6
 meter (`overrust cost`, 42 programs rated at 60 and 130 s, 39 at 300 s):
 -0.007% summed at each horizon, 9 programs doing more and 5 less, the
@@ -137,11 +139,13 @@ What does not move into a subroutine, and why:
   that kind with `Create Effect` only, when every chain starts at an
   `Ongoing - Global` rule (G11d, both ways, from such a rule). A
   subroutine some global rule or other player event reaches keeps two
-  levels, as does every other sequence. A chain is any rule naming the
-  subroutine, `Start Rule` as well as `Call Subroutine`, through any
-  number of subroutines; a call or start whose target is not a plain name,
-  and a test's build (whose test rules may call any subroutine), turn the
-  G11 lifts off for every subroutine. Automatic subroutines follow the same
+  levels, as does every other sequence. A chain is a chain of `Call
+  Subroutine`s. A subroutine a `Start Rule` reaches, from any event, and
+  everything it calls, is not lifted: the sitting read the third level
+  through calls only, not how a start counts toward the depth nor what
+  `Event Player` or `Last Created Entity` is after one. A call or start
+  whose target is not a plain name, and a test's build (whose test rules
+  may call any subroutine), turn the G11 lifts off for every subroutine. Automatic subroutines follow the same
   rule for `Event Player`: three calls deep only for a subroutine
   every chain to which starts at an each-player or damage-taken rule
   (evidence: `sitting-2026-12-17/NOTES.md` row 5, `pastes/g11-depth3.ow`;
