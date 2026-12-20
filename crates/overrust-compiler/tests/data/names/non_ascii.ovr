@@ -1,0 +1,49 @@
+//! Identifiers that are not ASCII, for the Workshop-name tests
+//! (tests/all_names.rs): functions and a method F2 may make subroutines,
+//! struct fields, locals and parameters. Every name written for them must
+//! be a Workshop name, at every goal.
+
+global seen: Number = 0;
+struct Zähler { n: Number }
+impl Zähler {
+    fn add(self, k: Number) {
+        seen += self.n * k;
+        small_message(all_players(), format!("z {} {}", k, seen));
+        small_message(all_players(), format!("y {} {}", k * 2, seen));
+    }
+}
+struct Maß { größe: Number, höhe: Number }
+global box: Maß = Maß { größe: 1, höhe: 2 };
+player mine: Maß = Maß { größe: 3, höhe: 4 };
+
+fn café(wert: Number) {
+    seen += wert;
+    small_message(all_players(), format!("c {} {}", wert, seen));
+    small_message(all_players(), format!("d {} {}", wert * 2, seen));
+}
+fn ß(k: Number) {
+    seen += k * 3;
+    small_message(all_players(), format!("a {} {}", k, seen));
+    small_message(all_players(), format!("b {} {}", k * 2, seen * 2));
+}
+fn é1x(k: Number) {
+    seen += k * 5;
+    small_message(all_players(), format!("e {} {}", k, seen));
+    small_message(all_players(), format!("f {} {}", k * 7, seen * 3));
+}
+
+rule "Join" on each_player(team: All, player: All) {
+    wait(0.2);
+    let z = Zähler { n: 1 };
+    z.add(slot_of(event_player()) + 2);
+    z.add(slot_of(event_player()) + 3);
+    café(slot_of(event_player()) + 1);
+    café(slot_of(event_player()) + 2);
+    ß(slot_of(event_player()) + 3);
+    ß(slot_of(event_player()) + 4);
+    é1x(slot_of(event_player()) + 5);
+    é1x(slot_of(event_player()) + 6);
+    let wärme = box.höhe + mine.größe;
+    mine.größe = wärme;
+    small_message(all_players(), format!("{} {}", mine.größe, box.größe));
+}

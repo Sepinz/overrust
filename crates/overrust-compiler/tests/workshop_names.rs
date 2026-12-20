@@ -6,14 +6,13 @@
 //! review of de573d5b found F2 writing `café` and `Zähler_add`.
 
 use overrust_compiler::goal::Goal;
-use overrust_compiler::{FsLoader, Options, compile, compile_str};
-use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::compare::difference;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::simulate;
-use std::path::{Path, PathBuf};
 
 const MAX_NAME_LEN: usize = 32;
 
@@ -134,76 +133,6 @@ fn a_declared_subroutine_with_a_non_ascii_name_is_refused() {
             );
         }
     }
-}
-
-/// Every `.ovr` file of the repository, but builds, the held-out sets
-/// and the sets kept for another study.
-fn programs() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let skip = ["target", "competitors", "out", ".git", "qual", "modequal"];
-    let mut out = Vec::new();
-    let mut stack = vec![root];
-    while let Some(dir) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            let name = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
-                if !skip.contains(&name.as_str()) && !name.contains("heldout") {
-                    stack.push(p);
-                }
-            } else if name.ends_with(".ovr") {
-                out.push(p);
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// For each program that compiles alone under `--goal size`, the names in
-/// its output the Workshop does not accept.
-fn size_outputs_bad_names(files: &[PathBuf]) -> (usize, Vec<String>) {
-    let mut compiled = 0;
-    let mut bad = Vec::new();
-    for f in files {
-        let Ok(src) = std::fs::read_to_string(f) else {
-            continue;
-        };
-        let mut sm = SourceMap::new();
-        let root = sm.add(f.to_string_lossy().into_owned(), src);
-        let Some(text) = compile(&mut sm, root, &FsLoader, size()).output else {
-            continue;
-        };
-        compiled += 1;
-        let names = bad_names(&program(&text));
-        if !names.is_empty() {
-            bad.push(format!("{}: {names:?}", f.display()));
-        }
-    }
-    (compiled, bad)
-}
-
-#[test]
-fn every_name_a_size_build_writes_is_a_workshop_name() {
-    let files = programs();
-    let parts = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
-    let chunk = files.len().div_ceil(parts).max(1);
-    let (compiled, bad) = std::thread::scope(|s| {
-        let jobs: Vec<_> = (files.chunks(chunk))
-            .map(|c| s.spawn(|| size_outputs_bad_names(c)))
-            .collect();
-        (jobs.into_iter()).fold((0, Vec::new()), |(n, mut all), j| {
-            let (k, b) = j.join().expect("no panic");
-            all.extend(b);
-            (n + k, all)
-        })
-    });
-    assert!(compiled > 150, "only {compiled} programs compiled");
-    eprintln!("{compiled} programs compiled");
-    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 #[test]
