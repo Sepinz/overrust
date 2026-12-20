@@ -370,7 +370,9 @@ them: that was read in game for Null, a number, a vector, a player in hero
 select and bots, but not for an array, a Bool or a text, nor for a player
 who left while dead, and nothing proves which an operand is. They become
 `Is Alive(p) == False`, which costs no element more (a condition is a
-comparison either way). The rule's conditions must all hold, so it fires
+comparison either way): of the corpus at the size goal, 2 programs' output
+changed by it, with the same elements and the same simulated work over
+60 s; no in-repo output changed. The rule's conditions must all hold, so it fires
 exactly when it did, and `Loop If Condition Is True`, `Abort If Condition
 Is False` and waits that abort or restart read the same conjunction. It
 saves the `Or` and its `False`, more for a comparison, and runs before
