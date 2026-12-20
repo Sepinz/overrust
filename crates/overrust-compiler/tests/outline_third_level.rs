@@ -179,3 +179,31 @@ fn subroutine_rule<'a>(out: &'a str, name: &str) -> &'a str {
         .find(|r| r.contains(&format!("Subroutine;\n\t\t{name};")))
         .unwrap_or_else(|| panic!("no rule for {name}: {out}"))
 }
+
+/// Rules for damage taken call `s1`, which calls `s2`, whose body holds
+/// `seq` twice: moving it out of `s2` puts it three calls down, in a
+/// subroutine's rule.
+fn in_a_subroutine(seq: &str) -> String {
+    let src = format!(
+        "variables {{ global: 0: n player: 0: m }}\nsubroutines {{ 0: s1 1: s2 }}\n\
+         rule(\"s1\") {{ event {{ Subroutine; s1; }} actions {{\n Call Subroutine(s2);\n Global.n += 1;\n}} }}\n\
+         rule(\"s2\") {{ event {{ Subroutine; s2; }} actions {{\n{seq} Global.n += 2;\n{seq}}} }}\n\
+         rule(\"x\") {{ event {{ {DAMAGE} }} actions {{\n Call Subroutine(s1);\n}} }}\n\
+         rule(\"y\") {{ event {{ {DAMAGE} }} actions {{\n Call Subroutine(s1);\n}} }}\n"
+    );
+    ow_output(&called_twice(&src))
+}
+
+#[test]
+fn event_player_goes_three_calls_down_alone() {
+    // From rules for damage taken, `Event Player` alone moves out of the
+    // subroutine's rule; with `Victim` beside it, it does not: G9 read
+    // those in such a rule, not in a subroutine it reaches.
+    let ep = format!(" Event Player.m += 1;\n{TAIL3}");
+    assert!(!outlined_rules(&in_a_subroutine(&ep)).is_empty());
+    let victim = format!(" Event Player.m += 1;\n Victim.m += 1;\n{TAIL3}");
+    let out = in_a_subroutine(&victim);
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Victim"), "{r}");
+    }
+}

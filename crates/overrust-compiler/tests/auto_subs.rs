@@ -487,6 +487,17 @@ fn the_event_player_is_read_three_calls_deep_and_no_deeper() {
     let out = output(&four, size());
     assert!(has_sub(&out, "d3") && !has_sub(&out, "f"), "{out}");
     same_behaviour(&four);
+    // A program whose own chain is four deep already (`d3` calls `d4`):
+    // the chain is no deeper with `f` beside `d4`, but `f` reads `Event
+    // Player`, and that was never read four calls down.
+    let deep = format!(
+        "{f}#[subroutine(player)]\nfn d4(k: Number) {{ n += k * 2; }}\n\
+         #[subroutine(player)]\nfn d3(k: Number) {{ n += k; f(k); f(k + 1); d4(k); d4(k + 3); }}\n\
+         #[subroutine(player)]\nfn d2(k: Number) {{ n += k; d3(k); d3(k + 1); }}\n\
+         #[subroutine(player)]\nfn d1(k: Number) {{ n += k; d2(k); d2(k + 2); }}\n{rule}"
+    );
+    let out = output(&deep, size());
+    assert!(has_sub(&out, "d4") && !has_sub(&out, "f"), "{out}");
 }
 
 #[test]
