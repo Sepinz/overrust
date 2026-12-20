@@ -431,6 +431,11 @@ pub fn isolate(
         kinds,
         pk: Packages {
             names: names.to_vec(),
+            deps: vis
+                .deps
+                .iter()
+                .map(|d| d.keys().cloned().collect())
+                .collect(),
             imports: vec![FxHashMap::default(); n],
             globs: vec![Vec::new(); n],
             ..pk

@@ -219,6 +219,57 @@ fn an_item_named_as_a_package_wins_and_a_path_through_it_says_so() {
     );
 }
 
+/// The E0510 and E0412 diagnostics: code, message, notes.
+fn said(c: &Compilation) -> Vec<(&str, &str, Vec<&str>)> {
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.code.starts_with('E') || d.code == "W0103")
+        .map(|d| {
+            (
+                d.code,
+                d.message.as_str(),
+                d.notes.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_item_named_as_a_package_the_program_does_not_depend_on_says_so() {
+    // `lib` depends on `kit`, the program does not: its `struct kit`
+    // hides nothing, and `kit::bump()` is a package it cannot reach.
+    let lib = Dep {
+        name: "lib",
+        deps: &["kit"],
+        files: &[("lib.ovr", "pub fn go() { kit::bump(); }")],
+    };
+    let not_here = "the program does not depend on `kit`; lib does";
+    let c = build(
+        "struct kit { n: Number }\nrule \"r\" { lib::go(); kit::bump(); }",
+        &["lib"],
+        &[lib, kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0510", "no package named `kit`", vec![not_here])]
+    );
+    let lib = Dep {
+        name: "lib",
+        deps: &["kit"],
+        files: &[("lib.ovr", "pub fn go() { kit::bump(); }")],
+    };
+    let c = build(
+        "enum kit { A }\nglobal x: Number = 0;\nrule \"r\" { lib::go(); x = kit::STEP; }",
+        &["lib"],
+        &[lib, kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0412", "no variant `STEP` in enum `kit`", vec![not_here])]
+    );
+}
+
 #[test]
 fn a_program_without_dependencies_has_no_packages() {
     let c = compile_str(

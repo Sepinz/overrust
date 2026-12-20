@@ -147,9 +147,9 @@ impl<'a> Lowerer<'a> {
     /// paths (`s::f()` with a `struct s`): says so. Returns whether it is.
     pub(super) fn hides_a_package(&mut self, head: Ident) -> bool {
         let n = self.name(head.sym).to_string();
-        if !self.ast.packages.names.iter().skip(1).any(|p| *p == n) {
+        let Some(reach) = self.package_reach(head) else {
             return false;
-        }
+        };
         let what = match self.item(&head) {
             Some(ItemRef::Global(_)) => "global variable",
             Some(ItemRef::Player(_)) => "player variable",
@@ -161,6 +161,17 @@ impl<'a> Lowerer<'a> {
             Some(ItemRef::Trait(_)) => "trait",
             None => return false,
         };
+        if let Err(note) = reach {
+            // Not a dependency here: as when no item has the name.
+            let from_program = self.ast.packages.of(head.span) == 0;
+            let d = self
+                .err("E0510", format!("no package named `{n}`"), head.span)
+                .with_note(note);
+            if from_program {
+                d.help.push(format!("add it to `overrust.toml` to use it here: `overrust add <git url or path> --name {n}`"));
+            }
+            return true;
+        }
         self.err(
             "E0510",
             format!("`{n}` here is the {what} `{n}`, not the package `{n}`"),
@@ -173,6 +184,53 @@ impl<'a> Lowerer<'a> {
             "rename the {what}, or give the package another name in `overrust.toml`"
         ));
         true
+    }
+
+    /// Whether a package of the build is named as `head`: `Ok` when the
+    /// package `head` is written in depends on it (an item of that name
+    /// hides it there), `Err` with a note saying who depends on it when
+    /// it does not. `None` when no package is so named.
+    pub(super) fn package_reach(&self, head: Ident) -> Option<Result<(), String>> {
+        let n = self.name(head.sym);
+        let pk = &self.ast.packages;
+        let owner = pk.names.iter().skip(1).position(|p| p == n)? + 1;
+        let from = usize::from(pk.of(head.span));
+        let depends = |q: usize| pk.deps.get(q).is_some_and(|d| d.iter().any(|p| p == n));
+        if depends(from) {
+            return Some(Ok(()));
+        }
+        let user = if from == 0 {
+            "the program".to_string()
+        } else {
+            format!("`{}`", pk.names[from])
+        };
+        let needs: Vec<&str> = (0..pk.names.len())
+            .filter(|&q| q != owner && depends(q))
+            .map(|q| {
+                if q == 0 {
+                    "the program"
+                } else {
+                    pk.names[q].as_str()
+                }
+            })
+            .collect();
+        Some(Err(format!(
+            "{user} does not depend on `{n}`; {} does",
+            needs.join(", ")
+        )))
+    }
+
+    /// The note for E0412 when `en`, an enum, is named as a package: it
+    /// hides it ([`Self::package_reach`]), or the package is not a
+    /// dependency here.
+    pub(super) fn enum_package_note(&self, en: Ident) -> Option<String> {
+        let e = self.name(en.sym);
+        Some(match self.package_reach(en)? {
+            Ok(()) => format!(
+                "the enum `{e}` hides the package `{e}` in paths where the enum is declared: rename one, or give the package another name in `overrust.toml`"
+            ),
+            Err(note) => note,
+        })
     }
 
     fn call_expr_other(

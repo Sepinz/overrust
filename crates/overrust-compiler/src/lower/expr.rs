@@ -350,13 +350,7 @@ impl<'a> Lowerer<'a> {
                 .map(|(s, _)| self.name(*s).to_string())
                 .collect();
             let s = suggest(&var_name, cands.iter().map(String::as_str)).map(str::to_string);
-            let hides = self
-                .ast
-                .packages
-                .names
-                .iter()
-                .skip(1)
-                .any(|p| *p == en_name);
+            let hides = self.enum_package_note(en);
             let d = self.err(
                 "E0412",
                 format!("no variant `{var_name}` in enum `{en_name}`"),
@@ -365,10 +359,8 @@ impl<'a> Lowerer<'a> {
             if let Some(s) = s {
                 d.help.push(format!("did you mean `{en_name}::{s}`?"));
             }
-            if hides {
-                d.notes.push(format!(
-                    "the enum `{en_name}` hides the package `{en_name}` in paths where the enum is declared: rename one, or give the package another name in `overrust.toml`"
-                ));
+            if let Some(note) = hides {
+                d.notes.push(note);
             }
             return (self.b.null(), Type::ERROR);
         }
