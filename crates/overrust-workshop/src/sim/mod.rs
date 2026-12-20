@@ -1066,6 +1066,43 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
     profile_run(sim, cfg)
 }
 
+/// [`profile_model`] for a decision that reads only the condition
+/// statistics and patterns ([`Profile::conditions`],
+/// [`Profile::patterns`], [`Profile::seconds`]); the other parts are
+/// empty. The run counts no work classes and keeps no entity to
+/// re-evaluate: accounting the run does not depend on
+/// (`tests/accounting_neutral.rs`), and most of a long profile's time in a
+/// mode with many re-evaluated texts. The condition statistics, patterns
+/// and outcome's stop are [`profile_model`]'s.
+pub fn profile_conditions(
+    prog: &Program,
+    cfg: &Config,
+    model: ConditionModel,
+) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.weigh = model;
+    // After the watch, which only an accounting run sets up.
+    sim.account = false;
+    sim.cond_stats = Some(
+        prog.rules
+            .iter()
+            .map(|r| vec![CondStat::default(); r.conditions.len()])
+            .collect(),
+    );
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.log_effects = false;
+    sim.run_ticks(cfg, None);
+    let prof = Profile {
+        conditions: sim.cond_stats.take().unwrap_or_default(),
+        patterns: std::mem::take(&mut sim.patterns),
+        seconds: f64::from(sim.tick + 1) * TICK,
+        parked: std::mem::take(&mut sim.parked),
+        ..Profile::default()
+    };
+    (sim.outcome(), prof)
+}
+
 /// [`profile`], counting only how often each action runs: no values per
 /// entry, condition statistics or patterns ([`Profile::values`],
 /// [`Profile::conditions`], [`Profile::patterns`] are empty). The counts

@@ -49,12 +49,10 @@ pub struct Reorder {
 pub fn suggestions(p: &Program, profiles: &[Profile]) -> Vec<Reorder> {
     (0..p.rules.len())
         .filter_map(|ri| {
-            let r = &p.rules[ri];
-            let n = r.conditions.len();
-            if !(2..=32).contains(&n) || r.disabled || r.conditions.iter().any(|&c| is_random(p, c))
-            {
+            if !reorderable(p, ri) {
                 return None;
             }
+            let n = p.rules[ri].conditions.len();
             let order = best_order(ri, n, profiles)?;
             let cost = costs(ri, n, profiles)?;
             let total =
@@ -68,6 +66,16 @@ pub fn suggestions(p: &Program, profiles: &[Profile]) -> Vec<Reorder> {
             })
         })
         .collect()
+}
+
+/// Whether rule `ri`'s conditions may be put in another order: two to 32
+/// of them (a pattern has a bit for each), none drawing random values, in
+/// a rule that is not disabled.
+fn reorderable(p: &Program, ri: usize) -> bool {
+    let r = &p.rules[ri];
+    (2..=32).contains(&r.conditions.len())
+        && !r.disabled
+        && !r.conditions.iter().any(|&c| is_random(p, c))
 }
 
 /// `--experimental condition-order`, decided over the time `overrust cost`
@@ -95,11 +103,14 @@ pub fn suggestions(p: &Program, profiles: &[Profile]) -> Vec<Reorder> {
 ///   left out, as every profile-guided decision leaves it: the order must
 ///   pay in the others. With every run stopped, nothing moves.
 pub(crate) fn run(prog: &mut Program, worlds: &[&'static Scenario]) {
-    if !crate::late::whole_affordable(prog) {
+    // With no rule to reorder, the profile could change nothing.
+    if !(0..prog.rules.len()).any(|ri| reorderable(prog, ri))
+        || !crate::late::whole_affordable(prog)
+    {
         return;
     }
     let model = Some(ConditionModel::OnChangeStrict);
-    let ps = crate::profile_scenarios(prog, worlds, true, model, false, crate::late::LONGEST);
+    let ps = crate::profile_scenarios(prog, worlds, true, model, true, crate::late::LONGEST);
     order_conditions(prog, &ps);
 }
 

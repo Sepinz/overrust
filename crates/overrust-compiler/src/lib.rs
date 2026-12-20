@@ -1450,9 +1450,11 @@ fn profile_all(
     profile_scenarios(p, worlds, threads, model, false, PROFILE_TICKS)
 }
 
-/// [`profile_all`]; with `lean`, only the counts of runs are kept (see
-/// `sim::profile_counts`), which is all hoisting reads. `ticks` is how long
-/// each scenario runs.
+/// [`profile_all`]; with `lean`, only what the decision reads is kept:
+/// without a condition model, the counts of runs (see
+/// `sim::profile_counts`), which is all hoisting reads; with one, the
+/// condition statistics and patterns (`sim::profile_conditions`), which is
+/// all condition ordering reads. `ticks` is how long each scenario runs.
 fn profile_scenarios(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
@@ -1466,6 +1468,7 @@ fn profile_scenarios(
         let cfg = s.config_for_decisions(ticks);
         let (outcome, profile) = match model {
             None if lean => overrust_workshop::sim::profile_counts(p, &cfg),
+            Some(m) if lean => overrust_workshop::sim::profile_conditions(p, &cfg, m),
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
             None => overrust_workshop::sim::profile(p, &cfg),
         };
