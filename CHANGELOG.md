@@ -112,14 +112,17 @@ version may change the language.
   they were (docs/optimisation.md, "Temporaries under `--goal size`").
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
-  sequence reading `Event Player` alone three calls deep from player and
-  subroutine rules, and one touching `Last Created Entity` alone (made by
-  `Create Effect`). On the corpus 3,688 elements fewer in 27 of 48
-  programs (-0.66%, none larger); work -0.007% summed at 60, 130 and 300
-  s, 9 programs doing more, the most +0.64%. No in-repo output changes.
-  The size goal's corpus compile CPU went from 4.78 s to 4.87 s (median
-  of 3); the default and speed goals' outputs are unchanged, and so is
-  their compile time within its noise. Every changed corpus output
+  sequence reading `Event Player` alone three calls deep where every
+  chain of calls starts at an `Ongoing - Each Player` or `Player Took
+  Damage` rule (the events G11 and G9 read it from), and one touching
+  `Last Created Entity` alone (made by `Create Effect`) where every chain
+  starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,176
+  elements fewer in 25 of 48 programs (-0.57%, none larger); limiting
+  the roots so cost 512 of the 3,688 a lift from any player or subroutine
+  rule took. Work, measured for that wider lift: -0.007% summed at 60,
+  130 and 300 s, 9 programs doing more, the most +0.64% (in a program the
+  limit now leaves as it was). No in-repo output changes. The default
+  and speed goals' outputs are unchanged. Every changed corpus output
   behaves as before in `overrust compare` (60 s, all scenarios and bots).
 
 ### Changed

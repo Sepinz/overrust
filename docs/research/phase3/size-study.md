@@ -681,7 +681,8 @@ the table is the corrected one._
 
 (2026-12-20: the sitting of 2026-12-17 read the third level for `Event
 Player` from each-player callers and for `Last Created Entity` made by
-`Create Effect` (G11a-d); `--goal size` takes those, docs/optimisation.md.
+`Create Effect` from a global caller (G11a-d); `--goal size` takes those,
+from those callers only, docs/optimisation.md.
 The other items below stay open.)
 
 **G11, for the next sheet** (what the review found untested; each is a

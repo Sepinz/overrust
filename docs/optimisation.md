@@ -67,16 +67,20 @@ shrinks by one element (776 to 775); the generated 1,000-rule workload,
 which repeats its shapes, by 40%. The default goal's output does not
 change.
 
-The third level that G11 read (below) takes 3,688 more elements from 27
-of the 48 corpus programs (560,362 to 556,674, -0.66%; none larger), in
-the outlined subroutines and the automatic ones alike. Work against the
-size goal's output before, with the rc.6 meter (`overrust cost`, 42
-programs rated at 60 and 130 s, 39 at 300 s): -0.007% summed at each
-horizon, 9 programs doing more and 5 less; the most is +0.64%, a program
-that saves 471 elements. Against the default goal the size goal now does
-+0.43% work at 60 s (+0.45% at 130 s, +0.30% at 300 s). No in-repo
-program changes with it. Each of the 27 changed corpus outputs behaves as
-the one before in `overrust compare` (60 s, all scenarios and bots).
+The third level that G11 read (below) takes 3,176 more elements from 25
+of the 48 corpus programs (560,362 to 557,186, -0.57%; none larger), in
+the outlined subroutines and the automatic ones alike. Allowing it only
+where every chain of calls starts at the events the sittings read it
+from (review of 3b51e34a) costs 512 of the 3,688 a lift from any player
+or subroutine rule took (11 programs, the most 471 elements in one); the
+`Last Created Entity` part of that limit costs none. Work was measured for
+the wider lift, against the size goal's output before, with the rc.6
+meter (`overrust cost`, 42 programs rated at 60 and 130 s, 39 at 300 s):
+-0.007% summed at each horizon, 9 programs doing more and 5 less, the
+most +0.64% in the program that now keeps its 471 elements; it was not
+measured again for the narrower one. No in-repo program changes with
+it. Each changed corpus output behaves as the one before in `overrust
+compare` (60 s, all scenarios and bots).
 
 What does not move into a subroutine, and why:
 
@@ -123,15 +127,21 @@ What does not move into a subroutine, and why:
   Text ID`: a sequence moves to the third level only if it reads nothing, or
   reads no more than those, in such a rule. G11 (2026-12-17, game
   2.26.0.1, 4 PASS 0 FAIL) read two more there, and they are allowed as
-  its registered decision says: a sequence whose only event value is
-  `Event Player`, touching no `Last ...` value, in a player rule or a
-  subroutine's rule (G11a to G11c: read at levels 1 to 3, written through
-  at level 3, by three each-player callers in one tick and after waits);
-  and one that reads no event value and touches `Last Created Entity`
-  alone, in a program that makes that kind with `Create Effect` only
-  (G11d, both ways). Otherwise two levels is the limit. Automatic
-  subroutines follow the same rule for `Event Player`: three calls deep
-  from player rules, two from a subroutine a global rule reaches;
+  its registered decision says, and only from the events it read them
+  from: a sequence whose only event value is `Event Player`, touching no
+  `Last ...` value, when every chain of calls to it starts at an `Ongoing
+  - Each Player` rule (G11a to G11c: read at levels 1 to 3, written
+  through at level 3, by three such callers in one tick and after waits)
+  or a `Player Took Damage` rule (G9's event); and one that reads no event
+  value and touches `Last Created Entity` alone, in a program that makes
+  that kind with `Create Effect` only, when every chain starts at an
+  `Ongoing - Global` rule (G11d, both ways, from such a rule). A
+  subroutine some global rule or other player event reaches keeps two
+  levels, as does every other sequence. Automatic subroutines follow the
+  same rule for `Event Player`: three calls deep only for a subroutine
+  every chain to which starts at an each-player or damage-taken rule
+  (evidence: `sitting-2026-12-17/NOTES.md` row 5, `pastes/g11-depth3.ow`;
+  `tests/outline_third_level.rs`);
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is 1,024 by the patch notes of 2020-02-25,
@@ -486,7 +496,10 @@ The one corpus program that does 5.5% more does so with the old flag too.
 Three passes of `--goal size` alone, each turned off by
 `--no-opt=<name>` and reported by `overrust explain`. None runs under the
 default or speed goal, a numeric `--goal`, or the fallback of a program
-over the element limit (W0502). Each adds no element and no variable.
+over the element limit (W0502): they run on the program before the
+fallback is known, at the goal asked for, and the fallback optimises the
+finished program again without them, so its temporaries are the default
+goal's (`tests/size_fallback.rs`). Each adds no element and no variable.
 
 **`dead-temp`** removes every assignment of a local that nothing reads.
 `let _ = top(|| ..)` inlines `std::entity`'s text maker, whose id is set
@@ -496,9 +509,12 @@ variable of one rule until allocation, so no read anywhere means none on
 any path, whatever `If`, `Else`, loop, `Break` or wait lies between. Kept:
 a subroutine's parameter or result, a local a re-evaluating action reads,
 a `For` variable or any other mention that is not an assignment, every
-assignment of a local one of whose assignments draws a random value
-(removing the draw would move every later one), an `If` whose condition
-draws one, and the rules that jump by counting (`Skip`, `Skip If`).
+assignment of a local one of whose assignments draws a random value, an
+`If` any of whose conditions (an `else if`'s too) draws one, and the rules
+that jump by counting (`Skip`, `Skip If`). Keeping the draws is a choice,
+not a rule: base `inline-locals` already drops a dead `let x =
+random_integer(..)`. It keeps the simulator's seeded draws in step, so
+`overrust compare` still shows whether the rest is the same.
 
 **`copy-coalesce`** writes a local's value straight to the variable it is
 copied to: `t = ..; If(..); t = ..; End; line_id = t;` becomes the same
