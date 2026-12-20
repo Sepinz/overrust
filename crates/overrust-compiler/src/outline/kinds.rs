@@ -2,6 +2,7 @@
 //! wait, recurse, refer to the rule's conditions, read or create `Last ...`
 //! values and event values, and how deep their calls go.
 
+use super::roots::{self, ENTITY_ROOTS, PLAYER_ROOTS};
 use super::touch::{EV_DAMAGE, EV_PLAYER, EV_VICTIM, TESTED_VALUES, Touch, Touches};
 use super::weights::blocks_of;
 use crate::control::{Control, Scope};
@@ -23,19 +24,6 @@ const MAX_WAIT_BELOW: u8 = 1;
 /// (with `Last Text ID`), in a rule for damage taken. A sequence at the
 /// third level may read nothing else.
 const DEEP_EVENT_VALUES: u32 = EV_PLAYER | EV_VICTIM | EV_DAMAGE;
-/// The events of the rules a chain of calls starts at, as bits: what the
-/// third level was read from. G11a to G11c read `Event Player` there from
-/// `Ongoing - Each Player` callers, G9 from a `Player Took Damage` rule;
-/// G11d read `Last Created Entity` there from an `Ongoing - Global` rule
-/// (`pastes/g11-depth3.ow`, rules "G11 caller" and "row 4: G11").
-const ROOT_EACH: u8 = 1;
-const ROOT_DAMAGE: u8 = 2;
-const ROOT_GLOBAL: u8 = 4;
-const ROOT_OTHER: u8 = 8;
-/// The roots a third-level `Event Player` read is known from.
-const PLAYER_ROOTS: u8 = ROOT_EACH | ROOT_DAMAGE;
-/// The roots a third-level `Last Created Entity` is known from.
-const ENTITY_ROOTS: u8 = ROOT_GLOBAL;
 const TESTED_EVENTS: &[&str] = &[
     "player_took_damage",
     "player_died",
@@ -45,6 +33,8 @@ const TESTED_EVENTS: &[&str] = &[
 /// Actions that decide where a sequence may run.
 pub struct Kinds {
     pub call: ActionId,
+    /// `Start Rule`: what it names is entered too (`roots`).
+    start: ActionId,
     pub brk: ActionId,
     /// Per subroutine, how far below it a wait is: 0 for none, 1 if it waits
     /// itself, 2 if it calls one that does, and so on (capped at
@@ -61,8 +51,8 @@ pub struct Kinds {
     /// Per subroutine, the longest chain of calls that reaches it, from a
     /// rule (1: a rule calls it), capped above `MAX_DEPTH`.
     depth_in: Vec<u8>,
-    /// Per subroutine, the events of the rules whose chains of calls reach
-    /// it (`ROOT_*` bits; 0 if no rule reaches it).
+    /// Per subroutine, the events of the rules whose chains of calls and
+    /// starts reach it (`roots::ROOT_*` bits; 0 if no rule reaches it).
     roots: Vec<u8>,
     /// What statements read and create of the `Last ...` and event values.
     pub touches: Touches,
@@ -81,6 +71,7 @@ impl Kinds {
         let c = catalog();
         Kinds {
             call: c.must_action("call_subroutine"),
+            start: c.must_action("start_rule"),
             brk: c.must_action("break"),
             wait_depth: Vec::new(),
             cond_ref: Vec::new(),
@@ -99,16 +90,20 @@ impl Kinds {
         let wait = [ctl.wait, ctl.wait_until];
         let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut from_rules: Vec<usize> = Vec::new();
-        let mut roots = vec![0u8; n];
         let mut wait_depth = vec![0u8; n];
         let mut cond_ref = vec![false; n];
         let mut sum = vec![Touch::default(); n];
+        let mut starts: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut roots = vec![0u8; n];
+        let mut open = p.mode_rules.is_some();
         for r in &p.rules {
             match r.event {
                 EventHeader::Subroutine(SubIdx(i)) if usize::from(i) < n => {
                     let i = usize::from(i);
                     let mut f = Flags::default();
                     scan_calls(p, &r.actions, self, &wait, &mut edges[i], &mut f);
+                    open |= f.unknown || f.open;
+                    starts[i] = std::mem::take(&mut f.starts);
                     if f.unknown || f.until {
                         wait_depth[i] = WAIT_CAP;
                     } else if f.waits {
@@ -124,8 +119,9 @@ impl Kinds {
                     let mut f = Flags::default();
                     let mut called = Vec::new();
                     scan_calls(p, &r.actions, self, &wait, &mut called, &mut f);
-                    for &j in called.iter().filter(|&&j| j < n) {
-                        roots[j] |= root_of(r);
+                    open |= f.unknown || f.open;
+                    for &j in called.iter().chain(&f.starts).filter(|&&j| j < n) {
+                        roots[j] |= roots::root_of(r);
                     }
                     from_rules.extend(called);
                 }
@@ -154,19 +150,6 @@ impl Kinds {
                     }
                     let other = sum[j];
                     changed |= sum[i].union(&other);
-                }
-            }
-        }
-        // The roots of a caller are its callees' roots too, to a fixed point.
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for i in 0..n {
-                for &j in &edges[i] {
-                    if roots[i] & !roots[j] != 0 {
-                        roots[j] |= roots[i];
-                        changed = true;
-                    }
                 }
             }
         }
@@ -207,7 +190,17 @@ impl Kinds {
         self.cond_ref = cond_ref;
         self.cyclic = cyclic;
         self.depth_in = d;
-        self.roots = roots;
+        let entries: Vec<Vec<usize>> = (0..n)
+            .map(|i| {
+                edges[i]
+                    .iter()
+                    .chain(&starts[i])
+                    .copied()
+                    .filter(|&j| j < n)
+                    .collect()
+            })
+            .collect();
+        self.roots = roots::finish(roots, &entries, open);
     }
 
     /// Whether every chain of calls that reaches rule `r` starts at a rule
@@ -218,7 +211,7 @@ impl Kinds {
             EventHeader::Subroutine(SubIdx(i)) => {
                 self.roots.get(usize::from(i)).copied().unwrap_or(0)
             }
-            _ => root_of(r),
+            _ => roots::root_of(r),
         };
         got != 0 && got & !allowed == 0
     }
@@ -230,6 +223,12 @@ impl Kinds {
         self.roots
             .get(i)
             .is_some_and(|&got| got != 0 && got & !PLAYER_ROOTS == 0)
+    }
+
+    /// The roots of each subroutine (`roots::ROOT_*` bits).
+    #[cfg(test)]
+    pub(super) fn roots(&self) -> &[u8] {
+        &self.roots
     }
 
     /// How deep calls reach `r`: 0 for a rule, 1 and more for the rule of a
@@ -427,6 +426,10 @@ struct Flags {
     waits: bool,
     /// A call whose target is not a plain reference: it could be anything.
     unknown: bool,
+    /// A `Start Rule` whose target is not a plain reference.
+    open: bool,
+    /// The subroutines `Start Rule` names.
+    starts: Vec<usize>,
     /// An `Abort If Condition ...` or `Loop If Condition ...`.
     conds: bool,
 }
@@ -459,24 +462,15 @@ fn scan_calls(
                     Some(i) => edges.push(i),
                     None => f.unknown = true,
                 }
+            } else if *id == k.start {
+                match callee(p, args) {
+                    Some(i) => f.starts.push(i),
+                    None => f.open = true,
+                }
             }
         }
         for b in blocks_of(s) {
             scan_calls(p, b, k, wait, edges, f);
         }
-    }
-}
-
-/// The `ROOT_*` bit of a rule that is not a subroutine's.
-fn root_of(r: &Rule) -> u8 {
-    let ident = match &r.event {
-        EventHeader::Global(e) | EventHeader::Player { event: e, .. } => catalog().event(*e).ident,
-        EventHeader::Subroutine(_) => return ROOT_OTHER,
-    };
-    match ident {
-        "ongoing_each_player" => ROOT_EACH,
-        "player_took_damage" => ROOT_DAMAGE,
-        "ongoing_global" => ROOT_GLOBAL,
-        _ => ROOT_OTHER,
     }
 }

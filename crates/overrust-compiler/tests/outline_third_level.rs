@@ -207,3 +207,40 @@ fn event_player_goes_three_calls_down_alone() {
         assert!(!r.contains("Victim"), "{r}");
     }
 }
+
+/// The review's Start Rule probes (of 9f7bde61, `probes/e_asym_startrule.ovr`
+/// and `probes/e_each_startrule.ovr`): an each-player rule runs `each`, a
+/// global rule runs `global`; `c` reads `Event Player` twice over and `a`
+/// and `b` call it.
+fn started(each: &str, global: &str) -> String {
+    format!(
+        "global g0: Number = 0;\nglobal g1: Number = 0;\n\
+         player pv: Number = 0;\nplayer pw: Number = 0;\n\
+         #[subroutine(player)]\nfn c() {{ {SEQ} {SEQ} g1 += 1; }}\n\
+         #[subroutine(player)]\nfn a() {{ c(); pv += 3; }}\n\
+         #[subroutine(player)]\nfn b() {{ c(); pw += 1; }}\n\
+         rule \"Re\"{EACH_SRC} {{ {each} wait(1); loop_if_condition_is_true(); }}\n\
+         rule \"Rs\" {{ g0 += 1; {global} }}\n"
+    )
+}
+
+fn c_lifted(src: &str) -> bool {
+    subroutine_rule(&output(src), "c").contains("Call Subroutine(_outline")
+}
+
+#[test]
+fn a_subroutine_a_global_rule_starts_keeps_event_player_at_two() {
+    // Only each-player chains reach `c`: it goes three calls down.
+    assert!(c_lifted(&started("a(); a(); b(); b();", "")));
+    // A global rule starts `b`, which calls `c` (e_asym_startrule).
+    assert!(!c_lifted(&started(
+        "a(); a();",
+        "start_rule(b, DoNothing);"
+    )));
+    // A global rule starts `a`, which the each-player rule also calls
+    // (e_each_startrule).
+    assert!(!c_lifted(&started(
+        "a(); a(); b(); b();",
+        "start_rule(a, DoNothing);"
+    )));
+}

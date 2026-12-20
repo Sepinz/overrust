@@ -79,6 +79,7 @@
 
 pub mod inline;
 pub(crate) mod kinds;
+mod roots;
 pub(crate) mod touch;
 pub(crate) mod weights;
 
