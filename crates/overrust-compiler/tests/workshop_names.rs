@@ -242,12 +242,18 @@ fn two_fields_whose_variables_would_share_a_name_have_a_name_each() {
         (
             "struct S { größe: Number, grße: Number }\nglobal v: S = S { größe: 1, grße: 2 };\n\
              rule \"R\" { wait(0.1); v.größe += 1; small_message(all_players(), format!(\"{} {}\", v.größe, v.grße)); }\n",
-            ["v_gre", "v_gre_2"],
+            vec!["v_gre", "v_gre_2"],
+        ),
+        // A third: `_2` is taken, so `_3`.
+        (
+            "struct S { größe: Number, grße: Number, gröe: Number }\nglobal v: S = S { größe: 1, grße: 2, gröe: 3 };\n\
+             rule \"R\" { wait(0.1); v.größe += v.gröe; small_message(all_players(), format!(\"{} {}\", v.größe, v.grße)); }\n",
+            vec!["v_gre", "v_gre_2", "v_gre_3"],
         ),
         (
             "struct P { b: Number }\nstruct Q { a_b: Number }\nglobal v_a: P = P { b: 1 };\nglobal v: Q = Q { a_b: 2 };\n\
              rule \"R\" { wait(0.1); v.a_b += 1; small_message(all_players(), format!(\"{} {}\", v_a.b, v.a_b)); }\n",
-            ["v_a_b", "v_a_b_2"],
+            vec!["v_a_b", "v_a_b_2"],
         ),
     ] {
         for opts in [Options::default(), size()] {
