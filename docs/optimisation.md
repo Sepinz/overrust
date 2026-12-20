@@ -67,6 +67,23 @@ shrinks by one element (776 to 775); the generated 1,000-rule workload,
 which repeats its shapes, by 40%. The default goal's output does not
 change.
 
+The third level that G11 read (below) takes 3,163 more elements from 25
+of the 48 corpus programs (560,362 to 557,199, -0.56%; none larger), in
+the outlined subroutines and the automatic ones alike. Allowing it only
+where every chain of calls starts at the events the sittings read it
+from (review of 3b51e34a) costs 512 of the 3,688 a lift from any player
+or subroutine rule took (11 programs, the most 471 elements in one); the
+`Last Created Entity` part of that limit costs none. Leaving out what a
+`Start Rule` reaches (re-reviews of 9f7bde61 and 156345f0) costs 13 more
+(4 programs, at most 7 in one). Work was measured for
+the wider lift, against the size goal's output before, with the rc.6
+meter (`overrust cost`, 42 programs rated at 60 and 130 s, 39 at 300 s):
+-0.007% summed at each horizon, 9 programs doing more and 5 less, the
+most +0.64% in the program that now keeps its 471 elements; it was not
+measured again for the narrower one. No in-repo program changes with
+it. Each changed corpus output behaves as the one before in `overrust
+compare` (60 s, all scenarios and bots).
+
 What does not move into a subroutine, and why:
 
 * a `Wait`, `Wait Until`, `Abort*`, `Loop*`, `Skip*` or `Continue`
@@ -110,9 +127,29 @@ What does not move into a subroutine, and why:
   subroutines counted. Three levels is what G9 ran, and only in one rule for
   damage taken reading `Event Player`, `Victim`, `Event Damage` and `Last
   Text ID`: a sequence moves to the third level only if it reads nothing, or
-  reads no more than those, in such a rule; otherwise two levels is the
-  limit. This is what keeps `--goal size` at 3.0% (3.6% with depth 3 for
-  `Event Player` reads too; G11 asks for that);
+  reads no more than those, in such a rule. G11 (2026-12-17, game
+  2.26.0.1, 4 PASS 0 FAIL) read two more there, and they are allowed as
+  its registered decision says, and only from the events it read them
+  from: a sequence whose only event value is `Event Player`, touching no
+  `Last ...` value, when every chain of calls to it starts at an `Ongoing
+  - Each Player` rule (G11a to G11c: read at levels 1 to 3, written
+  through at level 3, by three such callers in one tick and after waits)
+  or a `Player Took Damage` rule (G9's event); and one that reads no event
+  value and touches `Last Created Entity` alone, in a program that makes
+  that kind with `Create Effect` only, when every chain starts at an
+  `Ongoing - Global` rule (G11d, both ways, from such a rule). A
+  subroutine some global rule or other player event reaches keeps two
+  levels, as does every other sequence. A chain is a chain of `Call
+  Subroutine`s. A subroutine a `Start Rule` reaches, from any event, and
+  everything it calls, is not lifted: the sitting read the third level
+  through calls only, not how a start counts toward the depth nor what
+  `Event Player` or `Last Created Entity` is after one. A call or start
+  whose target is not a plain name, and a test's build (whose test rules
+  may call any subroutine), turn the G11 lifts off for every subroutine. Automatic subroutines follow the same
+  rule for `Event Player`: three calls deep only for a subroutine
+  every chain to which starts at an each-player or damage-taken rule
+  (evidence: `sitting-2026-12-17/NOTES.md` row 5, `pastes/g11-depth3.ow`;
+  `tests/outline_third_level.rs`);
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is 1,024 by the patch notes of 2020-02-25,
@@ -461,6 +498,92 @@ unchanged; `h15_flags` -26.8%, now -14.6%). That hoisting is the
 its own, with `h11_arena` as its adverse case. Deciding over 60 s costs
 compile time: the most for one corpus program is 1.56 s (0.17 s before).
 The one corpus program that does 5.5% more does so with the old flag too.
+
+## Temporaries under `--goal size` (Phase III, M3)
+
+Three passes of `--goal size` alone, each turned off by
+`--no-opt=<name>` and reported by `overrust explain`. None runs under the
+default or speed goal, a numeric `--goal`, or the fallback of a program
+over the element limit (W0502): they run on the program before the
+fallback is known, at the goal asked for, and the fallback optimises the
+finished program again without them, so its temporaries are the default
+goal's (`tests/size_fallback.rs`). Each adds no element and no variable.
+
+**`dead-temp`** removes every assignment of a local that nothing reads.
+`let _ = top(|| ..)` inlines `std::entity`'s text maker, whose id is set
+to Null and, if the text was made, to `Last Text ID`, around an `If`: both
+assignments go, and the `If` if that leaves it empty. A local is one
+variable of one rule until allocation, so no read anywhere means none on
+any path, whatever `If`, `Else`, loop, `Break` or wait lies between. Kept:
+a subroutine's parameter or result, a local a re-evaluating action reads,
+a `For` variable or any other mention that is not an assignment, every
+assignment of a local one of whose assignments draws a random value, an
+`If` any of whose conditions (an `else if`'s too) draws one, and the rules
+that jump by counting (`Skip`, `Skip If`). Keeping the draws is a choice,
+not a rule: base `inline-locals` already drops a dead `let x =
+random_integer(..)`. It keeps the simulator's seeded draws in step, so
+`overrust compare` still shows whether the rest is the same.
+
+**`copy-coalesce`** writes a local's value straight to the variable it is
+copied to: `t = ..; If(..); t = ..; End; line_id = t;` becomes the same
+with `line_id` for `t`, and the copy goes. Only when `t` is read by that
+copy alone and only ever written by whole `Set`s, the copy is a whole
+`Set` of a declared variable of the same scope (of the event player, for a
+player one), the first write of `t` is a statement of the copy's block
+(so every path to the copy writes `line_id` as it wrote `t`), every write
+of `t` lies between the two, and that region holds assignments, `If`s and
+the creating and destroying of texts, effects and icons only (no wait,
+loop, jump, call, `Start Rule`, or anything that could run another rule
+at once) and neither reads nor names `line_id`. Not in a subroutine's
+rule, nor in a rule that jumps by counting.
+
+**`tmp-forward`** writes a temporary's value where the next statement
+reads it: `t = E; A(.. t ..)` becomes `A(.. E ..)` when `t` is dead after
+`A`. Hoisting makes this shape (`Event Player._tmp0 = Attacker;
+Global._hoist3 = Event Player._tmp0;`). It runs on the allocated program,
+after the optimiser, so it knows temporaries by their variables: those
+that only pooled locals use, never a user's variable, even one named
+`_tmp0`. `E` must draw no random value and not read `t`; `A` must read
+`t` exactly once in its own arguments or its `If` condition, not inside a
+value evaluated per element (`Filtered Array` and kin), and must not be an
+action that keeps re-evaluating its arguments. Dead after means: on every
+path forward a whole `Set` of `t` comes before any read, or the rule ends.
+An `If` kills `t` only if every block does and it has an `Else` (a write
+in the `Else` alone, or in the `If` without an `Else`, does not); a
+`Break`, `Continue`, `Skip`, `Skip If`, `Abort`, `Loop`, condition action,
+`Call Subroutine` or `Start Rule` stops the scan, and so does a later loop
+that names `t`; a scan reaching the end of a loop's body goes on at its
+top, as the next pass does, where `t` must be written before any read and
+the loop's head must not name it. Not in subroutine rules nor rules that
+jump by counting.
+
+The three are Session 2's measured proposals, implemented from its
+specification of the guards, with the defects it reported (a write in an
+`Else`, a write before a `Break`, taken as kills) guarded and tested.
+
+Measured against 30e4938f (2026-12-20), whose output is f8f703eb's:
+
+| | `dead-temp` | `copy-coalesce` | `tmp-forward` |
+|---|---|---|---|
+| 414 in-repo files: elements saved (programs) | 152 in 6 | 137 in 8 | 30 in 6 |
+| 48 corpus programs | none changes | none changes | none changes |
+
+Together, in-repo at `--goal size`: 16 outputs change, 25,080 elements to
+24,761 (-319), and their summed work at 60 s falls from 58,457 to 57,982
+units (-0.8%); none does more work. Every changed output was run against
+the one before with `overrust compare --seconds 60 --scenario all,bots`:
+the same behaviour, except the demo sketch
+(`docs/rfcs/sketches/demo/main.ovr`), where the parameter `at` of
+`place_hill`, whose variable the old output also used as a temporary for
+text ids, ends with another value in `duel`. Against the source, as
+`compare` reads it, both outputs behave the same in every world. The
+largest single saving is `verify/lib/diff/ui_text.ovr`, 266 to 163.
+No corpus program has a shape any of the three takes.
+Compile CPU of the corpus, summed (median of 3, 30e4938f against this
+change): `--goal size` 4.78 s and 4.87 s (4.94 s in a second run); the
+default goal 3.48 s and 3.42 s (median of 5; the runs overlap), speed
+4.28 s and 4.19 s. The default and speed goals' outputs of the corpus and
+of the 414 in-repo files are byte for byte what they were.
 
 ## `event-filter` (O3)
 

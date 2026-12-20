@@ -48,6 +48,7 @@ mod stitch;
 pub mod strmerge;
 mod substitute;
 mod tables;
+mod temps;
 pub mod types;
 mod unique;
 mod unnest;
@@ -579,9 +580,7 @@ fn compile_full(
             opts.experimental.with_passes(opts.passes),
         );
     }
-    if opts.optimize && opts.passes.inline_locals() {
-        substitute::substitute_single_use(&mut lowered);
-    }
+    temps::locals(&mut lowered, &opts);
     timings.optimize = t.elapsed();
 
     check_event_values(&lowered, &mut diags);
@@ -606,7 +605,12 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(&mut prog, &opts, &mut diags, true);
+    let whole = finish_passes(
+        &mut prog,
+        &opts,
+        &mut diags,
+        Some(&temps::pooled(&lowered, &opts)),
+    );
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
@@ -1192,7 +1196,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(&mut prog, &opts, &mut diags, false);
+    let whole = finish_passes(&mut prog, &opts, &mut diags, None);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1288,34 +1292,33 @@ fn nest_out(
 
 /// The passes from the allocated program to the final IR: optimised for
 /// the goal, array functions nested out, the `Skip If` forms. The result is
-/// the program before outlining, if it was outlined.
+/// the program before outlining, if it was outlined. `pooled`: a program
+/// from source (its types known), and its pooled temporaries.
 fn finish_passes(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
 ) -> Option<overrust_workshop::Program> {
+    let types = pooled.is_some();
     let (nested, whole) = if opts.optimize {
         optimize_within_limit(prog, opts, diags, types)
     } else {
         (None, None)
     };
+    if let Some(t) = pooled {
+        temps::forward_in(prog, opts, t);
+    }
     // Last, whatever put an array function inside another's closure there.
     nest_out(prog, nested, diags, types);
     unnest::verify(prog, diags);
     nulldestroy::run(prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && skip_ifs(opts) {
+    if opts.optimize && skipif::wanted(opts) {
         skipif::run(prog);
     }
     whole
-}
-
-/// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
-/// size` (the user's goal, not the fallback of a program over the limit).
-fn skip_ifs(opts: &Options) -> bool {
-    opts.experimental.skip_if || opts.goal == goal::Goal::Size
 }
 
 /// The program as it was before outlining, finished as the output is, for
@@ -1332,7 +1335,7 @@ fn finish_whole(
     unnest::unnest(&mut prog, &mut Diagnostics::new(), types);
     nulldestroy::run(&mut prog);
     prog.omit_trailing_end = !opts.portable;
-    if skip_ifs(opts) {
+    if skipif::wanted(opts) {
         skipif::run(&mut prog);
     }
     prog

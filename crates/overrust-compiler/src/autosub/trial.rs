@@ -64,7 +64,8 @@ fn trial(
         analysis: analysis::Level::Default,
         ..*opts
     };
-    let whole = crate::finish_passes(&mut prog, &on, &mut diags, true);
+    let pooled = crate::temps::pooled(&lowered, opts);
+    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled));
     limits(&prog, &lowered, &mut diags);
     let whole = whole.unwrap_or_else(|| prog.clone());
     findings(&whole, &lowered, opts, &mut diags);
@@ -92,9 +93,7 @@ fn lowered(
             opts.experimental.with_passes(opts.passes),
         );
     }
-    if opts.optimize && opts.passes.inline_locals() {
-        crate::substitute::substitute_single_use(&mut lowered);
-    }
+    crate::temps::locals(&mut lowered, opts);
     crate::check_event_values(&lowered, diags);
     crate::leftcheck::run(&lowered, int, diags);
     if diags.has_errors() {

@@ -259,9 +259,9 @@ fn a_subroutine_that_waits_recurses_or_tests_the_rule_s_conditions_does_not_fit(
 #[test]
 fn a_new_call_that_takes_one_made_before_too_deep_refuses_the_set() {
     // `g`, made before, reads `Event Player`; `h`, new, calls it: under `x`
-    // `g` is three calls deep, past what G9 read for a rule of every player.
+    // `g` is three calls deep, past two, which is all a global rule has.
     let text = "variables { global: 0: a player: 0: a } subroutines { 0: x 1: g 2: h }\n\
-        rule(\"r\") { event { Ongoing - Each Player; All; All; } actions { Call Subroutine(x); } }\n\
+        rule(\"r\") { event { Ongoing - Global; } actions { Call Subroutine(x); } }\n\
         rule(\"x\") { event { Subroutine; x; } actions { Call Subroutine(h); Call Subroutine(h); } }\n\
         rule(\"h\") { event { Subroutine; h; } actions { Global.a += 1; Call Subroutine(g); Call Subroutine(g); } }\n\
         rule(\"g\") { event { Subroutine; g; } actions { Event Player.a += 1; } }\n";
@@ -271,6 +271,32 @@ fn a_new_call_that_takes_one_made_before_too_deep_refuses_the_set() {
     assert_eq!(misfits(&low, &p, &[0], 0), Some(vec![0]));
     // `h` new fits, but the set does not.
     assert_eq!(misfits(&low, &p, &[1], 0), None);
+    // `Event Player` alone, in a rule of every player, three calls deep:
+    // what G11 read (2026-12-17). Both fit.
+    let each = text.replace("Ongoing - Global;", "Ongoing - Each Player; All; All;");
+    let p = workshop(&each);
+    assert_eq!(misfits(&low, &p, &[0], 0), Some(Vec::new()));
+    assert_eq!(misfits(&low, &p, &[1], 0), Some(Vec::new()));
+    // From a rule for damage taken (G9's event) too; not from a death,
+    // which no sitting read three calls down, nor when a global rule
+    // reaches `x` beside the each-player one.
+    let damage = text.replace("Ongoing - Global;", "Player Took Damage; All; All;");
+    assert_eq!(misfits(&low, &workshop(&damage), &[1], 0), Some(Vec::new()));
+    let died = text.replace("Ongoing - Global;", "Player Died; All; All;");
+    assert_eq!(misfits(&low, &workshop(&died), &[1], 0), None);
+    let mixed = format!(
+        "{each}rule(\"q\") {{ event {{ Ongoing - Global; }} actions {{ Call Subroutine(x); }} }}\n"
+    );
+    assert_eq!(misfits(&low, &workshop(&mixed), &[1], 0), None);
+    // A fourth level, through `y`: the set does not do.
+    let four = each
+        .replace("1: g 2: h }", "1: g 2: h 3: y }")
+        .replace(
+            "actions { Call Subroutine(h); Call Subroutine(h); } }",
+            "actions { Call Subroutine(y); Call Subroutine(y); } }\n\
+             rule(\"y\") { event { Subroutine; y; } actions { Call Subroutine(h); Call Subroutine(h); } }",
+        );
+    assert_eq!(misfits(&low, &workshop(&four), &[1], 0), None);
 }
 
 #[test]

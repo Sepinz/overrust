@@ -94,6 +94,37 @@ version may change the language.
   `Is Alive(p) == False`, at no element cost. `--no-opt=de-morgan` turns
   it off, and `--no-opt=filter-split` the speed goal's filter-split. None
   of the 159 in-repo programs changes.
+* **`--goal size` drops temporaries it does not need** (M3): `dead-temp`
+  removes the assignments of a local nothing reads (the id `let _ =
+  top(..)` keeps), `copy-coalesce` writes a value straight to the
+  variable a temporary was copied to, and `tmp-forward` writes a
+  temporary's value where the next statement reads it once (the shape
+  hoisting leaves). Each refuses what could change behaviour: a random
+  draw, a wait, call, loop or jump in the way, a read on any later path
+  (a write in an `Else` alone, or before a `Break`, is no kill), a
+  subroutine's rule, a rule that jumps by counting, a user's variable
+  (even one named `_tmp0`). In-repo, 16 outputs change: 319 elements
+  fewer (152, 137 and 30), 0.8% less work at 60 s, none more; every
+  change behaves the same in the simulator (the demo sketch's
+  parameter variable, also used as a temporary before, ends with another
+  value). No corpus program changes. Each turns off with
+  `--no-opt=<name>`; the default and speed goals are byte for byte what
+  they were (docs/optimisation.md, "Temporaries under `--goal size`").
+* **`--goal size` takes the third call level G11 read in game**
+  (2026-12-17): outlining and automatic subroutines may now put a
+  sequence reading `Event Player` alone three calls deep where every
+  chain of calls starts at an `Ongoing - Each Player` or `Player Took
+  Damage` rule (the events G11 and G9 read it from; nothing a `Start
+  Rule` reaches, which no sitting read), and one touching
+  `Last Created Entity` alone (made by `Create Effect`) where every chain
+  starts at an `Ongoing - Global` rule (G11d's). On the corpus 3,163
+  elements fewer in 25 of 48 programs (-0.56%, none larger); limiting
+  the roots so cost 512 of the 3,688 a lift from any player or subroutine
+  rule took, and leaving out what a `Start Rule` reaches 13 more. Work, measured for that wider lift: -0.007% summed at 60,
+  130 and 300 s, 9 programs doing more, the most +0.64% (in a program the
+  limit now leaves as it was). No in-repo output changes. The default
+  and speed goals' outputs are unchanged. Every changed corpus output
+  behaves as before in `overrust compare` (60 s, all scenarios and bots).
 
 ### Changed
 

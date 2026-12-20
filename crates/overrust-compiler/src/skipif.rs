@@ -56,6 +56,12 @@ fn ordered() -> bool {
 }
 
 /// Rewrites `prog`; returns how many `If`s became a `Skip If`.
+/// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
+/// size` (the user's goal, not the fallback of a program over the limit).
+pub(crate) fn wanted(opts: &crate::Options) -> bool {
+    opts.experimental.skip_if || opts.goal == crate::goal::Goal::Size
+}
+
 pub fn run(prog: &mut Program) -> u32 {
     let sp = Special::get();
     let flip = ordered();
