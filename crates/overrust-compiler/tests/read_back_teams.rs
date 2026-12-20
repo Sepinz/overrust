@@ -135,3 +135,137 @@ fn what_the_compiler_writes_reads_back_in_english_and_another_language() {
         assert!(!d.has_errors(), "{:?}\n{text}", d.list);
     }
 }
+
+/// The diagnostics of reading `text`, and the program.
+fn read(text: &str) -> (overrust_workshop::Program, Vec<String>) {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    let codes = d.list.iter().map(|x| x.code.to_string()).collect();
+    (p, codes)
+}
+
+/// The Workshop names of the values holding the constants of the first
+/// action's comparison (`If(a == b)`), left then right.
+fn kinds_compared(p: &overrust_workshop::Program) -> Vec<&'static str> {
+    use overrust_workshop::ir::{Expr, Stmt};
+    let cat = overrust_catalog::catalog();
+    let Stmt::If { cond, .. } = &p.rules[0].actions[0] else {
+        panic!("an If");
+    };
+    let Expr::Value(_, cmp) = p.expr(*cond) else {
+        panic!("a comparison");
+    };
+    [cmp[0], cmp[2]]
+        .iter()
+        .map(|&e| match p.expr(e) {
+            Expr::Value(v, _) => cat.value(*v).wname,
+            _ => "?",
+        })
+        .collect()
+}
+
+#[test]
+fn a_name_of_two_kinds_takes_the_kind_it_is_compared_with() {
+    // `Practice Range` and `Junkenstein's Revenge` are maps and game modes.
+    for (a, b, want) in [
+        (
+            "Practice Range",
+            "Current Game Mode",
+            ["Game Mode", "Current Game Mode"],
+        ),
+        (
+            "Current Game Mode",
+            "Practice Range",
+            ["Current Game Mode", "Game Mode"],
+        ),
+        (
+            "Junkenstein's Revenge",
+            "Current Map",
+            ["Map", "Current Map"],
+        ),
+        ("Practice Range", "Map(Hanamura)", ["Map", "Map"]),
+    ] {
+        let (p, codes) = read(&rule(&format!("\t\tIf({a} == {b});\n\t\tEnd;\n"), ""));
+        assert!(
+            !codes.iter().any(|c| c.starts_with('E')),
+            "{a} == {b}: {codes:?}"
+        );
+        assert!(codes.iter().any(|c| c == "W0707"), "{a} == {b}: {codes:?}");
+        assert_eq!(kinds_compared(&p), want, "{a} == {b}");
+    }
+}
+
+#[test]
+fn a_team_name_compared_with_a_color_is_a_color() {
+    for (a, b) in [("Team 1", "Color(Red)"), ("Color(Red)", "Team 2")] {
+        let (p, codes) = read(&rule(&format!("\t\tIf({a} == {b});\n\t\tEnd;\n"), ""));
+        assert!(!codes.iter().any(|c| c.starts_with('E')), "{codes:?}");
+        // Read as the colour, with the warning that says so.
+        assert!(codes.iter().any(|c| c == "W0707"), "{a} == {b}: {codes:?}");
+        assert_eq!(kinds_compared(&p), ["Color", "Color"], "{a} == {b}");
+    }
+    // Compared with a team, or with what has no kind, a team.
+    for b in ["Team Of(Event Player)", "Global.x", "Team 2"] {
+        let (p, codes) = read(&rule(&format!("\t\tIf(Team 1 == {b});\n\t\tEnd;\n"), ""));
+        assert!(codes.is_empty(), "{b}: {codes:?}");
+        assert_eq!(kinds_compared(&p)[0], "Team", "{b}");
+    }
+}
+
+#[test]
+fn a_name_of_two_kinds_nothing_decides_is_refused_where_a_bool_is_expected() {
+    for text in [
+        rule("\t\tIf(Practice Range == Global.x);\n\t\tEnd;\n", ""),
+        rule(
+            "\t\tIf(Practice Range == Junkenstein's Revenge);\n\t\tEnd;\n",
+            "",
+        ),
+        rule("\t\tIf(Practice Range);\n\t\tEnd;\n", ""),
+    ] {
+        let e = errors(&text);
+        assert!(e.iter().any(|e| e.contains("E0700")), "{e:?}\n{text}");
+    }
+    // Where the place expects a kind of constant, only that kind.
+    let text = rule(
+        "\t\tGlobal.x = Map(Practice Range) == Practice Range;\n",
+        "",
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    let text = rule("\t\tGlobal.x = Team Score(White);\n", "");
+    assert!(
+        errors(&text)
+            .iter()
+            .any(|e| e.contains("unknown value `White`")),
+        "{:?}",
+        errors(&text)
+    );
+}
+
+#[test]
+fn the_compiler_writes_no_bare_name_it_cannot_read_back() {
+    // Teams are written bare; maps, game modes and colours in their value.
+    let src = "global t: Team = Team::Team2;\nglobal c: Color = Color::Red;\n\
+               global m: Map = Map::PracticeRange;\nglobal g: GameMode = GameMode::PracticeRange;\n\
+               global cnt: Number;\nrule \"r\" {\n\
+               if Team::Team1 == t { cnt += 1; }\n\
+               if t != Team::Team2 { cnt += 1; }\n\
+               if Color::Team1 == c { cnt += 2; }\n\
+               if Map::PracticeRange == m { cnt += 3; }\n\
+               if GameMode::PracticeRange == g { cnt += 4; }\n\
+               if GameMode::JunkensteinsRevenge == current_game_mode() { cnt += 5; }\n}\n";
+    let out = compile_str("p.ovr", src, Options::default())
+        .0
+        .output
+        .expect("compiles");
+    assert!(out.contains("If(Team 1 == Global.t)"), "{out}");
+    for wrapped in [
+        "Color(Team 1)",
+        "Map(Practice Range)",
+        "Game Mode(Practice Range)",
+        "Game Mode(Junkenstein's Revenge)",
+    ] {
+        assert!(out.contains(wrapped), "{wrapped}\n{out}");
+    }
+    let (_, codes) = read(&out);
+    assert!(codes.is_empty(), "{codes:?}\n{out}");
+}

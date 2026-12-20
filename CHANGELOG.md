@@ -174,9 +174,17 @@ version may change the language.
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
   every reading of Workshop text refused ("unknown value `Team 1`"): a
   bare constant in a Bool place was looked up only among Bool constants.
-  It is now looked up by the place's kind first, then by any kind. Teams
-  were the only constants written bare; Workshop text in a marked
-  language reads back too (tests/read_back_teams.rs).
+  A place that expects a kind of constant still takes only that kind;
+  elsewhere a name of one kind is read as that kind. The four names of two
+  kinds (`Team 1` and `Team 2`, a team or a colour; `Practice Range` and
+  `Junkenstein's Revenge`, a map or a game mode) take the kind of what
+  they are compared with where that is known
+  (`Practice Range == Current Game Mode` is a game mode,
+  `Team 1 == Color(Red)` a colour, with W0707), else a team name is a
+  team, as the game and the compiler write it; a map or mode name nothing
+  decides is still E0700 where a Bool is expected. Teams were the only
+  constants the compiler writes bare; Workshop text in a marked language
+  reads back too (tests/read_back_teams.rs).
 * **W0102 no longer reports a call that runs actions and returns a value**
   (`s.hit();` where `hit` changes `s` and returns the count). A call whose
   result is dropped and that runs no action is still reported.

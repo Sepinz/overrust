@@ -24,6 +24,8 @@ use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Span};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
+mod constants;
+
 /// Parses Workshop text whose first byte has global offset `base`.
 /// Errors go to `diags`; the program returned holds whatever parsed.
 pub fn parse_workshop(src: &str, base: u32, diags: &mut Diagnostics) -> Program {
@@ -149,6 +151,7 @@ fn read_in(
         reading: Reading::default(),
         rule_reading: RuleReading::default(),
         rule_bare: Default::default(),
+        pending: Vec::new(),
         errors: 0,
         nest: 0,
         fits: FxHashMap::default(),
@@ -546,6 +549,9 @@ struct Parser<'a, 'd> {
     /// Where the rule being read has a bare legacy constant (`White`), by
     /// position: a place read twice counts once.
     rule_bare: std::collections::BTreeSet<u32>,
+    /// Bare names of two kinds of constant, waiting for a comparison to
+    /// tell which (`constants`).
+    pending: Vec<constants::Pending>,
     errors: u32,
     /// Calls being read inside one another (bounds recursion).
     nest: u32,
@@ -1702,7 +1708,10 @@ impl<'a, 'd> Parser<'a, 'd> {
     // -------------------------------------------------------- expressions
 
     fn expr(&mut self, ty: Option<Ty>) -> R<ExprId> {
-        self.ternary(ty, 0)
+        let mark = self.pending.len();
+        let e = self.ternary(ty, 0);
+        self.settle_from(mark);
+        e
     }
 
     fn ternary(&mut self, ty: Option<Ty>, depth: u32) -> R<ExprId> {
@@ -1754,7 +1763,10 @@ impl<'a, 'd> Parser<'a, 'd> {
             let rhs = self.binary(next, None, depth + 1)?;
             lhs = match kind {
                 BinKind::Value(v) => self.b.binary(v, lhs, rhs),
-                BinKind::Cmp(op) => self.compare(lhs, op, rhs),
+                BinKind::Cmp(op) => {
+                    let (l, r) = self.compared(lhs, rhs);
+                    self.compare(l, op, r)
+                }
             };
         }
         Ok(lhs)
@@ -2119,146 +2131,33 @@ impl<'a, 'd> Parser<'a, 'd> {
                 }
             };
         }
-        // The longest name wins, whatever its class (as English joins
-        // words while they begin any name): `Team 1` is the constant, not
-        // the value `Team` followed by `1`.
-        // A clash of names in a class that loses is no error.
-        let value = self.longest(|k| rd.value(k)).map(|(n, _)| (n, None));
-        // The expected type may be the whole expression's, of which this
-        // name is only the left operand (`Team 1 == Team 1` where a Bool
-        // is expected): a constant of another kind is read too.
-        let best = self
-            .longest_constant(rd, value, wanted_kind(ty))
-            .or_else(|| self.longest_constant(rd, value, None));
-        let kinds = self.constant_kinds();
-        let Some((n, kind)) = best else {
+        let value = self.longest(|k| rd.value(k)).map(|(n, _)| n);
+        if let Some(c) = self.constant_in(rd, value, ty) {
+            return c;
+        }
+        let Some(n) = value else {
             let w = self.word_here();
             return Err(self.error(format!("unknown value `{w}` in {}", rd.lang().code)));
         };
-        let Some(i) = kind else {
-            let ids = self.longest(|k| rd.value(k)).map_or(&[][..], |f| f.1);
-            let ids = self.fitting(
-                1,
-                n,
-                ids,
-                |p, id| p.cat.value(id).params.len(),
-                |p, id, sp| {
-                    let e = p.value_call(id, sp, depth)?;
-                    match p.b.get(e) {
-                        Expr::Value(_, args) => {
-                            let args = args.clone();
-                            Ok(p.kinds_fit(&p.cat.value(id).params, &args))
-                        }
-                        _ => Ok(true),
+        let ids = self.longest(|k| rd.value(k)).map_or(&[][..], |f| f.1);
+        let ids = self.fitting(
+            1,
+            n,
+            ids,
+            |p, id| p.cat.value(id).params.len(),
+            |p, id, sp| {
+                let e = p.value_call(id, sp, depth)?;
+                match p.b.get(e) {
+                    Expr::Value(_, args) => {
+                        let args = args.clone();
+                        Ok(p.kinds_fit(&p.cat.value(id).params, &args))
                     }
-                },
-            );
-            let (id, sp) = self.take(n, &ids, |i| cat.value(i).wname)?;
-            return self.value_call(id, sp, depth);
-        };
-        {
-            let (wrap, e) = kinds[i];
-            let en = cat.enum_(e);
-            let ids = self.longest(|k| rd.variant(e, k)).map_or(&[][..], |f| f.1);
-            let (v, sp) = self.take(n, ids, |v| en.variants[v as usize].wname)?;
-            if i > 0 {
-                self.rule_bare.insert(sp.lo);
-                let w = rd.lang().value(wrap).unwrap_or(cat.value(wrap).wname);
-                let name = rd.lang().variant(e, v);
-                self.diags.push(Diagnostic::warning(
-                    "W0707",
-                    format!(
-                        "`{name}` without `{w}(...)`, as older exports wrote it: read as `{w}({name})`"
-                    ),
-                    sp,
-                ));
-            }
-            let lit = self.b.literal(e, v);
-            Ok(self.b.value(wrap, &[lit]))
-        }
-    }
-
-    /// The values that hold the constants a program may write bare, with
-    /// their enums. Only the first (teams) is written bare by the game.
-    fn constant_kinds(&self) -> [(overrust_catalog::ValueId, overrust_catalog::EnumId); 6] {
-        let s = self.special();
-        [
-            (s.team, s.team_enum),
-            (s.color, s.color_enum),
-            (s.button, s.button_enum),
-            (s.hero, s.hero_enum),
-            (s.map, s.map_enum),
-            (s.game_mode, s.game_mode_enum),
-        ]
-    }
-
-    /// The longest of `best` (a value's name) and the constants at the
-    /// current token, in another language: its length in tokens and, for
-    /// a constant, its index in [`Self::constant_kinds`]. With `wanted`,
-    /// only constants of that type.
-    fn longest_constant(
-        &self,
-        rd: &'d Reader,
-        mut best: Option<(usize, Option<usize>)>,
-        wanted: Option<BaseTy>,
-    ) -> Option<(usize, Option<usize>)> {
-        for (i, (wrap, e)) in self.constant_kinds().into_iter().enumerate() {
-            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t) {
-                continue;
-            }
-            let Some((n, _)) = self.longest(|k| rd.variant(e, k)) else {
-                continue;
-            };
-            if best.is_none_or(|b| n > b.0) {
-                best = Some((n, Some(i)));
-            }
-        }
-        best
-    }
-
-    /// The kind of constant named `name`, as an index in
-    /// [`Self::constant_kinds`] and the variant. With `wanted`, only
-    /// constants of that type.
-    fn constant_named(&self, name: &str, wanted: Option<BaseTy>) -> Option<(usize, u16)> {
-        let kinds = self.constant_kinds();
-        kinds.into_iter().enumerate().find_map(|(i, (wrap, e))| {
-            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t) {
-                return None;
-            }
-            Some((i, self.cat.enum_(e).variant_by_wname(name)?))
-        })
-    }
-
-    /// A constant written without its value: `All Teams` (as the game
-    /// writes teams), or `White` and `Interact` (as older exports wrote
-    /// `Color(White)` and `Button(Interact)`). Read as the value holding
-    /// it. Where the type expected is known, the matching kind is tried
-    /// first, so `Assault` is a map or a mode as the place requires. The
-    /// type may be the whole expression's, of which the constant is only
-    /// the left operand (`Team 1 == Team 1` where a Bool is expected), so
-    /// a constant of another kind is read too.
-    fn bare_constant(&mut self, name: &str, ty: Option<Ty>, sp: Span) -> R<ExprId> {
-        let found = self
-            .constant_named(name, wanted_kind(ty))
-            .or_else(|| self.constant_named(name, None));
-        if let Some((i, v)) = found {
-            let (wrap, e) = self.constant_kinds()[i];
-            if i > 0 {
-                self.rule_bare.insert(sp.lo);
-                self.diags.push(Diagnostic::warning(
-                    "W0707",
-                    format!(
-                        "`{name}` without `{}(...)`, as older exports wrote it: read as `{}({name})`",
-                        self.cat.value(wrap).wname,
-                        self.cat.value(wrap).wname
-                    ),
-                    sp,
-                ));
-            }
-            let lit = self.b.literal(e, v);
-            return Ok(self.b.value(wrap, &[lit]));
-        }
-        Err(self.error_at(sp, format!("unknown value `{name}`")))
+                    _ => Ok(true),
+                }
+            },
+        );
+        let (id, sp) = self.take(n, &ids, |i| cat.value(i).wname)?;
+        self.value_call(id, sp, depth)
     }
 
     /// Arguments after `(` up to `)`, then defaults for any left out.
@@ -2453,12 +2352,6 @@ fn unescape(lit: &str) -> String {
         }
     }
     out
-}
-
-/// The type a place expects, where it can tell kinds of constants apart.
-fn wanted_kind(ty: Option<Ty>) -> Option<BaseTy> {
-    ty.filter(|t| t.depth == 0 && t.base != BaseTy::Any)
-        .map(|t| t.base)
 }
 
 #[cfg(test)]
