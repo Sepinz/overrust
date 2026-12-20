@@ -2123,29 +2123,14 @@ impl<'a, 'd> Parser<'a, 'd> {
         // words while they begin any name): `Team 1` is the constant, not
         // the value `Team` followed by `1`.
         // A clash of names in a class that loses is no error.
-        let mut best: Option<(usize, Option<usize>)> =
-            self.longest(|k| rd.value(k)).map(|(n, _)| (n, None));
-        let s = self.special();
-        let kinds = [
-            (s.team, s.team_enum),
-            (s.color, s.color_enum),
-            (s.button, s.button_enum),
-            (s.hero, s.hero_enum),
-            (s.map, s.map_enum),
-            (s.game_mode, s.game_mode_enum),
-        ];
-        let wanted = ty.filter(|t| t.depth == 0 && t.base != BaseTy::Any);
-        for (i, (wrap, e)) in kinds.into_iter().enumerate() {
-            if wanted.is_some_and(|t| cat.value(wrap).ret.base != t.base) {
-                continue;
-            }
-            let Some((n, _)) = self.longest(|k| rd.variant(e, k)) else {
-                continue;
-            };
-            if best.is_none_or(|b| n > b.0) {
-                best = Some((n, Some(i)));
-            }
-        }
+        let value = self.longest(|k| rd.value(k)).map(|(n, _)| (n, None));
+        // The expected type may be the whole expression's, of which this
+        // name is only the left operand (`Team 1 == Team 1` where a Bool
+        // is expected): a constant of another kind is read too.
+        let best = self
+            .longest_constant(rd, value, wanted_kind(ty))
+            .or_else(|| self.longest_constant(rd, value, None));
+        let kinds = self.constant_kinds();
         let Some((n, kind)) = best else {
             let w = self.word_here();
             return Err(self.error(format!("unknown value `{w}` in {}", rd.lang().code)));
@@ -2193,29 +2178,71 @@ impl<'a, 'd> Parser<'a, 'd> {
         }
     }
 
-    /// A constant written without its value: `All Teams` (as the game
-    /// writes teams), or `White` and `Interact` (as older exports wrote
-    /// `Color(White)` and `Button(Interact)`). Read as the value holding
-    /// it. Where the type expected is known, only the matching kind is
-    /// tried, so `Assault` is a map or a mode as the place requires.
-    fn bare_constant(&mut self, name: &str, ty: Option<Ty>, sp: Span) -> R<ExprId> {
+    /// The values that hold the constants a program may write bare, with
+    /// their enums. Only the first (teams) is written bare by the game.
+    fn constant_kinds(&self) -> [(overrust_catalog::ValueId, overrust_catalog::EnumId); 6] {
         let s = self.special();
-        let kinds = [
+        [
             (s.team, s.team_enum),
             (s.color, s.color_enum),
             (s.button, s.button_enum),
             (s.hero, s.hero_enum),
             (s.map, s.map_enum),
             (s.game_mode, s.game_mode_enum),
-        ];
-        let wanted = ty.filter(|t| t.depth == 0 && t.base != BaseTy::Any);
-        for (i, (wrap, e)) in kinds.into_iter().enumerate() {
-            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t.base) {
+        ]
+    }
+
+    /// The longest of `best` (a value's name) and the constants at the
+    /// current token, in another language: its length in tokens and, for
+    /// a constant, its index in [`Self::constant_kinds`]. With `wanted`,
+    /// only constants of that type.
+    fn longest_constant(
+        &self,
+        rd: &'d Reader,
+        mut best: Option<(usize, Option<usize>)>,
+        wanted: Option<BaseTy>,
+    ) -> Option<(usize, Option<usize>)> {
+        for (i, (wrap, e)) in self.constant_kinds().into_iter().enumerate() {
+            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t) {
                 continue;
             }
-            let Some(v) = self.cat.enum_(e).variant_by_wname(name) else {
+            let Some((n, _)) = self.longest(|k| rd.variant(e, k)) else {
                 continue;
             };
+            if best.is_none_or(|b| n > b.0) {
+                best = Some((n, Some(i)));
+            }
+        }
+        best
+    }
+
+    /// The kind of constant named `name`, as an index in
+    /// [`Self::constant_kinds`] and the variant. With `wanted`, only
+    /// constants of that type.
+    fn constant_named(&self, name: &str, wanted: Option<BaseTy>) -> Option<(usize, u16)> {
+        let kinds = self.constant_kinds();
+        kinds.into_iter().enumerate().find_map(|(i, (wrap, e))| {
+            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t) {
+                return None;
+            }
+            Some((i, self.cat.enum_(e).variant_by_wname(name)?))
+        })
+    }
+
+    /// A constant written without its value: `All Teams` (as the game
+    /// writes teams), or `White` and `Interact` (as older exports wrote
+    /// `Color(White)` and `Button(Interact)`). Read as the value holding
+    /// it. Where the type expected is known, the matching kind is tried
+    /// first, so `Assault` is a map or a mode as the place requires. The
+    /// type may be the whole expression's, of which the constant is only
+    /// the left operand (`Team 1 == Team 1` where a Bool is expected), so
+    /// a constant of another kind is read too.
+    fn bare_constant(&mut self, name: &str, ty: Option<Ty>, sp: Span) -> R<ExprId> {
+        let found = self
+            .constant_named(name, wanted_kind(ty))
+            .or_else(|| self.constant_named(name, None));
+        if let Some((i, v)) = found {
+            let (wrap, e) = self.constant_kinds()[i];
             if i > 0 {
                 self.rule_bare.insert(sp.lo);
                 self.diags.push(Diagnostic::warning(
@@ -2426,6 +2453,12 @@ fn unescape(lit: &str) -> String {
         }
     }
     out
+}
+
+/// The type a place expects, where it can tell kinds of constants apart.
+fn wanted_kind(ty: Option<Ty>) -> Option<BaseTy> {
+    ty.filter(|t| t.depth == 0 && t.base != BaseTy::Any)
+        .map(|t| t.base)
 }
 
 #[cfg(test)]
