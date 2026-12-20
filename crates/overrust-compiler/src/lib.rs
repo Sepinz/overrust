@@ -7,12 +7,14 @@ pub mod account;
 pub mod alloc;
 pub mod analysis;
 mod autosub;
+mod boolvars;
 pub mod condorder;
 mod constforms;
 mod control;
 pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
+mod demorgan;
 pub mod experimental;
 pub mod goal;
 mod hoist;
@@ -1664,6 +1666,10 @@ fn optimize_passes(
     // O2 orders by a static estimate and needs no profile.
     if opts.experimental.operand_order {
         serverload::operands::run(prog);
+    }
+    // After operand-order, whose first operand is the one filtered first.
+    if opts.goal == goal::Goal::Speed {
+        serverload::predicates::run(prog);
     }
     if opts.experimental.condition_order {
         order_conditions(prog, &worlds);

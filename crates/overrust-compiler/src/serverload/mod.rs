@@ -13,6 +13,7 @@ pub mod inspector;
 pub mod living;
 pub mod loops;
 pub mod operands;
+pub mod predicates;
 pub mod reeval;
 
 use crate::experimental::Experimental;
