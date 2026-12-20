@@ -242,19 +242,20 @@ fn the_reviewers_probes_p1_to_p4_stay_as_they_are() {
         Goal::Size,
     );
     assert!(!moved_slow(&out), "{out}");
-    // p2: the third level only for what G9 read there; events not shared.
+    // p2: the third level only for what G9 and G11 read there; events not
+    // shared. `Create Effect` with its `Last Created Entity` may take the
+    // third level since G11d (2026-12-17) read that kind there, both ways,
+    // made with `Create Effect`: then with no event value beside it.
     let out = ow_output(
         &called_twice(include_str!("data/size_outline_p2.ow")),
         Goal::Size,
     );
     for r in outlined_rules(&out) {
-        for held in [
-            "Attacker",
-            "Create Effect",
-            "Event Was Critical Hit",
-            "Event Damage",
-        ] {
+        for held in ["Attacker", "Event Was Critical Hit", "Event Damage"] {
             assert!(!r.contains(held), "{held}: {r}");
+        }
+        if r.contains("Create Effect") {
+            assert!(!r.contains("Victim") && !r.contains("Event Player"), "{r}");
         }
     }
     // p3: `Restart When True` in the callee.
@@ -860,4 +861,53 @@ rule \"y\" {{ {MSGS} }}
     let big = include_str!("data/size_outline_big.ovr");
     let out = output(big, options(Goal::Size));
     assert!(call_depth(&program(&out)) <= 3, "{out}");
+}
+
+#[test]
+fn the_third_level_takes_event_player_alone_since_g11() {
+    // G11 (2026-12-17, game 2.26.0.1) read `Event Player` three calls down
+    // from each-player rules. A rule calls `a`, which calls `b`; moving
+    // `a()` and messages to the event player into a subroutine makes the
+    // third level, now allowed for a sequence whose only event value is
+    // `Event Player`.
+    let msgs = "small_message(event_player(), \"one\"); \
+                small_message(event_player(), \"two\"); \
+                small_message(event_player(), \"three\");";
+    let lib = "player n: Number = 0;\n\
+               #[subroutine(player)]\nfn b() { n += 1; }\n\
+               #[subroutine(player)]\nfn a() { b(); n += 2; }\n";
+    let each = |name: &str| {
+        format!(
+            "rule \"{name}\" on each_player(team: All, player: All) {{ a(); {msgs} wait(1); }}\n"
+        )
+    };
+    let src = format!(
+        "{lib}{}{}rule \"z\" on each_player(team: All, player: All) {{ wait(1); b(); }}\n",
+        each("x"),
+        each("y")
+    );
+    let out = output(&src, options(Goal::Size));
+    assert_eq!(call_depth(&program(&out)), 3, "{out}");
+    assert!(
+        outlined_rules(&out)
+            .iter()
+            .any(|r| r.contains("Call Subroutine(a)") && r.contains("Event Player")),
+        "{out}"
+    );
+    same_behaviour(&src, Goal::Size);
+    // `Victim` beside it, in rules for damage dealt: not what G9 or G11
+    // read at the third level. The call stays in the rules.
+    let victim = "small_message(event_player(), victim()); \
+                  small_message(event_player(), \"two\"); \
+                  small_message(event_player(), \"three\");";
+    let dealt = |name: &str| format!("rule \"{name}\" on dealt_damage {{ a(); {victim} }}\n");
+    let src = format!(
+        "{lib}{}{}rule \"z\" on each_player(team: All, player: All) {{ wait(1); b(); }}\n",
+        dealt("x"),
+        dealt("y")
+    );
+    let out = output(&src, options(Goal::Size));
+    for r in outlined_rules(&out) {
+        assert!(!r.contains("Call Subroutine(a)"), "{r}");
+    }
 }

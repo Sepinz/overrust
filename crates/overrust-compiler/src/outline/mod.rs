@@ -39,8 +39,11 @@
 //! * no chain of calls deeper than three levels, the program's own
 //!   subroutines counted (`kinds::MAX_DEPTH`). G9 ran three levels in one
 //!   rule for damage taken reading `Event Player`, `Victim`, `Event Damage`
-//!   and `Last Text ID`: the third level takes a sequence that reads nothing,
-//!   or no more than those, in such a rule (`Kinds::deep_ok`);
+//!   and `Last Text ID`, and G11 (2026-12-17) `Event Player` from
+//!   each-player rules and `Last Created Entity` made with `Create Effect`:
+//!   the third level takes a sequence that reads nothing, no more than
+//!   G9's values in such a rule, `Event Player` alone in a player or
+//!   subroutine rule, or `Last Created Entity` alone (`Kinds::deep_ok`);
 //! * a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
 //!   between rules of the damage taken, death and elimination events (each
 //!   gives the values read; G3, G7), else only between rules of the same
@@ -150,7 +153,7 @@ pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (u
                     && kinds.class(r, found.need) == found.class
                     // No chain of calls deeper than `MAX_DEPTH`.
                     && kinds.depth_in(r) + 1 + found.depth <= MAX_DEPTH
-                    // The third level only for what G9 read there.
+                    // The third level only for what G9 and G11 read there.
                     && (kinds.depth_in(r) + 1 + found.depth < MAX_DEPTH
                         || kinds.deep_ok(r, found.need, found.raw))
                     // A call that waits moves only out of an each-player
@@ -435,7 +438,7 @@ fn collect(
             if waits > 0 && (!kinds.each_player(rule) || info.any != 0) {
                 break;
             }
-            // The third level only for what G9 read there.
+            // The third level only for what G9 and G11 read there.
             if info.depth_in + 1 + depth >= MAX_DEPTH && !kinds.deep_ok(rule, need, raw) {
                 break;
             }

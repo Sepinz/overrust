@@ -456,10 +456,11 @@ fn no_chain_of_calls_is_deeper_than_outlining_allows() {
 }
 
 #[test]
-fn the_event_player_is_read_no_deeper_than_two_calls() {
+fn the_event_player_is_read_three_calls_deep_and_no_deeper() {
     // `f` reads `Event Player`. Made a subroutine under `d1` it is two
-    // calls deep; under `d2` as well it would be three, a level G9 read
-    // only for a rule for damage taken: it stays inlined there.
+    // calls deep; under `d2` as well it is three, the level G11 read from
+    // each-player rules (2026-12-17, game 2.26.0.1): it is made one. A
+    // fourth level was never read: under `d3` too it stays inlined.
     let b = body("k + n");
     let f = format!(
         "global n: Number = 0;\nplayer mine: Number = 0;\n\
@@ -475,8 +476,17 @@ fn the_event_player_is_read_no_deeper_than_two_calls() {
          #[subroutine(player)]\nfn d1(k: Number) {{ n += k; d2(k); d2(k + 2); }}\n{rule}"
     );
     let out = output(&three, size());
-    assert!(has_sub(&out, "d2") && !has_sub(&out, "f"), "{out}");
+    assert!(has_sub(&out, "d2") && has_sub(&out, "f"), "{out}");
+    assert_eq!(deepest_chain(&program(&out)), 3, "{out}");
     same_behaviour(&three);
+    let four = format!(
+        "{f}#[subroutine(player)]\nfn d3(k: Number) {{ n += k; f(k); f(k + 1); }}\n\
+         #[subroutine(player)]\nfn d2(k: Number) {{ n += k; d3(k); d3(k + 1); }}\n\
+         #[subroutine(player)]\nfn d1(k: Number) {{ n += k; d2(k); d2(k + 2); }}\n{rule}"
+    );
+    let out = output(&four, size());
+    assert!(has_sub(&out, "d3") && !has_sub(&out, "f"), "{out}");
+    same_behaviour(&four);
 }
 
 #[test]

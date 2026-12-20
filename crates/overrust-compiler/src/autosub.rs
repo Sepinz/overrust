@@ -40,7 +40,8 @@
 //! * it does not refer to the calling rule's conditions (G5 read one
 //!   level);
 //! * of the event values it reads at most `Event Player`, and then is no
-//!   more than two calls deep (G11, the third level, is not read);
+//!   more than three calls deep: G11 read it at the third level from
+//!   each-player rules (2026-12-17, `g11-depth3.ow`, 4 PASS 0 FAIL);
 //! * no chain of calls is deeper than outlining allows (`MAX_DEPTH`),
 //!   or than the program's deepest chain before, where that was deeper
 //!   already: a set refuses only a chain past both;
@@ -78,10 +79,13 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::count::Counter;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 
-/// The deepest call of a subroutine that reads `Event Player`: the levels
-/// outlining allows any rule kind (`MAX_DEPTH`, whose last level it keeps
-/// for what G9 read there).
-const EVENT_DEPTH: u8 = MAX_DEPTH - 1;
+/// The deepest call of a subroutine that reads `Event Player` (and no
+/// other event value): the third level, which G11 read in game
+/// (2026-12-17, game 2.26.0.1: `Event Player` at levels 1 to 3 from three
+/// each-player callers in one tick and after waits, and written through at
+/// level 3; `C:/OverRust-durable/evidence/sitting-2026-12-17/NOTES.md`
+/// row 5). It was two (`MAX_DEPTH - 1`) before. Nothing deeper is known.
+const EVENT_DEPTH: u8 = MAX_DEPTH;
 
 /// The most compilations [`choose`] makes after the one it starts with:
 /// each is a compilation of the whole program, so this bounds the time

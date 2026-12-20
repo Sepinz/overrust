@@ -10,7 +10,7 @@ use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, SubI
 
 /// The deepest chain of calls outlining makes or leaves room for, counting
 /// the program's own subroutines (G9 verified three levels in game,
-/// 2026-12-12; nothing deeper is known).
+/// 2026-12-12, and G11 again on 2026-12-17; nothing deeper is known).
 pub const MAX_DEPTH: u8 = 3;
 /// `Touch::waits` of a callee that may wait in a way not known: far below.
 pub const WAIT_CAP: u8 = MAX_DEPTH + 1;
@@ -251,16 +251,40 @@ impl Kinds {
     }
 
     /// Whether a sequence reading the event values `need` and touching the
-    /// `Last ...` kinds `raw` may sit at the third level of calls: G9 ran
-    /// one rule for damage taken reading `Event Player`, `Victim`, `Event
-    /// Damage` and `Last Text ID`. A sequence reading nothing may.
+    /// `Last ...` kinds `raw` may sit at the third level of calls, in rule
+    /// `r`. A sequence reading nothing may. Otherwise only what a sitting
+    /// read three levels down:
+    ///
+    /// * G9 (2026-12-12): a rule for damage taken reading `Event Player`,
+    ///   `Victim`, `Event Damage` and `Last Text ID`;
+    /// * G11a to G11c (2026-12-17, game 2.26.0.1, `g11-depth3.ow`, 4 PASS
+    ///   0 FAIL): `Event Player` read at levels 1, 2 and 3, and written
+    ///   through at level 3, by three each-player callers in one tick and
+    ///   after waits. Lifted as its registered table says: a sequence whose
+    ///   only event value is `Event Player`, touching no `Last ...` value,
+    ///   in a player rule or a subroutine's rule (a global rule has none:
+    ///   such a sequence is never shared with one, see `class`);
+    /// * G11d (same paste): `Last Created Entity` three levels down, both
+    ///   ways, made with `Create Effect`: a sequence that reads no event
+    ///   value and touches that kind alone, in a program that makes it
+    ///   with `Create Effect` only.
+    ///
+    /// Nothing else was read at the third level, so nothing else may go
+    /// there (evidence: `C:/OverRust-durable/evidence/sitting-2026-12-17/`,
+    /// NOTES.md row 5).
     pub fn deep_ok(&self, r: &Rule, need: u32, raw: u32) -> bool {
         if need == 0 && raw == 0 {
             return true;
         }
         let took_damage = matches!(&r.event, EventHeader::Player { event, .. }
             if catalog().event(*event).ident == "player_took_damage");
-        took_damage && need & !DEEP_EVENT_VALUES == 0 && raw & !self.touches.text_bit() == 0
+        let g9 =
+            took_damage && need & !DEEP_EVENT_VALUES == 0 && raw & !self.touches.text_bit() == 0;
+        let g11_player =
+            need == EV_PLAYER && raw == 0 && !matches!(r.event, EventHeader::Global(_));
+        let entity = self.touches.free_entity_bit();
+        let g11_entity = need == 0 && entity != 0 && raw & !entity == 0;
+        g9 || g11_player || g11_entity
     }
 
     /// Whether `r` is a rule of a tested event that gives every tested

@@ -1,0 +1,234 @@
+//! `--goal size`'s temporaries passes (`src/temps/`): `dead-temp`,
+//! `copy-coalesce` and `tmp-forward`. Each case checks the shape of the
+//! output, that the default and speed goals and `--no-opt=<pass>` leave it
+//! as it was, and runs the program in the simulator against the
+//! unoptimised build. The guards are tested where a source can reach
+//! them; those of `tmp-forward`'s scan, on Workshop text, in
+//! `src/temps/tests.rs`.
+
+use overrust_compiler::goal::Goal;
+use overrust_compiler::passes::Passes;
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::ir::Program;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::compare::difference;
+use overrust_workshop::sim::scenario::ScenarioSet;
+use overrust_workshop::sim::{Config, simulate};
+
+fn options(goal: Goal) -> Options {
+    Options {
+        goal,
+        ..Options::default()
+    }
+}
+
+fn size_without(pass: &str) -> Options {
+    Options {
+        goal: Goal::Size,
+        passes: Passes::default().without(pass),
+        ..Options::default()
+    }
+}
+
+fn output(src: &str, opts: Options) -> String {
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(
+        c.diags.list.iter().all(|d| !d.code.starts_with('E')),
+        "{:?}",
+        c.diags.list
+    );
+    c.output.expect("compiles")
+}
+
+fn program(text: &str) -> Program {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    p
+}
+
+fn elements(out: &str) -> u32 {
+    overrust_workshop::count::count(&program(out)).elements
+}
+
+/// The size goal's build does in every world what the unoptimised one does.
+fn same_behaviour(src: &str) {
+    let reference = program(&output(
+        src,
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+    ));
+    let optimised = program(&output(src, options(Goal::Size)));
+    let mut worlds: Vec<(String, Config)> = ScenarioSet::parse("all,bots")
+        .expect("scenarios")
+        .list()
+        .into_iter()
+        .map(|s| (s.name.to_string(), s.config(600)))
+        .collect();
+    worlds.push((
+        "scripted".into(),
+        Config {
+            ticks: 600,
+            scripted: true,
+            ..Config::default()
+        },
+    ));
+    for (name, cfg) in &worlds {
+        let (a, b) = (simulate(&reference, cfg), simulate(&optimised, cfg));
+        assert!(
+            !a.effects.is_empty(),
+            "the reference does nothing in {name}"
+        );
+        assert_eq!(difference(&a, &b), None, "world {name}");
+    }
+}
+
+/// The default and speed goals, and the size goal without `pass`, are
+/// what they were: the pass is the size goal's alone.
+fn only_size_runs(src: &str, pass: &str, gone: &str) {
+    for goal in [Goal::Balanced, Goal::Speed] {
+        let out = output(src, options(goal));
+        assert!(out.contains(gone), "{goal:?} keeps `{gone}`: {out}");
+    }
+    let out = output(src, size_without(pass));
+    assert!(out.contains(gone), "--no-opt={pass} keeps `{gone}`: {out}");
+}
+
+const TEXTS: &str = "use std::entity::Hud;\nuse std::ui::top;\n";
+
+#[test]
+fn dead_temp_drops_the_id_nobody_keeps() {
+    let src = format!(
+        "{TEXTS}global k: Number = 0;\n\
+         rule \"show\" {{ if k < 20 {{ let _ = top(|| format!(\"line {{}}\", k)); }} k += 1; \
+         wait(0.25); loop_if_condition_is_true(); }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    assert!(!out.contains("Last Text ID"), "{out}");
+    assert!(out.contains("Create HUD Text"), "{out}");
+    only_size_runs(&src, "dead-temp", "Last Text ID");
+    assert!(elements(&out) < elements(&output(&src, size_without("dead-temp"))));
+    same_behaviour(&src);
+}
+
+#[test]
+fn dead_temp_keeps_a_local_read_on_any_path() {
+    // Read only after an `Else` wrote it, and after a loop's `Break`:
+    // the local is read, so nothing of it goes.
+    let src = "global a: Number = 0;\nglobal b: Number = 0;\nglobal c: Number = 0;\n\
+         rule \"r\" { let mut x = a * 3; if a > 2 { c += 1; } else { x = a + 7; b = x; } \
+         let mut y = a * 5; while c < 40 { y = c * 2; c += 1; if c == 30 { break; } } \
+         b = b + y; a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(src, options(Goal::Size));
+    assert!(out.contains("Global.a + 7"), "{out}");
+    assert!(out.contains("Global.c * 2"), "{out}");
+    same_behaviour(src);
+}
+
+#[test]
+fn dead_temp_keeps_a_random_draw_and_a_loop_variable() {
+    // Never read, but one assignment draws a random value: removing it
+    // would move every later draw. A `For` variable is not an assignment.
+    let src = "global a: Number = 0;\nglobal b: Number = 0;\n\
+         rule \"r\" { let mut r = random_integer(1, 6); if a > 1 { r = 2; } \
+         for i in 0..3 { b += 1; } b += random_integer(1, 6); a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); \
+         loop_if_condition_is_true(); }\n";
+    let out = output(src, options(Goal::Size));
+    assert_eq!(out.matches("Random Integer").count(), 2, "{out}");
+    assert!(out.contains("For Global Variable"), "{out}");
+    same_behaviour(src);
+}
+
+#[test]
+fn copy_coalesce_writes_the_destination_directly() {
+    let src = format!(
+        "{TEXTS}global line: Hud;\nglobal k: Number = 0;\n\
+         rule \"remake\" {{ line.destroy(); k += 1; line = top(|| format!(\"pass {{}}\", k)); \
+         wait(0.25); loop_if_condition_is_true(); }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    assert!(out.contains("Global.line_id = Last Text ID"), "{out}");
+    assert!(!out.contains("Global.line_id = Global._tmp"), "{out}");
+    only_size_runs(&src, "copy-coalesce", "Global.line_id = Global._tmp");
+    assert!(elements(&out) < elements(&output(&src, size_without("copy-coalesce"))));
+    same_behaviour(&src);
+}
+
+#[test]
+fn copy_coalesce_through_an_else_writes_both_branches() {
+    let src = "global a: Number = 0;\nglobal b: Number = 0;\n\
+         rule \"r\" { let mut x = 0; if a > 3 { x = a * 2; } else { x = a + 5; } b = x; \
+         a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(src, options(Goal::Size));
+    assert!(out.contains("Global.b = Global.a * 2"), "{out}");
+    assert!(out.contains("Global.b = Global.a + 5"), "{out}");
+    same_behaviour(src);
+}
+
+#[test]
+fn copy_coalesce_refuses_a_region_that_reads_or_waits_or_calls() {
+    // The destination read in the region: it would see its new value.
+    let reads = "global a: Number = 0;\nglobal b: Number = 1;\n\
+         rule \"r\" { let mut x = 0; if a > 3 { x = b * 2; } else { x = a + 5; } b = x; \
+         a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(reads, options(Goal::Size));
+    assert!(out.contains("Global.b = Global._tmp"), "{out}");
+    same_behaviour(reads);
+    // A call in the region: the callee could read the destination.
+    let calls = "global a: Number = 0;\nglobal b: Number = 1;\nglobal seen: Number = 0;\n\
+         #[subroutine(global)]\nfn look() { seen = b; }\n\
+         rule \"r\" { let mut x = 0; if a > 3 { x = 4; look(); } else { x = a + 5; } b = x; \
+         look(); a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(calls, options(Goal::Size));
+    assert!(out.contains("Global.b = Global._tmp"), "{out}");
+    same_behaviour(calls);
+    // A loop in the region.
+    let loops = "global a: Number = 0;\nglobal b: Number = 1;\n\
+         rule \"r\" { let mut x = 0; while x < a { x += 2; } b = x; \
+         a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(loops, options(Goal::Size));
+    assert!(out.contains("Global.b = Global._tmp"), "{out}");
+    same_behaviour(loops);
+}
+
+#[test]
+fn copy_coalesce_leaves_subroutines_and_other_scopes() {
+    // In a subroutine's rule.
+    let sub = "global a: Number = 0;\nglobal b: Number = 1;\n\
+         #[subroutine(global)]\nfn pick() { let mut x = 0; if a > 3 { x = a * 2; } else { x = a + 5; } b = x; }\n\
+         rule \"r\" { pick(); a += 1; pick(); small_message(all_players(), format!(\"{} {}\", a, b)); \
+         wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(sub, options(Goal::Size));
+    assert!(out.contains("Global.b = Global."), "{out}");
+    assert!(!out.contains("Global.b = Global.a * 2"), "{out}");
+    same_behaviour(sub);
+    // A player variable from a global local: not the same scope.
+    let scope = "global a: Number = 0;\nplayer mine: Number = 0;\n\
+         rule \"r\" on each_player(team: All, player: All) { let mut x = 0; \
+         if a > 3 { x = a * 2; } else { x = a + 5; } mine = x; a += 1; small_message(all_players(), format!(\"{} {}\", a, mine)); wait(0.25); \
+         loop_if_condition_is_true(); }\n";
+    same_behaviour(scope);
+}
+
+#[test]
+fn tmp_forward_writes_the_value_where_hoisting_read_it() {
+    let src = "const LEVELS: Number = 8;\nglobal level_speed: Array<Number>;\n\
+         player level: Number;\nplayer kills_here: Number;\n\
+         fn promote(p: Player) { p.level += 1; p.kills_here = 0; \
+         set_move_speed(p, level_speed[p.level]); small_message(p, format!(\"Level {}\", p.level)); }\n\
+         rule \"Tables\" { level_speed = [100, 105, 110, 115, 120, 125, 130, 135]; }\n\
+         rule \"Final blow promotes\" on final_blow { if attacker().level < LEVELS - 1 { promote(attacker()); } }\n";
+    let out = output(src, options(Goal::Size));
+    let without = output(src, size_without("tmp-forward"));
+    assert!(
+        without.contains("Event Player._tmp0 = Attacker;"),
+        "{without}"
+    );
+    assert!(!out.contains("Event Player._tmp0 = Attacker;"), "{out}");
+    assert!(out.contains("= Attacker;"), "{out}");
+    assert!(elements(&out) < elements(&without));
+    only_size_runs(src, "tmp-forward", "Event Player._tmp0 = Attacker;");
+}
