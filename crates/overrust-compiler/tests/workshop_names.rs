@@ -246,6 +246,29 @@ fn a_field_s_variable_never_takes_a_name_the_user_wrote() {
 }
 
 #[test]
+fn a_field_meeting_a_name_of_another_kind_is_told_what_it_meets() {
+    // Only a variable of the field's own kind shares its Workshop name;
+    // a player variable or a constant of the name is refused too, and
+    // the message says which it is.
+    for (decl, what) in [
+        ("global v_a_b: Number = 5;", None),
+        ("player v_a_b: Number = 5;", Some("player variable")),
+        ("const v_a_b: Number = 5;", Some("constant")),
+    ] {
+        let src = format!(
+            "struct Q {{ a_b: Number }}\n{decl}\nglobal v: Q = Q {{ a_b: 2 }};\nrule \"R\" {{ wait(0.1); }}\n"
+        );
+        let message = match what {
+            None => "`v.a_b` and `v_a_b` would share a Workshop variable's name".to_string(),
+            Some(w) => format!(
+                "`v.a_b` would be stored in a Workshop variable named `v_a_b`, the name of your {w} `v_a_b`"
+            ),
+        };
+        assert_eq!(errors(&src), [("E0303", message)], "{decl}");
+    }
+}
+
+#[test]
 fn an_enum_with_data_meeting_a_name_is_told_in_the_user_s_words() {
     // The variables of an enum with data are named after it (`st_tag`,
     // `st_s0`): the compiler's `tag` and `s0` are not the user's, so the

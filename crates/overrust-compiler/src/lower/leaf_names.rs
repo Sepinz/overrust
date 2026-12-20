@@ -29,7 +29,8 @@ impl Lowerer<'_> {
     }
 
     /// E0303: the variable of `var`'s (of type `ty`) leaf at `path` would
-    /// be named `name`, which the user gave a variable or other item. The
+    /// be named `name`, which the user gave `prev`, a variable (of the
+    /// leaf's kind, `global`, or not) or other item. The
     /// message names only what the user wrote: of an enum with data, the
     /// path's rest is the compiler's (`tag`, `s0`), and the variable or
     /// field holding the enum is named instead.
@@ -39,6 +40,7 @@ impl Lowerer<'_> {
         ty: Type,
         path: &[Sym],
         name: Sym,
+        (prev, global): (ItemRef, bool),
         span: Span,
     ) {
         let n = self.name(name).to_string();
@@ -58,7 +60,29 @@ impl Lowerer<'_> {
             field.push('.');
             field.push_str(self.name(*p));
         }
-        let message = format!("`{field}` and `{n}` would share a Workshop variable's name");
+        // Only a variable of the leaf's own kind would share its name in
+        // the Workshop; any other item of the name is refused too.
+        let message = match (prev, global) {
+            (ItemRef::Global(_), true) | (ItemRef::Player(_), false) => {
+                format!("`{field}` and `{n}` would share a Workshop variable's name")
+            }
+            _ => {
+                let what = match prev {
+                    ItemRef::Global(_) => "global variable",
+                    ItemRef::Player(_) => "player variable",
+                    ItemRef::Const(_) => "constant",
+                    ItemRef::Enum(_) => "enum",
+                    ItemRef::Fn(_) => "function",
+                    ItemRef::Struct(i) if self.structs[i as usize].is_enum => "enum",
+                    ItemRef::Struct(_) => "struct",
+                    ItemRef::StructVar(_) => "variable",
+                    ItemRef::Trait(_) => "trait",
+                };
+                format!(
+                    "`{field}` would be stored in a Workshop variable named `{n}`, the name of your {what} `{n}`"
+                )
+            }
+        };
         let (note, help) = match held {
             Some(e) => (
                 format!(
