@@ -1671,6 +1671,10 @@ fn optimize_passes(
     if opts.goal == goal::Goal::Speed {
         serverload::predicates::run(prog);
     }
+    // Before condition-order, which may then order the pieces.
+    if opts.goal == goal::Goal::Size {
+        demorgan::run(prog);
+    }
     if opts.experimental.condition_order {
         order_conditions(prog, &worlds);
     }

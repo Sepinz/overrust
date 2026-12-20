@@ -29,10 +29,36 @@
 //!   truthy yet `== False`);
 //! - `!(a && b)`, which is one condition already.
 
-use crate::boolvars::{BoolVars, is_bool};
+use crate::boolvars::{BoolVars, bool_vars, is_bool};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
-use overrust_workshop::ir::{Expr, ExprId};
+use overrust_workshop::ir::{Expr, ExprId, Program};
+
+/// Splits every rule condition of `prog` that allows it. Run under
+/// `--goal size` only: it saves elements, and the work it adds (a
+/// `Compare` and a `False` for each operand checked) is not always
+/// repaid by the conditions the game stops before.
+pub(crate) fn run(prog: &mut Program) {
+    let vars = bool_vars(prog, &prog.rules);
+    let mut b = Builder::from_program(std::mem::take(prog));
+    let mut rules = std::mem::take(&mut b.prog.rules);
+    for r in &mut rules {
+        let mut conds = Vec::with_capacity(r.conditions.len());
+        for &c in &r.conditions {
+            match split(&mut b, c, &vars) {
+                Some(pieces) => conds.extend(
+                    pieces
+                        .into_iter()
+                        .map(|p| crate::opt::condition_form(&mut b, p)),
+                ),
+                None => conds.push(c),
+            }
+        }
+        r.conditions = conds;
+    }
+    b.prog.rules = rules;
+    *prog = b.prog;
+}
 
 /// The conditions `c` splits into, if it is `!(a || ..)` (as `Not` or as
 /// `== False`) with operands that allow it.
@@ -93,13 +119,14 @@ fn piece(b: &mut Builder, leaf: ExprId, vars: &BoolVars) -> ExprId {
 
 #[cfg(test)]
 mod tests {
+    use crate::goal::Goal;
     use crate::{Options, compile_str};
     use overrust_syntax::Diagnostics;
     use overrust_workshop::count::count;
     use overrust_workshop::parse_workshop;
 
     fn build(src: &str) -> String {
-        compile_str("t.ovr", src, Options::default())
+        compile_str("t.ovr", src, size())
             .0
             .output
             .expect("compiles")
@@ -118,6 +145,27 @@ mod tests {
             .map(|l| l.trim().to_string())
             .filter(|l| !l.is_empty())
             .collect()
+    }
+
+    fn size() -> Options {
+        Options {
+            goal: Goal::Size,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn only_the_size_goal_splits() {
+        let src = format!("{G}rule \"r\" when !(a || b) {{ hits += 1; }}\n");
+        for goal in [Goal::Balanced, Goal::Speed] {
+            let opts = Options {
+                goal,
+                ..Default::default()
+            };
+            let out = compile_str("t.ovr", &src, opts).0.output.expect("compiles");
+            assert_eq!(conditions(&out, "r").len(), 1, "{goal:?}: {out}");
+        }
+        assert_eq!(conditions(&build(&src), "r").len(), 2);
     }
 
     fn elements(out: &str) -> u32 {
@@ -160,9 +208,7 @@ mod tests {
         let mut d = Diagnostics::new();
         let p = parse_workshop(&text, 0, &mut d);
         assert!(!d.has_errors(), "{:?}", d.list);
-        let out = crate::compile_program(p, Options::default())
-            .output
-            .expect("compiles");
+        let out = crate::compile_program(p, size()).output.expect("compiles");
         conditions(&out, "r")
     }
 
@@ -190,6 +236,16 @@ mod tests {
         assert_eq!(c.len(), 2, "{c:?}");
         assert_ne!(c[1], "Global.x == True;", "{c:?}");
         assert!(c[1].ends_with("== False;"), "{c:?}");
+    }
+
+    #[test]
+    fn only_a_disjunction_compared_equal_to_false_splits() {
+        // `!= False` and `== True` say the disjunction holds: no split.
+        let sets = "\t\tGlobal.a = True;\n\t\tGlobal.v = False;\n";
+        for c in ["!= False", "== True"] {
+            let got = ow_conditions(&format!("\t\t(Global.a || Global.v) {c};\n"), sets);
+            assert_eq!(got.len(), 1, "{c}: {got:?}");
+        }
     }
 
     #[test]

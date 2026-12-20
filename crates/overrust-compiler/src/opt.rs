@@ -622,19 +622,15 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
     b.prog.bools.sort_unstable();
     b.prog.bools.dedup();
     let mut memo = FxHashMap::default();
-    let vars = crate::boolvars::bool_vars(&b.prog, rules);
     for r in rules.iter_mut() {
         let mut f = Folder { memo: &mut memo, x };
         let mut conds = Vec::with_capacity(r.conditions.len());
         for &c in &r.conditions {
             let c = f.fold(b, c);
             for c in split_and(b, c) {
-                // `!(a || b)`: a condition per operand (`demorgan`).
-                for c in crate::demorgan::split(b, c, &vars).unwrap_or_else(|| vec![c]) {
-                    match boolean(b, c) {
-                        Some(true) => {} // always-true condition: drop it
-                        _ => conds.push(condition_form(b, c)),
-                    }
+                match boolean(b, c) {
+                    Some(true) => {} // always-true condition: drop it
+                    _ => conds.push(condition_form(b, c)),
                 }
             }
         }
@@ -670,7 +666,7 @@ fn split_and(b: &Builder, c: ExprId) -> Vec<ExprId> {
 
 /// `!x` as a condition is cheaper written `x == False`, when `x` is a
 /// Bool: for others they differ (`![0]` is False, `[0] == False` True).
-fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
+pub(crate) fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
     if let Expr::Value(v, args) = b.get(c).clone()
         && v == b.sp.not
         && bool_operand(b, args[0])
