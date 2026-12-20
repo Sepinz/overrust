@@ -132,12 +132,7 @@ impl Cx<'_, '_> {
         each_stmt(&stmts[j..i], &mut |s| {
             inside += u32::from(write_of(b, s).is_some_and(|w| w.var == t));
         });
-        if !first
-            || inside != sets
-            || !stmts[j..i]
-                .iter()
-                .all(|s| quiet(b, s) && !mentions(b, s, d))
-        {
+        if !first || inside != sets || !stmts[j..i].iter().all(|s| quiet(s) && !mentions(b, s, d)) {
             return false;
         }
         let d_ref = self.l.b.add(Expr::VarRef(d.0, idx(d)));
@@ -169,13 +164,13 @@ fn copy(b: &Program, s: &Stmt) -> Option<(Var, Var)> {
 /// Whether `s` is an assignment, an `If` of such statements, or creates
 /// or destroys a text, an effect or an icon: nothing that waits, loops,
 /// jumps, calls or could run another rule.
-fn quiet(b: &Program, s: &Stmt) -> bool {
+fn quiet(s: &Stmt) -> bool {
     match s {
         Stmt::Action { id, .. } => ids().assigns.contains(id) || ids().quiet.contains(id),
         Stmt::If {
             then, elifs, els, ..
         } => {
-            let all = |body: &[Stmt]| body.iter().all(|s| quiet(b, s));
+            let all = |body: &[Stmt]| body.iter().all(quiet);
             all(then) && elifs.iter().all(|(_, body)| all(body)) && els.as_deref().is_none_or(all)
         }
         Stmt::While { .. } | Stmt::For { .. } => false,
