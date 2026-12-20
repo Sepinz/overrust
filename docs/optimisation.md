@@ -353,9 +353,14 @@ byte for byte what it was (48 corpus and 159 in-repo programs).
 
 A rule condition `!(a || b || ..)` (written `Or(..) == False`) becomes
 one condition per operand, each negated as `Skip If` negates it
-(`x == y` and `x != y`, `<` and `>=` between numbers, `Is Alive` and
-`Is Dead`, `!y` for a Bool `y`), else `operand == False`
-(`src/demorgan.rs`). The rule's conditions must all hold, so it fires
+(`x == y` and `x != y`, `<` and `>=` between numbers, `!y` for a Bool
+`y`), else `operand == False` (`src/demorgan.rs`). `Is Alive(p)` and
+`Is Dead(p)` are not taken for each other's negation, as `Skip If` takes
+them: that was read in game for Null, a number, a vector, a player in hero
+select and bots, but not for an array, a Bool or a text, nor for a player
+who left while dead, and nothing proves which an operand is. They become
+`Is Alive(p) == False`, which costs no element more (a condition is a
+comparison either way). The rule's conditions must all hold, so it fires
 exactly when it did, and `Loop If Condition Is True`, `Abort If Condition
 Is False` and waits that abort or restart read the same conjunction. It
 saves the `Or` and its `False`, more for a comparison, and runs before

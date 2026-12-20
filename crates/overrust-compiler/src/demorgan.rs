@@ -7,10 +7,16 @@
 //! | `!y`, `y` a Bool | `y` (written `y == True`) |
 //! | `x == y`, `x != y` | `x != y`, `x == y` |
 //! | `x < y`, `x >= y`, both numbers by what they are | `x >= y`, `x < y` |
-//! | `Is Alive(p)`, `Is Dead(p)` | `Is Dead(p)`, `Is Alive(p)` |
 //! | anything else | `operand == False` |
 //!
-//! These are the negations `Skip If` writes (`skipif.rs`, read in game).
+//! These are the negations `Skip If` writes (`skipif.rs`, read in game),
+//! but one: `Skip If` takes `Is Dead(p)` for `!Is Alive(p)` and back,
+//! which was read for Null, a number, a vector, a player in hero select and
+//! bots, but not for an array, a Bool or a text there, nor for a player who
+//! left while dead (`world.alive-other`, `world.alive-left`). Nothing proves
+//! which of those an operand is, so here `Is Alive(p)` is `Is Alive(p) ==
+//! False`, exactly its negation. It costs no element: a condition is
+//! written as a comparison either way (`Is Dead(p) == True`).
 //! A rule's conditions must all hold, so the split holds exactly when the
 //! original does, and a rule that reads its own conditions (`Loop If
 //! Condition Is True`, `Abort If Condition Is False`, waits that abort or
@@ -107,10 +113,14 @@ fn or_leaves(b: &Builder, e: ExprId, out: &mut Vec<ExprId>) {
 /// The condition that holds exactly when the Bool `leaf` is false.
 fn piece(b: &mut Builder, leaf: ExprId, vars: &BoolVars) -> ExprId {
     let sp = Special::get();
-    // `!y` is `y` only for a Bool `y`.
-    let plain_not =
-        matches!(b.get(leaf), Expr::Value(v, a) if *v == sp.not && !is_bool(&b.prog, a[0], vars));
-    if !plain_not && let Some(n) = crate::skipif::negate(b, leaf, false) {
+    // `!y` is `y` only for a Bool `y`; `Is Alive` and `Is Dead` are not
+    // each other's negation for every operand (see the module).
+    let keep = match b.get(leaf) {
+        Expr::Value(v, a) if *v == sp.not => !is_bool(&b.prog, a[0], vars),
+        Expr::Value(v, _) => *v == sp.is_alive || *v == sp.is_dead,
+        _ => false,
+    };
+    if !keep && let Some(n) = crate::skipif::negate(b, leaf, false) {
         return n;
     }
     let f = b.bool(false);
@@ -211,6 +221,26 @@ mod tests {
         for piece in &c[1..] {
             assert!(piece.ends_with("== False;"), "{piece}\n{out}");
         }
+    }
+
+    #[test]
+    fn is_alive_and_is_dead_are_not_negated_into_each_other() {
+        // Not read in game for an array, or a player who left while dead.
+        let src = format!(
+            "{G}rule \"r\" on each_player(team: All, player: All) \
+             when !(a || is_alive(event_player()) || is_dead(event_player())) {{ hits += 1; }}\n"
+        );
+        let out = build(&src);
+        let c = conditions(&out, "r");
+        assert_eq!(
+            c,
+            [
+                "Global.a == False;",
+                "Is Alive(Event Player) == False;",
+                "Is Dead(Event Player) == False;"
+            ],
+            "{out}"
+        );
     }
 
     /// The conditions of Workshop text with `conditions` and `actions`.
