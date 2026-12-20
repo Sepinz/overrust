@@ -268,6 +268,16 @@ fn an_enum_with_data_meeting_a_name_is_told_in_the_user_s_words() {
         let src = format!("{enum_}{decls}\nrule \"R\" {{ wait(0.1); }}\n");
         let said = errors(&src);
         assert_eq!(said, [("E0303", said_of.to_string())]);
+        // The note says why: the enum's variables are named after it.
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        assert!(
+            c.diags.list[0]
+                .notes
+                .iter()
+                .any(|n| n.contains("holds a `Zust`, an enum with data")),
+            "{:?}",
+            c.diags.list[0]
+        );
     }
 }
 
