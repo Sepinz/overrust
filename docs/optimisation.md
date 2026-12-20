@@ -288,6 +288,138 @@ the order decides which draw it gets. The saving assumes the game stops
 at the first decisive operand inside values (check A21); without it the
 order is harmless.
 
+## Filters and conditions (Phase III, M3)
+
+Two rewrites of Bool chains, each in the goal named, and a fix of
+`condition-order`. Both rewrites leave the simulated behaviour unchanged,
+add no element, and refuse (leave as written) an operand that draws a
+random value or is not known to be a Bool.
+
+**Which operands are Bools.** A comparison, `Not`, a value the catalog
+says returns a Bool, an `And`, `Or` or `If-Then-Else` of Bools, a node
+the type checker proved one, and a read of a variable whose every write
+is a whole `Set` of such a value (`src/boolvars.rs`). A declared type is
+no proof: an `Any` may be stored under any type. A variable that is
+`Modify`'d, set at an index, chased, looped over by a `For` or copied
+from another variable is not counted.
+
+### `--goal speed`: filter by the first operand (filter-split)
+
+```
+before: Filtered Array(X, A && B)          Is True For Any(X, A && B)
+after:  Filtered Array(Filtered Array(X, A), B)
+                                           Is True For Any(Filtered Array(X, A), B)
+```
+
+`B` is then evaluated only for the elements `A` keeps, and the `And` is
+gone (`src/serverload/predicates.rs`). A longer chain filters by its first
+operand and keeps the rest. It runs after `operand-order`, so with that
+flag the cheapest operand is the one filtered first. Refused besides the
+above: `Is True For All` (an element failing `A` would be dropped, not
+counted against the result), `Current Array Index` in an operand after the
+first (it would count positions of the filtered array), and `Or`.
+
+The saving rests on the game evaluating both operands of `&&` inside a
+value (X:operand, measured 2026-12-17); if it stops at the first after
+all, each element `A` keeps costs one more visit and nothing is saved.
+What a visit costs in game against a value is not measured, which is why
+the rewrite is in `--goal speed` only.
+
+Measured (2026-12-20, against f27a0d2e; work as `overrust cost` of rc.6
+meters it, on-change-strict, an action 1 and a value a quarter, summed
+over the default scenarios):
+
+| 48 corpus programs, `--goal speed` | before | filter-split |
+|---|---|---|
+| outputs changed | | 31 |
+| elements | 584,234 | 584,207 (27 fewer in 7 programs, none more) |
+| compile CPU, summed (median of 3) | 4.42 s | 4.36 s |
+| work at 60 s, summed (46 rated) | | -0.75% (23 changed) |
+| work at 130 s, summed (46 rated) | | -0.78% (27 changed) |
+| work at 300 s, summed (43 rated) | | -0.75% (25 changed) |
+| most saved, one program, 60 / 300 s | | -14.07% / -14.14% |
+| programs doing more, 60 / 300 s | | 8 / 8, at most +0.16% / +0.07% |
+
+The programs that do more are those where the first operand keeps most
+elements: each kept element is visited twice. In-repo (159 programs and
+pastes), six change, all doing less over 300 s: `struct_arrays` 7.3%,
+`verify/struct-arrays.ow` 7.5%, `verify/nesting` 1.6%, `koth` (source and
+OverPy) 0.8%, with the same elements and the same behaviour as before
+(`overrust compare`, 60 s, every world and bots). No figure here bounds
+another program. No other goal runs it: the default goal's output is
+byte for byte what it was (48 corpus and 159 in-repo programs).
+
+### `--goal size`: one condition per operand of `!(a || b)` (De Morgan)
+
+A rule condition `!(a || b || ..)` (written `Or(..) == False`) becomes
+one condition per operand, each negated as `Skip If` negates it
+(`x == y` and `x != y`, `<` and `>=` between numbers, `Is Alive` and
+`Is Dead`, `!y` for a Bool `y`), else `operand == False`
+(`src/demorgan.rs`). The rule's conditions must all hold, so it fires
+exactly when it did, and `Loop If Condition Is True`, `Abort If Condition
+Is False` and waits that abort or restart read the same conjunction. It
+saves the `Or` and its `False`, more for a comparison, and runs before
+`condition-order`, which may then order the pieces. Only `== False` is a
+negation: `!= False` and `== True` are left alone.
+
+It runs under `--goal size` only, by measurement: each piece the game
+checks is a `Compare` and a `False` of its own, which the stop at the
+first false condition repays only where an early operand decides often.
+On the qcases written for it, split in the default goal, four programs did
+50% to 56% less work over 60 s (`dm_pos_two` 7,240 to 3,495 units) and one
+1.0% more (`cx_all_three`). On the corpus it did more work in 6 of the 7 programs it
+changed that could be rated:
+
+| 48 corpus programs | default goal, split (not shipped) | `--goal size`, split |
+|---|---|---|
+| outputs changed | 9 | 9 |
+| elements | 583,437 to 583,202 (-235) | 560,597 to 560,362 (-235) |
+| work at 60 s, summed (46 rated) | +0.025% | +0.025% |
+| work at 130 s, summed (46 rated) | +0.026% | +0.026% |
+| work at 300 s, summed (43 rated) | +0.028% | +0.028% |
+| programs doing more at 60 s, the most | 6, +0.33% | 6, +0.33% |
+| programs doing less at 60 s | 1, -0.01% | 1, -0.01% |
+
+So it is a trade of elements for work, which only `--goal size` takes. The
+compile CPU of the size goal on the corpus, summed (median of 3): 4.77 s
+before, 4.80 s with it. In-repo no program has such a condition: the size
+goal's output of the 159 in-repo programs is byte for byte what it was.
+
+### `condition-order` decides over 60 s
+
+`--experimental condition-order` now profiles the program over the 60 s
+`overrust cost` measures (the late profile's length, under its size cap;
+a program over the cap keeps its order) instead of 5 s, and no longer
+hands its profile to hoisting, which then took its profile-guided path
+even where no condition moved. The flag changes no element count
+(`streaks` was +1, each calibration paste +5), and `h11_arena`'s "Lobby"
+rule, whose condition holds only before the first round, is no longer
+ordered for its first seconds: the program did 14.9% more work with the
+flag over 60 s, and now 18.4% less (68.17 to 55.63 units; Lobby 8.05 as
+without the flag). `tests/condition_order.rs` pins both.
+
+Measured against the default goal without the flag (2026-12-20; work as
+above):
+
+| | flag before (f27a0d2e) | flag now |
+|---|---|---|
+| 48 corpus programs: elements | +37 | 0 |
+| corpus work at 60 / 130 / 300 s, summed (46 / 46 / 43 rated) | -20.7% / -20.5% / -20.0% | -14.1% / -14.2% / -13.9% |
+| corpus programs doing more at 60 s | 1, +5.5% | 1, +5.5% (the same) |
+| corpus compile CPU, summed (median of 3) | 5.66 s | 18.34 s (3.6 s without the flag) |
+| 159 in-repo programs: elements | +145 | 0 |
+| in-repo work at 60 / 130 / 300 s | -3.36% / -2.59% / -3.08% | -3.10% / -2.74% / -3.00% |
+| in-repo programs doing more at 60 s | 2 (`h11_arena` +14.9%, the demo sketch +0.13%) | none |
+
+The flag saves less than before: the rest of what it saved came from the
+profile-guided hoisting it switched on, not from any order (in-repo
+`h12_effects` -31.0% before, unchanged now; `h14_physics` -23.9%, now
+unchanged; `h15_flags` -26.8%, now -14.6%). That hoisting is the
+`speed` goal's; whether the default goal should take it is a decision of
+its own, with `h11_arena` as its adverse case. Deciding over 60 s costs
+compile time: the most for one corpus program is 1.56 s (0.17 s before).
+The one corpus program that does 5.5% more does so with the old flag too.
+
 ## `event-filter` (O3)
 
 Moves a hero, team or slot condition of an `Ongoing - Each Player` rule

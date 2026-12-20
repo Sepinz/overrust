@@ -67,6 +67,26 @@ version may change the language.
   checks each subroutine made of a function, the copies `left` rules and
   the initial values of globals call included, with their callers.
 
+* **`--goal speed` filters by the first operand of a predicate**
+  (filter-split, M3): `Filtered Array(X, A && B)` is
+  `Filtered Array(Filtered Array(X, A), B)`, and `Is True For Any` alike,
+  so `B` is evaluated only for the elements `A` keeps. Refused for an
+  operand that draws a random value or is not known to be a Bool,
+  `Current Array Index` after the first operand, `Is True For All` and
+  `Or`. On the corpus the speed goal does 0.75% less work at 60 s and
+  300 s (0.78% at 130 s), up to 14.1% less in one program; 8 programs do
+  more, at most 0.16% (an element `A` keeps is visited twice). Elements
+  27 fewer. The default goal's output is byte for byte what it was
+  (docs/optimisation.md, "Filters and conditions").
+* **`--goal size` writes a condition `!(a || b)` as one condition per
+  operand** (De Morgan, M3), each negated as `Skip If` negates it. Refused
+  for an operand that draws a random value or is not known to be a Bool.
+  On the corpus: 235 elements fewer in 9 programs, and +0.025% work summed
+  at 60 s (+0.028% at 300 s), 6 of the 7 rated programs it changes doing
+  more (at most +0.33%): each piece the game checks is a `Compare` and a
+  `False` of its own. That is why the default and speed goals do not run
+  it. None of the 159 in-repo programs changes.
+
 ### Changed
 
 - `--goal size` puts elements first and may add work, with no bound for a
@@ -148,6 +168,35 @@ version may change the language.
   leaves an array with a text of spaces only.
 
 ### Fixed
+
+* **A team compared in a function or a condition reads back** (E0700).
+  `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
+  `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
+  every reading of Workshop text refused ("unknown value `Team 1`"): a
+  bare constant in a Bool place was looked up only among Bool constants.
+  It is now looked up by the place's kind first, then by any kind. Teams
+  were the only constants written bare; Workshop text in a marked
+  language reads back too (tests/read_back_teams.rs).
+* **W0102 no longer reports a call that runs actions and returns a value**
+  (`s.hit();` where `hit` changes `s` and returns the count). A call whose
+  result is dropped and that runs no action is still reported.
+* **W0609 takes the writes of `#[test]` code**: a rule waiting for a value
+  only a test sets (directly or through a function it calls) was
+  reported as never able to fire.
+* **`--experimental condition-order` changes no element and no longer
+  makes `h11_arena` do more work.** It handed its 5 s profile to hoisting,
+  which then took its profile-guided path even where no condition moved
+  (`streaks` +1 element, each calibration paste +5), and a 5 s profile
+  ordered `h11_arena`'s "Lobby" rule for the first seconds only (+14.9%
+  work over 60 s). It now decides over 60 s (a program over the late
+  profile's cap keeps its order) and hoisting decides as without the
+  flag: `h11_arena` does 18.4% less work with it, and no corpus or in-repo
+  program changes its element count. The flag now saves 14.1% of the
+  corpus's work at 60 s, against 20.7% before: the rest came from the
+  profile-guided hoisting, not from any order (+37 elements). Its compile
+  CPU on the corpus, summed, is 18.3 s against 5.7 s before (3.6 s
+  without the flag). See docs/optimisation.md, "condition-order decides
+  over 60 s", and tests/condition_order.rs.
 
 * **Every name the compiler writes is a Workshop name, and each is written
   once for its kind.** Names made of identifiers that are not ASCII keep
