@@ -166,7 +166,10 @@ version may change the language.
   instead of giving E0302. A field whose variable would take a name you
   wrote is refused (E0303) as before, the message naming the field as you
   wrote it. Programs whose names are ASCII and meet nowhere compile to the
-  same text (docs/language.md, Structs and Subroutines).
+  same text (docs/language.md, Structs and Subroutines). Workshop text
+  and OverPy that name a variable or subroutine with a name the Workshop
+  does not take (`globalvar café`, a 40-character name) are refused
+  (E0302) as OverRust source is: they were written as given.
 
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):

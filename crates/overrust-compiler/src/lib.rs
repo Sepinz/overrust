@@ -1105,11 +1105,33 @@ fn refuse_test_values(prog: &overrust_workshop::Program, diags: &mut Diagnostics
     }
 }
 
+/// E0302 for each name Workshop text or OverPy gives a variable or
+/// subroutine that is not a Workshop name ([`names::is_workshop_name`]):
+/// a name is kept as written, never changed, as for OverRust source.
+fn refuse_bad_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    for n in &prog.reading.names {
+        if !names::is_workshop_name(&n.name) {
+            diags.push(
+                Diagnostic::error(
+                    "E0302",
+                    format!("{} name `{}` is not a valid Workshop name", n.what, n.name),
+                    n.at,
+                )
+                .with_note(format!(
+                    "Workshop names must be ASCII letters, digits or `_`, at most {} characters",
+                    lower::MAX_NAME_LEN
+                )),
+            );
+        }
+    }
+}
+
 /// What [`compile_program`] reports of `prog` as read that the game
 /// refuses at import (E0506, E0507) or may refuse (W0512, W0513), without
 /// compiling it: for an editor, which shows a program's diagnostics as it
 /// is written.
 pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
     unique::check(
         prog,
         &prog.rules,
@@ -1127,6 +1149,7 @@ pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) 
 pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compilation {
     let mut diags = Diagnostics::new();
     refuse_test_values(&prog, &mut diags);
+    refuse_bad_names(&prog, &mut diags);
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
