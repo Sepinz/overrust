@@ -68,6 +68,8 @@ pub(crate) fn run(args: &Args, opts: &Options, text: String, start: Instant) -> 
     let f = sm.file(root);
     let mut diags = Diagnostics::new();
     let prog = overrust_workshop::parse_workshop(&f.text, f.base, &mut diags);
+    // A name the Workshop does not take is refused as compiling refuses it.
+    overrust_compiler::check_names(&prog, &mut diags);
     // The reader drops a disabled condition and says so; the count has it.
     diags.list.retain(|d| d.code != "W0700");
     let failed = diags.has_errors();

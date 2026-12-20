@@ -1126,6 +1126,13 @@ fn refuse_bad_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) 
     }
 }
 
+/// E0302 for each name `prog`, as read, gives a variable or subroutine
+/// that the Workshop does not take: what compiling it reports of names,
+/// for a command that measures the text as written (`stats`).
+pub fn check_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
+}
+
 /// What [`compile_program`] reports of `prog` as read that the game
 /// refuses at import (E0506, E0507) or may refuse (W0512, W0513), without
 /// compiling it: for an editor, which shows a program's diagnostics as it

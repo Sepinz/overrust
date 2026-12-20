@@ -38,7 +38,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | Code | Message |
 |---|---|
 | E0301 | unknown type `…` |
-| E0302 | … name `…` is not a valid Workshop name: ASCII letters, digits or `_`, at most 32 of them. Of OverRust source, and of the variables and subroutines Workshop text and OverPy name, which are written as given |
+| E0302 | … name `…` is not a valid Workshop name: ASCII letters, digits or `_`, at most 32 of them. Of OverRust source, and of the variables and subroutines Workshop text and OverPy name, which are written as given (also by `stats` and `cost` of Workshop text as written) |
 | E0303 | `…` is defined more than once. Also a struct field whose Workshop variable would take a name you gave something else (`` `v.a_b` and `v_a_b` would share a Workshop variable's name ``; of a name you gave something other than a variable of its kind, `` `v.a_b` would be stored in a Workshop variable named `v_a_b`, the name of your constant `v_a_b` ``), or a variable or field holding an enum with data, whose variant and data take variables named after it (`` `st` and `st_tag` would share ... ``). Also a method that an `impl` writes or a trait provides when the type already has one of that name, from an inherent `impl` or another trait, in whatever order: the note says which |
 | E0304 | `#[index(n)]` requires an integer 0..=127 |
 | E0305 | variable index … is pinned twice |
