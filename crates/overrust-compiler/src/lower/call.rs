@@ -157,6 +157,7 @@ impl<'a> Lowerer<'a> {
             Some(ItemRef::Const(_)) => "constant",
             Some(ItemRef::Enum(_)) => "enum",
             Some(ItemRef::Fn(_)) => "function",
+            Some(ItemRef::Struct(i)) if self.structs[*i as usize].is_enum => "enum",
             Some(ItemRef::Struct(_)) => "struct",
             Some(ItemRef::Trait(_)) => "trait",
             None => return false,

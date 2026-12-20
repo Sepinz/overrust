@@ -271,6 +271,44 @@ fn an_item_named_as_a_package_the_program_does_not_depend_on_says_so() {
 }
 
 #[test]
+fn an_enum_with_data_named_as_a_package_says_it_hides_it() {
+    let hides = "the enum `kit` hides the package `kit` in paths where the enum is declared: rename one, or give the package another name in `overrust.toml`";
+    let c = build(
+        "enum kit { A(Number), B }\nrule \"r\" { kit::bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [(
+            "E0510",
+            "`kit` here is the enum `kit`, not the package `kit`",
+            vec![
+                "an item named as a package hides that package in paths (`kit::...`) where the item is declared"
+            ]
+        )]
+    );
+    let c = build(
+        "enum kit { A(Number), B }\nglobal x: Number = 0;\nrule \"r\" { let k = kit::C; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0412", "no variant `C` in enum `kit`", vec![hides])]
+    );
+    // Without packages, a variant that is not there is as before, and a
+    // call to one is no statement without effect (W0103) as well.
+    let c = compile_str(
+        "main.ovr",
+        "enum E { A(Number), B }\nrule \"r\" { E::C(1); }",
+        Options::default(),
+    )
+    .0;
+    assert_eq!(said(&c), [("E0412", "no variant `C` in enum `E`", vec![])]);
+}
+
+#[test]
 fn a_program_without_dependencies_has_no_packages() {
     let c = compile_str(
         "main.ovr",

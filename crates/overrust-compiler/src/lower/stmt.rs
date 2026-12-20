@@ -1158,8 +1158,13 @@ impl<'a> Lowerer<'a> {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                // Not said of a call that is an error (`s::bump()` where
+                // the enum `s` has no `bump`): it is no variant either.
+                let errors = self.diags.error_count();
                 self.expr(e, None);
-                self.warn("W0103", "expression statement has no effect", span);
+                if self.diags.error_count() == errors {
+                    self.warn("W0103", "expression statement has no effect", span);
+                }
             }
             ExprKind::Call { callee, args } => {
                 if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
