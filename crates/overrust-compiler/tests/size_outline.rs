@@ -911,3 +911,60 @@ fn the_third_level_takes_event_player_alone_since_g11() {
         assert!(!r.contains("Call Subroutine(a)"), "{r}");
     }
 }
+
+/// A Workshop probe of the third level: rules `x` and `y` of `event` call
+/// `a`, which calls `b`, then run `seq`; moving `Call Subroutine(a)` and
+/// `seq` into a subroutine puts what `seq` reads three calls down.
+fn third_level(event: &str, seq: &str) -> String {
+    let src = format!(
+        "variables {{ global: 0: n 1: h player: 0: m }}\nsubroutines {{ 0: a 1: b }}\n\
+         rule(\"a\") {{ event {{ Subroutine; a; }} actions {{\n Call Subroutine(b);\n Global.n += 2;\n}} }}\n\
+         rule(\"b\") {{ event {{ Subroutine; b; }} actions {{\n Global.n += 1;\n}} }}\n\
+         rule(\"x\") {{ event {{ {event} }} actions {{\n Call Subroutine(a);\n{seq}}} }}\n\
+         rule(\"y\") {{ event {{ {event} }} actions {{\n Call Subroutine(a);\n{seq}}} }}\n"
+    );
+    ow_output(&called_twice(&src), Goal::Size)
+}
+
+/// Whether `seq` (whose last message is "d") went into a subroutine with
+/// the calls of `a` before it.
+fn moved_a(out: &str) -> bool {
+    outlined_rules(out)
+        .iter()
+        .any(|r| r.contains("Call Subroutine(a)") && r.contains("Custom String(\"d\")"))
+}
+
+const EACH: &str = "Ongoing - Each Player; All; All;";
+const TEXT: &str = " Create HUD Text(All Players(All Teams), Custom String(\"t\"), Null, Null, Left, 0, \
+    Color(White), Color(White), Color(White), Visible To and String, Default Visibility);\n \
+    Global.h = Last Text ID;\n";
+
+#[test]
+fn the_third_level_is_g11s_and_no_more() {
+    let ep = format!(" Event Player.m += 1;\n{TAIL3}");
+    // G11a-c: `Event Player` alone from an each-player rule.
+    assert!(moved_a(&third_level(EACH, &ep)));
+    // From a global rule: not what G11 read.
+    assert!(!moved_a(&third_level("Ongoing - Global;", &ep)));
+    // `Event Player` with a `Last ...` value beside it.
+    assert!(!moved_a(&third_level(EACH, &format!("{ep}{TEXT}"))));
+    // `Last Text ID` alone, outside a rule for damage taken (G9's).
+    assert!(!moved_a(&third_level(
+        "Ongoing - Global;",
+        &format!("{TEXT}{TAIL3}")
+    )));
+    // G11d: `Last Created Entity` alone, made with `Create Effect`.
+    let fx = " Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, Visible To);\n \
+              Global.h = Last Created Entity;\n";
+    assert!(moved_a(&third_level(
+        "Ongoing - Global;",
+        &format!("{fx}{TAIL3}")
+    )));
+    // ... not when the program also makes it with another action.
+    let beam = " Create Beam Effect(All Players(All Teams), Good Beam, Vector(0, 0, 0), Vector(1, 1, 1), \
+                Color(White), Visible To Position and Radius);\n";
+    assert!(!moved_a(&third_level(
+        "Ongoing - Global;",
+        &format!("{fx}{beam}{TAIL3}")
+    )));
+}

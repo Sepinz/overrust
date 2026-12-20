@@ -64,7 +64,7 @@ fn trial(
         analysis: analysis::Level::Default,
         ..*opts
     };
-    let pooled = crate::temps::pooled(&lowered);
+    let pooled = crate::temps::pooled(&lowered, opts);
     let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled));
     limits(&prog, &lowered, &mut diags);
     let whole = whole.unwrap_or_else(|| prog.clone());

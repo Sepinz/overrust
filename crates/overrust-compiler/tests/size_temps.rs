@@ -140,6 +140,15 @@ fn dead_temp_keeps_a_random_draw_and_a_loop_variable() {
     assert_eq!(out.matches("Random Integer").count(), 2, "{out}");
     assert!(out.contains("For Global Variable"), "{out}");
     same_behaviour(src);
+    // Assigned in the body and read by nothing but the `For` itself,
+    // which ends the loop by it: the assignment stays.
+    let exit = "global b: Number = 0;\n\
+         rule \"r\" { for i in 0..10 { b += 1; i = 20; } \
+         small_message(all_players(), format!(\"{}\", b)); wait(0.25); \
+         loop_if_condition_is_true(); }\n";
+    let out = output(exit, options(Goal::Size));
+    assert!(out.contains("= 20;"), "{out}");
+    same_behaviour(exit);
 }
 
 #[test]
@@ -247,4 +256,81 @@ fn tmp_forward_in_a_loop_whose_body_writes_first() {
     let without = output(src, size_without("tmp-forward"));
     assert!(elements(&out) < elements(&without), "{out}");
     same_behaviour(src);
+}
+
+#[test]
+fn a_rule_that_jumps_by_counting_keeps_its_temporaries() {
+    let src = format!(
+        "{TEXTS}global line: Hud;\nglobal k: Number = 0;\n\
+         rule \"show\" {{ skip_if(k > 5, 1); k += 1; let _ = top(|| format!(\"a {{}}\", k)); \
+         line.destroy(); line = top(|| format!(\"b {{}}\", k)); wait(0.25); \
+         loop_if_condition_is_true(); }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    assert_eq!(out.matches("= Last Text ID").count(), 2, "{out}");
+    assert!(out.contains("Global.line_id = Global._tmp"), "{out}");
+    same_behaviour(&src);
+}
+
+#[test]
+fn dead_temp_keeps_an_if_whose_condition_draws() {
+    let src = "global a: Number = 0;\nglobal b: Number = 0;\n\
+         rule \"r\" { let mut x = 0; if random_integer(0, 1) == 0 { x = 1; } \
+         b += random_integer(1, 6); a += 1; small_message(all_players(), format!(\"{} {}\", a, b)); \
+         wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(src, options(Goal::Size));
+    assert_eq!(out.matches("Random Integer").count(), 2, "{out}");
+    same_behaviour(src);
+}
+
+/// Programs `copy-coalesce` must leave as they are: each is run in every
+/// world against the unoptimised build, and the copy must stay.
+#[test]
+fn copy_coalesce_refuses_what_would_change_a_value() {
+    let head = "global a: Number = 0;\nglobal b: Number = 1;\nglobal c: Number = 0;\n\
+                player mine: Number = 0;\n";
+    let show = "small_message(all_players(), format!(\"{} {} {}\", a, b, c)); wait(0.25); \
+                loop_if_condition_is_true();";
+    for (what, body) in [
+        // `x` read again after the copy, which `b` no longer equals.
+        (
+            "two reads",
+            "let mut x = 0; if a > 3 { x = a * 2; } else { x = a + 5; } b = x; b += 10; c = x + 1;",
+        ),
+        // A `Modify` of `x` in the region.
+        (
+            "modify",
+            "let mut x = a; if a > 3 { x = a * 2; } else { x += 5; } b = x;",
+        ),
+        // A write of `x` after the copy.
+        (
+            "write after",
+            "let mut x = 0; if a > 3 { x = a * 2; } else { x = a + 5; } b = x; x = 7; c = b;",
+        ),
+    ] {
+        let src = format!("{head}rule \"r\" {{ {body} a += 1; {show} }}\n");
+        let out = output(&src, options(Goal::Size));
+        assert!(out.contains("Global.b = Global._tmp"), "{what}: {out}");
+        same_behaviour(&src);
+    }
+    // A loop with a wait in the region: another rule sees `b` meanwhile.
+    let src = format!(
+        "{head}rule \"r\" {{ let mut x = 0; while c < 3 {{ x = c * 10; c += 1; wait(0.1); }} \
+         b = x; c = 0; a += 1; {show} }}\n\
+         rule \"watch\" {{ small_message(all_players(), format!(\"{{}}\", b)); wait(0.05); \
+         loop_if_condition_is_true(); }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    assert!(!out.contains("Global.b = Global.c * 10"), "loop: {out}");
+    same_behaviour(&src);
+    // Another player's variable: the region writes the event player's.
+    let src = format!(
+        "{head}rule \"r\" on each_player(team: All, player: All) {{ let mut x = 0; \
+         if a > 3 {{ x = a * 2; }} else {{ x = a + 5; }} first_of(all_players()).mine = x; \
+         a += 1; small_message(all_players(), format!(\"{{}} {{}}\", mine, a)); wait(0.25); \
+         loop_if_condition_is_true(); }}\n"
+    );
+    let out = output(&src, options(Goal::Size));
+    assert!(out.contains(".mine = Event Player._tmp"), "player: {out}");
+    same_behaviour(&src);
 }

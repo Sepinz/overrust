@@ -221,3 +221,25 @@ fn only_pooled_temporaries_in_rules_that_keep_no_layout() {
         global("Skip If(Global.c > 4, 1); Global._tmp0 = Global.c; Global.x = Global._tmp0;");
     assert_eq!(n, 0, "{out}");
 }
+
+#[test]
+fn another_players_write_or_a_later_read_keeps_it() {
+    // Written for the host, read for the event player: not the same.
+    let (out, n) = forward_in(
+        "Ongoing - Each Player; All; All;",
+        "Set Player Variable(Host Player, _p, Attacker); Global.x = Event Player._p;",
+    );
+    assert_eq!(n, 0, "{out}");
+    // Read in a later `Else If`'s condition.
+    let (out, n) = global(
+        "Global._tmp0 = Global.c; Global.x = Global._tmp0; \
+         If(Global.c > 1); Global.y = 1; Else If(Global._tmp0 > 2); Global.y = 2; End;",
+    );
+    assert_eq!(n, 0, "{out}");
+    // A later write that reads the old value is no kill.
+    let (out, n) = global(
+        "Global._tmp0 = Global.c; Global.x = Global._tmp0; \
+         Global._tmp0 = Global._tmp0 + 1; Global.y = Global._tmp0;",
+    );
+    assert_eq!(n, 0, "{out}");
+}

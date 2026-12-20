@@ -72,14 +72,23 @@ pub(crate) fn locals(l: &mut Lowered, opts: &Options) {
     }
 }
 
-/// The variables of `l`, once allocated, that only pooled locals use.
-pub(crate) fn pooled(l: &Lowered) -> Pooled {
-    forward::pooled(l)
+/// The variables of `l`, once allocated, that only pooled locals use;
+/// none when `tmp-forward` will not run, which then costs nothing.
+pub(crate) fn pooled(l: &Lowered, opts: &Options) -> Pooled {
+    if forwards(opts) {
+        forward::pooled(l)
+    } else {
+        Pooled::default()
+    }
+}
+
+fn forwards(opts: &Options) -> bool {
+    opts.optimize && opts.goal == crate::goal::Goal::Size && opts.passes.is_on("tmp-forward")
 }
 
 /// `tmp-forward` on the optimised program, when it runs.
 pub(crate) fn forward_in(prog: &mut Program, opts: &Options, pooled: &Pooled) {
-    if opts.optimize && opts.goal == crate::goal::Goal::Size && opts.passes.is_on("tmp-forward") {
+    if forwards(opts) {
         forward::run(prog, pooled);
     }
 }

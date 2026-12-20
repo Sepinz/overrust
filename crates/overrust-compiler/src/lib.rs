@@ -605,7 +605,12 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(&mut prog, &opts, &mut diags, Some(&temps::pooled(&lowered)));
+    let whole = finish_passes(
+        &mut prog,
+        &opts,
+        &mut diags,
+        Some(&temps::pooled(&lowered, &opts)),
+    );
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
