@@ -153,6 +153,57 @@ fn a_package_the_program_does_not_depend_on_is_unknown() {
 }
 
 #[test]
+fn an_item_named_as_a_package_wins_and_a_path_through_it_says_so() {
+    // The program's own `kit` wins in paths: an enum's variants and a
+    // struct's functions are reached through it.
+    let c = build(
+        "enum kit { A, B }\nglobal x: Number = 0;\nrule \"r\" { let k = kit::B; if k == kit::A { x += 1; } }",
+        &["kit"],
+        &[kit()],
+    );
+    ok(&c);
+    let c = build(
+        "struct kit { n: Number }\nimpl kit { fn two() -> Number { 2 } }\nglobal x: Number = 0;\nrule \"r\" { x += kit::two(); }",
+        &["kit"],
+        &[kit()],
+    );
+    ok(&c);
+    // A path to the package's item says that the struct is in the way,
+    // not that there is no package `kit`.
+    for main in [
+        "struct kit { n: Number }\nrule \"r\" { kit::bump(); }",
+        "struct kit { n: Number }\nglobal x: Number = 0;\nrule \"r\" { x = kit::STEP; }",
+        "struct kit { n: Number }\nuse kit::bump;\nrule \"r\" { bump(); }",
+    ] {
+        let c = build(main, &["kit"], &[kit()]);
+        let said: Vec<(&str, &str)> = c
+            .diags
+            .list
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code, d.message.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "E0510",
+                "`kit` here is the struct `kit`, not the package `kit`"
+            )],
+            "{main}"
+        );
+    }
+    let c = build(
+        "global kit: Number = 0;\nrule \"r\" { kit::bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        c.diags.list[0].message,
+        "`kit` here is the global variable `kit`, not the package `kit`"
+    );
+}
+
+#[test]
 fn a_program_without_dependencies_has_no_packages() {
     let c = compile_str(
         "main.ovr",

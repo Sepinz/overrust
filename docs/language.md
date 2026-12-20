@@ -1073,7 +1073,10 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. A local variable hides an item of the same name. See
+is always visible. A local variable hides an item of the same name, and
+an item hides a package of the same name in paths: with a `struct s`,
+`s::new()` is the struct's (E0510 if the struct has no `new`); give the
+package another name in `overrust.toml` to reach it. See
 [packages.md](packages.md) for dependencies, versions and the lockfile,
 and [std.md](std.md) for the standard library.
 

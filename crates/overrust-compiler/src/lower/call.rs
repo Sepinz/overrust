@@ -142,6 +142,39 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// E0510 where `head` of a path that names nothing is an item of the
+    /// package's own that has the name of a package, which it hides in
+    /// paths (`s::f()` with a `struct s`): says so. Returns whether it is.
+    pub(super) fn hides_a_package(&mut self, head: Ident) -> bool {
+        let n = self.name(head.sym).to_string();
+        if !self.ast.packages.names.iter().skip(1).any(|p| *p == n) {
+            return false;
+        }
+        let what = match self.item(&head) {
+            Some(ItemRef::Global(_)) => "global variable",
+            Some(ItemRef::Player(_)) => "player variable",
+            Some(ItemRef::StructVar(_)) => "variable",
+            Some(ItemRef::Const(_)) => "constant",
+            Some(ItemRef::Enum(_)) => "enum",
+            Some(ItemRef::Fn(_)) => "function",
+            Some(ItemRef::Struct(_)) => "struct",
+            Some(ItemRef::Trait(_)) => "trait",
+            None => return false,
+        };
+        self.err(
+            "E0510",
+            format!("`{n}` here is the {what} `{n}`, not the package `{n}`"),
+            head.span,
+        )
+        .with_note(format!(
+            "an item named as a package hides that package in paths (`{n}::...`) where the item is declared"
+        ))
+        .with_help(format!(
+            "rename the {what}, or give the package another name in `overrust.toml`"
+        ));
+        true
+    }
+
     fn call_expr_other(
         &mut self,
         callee: AstExpr,
@@ -170,6 +203,9 @@ impl<'a> Lowerer<'a> {
                     .name(segs[0].sym)
                     .starts_with(|c: char| c.is_ascii_lowercase())
             {
+                if self.hides_a_package(segs[0]) {
+                    return None;
+                }
                 let n = self.name(segs[0].sym).to_string();
                 self.err("E0510", format!("no package named `{n}`"), segs[0].span)
                     .with_help(format!(

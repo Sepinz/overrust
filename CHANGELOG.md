@@ -171,6 +171,13 @@ version may change the language.
   does not take (`globalvar café`, a 40-character name) are refused
   (E0302) as OverRust source is: they were written as given.
 
+* **An item named as a package wins in paths.** A program
+  that depends on `s` and declares an `enum s` or a `struct s` could not
+  write `s::A` or `s::new()`: E0510 said there was no package `s` and
+  that the program depended on it. Such paths now reach the item; a path
+  that names nothing of it is E0510 saying that the item hides the
+  package, with the item's kind.
+
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):
   compiling OverPy tracks no variables of its own, so `stats` now counts
