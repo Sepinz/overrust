@@ -1167,9 +1167,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::Call { callee, args } => {
-                // A call that runs actions (a function with statements, such
-                // as one that writes a variable) has an effect (D1).
-                let acts = self.expr_emits(e);
+                // A call that runs an action (a function that writes a
+                // variable, say) has an effect (D1); one that only computes
+                // its result, in however many statements, has none.
+                let acts = self.expr_acts(e);
                 if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
@@ -1181,7 +1182,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::MethodCall { recv, method, args } => {
                 // A `&mut self` method that returns a value still mutates.
-                let acts = self.expr_emits(e);
+                let acts = self.expr_acts(e);
                 if let Some((_, t)) = self.method_call(*recv, *method, args, span, true)
                     && t != Type::VOID
                     && !t.is_error()

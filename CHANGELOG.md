@@ -187,7 +187,10 @@ version may change the language.
   reads back too (tests/read_back_teams.rs).
 * **W0102 no longer reports a call that runs actions and returns a value**
   (`s.hit();` where `hit` changes `s` and returns the count). A call whose
-  result is dropped and that runs no action is still reported.
+  result is dropped and that has no effect is still reported, also of a
+  function that takes `let`s or `return`s to compute its result
+  (`fn f(n: Number) -> Number { return n * 2; }`): its temporaries and
+  the `Set` of its `return` are not effects.
 * **W0609 takes the writes of `#[test]` code**: a rule waiting for a value
   only a test sets (directly or through a function it calls) was
   reported as never able to fire.

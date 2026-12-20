@@ -330,7 +330,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | Code | Message |
 |---|---|
 | W0101 | retired in v0.4: W0601 and W0602 replace it |
-| W0102 | unused value: a call's result is dropped and the call runs no action. A call of a function or method that runs one (`s.hit()` that changes `s` and returns the new count) is not reported |
+| W0102 | unused value: a call's result is dropped and the call has no effect. A call of a function or method that runs an action, writes a variable or loops (`s.hit()` that changes `s` and returns the new count) is not reported; one that only computes its result is, however many `let`s and `return`s it takes |
 | W0103 | expression statement has no effect |
 | W0104 | unreachable match arms after `_` |
 | W0105 | empty match |
