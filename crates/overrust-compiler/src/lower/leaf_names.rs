@@ -28,25 +28,59 @@ impl Lowerer<'_> {
         self.int.intern(&s)
     }
 
-    /// E0303: the variable of `var`'s leaf at `path` would be named
-    /// `name`, which the user gave a variable or other item.
-    pub(super) fn leaf_meets_a_name(&mut self, var: Sym, path: &[Sym], name: Sym, span: Span) {
+    /// E0303: the variable of `var`'s (of type `ty`) leaf at `path` would
+    /// be named `name`, which the user gave a variable or other item. The
+    /// message names only what the user wrote: of an enum with data, the
+    /// path's rest is the compiler's (`tag`, `s0`), and the variable or
+    /// field holding the enum is named instead.
+    pub(super) fn leaf_meets_a_name(
+        &mut self,
+        var: Sym,
+        ty: Type,
+        path: &[Sym],
+        name: Sym,
+        span: Span,
+    ) {
         let n = self.name(name).to_string();
-        let mut field = self.name(var).to_string();
+        let v = self.name(var).to_string();
+        let mut field = v.clone();
+        let (mut t, mut held) = (ty, None);
         for p in path {
+            let Some(s) = self.struct_of(t) else { break };
+            if s.is_enum {
+                held = Some(s.name);
+                break;
+            }
+            let Some(f) = s.fields.iter().find(|f| f.name == *p) else {
+                break;
+            };
+            t = f.ty;
             field.push('.');
             field.push_str(self.name(*p));
         }
-        let v = self.name(var).to_string();
-        self.err(
-            "E0303",
-            format!("`{field}` and `{n}` would share a Workshop variable's name"),
-            span,
-        )
-        .with_note(format!(
-            "`{v}` stores each field in a Workshop variable named after its path: `{field}` in `{n}`"
-        ))
-        .with_help(format!("rename `{n}`, `{v}` or the field"));
+        let message = format!("`{field}` and `{n}` would share a Workshop variable's name");
+        let (note, help) = match held {
+            Some(e) => (
+                format!(
+                    "`{field}` holds a `{}`, an enum with data: its variant and data are stored in Workshop variables named after it, one of them `{n}`",
+                    self.name(e)
+                ),
+                if field == v {
+                    format!("rename `{n}` or `{v}`")
+                } else {
+                    format!("rename `{n}`, `{v}` or the field")
+                },
+            ),
+            None => (
+                format!(
+                    "`{v}` stores each field in a Workshop variable named after its path: `{field}` in `{n}`"
+                ),
+                format!("rename `{n}`, `{v}` or the field"),
+            ),
+        };
+        self.err("E0303", message, span)
+            .with_note(note)
+            .with_help(help);
     }
 
     /// `name`, or numbered (`_2`, `_3`, ..., cut to fit) where a variable

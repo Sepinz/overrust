@@ -395,7 +395,7 @@ impl<'a> Lowerer<'a> {
                 if let Some(prev) = self.items.get(&(pkg, name)).copied()
                     && !matches!(prev, ItemRef::StructVar(_))
                 {
-                    self.leaf_meets_a_name(d.name.sym, &path, name, d.name.span);
+                    self.leaf_meets_a_name(d.name.sym, ty, &path, name, d.name.span);
                 }
                 let name = self.unique_leaf_name(name, global, pkg);
                 let info = VarInfo {

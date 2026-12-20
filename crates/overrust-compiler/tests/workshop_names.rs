@@ -246,6 +246,32 @@ fn a_field_s_variable_never_takes_a_name_the_user_wrote() {
 }
 
 #[test]
+fn an_enum_with_data_meeting_a_name_is_told_in_the_user_s_words() {
+    // The variables of an enum with data are named after it (`st_tag`,
+    // `st_s0`): the compiler's `tag` and `s0` are not the user's, so the
+    // message names the variable, or the field, holding the enum.
+    let enum_ = "enum Zust { Ruhe, Jagd { ziel: Number } }\n";
+    for (decls, said_of) in [
+        (
+            "global st: Zust = Zust::Ruhe;\nglobal st_tag: Number = 7;",
+            "`st` and `st_tag` would share a Workshop variable's name",
+        ),
+        (
+            "player st: Zust = Zust::Ruhe;\nplayer st_s0: Number = 7;",
+            "`st` and `st_s0` would share a Workshop variable's name",
+        ),
+        (
+            "struct Q { e: Zust }\nglobal v: Q = Q { e: Zust::Ruhe };\nglobal v_e_s0: Number = 7;",
+            "`v.e` and `v_e_s0` would share a Workshop variable's name",
+        ),
+    ] {
+        let src = format!("{enum_}{decls}\nrule \"R\" {{ wait(0.1); }}\n");
+        let said = errors(&src);
+        assert_eq!(said, [("E0303", said_of.to_string())]);
+    }
+}
+
+#[test]
 fn a_number_given_to_a_field_s_variable_skips_the_names_the_user_wrote() {
     // `v_gre_2` is the user's: the second leaf takes `v_gre_3`.
     let src = "struct S { größe: Number, grße: Number }\nglobal v_gre_2: Number = 7;\n\
