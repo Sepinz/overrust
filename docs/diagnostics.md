@@ -330,7 +330,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | Code | Message |
 |---|---|
 | W0101 | retired in v0.4: W0601 and W0602 replace it |
-| W0102 | unused value |
+| W0102 | unused value: a call's result is dropped and the call has no effect. A call of a function or method that runs an action, writes a variable or loops (`s.hit()` that changes `s` and returns the new count) is not reported; one that only computes its result is, however many `let`s and `return`s it takes |
 | W0103 | expression statement has no effect |
 | W0104 | unreachable match arms after `_` |
 | W0105 | empty match |
@@ -385,7 +385,7 @@ places.
 | W0606 | more than 128 texts created by what runs once at the start | proven when every run creates them (a loop that can be left early counts one); possible when the program destroys texts, or adds up branches of which only one runs |
 | W0607 | an array that only grows | proven when it is appended on every pass of a loop that never ends; possible in a rule that runs repeatedly; heuristic when a condition in the rule reads the array (`if log.len() < 10`) or the loop guards the append |
 | W0608 | a variable written before a wait and read after it, which another rule (or another player's run) can change meanwhile | heuristic |
-| W0609 | a rule whose conditions can never all hold | proven |
+| W0609 | a rule whose conditions can never all hold | proven. A variable that `#[test]` code writes (directly or through a function it calls) may hold any value, so a rule waiting for a value only a test sets is not reported |
 | W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |
 | W0611 | a wait in a damage or healing event rule: events arriving meanwhile are dropped | possible |
 | W0612 | `Start Rule(…, Restart Rule)` on a subroutine that waits, from a place that repeats: the server has been reported to crash after about 465 such restarts | proven when it runs on every pass of a loop that never ends; possible in a loop that can end, or on some passes of one; heuristic when only the rule's own conditions or events repeat it, a condition the loop changes guards it (`if !started { ...; started = true; }`), or the loop is a retry that changes what decides whether it goes round again (`x = 1; Loop If Condition Is True` with `x == 0` among the conditions). A subroutine with no wait, and `Do Nothing`, are not reported |

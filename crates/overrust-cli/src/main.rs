@@ -1342,8 +1342,8 @@ fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(Stri
         .collect()
 }
 
-/// For `explain`: the program compiled with each pass that ran turned off,
-/// default passes first, then the experimental ones enabled. A default
+/// For `explain`: the program compiled with each pass that ran turned off
+/// (of the passes of one goal, only the goal's), default passes first, then the experimental ones enabled. A default
 /// pass that was a flag (`living-players`, `long-strings`) is turned off
 /// with its flag too, which would otherwise turn it back on; the flag's
 /// own line then shows what the flag adds to the pass.
@@ -1362,7 +1362,8 @@ fn explain_without(
     };
     let mut out = Vec::new();
     for p in overrust_compiler::passes::PASSES {
-        if opts.passes.is_on(p.name) {
+        // A pass of another goal changes nothing here.
+        if opts.passes.is_on(p.name) && p.goal.is_none_or(|g| g == opts.goal) {
             let mut x = opts.experimental;
             x.disable(p.name);
             let o = Options {

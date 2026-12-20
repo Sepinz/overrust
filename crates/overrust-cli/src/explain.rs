@@ -356,6 +356,7 @@ mod tests {
         let (opt, sm) = build(Options::default());
         let off: Vec<_> = overrust_compiler::passes::PASSES
             .iter()
+            .filter(|p| p.goal.is_none())
             .map(|p| {
                 let o = Options {
                     passes: Options::default().passes.without(p.name),

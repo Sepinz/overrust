@@ -36,7 +36,8 @@ pub use structs::{AggBind, Hazard, Leaf, StructDef, StructVar, Val};
 pub use subcall::{SUB_OWNER_BASE, SubSig};
 
 pub use testing::{
-    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests,
+    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo,
+    test_writes_in, tests,
 };
 pub(crate) mod strings;
 
@@ -499,6 +500,8 @@ pub struct Lowerer<'a> {
     account: bool,
     /// With accounting: the items that declare globals and players.
     init_spans: Vec<Span>,
+    /// What the tests lowered for their diagnostics write.
+    pub(crate) test_writes: Vec<(VarScope, u16)>,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Set by `block` before a `let Some(..) = .. else`: whether the rest
@@ -640,6 +643,9 @@ pub struct Lowered {
     /// The items that declare a global or player variable, when asked for:
     /// the statements that set their initial values have their origin.
     pub init_spans: Vec<Span>,
+    /// The global and player variables the `#[test]` functions write
+    /// (in a build that is not for one test), for the analysis (W0609).
+    pub test_writes: Vec<(VarScope, u16)>,
     /// Packed struct variables, by scope (each is one Workshop variable).
     pub struct_packed: [u32; 2],
     /// Variables of each scope this build may use (see `Lowerer::room`).
@@ -907,6 +913,7 @@ fn lower_by(
         hot_calls: Vec::new(),
         outer_loops: 0,
         init_spans: Vec::new(),
+        test_writes: Vec::new(),
         account,
         emits_memo: Default::default(),
         let_rest: None,
@@ -1007,6 +1014,7 @@ fn lower_by(
             struct_vars,
             fn_table,
             init_spans,
+            test_writes: l.test_writes,
             struct_packed,
             mode_rules: l.mode_rules,
             room: l.room,

@@ -183,7 +183,7 @@ fn is_number(b: &Builder, e: ExprId) -> bool {
 }
 
 /// `!c` without a `Not`, or none.
-fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
+pub(crate) fn negate(b: &mut Builder, c: ExprId, flip: bool) -> Option<ExprId> {
     let sp = Special::get();
     let Expr::Value(v, args) = b.get(c).clone() else {
         return None;

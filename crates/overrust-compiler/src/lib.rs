@@ -7,12 +7,14 @@ pub mod account;
 pub mod alloc;
 pub mod analysis;
 mod autosub;
+mod boolvars;
 pub mod condorder;
 mod constforms;
 mod control;
 pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
+mod demorgan;
 pub mod experimental;
 pub mod goal;
 mod hoist;
@@ -545,12 +547,12 @@ fn compile_full(
             roomy: true,
             ..with
         };
-        lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
+        let t = lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
         // Errors are told once, as of the whole program.
         if said.has_errors() {
             return (fail(said, timings), None);
         }
-        tests_said = Some(said);
+        tests_said = Some((said, t));
     }
     // F2: which functions to make subroutines, by compiling with each.
     let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
@@ -559,7 +561,8 @@ fn compile_full(
         with
     };
     let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
-    if let Some(said) = tests_said {
+    if let Some((said, t)) = tests_said {
+        lowered.test_writes = lower::test_writes_in(&t, &lowered);
         diags.extend(said);
         diags.dedup();
     }
@@ -624,6 +627,7 @@ fn compile_full(
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
             stretches: opts.stretches,
+            written_by_tests: lowered.test_writes.clone(),
         },
         &mut diags,
     );
@@ -1200,6 +1204,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             user_players: None,
             allows: &[],
             stretches: opts.stretches,
+            written_by_tests: Vec::new(),
         },
         &mut diags,
     );
@@ -1404,8 +1409,8 @@ fn optimize_within_limit(
             ..*opts
         },
         types,
-        // The program stays as it was before `--goal size` outlined: a
-        // program that went over the limit is not made differently now.
+        // De Morgan splits (it reads this goal); outlining, inlining, the
+        // constant forms and `Skip If` follow the goal asked for.
         false,
     );
     diags.push(Diagnostic::warning(
@@ -1432,6 +1437,7 @@ fn optimize_within_limit(
 /// overloaded tick, and [`envelope`] would scale it to the others'
 /// duration: its counts would decide alone. With no complete run the
 /// result is empty, and the passes decide as without a profile.
+#[cfg(test)]
 fn profile_all(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
@@ -1635,13 +1641,10 @@ fn optimize_passes(
     if opts.experimental.operand_order {
         serverload::operands::run(prog);
     }
+    serverload::predicates::run_in(prog, opts); // after operand-order
+    demorgan::run_in(prog, opts); // before condition-order
     if opts.experimental.condition_order {
-        // Only the checks the game makes cost anything: under the strict
-        // on-change model (the simulator's default, check A19s), a rule
-        // whose inputs keep their values is not checked again.
-        let ps = profile_all(prog, &worlds, true, Some(ConditionModel::OnChangeStrict));
-        condorder::order_conditions(prog, &ps);
-        profiles = Some(ps);
+        condorder::run(prog, &worlds);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
@@ -1696,8 +1699,8 @@ fn optimize_passes(
             profiles = None;
         }
     }
-    // The user asked for `--goal size` (not the fallback of a program over
-    // the element limit, which is made as before).
+    // The user asked for `--goal size`, not the fallback of a program over
+    // the element limit (`optimize_within_limit`).
     let size_forms = size_outlines && opts.goal == goal::Goal::Size;
     let outlines = opts.experimental.outline || size_forms;
     // Before outlining, whose budget of subroutines it frees. Not in a
@@ -2036,42 +2039,5 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
                 );
             }
         }
-    }
-
-    /// condition-order takes its profiles under the strict on-change model
-    /// and hands them on to hoist and outline, which read only the counts
-    /// and values: those must be the ones a plain profile gives.
-    #[test]
-    fn a_condition_model_changes_only_the_condition_statistics() {
-        let mut fewer = Vec::new();
-        for (name, src) in [
-            ("streaks.ovr", include_str!("../../../examples/streaks.ovr")),
-            ("v09.ovr", include_str!("../../../verify/v09.ovr")),
-            (
-                "koth.ovr",
-                include_str!("../../../bench/modes/koth/koth.ovr"),
-            ),
-        ] {
-            let c = compile_str(name, src, Options::default()).0;
-            let mut d = Diagnostics::new();
-            let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
-            let worlds = ScenarioSet::default().list();
-            let plain = profile_all(&p, &worlds, false, None);
-            let strict = profile_all(&p, &worlds, false, Some(ConditionModel::OnChangeStrict));
-            for (a, b) in plain.iter().zip(&strict) {
-                assert_eq!(a.counts, b.counts, "{name}");
-                assert_eq!(a.low, b.low, "{name}");
-                assert_eq!(a.values, b.values, "{name}");
-                assert_eq!(a.seconds, b.seconds, "{name}");
-                let checks =
-                    |x: &Profile| -> u64 { x.conditions.iter().flatten().map(|c| c.checks).sum() };
-                assert!(checks(b) <= checks(a), "{name}");
-                if checks(b) < checks(a) {
-                    fewer.push(name);
-                }
-            }
-        }
-        // The test would pass vacuously if the model changed nothing.
-        assert!(!fewer.is_empty(), "the strict model skipped no check");
     }
 }

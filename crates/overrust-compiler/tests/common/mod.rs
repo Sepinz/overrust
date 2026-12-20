@@ -67,13 +67,14 @@ pub fn modes() -> Vec<(String, Options)> {
             },
         ));
     }
-    // Every other combination of the default passes: a pass may rely on
-    // another having run (or not run) first, and each subset is a program
-    // a user can ask for with `--no-opt`.
-    for mask in 1..(1u32 << PASSES.len()) {
+    // Every other combination of the default passes of every goal: a pass
+    // may rely on another having run (or not run) first, and each subset
+    // is a program a user can ask for with `--no-opt`.
+    let every: Vec<_> = PASSES.iter().filter(|p| p.goal.is_none()).collect();
+    for mask in 1..(1u32 << every.len()) {
         let mut passes = Passes::default();
         let mut off = Vec::new();
-        for (i, pass) in PASSES.iter().enumerate() {
+        for (i, pass) in every.iter().enumerate() {
             if mask & (1 << i) != 0 {
                 passes.disable(pass.name);
                 off.push(pass.name);
@@ -86,6 +87,19 @@ pub fn modes() -> Vec<(String, Options)> {
                 ..Options::default()
             },
         ));
+    }
+    // A pass of one goal, off in that goal (it changes nothing in another).
+    for pass in PASSES {
+        if let Some(goal) = pass.goal {
+            out.push((
+                format!("--goal {} --no-opt={}", goal.name(), pass.name),
+                Options {
+                    goal,
+                    passes: Passes::default().without(pass.name),
+                    ..Options::default()
+                },
+            ));
+        }
     }
     out
 }
