@@ -260,7 +260,16 @@ fn a_package_s_long_name_that_is_not_ascii_is_refused_not_a_crash() {
     let lib = "pub global abcdefghijklmnopqrstuvwxyzaü: Number = 0;\n\
         pub fn bump() { abcdefghijklmnopqrstuvwxyzaü += 1; }\n";
     let main = "rule \"R\" { wait(0.1); lib::bump(); }\n";
-    for (_, opts) in goals() {
+    // Numbered past the program's own name, cut again for `_2`: inside
+    // `ü` as well.
+    let lib_taken = "pub global abcdefghijklmnopqrstuvwxyü: Number = 0;\n\
+        pub fn bump() { abcdefghijklmnopqrstuvwxyü += 1; }\n";
+    let main_taken = "global lib_abcdefghijklmnopqrstuvwxyü: Number = 0;\n\
+        rule \"R\" { wait(0.1); lib::bump(); lib_abcdefghijklmnopqrstuvwxyü += 1; }\n";
+    for (main, lib, opts) in goals()
+        .into_iter()
+        .flat_map(|(_, o)| [(main, lib, o), (main_taken, lib_taken, o)])
+    {
         let c = with_packages(main, &[("lib", lib)], opts);
         assert!(
             c.diags.list.iter().any(|d| d.code == "E0302"),
