@@ -13,8 +13,12 @@
 //!   and a local some re-evaluating action reads (`plain_local`);
 //! * a local that is also named otherwise than as an assignment's target
 //!   (a `For` variable, a chase): what that does is not an assignment;
-//! * a local one of whose assignments draws a random value: removing the
-//!   draw would move every later draw (the simulator's `compare` sees it);
+//! * a local one of whose assignments draws a random value. Removing a dead
+//!   draw is allowed elsewhere (base `inline-locals` already drops a dead
+//!   `let x = random_integer(..)`), but this pass keeps such a local
+//!   whole, as a choice: the simulator's `compare` draws from one seeded
+//!   sequence, so a removed draw would move every later one there and
+//!   hide whether the rest of the output is the same;
 //! * the rules whose actions jump by counting (`Skip`, `Skip If`), whose
 //!   layout must stay.
 //!

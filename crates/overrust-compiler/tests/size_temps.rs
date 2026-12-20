@@ -281,6 +281,16 @@ fn dead_temp_keeps_an_if_whose_condition_draws() {
     let out = output(src, options(Goal::Size));
     assert_eq!(out.matches("Random Integer").count(), 2, "{out}");
     same_behaviour(src);
+    // The draw in an `else if` (review of 3b51e34a, MEDIUM 2,
+    // `probes/d_elif_random.ovr`): `emptied_if` keeps it, or the later
+    // draw would take its value.
+    let src = "global g0: Number = 0;\nglobal g1: Number = 0;\n\
+         rule \"r\" { let mut x = 0; if g0 > 5 { x = 1; } else if random_integer(0, 1) == 0 { x = 2; } \
+         g1 += random_integer(1, 6); g0 += 1; small_message(all_players(), format!(\"{} {}\", g0, g1)); \
+         wait(0.25); loop_if_condition_is_true(); }\n";
+    let out = output(src, options(Goal::Size));
+    assert_eq!(out.matches("Random Integer").count(), 2, "{out}");
+    same_behaviour(src);
 }
 
 /// Programs `copy-coalesce` must leave as they are: each is run in every

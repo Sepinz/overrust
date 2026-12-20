@@ -3,7 +3,8 @@
 //! Morgan split runs there (review of phase3/m3-filters, MEDIUM-1). A
 //! program within the limit is made at the default goal as before.
 
-use overrust_compiler::{Options, compile_program};
+use overrust_compiler::goal::Goal;
+use overrust_compiler::{Options, compile_program, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
@@ -82,4 +83,62 @@ fn a_program_within_the_limit_is_not_split_at_the_default_goal() {
     let (out, fell_back) = default_build(&program(300));
     assert!(!fell_back);
     assert_eq!(out.matches("(Global.a || Global.b) == False;").count(), 300);
+}
+
+/// A source program of `n` rules `(a || b) == false`, beside one rule with
+/// an id nobody keeps (`dead-temp`) and one that copies a made text's id
+/// (`copy-coalesce`).
+fn source(n: usize) -> String {
+    let mut s = String::from(
+        "use std::entity::Hud;\nuse std::ui::top;\n\
+         global a: Bool = false;\nglobal b: Bool = false;\nglobal h: Number = 0;\n\
+         global k: Number = 0;\nglobal line: Hud;\n\
+         rule \"drive\" { wait(0.5); a = true; wait(0.5); a = false; b = true; wait(0.5); \
+         b = false; loop_if_condition_is_true(); }\n\
+         rule \"show\" { if k < 20 { let _ = top(|| format!(\"line {}\", k)); } k += 1; \
+         wait(0.25); loop_if_condition_is_true(); }\n\
+         rule \"remake\" { line.destroy(); line = top(|| format!(\"pass {}\", k)); \
+         wait(0.25); loop_if_condition_is_true(); }\n",
+    );
+    for i in 0..n {
+        s.push_str(&format!(
+            "rule \"r{i}\" when (a || b) == false {{ h += {i}; }}\n"
+        ));
+    }
+    s
+}
+
+#[test]
+fn the_fallback_leaves_the_temporaries_as_the_goal_asked_for_left_them() {
+    // The size goal's temporaries passes (`dead-temp`, `copy-coalesce`,
+    // `tmp-forward`) run before the fallback is known, at the goal asked
+    // for: the default goal's output keeps its temporaries even when the
+    // program is then optimised again for size (docs/optimisation.md).
+    let (c, _) = compile_str("t.ovr", &source(4200), Options::default());
+    assert!(
+        c.diags.list.iter().any(|d| d.code == "W0502"),
+        "no W0502: {:?}",
+        c.diags.list
+    );
+    let out = c
+        .output
+        .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list));
+    // "show"'s dead id and "remake"'s id: dead-temp keeps both.
+    assert_eq!(out.matches("Last Text ID").count(), 2, "dead-temp ran");
+    assert!(
+        out.contains("Global.line_id = Global._tmp"),
+        "copy-coalesce ran"
+    );
+    // At the size goal, both run.
+    let (c, _) = compile_str(
+        "t.ovr",
+        &source(10),
+        Options {
+            goal: Goal::Size,
+            ..Options::default()
+        },
+    );
+    let out = c.output.expect("compiles");
+    assert_eq!(out.matches("Last Text ID").count(), 1, "{out}");
+    assert!(!out.contains("Global.line_id = Global._tmp"), "{out}");
 }
