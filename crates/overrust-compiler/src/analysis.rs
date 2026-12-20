@@ -43,6 +43,8 @@ pub struct Input<'a> {
     pub allows: &'a [Allow],
     /// Measure the heaviest stretches (`analyze` lists them).
     pub stretches: bool,
+    /// Variables the `#[test]` functions write (`Lowered::test_writes`).
+    pub written_by_tests: Vec<(overrust_workshop::ir::VarScope, u16)>,
 }
 
 pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
@@ -56,6 +58,7 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
         simulate: input.simulate,
         heuristics: input.level == Level::All,
         stretches: input.stretches,
+        written_by_tests: input.written_by_tests,
         ..analysis::Options::default()
     };
     let report = analysis::analyze(p, &opts);

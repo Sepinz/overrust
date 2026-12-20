@@ -138,6 +138,10 @@ pub struct Options {
     pub heuristics: bool,
     /// Measure the heaviest stretch of each rule (W0602 needs them).
     pub stretches: bool,
+    /// Variables the program's `#[test]` functions write, which are not
+    /// part of the program: W0609 does not take the values the program
+    /// gives them for all they can be (D3).
+    pub written_by_tests: Vec<(crate::ir::VarScope, u16)>,
 }
 
 impl Default for Options {
@@ -150,6 +154,7 @@ impl Default for Options {
             heuristics: true,
             stretches: true,
             simulate: None,
+            written_by_tests: Vec::new(),
         }
     }
 }

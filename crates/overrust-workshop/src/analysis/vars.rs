@@ -360,9 +360,10 @@ fn constant(cx: &Ctx<'_>, e: ExprId) -> bool {
 }
 
 fn values(cx: &Ctx<'_>, ev: &mut Evaluator<'_>) -> Values {
+    // A test may give these any value.
     let mut vals = Values {
         known: Vec::new(),
-        unknown: Vec::new(),
+        unknown: cx.o.written_by_tests.clone(),
     };
     for b in cx.bodies.iter().flatten() {
         for ins in &b.ins {

@@ -145,6 +145,7 @@ fn findings(whole: &Program, lowered: &lower::Lowered, opts: &Options, diags: &m
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
             stretches: opts.stretches,
+            written_by_tests: Vec::new(),
         },
         diags,
     );

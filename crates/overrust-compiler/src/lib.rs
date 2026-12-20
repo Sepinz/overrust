@@ -545,12 +545,12 @@ fn compile_full(
             roomy: true,
             ..with
         };
-        lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
+        let t = lower::lower_with_test(&tested, &mut int, sm, &mut said, checked);
         // Errors are told once, as of the whole program.
         if said.has_errors() {
             return (fail(said, timings), None);
         }
-        tests_said = Some(said);
+        tests_said = Some((said, t));
     }
     // F2: which functions to make subroutines, by compiling with each.
     let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
@@ -559,7 +559,8 @@ fn compile_full(
         with
     };
     let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
-    if let Some(said) = tests_said {
+    if let Some((said, t)) = tests_said {
+        lowered.test_writes = lower::test_writes_in(&t, &lowered);
         diags.extend(said);
         diags.dedup();
     }
@@ -624,6 +625,7 @@ fn compile_full(
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
             stretches: opts.stretches,
+            written_by_tests: lowered.test_writes.clone(),
         },
         &mut diags,
     );
@@ -1200,6 +1202,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             user_players: None,
             allows: &[],
             stretches: opts.stretches,
+            written_by_tests: Vec::new(),
         },
         &mut diags,
     );
