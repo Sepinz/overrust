@@ -208,6 +208,19 @@ impl<'a> Lowerer<'a> {
         (!function).then_some(Type::of(Base::Struct(si as u16)))
     }
 
+    /// Whether `callee`, a path of an enum with payloads
+    /// ([`Self::is_variant_path`]), names one of its variants.
+    pub(crate) fn names_a_variant(&self, callee: AstExpr) -> bool {
+        let ExprKind::Path(segs) = &self.ast.expr(callee).kind else {
+            return false;
+        };
+        let [en, var] = segs.as_slice() else {
+            return false;
+        };
+        self.enum_named(*en)
+            .is_some_and(|si| self.structs[si].variants.iter().any(|v| v.name == var.sym))
+    }
+
     /// Whether `callee` is `Enum::Variant` of an enum with payloads.
     pub(crate) fn is_variant_path(&self, callee: AstExpr) -> bool {
         matches!(&self.ast.expr(callee).kind,
