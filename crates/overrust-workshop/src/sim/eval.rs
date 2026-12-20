@@ -1748,9 +1748,9 @@ where
         let crate::ir::EventHeader::Player { event, .. } = &r.event else {
             return false;
         };
-        events
-            .iter()
-            .any(|e| self.cat.event_by_ident(e) == Some(*event))
+        // By ident, as the catalog names each event once: no lookup by
+        // name (this runs at every evaluation of an event value).
+        events.contains(&self.cat.event(*event).ident)
     }
 
     /// The value of an unmodelled function, shaped by its return type.

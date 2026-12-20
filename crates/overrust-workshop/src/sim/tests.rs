@@ -1205,6 +1205,89 @@ fn a_profile_under_the_on_change_model_weighs_only_the_checks_made() {
 }
 
 #[test]
+fn the_counts_on_change_are_the_profile_s() {
+    // `--goal size` measures its budget with the lean profile: the same
+    // outcome, cost under every condition model and counts.
+    let src = prog(
+        r#"rule("set") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+            Wait(0.25, Ignore Condition);
+            Global.b = 2;
+        } }
+        rule("watch") { event { Ongoing - Global; }
+            conditions { Global.a == 1; Global.b != 0; }
+            actions { Global.c += 1; Global.d = Global.c * 2; } }
+        rule("each") { event { Ongoing - Each Player; All; All; }
+            conditions { Global.c > 0; }
+            actions { Event Player.e += Global.d; } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 120,
+        ..Config::from_start()
+    };
+    let (full, fp) = profile_on_change(&p, &cfg);
+    let (lean, lp) = profile_counts_on_change(&p, &cfg);
+    assert_eq!(log(&full), log(&lean));
+    for m in [
+        ConditionModel::EveryTick,
+        ConditionModel::OnChange,
+        ConditionModel::OnChangeStrict,
+    ] {
+        assert_eq!(full.cost.classes(m), lean.cost.classes(m), "{m:?}");
+    }
+    assert!(full.cost.classes(ConditionModel::OnChangeStrict).is_some());
+    assert_eq!(fp.counts, lp.counts);
+    assert!(lp.counts.iter().flatten().any(|&n| n > 0));
+    assert_eq!(fp.seconds, lp.seconds);
+    assert!(lp.patterns.is_empty() && lp.conditions.is_empty());
+}
+
+#[test]
+fn a_marked_run_is_the_lean_profile_with_its_marks() {
+    let src = prog(
+        r#"rule("busy") { event { Ongoing - Global; } actions {
+            Global.a += 1;
+            Global.b = Global.a * 2;
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 600,
+        ..Config::from_start()
+    };
+    let (lean, lp) = profile_counts_on_change(&p, &cfg);
+    let (all, ap, marks) = profile_counts_on_change_marked(&p, &cfg, 10);
+    assert_eq!(log(&all), log(&lean));
+    assert_eq!(
+        all.cost.classes(ConditionModel::OnChangeStrict),
+        lean.cost.classes(ConditionModel::OnChangeStrict)
+    );
+    assert_eq!(ap.counts, lp.counts);
+    // A mark every 10 ticks, what was done so far, which only grows.
+    assert_eq!(marks.len(), 60);
+    assert!(
+        marks
+            .iter()
+            .enumerate()
+            .all(|(i, m)| m.ticks == 10 * (i as u32 + 1))
+    );
+    assert!(
+        marks
+            .windows(2)
+            .all(|w| w[0].actions < w[1].actions && w[0].values < w[1].values)
+    );
+    let last = marks.last().expect("marks");
+    assert_eq!(last.actions, lean.cost.actions);
+    assert_eq!(last.counts, lp.counts);
+}
+
+#[test]
 fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
     // Each turn of the loop is one action with many values: the
     // provisional budget stops the tick long before 50,000 actions.

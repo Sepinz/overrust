@@ -593,6 +593,9 @@ pub struct Packages {
     pub globs: Vec<Vec<u16>>,
     /// The Workshop name of a dependency's variable or subroutine.
     pub workshop_names: FxHashMap<(u16, Sym), Sym>,
+    /// Per package: the names of the packages it depends on, by the name
+    /// it gives them (what a path in it can reach).
+    pub deps: Vec<Vec<String>>,
     /// The first package read only for tests: it and those after it are
     /// not in what `compile` gives, so they shape no part of the mode.
     pub tests_only_from: Option<u16>,

@@ -1,0 +1,188 @@
+//! Subroutines called from one place, which `inline-subs` (M3-a) writes in
+//! place of their call under `--goal size` and `--experimental
+//! inline-subs`, and which every other mode keeps: run in the simulator in
+//! every optimisation mode (tests/simulate.rs). Each case judges what the
+//! inlined body must keep: early returns (`Abort` returns from a
+//! subroutine), a wait inside, the caller's event player and its player
+//! variables, results, and recursion (which stays a subroutine). The
+//! inputs are globals set at run time, so nothing folds away. The last
+//! message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global three: Number = 0;
+global ten: Number = 0;
+
+global log: Array<Number> = [];
+global ticks: Number = 0;
+global seen: Number = 0;
+player marks: Number = 0;
+player got: Number = 0;
+
+const EXPECTED: Number = 15;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// `return` in the middle: the code after the `if` runs only when it does
+/// not return.
+#[subroutine(global)]
+fn clamp(x: Number) -> Number {
+    if x > ten {
+        return ten;
+    }
+    log.push(x);
+    x + one
+}
+
+/// A `return` with no value, from inside an `if` of an `if`.
+#[subroutine(global)]
+fn note_small(x: Number) {
+    if x < ten {
+        if x < three {
+            log.push(100);
+            return;
+        }
+        log.push(200);
+    }
+    log.push(300);
+}
+
+/// Waits: the caller waits with it.
+#[subroutine(global)]
+fn slow_count() {
+    ticks += 1;
+    wait(0.1);
+    ticks += 1;
+}
+
+/// Recursion stays a subroutine.
+#[subroutine(global)]
+fn count_down(n: Number) {
+    if n <= 0 {
+        return;
+    }
+    log.push(n);
+    count_down(n - one);
+}
+
+/// Reads the calling player's variables (its locals are player variables).
+#[subroutine(player)]
+fn mark_me(k: Number) {
+    marks += k;
+    got = slot_of(event_player()) + one;
+}
+
+/// Called once from a subroutine called once.
+#[subroutine(global)]
+fn inner() {
+    seen += 1;
+}
+
+#[subroutine(global)]
+fn outer() {
+    inner();
+    seen += 10;
+}
+
+/// An arm that returns on some of its paths only: the code after the
+/// outer `if` must not run on the path that returned.
+#[subroutine(global)]
+fn partly(x: Number) {
+    if x < ten {
+        seen += 1;
+        if x < three {
+            return;
+        }
+        seen += 5;
+    } else {
+        return;
+    }
+    seen += 100;
+}
+
+#[subroutine(global)]
+fn partly_once(x: Number) {
+    if x < ten {
+        seen += 1;
+        if x < three {
+            return;
+        }
+    } else {
+        return;
+    }
+    seen += 100;
+}
+
+rule "Setup" {
+    one = 1;
+    three = 3;
+    ten = 10;
+}
+
+rule "Returns" {
+    wait(0.1);
+    log = [];
+    let a = clamp(three);
+    check(a == 4 && log.len() == 1 && log[0] == 3, "falls through to the end");
+    note_small(one);
+    note_small(three + three);
+    note_small(ten + ten);
+    // 1: 100 and return; 6: 200, then 300 after the inner `if`; 20: 300.
+    check(
+        log.len() == 5 && log[1] == 100 && log[2] == 200 && log[3] == 300 && log[4] == 300,
+        "returns from nested ifs",
+    );
+}
+
+rule "Waits" {
+    wait(0.2);
+    ticks = 0;
+    slow_count();
+    // The caller resumes only after the subroutine's wait.
+    check(ticks == 2, "the caller waits for the subroutine's wait");
+}
+
+rule "Recursion" {
+    wait(0.5);
+    log = [];
+    count_down(three);
+    check(log.len() == 3 && log[0] == 3 && log[2] == 1, "recursion");
+    seen = 0;
+    outer();
+    check(seen == 11, "a call in a call");
+}
+
+rule "Partial returns" {
+    wait(0.7);
+    seen = 0;
+    partly(one);
+    check(seen == 1, "a partly returning arm, then code after the if");
+    seen = 0;
+    partly_once(one);
+    check(seen == 1, "a partly returning arm with nothing after its if");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    marks = 0;
+    mark_me(ten);
+    check(marks == 10, "the event player's variables");
+    check(got == slot_of(event_player()) + 1, "the event player");
+}
+
+rule "Report" {
+    wait(3);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

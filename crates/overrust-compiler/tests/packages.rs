@@ -153,6 +153,162 @@ fn a_package_the_program_does_not_depend_on_is_unknown() {
 }
 
 #[test]
+fn an_item_named_as_a_package_wins_and_a_path_through_it_says_so() {
+    // The program's own `kit` wins in paths: an enum's variants and a
+    // struct's functions are reached through it.
+    let c = build(
+        "enum kit { A, B }\nglobal x: Number = 0;\nrule \"r\" { let k = kit::B; if k == kit::A { x += 1; } }",
+        &["kit"],
+        &[kit()],
+    );
+    ok(&c);
+    let c = build(
+        "struct kit { n: Number }\nimpl kit { fn two() -> Number { 2 } }\nglobal x: Number = 0;\nrule \"r\" { x += kit::two(); }",
+        &["kit"],
+        &[kit()],
+    );
+    ok(&c);
+    // A path to the package's item says that the struct is in the way,
+    // not that there is no package `kit`.
+    for main in [
+        "struct kit { n: Number }\nrule \"r\" { kit::bump(); }",
+        "struct kit { n: Number }\nglobal x: Number = 0;\nrule \"r\" { x = kit::STEP; }",
+        "struct kit { n: Number }\nuse kit::bump;\nrule \"r\" { bump(); }",
+    ] {
+        let c = build(main, &["kit"], &[kit()]);
+        let said: Vec<(&str, &str)> = c
+            .diags
+            .list
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code, d.message.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "E0510",
+                "`kit` here is the struct `kit`, not the package `kit`"
+            )],
+            "{main}"
+        );
+    }
+    // An enum's path that names no variant: the note says the enum hides
+    // the package.
+    let c = build(
+        "enum kit { A }\nglobal x: Number = 0;\nrule \"r\" { x = kit::STEP; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(codes(&c), ["E0412"]);
+    assert!(
+        c.diags.list[0]
+            .notes
+            .iter()
+            .any(|n| n.contains("hides the package `kit`")),
+        "{:?}",
+        c.diags.list[0]
+    );
+    let c = build(
+        "global kit: Number = 0;\nrule \"r\" { kit::bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        c.diags.list[0].message,
+        "`kit` here is the global variable `kit`, not the package `kit`"
+    );
+}
+
+/// The E0510 and E0412 diagnostics: code, message, notes.
+fn said(c: &Compilation) -> Vec<(&str, &str, Vec<&str>)> {
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.code.starts_with('E') || d.code == "W0103")
+        .map(|d| {
+            (
+                d.code,
+                d.message.as_str(),
+                d.notes.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_item_named_as_a_package_the_program_does_not_depend_on_says_so() {
+    // `lib` depends on `kit`, the program does not: its `struct kit`
+    // hides nothing, and `kit::bump()` is a package it cannot reach.
+    let lib = Dep {
+        name: "lib",
+        deps: &["kit"],
+        files: &[("lib.ovr", "pub fn go() { kit::bump(); }")],
+    };
+    let not_here = "the program does not depend on `kit`; lib does";
+    let c = build(
+        "struct kit { n: Number }\nrule \"r\" { lib::go(); kit::bump(); }",
+        &["lib"],
+        &[lib, kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0510", "no package named `kit`", vec![not_here])]
+    );
+    let lib = Dep {
+        name: "lib",
+        deps: &["kit"],
+        files: &[("lib.ovr", "pub fn go() { kit::bump(); }")],
+    };
+    let c = build(
+        "enum kit { A }\nglobal x: Number = 0;\nrule \"r\" { lib::go(); x = kit::STEP; }",
+        &["lib"],
+        &[lib, kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0412", "no variant `STEP` in enum `kit`", vec![not_here])]
+    );
+}
+
+#[test]
+fn an_enum_with_data_named_as_a_package_says_it_hides_it() {
+    let hides = "the enum `kit` hides the package `kit` in paths where the enum is declared: rename one, or give the package another name in `overrust.toml`";
+    let c = build(
+        "enum kit { A(Number), B }\nrule \"r\" { kit::bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [(
+            "E0510",
+            "`kit` here is the enum `kit`, not the package `kit`",
+            vec![
+                "an item named as a package hides that package in paths (`kit::...`) where the item is declared"
+            ]
+        )]
+    );
+    let c = build(
+        "enum kit { A(Number), B }\nglobal x: Number = 0;\nrule \"r\" { let k = kit::C; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        said(&c),
+        [("E0412", "no variant `C` in enum `kit`", vec![hides])]
+    );
+    // Without packages, a variant that is not there is as before, and a
+    // call to one is no statement without effect (W0103) as well.
+    let c = compile_str(
+        "main.ovr",
+        "enum E { A(Number), B }\nrule \"r\" { E::C(1); }",
+        Options::default(),
+    )
+    .0;
+    assert_eq!(said(&c), [("E0412", "no variant `C` in enum `E`", vec![])]);
+}
+
+#[test]
 fn a_program_without_dependencies_has_no_packages() {
     let c = compile_str(
         "main.ovr",

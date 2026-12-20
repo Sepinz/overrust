@@ -20,6 +20,8 @@
 //! damage taken, death and elimination rules (G3, G7). What the evidence
 //! did not cover keeps its guard, and its test here.
 
+mod called_twice;
+use called_twice::called_twice;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
@@ -235,10 +237,16 @@ fn slow() { wait_until(n > 3, 5); n += 5; }";
 #[test]
 fn the_reviewers_probes_p1_to_p4_stay_as_they_are() {
     // p1: reads after a waiting call, in died rules.
-    let out = ow_output(include_str!("data/size_outline_p1.ow"), Goal::Size);
+    let out = ow_output(
+        &called_twice(include_str!("data/size_outline_p1.ow")),
+        Goal::Size,
+    );
     assert!(!moved_slow(&out), "{out}");
     // p2: the third level only for what G9 read there; events not shared.
-    let out = ow_output(include_str!("data/size_outline_p2.ow"), Goal::Size);
+    let out = ow_output(
+        &called_twice(include_str!("data/size_outline_p2.ow")),
+        Goal::Size,
+    );
     for r in outlined_rules(&out) {
         for held in [
             "Attacker",
@@ -250,10 +258,16 @@ fn the_reviewers_probes_p1_to_p4_stay_as_they_are() {
         }
     }
     // p3: `Restart When True` in the callee.
-    let out = ow_output(include_str!("data/size_outline_p3.ow"), Goal::Size);
+    let out = ow_output(
+        &called_twice(include_str!("data/size_outline_p3.ow")),
+        Goal::Size,
+    );
     assert!(!moved_slow(&out), "{out}");
     // p4: `Wait Until` in the callee, in damage rules.
-    let out = ow_output(include_str!("data/size_outline_p4.ow"), Goal::Size);
+    let out = ow_output(
+        &called_twice(include_str!("data/size_outline_p4.ow")),
+        Goal::Size,
+    );
     assert!(!moved_slow(&out), "{out}");
 }
 
@@ -303,13 +317,15 @@ fn a_waiting_call_stays_where_the_sequence_reads_what_g2_did_not_test() {
 #[test]
 fn a_waiting_call_in_a_subroutine_s_rule_stays() {
     // G2 tested a call out of a rule; `outer` is itself called, so moving
-    // the call would put the wait three levels down.
+    // the call would put the wait three levels down. (Called twice, so
+    // that it is not inlined.)
     let seq = format!("{MSGS} slow(); n += 1;");
     let src = format!(
         "global n: Number = 0;\n\
          #[subroutine(global)]\nfn slow() {{ wait(0.5); n += 5; }}\n\
          #[subroutine(global)]\nfn outer() {{ {seq} }}\n\
          rule \"x\" {{ outer(); }}\n\
+         rule \"x2\" {{ wait(1); outer(); }}\n\
          rule \"y\" on each_player(team: All, player: All) {{ {seq} }}\n\
          rule \"z\" on each_player(team: All, player: All) {{ {seq} }}\n"
     );
@@ -371,7 +387,7 @@ fn a_recursive_subroutine_keeps_its_body() {
 fn a_name_the_program_uses_is_not_taken() {
     let src = format!(
         "#[subroutine(global)]\nfn _outline0() {{ small_message(all_players(), \"mine\"); }}\n\
-         rule \"a\" {{ _outline0(); {MSGS} }}\nrule \"b\" {{ {MSGS} }}\n"
+         rule \"a\" {{ _outline0(); {MSGS} }}\nrule \"b\" {{ {MSGS} _outline0(); }}\n"
     );
     let out = output(&src, options(Goal::Size));
     let p = program(&out);
@@ -432,7 +448,10 @@ fn it_stops_at_the_workshop_s_128_subroutines() {
     );
     let p = program(&out);
     assert_eq!(p.subroutine_names.len(), 128, "the limit is reached");
-    assert_eq!(outlined_rules(&out).len(), 125);
+    // Each of the program's own is called once: written in place of its
+    // call (`inline-subs`), which leaves outlining all 128.
+    assert!(!out.contains("own0"), "{out}");
+    assert_eq!(outlined_rules(&out).len(), 128);
 }
 
 /// A text is created and, later, `Last Text ID` is read: the sequence is
@@ -793,6 +812,8 @@ fn a() {{ b(); n += 2; }}
         rule("x"),
         rule("y")
     );
+    // `b` called twice, so that it is not inlined into `a`.
+    let src = format!("{src}rule \"z\" {{ wait(1); b(); }}\n");
     let out = output(&src, options(Goal::Size));
     assert_eq!(call_depth(&program(&out)), 3, "{out}");
     assert!(
@@ -815,6 +836,8 @@ fn a() {{ b(); n += 2; }}
         rule("x"),
         rule("y")
     );
+    // `b` and `c` called twice too, so that neither is inlined.
+    let src = format!("{src}rule \"z\" {{ wait(1); b(); c(); }}\n");
     let out = output(&src, options(Goal::Size));
     assert_eq!(call_depth(&program(&out)), 3, "{out}");
     for r in outlined_rules(&out) {

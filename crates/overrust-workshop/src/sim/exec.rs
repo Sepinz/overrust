@@ -779,7 +779,7 @@ where
         if super::recurring::ongoing(id, &vals) {
             self.rely(super::fidelity::ONGOING_REEVAL.dep());
         }
-        if self.effects.len() >= super::MAX_EFFECTS {
+        if self.effects_made >= super::MAX_EFFECTS as u64 {
             self.clip_at(super::clip::Cap::Effects);
             return Next::Abort;
         }
@@ -797,10 +797,10 @@ where
             at,
             seen,
         };
-        if super::churn::repeats(&self.effects, &effect) {
+        if super::churn::repeats(self.last_effect(), &effect) {
             return Next::Go(pc + 1);
         }
-        self.effects.push(effect);
+        self.record_effect(effect);
         Next::Go(pc + 1)
     }
 

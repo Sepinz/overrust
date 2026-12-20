@@ -6,8 +6,10 @@
 pub mod account;
 pub mod alloc;
 pub mod analysis;
+mod autosub;
 pub mod condorder;
 mod constforms;
+mod control;
 pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
@@ -18,6 +20,7 @@ pub mod index;
 mod late;
 mod leftcheck;
 pub mod lower;
+mod names;
 mod nulldestroy;
 pub mod opt;
 mod outline;
@@ -27,8 +30,14 @@ mod packstrings;
 pub mod passes;
 pub mod po;
 pub mod refused;
+/// Research aid (the `size_work` example): not the compiler's path, and
+/// built only with the `research` feature.
+#[cfg(feature = "research")]
+pub mod research;
+mod scoped;
 pub mod serverload;
 pub mod settings;
+use scoped::joined;
 mod skipif;
 pub mod srcmap;
 pub mod stdcosts;
@@ -518,6 +527,7 @@ fn compile_full(
         per_player: opts.per_player,
         account: opts.account,
         roomy: opts.test.is_some() && !opts.debug_info,
+        auto_subs: lower::AutoSubs::default(),
     };
     // The mode never sees its tests; they are checked on their own.
     let mut tests_said = None;
@@ -542,6 +552,12 @@ fn compile_full(
         }
         tests_said = Some(said);
     }
+    // F2: which functions to make subroutines, by compiling with each.
+    let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
+        autosub::auto_subs(&ast, &mut int, sm, &opts, with, &diags)
+    } else {
+        with
+    };
     let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, with);
     if let Some(said) = tests_said {
         diags.extend(said);
@@ -587,20 +603,7 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, true)
-    } else {
-        (None, None)
-    };
-    // Last, whatever put an array function inside another's closure there.
-    nest_out(&mut prog, nested, &mut diags, true);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    // Verified in game (check A7): blocks that close a rule need no `End`.
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && skip_ifs(&opts) {
-        skipif::run(&mut prog);
-    }
+    let whole = finish_passes(&mut prog, &opts, &mut diags, true);
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
@@ -1102,11 +1105,40 @@ fn refuse_test_values(prog: &overrust_workshop::Program, diags: &mut Diagnostics
     }
 }
 
+/// E0302 for each name Workshop text or OverPy gives a variable or
+/// subroutine that is not a Workshop name ([`names::is_workshop_name`]):
+/// a name is kept as written, never changed, as for OverRust source.
+fn refuse_bad_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    for n in &prog.reading.names {
+        if !names::is_workshop_name(&n.name) {
+            diags.push(
+                Diagnostic::error(
+                    "E0302",
+                    format!("{} name `{}` is not a valid Workshop name", n.what, n.name),
+                    n.at,
+                )
+                .with_note(format!(
+                    "Workshop names must be ASCII letters, digits or `_`, at most {} characters",
+                    lower::MAX_NAME_LEN
+                )),
+            );
+        }
+    }
+}
+
+/// E0302 for each name `prog`, as read, gives a variable or subroutine
+/// that the Workshop does not take: what compiling it reports of names,
+/// for a command that measures the text as written (`stats`).
+pub fn check_names(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
+}
+
 /// What [`compile_program`] reports of `prog` as read that the game
 /// refuses at import (E0506, E0507) or may refuse (W0512, W0513), without
 /// compiling it: for an editor, which shows a program's diagnostics as it
 /// is written.
 pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) {
+    refuse_bad_names(prog, diags);
     unique::check(
         prog,
         &prog.rules,
@@ -1124,6 +1156,7 @@ pub fn check_import(prog: &overrust_workshop::Program, diags: &mut Diagnostics) 
 pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compilation {
     let mut diags = Diagnostics::new();
     refuse_test_values(&prog, &mut diags);
+    refuse_bad_names(&prog, &mut diags);
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
@@ -1155,18 +1188,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let (nested, whole) = if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags, false)
-    } else {
-        (None, None)
-    };
-    nest_out(&mut prog, nested, &mut diags, false);
-    unnest::verify(&prog, &mut diags);
-    nulldestroy::run(&mut prog);
-    prog.omit_trailing_end = !opts.portable;
-    if opts.optimize && skip_ifs(&opts) {
-        skipif::run(&mut prog);
-    }
+    let whole = finish_passes(&mut prog, &opts, &mut diags, false);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1257,6 +1279,32 @@ fn nest_out(
             unnest::unnest(prog, diags, types);
         }
     }
+}
+
+/// The passes from the allocated program to the final IR: optimised for
+/// the goal, array functions nested out, the `Skip If` forms. The result is
+/// the program before outlining, if it was outlined.
+fn finish_passes(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    diags: &mut Diagnostics,
+    types: bool,
+) -> Option<overrust_workshop::Program> {
+    let (nested, whole) = if opts.optimize {
+        optimize_within_limit(prog, opts, diags, types)
+    } else {
+        (None, None)
+    };
+    // Last, whatever put an array function inside another's closure there.
+    nest_out(prog, nested, diags, types);
+    unnest::verify(prog, diags);
+    nulldestroy::run(prog);
+    // Verified in game (check A7): blocks that close a rule need no `End`.
+    prog.omit_trailing_end = !opts.portable;
+    if opts.optimize && skip_ifs(opts) {
+        skipif::run(prog);
+    }
+    whole
 }
 
 /// Whether `Skip If` stands for a one-action `If`: the flag, or `--goal
@@ -1429,7 +1477,7 @@ fn profile_scenarios(
             .collect();
         hs.into_iter()
             .filter_map(|h| match h {
-                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Ok(h) => joined(h),
                 Err(s) => one(s),
             })
             .collect()
@@ -1464,7 +1512,7 @@ fn measure_work(
         let work: Option<Vec<f64>> = hs
             .into_iter()
             .map(|h| match h {
-                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Ok(h) => joined(h),
                 Err((p, s)) => one(p, s),
             })
             .collect();
@@ -1652,6 +1700,13 @@ fn optimize_passes(
     // the element limit, which is made as before).
     let size_forms = size_outlines && opts.goal == goal::Goal::Size;
     let outlines = opts.experimental.outline || size_forms;
+    // Before outlining, whose budget of subroutines it frees. Not in a
+    // test's build, whose own rules (set aside here) may call the mode's
+    // subroutines: the mode is compiled on its own for it (`onto_mode`).
+    if size_forms && prog.mode_rules.is_none() && outline::inline::inline_single_calls(prog) > 0 {
+        // The profiles describe the program before.
+        profiles = None;
+    }
     let whole = (outlines && opts.analysis != analysis::Level::Off).then(|| prog.clone());
     if outlines {
         if rate > 0.0 {

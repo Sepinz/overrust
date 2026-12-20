@@ -323,6 +323,12 @@ Things to know before you rely on it:
   trade-off for the Phase II features. In 1.0.0-rc.5 the default goal
   compiles 32.5% faster than rc.4 on the corpus, and `--goal size`, which
   now outlines repeated code, 2.2 times slower.
+* **`--goal size` may add work:** it puts elements first and keeps no
+  bound on the work it adds. On the corpus, summed, +0.28% over 300 s;
+  one program +3.8% over 60 s; in-repo programs up to +31.2%
+  (`tests/behaviour/checks.ovr`); probes written for it up to +20.3%.
+  Measure a size build with `overrust cost --seconds 300` before shipping it
+  ([docs/optimisation.md](docs/optimisation.md)).
 * **`--goal size` and tests:** in a mode near the 128-subroutine limit,
   outlining can leave a test too few subroutines; the test then fails
   before it runs (E0476). Run it at the default goal.

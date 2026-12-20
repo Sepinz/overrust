@@ -1089,7 +1089,8 @@ impl<'a, 'd> Parser<'a, 'd> {
             Some(Kw::Subroutines) => {
                 self.expect(T::LBrace, "`{`")?;
                 while self.peek() == T::Num {
-                    let (idx, name) = self.slot()?;
+                    let (idx, name, at) = self.slot()?;
+                    self.note_name("subroutine", &name, at);
                     self.subs.declare(idx, &name);
                     if idx < 128 {
                         self.reading.declared_subroutines.push(idx);
@@ -1112,7 +1113,7 @@ impl<'a, 'd> Parser<'a, 'd> {
     }
 
     /// `N: name`
-    fn slot(&mut self) -> R<(u16, String)> {
+    fn slot(&mut self) -> R<(u16, String, Span)> {
         let n = self.expect(T::Num, "a slot number")?;
         let idx = match self.text(n).parse::<u16>() {
             Ok(i) if i < 128 => i,
@@ -1124,7 +1125,17 @@ impl<'a, 'd> Parser<'a, 'd> {
         };
         self.expect(T::Colon, "`:`")?;
         let w = self.expect(T::Word, "a name")?;
-        Ok((idx, self.text(w).to_string()))
+        Ok((idx, self.text(w).to_string(), self.span(w)))
+    }
+
+    /// Notes that the text gives `name` to a variable or subroutine at
+    /// `at` ([`Reading::names`]).
+    fn note_name(&mut self, what: &'static str, name: &str, at: Span) {
+        self.reading.names.push(NameRead {
+            what,
+            name: name.to_string(),
+            at,
+        });
     }
 
     fn variables(&mut self) -> R<()> {
@@ -1147,7 +1158,12 @@ impl<'a, 'd> Parser<'a, 'd> {
             self.lx.pos += n;
             self.expect(T::Colon, "`:`")?;
             while self.peek() == T::Num {
-                let (idx, name) = self.slot()?;
+                let (idx, name, at) = self.slot()?;
+                let what = match scope {
+                    Scope::Global => "global variable",
+                    _ => "player variable",
+                };
+                self.note_name(what, &name, at);
                 let listed = match scope {
                     Scope::Global => {
                         self.globals.declare(idx, &name);
@@ -1257,7 +1273,10 @@ impl<'a, 'd> Parser<'a, 'd> {
             let Some(&name) = parts.get(1) else {
                 return Err(self.error_at(sp, "a subroutine rule needs the subroutine's name"));
             };
-            let (idx, _) = self.subs.get_or_add(name);
+            let (idx, added) = self.subs.get_or_add(name);
+            if added {
+                self.note_name("subroutine", name, sp);
+            }
             return Ok(EventHeader::Subroutine(SubIdx(idx as u8)));
         }
         let Some(ev) = self.cat.event_by_wname(first) else {
@@ -1823,6 +1842,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                 Scope::Player => "player variable",
                 Scope::Sub => "subroutine",
             };
+            self.note_name(what, name, sp);
             self.diags.push(Diagnostic::warning(
                 "W0702",
                 format!("{what} `{name}` is not declared; given slot {idx}"),
@@ -1984,7 +2004,10 @@ impl<'a, 'd> Parser<'a, 'd> {
             let Some(&name) = parts.get(1) else {
                 return Err(self.error_at(sp, "a subroutine rule needs the subroutine's name"));
             };
-            let (idx, _) = self.subs.get_or_add(name);
+            let (idx, added) = self.subs.get_or_add(name);
+            if added {
+                self.note_name("subroutine", name, sp);
+            }
             return Ok(EventHeader::Subroutine(SubIdx(idx as u8)));
         }
         if !cat.event(ev).player {

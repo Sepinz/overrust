@@ -72,9 +72,10 @@
 //! and only candidates that still save something are taken. Without a
 //! profile, element savings alone decide.
 
-mod kinds;
-mod touch;
-mod weights;
+pub mod inline;
+pub(crate) mod kinds;
+pub(crate) mod touch;
+pub(crate) mod weights;
 
 use kinds::{Kinds, MAX_DEPTH};
 use overrust_syntax::FxHashMap;

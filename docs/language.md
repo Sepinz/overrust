@@ -711,6 +711,16 @@ Use one for code that is long or called from many places.
   A `#[subroutine(player)]` has one set per player, so only two rules of
   the same player calling it at once clash.
 
+* **Names.** A `#[subroutine] fn` of the program's own is named as
+  written, which must be a Workshop name (ASCII letters, digits or `_`,
+  E0302). A method's subroutine is named `Struct_method`, a package
+  function's `package_function`, and a function `--goal size` makes a
+  subroutine after the function, with only ASCII letters, digits and `_`
+  (`café` is `caf`; a name left empty or led by a digit or by an `_` it
+  did not have is led by `f`: `ß` is `f`, `é1x` is `f_1x`). Where such a
+  name is one another subroutine has, it is numbered, `S_m_2`, `S_m_3`,
+  ..., in declaration order; a name you wrote keeps it.
+
 How the calls are compiled, and what is verified in the game, is in
 [the v0.3 design note](design/v0.3-calling-convention-and-structs.md).
 
@@ -755,6 +765,16 @@ players, arrays, other structs, and any other type.
   costs what a plain variable costs; the price is variables: each field
   counts towards the 128 per scope. A `let` of a struct is a local per
   field, and a field that is a constant and never written needs none.
+* **Field variables' names.** A field's Workshop variable is named after
+  its path, with only ASCII letters, digits and `_` (`box.größe` is
+  `box_gre`). Where two fields' paths give one name (`v.a_b` and `v_a.b`;
+  `größe` and `grße`), the field declared first keeps it and the next
+  ones are numbered, `v_a_b_2`, `v_a_b_3`, ... in declaration order, so
+  declaring a struct variable earlier can renumber another's; only the
+  names the Inspector shows change. A number never takes a name you
+  wrote. A field whose name would be one you gave a variable or anything
+  else (`v.a_b` and `global v_a_b`) is refused (E0303): your names are
+  never renamed.
 * **Values.** `Zone { center: c, radius: 5, owner: t }` (every field,
   E0331), `Zone { radius: 9, ..other }` (the rest from `other`), field
   shorthand `Zone { center, radius, owner }`. Assignment copies, so
@@ -1053,7 +1073,10 @@ rule "r" {
 ```
 
 `pub` marks what other packages may use; inside its own package an item
-is always visible. A local variable hides an item of the same name. See
+is always visible. A local variable hides an item of the same name, and
+an item hides a package of the same name in paths: with a `struct s`,
+`s::new()` is the struct's (E0510 if the struct has no `new`); give the
+package another name in `overrust.toml` to reach it. See
 [packages.md](packages.md) for dependencies, versions and the lockfile,
 and [std.md](std.md) for the standard library.
 

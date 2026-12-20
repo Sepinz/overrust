@@ -268,6 +268,19 @@ pub struct Reading {
     pub declared_subroutines: Vec<u16>,
     /// One entry for each rule of the program as read, in order.
     pub rules: Vec<RuleReading>,
+    /// Each name the source gives a variable or subroutine, where it first
+    /// gives it: a reader keeps the names it is given, so whether each is
+    /// one the Workshop takes is checked of the source (E0302).
+    pub names: Vec<NameRead>,
+}
+
+/// A name the source gives a variable or subroutine ([`Reading::names`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NameRead {
+    /// `"global variable"`, `"player variable"` or `"subroutine"`.
+    pub what: &'static str,
+    pub name: String,
+    pub at: Span,
 }
 
 /// One rule's [`Reading`].

@@ -143,7 +143,7 @@ impl Val {
 }
 
 /// Workshop variable names are at most 32 characters.
-const MAX_VAR_NAME: usize = 32;
+pub(super) const MAX_VAR_NAME: usize = 32;
 
 impl<'a> Lowerer<'a> {
     // ------------------------------------------------------------ declaring
@@ -389,23 +389,22 @@ impl<'a> Lowerer<'a> {
                 let idx = VarIdx(*next as u16);
                 let base = self.workshop_name(d.name);
                 let name = self.leaf_var_name(base, &path, k);
-                if let Some(prev) = self
-                    .items
-                    .get(&(self.ast.packages.of(d.name.span), name))
-                    .copied()
+                let pkg = self.ast.packages.of(d.name.span);
+                // A name the user wrote is never renamed to make room: the
+                // leaf's name meeting one is refused, in the user's words.
+                if let Some(prev) = self.items.get(&(pkg, name)).copied()
                     && !matches!(prev, ItemRef::StructVar(_))
                 {
-                    let n = self.name(name).to_string();
-                    let v = self.name(d.name.sym).to_string();
-                    self.err(
-                        "E0303",
-                        format!("`{n}` is defined more than once"),
+                    self.leaf_meets_a_name(
+                        d.name.sym,
+                        ty,
+                        &path,
+                        name,
+                        (prev, global),
                         d.name.span,
-                    )
-                    .with_note(format!(
-                        "`{v}` stores a field in a Workshop variable named `{n}`"
-                    ));
+                    );
                 }
+                let name = self.unique_leaf_name(name, global, pkg);
                 let info = VarInfo {
                     name,
                     ty: lt,
@@ -432,21 +431,6 @@ impl<'a> Lowerer<'a> {
                 ItemRef::StructVar(self.struct_vars.len() as u16 - 1),
             );
         }
-    }
-
-    /// `zone_centre`: the Workshop name of a struct variable's leaf.
-    fn leaf_var_name(&mut self, var: Sym, path: &[Sym], k: usize) -> Sym {
-        let mut s = self.name(var).to_string();
-        for p in path {
-            s.push('_');
-            s.push_str(self.name(*p));
-        }
-        if s.len() > MAX_VAR_NAME {
-            let tail = format!("_{k}");
-            s.truncate(MAX_VAR_NAME - tail.len());
-            s.push_str(&tail);
-        }
-        self.int.intern(&s)
     }
 
     // ------------------------------------------------------------- layouts

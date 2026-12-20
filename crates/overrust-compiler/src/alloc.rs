@@ -129,13 +129,7 @@ fn colour(intervals: &[(u32, u32)]) -> (Vec<u32>, u32) {
 }
 
 fn sanitize(name: &str) -> String {
-    let mut s: String = name
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect();
-    if s.is_empty() || s.as_bytes()[0].is_ascii_digit() {
-        s.insert(0, '_');
-    }
+    let mut s = crate::names::ascii_name(name);
     s.truncate(24);
     s
 }

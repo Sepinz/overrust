@@ -647,3 +647,21 @@ fn optimise_on_source_is_said_to_do_nothing() {
         "{err}"
     );
 }
+
+#[test]
+fn a_name_the_workshop_does_not_take_is_refused_as_compiling_refuses_it() {
+    let d = scratch("names");
+    let text = "variables\n{\n\tglobal:\n\t\t0: café\n}\n\nrule(\"R\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tactions\n\t{\n\t\tGlobal.café = 1;\n\t}\n}\n";
+    let f = write(&d, "bad.ow", text);
+    for cmd in ["stats", "cost", "compile"] {
+        let (ok, _, err) = run(&[cmd, &f]);
+        assert!(!ok, "{cmd}");
+        assert!(
+            err.contains("E0302") && err.contains("`café`"),
+            "{cmd}: {err}"
+        );
+    }
+    let good = write(&d, "good.ow", &text.replace("café", "cafe"));
+    let (ok, out, err) = run(&["stats", &good]);
+    assert!(ok && !err.contains("E0302"), "{out}{err}");
+}

@@ -142,6 +142,98 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// E0510 where `head` of a path that names nothing is an item of the
+    /// package's own that has the name of a package, which it hides in
+    /// paths (`s::f()` with a `struct s`): says so. Returns whether it is.
+    pub(super) fn hides_a_package(&mut self, head: Ident) -> bool {
+        let n = self.name(head.sym).to_string();
+        let Some(reach) = self.package_reach(head) else {
+            return false;
+        };
+        let what = match self.item(&head) {
+            Some(ItemRef::Global(_)) => "global variable",
+            Some(ItemRef::Player(_)) => "player variable",
+            Some(ItemRef::StructVar(_)) => "variable",
+            Some(ItemRef::Const(_)) => "constant",
+            Some(ItemRef::Enum(_)) => "enum",
+            Some(ItemRef::Fn(_)) => "function",
+            Some(ItemRef::Struct(i)) if self.structs[*i as usize].is_enum => "enum",
+            Some(ItemRef::Struct(_)) => "struct",
+            Some(ItemRef::Trait(_)) => "trait",
+            None => return false,
+        };
+        if let Err(note) = reach {
+            // Not a dependency here: as when no item has the name.
+            let from_program = self.ast.packages.of(head.span) == 0;
+            let d = self
+                .err("E0510", format!("no package named `{n}`"), head.span)
+                .with_note(note);
+            if from_program {
+                d.help.push(format!("add it to `overrust.toml` to use it here: `overrust add <git url or path> --name {n}`"));
+            }
+            return true;
+        }
+        self.err(
+            "E0510",
+            format!("`{n}` here is the {what} `{n}`, not the package `{n}`"),
+            head.span,
+        )
+        .with_note(format!(
+            "an item named as a package hides that package in paths (`{n}::...`) where the item is declared"
+        ))
+        .with_help(format!(
+            "rename the {what}, or give the package another name in `overrust.toml`"
+        ));
+        true
+    }
+
+    /// Whether a package of the build is named as `head`: `Ok` when the
+    /// package `head` is written in depends on it (an item of that name
+    /// hides it there), `Err` with a note saying who depends on it when
+    /// it does not. `None` when no package is so named.
+    pub(super) fn package_reach(&self, head: Ident) -> Option<Result<(), String>> {
+        let n = self.name(head.sym);
+        let pk = &self.ast.packages;
+        let owner = pk.names.iter().skip(1).position(|p| p == n)? + 1;
+        let from = usize::from(pk.of(head.span));
+        let depends = |q: usize| pk.deps.get(q).is_some_and(|d| d.iter().any(|p| p == n));
+        if depends(from) {
+            return Some(Ok(()));
+        }
+        let user = if from == 0 {
+            "the program".to_string()
+        } else {
+            format!("`{}`", pk.names[from])
+        };
+        let needs: Vec<&str> = (0..pk.names.len())
+            .filter(|&q| q != owner && depends(q))
+            .map(|q| {
+                if q == 0 {
+                    "the program"
+                } else {
+                    pk.names[q].as_str()
+                }
+            })
+            .collect();
+        Some(Err(format!(
+            "{user} does not depend on `{n}`; {} does",
+            needs.join(", ")
+        )))
+    }
+
+    /// The note for E0412 when `en`, an enum, is named as a package: it
+    /// hides it ([`Self::package_reach`]), or the package is not a
+    /// dependency here.
+    pub(super) fn enum_package_note(&self, en: Ident) -> Option<String> {
+        let e = self.name(en.sym);
+        Some(match self.package_reach(en)? {
+            Ok(()) => format!(
+                "the enum `{e}` hides the package `{e}` in paths where the enum is declared: rename one, or give the package another name in `overrust.toml`"
+            ),
+            Err(note) => note,
+        })
+    }
+
     fn call_expr_other(
         &mut self,
         callee: AstExpr,
@@ -170,6 +262,9 @@ impl<'a> Lowerer<'a> {
                     .name(segs[0].sym)
                     .starts_with(|c: char| c.is_ascii_lowercase())
             {
+                if self.hides_a_package(segs[0]) {
+                    return None;
+                }
                 let n = self.name(segs[0].sym).to_string();
                 self.err("E0510", format!("no package named `{n}`"), segs[0].span)
                     .with_help(format!(
@@ -803,6 +898,7 @@ impl<'a> Lowerer<'a> {
         }
         match callee {
             Callee::Action(a) => {
+                self.note_control(a);
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
                     self.mark_yield();
                 }
@@ -1686,6 +1782,7 @@ impl<'a> Lowerer<'a> {
             self.closure_active += 1;
         }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        self.outer_loops += saved_loop;
         let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
 
         let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
@@ -1914,6 +2011,8 @@ impl<'a> Lowerer<'a> {
             .expect("pushed with the callee's scope");
         self.put_scopes(caller_scopes);
         self.loop_depth = saved_loop;
+        self.outer_loops -= saved_loop;
+        self.pass_control(fi);
         self.closure_body = saved_closure_body;
         if takes_closure {
             self.closure_active -= 1;

@@ -48,8 +48,41 @@ version may change the language.
   first; the JSON `schema` stays 1, as only a key is added). Source and the
   Workshop text it compiles to give the same sizes.
 
+* **`--goal size` writes a subroutine called once in place of its call,
+  and compiles a function called twice or more as a subroutine where that
+  is smaller** (M3-a). The first frees subroutine slots for outlining;
+  the second (F2) applies only to OverRust functions with no call in a
+  loop, no wait, no control action of their own and no `Last ...` value
+  across the call, and keeps a set of them only if the whole program,
+  compiled again, is smaller and says nothing new (one more lowering and
+  at most 13 more compilations: the program as it is, then at most 12
+  sets). On the 48 corpus
+  programs OverRust compiles the size goal is 3.92% smaller than the default
+  goal (3.74% before; inline-subs saves 1,015 elements in 29 programs, F2
+  none); on the 32 in-repo programs that compile alone 4.28% (3.98%). Compile time of the size
+  goal on the corpus, summed: 4.70 s against 4.45 s. The default and speed
+  goals' output is byte for byte what it was. Both passes keep the
+  Workshop's limits (tests/size_limits.rs) and the behaviour
+  (tests/inline_subs.rs, tests/auto_subs.rs, tests/subs_random.rs); F2
+  checks each subroutine made of a function, the copies `left` rules and
+  the initial values of globals call included, with their callers.
+
 ### Changed
 
+- `--goal size` puts elements first and may add work, with no bound for a
+  program (docs/optimisation.md, "What `--goal size` trades for elements").
+  Measured with `overrust cost` against the default goal on the corpus,
+  summed: +0.41% at 60 s, +0.43% at 130 s, +0.28% at 300 s (+0.39%,
+  +0.40%, +0.24% before M3-a); 6 of the 43 programs rated at 300 s do more
+  than 0.6% more, the most +1.34% (+3.80% at 60 s). On in-repo programs,
+  up to +31.2%: F2 alone takes tests/behaviour/checks.ovr from +8.1% to
+  +31.2% for 308 fewer elements (each call writes a text argument the
+  inlined copy evaluated only when a check failed). On probes written to
+  make it add work, up to +20.3%. That section of the
+  document said the size goal moved work by under 0.03%; it gave too short
+  a run. The research example `size_work` prints two builds' work at every
+  10 s of a long run; it is not part of the CLI or of any compile, and is
+  built only with the compiler's `research` feature.
 - Hoisting and `--experimental outline` price code that first runs after
   the optimiser's 5-second profile from a longer one (docs/design/late-profile.md).
   A payload loop behind a `wait(8)`, or a mode with a setup phase, counted
@@ -115,6 +148,37 @@ version may change the language.
   leaves an array with a text of spaces only.
 
 ### Fixed
+
+* **Every name the compiler writes is a Workshop name, and each is written
+  once for its kind.** Names made of identifiers that are not ASCII keep
+  only ASCII letters, digits and `_`: the subroutines `--goal size` makes
+  of functions (`fn café` gave `café`, now `caf`) and the variables of
+  struct fields (`box_größe`, now `box_gre`); a name left empty or led by
+  a digit, or by an `_` it did not have, is led by `f` (`ß` is `f`). A
+  `#[subroutine]` method of a struct whose name is not ASCII is refused
+  (E0302), as such a function already was. Two fields whose paths give
+  one name (`v.a_b` and `v_a.b`) were written twice; the later declared
+  is now numbered (`v_a_b_2`). A method's `#[subroutine]` named as another
+  subroutine (`S.m` and `fn S_m`, or two structs `S` of different
+  packages) was written twice, with every call `Call Subroutine(S_m)`; it
+  is now numbered (`S_m_2`) and a name you wrote keeps its own. A package
+  variable or function whose long name is not ASCII crashed the compiler
+  instead of giving E0302. A field whose variable would take a name you
+  wrote is refused (E0303) as before, the message naming the field as you
+  wrote it. Programs whose names are ASCII and meet nowhere compile to the
+  same text (docs/language.md, Structs and Subroutines). Workshop text
+  and OverPy that name a variable or subroutine with a name the Workshop
+  does not take (`globalvar café`, a 40-character name) are refused
+  (E0302) as OverRust source is: they were written as given.
+
+* **An item named as a package wins in paths.** A program
+  that depends on `s` and declares an `enum s` or a `struct s` could not
+  write `s::A` or `s::new()`: E0510 said there was no package `s` and
+  that the program depended on it. Such paths now reach the item; a path
+  that names nothing of it is E0510 saying that the item hides the
+  package, with the item's kind (for a value path of an enum, E0412 with
+  that note). Where the package that writes the path does not depend on
+  `s`, E0510 says so and who does, as before.
 
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):

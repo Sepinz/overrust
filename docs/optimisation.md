@@ -174,11 +174,98 @@ any goal). They run last, after outlining.
   whether masking changes the value of a split piece, is not measured (Q-P1).
   The flag packs everything that qualifies, loops and conditions included.
 
-On the 48 corpus programs `--goal size` is now 3.74% (21,825 elements)
+On the 48 corpus programs `--goal size` was then 3.74% (21,825 elements)
 smaller than the default goal, against 3.00% before; none is larger; the
-default goal's output is byte for byte what it was. Work moves by less than
-0.03%. The figures and the method are in
-[size-study.md](research/phase3/size-study.md), section 10.
+default goal's output is byte for byte what it was. The figures and the
+method are in [size-study.md](research/phase3/size-study.md), section 10.
+That section put the change in work at under 0.03%; measured over longer
+runs it is more, and the size goal keeps no bound on it (next section).
+
+## What `--goal size` trades for elements
+
+`--goal size` puts elements first. It takes every saving of elements that
+keeps the program's behaviour, the Workshop's limits (elements, rules,
+subroutines, variables) and the size of a rule (W0503), **and it may add
+work**: a `Call Subroutine` where code ran in place, the arguments a call
+writes, a value a call evaluates that the inlined code read on some paths
+only. There is no bound on that work, for a program or summed: a program
+can do markedly more work under `--goal size` than under the default goal,
+and the corpus figures below say nothing of a program outside it. Where
+work matters use the default goal (`balanced`, which prices each trade) or
+`speed`, and measure a size build with `overrust cost --seconds 300`
+against the default build before shipping it.
+
+Besides outlining and the shorter forms above, `--goal size` runs two
+passes (M3-a, Phase III):
+
+* **inline-subs** (`--goal size` only): a subroutine with one `Call
+  Subroutine` and no other reference is written
+  in place of its call, before outlining, so the call, the rule and the
+  subroutine slot are saved and outlining can use the slot. What stays a
+  subroutine (`src/outline/inline.rs`):
+  `Abort` is rewritten into the branches it ends, a `Loop`, condition
+  actions, a `Wait` that is not `Ignore Condition`, recursion, event values
+  the caller's event does not give, a `Last ...` value that would cross
+  the call, a counted jump (`Skip`, `Skip If`, a bare `Else`) in the caller
+  or the body, and a caller near the rule size limit keep it.
+* **Functions made subroutines** (F2): an OverRust function inlined at two
+  or more calls, none of them in a loop, is compiled as a subroutine with
+  its parameters in variables when the whole program then has fewer
+  elements; the conditions it must meet (no wait, no control action of its
+  own, no `Last ...` value across the call, at most `Event Player` of the
+  event values, no call under a counted jump, nothing new said) are in
+  `src/autosub.rs`. Every subroutine made of the function is checked,
+  the copies `left` rules and the initial values of globals call
+  included, with their own callers. The pass costs one more lowering,
+  then one compilation of the program as it is and one per candidate
+  set, at most 12 sets: at most 13 more compilations (about 2 ms more
+  for the flagship, which it leaves as it was).
+
+Measured (2026-12-19, against dev 2c23db30; the work as `overrust cost`
+meters it, on-change-strict, an action 1 and a value a quarter, summed
+over the default scenarios; a program is rated where no scenario of
+either build clipped):
+
+| 48 corpus programs | default goal | `--goal size` before M3-a | `--goal size` |
+|---|---|---|---|
+| elements | 583,437 | 561,612 (-3.74%) | 560,597 (-3.92%) |
+| compile CPU, summed (median of 3) | 3.39 s | 4.45 s | 4.70 s |
+| work at 60 s, summed (46 rated) | | +0.385% | +0.414% |
+| work at 130 s, summed (46 rated) | | +0.398% | +0.427% |
+| work at 300 s, summed (43 rated) | | +0.237% | +0.276% |
+| programs over +0.6% at 60 / 130 / 300 s | | 5 / 5 / 2 | 8 / 8 / 6 |
+| largest increase at 60 / 130 / 300 s | | +3.80% / +3.70% / +1.34% | +3.80% / +3.70% / +1.34% |
+
+On the corpus inline-subs saves the 1,015 elements and changes 29
+programs; F2 changes none (its output alone is the earlier size goal's,
+byte for byte). Against
+the size goal before them, 15 programs do less work at 300 s (one 1.34%
+less) and 7 more (at most 0.52%). The default goal's output and the speed
+goal's are byte for byte what they were.
+
+On the 32 in-repo programs that compile alone (`bench/`, `examples/`),
+the size goal saves 377 elements (8,805 to 8,428; 350 before M3-a): F2 14
+in one program (`h03_infection`, 114 to 100, 0.1% less work), inline-subs
+13 in five. Run 300 s, with ten probes written to make the size goal add
+work (not in the repository), 42 programs summed do 1.09% more work than
+at the default goal (1.10% before M3-a); 10 do more than 0.6% more, as
+much as before M3-a, the worst the size-study probes
+`bench/size-study/probes/big.ovr` (+20.3%), `g1` (+7.4%) and `cal`
+(+5.8%) and one of the ten (+10.8%); `examples/streaks.ovr` does 5.0% less
+(a call written in place).
+F2 adds work where a call evaluates an argument the inlined copy read on
+some paths only, or runs often: in `tests/behaviour/checks.ovr` it saves
+308 elements (2,491 to 2,183) and the size build does 31.2% more work than
+the default goal's over 300 s (8.1% without F2), because every `check(ok,
+name)` now writes its `name` text, which the copies evaluated only when a
+check failed; three calls every tick of a 4-message function (147 to 66
+elements) do 11.0% more work. No figure here bounds another program.
+
+The work of two builds over a long run, at every 10 s, is printed by the
+research example `size_work` (`cargo run --release -p overrust-compiler
+--features research --example size_work -- default.ow size.ow 300 10`),
+which is not part of the CLI or of any compile: its marks count actions and the values outside
+rule conditions, and its end figure is the one `overrust cost` gives.
 
 ## `operand-order` (O2)
 

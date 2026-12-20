@@ -208,6 +208,19 @@ impl<'a> Lowerer<'a> {
         (!function).then_some(Type::of(Base::Struct(si as u16)))
     }
 
+    /// Whether `callee`, a path of an enum with payloads
+    /// ([`Self::is_variant_path`]), names one of its variants.
+    pub(crate) fn names_a_variant(&self, callee: AstExpr) -> bool {
+        let ExprKind::Path(segs) = &self.ast.expr(callee).kind else {
+            return false;
+        };
+        let [en, var] = segs.as_slice() else {
+            return false;
+        };
+        self.enum_named(*en)
+            .is_some_and(|si| self.structs[si].variants.iter().any(|v| v.name == var.sym))
+    }
+
     /// Whether `callee` is `Enum::Variant` of an enum with payloads.
     pub(crate) fn is_variant_path(&self, callee: AstExpr) -> bool {
         matches!(&self.ast.expr(callee).kind,
@@ -313,9 +326,17 @@ impl<'a> Lowerer<'a> {
             .map(|d| self.name(d.name).to_string())
             .collect();
         let sug = suggest(&v, cands.iter().map(String::as_str)).map(str::to_string);
+        // An enum named as a package hides it in paths.
+        let note = self.enum_package_note(Ident {
+            sym: en,
+            span: var.span,
+        });
         let d = self.err("E0412", format!("no variant `{v}` in enum `{e}`"), var.span);
         if let Some(s) = sug {
             d.help.push(format!("did you mean `{e}::{s}`?"));
+        }
+        if let Some(note) = note {
+            d.notes.push(note);
         }
         None
     }
@@ -512,6 +533,18 @@ impl<'a> Lowerer<'a> {
         };
         if self.name(owner.sym) != "Self" {
             self.note_item(owner.span, ItemRef::Struct(si as u16));
+        }
+        // A call `s::bump()` with no variant `bump`, where the enum hides
+        // a package `s`: E0510 says so, as for an enum without data (a
+        // path `s::C` is E0412 with a note, as there too).
+        let named = self.structs[si].variants.iter().any(|v| v.name == var.sym);
+        if !named
+            && matches!(args, CtorArgs::Tuple(_))
+            && self.name(owner.sym) != "Self"
+            && self.hides_a_package(owner)
+        {
+            self.lower_ctor_args(args);
+            return None;
         }
         let Some(vi) = self.variant_of(si, var) else {
             self.lower_ctor_args(args);

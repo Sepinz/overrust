@@ -55,7 +55,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements: also outlines repeated
-                          action sequences into subroutines), balanced
+                          action sequences into subroutines; may add work,
+                          with no bound), balanced
                           (default), speed (least work), or a number:
                           elements one simulated action per second is
                           worth

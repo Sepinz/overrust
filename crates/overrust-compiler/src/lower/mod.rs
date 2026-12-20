@@ -8,6 +8,7 @@
 //! Workshop variables afterwards by [`crate::alloc`].
 
 pub mod aliases;
+mod auto;
 mod bare;
 pub(crate) mod call;
 pub(crate) mod callers;
@@ -17,6 +18,7 @@ mod effects;
 mod exhaust;
 mod expr;
 mod generics;
+mod leaf_names;
 mod live;
 mod option;
 mod order;
@@ -39,6 +41,7 @@ pub use testing::{
 pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};
+pub use auto::{AutoFn, AutoSubs};
 use overrust_catalog::{Catalog, EventId, catalog};
 use overrust_syntax::ast::*;
 use overrust_syntax::diag::suggest;
@@ -472,6 +475,27 @@ pub struct Lowerer<'a> {
     /// With accounting: how often each function was called while lowering
     /// (`overrust stats --by-function`), by function index.
     fn_calls: Vec<u32>,
+    /// Functions to lower as subroutines of their own (F2).
+    pub(crate) auto_subs: AutoSubs,
+    /// The functions that may be (see [`AutoFn`]), and the subroutine each
+    /// was made.
+    pub(crate) auto_fns: Vec<(usize, Option<SubIdx>)>,
+    /// The subroutines named as the source writes them (a `#[subroutine]`
+    /// function of the program's own): they keep their names
+    /// ([`Self::unique_declared_subs`]).
+    pub(crate) written_subs: Vec<usize>,
+    /// By function index: whether its body, with what it inlines, runs a
+    /// control action of its own (`abort()`, `r#loop()`, `skip(..)`, a
+    /// `r#break()` outside its own loops, ...), which acts on the
+    /// subroutine instead of the caller once the function is one (F2):
+    /// `auto::RAW_LEAVES` and `auto::RAW_JUMPS`.
+    pub(crate) raw_control: Vec<u8>,
+    /// By function index: whether a call of it lies in a loop (of the
+    /// caller or of a body the call is inlined into).
+    pub(crate) hot_calls: Vec<bool>,
+    /// The loops around the body being inlined, in the bodies it is
+    /// inlined into (`loop_depth` counts its own).
+    pub(crate) outer_loops: u32,
     account: bool,
     /// With accounting: the items that declare globals and players.
     init_spans: Vec<Span>,
@@ -623,6 +647,8 @@ pub struct Lowered {
     /// In a test's build, how many rules are the mode's: the test's
     /// copies and its rule come after them.
     pub mode_rules: Option<usize>,
+    /// The functions that may be made subroutines of their own (F2).
+    pub auto: Vec<AutoFn>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -648,6 +674,7 @@ pub fn lower_with_test(
         translation: with.translation,
         per_player: with.per_player,
         account: with.account,
+        auto_subs: with.auto_subs,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
@@ -671,6 +698,8 @@ pub struct With {
     /// A test's build whose own part is kept on the mode compiled apart:
     /// it may use [`TEST_ROOM`] variables and subroutines.
     pub roomy: bool,
+    /// Functions lowered as subroutines of their own (F2, `--goal size`).
+    pub auto_subs: AutoSubs,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -700,6 +729,7 @@ struct Mode {
     translation: Option<&'static crate::po::Translation>,
     per_player: Option<&'static crate::viewer::PerPlayer>,
     account: bool,
+    auto_subs: AutoSubs,
 }
 
 fn lower_impl(
@@ -743,6 +773,7 @@ fn lower_by(
         translation,
         per_player,
         account,
+        auto_subs,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -869,6 +900,12 @@ fn lower_by(
         inline_stack: Vec::new(),
         inlined: 0,
         fn_calls: Vec::new(),
+        auto_subs,
+        auto_fns: Vec::new(),
+        written_subs: Vec::new(),
+        raw_control: Vec::new(),
+        hot_calls: Vec::new(),
+        outer_loops: 0,
         init_spans: Vec::new(),
         account,
         emits_memo: Default::default(),
@@ -943,6 +980,7 @@ fn lower_by(
         struct_vars[i] += 1;
     }
     let fn_table = if account { l.fn_table() } else { Vec::new() };
+    let auto = l.auto_table();
     let init_spans = std::mem::take(&mut l.init_spans);
     let left_copies = (l.fns.iter().enumerate())
         .filter_map(|(fi, f)| {
@@ -972,6 +1010,7 @@ fn lower_by(
             struct_packed,
             mode_rules: l.mode_rules,
             room: l.room,
+            auto,
         },
         index,
     ))
@@ -1052,17 +1091,6 @@ impl<'a> Lowerer<'a> {
         d.notes.extend(note);
         d.notes.extend(inst);
         d
-    }
-
-    /// Counts a call of function `fi` (inlined or a subroutine's call
-    /// site), for the accounting.
-    pub(crate) fn note_call(&mut self, fi: usize) {
-        if self.account {
-            if self.fn_calls.len() <= fi {
-                self.fn_calls.resize(self.fns.len().max(fi + 1), 0);
-            }
-            self.fn_calls[fi] += 1;
-        }
     }
 
     /// Every function with its qualified name (`std::timer::Countdown::start`),
@@ -1992,9 +2020,7 @@ impl<'a> Lowerer<'a> {
 
     fn check_ident_name(&mut self, id: Ident, what: &str) {
         let n = self.name(id.sym);
-        let bad =
-            n.len() > MAX_NAME_LEN || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-        if bad {
+        if !crate::names::is_workshop_name(n) {
             let n = n.to_string();
             self.err("E0302", format!("{what} name `{n}` is not a valid Workshop name"), id.span)
                 .with_note(format!("Workshop names must be ASCII letters, digits or `_`, at most {MAX_NAME_LEN} characters"));
@@ -2348,11 +2374,16 @@ impl<'a> Lowerer<'a> {
                             None
                         } else {
                             let n = self.workshop_name(f.name);
+                            if n == f.name.sym {
+                                self.written_subs.push(self.subroutine_names.len());
+                            }
                             self.subroutine_names.push(Some(self.name(n).to_string()));
                             Some(SubIdx(self.subroutine_names.len() as u8 - 1))
                         }
                     } else {
-                        None
+                        let n = self.workshop_name(f.name);
+                        let n = self.name(n).to_string();
+                        self.auto_sub(item, f, None, n)
                     };
                     self.check_closure_decl(f, sub.is_some());
                     self.check_generic_decl(f, item.attr(self.sym.subroutine).is_some());
@@ -2383,6 +2414,8 @@ impl<'a> Lowerer<'a> {
         self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
+        self.unique_declared_subs();
+        self.name_auto_subs();
         self.check_declared_bounds();
         self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);

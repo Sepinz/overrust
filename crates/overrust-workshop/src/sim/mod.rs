@@ -31,6 +31,10 @@ pub mod entity_work;
 pub(crate) mod eval;
 pub(crate) mod exec;
 pub(crate) use exec::MAX_CALL_DEPTH;
+mod effect_log;
+mod marks;
+use marks::counts_run;
+pub use marks::{Mark, profile_counts_on_change, profile_counts_on_change_marked};
 pub mod fidelity;
 mod filter;
 mod held;
@@ -549,6 +553,10 @@ impl RuleWork {
 
 #[derive(Clone, Debug)]
 pub struct Outcome {
+    /// What the program did to the game, in order. Empty after a profile
+    /// run ([`profile`] and the others of its family), which only counts
+    /// them: nothing it is for reads them, and over a long run they took
+    /// most of its memory.
     pub effects: Vec<Effect>,
     /// Final value of every named global variable.
     pub globals: Vec<(String, Value)>,
@@ -710,6 +718,9 @@ pub const RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,
+    /// Every so many ticks, what the run had done
+    /// ([`profile_counts_on_change_marked`]), counts per code.
+    marks: Option<(u32, Vec<Mark>)>,
     sp: &'static Special,
     cat: &'static Catalog,
     ops: &'static [Op],
@@ -789,7 +800,12 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     rule_code: Vec<Option<usize>>,
     subs: Vec<Option<usize>>,
     start_requests: Vec<(usize, Option<u8>, bool)>,
+    /// The effects recorded, when the run keeps them (`log_effects`); how
+    /// many were recorded, and the last (`effect_log.rs`).
     effects: Vec<Effect>,
+    log_effects: bool,
+    effects_made: u64,
+    last_effect: Option<Effect>,
     stop: Option<Stop>,
     /// The cap behind `stop`, when one clipped the run (`clip.rs`).
     clip: Option<clip::Clip>,
@@ -1056,20 +1072,7 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
 /// are [`profile`]'s; a decision that reads nothing else (hoisting) takes
 /// less time and memory.
 pub fn profile_counts(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
-    let mut sim = Sim::<false>::new(prog, cfg);
-    sim.profile = Some(sim.code.iter().map(|c| vec![0; c.len()]).collect());
-    sim.run_ticks(cfg, None);
-    let p = sim.profile.take().unwrap_or_default();
-    let counts = sim.per_rule(p);
-    let seconds = f64::from(sim.tick + 1) * TICK;
-    let prof = Profile {
-        low: counts.clone(),
-        counts,
-        seconds,
-        parked: std::mem::take(&mut sim.parked),
-        ..Profile::default()
-    };
-    (sim.outcome(), prof)
+    counts_run(Sim::<false>::new(prog, cfg), cfg)
 }
 
 fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
@@ -1092,6 +1095,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
             .collect(),
     );
     sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let p = sim.profile.take().unwrap_or_default();
     let counts = sim.per_rule(p);
@@ -1270,6 +1274,7 @@ where
             if sim.stop.is_some() {
                 break;
             }
+            sim.take_mark(tick);
             for k in std::mem::take(&mut sim.script.joined) {
                 instances.extend(sim.player_instances(usize::from(k)));
             }
@@ -1578,6 +1583,9 @@ where
             subs: Vec::new(),
             start_requests: Vec::new(),
             effects: Vec::new(),
+            log_effects: true,
+            effects_made: 0,
+            last_effect: None,
             stop: None,
             clip: None,
             max_actions: cfg.max_actions_per_tick,
@@ -1630,6 +1638,7 @@ where
             profile: None,
             entry_values: None,
             entry: (0, 0),
+            marks: None,
             cond_stats: None,
             seen_pool: Vec::new(),
             #[cfg(debug_assertions)]
@@ -2082,9 +2091,7 @@ where
     /// A player-event rule: each firing starts it if its conditions hold
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
-        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k)))
-            && inst.queued != self.cat.event_by_ident("player_left_match")
-        {
+        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k))) && inst.queued != self.left_event {
             // A player who left runs no more rules but `Player Left Match`.
             self.end_thread(inst.thread.take());
             return;
@@ -2380,7 +2387,7 @@ where
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
-        let when = (self.tick, self.effects.len() as u64);
+        let when = (self.tick, self.effects_made);
         w.check(
             rule,
             ev,
