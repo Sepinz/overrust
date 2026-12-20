@@ -102,15 +102,28 @@ mod tests {
     use overrust_syntax::Diagnostics;
     use overrust_workshop::parse_workshop;
 
-    fn vars(actions: &str) -> Vec<u16> {
+    /// A rule of `actions`, with globals `a` to `e` (0 to 4) and player
+    /// variables `p` and `q` (0 and 1).
+    fn program(actions: &str) -> Program {
         let text = format!(
-            "variables\n{{\n\tglobal:\n\t\t0: a\n\t\t1: b\n\t\t2: c\n\t\t3: d\n\t\t4: e\n}}\n\n\
+            "variables\n{{\n\tglobal:\n\t\t0: a\n\t\t1: b\n\t\t2: c\n\t\t3: d\n\t\t4: e\n\
+             \tplayer:\n\t\t0: p\n\t\t1: q\n}}\n\n\
              rule(\"r\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{actions}\t}}\n}}\n"
         );
         let mut d = Diagnostics::new();
         let p = parse_workshop(&text, 0, &mut d);
         assert!(!d.has_errors(), "{:?}", d.list);
-        let mut v: Vec<u16> = bool_vars(&p, &p.rules).into_iter().map(|x| x.1).collect();
+        p
+    }
+
+    /// The global variables of `actions` that hold only Bools.
+    fn vars(actions: &str) -> Vec<u16> {
+        let p = program(actions);
+        let mut v: Vec<u16> = bool_vars(&p, &p.rules)
+            .into_iter()
+            .filter(|x| x.0 == VarScope::Global)
+            .map(|x| x.1)
+            .collect();
         v.sort_unstable();
         v
     }
@@ -131,5 +144,53 @@ mod tests {
              \t\tGlobal.b = True;\n",
         );
         assert_eq!(v, [1]);
+    }
+
+    #[test]
+    fn a_write_in_any_block_counts() {
+        // `a` to `d` are set to True at the top, and to a number inside an
+        // `Else`, an `Else If`, a `While` and a `For`.
+        let v = vars(
+            "\t\tGlobal.a = True;\n\t\tGlobal.b = True;\n\t\tGlobal.c = True;\n\t\tGlobal.d = True;\n\
+             \t\tIf(Global.a);\n\t\t\tGlobal.b = False;\n\t\tElse;\n\t\t\tGlobal.a = 1;\n\t\tEnd;\n\
+             \t\tIf(Global.a);\n\t\tElse If(Global.c);\n\t\t\tGlobal.b = 2;\n\t\tEnd;\n\
+             \t\tWhile(Global.a);\n\t\t\tGlobal.c = 3;\n\t\tEnd;\n\
+             \t\tFor Global Variable(e, 0, 3, 1);\n\t\t\tGlobal.d = 4;\n\t\tEnd;\n",
+        );
+        assert_eq!(v, Vec::<u16>::new());
+        // Bools written in the same blocks keep them Bool.
+        let v = vars(
+            "\t\tIf(Global.e);\n\t\tElse If(Global.e);\n\t\t\tGlobal.a = True;\n\t\tElse;\n\t\t\tGlobal.b = False;\n\t\tEnd;\n\
+             \t\tWhile(Global.e);\n\t\t\tGlobal.c = Global.e == 2;\n\t\tEnd;\n\
+             \t\tFor Global Variable(e, 0, 3, 1);\n\t\t\tGlobal.d = True;\n\t\tEnd;\n",
+        );
+        assert_eq!(v, [0, 1, 2, 3]);
+    }
+
+    /// The value the `n`-th action of `p`'s rule sets.
+    fn set_value(p: &Program, n: usize) -> ExprId {
+        let Stmt::Action { args, .. } = &p.rules[0].actions[n] else {
+            panic!("an action");
+        };
+        *args.last().expect("a value")
+    }
+
+    #[test]
+    fn player_variables_count_by_their_own_writes() {
+        // `p` holds Bools, `q` a number; global `a` (slot 0, as `p`) too.
+        let p = program(
+            "\t\tEvent Player.p = True;\n\t\tEvent Player.q = 1;\n\t\tGlobal.a = 2;\n\
+             \t\tGlobal.b = Event Player.p;\n\t\tGlobal.b = Event Player.q;\n\t\tGlobal.b = Global.a;\n",
+        );
+        let vars = bool_vars(&p, &p.rules);
+        assert!(vars.contains(&(VarScope::Player, 0)), "{vars:?}");
+        assert!(!vars.contains(&(VarScope::Player, 1)), "{vars:?}");
+        assert!(!vars.contains(&(VarScope::Global, 0)), "{vars:?}");
+        assert!(is_bool(&p, set_value(&p, 3), &vars), "p");
+        assert!(!is_bool(&p, set_value(&p, 4), &vars), "q");
+        assert!(
+            !is_bool(&p, set_value(&p, 5), &vars),
+            "the global of p's slot"
+        );
     }
 }

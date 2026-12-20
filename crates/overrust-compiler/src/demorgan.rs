@@ -198,6 +198,21 @@ mod tests {
         assert_eq!(elements(&build(&one)), elements(&build(&two)));
     }
 
+    #[test]
+    fn an_order_is_flipped_only_between_numbers() {
+        // `x` may hold anything: `x < 2` is not `x >= 2` for a Bool or an
+        // array, and `>` against `<=` was not read for any operands.
+        let src =
+            format!("{G}rule \"r\" when !(a || x < 2 || x > 5 || abs(x) > 1) {{ hits += 1; }}\n");
+        let out = build(&src);
+        let c = conditions(&out, "r");
+        assert_eq!(c.len(), 4, "{out}");
+        assert_eq!(c[0], "Global.a == False;", "{out}");
+        for piece in &c[1..] {
+            assert!(piece.ends_with("== False;"), "{piece}\n{out}");
+        }
+    }
+
     /// The conditions of Workshop text with `conditions` and `actions`.
     fn ow_conditions(conds: &str, actions: &str) -> Vec<String> {
         let text = format!(
