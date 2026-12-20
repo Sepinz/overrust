@@ -5,23 +5,31 @@
 
 use crate::lower::MAX_NAME_LEN;
 
-/// Whether the Workshop accepts `name` as a variable's or a subroutine's.
+/// Whether the Workshop accepts `name` as a variable's or a subroutine's:
+/// not empty, not led by a digit (the Workshop reads a number there).
 pub(crate) fn is_workshop_name(name: &str) -> bool {
-    name.len() <= MAX_NAME_LEN && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    !name.is_empty()
+        && name.len() <= MAX_NAME_LEN
+        && !name.as_bytes()[0].is_ascii_digit()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// `name` without what a Workshop name may not hold (`größe` gives
-/// `gre`), led by `_` where nothing is left or it would start with a
-/// digit. Not cut to a length: the caller knows what it adds.
+/// `gre`). Where that leaves nothing, a leading digit, or a leading `_`
+/// that `name` did not have (which the debugger takes for the compiler's
+/// own), it is led by `f` (`ß` gives `f`, `é1x` `f_1x`, `é_x` `f_x`). Not
+/// cut to a length: the caller knows what it adds.
 pub(crate) fn ascii_name(name: &str) -> String {
-    let mut s: String = name
+    let s: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect();
-    if s.is_empty() || s.as_bytes()[0].is_ascii_digit() {
-        s.insert(0, '_');
+    match s.as_bytes().first() {
+        None => "f".to_string(),
+        Some(b) if b.is_ascii_digit() => format!("f_{s}"),
+        Some(b'_') if !name.starts_with('_') => format!("f{s}"),
+        Some(_) => s,
     }
-    s
 }
 
 /// `s` cut to at most `n` bytes, at a character's start.
@@ -43,9 +51,13 @@ mod tests {
         assert_eq!(ascii_name("café"), "caf");
         assert_eq!(ascii_name("Zähler_add"), "Zhler_add");
         assert_eq!(ascii_name("plain_name2"), "plain_name2");
-        assert_eq!(ascii_name("ß"), "_");
-        assert_eq!(ascii_name(""), "_");
-        assert_eq!(ascii_name("é1x"), "_1x");
+        assert_eq!(ascii_name("ß"), "f");
+        assert_eq!(ascii_name(""), "f");
+        assert_eq!(ascii_name("é1x"), "f_1x");
+        assert_eq!(ascii_name("é_x"), "f_x");
+        // A name the source leads with `_` keeps it.
+        assert_eq!(ascii_name("_tmp0"), "_tmp0");
+        assert_eq!(ascii_name("_é"), "_");
     }
 
     #[test]
@@ -65,7 +77,11 @@ mod tests {
         assert!(!is_workshop_name(&"a".repeat(MAX_NAME_LEN + 1)));
         assert!(!is_workshop_name("café"));
         assert!(!is_workshop_name("a-b"));
-        for n in ["größe", "café", "Zähler_add", "ß", ""] {
+        assert!(!is_workshop_name(""));
+        assert!(!is_workshop_name("1abc"));
+        assert!(is_workshop_name("a1"));
+        assert!(is_workshop_name("_"));
+        for n in ["größe", "café", "Zähler_add", "ß", "", "é1x", "_é"] {
             assert!(is_workshop_name(&ascii_name(n)), "{n}");
         }
     }

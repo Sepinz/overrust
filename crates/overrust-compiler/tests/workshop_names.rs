@@ -42,6 +42,7 @@ fn bad_names(p: &Program) -> Vec<String> {
     let ok = |n: &str| {
         !n.is_empty()
             && n.len() <= MAX_NAME_LEN
+            && !n.as_bytes()[0].is_ascii_digit()
             && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
     };
     (p.subroutine_names.iter())
@@ -351,4 +352,25 @@ fn player_variables_whose_fields_meet_have_a_name_each() {
         assert_eq!(players, ["w_a_b", "w_a_b_2"]);
         assert!(p.global_names.iter().flatten().all(|n| !n.starts_with('w')));
     }
+}
+
+#[test]
+fn a_subroutine_named_after_a_function_is_not_led_by_an_underscore() {
+    // `ß` keeps nothing and `é1x` a digit first: `_` and `_1x` were
+    // written, which the debugger takes for the compiler's own.
+    let src = "global one: Number = 0;\nglobal seen: Number = 0;\n\
+         fn ß(k: Number) { seen += k * 3 + one; small_message(all_players(), format!(\"a {} {}\", k, seen)); \
+         small_message(all_players(), format!(\"b {} {}\", k * 2, seen * 2)); }\n\
+         fn é1x(k: Number) { seen += k * 5 + one; small_message(all_players(), format!(\"c {} {}\", k, seen)); \
+         small_message(all_players(), format!(\"d {} {}\", k * 7, seen * 3)); }\n\
+         rule \"Setup\" { one = 1; }\n\
+         rule \"Join\" on each_player(team: All, player: All) { wait(0.2); ß(slot_of(event_player())); \
+         ß(slot_of(event_player()) + 10); é1x(slot_of(event_player()) + 3); é1x(slot_of(event_player()) + 30); }\n";
+    assert_eq!(size_names(src), ["f", "f_1x"]);
+    let p = output(src, size());
+    assert!(
+        (p.player_names.iter().flatten()).all(|n| !n.starts_with('_')),
+        "{:?}",
+        p.player_names
+    );
 }
