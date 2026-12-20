@@ -3,9 +3,20 @@
 //! proof (an `Any` may be stored under any type, rc.5 round 5), so it is
 //! read from the writes: a variable holds only Bools when every action
 //! that writes it sets it whole to a value that is a Bool by what it is
-//! (a comparison, `Not`, `True`, an `And` of such, ...). Before its first
-//! write it holds 0, which every reading here takes as False does
-//! (`0 == False` and its truth, check A11).
+//! (a comparison, `Not`, `True`, an `And` of such, ...).
+//!
+//! Before its first write such a variable holds the number 0, not a Bool,
+//! and the rewrites still take it for one. That is sound, because each
+//! tests the same 0 the original tested:
+//!
+//! - De Morgan: `Or(v, b) == False` with `v` 0 is `b == False` (`Or` gives
+//!   back an operand, and 0 is falsy), and the split's `v == False` holds
+//!   for 0 (`0 == False`, check A11) as for False: the same conjunction.
+//! - filter-split: `Filtered Array(X, v && B)` keep-tests `And(0, B)`,
+//!   which gives back an operand, the falsy 0 itself; the split's inner
+//!   `Filtered Array(X, v)` keep-tests that 0. The keep-test of a value that
+//!   is not a Bool, which is not read in game, is made of the same value
+//!   either way, so the split relies on nothing the original did not.
 //!
 //! Any other write leaves the variable out: an element set, a `Modify`, a
 //! chase, a `For` loop over it, or a copy of another variable.
