@@ -84,7 +84,9 @@ use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 /// (2026-12-17, game 2.26.0.1: `Event Player` at levels 1 to 3 from three
 /// each-player callers in one tick and after waits, and written through at
 /// level 3; `C:/OverRust-durable/evidence/sitting-2026-12-17/NOTES.md`
-/// row 5). It was two (`MAX_DEPTH - 1`) before. Nothing deeper is known.
+/// row 5). It was two (`MAX_DEPTH - 1`) before. Nothing deeper is known,
+/// and the third level only from player and subroutine rules: a subroutine
+/// a global rule reaches keeps two ([`from_global`]).
 const EVENT_DEPTH: u8 = MAX_DEPTH;
 
 /// The most compilations [`choose`] makes after the one it starts with:
@@ -444,7 +446,28 @@ fn sub_fits(p: &Program, kinds: &Kinds, s: usize) -> bool {
         && !kinds.cyclic_sub(s)
         && lasts_fit(p, kinds, s, rule, (t.reads | t.creates) & KIND_BITS)
         && t.events & !EV_PLAYER == 0
-        && (t.events == 0 || depth <= EVENT_DEPTH)
+        && (t.events == 0 || depth < EVENT_DEPTH || (depth == EVENT_DEPTH && !from_global(p, s)))
+}
+
+/// Whether a global rule calls subroutine `s`, directly or through other
+/// subroutines. G11 read the third level from each-player rules only.
+fn from_global(p: &Program, s: usize) -> bool {
+    let mut reached: Vec<usize> = Vec::new();
+    let mut todo: Vec<usize> = (0..p.subroutine_names.len())
+        .filter(|&t| {
+            p.rules.iter().any(|r| {
+                matches!(r.event, EventHeader::Global(_)) && calls(p, &r.actions, SubIdx(t as u8))
+            })
+        })
+        .collect();
+    while let Some(t) = todo.pop() {
+        if reached.contains(&t) {
+            continue;
+        }
+        reached.push(t);
+        todo.extend((0..p.subroutine_names.len()).filter(|&u| sub_calls(p, t, u)));
+    }
+    reached.contains(&s)
 }
 
 /// Whether no `Last ...` value of the kinds `bits` crosses a call of `s`
