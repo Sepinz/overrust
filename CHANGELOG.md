@@ -149,6 +149,25 @@ version may change the language.
 
 ### Fixed
 
+* **Every name the compiler writes is a Workshop name, and each is written
+  once for its kind.** Names made of identifiers that are not ASCII keep
+  only ASCII letters, digits and `_`: the subroutines `--goal size` makes
+  of functions (`fn café` gave `café`, now `caf`) and the variables of
+  struct fields (`box_größe`, now `box_gre`); a name left empty or led by
+  a digit, or by an `_` it did not have, is led by `f` (`ß` is `f`). A
+  `#[subroutine]` method of a struct whose name is not ASCII is refused
+  (E0302), as such a function already was. Two fields whose paths give
+  one name (`v.a_b` and `v_a.b`) were written twice; the later declared
+  is now numbered (`v_a_b_2`). A method's `#[subroutine]` named as another
+  subroutine (`S.m` and `fn S_m`, or two structs `S` of different
+  packages) was written twice, with every call `Call Subroutine(S_m)`; it
+  is now numbered (`S_m_2`) and a name you wrote keeps its own. A package
+  variable or function whose long name is not ASCII crashed the compiler
+  instead of giving E0302. A field whose variable would take a name you
+  wrote is refused (E0303) as before, the message naming the field as you
+  wrote it. Programs whose names are ASCII and meet nowhere compile to the
+  same text (docs/language.md, Structs and Subroutines).
+
 * **`overrust stats` of OverPy source counts its player variables and
   subroutines.** It reported 0 player variables and no subroutines (rc.5):
   compiling OverPy tracks no variables of its own, so `stats` now counts
