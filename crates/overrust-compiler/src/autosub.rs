@@ -85,8 +85,10 @@ use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 /// each-player callers in one tick and after waits, and written through at
 /// level 3; `C:/OverRust-durable/evidence/sitting-2026-12-17/NOTES.md`
 /// row 5). It was two (`MAX_DEPTH - 1`) before. Nothing deeper is known,
-/// and the third level only from player and subroutine rules: a subroutine
-/// a global rule reaches keeps two ([`from_global`]).
+/// and the third level only for a subroutine every chain of calls to which
+/// starts at an `Ongoing - Each Player` rule (G11's callers) or a `Player
+/// Took Damage` rule (G9's): one a global rule or another player event
+/// reaches keeps two ([`Kinds::player_rooted`]).
 const EVENT_DEPTH: u8 = MAX_DEPTH;
 
 /// The most compilations [`choose`] makes after the one it starts with:
@@ -446,28 +448,9 @@ fn sub_fits(p: &Program, kinds: &Kinds, s: usize) -> bool {
         && !kinds.cyclic_sub(s)
         && lasts_fit(p, kinds, s, rule, (t.reads | t.creates) & KIND_BITS)
         && t.events & !EV_PLAYER == 0
-        && (t.events == 0 || depth < EVENT_DEPTH || (depth == EVENT_DEPTH && !from_global(p, s)))
-}
-
-/// Whether a global rule calls subroutine `s`, directly or through other
-/// subroutines. G11 read the third level from each-player rules only.
-fn from_global(p: &Program, s: usize) -> bool {
-    let mut reached: Vec<usize> = Vec::new();
-    let mut todo: Vec<usize> = (0..p.subroutine_names.len())
-        .filter(|&t| {
-            p.rules.iter().any(|r| {
-                matches!(r.event, EventHeader::Global(_)) && calls(p, &r.actions, SubIdx(t as u8))
-            })
-        })
-        .collect();
-    while let Some(t) = todo.pop() {
-        if reached.contains(&t) {
-            continue;
-        }
-        reached.push(t);
-        todo.extend((0..p.subroutine_names.len()).filter(|&u| sub_calls(p, t, u)));
-    }
-    reached.contains(&s)
+        && (t.events == 0
+            || depth < EVENT_DEPTH
+            || (depth == EVENT_DEPTH && kinds.player_rooted(s)))
 }
 
 /// Whether no `Last ...` value of the kinds `bits` crosses a call of `s`

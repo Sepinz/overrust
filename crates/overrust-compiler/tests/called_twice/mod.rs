@@ -1,5 +1,5 @@
 //! Workshop probes made so that no subroutine in them is called once
-//! (size_outline.rs).
+//! (size_outline.rs, outline_third_level.rs).
 
 /// The probe with each rule that calls a subroutine copied (`_again`) and
 /// each call made twice: no subroutine of it is then called once, and so

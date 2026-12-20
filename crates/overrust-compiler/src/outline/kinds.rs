@@ -23,6 +23,19 @@ const MAX_WAIT_BELOW: u8 = 1;
 /// (with `Last Text ID`), in a rule for damage taken. A sequence at the
 /// third level may read nothing else.
 const DEEP_EVENT_VALUES: u32 = EV_PLAYER | EV_VICTIM | EV_DAMAGE;
+/// The events of the rules a chain of calls starts at, as bits: what the
+/// third level was read from. G11a to G11c read `Event Player` there from
+/// `Ongoing - Each Player` callers, G9 from a `Player Took Damage` rule;
+/// G11d read `Last Created Entity` there from an `Ongoing - Global` rule
+/// (`pastes/g11-depth3.ow`, rules "G11 caller" and "row 4: G11").
+const ROOT_EACH: u8 = 1;
+const ROOT_DAMAGE: u8 = 2;
+const ROOT_GLOBAL: u8 = 4;
+const ROOT_OTHER: u8 = 8;
+/// The roots a third-level `Event Player` read is known from.
+const PLAYER_ROOTS: u8 = ROOT_EACH | ROOT_DAMAGE;
+/// The roots a third-level `Last Created Entity` is known from.
+const ENTITY_ROOTS: u8 = ROOT_GLOBAL;
 const TESTED_EVENTS: &[&str] = &[
     "player_took_damage",
     "player_died",
@@ -48,6 +61,9 @@ pub struct Kinds {
     /// Per subroutine, the longest chain of calls that reaches it, from a
     /// rule (1: a rule calls it), capped above `MAX_DEPTH`.
     depth_in: Vec<u8>,
+    /// Per subroutine, the events of the rules whose chains of calls reach
+    /// it (`ROOT_*` bits; 0 if no rule reaches it).
+    roots: Vec<u8>,
     /// What statements read and create of the `Last ...` and event values.
     pub touches: Touches,
 }
@@ -70,6 +86,7 @@ impl Kinds {
             cond_ref: Vec::new(),
             cyclic: Vec::new(),
             depth_in: Vec::new(),
+            roots: Vec::new(),
             touches: Touches::empty(),
         }
     }
@@ -82,6 +99,7 @@ impl Kinds {
         let wait = [ctl.wait, ctl.wait_until];
         let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut from_rules: Vec<usize> = Vec::new();
+        let mut roots = vec![0u8; n];
         let mut wait_depth = vec![0u8; n];
         let mut cond_ref = vec![false; n];
         let mut sum = vec![Touch::default(); n];
@@ -104,7 +122,12 @@ impl Kinds {
                 EventHeader::Subroutine(_) => {}
                 _ => {
                     let mut f = Flags::default();
-                    scan_calls(p, &r.actions, self, &wait, &mut from_rules, &mut f);
+                    let mut called = Vec::new();
+                    scan_calls(p, &r.actions, self, &wait, &mut called, &mut f);
+                    for &j in called.iter().filter(|&&j| j < n) {
+                        roots[j] |= root_of(r);
+                    }
+                    from_rules.extend(called);
                 }
             }
         }
@@ -131,6 +154,19 @@ impl Kinds {
                     }
                     let other = sum[j];
                     changed |= sum[i].union(&other);
+                }
+            }
+        }
+        // The roots of a caller are its callees' roots too, to a fixed point.
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for i in 0..n {
+                for &j in &edges[i] {
+                    if roots[i] & !roots[j] != 0 {
+                        roots[j] |= roots[i];
+                        changed = true;
+                    }
                 }
             }
         }
@@ -171,6 +207,29 @@ impl Kinds {
         self.cond_ref = cond_ref;
         self.cyclic = cyclic;
         self.depth_in = d;
+        self.roots = roots;
+    }
+
+    /// Whether every chain of calls that reaches rule `r` starts at a rule
+    /// of the events `allowed` (`ROOT_*` bits): `r` itself if it is not a
+    /// subroutine's rule. A subroutine no rule calls has no such chain.
+    fn rooted_in(&self, r: &Rule, allowed: u8) -> bool {
+        let got = match r.event {
+            EventHeader::Subroutine(SubIdx(i)) => {
+                self.roots.get(usize::from(i)).copied().unwrap_or(0)
+            }
+            _ => root_of(r),
+        };
+        got != 0 && got & !allowed == 0
+    }
+
+    /// Whether every chain of calls that reaches subroutine `i` starts at an
+    /// `Ongoing - Each Player` or `Player Took Damage` rule: where a read of
+    /// `Event Player` three calls down is known to work (G11a to G11c, G9).
+    pub fn player_rooted(&self, i: usize) -> bool {
+        self.roots
+            .get(i)
+            .is_some_and(|&got| got != 0 && got & !PLAYER_ROOTS == 0)
     }
 
     /// How deep calls reach `r`: 0 for a rule, 1 and more for the rule of a
@@ -259,19 +318,22 @@ impl Kinds {
     ///   `Victim`, `Event Damage` and `Last Text ID`;
     /// * G11a to G11c (2026-12-17, game 2.26.0.1, `g11-depth3.ow`, 4 PASS
     ///   0 FAIL): `Event Player` read at levels 1, 2 and 3, and written
-    ///   through at level 3, by three each-player callers in one tick and
-    ///   after waits. Lifted as its registered table says: a sequence whose
-    ///   only event value is `Event Player`, touching no `Last ...` value,
-    ///   in a player rule or a subroutine's rule (a global rule has none:
-    ///   such a sequence is never shared with one, see `class`);
+    ///   through at level 3, by three `Ongoing - Each Player` callers in one
+    ///   tick and after waits. Lifted for a sequence whose only event value
+    ///   is `Event Player`, touching no `Last ...` value, when every chain of
+    ///   calls reaching `r` starts at an `Ongoing - Each Player` rule or a
+    ///   `Player Took Damage` rule (G9's event): not from a global rule (it
+    ///   has no `Event Player`, G8a) nor from another player event, which
+    ///   no sitting read three levels down;
     /// * G11d (same paste): `Last Created Entity` three levels down, both
-    ///   ways, made with `Create Effect`: a sequence that reads no event
-    ///   value and touches that kind alone, in a program that makes it
-    ///   with `Create Effect` only.
+    ///   ways, made with `Create Effect`, called from an `Ongoing - Global`
+    ///   rule: a sequence that reads no event value and touches that kind
+    ///   alone, in a program that makes it with `Create Effect` only, when
+    ///   every chain reaching `r` starts at an `Ongoing - Global` rule.
     ///
     /// Nothing else was read at the third level, so nothing else may go
     /// there (evidence: `C:/OverRust-durable/evidence/sitting-2026-12-17/`,
-    /// NOTES.md row 5).
+    /// NOTES.md row 5, and `pastes/g11-depth3.ow`).
     pub fn deep_ok(&self, r: &Rule, need: u32, raw: u32) -> bool {
         if need == 0 && raw == 0 {
             return true;
@@ -280,10 +342,10 @@ impl Kinds {
             if catalog().event(*event).ident == "player_took_damage");
         let g9 =
             took_damage && need & !DEEP_EVENT_VALUES == 0 && raw & !self.touches.text_bit() == 0;
-        let g11_player =
-            need == EV_PLAYER && raw == 0 && !matches!(r.event, EventHeader::Global(_));
+        let g11_player = need == EV_PLAYER && raw == 0 && self.rooted_in(r, PLAYER_ROOTS);
         let entity = self.touches.free_entity_bit();
-        let g11_entity = need == 0 && entity != 0 && raw & !entity == 0;
+        let g11_entity =
+            need == 0 && entity != 0 && raw & !entity == 0 && self.rooted_in(r, ENTITY_ROOTS);
         g9 || g11_player || g11_entity
     }
 
@@ -402,5 +464,19 @@ fn scan_calls(
         for b in blocks_of(s) {
             scan_calls(p, b, k, wait, edges, f);
         }
+    }
+}
+
+/// The `ROOT_*` bit of a rule that is not a subroutine's.
+fn root_of(r: &Rule) -> u8 {
+    let ident = match &r.event {
+        EventHeader::Global(e) | EventHeader::Player { event: e, .. } => catalog().event(*e).ident,
+        EventHeader::Subroutine(_) => return ROOT_OTHER,
+    };
+    match ident {
+        "ongoing_each_player" => ROOT_EACH,
+        "player_took_damage" => ROOT_DAMAGE,
+        "ongoing_global" => ROOT_GLOBAL,
+        _ => ROOT_OTHER,
     }
 }

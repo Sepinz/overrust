@@ -42,8 +42,10 @@
 //!   and `Last Text ID`, and G11 (2026-12-17) `Event Player` from
 //!   each-player rules and `Last Created Entity` made with `Create Effect`:
 //!   the third level takes a sequence that reads nothing, no more than
-//!   G9's values in such a rule, `Event Player` alone in a player or
-//!   subroutine rule, or `Last Created Entity` alone (`Kinds::deep_ok`);
+//!   G9's values in such a rule, `Event Player` alone where every chain of
+//!   calls starts at an each-player or damage-taken rule, or `Last Created
+//!   Entity` alone where every chain starts at a global rule, as G11d's
+//!   did (`Kinds::deep_ok`);
 //! * a sequence that reads `Victim`, `Attacker` or `Event Damage` is shared
 //!   between rules of the damage taken, death and elimination events (each
 //!   gives the values read; G3, G7), else only between rules of the same

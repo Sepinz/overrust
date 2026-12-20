@@ -277,6 +277,17 @@ fn a_new_call_that_takes_one_made_before_too_deep_refuses_the_set() {
     let p = workshop(&each);
     assert_eq!(misfits(&low, &p, &[0], 0), Some(Vec::new()));
     assert_eq!(misfits(&low, &p, &[1], 0), Some(Vec::new()));
+    // From a rule for damage taken (G9's event) too; not from a death,
+    // which no sitting read three calls down, nor when a global rule
+    // reaches `x` beside the each-player one.
+    let damage = text.replace("Ongoing - Global;", "Player Took Damage; All; All;");
+    assert_eq!(misfits(&low, &workshop(&damage), &[1], 0), Some(Vec::new()));
+    let died = text.replace("Ongoing - Global;", "Player Died; All; All;");
+    assert_eq!(misfits(&low, &workshop(&died), &[1], 0), None);
+    let mixed = format!(
+        "{each}rule(\"q\") {{ event {{ Ongoing - Global; }} actions {{ Call Subroutine(x); }} }}\n"
+    );
+    assert_eq!(misfits(&low, &workshop(&mixed), &[1], 0), None);
     // A fourth level, through `y`: the set does not do.
     let four = each
         .replace("1: g 2: h }", "1: g 2: h 3: y }")
