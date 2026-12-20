@@ -261,6 +261,21 @@ fn a_number_given_to_a_field_s_variable_skips_the_names_the_user_wrote() {
             .collect();
         assert_eq!(globals, ["v_gre_2", "v_gre", "v_gre_3"]);
     }
+    // Nor a name that is not a variable's (a constant, which has no
+    // Workshop variable): every name the user wrote is skipped.
+    let src = "struct S { größe: Number, grße: Number }\nconst v_gre_2: Number = 7;\n\
+         global v: S = S { größe: 1, grße: 2 };\n\
+         rule \"R\" { wait(0.1); v.größe += v_gre_2; small_message(all_players(), format!(\"{} {}\", v.größe, v.grße)); }\n";
+    for opts in [Options::default(), size()] {
+        let p = output(src, opts);
+        let globals: Vec<&str> = p
+            .global_names
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(globals, ["v_gre", "v_gre_3"]);
+    }
 }
 
 #[test]
