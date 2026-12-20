@@ -67,6 +67,17 @@ shrinks by one element (776 to 775); the generated 1,000-rule workload,
 which repeats its shapes, by 40%. The default goal's output does not
 change.
 
+The third level that G11 read (below) takes 3,688 more elements from 27
+of the 48 corpus programs (560,362 to 556,674, -0.66%; none larger), in
+the outlined subroutines and the automatic ones alike. Work against the
+size goal's output before, with the rc.6 meter (`overrust cost`, 42
+programs rated at 60 and 130 s, 39 at 300 s): -0.007% summed at each
+horizon, 9 programs doing more and 5 less; the most is +0.64%, a program
+that saves 471 elements. Against the default goal the size goal now does
++0.43% work at 60 s (+0.45% at 130 s, +0.30% at 300 s). No in-repo
+program changes with it. Each of the 27 changed corpus outputs behaves as
+the one before in `overrust compare` (60 s, all scenarios and bots).
+
 What does not move into a subroutine, and why:
 
 * a `Wait`, `Wait Until`, `Abort*`, `Loop*`, `Skip*` or `Continue`
@@ -469,6 +480,86 @@ unchanged; `h15_flags` -26.8%, now -14.6%). That hoisting is the
 its own, with `h11_arena` as its adverse case. Deciding over 60 s costs
 compile time: the most for one corpus program is 1.56 s (0.17 s before).
 The one corpus program that does 5.5% more does so with the old flag too.
+
+## Temporaries under `--goal size` (Phase III, M3)
+
+Three passes of `--goal size` alone, each turned off by
+`--no-opt=<name>` and reported by `overrust explain`. None runs under the
+default or speed goal, a numeric `--goal`, or the fallback of a program
+over the element limit (W0502). Each adds no element and no variable.
+
+**`dead-temp`** removes every assignment of a local that nothing reads.
+`let _ = top(|| ..)` inlines `std::entity`'s text maker, whose id is set
+to Null and, if the text was made, to `Last Text ID`, around an `If`: both
+assignments go, and the `If` if that leaves it empty. A local is one
+variable of one rule until allocation, so no read anywhere means none on
+any path, whatever `If`, `Else`, loop, `Break` or wait lies between. Kept:
+a subroutine's parameter or result, a local a re-evaluating action reads,
+a `For` variable or any other mention that is not an assignment, every
+assignment of a local one of whose assignments draws a random value
+(removing the draw would move every later one), an `If` whose condition
+draws one, and the rules that jump by counting (`Skip`, `Skip If`).
+
+**`copy-coalesce`** writes a local's value straight to the variable it is
+copied to: `t = ..; If(..); t = ..; End; line_id = t;` becomes the same
+with `line_id` for `t`, and the copy goes. Only when `t` is read by that
+copy alone and only ever written by whole `Set`s, the copy is a whole
+`Set` of a declared variable of the same scope (of the event player, for a
+player one), the first write of `t` is a statement of the copy's block
+(so every path to the copy writes `line_id` as it wrote `t`), every write
+of `t` lies between the two, and that region holds assignments, `If`s and
+the creating and destroying of texts, effects and icons only (no wait,
+loop, jump, call, `Start Rule`, or anything that could run another rule
+at once) and neither reads nor names `line_id`. Not in a subroutine's
+rule, nor in a rule that jumps by counting.
+
+**`tmp-forward`** writes a temporary's value where the next statement
+reads it: `t = E; A(.. t ..)` becomes `A(.. E ..)` when `t` is dead after
+`A`. Hoisting makes this shape (`Event Player._tmp0 = Attacker;
+Global._hoist3 = Event Player._tmp0;`). It runs on the allocated program,
+after the optimiser, so it knows temporaries by their variables: those
+that only pooled locals use, never a user's variable, even one named
+`_tmp0`. `E` must draw no random value and not read `t`; `A` must read
+`t` exactly once in its own arguments or its `If` condition, not inside a
+value evaluated per element (`Filtered Array` and kin), and must not be an
+action that keeps re-evaluating its arguments. Dead after means: on every
+path forward a whole `Set` of `t` comes before any read, or the rule ends.
+An `If` kills `t` only if every block does and it has an `Else` (a write
+in the `Else` alone, or in the `If` without an `Else`, does not); a
+`Break`, `Continue`, `Skip`, `Skip If`, `Abort`, `Loop`, condition action,
+`Call Subroutine` or `Start Rule` stops the scan, and so does a later loop
+that names `t`; a scan reaching the end of a loop's body goes on at its
+top, as the next pass does, where `t` must be written before any read and
+the loop's head must not name it. Not in subroutine rules nor rules that
+jump by counting.
+
+The three are Session 2's measured proposals, implemented from its
+specification of the guards, with the defects it reported (a write in an
+`Else`, a write before a `Break`, taken as kills) guarded and tested.
+
+Measured against 30e4938f (2026-12-20), whose output is f8f703eb's:
+
+| | `dead-temp` | `copy-coalesce` | `tmp-forward` |
+|---|---|---|---|
+| 414 in-repo files: elements saved (programs) | 152 in 6 | 137 in 8 | 30 in 6 |
+| 48 corpus programs | none changes | none changes | none changes |
+
+Together, in-repo at `--goal size`: 16 outputs change, 25,080 elements to
+24,761 (-319), and their summed work at 60 s falls from 58,457 to 57,982
+units (-0.8%); none does more work. Every changed output was run against
+the one before with `overrust compare --seconds 60 --scenario all,bots`:
+the same behaviour, except the demo sketch
+(`docs/rfcs/sketches/demo/main.ovr`), where the parameter `at` of
+`place_hill`, whose variable the old output also used as a temporary for
+text ids, ends with another value in `duel`. Against the source, as
+`compare` reads it, both outputs behave the same in every world. The
+largest single saving is `verify/lib/diff/ui_text.ovr`, 266 to 163.
+No corpus program has a shape any of the three takes.
+Compile CPU of the corpus, summed (median of 3, 30e4938f against this
+change): `--goal size` 4.78 s and 4.87 s (4.94 s in a second run); the
+default goal 3.48 s and 3.42 s (median of 5; the runs overlap), speed
+4.28 s and 4.19 s. The default and speed goals' outputs of the corpus and
+of the 414 in-repo files are byte for byte what they were.
 
 ## `event-filter` (O3)
 

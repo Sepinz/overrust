@@ -679,6 +679,11 @@ the table is the corrected one._
 | G10 | visual, consistent with a pass (moderate confidence: occluded view) | no guard involved; HUDs and texts made in outlined subroutines are taken to behave as inline ones |
 | G4 | not asked | recursion stays untouched |
 
+(2026-12-20: the sitting of 2026-12-17 read the third level for `Event
+Player` from each-player callers and for `Last Created Entity` made by
+`Create Effect` (G11a-d); `--goal size` takes those, docs/optimisation.md.
+The other items below stay open.)
+
 **G11, for the next sheet** (what the review found untested; each is a
 guard kept above):
 - the third call level for values other than `Event Player`, `Victim`,
