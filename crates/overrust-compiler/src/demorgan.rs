@@ -239,6 +239,32 @@ mod tests {
     }
 
     #[test]
+    fn only_equal_to_false_is_a_negation() {
+        // Built directly: folding would turn these into a bare `Or` first.
+        let mut b = overrust_workshop::build::Builder::new();
+        let leaf = |b: &mut overrust_workshop::build::Builder, n: f64| {
+            let (x, y) = (b.num(n), b.num(n + 1.0));
+            b.compare(x, "Eq", y)
+        };
+        let (l, r) = (leaf(&mut b, 1.0), leaf(&mut b, 5.0));
+        let or = b.binary(b.sp.or, l, r);
+        let vars = super::BoolVars::default();
+        for (op, truth, splits) in [
+            ("Eq", false, true),
+            ("Ne", false, false),
+            ("Eq", true, false),
+        ] {
+            let t = b.bool(truth);
+            let c = b.compare(or, op, t);
+            assert_eq!(
+                super::split(&mut b, c, &vars).is_some(),
+                splits,
+                "{op} {truth}"
+            );
+        }
+    }
+
+    #[test]
     fn only_a_disjunction_compared_equal_to_false_splits() {
         // `!= False` and `== True` say the disjunction holds: no split.
         let sets = "\t\tGlobal.a = True;\n\t\tGlobal.v = False;\n";
