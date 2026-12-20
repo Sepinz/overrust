@@ -150,6 +150,48 @@ mod tests {
         assert_eq!(elements(&build(&one)), elements(&build(&two)));
     }
 
+    /// The conditions of Workshop text with `conditions` and `actions`.
+    fn ow_conditions(conds: &str, actions: &str) -> Vec<String> {
+        let text = format!(
+            "variables\n{{\n\tglobal:\n\t\t0: a\n\t\t1: v\n\t\t2: x\n}}\n\n\
+             rule(\"r\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\
+             \tconditions\n\t{{\n{conds}\t}}\n\n\tactions\n\t{{\n{actions}\t}}\n}}\n"
+        );
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&text, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let out = crate::compile_program(p, Options::default())
+            .output
+            .expect("compiles");
+        conditions(&out, "r")
+    }
+
+    #[test]
+    fn an_operand_not_known_to_be_a_bool_keeps_the_condition_whole() {
+        // `v` holds a vector: `Vector(0, 0, 0)` is falsy but not `== False`.
+        let sets = "\t\tGlobal.a = True;\n\t\tGlobal.v = Vector(0, 0, 0);\n";
+        let c = ow_conditions("\t\t(Global.a || Global.v) == False;\n", sets);
+        assert_eq!(c.len(), 1, "{c:?}");
+        // A Bool `v` splits.
+        let c = ow_conditions(
+            "\t\t(Global.a || Global.v) == False;\n",
+            &sets.replace("Vector(0, 0, 0)", "False"),
+        );
+        assert_eq!(c, ["Global.a == False;", "Global.v == False;"]);
+    }
+
+    #[test]
+    fn the_negation_of_a_not_is_its_operand_only_for_a_bool() {
+        // `x` is a number: `!x` is false where `x == True` need not be.
+        let c = ow_conditions(
+            "\t\t(Global.a || !Global.x) == False;\n",
+            "\t\tGlobal.a = True;\n\t\tGlobal.x = 7;\n",
+        );
+        assert_eq!(c.len(), 2, "{c:?}");
+        assert_ne!(c[1], "Global.x == True;", "{c:?}");
+        assert!(c[1].ends_with("== False;"), "{c:?}");
+    }
+
     #[test]
     fn unsafe_disjunctions_stay_one_condition() {
         for cond in [

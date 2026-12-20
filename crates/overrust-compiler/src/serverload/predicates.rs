@@ -167,6 +167,41 @@ mod tests {
         )
     }
 
+    /// Workshop text, compiled with `goal`.
+    fn build_ow(actions: &str, goal: Goal) -> String {
+        let text = format!(
+            "variables\n{{\n\tglobal:\n\t\t0: xs\n\t\t1: v\n\t\t2: n\n}}\n\n\
+             rule(\"r\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{actions}\t}}\n}}\n"
+        );
+        let mut d = overrust_syntax::Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let opts = Options {
+            goal,
+            ..Default::default()
+        };
+        crate::compile_program(p, opts).output.expect("compiles")
+    }
+
+    #[test]
+    fn an_operand_not_known_to_be_a_bool_is_left_alone() {
+        // `v` holds a vector: the filter's keep-test of one is not read.
+        let actions = "\t\tGlobal.xs = Array(5, 1, 7, 2);\n\t\tGlobal.v = Vector(0, 0, 0);\n\
+                       \t\tGlobal.n = Count Of(Filtered Array(Global.xs, Global.v && Current Array Element > 3));\n";
+        let (fast, plain) = (
+            build_ow(actions, Goal::Speed),
+            build_ow(actions, Goal::Balanced),
+        );
+        assert_eq!(filters(&fast), filters(&plain), "{fast}");
+        // With `v` a Bool, it splits.
+        let bool_v = actions.replace("Vector(0, 0, 0)", "True");
+        let (fast, plain) = (
+            build_ow(&bool_v, Goal::Speed),
+            build_ow(&bool_v, Goal::Balanced),
+        );
+        assert_eq!(filters(&fast), filters(&plain) + 1, "{fast}");
+    }
+
     fn filters(out: &str) -> usize {
         out.matches("Filtered Array(").count()
     }

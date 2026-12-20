@@ -125,5 +125,11 @@ mod tests {
              \t\tGlobal.e = 2;\n",
         );
         assert_eq!(v, [0]);
+        // A `For` loop over a variable counts with numbers.
+        let v = vars(
+            "\t\tGlobal.a = True;\n\t\tFor Global Variable(a, 0, 3, 1);\n\t\tEnd;\n\
+             \t\tGlobal.b = True;\n",
+        );
+        assert_eq!(v, [1]);
     }
 }
