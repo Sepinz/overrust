@@ -271,3 +271,84 @@ fn two_fields_whose_variables_would_share_a_name_have_a_name_each() {
         assert_eq!(default.global_names, small.global_names);
     }
 }
+
+/// The messages of `src`'s errors at the default goal and at size; they
+/// must be the same.
+fn errors(src: &str) -> Vec<(&'static str, String)> {
+    let said = |opts| {
+        let (c, _) = compile_str("t.ovr", src, opts);
+        (c.diags.list.iter())
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code, d.message.clone()))
+            .collect::<Vec<_>>()
+    };
+    let at_default = said(Options::default());
+    assert_eq!(at_default, said(size()));
+    at_default
+}
+
+#[test]
+fn a_field_s_variable_never_takes_a_name_the_user_wrote() {
+    // `v.a_b` would be stored in `v_a_b`, which the user named: refused
+    // (E0303), as it was before fields' variables were numbered, for a
+    // global or a player variable of that name, in the user's words.
+    for decl in ["global v_a_b: Number = 5;", "player v_a_b: Number = 5;"] {
+        let src = format!(
+            "struct Q {{ a_b: Number }}\n{decl}\nglobal v: Q = Q {{ a_b: 2 }};\n\
+             rule \"R\" {{ wait(0.1); v.a_b += 1; small_message(all_players(), format!(\"{{}}\", v.a_b)); }}\n"
+        );
+        let said = errors(&src);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, "E0303");
+        assert!(
+            said[0].1.contains("`v.a_b`") && said[0].1.contains("`v_a_b`"),
+            "{said:?}"
+        );
+    }
+    // A field whose name is not ASCII: the message names the field as
+    // written, not only the name made of it.
+    let src = "struct S { größe: Number }\nplayer v: S = S { größe: 1 };\nglobal v_gre: Number = 3;\n\
+         rule \"R\" on each_player(team: All, player: All) { wait(0.1); event_player().v.größe += v_gre; }\n";
+    let said = errors(src);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, "E0303");
+    assert!(said[0].1.contains("`v.größe`"), "{said:?}");
+}
+
+#[test]
+fn a_number_given_to_a_field_s_variable_skips_the_names_the_user_wrote() {
+    // `v_gre_2` is the user's: the second leaf takes `v_gre_3`.
+    let src = "struct S { größe: Number, grße: Number }\nglobal v_gre_2: Number = 7;\n\
+         global v: S = S { größe: 1, grße: 2 };\n\
+         rule \"R\" { wait(0.1); v.größe += 1; small_message(all_players(), format!(\"{} {} {}\", v.größe, v.grße, v_gre_2)); }\n";
+    for opts in [Options::default(), size()] {
+        let p = output(src, opts);
+        let globals: Vec<&str> = p
+            .global_names
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(globals, ["v_gre_2", "v_gre", "v_gre_3"]);
+    }
+}
+
+#[test]
+fn player_variables_whose_fields_meet_have_a_name_each() {
+    // The first declared keeps the name.
+    let src = "struct P { b: Number }\nstruct Q { a_b: Number }\n\
+         player w: Q = Q { a_b: 2 };\nplayer w_a: P = P { b: 1 };\n\
+         rule \"R\" on each_player(team: All, player: All) { wait(0.1); event_player().w.a_b += event_player().w_a.b; \
+         small_message(all_players(), format!(\"{}\", event_player().w.a_b)); }\n";
+    for opts in [Options::default(), size()] {
+        let p = output(src, opts);
+        let players: Vec<&str> = p
+            .player_names
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(players, ["w_a_b", "w_a_b_2"]);
+        assert!(p.global_names.iter().flatten().all(|n| !n.starts_with('w')));
+    }
+}

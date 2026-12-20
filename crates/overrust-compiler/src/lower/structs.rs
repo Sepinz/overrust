@@ -143,7 +143,7 @@ impl Val {
 }
 
 /// Workshop variable names are at most 32 characters.
-const MAX_VAR_NAME: usize = 32;
+pub(super) const MAX_VAR_NAME: usize = 32;
 
 impl<'a> Lowerer<'a> {
     // ------------------------------------------------------------ declaring
@@ -389,24 +389,15 @@ impl<'a> Lowerer<'a> {
                 let idx = VarIdx(*next as u16);
                 let base = self.workshop_name(d.name);
                 let name = self.leaf_var_name(base, &path, k);
-                let name = self.unique_leaf_name(name, global);
-                if let Some(prev) = self
-                    .items
-                    .get(&(self.ast.packages.of(d.name.span), name))
-                    .copied()
+                let pkg = self.ast.packages.of(d.name.span);
+                // A name the user wrote is never renamed to make room: the
+                // leaf's name meeting one is refused, in the user's words.
+                if let Some(prev) = self.items.get(&(pkg, name)).copied()
                     && !matches!(prev, ItemRef::StructVar(_))
                 {
-                    let n = self.name(name).to_string();
-                    let v = self.name(d.name.sym).to_string();
-                    self.err(
-                        "E0303",
-                        format!("`{n}` is defined more than once"),
-                        d.name.span,
-                    )
-                    .with_note(format!(
-                        "`{v}` stores a field in a Workshop variable named `{n}`"
-                    ));
+                    self.leaf_meets_a_name(d.name.sym, &path, name, d.name.span);
                 }
+                let name = self.unique_leaf_name(name, global, pkg);
                 let info = VarInfo {
                     name,
                     ty: lt,
@@ -433,53 +424,6 @@ impl<'a> Lowerer<'a> {
                 ItemRef::StructVar(self.struct_vars.len() as u16 - 1),
             );
         }
-    }
-
-    /// `zone_centre`: the Workshop name of a struct variable's leaf. A
-    /// field's name keeps only what a Workshop name may hold (`größe`
-    /// gives `gre`, `crate::names`); the variable's own is checked (E0302).
-    fn leaf_var_name(&mut self, var: Sym, path: &[Sym], k: usize) -> Sym {
-        let mut s = self.name(var).to_string();
-        for p in path {
-            s.push('_');
-            let field = self.name(*p);
-            if field.is_ascii() {
-                s.push_str(field);
-            } else {
-                s.push_str(&crate::names::ascii_name(field));
-            }
-        }
-        if s.len() > MAX_VAR_NAME {
-            let tail = format!("_{k}");
-            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
-            s.push_str(&tail);
-        }
-        self.int.intern(&s)
-    }
-
-    /// `name`, or numbered (`_2`, `_3`, ..., cut to fit) where a variable
-    /// of the same kind already has it: two leaves' paths can give one
-    /// name (`v.a_b` and `v_a.b`; `größe` and `grße`, both `gre`), and
-    /// the Workshop takes each name once.
-    fn unique_leaf_name(&mut self, name: Sym, global: bool) -> Sym {
-        let list = if global { &self.globals } else { &self.players };
-        let taken = |s: &str| list.iter().any(|v| self.name(v.name) == s);
-        let base = self.name(name).to_string();
-        if !taken(&base) {
-            return name;
-        }
-        let mut n = 2;
-        let s = loop {
-            let tail = format!("_{n}");
-            let mut s = base.clone();
-            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
-            s.push_str(&tail);
-            if !taken(&s) {
-                break s;
-            }
-            n += 1;
-        };
-        self.int.intern(&s)
     }
 
     // ------------------------------------------------------------- layouts

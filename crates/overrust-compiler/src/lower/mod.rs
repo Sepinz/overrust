@@ -18,6 +18,7 @@ mod effects;
 mod exhaust;
 mod expr;
 mod generics;
+mod leaf_names;
 mod live;
 mod option;
 mod order;

@@ -755,6 +755,16 @@ players, arrays, other structs, and any other type.
   costs what a plain variable costs; the price is variables: each field
   counts towards the 128 per scope. A `let` of a struct is a local per
   field, and a field that is a constant and never written needs none.
+* **Field variables' names.** A field's Workshop variable is named after
+  its path, with only ASCII letters, digits and `_` (`box.größe` is
+  `box_gre`). Where two fields' paths give one name (`v.a_b` and `v_a.b`;
+  `größe` and `grße`), the field declared first keeps it and the next
+  ones are numbered, `v_a_b_2`, `v_a_b_3`, ... in declaration order, so
+  declaring a struct variable earlier can renumber another's; only the
+  names the Inspector shows change. A number never takes a name you
+  wrote. A field whose name would be one you gave a variable or anything
+  else (`v.a_b` and `global v_a_b`) is refused (E0303): your names are
+  never renamed.
 * **Values.** `Zone { center: c, radius: 5, owner: t }` (every field,
   E0331), `Zone { radius: 9, ..other }` (the rest from `other`), field
   shorthand `Zone { center, radius, owner }`. Assignment copies, so

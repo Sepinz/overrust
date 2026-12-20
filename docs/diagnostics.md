@@ -39,7 +39,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0301 | unknown type `…` |
 | E0302 | … name `…` is not a valid Workshop name |
-| E0303 | `…` is defined more than once. Also a method that an `impl` writes or a trait provides when the type already has one of that name, from an inherent `impl` or another trait, in whatever order: the note says which |
+| E0303 | `…` is defined more than once. Also a struct field whose Workshop variable would take a name you gave something else (`` `v.a_b` and `v_a_b` would share a Workshop variable's name ``). Also a method that an `impl` writes or a trait provides when the type already has one of that name, from an inherent `impl` or another trait, in whatever order: the note says which |
 | E0304 | `#[index(n)]` requires an integer 0..=127 |
 | E0305 | variable index … is pinned twice |
 | E0306 | too many … variables (the Workshop allows …) |

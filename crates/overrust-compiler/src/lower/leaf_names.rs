@@ -1,0 +1,82 @@
+//! The Workshop names of struct variables' leaves: after the path, ASCII
+//! (`crate::names`), numbered where two leaves' paths meet, and never a
+//! name the user wrote (E0303).
+
+use super::structs::MAX_VAR_NAME;
+use super::*;
+
+impl Lowerer<'_> {
+    /// `zone_centre`: the Workshop name of a struct variable's leaf. A
+    /// field's name keeps only what a Workshop name may hold (`größe`
+    /// gives `gre`, `crate::names`); the variable's own is checked (E0302).
+    pub(super) fn leaf_var_name(&mut self, var: Sym, path: &[Sym], k: usize) -> Sym {
+        let mut s = self.name(var).to_string();
+        for p in path {
+            s.push('_');
+            let field = self.name(*p);
+            if field.is_ascii() {
+                s.push_str(field);
+            } else {
+                s.push_str(&crate::names::ascii_name(field));
+            }
+        }
+        if s.len() > MAX_VAR_NAME {
+            let tail = format!("_{k}");
+            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
+            s.push_str(&tail);
+        }
+        self.int.intern(&s)
+    }
+
+    /// E0303: the variable of `var`'s leaf at `path` would be named
+    /// `name`, which the user gave a variable or other item.
+    pub(super) fn leaf_meets_a_name(&mut self, var: Sym, path: &[Sym], name: Sym, span: Span) {
+        let n = self.name(name).to_string();
+        let mut field = self.name(var).to_string();
+        for p in path {
+            field.push('.');
+            field.push_str(self.name(*p));
+        }
+        let v = self.name(var).to_string();
+        self.err(
+            "E0303",
+            format!("`{field}` and `{n}` would share a Workshop variable's name"),
+            span,
+        )
+        .with_note(format!(
+            "`{v}` stores each field in a Workshop variable named after its path: `{field}` in `{n}`"
+        ))
+        .with_help(format!("rename `{n}`, `{v}` or the field"));
+    }
+
+    /// `name`, or numbered (`_2`, `_3`, ..., cut to fit) where a variable
+    /// of the same kind already has it: two leaves' paths can give one
+    /// name (`v.a_b` and `v_a.b`; `größe` and `grße`, both `gre`), and
+    /// the Workshop takes each name once. The leaf declared first keeps
+    /// the name. A number never gives a name of the user's own (in
+    /// `pkg`), which is never renamed ([`Self::leaf_meets_a_name`]).
+    pub(super) fn unique_leaf_name(&mut self, name: Sym, global: bool, pkg: u16) -> Sym {
+        let base = self.name(name).to_string();
+        if !self.var_name_taken(&base, global) {
+            return name;
+        }
+        let mut n = 2;
+        loop {
+            let tail = format!("_{n}");
+            let mut s = base.clone();
+            crate::names::cut(&mut s, MAX_VAR_NAME - tail.len());
+            s.push_str(&tail);
+            let sym = self.int.intern(&s);
+            if !self.var_name_taken(&s, global) && !self.items.contains_key(&(pkg, sym)) {
+                return sym;
+            }
+            n += 1;
+        }
+    }
+
+    /// Whether a variable of the kind (`global` or player) is named `s`.
+    fn var_name_taken(&self, s: &str, global: bool) -> bool {
+        let list = if global { &self.globals } else { &self.players };
+        list.iter().any(|v| self.name(v.name) == s)
+    }
+}
