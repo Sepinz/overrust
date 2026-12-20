@@ -127,6 +127,36 @@ fn the_end_of_a_loop_body_is_not_the_end() {
          While(Global.c < 3); Global.c += Global._tmp0; End;",
     );
     assert_eq!(n, 0, "{out}");
+    // The body writes it first at every pass, and after the loop nothing
+    // reads it: forwarded (flagship's `For` over its auras).
+    let (out, n) = global(
+        "For Global Variable(c, 0, 3, 1); Global._tmp0 = Global.c * 2; \
+         Global.x = Global._tmp0; End;",
+    );
+    assert_eq!(n, 1, "{out}");
+    assert!(out.contains("Global.x = Global.c * 2;"), "{out}");
+    // ... unless the loop's head reads it, or a statement after the loop.
+    for body in [
+        "While(Global._tmp0 < 3); Global._tmp0 = Global.c; Global.x = Global._tmp0; End;",
+        "For Global Variable(c, 0, Global._tmp0, 1); Global._tmp0 = Global.c; \
+         Global.x = Global._tmp0; End;",
+        "For Global Variable(_tmp0, 0, 3, 1); Global._tmp0 = Global.c; \
+         Global.x = Global._tmp0; End;",
+        "While(Global.c < 3); Global._tmp0 = Global.c; Global.x = Global._tmp0; \
+         Global.c += 1; End; Global.y = Global._tmp0;",
+        "While(Global.c < 3); Global._tmp0 = Global.c; Global.x = Global._tmp0; \
+         If(Global.c > 1); Break; End; Global.c += 1; End;",
+    ] {
+        let (out, n) = global(body);
+        assert_eq!(n, 0, "{body}: {out}");
+    }
+    // Written in the body only after an `If` that may skip to the end:
+    // the next pass sees the old value at its top only through the write.
+    let (out, n) = global(
+        "While(Global.c < 3); If(Global.c > 1); Global.y = Global._tmp0; End; \
+         Global._tmp0 = Global.c; Global.x = Global._tmp0; Global.c += 1; End;",
+    );
+    assert_eq!(n, 0, "{out}");
 }
 
 #[test]

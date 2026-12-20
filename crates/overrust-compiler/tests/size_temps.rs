@@ -232,3 +232,19 @@ fn tmp_forward_writes_the_value_where_hoisting_read_it() {
     assert!(elements(&out) < elements(&without));
     only_size_runs(src, "tmp-forward", "Event Player._tmp0 = Attacker;");
 }
+
+#[test]
+fn tmp_forward_in_a_loop_whose_body_writes_first() {
+    // `Pool::release` walks its arrays backwards: the index is a temporary
+    // written at the top of each pass and read once by the hoisted copy.
+    let src = "use std::entity::{Fx, Pool};\nglobal auras: Pool<Fx> = Pool::empty();\n\
+         rule \"join\" on each_player(team: All, player: All) { \
+         auras.keep(Fx::follow(Effect::GoodAura, || evaluate_once(event_player()), 1, Color::Red), \
+         event_player(), 8); \
+         wait(2); auras.release(event_player()); wait(1); \
+         small_message(all_players(), format!(\"{}\", auras.len())); }\n";
+    let out = output(src, options(Goal::Size));
+    let without = output(src, size_without("tmp-forward"));
+    assert!(elements(&out) < elements(&without), "{out}");
+    same_behaviour(src);
+}

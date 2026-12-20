@@ -110,9 +110,17 @@ What does not move into a subroutine, and why:
   subroutines counted. Three levels is what G9 ran, and only in one rule for
   damage taken reading `Event Player`, `Victim`, `Event Damage` and `Last
   Text ID`: a sequence moves to the third level only if it reads nothing, or
-  reads no more than those, in such a rule; otherwise two levels is the
-  limit. This is what keeps `--goal size` at 3.0% (3.6% with depth 3 for
-  `Event Player` reads too; G11 asks for that);
+  reads no more than those, in such a rule. G11 (2026-12-17, game
+  2.26.0.1, 4 PASS 0 FAIL) read two more there, and they are allowed as
+  its registered decision says: a sequence whose only event value is
+  `Event Player`, touching no `Last ...` value, in a player rule or a
+  subroutine's rule (G11a to G11c: read at levels 1 to 3, written through
+  at level 3, by three each-player callers in one tick and after waits);
+  and one that reads no event value and touches `Last Created Entity`
+  alone, in a program that makes that kind with `Create Effect` only
+  (G11d, both ways). Otherwise two levels is the limit. Automatic
+  subroutines follow the same rule for `Event Player`: three calls deep
+  from player rules, two from a subroutine a global rule reaches;
 * anything in a subroutine that is on a call cycle (recursion): a call
   there would add a level to every level of the recursion, and how deep
   the game lets calls nest is 1,024 by the patch notes of 2020-02-25,

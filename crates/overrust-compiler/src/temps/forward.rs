@@ -23,8 +23,11 @@
 //!   write in the `Else` alone does not); a `Break`, `Continue`, `Skip`,
 //!   `Skip If`, `Abort`, `Loop`, condition action, `Call Subroutine` or
 //!   `Start Rule` on the way, or a loop that names `t`, stops the scan
-//!   (the rewrite is refused); a site inside a loop is refused if the
-//!   scan reaches the end of the loop's body (the next pass may read it);
+//!   (the rewrite is refused); a scan that reaches the end of a loop's
+//!   body goes on at the body's top, as the next pass does, where it must
+//!   find a whole `Set` of `t` before any read, with no read of `t` in
+//!   the loop's head (its condition, variable or bounds), and then after
+//!   the loop;
 //! * not in a subroutine's rule (its caller may read a result after it),
 //!   and not in a rule whose actions jump by counting.
 
@@ -251,14 +254,50 @@ fn dead_after(b: &Program, root: &[Stmt], path: &[(usize, usize)], from: usize, 
         }
         let (i, _) = path[level];
         let parent = chain[level];
-        if !matches!(parent[i], Stmt::If { .. }) {
-            // The end of a loop's body: the next pass may read `t`.
+        if !matches!(parent[i], Stmt::If { .. })
+            && (head_reads(b, &parent[i], t) || scan(b, chain[level + 1], t) != Fate::Killed)
+        {
+            // The end of a loop's body: the next pass runs the body from
+            // its top, which must write `t` before any read of it, and the
+            // loop's head must not read it.
             return false;
         }
         fate = scan(b, &parent[i + 1..], t);
     }
     // Through at the end of the rule: no read follows.
     fate != Fate::Unsafe
+}
+
+/// Whether the head of loop `s` (a `While`'s condition, a `For`'s
+/// variable and bounds, evaluated at every pass) names `t`.
+fn head_reads(b: &Program, s: &Stmt, t: Var) -> bool {
+    let mut hit = false;
+    let mut see = |e: ExprId| super::vars_in(b, e, &mut |v, _| hit |= v == t);
+    match s {
+        Stmt::While { cond, .. } => see(*cond),
+        Stmt::For {
+            player,
+            var,
+            start,
+            stop,
+            step,
+            ..
+        } => {
+            let scope = if player.is_some() {
+                VarScope::Player
+            } else {
+                VarScope::Global
+            };
+            if (scope, var.0) == t {
+                return true;
+            }
+            for e in player.iter().chain([start, stop, step]) {
+                see(*e);
+            }
+        }
+        _ => return true,
+    }
+    hit
 }
 
 fn scan(b: &Program, stmts: &[Stmt], t: Var) -> Fate {
