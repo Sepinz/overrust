@@ -53,7 +53,7 @@ type RuleSet = std::collections::HashSet<usize, FxBuild>;
 /// Ticks of the longer profile: 60 seconds, as long as `overrust cost`
 /// runs. Code that starts after [`LATEST`] seconds has too few of them to
 /// count, and is left as unreached.
-const LONGEST: u32 = 3750;
+pub(crate) const LONGEST: u32 = 3750;
 const LATEST: f64 = 55.0;
 
 /// Profiles `p` over a number of ticks.
@@ -90,6 +90,11 @@ pub fn simulated() -> u64 {
 fn count_simulated(p: &Program, keep: &[bool], runs: u64) {
     let n = (slice::size(p, keep) as u64) * u64::from(LONGEST) * runs;
     SIMULATED.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the whole of `p` may be simulated over [`LONGEST`] ticks.
+pub(crate) fn whole_affordable(p: &Program) -> bool {
+    affordable(p, &vec![true; p.rules.len()])
 }
 
 /// Whether the rules `keep` names, of `p`, may be simulated over [`LONGEST`]

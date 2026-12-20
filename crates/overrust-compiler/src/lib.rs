@@ -1435,6 +1435,7 @@ fn optimize_within_limit(
 /// overloaded tick, and [`envelope`] would scale it to the others'
 /// duration: its counts would decide alone. With no complete run the
 /// result is empty, and the passes decide as without a profile.
+#[cfg(test)]
 fn profile_all(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
@@ -1609,6 +1610,32 @@ fn program_elements(
 /// not simulate the program to decide them (see `optimize_passes`).
 const STAKE_PERCENT: u64 = 1;
 
+/// `--experimental condition-order` ([`condorder`]), decided over the time
+/// `overrust cost` measures ([`late::LONGEST`] ticks). Over the first
+/// seconds only, a rule that a phase of the mode starts or ends looks
+/// otherwise than it is: h11_arena's "Lobby" (`state == 0` holds only
+/// before the first round) was ordered for its first 5 s and cost 14.9 %
+/// more over 60. A program too large to simulate that long keeps its order.
+///
+/// Only the checks the game makes cost anything: under the strict
+/// on-change model (the simulator's default, check A19s), a rule whose
+/// inputs keep their values is not checked again.
+///
+/// The profile is not handed on: hoisting decides as it does without the
+/// flag. Given this profile it took its profile-guided path even where no
+/// condition moved, and `streaks` had an element more.
+fn order_conditions(
+    prog: &mut overrust_workshop::Program,
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+) {
+    if !late::whole_affordable(prog) {
+        return;
+    }
+    let model = Some(ConditionModel::OnChangeStrict);
+    let ps = profile_scenarios(prog, worlds, true, model, false, late::LONGEST);
+    condorder::order_conditions(prog, &ps);
+}
+
 /// The passes of [`optimize_ir`] that follow the rewrites and the tables.
 ///
 /// `size_outlines`: `--goal size` runs outlining (see [`outline`]). The
@@ -1639,12 +1666,7 @@ fn optimize_passes(
         serverload::operands::run(prog);
     }
     if opts.experimental.condition_order {
-        // Only the checks the game makes cost anything: under the strict
-        // on-change model (the simulator's default, check A19s), a rule
-        // whose inputs keep their values is not checked again.
-        let ps = profile_all(prog, &worlds, true, Some(ConditionModel::OnChangeStrict));
-        condorder::order_conditions(prog, &ps);
-        profiles = Some(ps);
+        order_conditions(prog, &worlds);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
@@ -2041,9 +2063,9 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
         }
     }
 
-    /// condition-order takes its profiles under the strict on-change model
-    /// and hands them on to hoist and outline, which read only the counts
-    /// and values: those must be the ones a plain profile gives.
+    /// condition-order takes its profiles under the strict on-change model;
+    /// the counts and values (all hoisting and outlining read) must be the
+    /// ones a plain profile gives.
     #[test]
     fn a_condition_model_changes_only_the_condition_statistics() {
         let mut fewer = Vec::new();
