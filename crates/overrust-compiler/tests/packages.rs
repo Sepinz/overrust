@@ -192,6 +192,22 @@ fn an_item_named_as_a_package_wins_and_a_path_through_it_says_so() {
             "{main}"
         );
     }
+    // An enum's path that names no variant: the note says the enum hides
+    // the package.
+    let c = build(
+        "enum kit { A }\nglobal x: Number = 0;\nrule \"r\" { x = kit::STEP; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(codes(&c), ["E0412"]);
+    assert!(
+        c.diags.list[0]
+            .notes
+            .iter()
+            .any(|n| n.contains("hides the package `kit`")),
+        "{:?}",
+        c.diags.list[0]
+    );
     let c = build(
         "global kit: Number = 0;\nrule \"r\" { kit::bump(); }",
         &["kit"],

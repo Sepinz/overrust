@@ -121,8 +121,8 @@ fn names_the_workshop_takes_are_written_as_read() {
     let names = ["cafe", "_tmp0", "bump", long.as_str()];
     for opts in goals() {
         for c in [
-            workshop(&workshop_text(names), opts.clone()),
-            overpy(&overpy_text(names), opts.clone()),
+            workshop(&workshop_text(names), opts),
+            overpy(&overpy_text(names), opts),
         ] {
             assert!(refused(&c).is_empty(), "{:?}", c.diags.list);
             let out = c.output.expect("compiles");
@@ -141,4 +141,18 @@ fn an_editor_is_told_of_them_too() {
     overrust_compiler::check_import(&prog, &mut checked);
     let codes: Vec<&str> = checked.list.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["E0302"]);
+}
+
+#[test]
+fn a_subroutine_first_named_by_its_rule_is_checked_too() {
+    // No `subroutines` block: the rule's event names it first.
+    let text = "rule(\"Sub\")\n{\n\tevent\n\t{\n\t\tSubroutine;\n\t\tgrüß;\n\t}\n\
+                \tactions\n\t{\n\t\tWait(0.1, Ignore Condition);\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    let c = compile_program(prog, Options::default());
+    assert_eq!(
+        refused(&c),
+        ["subroutine name `grüß` is not a valid Workshop name"]
+    );
 }
