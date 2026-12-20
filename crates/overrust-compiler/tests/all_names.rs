@@ -253,3 +253,19 @@ fn a_program_with_packages_writes_each_subroutine_name_once() {
         }
     }
 }
+
+#[test]
+fn a_package_s_long_name_that_is_not_ascii_is_refused_not_a_crash() {
+    // Named `lib_` and the name, cut to 32 bytes inside `ü`: a panic.
+    let lib = "pub global abcdefghijklmnopqrstuvwxyzaü: Number = 0;\n\
+        pub fn bump() { abcdefghijklmnopqrstuvwxyzaü += 1; }\n";
+    let main = "rule \"R\" { wait(0.1); lib::bump(); }\n";
+    for (_, opts) in goals() {
+        let c = with_packages(main, &[("lib", lib)], opts);
+        assert!(
+            c.diags.list.iter().any(|d| d.code == "E0302"),
+            "{:?}",
+            c.diags.list
+        );
+    }
+}

@@ -608,16 +608,17 @@ fn name_for_workshop(ast: &mut Ast, int: &mut Interner, names: &[String]) {
         let pkg = names[usize::from(p)]
             .strip_prefix("std::")
             .unwrap_or(&names[usize::from(p)]);
+        // Cut at a character: a name that is not ASCII is refused (E0302)
+        // only after this.
         let mut base = format!("{pkg}_{}", int.resolve(sym));
-        base.truncate(crate::lower::MAX_NAME_LEN);
+        crate::names::cut(&mut base, crate::lower::MAX_NAME_LEN);
         let mut name = base.clone();
         let mut k = 2;
         while taken.contains(&name) {
             let suffix = format!("_{k}");
-            name = format!(
-                "{}{suffix}",
-                &base[..base.len().min(crate::lower::MAX_NAME_LEN - suffix.len())]
-            );
+            let mut kept = base.clone();
+            crate::names::cut(&mut kept, crate::lower::MAX_NAME_LEN - suffix.len());
+            name = format!("{kept}{suffix}");
             k += 1;
         }
         taken.insert(name.clone());
