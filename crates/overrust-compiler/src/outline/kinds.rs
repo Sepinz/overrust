@@ -52,7 +52,8 @@ pub struct Kinds {
     /// rule (1: a rule calls it), capped above `MAX_DEPTH`.
     depth_in: Vec<u8>,
     /// Per subroutine, the events of the rules whose chains of calls and
-    /// starts reach it (`roots::ROOT_*` bits; 0 if no rule reaches it).
+    /// starts reach it (`roots::ROOT_*` bits; 0 if no rule reaches it; a
+    /// start gives an unverified root, see `roots`).
     roots: Vec<u8>,
     /// What statements read and create of the `Last ...` and event values.
     pub touches: Touches,
@@ -93,7 +94,6 @@ impl Kinds {
         let mut wait_depth = vec![0u8; n];
         let mut cond_ref = vec![false; n];
         let mut sum = vec![Touch::default(); n];
-        let mut starts: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut roots = vec![0u8; n];
         let mut open = p.mode_rules.is_some();
         for r in &p.rules {
@@ -103,7 +103,7 @@ impl Kinds {
                     let mut f = Flags::default();
                     scan_calls(p, &r.actions, self, &wait, &mut edges[i], &mut f);
                     open |= f.unknown || f.open;
-                    starts[i] = std::mem::take(&mut f.starts);
+                    roots::started(&mut roots, &f.starts);
                     if f.unknown || f.until {
                         wait_depth[i] = WAIT_CAP;
                     } else if f.waits {
@@ -120,9 +120,10 @@ impl Kinds {
                     let mut called = Vec::new();
                     scan_calls(p, &r.actions, self, &wait, &mut called, &mut f);
                     open |= f.unknown || f.open;
-                    for &j in called.iter().chain(&f.starts).filter(|&&j| j < n) {
+                    for &j in called.iter().filter(|&&j| j < n) {
                         roots[j] |= roots::root_of(r);
                     }
+                    roots::started(&mut roots, &f.starts);
                     from_rules.extend(called);
                 }
             }
@@ -190,17 +191,7 @@ impl Kinds {
         self.cond_ref = cond_ref;
         self.cyclic = cyclic;
         self.depth_in = d;
-        let entries: Vec<Vec<usize>> = (0..n)
-            .map(|i| {
-                edges[i]
-                    .iter()
-                    .chain(&starts[i])
-                    .copied()
-                    .filter(|&j| j < n)
-                    .collect()
-            })
-            .collect();
-        self.roots = roots::finish(roots, &entries, open);
+        self.roots = roots::finish(roots, &edges, open);
     }
 
     /// Whether every chain of calls that reaches rule `r` starts at a rule

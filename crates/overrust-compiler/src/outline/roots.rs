@@ -7,14 +7,20 @@
 //! catalog's only actions that take one, `catalog/actions.def`), from a
 //! rule or from another subroutine: std's glue, the `_left` copies of
 //! functions that run when a player leaves and every other generated
-//! caller enter it so too. `Kinds::graph` collects both (the re-review of
-//! 9f7bde61 found `Start Rule` missed), so a subroutine a rule starts takes
-//! that rule's event, and one another subroutine starts or calls takes
-//! that one's roots. A call or start whose target is not a plain name may
-//! enter any subroutine: every one then has an event that no sitting read
-//! (`ROOT_OTHER`). So has every subroutine of a test's build
-//! (`Program::mode_rules`): the test's own rules are set aside while the
-//! mode is optimised and may call any of its subroutines.
+//! caller enter it so too. A chain of calls takes the event of the rule it
+//! begins in, and passes it down every call.
+//!
+//! A `Start Rule`, from any event, gives its target an unverified root
+//! (`ROOT_OTHER`), which goes down every call from there: the sitting of
+//! 2026-12-17 read the third level through `Call Subroutine` chains only.
+//! It did not test how a start counts toward the depth, nor what `Event
+//! Player` or `Last Created Entity` is in a subroutine reached through one
+//! (the re-reviews of 9f7bde61 and 156345f0). So no G11 lift reaches
+//! anything a start reaches. A call or start whose target is not a plain
+//! name may enter any subroutine: every one then has an unverified root.
+//! So has every subroutine of a test's build (`Program::mode_rules`): the
+//! test's own rules are set aside while the mode is optimised and may call
+//! any of its subroutines.
 
 use overrust_catalog::catalog;
 use overrust_workshop::ir::{EventHeader, Rule};
@@ -35,7 +41,7 @@ pub(super) const ENTITY_ROOTS: u8 = ROOT_GLOBAL;
 
 /// The roots of every subroutine: `direct`, the bits of the rules that
 /// name each, spread along `entries` (the subroutines each subroutine
-/// calls or starts) to a fixed point. `open`: something may enter any
+/// calls) to a fixed point. `open`: something may enter any
 /// subroutine (see the module docs).
 pub(super) fn finish(mut roots: Vec<u8>, entries: &[Vec<usize>], open: bool) -> Vec<u8> {
     if open {
@@ -56,6 +62,16 @@ pub(super) fn finish(mut roots: Vec<u8>, entries: &[Vec<usize>], open: bool) -> 
         }
     }
     roots
+}
+
+/// Marks the subroutines a `Start Rule` names as reached from an event no
+/// sitting read through a start (see the module docs).
+pub(super) fn started(roots: &mut [u8], starts: &[usize]) {
+    for &j in starts {
+        if let Some(x) = roots.get_mut(j) {
+            *x |= ROOT_OTHER;
+        }
+    }
 }
 
 /// The `ROOT_*` bit of a rule that is not a subroutine's.
@@ -94,10 +110,10 @@ mod tests {
         rule(\"s3\") { event { Subroutine; s3; } actions { Wait(1, Ignore Condition); } }\n";
 
     #[test]
-    fn a_start_takes_the_roots_of_what_starts_it() {
+    fn a_start_gives_an_unverified_root_from_any_event() {
         assert_eq!(
             Kinds::of(&program(TEXT)).roots(),
-            [ROOT_GLOBAL, ROOT_GLOBAL, ROOT_EACH]
+            [ROOT_GLOBAL, ROOT_OTHER, ROOT_OTHER]
         );
     }
 

@@ -229,8 +229,9 @@ fn c_lifted(src: &str) -> bool {
 }
 
 #[test]
-fn a_subroutine_a_global_rule_starts_keeps_event_player_at_two() {
-    // Only each-player chains reach `c`: it goes three calls down.
+fn a_subroutine_any_start_reaches_keeps_event_player_at_two() {
+    // Only each-player chains of calls reach `c`: it goes three calls
+    // down.
     assert!(c_lifted(&started("a(); a(); b(); b();", "")));
     // A global rule starts `b`, which calls `c` (e_asym_startrule).
     assert!(!c_lifted(&started(
@@ -242,5 +243,11 @@ fn a_subroutine_a_global_rule_starts_keeps_event_player_at_two() {
     assert!(!c_lifted(&started(
         "a(); a(); b(); b();",
         "start_rule(a, DoNothing);"
+    )));
+    // An each-player rule starts `a` and `b`: the sitting read the third
+    // level through calls only, not through a start, from any event.
+    assert!(!c_lifted(&started(
+        "start_rule(a, DoNothing); start_rule(b, DoNothing); a(); a();",
+        ""
     )));
 }
