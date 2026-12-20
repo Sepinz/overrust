@@ -424,6 +424,20 @@ ordered for its first seconds: the program did 14.9% more work with the
 flag over 60 s, and now 18.4% less (68.17 to 55.63 units; Lobby 8.05 as
 without the flag). `tests/condition_order.rs` pins both.
 
+Two outcomes leave the order as written, without a message (no pass
+reports what it declines; `overrust explain` then lists the flag as
+changing nothing):
+
+- a program too large to simulate for 60 s: the late profile's cap is
+  1,000,000 rule-ticks, about 266 rules that are not disabled
+  (`a_program_too_large_to_simulate_for_60_s_keeps_its_order` in
+  `src/condorder.rs`);
+- a scenario whose run the simulator stops (on its tick budget, say) is
+  left out of the decision, as every profile-guided decision leaves it:
+  the order must pay in the scenarios that ran to the end. Over 60 s a
+  run is more likely to stop than over the 5 s before. With every run
+  stopped, no condition moves.
+
 Measured against the default goal without the flag (2026-12-20; work as
 above):
 

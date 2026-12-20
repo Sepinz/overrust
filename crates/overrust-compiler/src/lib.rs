@@ -1409,10 +1409,8 @@ fn optimize_within_limit(
             ..*opts
         },
         types,
-        // The size goal's passes as they read the goal they are given (De
-        // Morgan splits here), without what follows the goal asked for:
-        // outlining, single-call inlining, the shorter constant forms and
-        // `Skip If` (`skip_ifs`) stay as before W0502 took this path.
+        // De Morgan splits (it reads this goal); outlining, inlining, the
+        // constant forms and `Skip If` follow the goal asked for.
         false,
     );
     diags.push(Diagnostic::warning(
@@ -1614,32 +1612,6 @@ fn program_elements(
 /// not simulate the program to decide them (see `optimize_passes`).
 const STAKE_PERCENT: u64 = 1;
 
-/// `--experimental condition-order` ([`condorder`]), decided over the time
-/// `overrust cost` measures ([`late::LONGEST`] ticks). Over the first
-/// seconds only, a rule that a phase of the mode starts or ends looks
-/// otherwise than it is: h11_arena's "Lobby" (`state == 0` holds only
-/// before the first round) was ordered for its first 5 s and cost 14.9 %
-/// more over 60. A program too large to simulate that long keeps its order.
-///
-/// Only the checks the game makes cost anything: under the strict
-/// on-change model (the simulator's default, check A19s), a rule whose
-/// inputs keep their values is not checked again.
-///
-/// The profile is not handed on: hoisting decides as it does without the
-/// flag. Given this profile it took its profile-guided path even where no
-/// condition moved, and `streaks` had an element more.
-fn order_conditions(
-    prog: &mut overrust_workshop::Program,
-    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
-) {
-    if !late::whole_affordable(prog) {
-        return;
-    }
-    let model = Some(ConditionModel::OnChangeStrict);
-    let ps = profile_scenarios(prog, worlds, true, model, false, late::LONGEST);
-    condorder::order_conditions(prog, &ps);
-}
-
 /// The passes of [`optimize_ir`] that follow the rewrites and the tables.
 ///
 /// `size_outlines`: `--goal size` runs outlining (see [`outline`]). The
@@ -1669,12 +1641,10 @@ fn optimize_passes(
     if opts.experimental.operand_order {
         serverload::operands::run(prog);
     }
-    // After operand-order, whose first operand is the one filtered first;
-    // before condition-order, which may then order De Morgan's pieces.
-    serverload::predicates::run_in(prog, opts);
-    demorgan::run_in(prog, opts);
+    serverload::predicates::run_in(prog, opts); // after operand-order
+    demorgan::run_in(prog, opts); // before condition-order
     if opts.experimental.condition_order {
-        order_conditions(prog, &worlds);
+        condorder::run(prog, &worlds);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
@@ -2069,42 +2039,5 @@ rule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 
                 );
             }
         }
-    }
-
-    /// condition-order takes its profiles under the strict on-change model;
-    /// the counts and values (all hoisting and outlining read) must be the
-    /// ones a plain profile gives.
-    #[test]
-    fn a_condition_model_changes_only_the_condition_statistics() {
-        let mut fewer = Vec::new();
-        for (name, src) in [
-            ("streaks.ovr", include_str!("../../../examples/streaks.ovr")),
-            ("v09.ovr", include_str!("../../../verify/v09.ovr")),
-            (
-                "koth.ovr",
-                include_str!("../../../bench/modes/koth/koth.ovr"),
-            ),
-        ] {
-            let c = compile_str(name, src, Options::default()).0;
-            let mut d = Diagnostics::new();
-            let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
-            let worlds = ScenarioSet::default().list();
-            let plain = profile_all(&p, &worlds, false, None);
-            let strict = profile_all(&p, &worlds, false, Some(ConditionModel::OnChangeStrict));
-            for (a, b) in plain.iter().zip(&strict) {
-                assert_eq!(a.counts, b.counts, "{name}");
-                assert_eq!(a.low, b.low, "{name}");
-                assert_eq!(a.values, b.values, "{name}");
-                assert_eq!(a.seconds, b.seconds, "{name}");
-                let checks =
-                    |x: &Profile| -> u64 { x.conditions.iter().flatten().map(|c| c.checks).sum() };
-                assert!(checks(b) <= checks(a), "{name}");
-                if checks(b) < checks(a) {
-                    fewer.push(name);
-                }
-            }
-        }
-        // The test would pass vacuously if the model changed nothing.
-        assert!(!fewer.is_empty(), "the strict model skipped no check");
     }
 }
