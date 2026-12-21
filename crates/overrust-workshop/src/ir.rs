@@ -259,6 +259,11 @@ pub struct Program {
     /// (`#[index(n)]`, OverPy's `globalvar x N`): passes that renumber
     /// variables leave them where they are.
     pub pinned: [Vec<u16>; 2],
+    /// The global and player slots that hold a variable the source
+    /// declares (OverRust `global`/`player`, OverPy `globalvar`/
+    /// `playervar`, every named variable of Workshop text), as opposed to
+    /// the compiler's own temporaries. Empty when not known.
+    pub declared: [Vec<u16>; 2],
 }
 
 /// What the Workshop text said that the IR keeps no place for, so that the

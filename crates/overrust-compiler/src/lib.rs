@@ -608,6 +608,8 @@ fn compile_full(
     prog.mode_rules = lowered.mode_rules;
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
+    prog.declared =
+        [&lowered.globals, &lowered.players].map(|l| l.iter().map(|g| g.idx.0).collect());
     let names_before = prog.global_names.clone();
     let mut pool = None;
     let whole = finish_passes(
@@ -1177,6 +1179,17 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
+    // Workshop text: every variable it names is the author's.
+    if prog.declared.iter().all(Vec::is_empty) {
+        let named = |n: &[Option<String>]| {
+            n.iter()
+                .enumerate()
+                .filter(|(_, x)| x.is_some())
+                .map(|(i, _)| i as u16)
+                .collect()
+        };
+        prog.declared = [named(&prog.global_names), named(&prog.player_names)];
+    }
     // As read: the text itself is what the game would refuse, whatever
     // the passes below make of it. A build never given out is not.
     let refused = opts.unshipped
@@ -1334,7 +1347,11 @@ fn finish_passes(
     if pool_wanted(opts) {
         let before =
             (whole.is_none() && opts.analysis != analysis::Level::Off).then(|| prog.clone());
-        let r = varpool::run(prog);
+        let r = if opts.account {
+            varpool::run_studied(prog)
+        } else {
+            varpool::run(prog)
+        };
         if r.merged(0) + r.merged(1) > 0 && whole.is_none() {
             whole = before;
         }

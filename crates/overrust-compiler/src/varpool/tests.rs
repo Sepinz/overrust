@@ -82,11 +82,29 @@ fn hazards() -> Vec<(&'static str, String, usize, (u16, u16), &'static str)> {
         (
             "read across a loop back-edge",
             global(&format!(
-                "Global.a = 1; While(True); {MSG_A} Global.b = 2; {MSG_B} End;"
+                "Global.a = 1; While(True); {MSG_A} Global.b = 2; {MSG_B} Wait(1, Ignore Condition); End;"
             )),
             G,
             (0, 1),
             "ignore_back_edges",
+        ),
+        (
+            "live across an action that may set off another rule",
+            global(&format!(
+                "Global.a = 1; Resurrect(All Players(All Teams)); {MSG_A}"
+            )) + B_RULE,
+            G,
+            (0, 1),
+            "trust_unread",
+        ),
+        (
+            "in a loop that may not wait",
+            global(&format!(
+                "While(Global.c < 3); Global.a = 1; {MSG_A} Global.b = 2; {MSG_B} Global.c = Global.c + 1; End;"
+            )),
+            G,
+            (0, 1),
+            "trust_loops",
         ),
         (
             "read by a condition",
@@ -204,6 +222,8 @@ fn mutant(name: &str) -> Knobs {
         "ignore_reevaluation" => k.ignore_reevaluation = true,
         "ignore_other_rules" => k.ignore_other_rules = true,
         "event_player_global" => k.event_player_global = true,
+        "trust_unread" => k.trust_unread = true,
+        "trust_loops" => k.trust_loops = true,
         _ => panic!("no mutant {name}"),
     }
     k
@@ -227,6 +247,8 @@ fn every_mutant_is_caught() {
         "ignore_reevaluation",
         "ignore_other_rules",
         "event_player_global",
+        "trust_unread",
+        "trust_loops",
     ];
     for name in names {
         let mut caught = Vec::new();
@@ -355,4 +377,58 @@ fn run_rewrites_the_slots_and_drops_the_names() {
     p.global_names[2] = Some("_pool0".into());
     let r = run(&mut p);
     assert_eq!(r.shared[G][0].name, "_pool1");
+}
+
+/// Measured actions are no yield: a `Kill` between the write and the read
+/// keeps the pair a temporary.
+#[test]
+fn measured_actions_are_no_yield() {
+    let r = sound(
+        &(global(&format!(
+            "Global.a = 1; Kill(All Players(All Teams), Null); {MSG_A}"
+        )) + B_RULE),
+    );
+    assert!(share(&r, G, 0, 1), "{r:?}");
+}
+
+#[test]
+fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
+    for name in CONTROL.iter().chain(NO_YIELD.iter().map(|(n, _)| n)) {
+        assert!(catalog().action_by_ident(name).is_some(), "{name}");
+    }
+    // A new action is a yield until it is read: the lists change only
+    // with a reading, and this count with them.
+    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 30);
+    for unread in [
+        "teleport",
+        "respawn",
+        "resurrect",
+        "apply_impulse",
+        "set_player_score",
+        "start_damage_over_time",
+        "destroy_all_dummy_bots",
+        "wait",
+        "call_subroutine",
+        "some_action_added_later",
+    ] {
+        assert!(yields(unread), "{unread}");
+    }
+}
+
+/// The policy that leaves the source's variables alone.
+#[test]
+fn temps_only_leaves_declared_variables() {
+    let mut p = program(&(global(&format!("Global.a = 1; {MSG_A}")) + B_RULE));
+    p.declared[G] = vec![0];
+    let k = Knobs {
+        temps_only: true,
+        ..Knobs::default()
+    };
+    assert!(!share(&plan(&p, k), G, 0, 1));
+    assert!(share(&plan(&p, Knobs::default()), G, 0, 1));
+    let r = run_studied(&mut p);
+    let st = r.study.expect("studied");
+    assert_eq!(st.temps_only, [0, 0]);
+    assert_eq!(st.trusting_unread, [1, 0]);
+    assert_eq!(st.trusting_loops, [1, 0]);
 }

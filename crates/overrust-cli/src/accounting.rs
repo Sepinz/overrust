@@ -96,7 +96,15 @@ fn pool_json(out: &mut String, p: &overrust_compiler::varpool::Report) {
             }
             out.push_str("]}");
         }
-        out.push_str("]}");
+        out.push(']');
+        if let Some(st) = &p.study {
+            let _ = write!(
+                out,
+                ",\"merged_temps_only\":{},\"merged_trusting_unread\":{},\"merged_trusting_loops\":{}",
+                st.temps_only[i], st.trusting_unread[i], st.trusting_loops[i]
+            );
+        }
+        out.push('}');
     }
     out.push('}');
 }

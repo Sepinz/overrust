@@ -14,12 +14,18 @@
 //! 1. *Written before read in one stretch.* Nothing of it is live where a
 //!    rule or subroutine starts: every read follows, on every path, a write
 //!    with no yield in between. A yield is `Wait`, `Wait Until`,
-//!    `Call Subroutine`, `Start Rule`, `Loop` and `Loop If`: the slot may
-//!    not be live after one (live-out of the action).
+//!    `Call Subroutine`, `Start Rule`, `Loop` and `Loop If`, and every
+//!    action that is not on the allow-lists [`CONTROL`] and [`NO_YIELD`]
+//!    (each entry with its in-game reading), a new catalog action included:
+//!    the slot may not be live after one (live-out of the action).
 //! 2. *Not across a loop back-edge.* A slot that a loop reads (in its
 //!    condition, bounds or body) may not be live at the loop's head: no
 //!    value read in a loop comes from before the loop or from the previous
-//!    pass. A `For` counter is never a candidate.
+//!    pass. A `For` counter is never a candidate. And while
+//!    [`TRUST_WAIT_FREE_LOOPS`] is false, nothing named in a loop that does
+//!    not wait in every pass (an unconditional `Wait` or `Wait Until` in
+//!    its body) is a candidate: whether the game runs such a loop without
+//!    letting another rule in is not read.
 //! 3. *Never read by re-evaluation or out of order.* Not named in a rule
 //!    condition, in an action that re-evaluates (`Create ...`, `Chase ...`,
 //!    `Start ...`, a `reevaluation` parameter), in `Wait Until`, nor bare
@@ -144,6 +150,175 @@ pub(crate) struct Knobs {
     /// Any player's variable counts as the event player's, in every rule:
     /// player variables as if there were one copy, like a global.
     pub event_player_global: bool,
+    /// Only `Wait`, `Wait Until`, calls, `Start Rule` and `Loop` end a
+    /// stretch: every other action trusted, read in game or not.
+    pub trust_unread: bool,
+    /// Loops with no wait in every pass trusted to run whole
+    /// ([`TRUST_WAIT_FREE_LOOPS`]).
+    pub trust_loops: bool,
+    /// Not a hazard but a policy: only the compiler's own slots are
+    /// candidates, never a variable the source declares
+    /// ([`Program::declared`]).
+    pub temps_only: bool,
+}
+
+/// Actions that read or write variables or steer the rule, and set off
+/// nothing: never a yield (`Wait`, `Loop`, calls and `Start Rule` are not
+/// here: they yield).
+pub const CONTROL: &[&str] = &[
+    "abort",
+    "abort_if",
+    "abort_if_condition_is_false",
+    "abort_if_condition_is_true",
+    "skip",
+    "skip_if",
+    "if",
+    "else_if",
+    "else",
+    "end",
+    "while",
+    "for_global_var",
+    "for_player_var",
+    "break",
+    "continue",
+    "set_global_var",
+    "set_global_var_at_index",
+    "modify_global_var",
+    "modify_global_var_at_index",
+    "set_player_var",
+    "set_player_var_at_index",
+    "modify_player_var",
+    "modify_player_var_at_index",
+];
+
+/// The other actions that are no yield, and why: either read in game not
+/// to let another rule run before the next action, or changing only what
+/// players see or the Inspector records (no player or match state an event
+/// or condition reads besides the entity ids: the planned E04 row reading
+/// `Last Created Entity` after `Create Effect`). **Every
+/// action not here nor in [`CONTROL`] is a yield**, a new catalog action
+/// included, until a reading puts it here.
+pub const NO_YIELD: &[(&str, &str)] = &[
+    (
+        "damage",
+        "verify.ovr A1 (2026-11-28; by a bot and by the host)",
+    ),
+    (
+        "heal",
+        "verify.ovr A1 (2026-11-28; by a bot and by the host)",
+    ),
+    ("kill", "verify.ovr A1; p7-entity-facts.ow E (2026-12-13)"),
+    ("set_status", "p7-entity-facts.ow E (2026-12-13)"),
+    (
+        "create_dummy_bot",
+        "p7-entity-facts.ow E (2026-12-13), the bot's join",
+    ),
+    (
+        "destroy_dummy_bot",
+        "p7-entity-facts.ow E (2026-12-13), the bot's leave",
+    ),
+    ("create_hud_text", "p7-entity-facts.ow E (2026-12-13)"),
+    (
+        "big_message",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "small_message",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "create_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "create_progress_bar_hud_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "create_progress_bar_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_hud_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_hud_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_progress_bar_hud_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_progress_bar_hud_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_progress_bar_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_progress_bar_in_world_text",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "set_objective_description",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    ("log_to_inspector", "the Inspector only; not read"),
+    (
+        "create_effect",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "create_beam_effect",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "play_effect",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "create_icon",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_effect",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_effects",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_icon",
+        "display only; E04 Last Created Entity row planned",
+    ),
+    (
+        "destroy_all_icons",
+        "display only; E04 Last Created Entity row planned",
+    ),
+];
+
+/// Whether a loop with no wait in every pass runs without another rule
+/// between its passes or actions. Not read in game: E04 I3 reads a loop of
+/// 300 turns, which would cover only loops of at most that many, so this
+/// stays false whatever I3 reads (docs/qualification/plans/f1a-var-pool.md).
+pub const TRUST_WAIT_FREE_LOOPS: bool = false;
+
+/// Whether action `ident` may let another rule run before the next one.
+#[must_use]
+pub fn yields(ident: &str) -> bool {
+    !CONTROL.contains(&ident) && !NO_YIELD.iter().any(|(n, _)| *n == ident)
 }
 
 /// One slot of the pool and the slots it took over.
@@ -165,6 +340,22 @@ pub struct Report {
     pub candidates: [u32; 2],
     /// Slots that now hold more than one, global and player.
     pub shared: [Vec<Shared>; 2],
+    /// For the study of what the pool's choices cost, with
+    /// [`crate::Options::account`] (`stats --json`).
+    pub study: Option<Study>,
+}
+
+/// Slots the pool would merge under other rules (global, player): what
+/// each choice costs. Nothing here changes the output.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Study {
+    /// Only the compiler's own slots, never a declared variable.
+    pub temps_only: [u32; 2],
+    /// Every action but the waits, calls, `Start Rule` and `Loop` trusted
+    /// as no yield, read in game or not.
+    pub trusting_unread: [u32; 2],
+    /// Loops with no wait in every pass trusted to run whole.
+    pub trusting_loops: [u32; 2],
 }
 
 impl Report {
@@ -182,6 +373,31 @@ impl Report {
 /// slots no longer used.
 pub fn run(prog: &mut Program) -> Report {
     run_with(prog, Knobs::default())
+}
+
+/// [`run`], and the [`Study`] of the other choices.
+pub fn run_studied(prog: &mut Program) -> Report {
+    let merged = |k: Knobs| {
+        let r = plan(prog, k);
+        [r.merged(G), r.merged(P)]
+    };
+    let study = Study {
+        temps_only: merged(Knobs {
+            temps_only: true,
+            ..Knobs::default()
+        }),
+        trusting_unread: merged(Knobs {
+            trust_unread: true,
+            ..Knobs::default()
+        }),
+        trusting_loops: merged(Knobs {
+            trust_loops: true,
+            ..Knobs::default()
+        }),
+    };
+    let mut r = run(prog);
+    r.study = Some(study);
+    r
 }
 
 pub(crate) fn run_with(prog: &mut Program, k: Knobs) -> Report {
@@ -467,6 +683,13 @@ impl<'p> Analysis<'p> {
                 bad.0[s].insert(v);
             }
         }
+        if self.k.temps_only {
+            for (s, list) in p.declared.iter().enumerate() {
+                for &v in list {
+                    bad.0[s].insert(v);
+                }
+            }
+        }
         self.bad = bad;
         self.seen = seen;
     }
@@ -542,14 +765,34 @@ impl<'p> Analysis<'p> {
                         self.prescan_body(b, bad);
                     }
                 }
-                Stmt::While { body, .. } => self.prescan_body(body, bad),
+                Stmt::While { body, .. } => {
+                    self.wait_free(s, body, bad);
+                    self.prescan_body(body, bad);
+                }
                 Stmt::For {
                     player, var, body, ..
                 } => {
                     bad.0[usize::from(player.is_some())].insert(var.0);
+                    self.wait_free(s, body, bad);
                     self.prescan_body(body, bad);
                 }
             }
+        }
+    }
+
+    /// Refuses everything loop `s` names unless it waits in every pass (an
+    /// enabled `Wait` or `Wait Until` directly in `body`), while
+    /// [`TRUST_WAIT_FREE_LOOPS`] is false.
+    fn wait_free(&self, s: &Stmt, body: &[Stmt], bad: &mut Live) {
+        if TRUST_WAIT_FREE_LOOPS || self.k.trust_loops {
+            return;
+        }
+        let waits = body.iter().any(|b| {
+            matches!(b, Stmt::Action { id, disabled: false, .. }
+                if *id == self.sp.wait || catalog().action(*id).ident == "wait_until")
+        });
+        if !waits {
+            self.names_in(std::slice::from_ref(s), bad);
         }
     }
 
@@ -748,7 +991,8 @@ impl<'p> Analysis<'p> {
             // Outside a loop the body was refused whole (`uncontrolled`).
             after = if id == sp.r#break { exit } else { head };
         }
-        if (wait && !self.k.ignore_waits) || (other && !self.k.ignore_other_rules) {
+        let unproven = !self.k.trust_unread && !wait && !other && yields(f.ident);
+        if (wait && !self.k.ignore_waits) || (other && !self.k.ignore_other_rules) || unproven {
             self.refuse(&after);
         }
         let mut live = after;

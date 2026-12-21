@@ -537,6 +537,7 @@ impl Lower<'_> {
         if index.is_some() {
             self.b.prog.pinned[usize::from(player)].push(i as u16);
         }
+        self.b.prog.declared[usize::from(player)].push(i as u16);
         let what = if player {
             "player variable"
         } else {
