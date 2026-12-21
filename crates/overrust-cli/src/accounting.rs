@@ -63,7 +63,7 @@ fn pool_text(s: &mut String, p: &overrust_compiler::varpool::Report) {
     }
 }
 
-fn pool_json(out: &mut String, p: &overrust_compiler::varpool::Report) {
+pub(crate) fn pool_json(out: &mut String, p: &overrust_compiler::varpool::Report) {
     out.push_str(",\"var_pool\":{");
     for (i, scope) in ["global", "player"].into_iter().enumerate() {
         if i > 0 {

@@ -242,6 +242,27 @@ pub(crate) fn print_output(
         experimental: &c.experimental,
         timings: &c.timings,
     };
-    print(&analyse(&prog), mode, total, Some(&compiled), json);
+    let w = analyse(&prog);
+    match (&c.pool, json) {
+        // What the variable pool did is known only from the compilation:
+        // the text read back keeps no trace of it.
+        (Some(p), true) => {
+            let mut s = crate::accounting::json_written(&w, mode, total);
+            let tail = s.len() - s.trim_end().len();
+            let end = s.len() - tail;
+            if s[..end].ends_with('}') {
+                let rest = s.split_off(end - 1);
+                crate::accounting::pool_json(&mut s, p);
+                s.push_str(&rest);
+            }
+            print!("{s}");
+        }
+        _ => {
+            print(&w, mode, total, Some(&compiled), json);
+            if let Some(p) = &c.pool {
+                println!("{}", crate::accounting::pool_line(p));
+            }
+        }
+    }
     true
 }

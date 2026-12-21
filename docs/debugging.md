@@ -219,3 +219,12 @@ variable and count.
   of actions a second).
 - A value the compiler folded into the code it is used in has no
   variable to watch or set.
+- `--experimental var-pool` lets variables that are only temporaries
+  share one Workshop slot. The debugger and `overrust test` build without
+  it, so names, watches and values there are unchanged. In a program
+  compiled with it and pasted into the game, a shared slot shows in the
+  Inspector as `_poolN`, not under its members' names, and holds whichever
+  member was written last: a merged variable's value after its rule ends
+  is not kept. `overrust stats --variables --experimental var-pool` lists
+  each shared slot and every source name it holds (`stats --json`:
+  `var_pool`).
