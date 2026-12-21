@@ -53,6 +53,7 @@ pub mod types;
 mod unique;
 mod unnest;
 mod untested;
+pub mod varpool;
 pub use untested::mode_differs;
 pub mod viewer;
 

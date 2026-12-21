@@ -2280,7 +2280,10 @@ impl<'a> Lowerer<'a> {
             self.cur_item = Some(i);
             self.check_ident_name(d.name, "variable");
             let idx = match pin {
-                Some(p) => p,
+                Some(p) => {
+                    self.b.prog.pinned[usize::from(!global)].push(p);
+                    p
+                }
                 None => {
                     let (used, next) = if global {
                         (&mut used_g, &mut next_g)

@@ -71,6 +71,9 @@ pub struct Experimental {
     pub pack_strings: bool,
     /// Write an `If` of one action as `Skip If` (size study P1 prototype).
     pub skip_if: bool,
+    /// Share one slot between variables that are only ever temporaries,
+    /// where their lifetimes provably never overlap (Phase III F1a).
+    pub var_pool: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -154,6 +157,11 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "skip-if",
         "size study P1",
         "write an `If` of one action as `Skip If` with the count `True` (one element less); `--goal size` runs it",
+    ),
+    (
+        "var-pool",
+        "F1a probes",
+        "share one slot between global or player variables that are only temporaries, where their lifetimes provably never overlap",
     ),
 ];
 
@@ -255,6 +263,10 @@ pub const LIMITS: &[(&str, &str)] = &[
         "skip-if",
         "`If(c) A End` becomes `Skip If(!c, True)` when `A` is one plain action, in a rule with no counted jump of its own, and the condition negates without a `Not`: `!x`, `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held in every row read: F5a, Q15) and `<`/`>=` between two numbers by what they are (a number literal or a value the catalog types Number; `>` and `<=` are not a read pair). One element less per `If` not at the end of its rule. `--goal size` runs it by default. The count `True` was read in game (F1e). `OVERRUST_SKIP_IF=ordered` (study only) flips every ordered comparison, which is not sound.",
     ),
+    (
+        "var-pool",
+        "Gives one slot to variables (hoist and nesting temporaries, pooled locals, the author's own) that are only ever temporaries: every read follows a write in the same rule run with no wait, wait-until, subroutine call, Start Rule, `Loop` or loop back-edge in between, nothing reads them by re-evaluation (conditions, HUDs, effects, Chase, Wait Until) or in a `left` rule, and player variables only on Event Player in player rules. Slots whose values never overlap share. Rests on the premise the shared temporaries already rest on: no other rule runs between two actions of a rule with no wait between them, even when an action (Damage, Kill, Start Rule, a condition turning true) sets another rule off (A1, `sched.no-interleaving`, measured). The probes of the pool itself (docs/qualification/plans/f1a-var-pool.md) are not yet run. Not in test or debugger builds; a merged slot keeps the name of its lowest member (`stats --variables` lists the others).",
+    ),
 ];
 
 impl Experimental {
@@ -285,6 +297,7 @@ impl Experimental {
             "const-forms" => &mut self.const_forms,
             "pack-strings" => &mut self.pack_strings,
             "skip-if" => &mut self.skip_if,
+            "var-pool" => &mut self.var_pool,
             _ => return None,
         })
     }
@@ -354,6 +367,7 @@ impl Experimental {
             self.const_forms,
             self.pack_strings,
             self.skip_if,
+            self.var_pool,
         ];
         FLAGS
             .iter()

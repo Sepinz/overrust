@@ -255,6 +255,10 @@ pub struct Program {
     /// program that was not read from text, and stale once anything has
     /// changed the program: it describes the program as read.
     pub reading: Reading,
+    /// The global and player slots whose index the source fixes
+    /// (`#[index(n)]`, OverPy's `globalvar x N`): passes that renumber
+    /// variables leave them where they are.
+    pub pinned: [Vec<u16>; 2],
 }
 
 /// What the Workshop text said that the IR keeps no place for, so that the

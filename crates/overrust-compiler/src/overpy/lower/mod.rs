@@ -534,6 +534,9 @@ impl Lower<'_> {
         };
         used[i] = true;
         map.insert(name.into(), VarIdx(i as u16));
+        if index.is_some() {
+            self.b.prog.pinned[usize::from(player)].push(i as u16);
+        }
         let what = if player {
             "player variable"
         } else {
