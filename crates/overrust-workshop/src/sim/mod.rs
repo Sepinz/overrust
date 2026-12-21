@@ -912,9 +912,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// ([`profile_model`]).
     weigh: ConditionModel,
     /// By rule, each combination of condition results seen and how often
-    /// ([`Profile::patterns`]), in the order first seen: a rule has few,
-    /// and a list is quicker to count into than a map.
-    patterns: Vec<Vec<(u32, u64)>>,
+    /// ([`Profile::patterns`]).
+    patterns: Vec<BTreeMap<u32, u64>>,
     /// By rule: no one reads its condition statistics or patterns
     /// ([`profile_conditions`]), so its checks are made as outside a
     /// profile, and not recorded. Empty: every rule's are read.
@@ -1107,12 +1106,12 @@ pub fn profile_conditions(
             .map(|r| vec![CondStat::default(); r.conditions.len()])
             .collect(),
     );
-    sim.patterns = vec![Vec::new(); prog.rules.len()];
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
     sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let prof = Profile {
         conditions: sim.cond_stats.take().unwrap_or_default(),
-        patterns: sim.patterns_seen(),
+        patterns: std::mem::take(&mut sim.patterns),
         seconds: f64::from(sim.tick + 1) * TICK,
         parked: std::mem::take(&mut sim.parked),
         ..Profile::default()
@@ -1148,7 +1147,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
             .map(|r| vec![CondStat::default(); r.conditions.len()])
             .collect(),
     );
-    sim.patterns = vec![Vec::new(); prog.rules.len()];
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
     sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let p = sim.profile.take().unwrap_or_default();
@@ -1156,7 +1155,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
     let v = sim.entry_values.take().unwrap_or_default();
     let values = sim.per_rule(v);
     let conditions = sim.cond_stats.take().unwrap_or_default();
-    let patterns = sim.patterns_seen();
+    let patterns = std::mem::take(&mut sim.patterns);
     let seconds = f64::from(sim.tick + 1) * TICK;
     let prof = Profile {
         low: counts.clone(),
@@ -2529,19 +2528,8 @@ where
         if n <= 32
             && let Some(m) = self.patterns.get_mut(rule)
         {
-            match m.iter_mut().find(|(k, _)| *k == mask) {
-                Some((_, count)) => *count += 1,
-                None => m.push((mask, 1)),
-            }
+            *m.entry(mask).or_insert(0) += 1;
         }
-    }
-
-    /// The patterns recorded, as [`Profile::patterns`].
-    fn patterns_seen(&mut self) -> Vec<BTreeMap<u32, u64>> {
-        std::mem::take(&mut self.patterns)
-            .into_iter()
-            .map(|m| m.into_iter().collect())
-            .collect()
     }
 
     /// Per-action-list counts by rule index.
