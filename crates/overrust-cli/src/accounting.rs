@@ -103,6 +103,10 @@ fn pool_json(out: &mut String, p: &overrust_compiler::varpool::Report) {
                 ",\"merged_temps_only\":{},\"merged_trusting_unread\":{},\"merged_trusting_loops\":{}",
                 st.temps_only[i], st.trusting_unread[i], st.trusting_loops[i]
             );
+            for (g, (name, _)) in overrust_compiler::varpool::STUDY_GROUPS.iter().enumerate() {
+                let n = st.trusting_group.get(g).map_or(0, |x| x[i]);
+                let _ = write!(out, ",\"merged_trusting_{name}\":{n}");
+            }
         }
         out.push('}');
     }

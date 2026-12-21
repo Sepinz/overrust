@@ -398,7 +398,13 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
     }
     // A new action is a yield until it is read: the lists change only
     // with a reading, and this count with them.
-    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 30);
+    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 12);
+    for (_, group) in STUDY_GROUPS {
+        for name in *group {
+            assert!(catalog().action_by_ident(name).is_some(), "{name}");
+            assert!(yields(name), "{name}");
+        }
+    }
     for unread in [
         "teleport",
         "respawn",
@@ -410,6 +416,9 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
         "wait",
         "call_subroutine",
         "some_action_added_later",
+        "create_effect",
+        "create_in_world_text",
+        "destroy_hud_text",
     ] {
         assert!(yields(unread), "{unread}");
     }
@@ -431,4 +440,5 @@ fn temps_only_leaves_declared_variables() {
     assert_eq!(st.temps_only, [0, 0]);
     assert_eq!(st.trusting_unread, [1, 0]);
     assert_eq!(st.trusting_loops, [1, 0]);
+    assert_eq!(st.trusting_group, vec![[1, 0]; STUDY_GROUPS.len()]);
 }

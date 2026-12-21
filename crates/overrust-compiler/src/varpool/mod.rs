@@ -156,6 +156,8 @@ pub(crate) struct Knobs {
     /// Loops with no wait in every pass trusted to run whole
     /// ([`TRUST_WAIT_FREE_LOOPS`]).
     pub trust_loops: bool,
+    /// The actions of one of [`STUDY_GROUPS`] trusted as no yield.
+    pub trust_group: Option<usize>,
     /// Not a hazard but a policy: only the compiler's own slots are
     /// candidates, never a variable the source declares
     /// ([`Program::declared`]).
@@ -191,13 +193,18 @@ pub const CONTROL: &[&str] = &[
     "modify_player_var_at_index",
 ];
 
-/// The other actions that are no yield, and why: either read in game not
-/// to let another rule run before the next action, or changing only what
-/// players see or the Inspector records (no player or match state an event
-/// or condition reads besides the entity ids: the planned E04 row reading
-/// `Last Created Entity` after `Create Effect`). **Every
-/// action not here nor in [`CONTROL`] is a yield**, a new catalog action
-/// included, until a reading puts it here.
+/// The other actions that are no yield, and why. **Every action not here
+/// nor in [`CONTROL`] is a yield**, a new catalog action included, until a
+/// reading puts it here.
+///
+/// Two kinds of reason. A reading in game that no other rule ran between
+/// the action and the next one. These read only the very next action:
+/// relying on them further along a stretch is an inference that E04's
+/// "after 30" column is to support. Or an argument that no rule condition
+/// or event can read anything the action changes: no Workshop value reads
+/// a message, the objective description, the Inspector's log or a played
+/// (not created) effect, and none of them is an entity that
+/// `Last Created Entity`, `Last Text ID` or a count reads.
 pub const NO_YIELD: &[(&str, &str)] = &[
     (
         "damage",
@@ -217,95 +224,63 @@ pub const NO_YIELD: &[(&str, &str)] = &[
         "destroy_dummy_bot",
         "p7-entity-facts.ow E (2026-12-13), the bot's leave",
     ),
-    ("create_hud_text", "p7-entity-facts.ow E (2026-12-13)"),
+    (
+        "create_hud_text",
+        "p7-entity-facts.ow E (2026-12-13), with a Text Count trigger",
+    ),
     (
         "big_message",
-        "display only; E04 Last Created Entity row planned",
+        "no value reads a message; it creates no entity",
     ),
     (
         "small_message",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "create_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "create_progress_bar_hud_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "create_progress_bar_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_hud_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_all_hud_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_all_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_progress_bar_hud_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_all_progress_bar_hud_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_progress_bar_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_all_progress_bar_in_world_text",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "set_objective_description",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    ("log_to_inspector", "the Inspector only; not read"),
-    (
-        "create_effect",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "create_beam_effect",
-        "display only; E04 Last Created Entity row planned",
+        "no value reads a message; it creates no entity",
     ),
     (
         "play_effect",
-        "display only; E04 Last Created Entity row planned",
+        "no value reads a played effect; it creates no entity (Last Created Entity is unchanged)",
     ),
     (
-        "create_icon",
-        "display only; E04 Last Created Entity row planned",
+        "set_objective_description",
+        "no value reads the objective description",
+    ),
+    ("log_to_inspector", "no value reads the Inspector's log"),
+];
+
+/// Groups of yields that one planned reading could lift, for the study of
+/// what each costs (`stats --json`): `(name, actions)`.
+pub const STUDY_GROUPS: &[(&str, &[&str])] = &[
+    (
+        "e04_actions",
+        &["teleport", "respawn", "move_player_to_team"],
     ),
     (
-        "destroy_effect",
-        "display only; E04 Last Created Entity row planned",
+        "e04_effects",
+        &[
+            "create_effect",
+            "create_beam_effect",
+            "create_icon",
+            "destroy_effect",
+            "destroy_all_effects",
+            "destroy_icon",
+            "destroy_all_icons",
+        ],
     ),
     (
-        "destroy_all_effects",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_icon",
-        "display only; E04 Last Created Entity row planned",
-    ),
-    (
-        "destroy_all_icons",
-        "display only; E04 Last Created Entity row planned",
+        "texts",
+        &[
+            "create_in_world_text",
+            "create_progress_bar_hud_text",
+            "create_progress_bar_in_world_text",
+            "destroy_hud_text",
+            "destroy_all_hud_text",
+            "destroy_in_world_text",
+            "destroy_all_in_world_text",
+            "destroy_progress_bar_hud_text",
+            "destroy_all_progress_bar_hud_text",
+            "destroy_progress_bar_in_world_text",
+            "destroy_all_progress_bar_in_world_text",
+        ],
     ),
 ];
 
@@ -356,6 +331,8 @@ pub struct Study {
     pub trusting_unread: [u32; 2],
     /// Loops with no wait in every pass trusted to run whole.
     pub trusting_loops: [u32; 2],
+    /// Each of [`STUDY_GROUPS`] trusted as no yield, in their order.
+    pub trusting_group: Vec<[u32; 2]>,
 }
 
 impl Report {
@@ -394,6 +371,14 @@ pub fn run_studied(prog: &mut Program) -> Report {
             trust_loops: true,
             ..Knobs::default()
         }),
+        trusting_group: (0..STUDY_GROUPS.len())
+            .map(|g| {
+                merged(Knobs {
+                    trust_group: Some(g),
+                    ..Knobs::default()
+                })
+            })
+            .collect(),
     };
     let mut r = run(prog);
     r.study = Some(study);
@@ -991,7 +976,12 @@ impl<'p> Analysis<'p> {
             // Outside a loop the body was refused whole (`uncontrolled`).
             after = if id == sp.r#break { exit } else { head };
         }
-        let unproven = !self.k.trust_unread && !wait && !other && yields(f.ident);
+        let trusted = self.k.trust_unread
+            || self
+                .k
+                .trust_group
+                .is_some_and(|g| STUDY_GROUPS[g].1.contains(&f.ident));
+        let unproven = !trusted && !wait && !other && yields(f.ident);
         if (wait && !self.k.ignore_waits) || (other && !self.k.ignore_other_rules) || unproven {
             self.refuse(&after);
         }
