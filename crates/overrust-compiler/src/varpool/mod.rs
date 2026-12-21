@@ -42,7 +42,8 @@
 //! `Continue` to its head) gives, at each write of a candidate, the
 //! candidates live after it: those may not share its slot. Candidates that
 //! never meet like that share, greedily, lowest slot first; each group
-//! takes its lowest slot and the name there.
+//! takes its lowest slot, named `_poolN` (the members' names go: the
+//! Inspector shows the slot as shared, `stats --variables` lists them).
 //!
 //! Why that is enough: a candidate holds nothing where a rule may yield, so
 //! another rule (which runs only while this one yields: A1,
@@ -150,6 +151,9 @@ pub(crate) struct Knobs {
 pub struct Shared {
     /// The slot every member now uses (the lowest).
     pub slot: u16,
+    /// Its name in the output: `_pool` and a number, so that the Inspector
+    /// shows it as shared and no member's name stands for the others.
+    pub name: String,
     /// Every slot that went into it, `slot` first, and their names before.
     pub members: Vec<(u16, Option<String>)>,
 }
@@ -181,9 +185,20 @@ pub fn run(prog: &mut Program) -> Report {
 }
 
 pub(crate) fn run_with(prog: &mut Program, k: Knobs) -> Report {
-    let plan = plan(prog, k);
-    apply(prog, &plan);
+    let mut plan = plan(prog, k);
+    apply(prog, &mut plan);
     plan
+}
+
+/// `_poolN`, the first `N` from `next` that no name in `names` has.
+fn pool_name(names: &[Option<String>], next: &mut u32) -> String {
+    loop {
+        let n = format!("_pool{next}");
+        *next += 1;
+        if !names.iter().flatten().any(|x| *x == n) {
+            return n;
+        }
+    }
 }
 
 /// The analysis of one program: which slots go where.
@@ -194,8 +209,8 @@ pub(crate) fn plan(prog: &Program, k: Knobs) -> Report {
     a.colour()
 }
 
-/// Rewrites `prog` as `plan` says.
-fn apply(prog: &mut Program, plan: &Report) {
+/// Rewrites `prog` as `plan` says, and names the shared slots.
+fn apply(prog: &mut Program, plan: &mut Report) {
     let mut to: [BTreeMap<u16, u16>; 2] = Default::default();
     for (s, list) in plan.shared.iter().enumerate() {
         for sh in list {
@@ -226,6 +241,15 @@ fn apply(prog: &mut Program, plan: &Report) {
             if let Some(n) = names.get_mut(usize::from(m)) {
                 *n = None;
             }
+        }
+        let mut next = 0;
+        for sh in &mut plan.shared[s] {
+            sh.name = pool_name(names, &mut next);
+            let i = usize::from(sh.slot);
+            if names.len() <= i {
+                names.resize(i + 1, None);
+            }
+            names[i] = Some(sh.name.clone());
         }
     }
 }
@@ -801,6 +825,7 @@ impl<'p> Analysis<'p> {
                 let name = |v: u16| names.get(usize::from(v)).cloned().flatten();
                 r.shared[s].push(Shared {
                     slot: m[0],
+                    name: String::new(),
                     members: m.iter().map(|&v| (v, name(v))).collect(),
                 });
             }

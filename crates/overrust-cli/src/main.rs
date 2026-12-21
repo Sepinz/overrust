@@ -881,6 +881,7 @@ fn nothing_compiled(diags: overrust_syntax::Diagnostics) -> Compilation {
         debug: None,
         packages: Vec::new(),
         account: None,
+        pool: None,
     }
 }
 
@@ -1301,6 +1302,9 @@ fn print_stats(c: &Compilation, mode: &str, total: Duration) {
         "player vars {:>7} / 128 ({} shared temporaries)",
         a.player_slots, a.shared_player
     );
+    if let Some(p) = &c.pool {
+        println!("{}", accounting::pool_line(p));
+    }
     if !c.experimental.is_empty() {
         println!("experimental {}", c.experimental.join(", "));
     }

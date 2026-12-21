@@ -342,9 +342,17 @@ fn run_rewrites_the_slots_and_drops_the_names() {
         r.shared[G][0].members,
         vec![(0, Some("a".into())), (1, Some("b".into()))]
     );
+    assert_eq!(r.shared[G][0].name, "_pool0");
+    assert_eq!(p.global_names[0].as_deref(), Some("_pool0"));
     assert_eq!(p.global_names[1], None);
     let (g, _) = overrust_workshop::written::used_slots(&p);
     assert_eq!(g.into_iter().collect::<Vec<_>>(), vec![0]);
     let text = overrust_workshop::emit(&p, Default::default());
     assert!(!text.contains("Global.b"), "{text}");
+    assert!(text.contains("Global._pool0 = 2"), "{text}");
+    // A name the program already has is not taken.
+    let mut p = program(&(global(&format!("Global.a = 1; {MSG_A}")) + B_RULE));
+    p.global_names[2] = Some("_pool0".into());
+    let r = run(&mut p);
+    assert_eq!(r.shared[G][0].name, "_pool1");
 }

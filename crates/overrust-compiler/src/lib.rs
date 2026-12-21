@@ -306,6 +306,8 @@ pub struct Compilation {
     pub packages: Vec<PackageCost>,
     /// What the accounting needs, with [`Options::account`].
     pub account: Option<account::Data>,
+    /// What the variable pool did (`--experimental var-pool`), when it ran.
+    pub pool: Option<varpool::Report>,
 }
 
 /// What one package of a program costs in the Workshop: the rules it
@@ -515,6 +517,7 @@ fn compile_full(
             debug: None,
             packages: Vec::new(),
             account: None,
+            pool: None,
         }
     };
     if diags.has_errors() {
@@ -606,11 +609,13 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
+    let mut pool = None;
     let whole = finish_passes(
         &mut prog,
         &opts,
         &mut diags,
         Some(&temps::pooled(&lowered, &opts)),
+        &mut pool,
     );
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
@@ -741,6 +746,7 @@ fn compile_full(
         debug,
         packages,
         account,
+        pool,
     };
     let kept = (keep && ok).then(|| {
         let mut pkgs: Vec<u16> = (prog.rules.iter())
@@ -779,6 +785,8 @@ fn onto_mode(
 ) -> Result<overrust_workshop::Program, String> {
     let mut x = opts.experimental;
     x.inspector_off = false;
+    // The test's rules name the mode's slots as allocated.
+    x.var_pool = false;
     let mode_opts = Options {
         test: None,
         debug_info: false,
@@ -1197,7 +1205,8 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(&mut prog, &opts, &mut diags, None);
+    let mut pool = None;
+    let whole = finish_passes(&mut prog, &opts, &mut diags, None, &mut pool);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1263,6 +1272,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         debug: None,
         packages: Vec::new(),
         account: None,
+        pool,
     }
 }
 
@@ -1300,6 +1310,7 @@ fn finish_passes(
     opts: &Options,
     diags: &mut Diagnostics,
     pooled: Option<&temps::Pooled>,
+    pool: &mut Option<varpool::Report>,
 ) -> Option<overrust_workshop::Program> {
     let types = pooled.is_some();
     let (nested, whole) = if opts.optimize {
@@ -1316,10 +1327,30 @@ fn finish_passes(
     nulldestroy::run(prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
+    // F1a: last but `Skip If`, whose jumps the pool does not follow. The
+    // analysis reads the program as it was before, whose variables are
+    // the source's own.
+    let mut whole = whole;
+    if pool_wanted(opts) {
+        let before =
+            (whole.is_none() && opts.analysis != analysis::Level::Off).then(|| prog.clone());
+        let r = varpool::run(prog);
+        if r.merged(0) + r.merged(1) > 0 && whole.is_none() {
+            whole = before;
+        }
+        *pool = Some(r);
+    }
     if opts.optimize && skipif::wanted(opts) {
         skipif::run(prog);
     }
     whole
+}
+
+/// Whether the variable pool runs: `--experimental var-pool`, an optimised
+/// build that is neither a test's (whose rules name the mode's slots) nor
+/// the debugger's (whose debug information names the slots as allocated).
+fn pool_wanted(opts: &Options) -> bool {
+    opts.optimize && opts.experimental.var_pool && opts.test.is_none() && !opts.debug_info
 }
 
 /// The program as it was before outlining, finished as the output is, for

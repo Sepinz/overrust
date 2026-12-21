@@ -30,6 +30,77 @@ fn global_extra(c: &Compilation) -> (u32, u32) {
     (a.hoisted_global, other)
 }
 
+/// `stats`' line for the variable pool (`--experimental var-pool`).
+pub(crate) fn pool_line(p: &overrust_compiler::varpool::Report) -> String {
+    format!(
+        "var pool    {:>7} global and {} player variables merged into others ({} and {} shared slots, of {} and {} temporaries)",
+        p.merged(0),
+        p.merged(1),
+        p.shared[0].len(),
+        p.shared[1].len(),
+        p.candidates[0],
+        p.candidates[1]
+    )
+}
+
+/// `stats --variables`: each slot of the pool and what it holds.
+fn pool_text(s: &mut String, p: &overrust_compiler::varpool::Report) {
+    let _ = writeln!(
+        s,
+        "variable pool: {} global and {} player variables share a slot with another",
+        p.merged(0),
+        p.merged(1)
+    );
+    for (scope, list) in ["global", "player"].into_iter().zip(&p.shared) {
+        for sh in list {
+            let names: Vec<String> = sh
+                .members
+                .iter()
+                .map(|(v, n)| format!("{v} {}", n.as_deref().unwrap_or("_")))
+                .collect();
+            let _ = writeln!(s, "  {scope} {} {}: {}", sh.slot, sh.name, names.join(", "));
+        }
+    }
+}
+
+fn pool_json(out: &mut String, p: &overrust_compiler::varpool::Report) {
+    out.push_str(",\"var_pool\":{");
+    for (i, scope) in ["global", "player"].into_iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "\"{scope}\":{{\"temporaries\":{},\"shared_slots\":{},\"merged\":{},\"slots\":[",
+            p.candidates[i],
+            p.shared[i].len(),
+            p.merged(i)
+        );
+        for (j, sh) in p.shared[i].iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{{\"slot\":{},\"name\":", sh.slot);
+            string(out, &sh.name);
+            out.push_str(",\"members\":[");
+            for (k, (v, n)) in sh.members.iter().enumerate() {
+                if k > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{{\"slot\":{v},\"name\":");
+                match n {
+                    Some(n) => string(out, n),
+                    None => out.push_str("null"),
+                }
+                out.push('}');
+            }
+            out.push_str("]}");
+        }
+        out.push_str("]}");
+    }
+    out.push('}');
+}
+
 /// `stats --variables`.
 pub(crate) fn variables_text(c: &Compilation) -> String {
     let a = &c.alloc;
@@ -80,6 +151,10 @@ pub(crate) fn variables_text(c: &Compilation) -> String {
     );
     if let Some(d) = &c.account {
         let _ = writeln!(s, "subroutines {:>3} / 128", d.subroutines);
+    }
+    // The table above is before the pool, which works on the output.
+    if let Some(p) = &c.pool {
+        pool_text(&mut s, p);
     }
     s
 }
@@ -275,6 +350,9 @@ pub(crate) fn json_compiled(
     o.push_str(",\"player\":");
     split_json(&mut o, &c.alloc.player, None);
     o.push('}');
+    if let Some(p) = &c.pool {
+        pool_json(&mut o, p);
+    }
     if let Some(d) = &c.account {
         o.push_str(",\"subroutines\":{");
         kv(&mut o, "declared", d.subroutines);

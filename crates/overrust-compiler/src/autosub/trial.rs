@@ -60,12 +60,16 @@ fn trial(
     prog.subroutine_names = lowered.subroutine_names.clone();
     // Analysis on, for the program before outlining (it adds no warning
     // here: it runs in `compile_full`).
+    // The variable pool changes no element: a trial does without it.
+    let mut x = opts.experimental;
+    x.var_pool = false;
     let on = Options {
         analysis: analysis::Level::Default,
+        experimental: x,
         ..*opts
     };
     let pooled = crate::temps::pooled(&lowered, opts);
-    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled));
+    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled), &mut None);
     limits(&prog, &lowered, &mut diags);
     let whole = whole.unwrap_or_else(|| prog.clone());
     findings(&whole, &lowered, opts, &mut diags);

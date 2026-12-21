@@ -57,6 +57,19 @@ pub fn modes() -> Vec<(String, Options)> {
     ];
     let mut out: Vec<(String, Options)> =
         modes.drain(..).map(|(l, o)| (l.to_string(), o)).collect();
+    // The variable pool (F1a) under the goals that are not the default:
+    // `--goal size` outlines, `--goal speed` hoists from profiles, and
+    // either changes what the pool sees.
+    for (label, goal) in [("speed", Goal::Speed), ("size", Goal::Size)] {
+        out.push((
+            format!("--goal {label} --experimental var-pool"),
+            Options {
+                goal,
+                experimental: Experimental::only("var-pool"),
+                ..Options::default()
+            },
+        ));
+    }
     // Each experimental flag on its own.
     for (name, _, _) in FLAGS {
         out.push((

@@ -8,7 +8,7 @@
 //! the variables both programs name must end with the same values.
 //! Variables only one side names are not compared: an optimiser may add
 //! temporaries or drop a variable nothing reads. The compiler's own
-//! temporaries (`_hoist3`, `_tmp0`, `_outline1`) are not compared either:
+//! temporaries (`_hoist3`, `_tmp0`, `_outline1`, `_pool0`) are not compared either:
 //! two builds can give the same name to different temporaries.
 //!
 //! A side compiled from source can say which variables its source declares
@@ -162,7 +162,7 @@ pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) ->
 
 /// A name the compiler gives its own temporaries: a prefix and a number.
 fn temporary(name: &str) -> bool {
-    ["_hoist", "_tmp", "_outline"].iter().any(|p| {
+    ["_hoist", "_tmp", "_outline", "_pool"].iter().any(|p| {
         name.strip_prefix(p)
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     })
