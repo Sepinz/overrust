@@ -499,6 +499,37 @@ its own, with `h11_arena` as its adverse case. Deciding over 60 s costs
 compile time: the most for one corpus program is 1.56 s (0.17 s before).
 The one corpus program that does 5.5% more does so with the old flag too.
 
+**Its compile cost** (2026-12-21). The 60 s profile is now taken without
+what condition ordering does not read: no counts or values per action,
+no work classes and no re-evaluated texts (accounting the run does not
+depend on, `tests/accounting_neutral.rs`), and only for the rules that may
+be reordered (two to 32 conditions, none random, not disabled). A check is
+observed in full (every condition evaluated, those after a false one
+quietly) only when the strict on-change model makes it, which is decided
+before its conditions are evaluated; a program with no rule to reorder is
+not simulated at all. Every decision is the one before: the compiled
+output is byte for byte the same at the default, speed and size goals,
+with the flag and without, on the 48 corpus programs and the 79 in-repo
+programs that write output, and `accounting_neutral` checks that the
+profile's statistics of every rule it reads are the full profile's.
+
+Corpus compile CPU, summed over the 65 programs (17 of them refused),
+median of 5 after a warm-up, the default goal with and without the flag
+interleaved:
+
+| | without the flag | with it | ratio |
+|---|---|---|---|
+| before (e2c7f231) | 3.56 s | 18.13 s | 5.1x |
+| now | 3.55 s | 15.12 s | 4.3x |
+
+The flag's own cost falls from 14.6 s to 11.6 s (wall time 9.6 s to
+8.3 s; peak memory about 28 MiB either way). Most of what is left is the
+simulation itself: the same 60 s runs with no profile taken at all cost
+9.45 s (2.7x), so a profile of the whole program over 60 s cannot come
+near the default goal's compile time by bookkeeping alone; a cheaper
+simulator, or a shorter or narrower run that decides the same, would be
+needed.
+
 ## Temporaries under `--goal size` (Phase III, M3)
 
 Three passes of `--goal size` alone, each turned off by

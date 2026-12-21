@@ -3,14 +3,17 @@
 //! only. On the corpus and on random programs, in several worlds, a run
 //! with every count on is the run with them off: the same effects, final
 //! variables, stop and generic work (actions, values, condition checks).
-//! Profiling with the on-change model is profiling without it.
+//! Profiling with the on-change model is profiling without it, and the
+//! condition profile condition ordering takes (no accounting, only some
+//! rules read) is the full profile's for the rules it reads.
 
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{
-    Config, Outcome, profile, profile_on_change, simulate, simulate_on_change, simulate_unaccounted,
+    ConditionModel, Config, Outcome, profile, profile_conditions, profile_model, profile_on_change,
+    simulate, simulate_on_change, simulate_unaccounted,
 };
 use std::path::{Path, PathBuf};
 
@@ -79,6 +82,34 @@ fn compare(prog: &Program, cfg: &Config) -> Option<String> {
                 .then(|| "the profiles differ".to_string())
             })
         })
+        .or_else(|| conditions_only(prog, cfg))
+}
+
+/// `profile_conditions` against `profile_model`, under the strict
+/// on-change model (condition ordering's): the same run, and for the rules
+/// read the same condition statistics and patterns, with every rule read
+/// and with every other one.
+fn conditions_only(prog: &Program, cfg: &Config) -> Option<String> {
+    let m = ConditionModel::OnChangeStrict;
+    let (a, pa) = profile_model(prog, cfg, m);
+    let n = prog.rules.len();
+    for read in [vec![true; n], (0..n).map(|r| r % 2 == 0).collect()] {
+        let (b, pb) = profile_conditions(prog, cfg, m, &read);
+        if let Some(d) = first_difference(&behaviour(&a), &behaviour(&b)) {
+            return Some(format!("condition profile: {d}"));
+        }
+        if pa.seconds != pb.seconds {
+            return Some("condition profile: the seconds differ".into());
+        }
+        for r in (0..n).filter(|&r| read[r]) {
+            if pa.conditions.get(r) != pb.conditions.get(r)
+                || pa.patterns.get(r) != pb.patterns.get(r)
+            {
+                return Some(format!("condition profile: rule {r} differs"));
+            }
+        }
+    }
+    None
 }
 
 fn configs() -> Vec<(&'static str, Config)> {

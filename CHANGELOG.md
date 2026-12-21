@@ -128,6 +128,17 @@ version may change the language.
 
 ### Changed
 
+- `--experimental condition-order` compiles faster and decides the same:
+  its 60 s profile is taken without the per-action counts, work classes
+  and re-evaluated texts it does not read, only for the rules it may
+  reorder, and observes a check in full only when the strict on-change
+  model makes it; a program with no rule to reorder is not simulated. The
+  output is byte for byte the same at every goal, with the flag and
+  without, on the corpus and in-repo. Corpus compile CPU with the flag,
+  summed, median of 5: 18.13 s to 15.12 s (3.55 s without it), so the
+  flag still costs 4.3 times the default goal's compile; 9.45 s of that
+  is the 60 s simulation itself (docs/optimisation.md, "condition-order
+  decides over 60 s").
 - `--goal size` puts elements first and may add work, with no bound for a
   program (docs/optimisation.md, "What `--goal size` trades for elements").
   Measured with `overrust cost` against the default goal on the corpus,
