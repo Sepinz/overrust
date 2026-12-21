@@ -911,7 +911,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
     /// ([`profile_model`]).
     weigh: ConditionModel,
+    /// By rule, each combination of condition results seen and how often
+    /// ([`Profile::patterns`]).
     patterns: Vec<BTreeMap<u32, u64>>,
+    /// By rule: no one reads its condition statistics or patterns
+    /// ([`profile_conditions`]), so its checks are made as outside a
+    /// profile, and not recorded. Empty: every rule's are read.
+    unread: Vec<bool>,
     quiet: bool,
     /// Values evaluated, counted or quiet.
     evaluated: u64,
@@ -1064,6 +1070,53 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
     sim.watch_conditions();
     sim.weigh = model;
     profile_run(sim, cfg)
+}
+
+/// [`profile_model`] for a decision that reads only the condition
+/// statistics and patterns ([`Profile::conditions`],
+/// [`Profile::patterns`], [`Profile::seconds`]); the other parts are
+/// empty. The run counts no work classes and keeps no entity to
+/// re-evaluate: accounting the run does not depend on
+/// (`tests/accounting_neutral.rs`), and most of a long profile's time in a
+/// mode with many re-evaluated texts. Only the rules `read` names are
+/// recorded: the others' statistics are zero and their patterns empty, and
+/// their conditions are checked as outside a profile (stopping at the first
+/// false one), though still weighed under `model`, whose notes of the
+/// world decide the checks of the rules read. So are a read rule's checks
+/// that `model` does not make. The condition statistics and
+/// patterns of the rules read, and the outcome's stop, are
+/// [`profile_model`]'s.
+pub fn profile_conditions(
+    prog: &Program,
+    cfg: &Config,
+    model: ConditionModel,
+    read: &[bool],
+) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.weigh = model;
+    // After the watch, which only an accounting run sets up.
+    sim.account = false;
+    sim.unread = (0..prog.rules.len())
+        .map(|r| !read.get(r).copied().unwrap_or(false))
+        .collect();
+    sim.cond_stats = Some(
+        prog.rules
+            .iter()
+            .map(|r| vec![CondStat::default(); r.conditions.len()])
+            .collect(),
+    );
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.log_effects = false;
+    sim.run_ticks(cfg, None);
+    let prof = Profile {
+        conditions: sim.cond_stats.take().unwrap_or_default(),
+        patterns: std::mem::take(&mut sim.patterns),
+        seconds: f64::from(sim.tick + 1) * TICK,
+        parked: std::mem::take(&mut sim.parked),
+        ..Profile::default()
+    };
+    (sim.outcome(), prof)
 }
 
 /// [`profile`], counting only how often each action runs: no values per
@@ -1645,6 +1698,7 @@ where
             seen_out: false,
             weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
+            unread: Vec::new(),
             quiet: false,
             evaluated: 0,
             code_rule: Vec::new(),
@@ -2342,7 +2396,28 @@ where
         }
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
-        let (ok, seen) = if self.cond_stats.is_none() {
+        let unread = self.unread.get(rule).copied().unwrap_or(false);
+        // Whether the on-change models would make this check is decided
+        // before the conditions are evaluated: nothing they do changes what
+        // it reads (variables written, the world's event state, the tick
+        // and the effects made). An unread rule's check is weighed too,
+        // though nothing reads the answer: the world's event state it notes
+        // (`Watch::due`) decides other rules' checks. A state changed and
+        // changed back between two checks of a rule is a change if a check
+        // in between noted it.
+        let watched = self.watch.as_deref().is_some_and(|w| !w.always(rule));
+        let (due, strict) = if watched {
+            self.on_change_weigh(rule, ev)
+        } else {
+            (true, true)
+        };
+        let made = match self.weigh {
+            ConditionModel::EveryTick => true,
+            ConditionModel::OnChange => due,
+            ConditionModel::OnChangeStrict => strict,
+        };
+        // A profile observes only the checks it records.
+        let (ok, seen) = if self.cond_stats.is_none() || unread || !made {
             let mut all = conds.iter().enumerate();
             let ok = all.all(|(i, &c)| self.condition(rule, i, c, ev));
             (ok, None)
@@ -2350,24 +2425,16 @@ where
             let (ok, seen) = self.observed_conditions(rule, conds, ev);
             (ok, Some(seen))
         };
-        let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
-            self.on_change_check(rule, ev, self.cost.condition_values - before)
-        } else {
-            (true, true)
-        };
+        let values = self.cost.condition_values - before;
+        if watched && let Some(w) = self.watch.as_deref_mut() {
+            w.count(rule, (due, strict), values);
+        }
         if strict && self.series.is_some() {
             self.tick_strict.checks += 1;
-            self.tick_strict.values += self.cost.condition_values - before;
+            self.tick_strict.values += values;
         }
-        let made = match self.weigh {
-            ConditionModel::EveryTick => true,
-            ConditionModel::OnChange => due,
-            ConditionModel::OnChangeStrict => strict,
-        };
         if let Some(seen) = seen {
-            if made {
-                self.record_conditions(rule, conds.len(), &seen);
-            }
+            self.record_conditions(rule, conds.len(), &seen);
             self.seen_pool = seen;
             #[cfg(debug_assertions)]
             {
@@ -2379,16 +2446,16 @@ where
         ok
     }
 
-    /// Counts a check under the on-change models when they would make it;
-    /// whether each would.
-    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) -> (bool, bool) {
+    /// Whether the on-change models would make a check of the instance now
+    /// (`Watch::due`).
+    fn on_change_weigh(&mut self, rule: usize, ev: Option<u8>) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
             return (true, true);
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
         let when = (self.tick, self.effects_made);
-        w.check(
+        w.due(
             rule,
             ev,
             (
@@ -2398,7 +2465,6 @@ where
                 self.seated..self.present,
             ),
             when,
-            values,
         )
     }
 

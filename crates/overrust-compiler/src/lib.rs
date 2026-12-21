@@ -1471,6 +1471,34 @@ fn profile_scenarios(
         };
         outcome.stop.is_none().then_some(profile)
     };
+    per_scenario(worlds, threads, one)
+}
+
+/// Profiles of the condition statistics and patterns of the rules `read`
+/// names, under `model`, over `late::LONGEST` ticks in every scenario
+/// (each on a thread): `sim::profile_conditions`, all condition ordering
+/// reads. A scenario whose run stopped is left out.
+fn condition_profiles(
+    p: &overrust_workshop::Program,
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    model: ConditionModel,
+    read: &[bool],
+) -> Vec<Profile> {
+    per_scenario(worlds, true, |s| {
+        let cfg = s.config_for_decisions(late::LONGEST);
+        let (outcome, profile) = overrust_workshop::sim::profile_conditions(p, &cfg, model, read);
+        outcome.stop.is_none().then_some(profile)
+    })
+}
+
+/// `one` of each scenario, those it gives, in order: each on a thread of
+/// its own with `threads`.
+fn per_scenario<T: Send>(
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    threads: bool,
+    one: impl Fn(&overrust_workshop::sim::scenario::Scenario) -> Option<T> + Sync,
+) -> Vec<T> {
+    let one = &one;
     if !threads {
         return worlds.iter().filter_map(|s| one(s)).collect();
     }

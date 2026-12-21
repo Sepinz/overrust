@@ -435,19 +435,10 @@ impl Watch {
         (w(c[0], c[1]), w(c[2], c[3]))
     }
 
-    /// Counts a check that evaluated `values` values, under the model and
-    /// its strict variant, if they would have made it; records it as the
-    /// instance's previous check. `world` is the players, who has left and
-    /// who is a bot, and how many of the first players are not yet seated.
-    pub(crate) fn check(
-        &mut self,
-        rule: usize,
-        ev: Option<u8>,
-        world: (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
-        when: (u32, u64),
-        values: u64,
-    ) -> (bool, bool) {
-        let (due, strict) = self.due(rule, ev, world, when);
+    /// Counts a check of `rule` that evaluated `values` values, under the
+    /// model and its strict variant if they would make it (`made`, from
+    /// [`Self::due`]).
+    pub(crate) fn count(&mut self, rule: usize, (due, strict): (bool, bool), values: u64) {
         if let Some(c) = self.counts.get_mut(rule) {
             if due {
                 c[0] += 1;
@@ -458,10 +449,16 @@ impl Watch {
                 c[3] += values;
             }
         }
-        (due, strict)
     }
 
-    fn due(
+    /// Whether the model and its strict variant would make a check of the
+    /// instance now; records it as the instance's previous check, and
+    /// notes the world's event state if a condition reads it. `world` is
+    /// the players, who has left and who is a bot, and how many of the
+    /// first players are not yet seated. The check's own evaluation
+    /// changes nothing this reads, so it may come before or after; it is
+    /// counted with [`Self::count`].
+    pub(crate) fn due(
         &mut self,
         rule: usize,
         ev: Option<u8>,
