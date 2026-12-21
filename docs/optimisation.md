@@ -507,11 +507,19 @@ be reordered (two to 32 conditions, none random, not disabled). A check is
 observed in full (every condition evaluated, those after a false one
 quietly) only when the strict on-change model makes it, which is decided
 before its conditions are evaluated; a program with no rule to reorder is
-not simulated at all. Every decision is the one before: the compiled
-output is byte for byte the same at the default, speed and size goals,
-with the flag and without, on the 48 corpus programs and the 79 in-repo
-programs that write output, and `accounting_neutral` checks that the
-profile's statistics of every rule it reads are the full profile's.
+not simulated at all. The rules not read are still weighed by the
+on-change model, though nothing reads the answer: the world's event state
+a check notes decides the next check of every rule, so a player who dies
+and is resurrected between two checks of a rule read makes its second one
+due only if a check in between noted the death. Every decision is the
+one before: the compiled output is byte for byte the same at the default,
+speed and size goals, with the flag and without, on the 48 corpus
+programs and the 79 in-repo programs that write output. The tests hold
+it there: `accounting_neutral` compares the profile's statistics of every
+rule it reads with the full profile's under both on-change models, with
+the rules condition ordering reads and with others (and the event state
+changed and restored between checks); `condorder` compiles the in-repo
+programs with the flag from either profile and finds the same output.
 
 Corpus compile CPU, summed over the 65 programs (17 of them refused),
 median of 5 after a warm-up, the default goal with and without the flag
@@ -519,11 +527,12 @@ interleaved:
 
 | | without the flag | with it | ratio |
 |---|---|---|---|
-| before (e2c7f231) | 3.56 s | 18.13 s | 5.1x |
-| now | 3.55 s | 15.12 s | 4.3x |
+| before (e2c7f231) | 3.48 s | 18.05 s | 5.2x |
+| now | 3.48 s | 15.03 s | 4.3x |
 
-The flag's own cost falls from 14.6 s to 11.6 s (wall time 9.6 s to
-8.3 s; peak memory about 28 MiB either way). Most of what is left is the
+The flag's own cost falls from 14.6 s to 11.6 s (wall time 9.7 s to
+8.2 s; peak memory about 28 MiB either way). Single runs at the other
+goals with the flag: speed 18.42 s to 15.27 s, size 19.70 s to 16.63 s. Most of what is left is the
 simulation itself: the same 60 s runs with no profile taken at all cost
 9.45 s (2.7x), so a profile of the whole program over 60 s cannot come
 near the default goal's compile time by bookkeeping alone; a cheaper

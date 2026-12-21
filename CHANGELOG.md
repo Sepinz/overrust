@@ -135,7 +135,7 @@ version may change the language.
   model makes it; a program with no rule to reorder is not simulated. The
   output is byte for byte the same at every goal, with the flag and
   without, on the corpus and in-repo. Corpus compile CPU with the flag,
-  summed, median of 5: 18.13 s to 15.12 s (3.55 s without it), so the
+  summed, median of 5: 18.05 s to 15.03 s (3.48 s without it), so the
   flag still costs 4.3 times the default goal's compile; 9.45 s of that
   is the 60 s simulation itself (docs/optimisation.md, "condition-order
   decides over 60 s").
