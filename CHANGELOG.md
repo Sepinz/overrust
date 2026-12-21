@@ -220,6 +220,12 @@ version may change the language.
 
 ### Fixed
 
+* **Simulator: a condition that reads a player as a point follows the
+  player.** `Distance Between(Event Player, p)` was taken as unchanged while
+  the player walked. `Has Spawned` of a player who left is False.
+* **`overrust simulate` and `overrust compare` name the rules whose event
+  never happened**, so a run that agrees because nothing ran says so. The
+  ledger of what the simulator assumes (docs/fidelity.md) gains 26 rows.
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and

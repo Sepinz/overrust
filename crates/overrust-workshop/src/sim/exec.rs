@@ -531,7 +531,7 @@ where
         let ev = t.ev;
         match ins {
             Ins::If { cond, next } => {
-                if self.eval(cond, ev).truthy() {
+                if self.eval_true(cond, ev) {
                     Next::Go(pc + 1)
                 } else {
                     Next::Go(self.branch(code, next, ev))
@@ -558,7 +558,7 @@ where
                 _ => Next::Go(head),
             },
             Ins::While { cond, end } => {
-                if self.eval(cond, ev).truthy() {
+                if self.eval_true(cond, ev) {
                     Next::Go(pc + 1)
                 } else {
                     Next::Go(end + 1)
@@ -592,7 +592,7 @@ where
         loop {
             match self.code[code][at] {
                 Ins::ElseIf { cond, next, .. } => {
-                    if self.eval(cond, ev).truthy() {
+                    if self.eval_true(cond, ev) {
                         return at + 1;
                     }
                     at = next;
@@ -639,6 +639,7 @@ where
         // (p9-left-writes.ow, 2026-12-13: an observation, `var.leaver-for`).
         let leaver = matches!(player, Some(Value::Player(p)) if self.is_leaver(*p));
         let v = self.for_var(player, var).to_num();
+        let (stop_at, step_at) = (stop, step);
         let stop = self.eval(stop, ev).to_num();
         let step = self.eval(step, ev).to_num();
         // A step of 0 counts up: `For(i, 0, 3, 0)` runs for ever (check F1,
@@ -646,6 +647,12 @@ where
         if leaver {
             self.rely_leaver_for(player);
             return end + 1;
+        }
+        if !self.constant(stop_at) || !self.constant(step_at) {
+            self.rely(super::fidelity::FOR_REEVALUATES.dep());
+        }
+        if v != stop && super::fidelity::near_equal(v, stop) {
+            self.rely(super::fidelity::FOR_BAND.dep());
         }
         let go = if step >= 0.0 { v < stop } else { v > stop };
         if go { head + 1 } else { end + 1 }
@@ -659,6 +666,7 @@ where
             Some(&e) => s.eval(e, ev),
             None => Value::Null,
         };
+        let arg_true = |s: &mut Self, i: usize| args.get(i).is_some_and(|&e| s.eval_true(e, ev));
         if id == a.wait {
             let secs = arg(self, 0).to_num();
             let w = match arg(self, 1) {
@@ -673,8 +681,11 @@ where
             let secs = arg(self, 1).to_num();
             let cond = args.first().copied();
             if let Some(cond) = cond
-                && !self.eval(cond, ev).truthy()
+                && !self.eval_true(cond, ev)
             {
+                if !self.waits_for_joins(cond) {
+                    self.rely(super::fidelity::WAIT_UNTIL.dep());
+                }
                 let deadline = self.tick + wait_ticks(secs);
                 return Next::Wait(1, Wait::Until { cond, deadline });
             }
@@ -684,7 +695,7 @@ where
             return Next::Abort;
         }
         if id == a.abort_if {
-            return if arg(self, 0).truthy() {
+            return if arg_true(self, 0) {
                 Next::Abort
             } else {
                 Next::Go(pc + 1)
@@ -702,7 +713,7 @@ where
             return Next::Restart;
         }
         if id == a.loop_if {
-            return if arg(self, 0).truthy() {
+            return if arg_true(self, 0) {
                 Next::Restart
             } else {
                 Next::Go(pc + 1)
@@ -720,8 +731,11 @@ where
             let (go, n) = if id == a.skip {
                 (true, arg(self, 0).to_num())
             } else {
-                (arg(self, 0).truthy(), arg(self, 1).to_num())
+                (arg_true(self, 0), arg(self, 1).to_num())
             };
+            if go && (n < 0.0 || n.fract() != 0.0) {
+                self.rely(super::fidelity::SKIP_COUNT.dep());
+            }
             let n = if go { n.max(0.0) as usize } else { 0 };
             // A skip past the end ends the rule; a huge count must not wrap.
             return Next::Go(pc.saturating_add(1).saturating_add(n));
@@ -930,7 +944,11 @@ where
                     let mut i = super::eval::fractional_index(raw);
                     if raw == -1.0 {
                         // Element 0 is written (arrays.ow Q8a, 2026-12-13).
-                        self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE.dep());
+                        self.rely(if m {
+                            super::fidelity::ARRAY_NEGATIVE_MODIFY.dep()
+                        } else {
+                            super::fidelity::ARRAY_NEGATIVE_WRITE.dep()
+                        });
                         i = 0.0;
                     } else if i < 0.0 {
                         self.rely(super::fidelity::ARRAY_NEGATIVE_WRITE_OTHER.dep());
@@ -1003,8 +1021,12 @@ where
             10 => {
                 let n = old.items().len() as u64;
                 self.count_proposed(|u| u.array_length += n);
-                let i = v.to_num().floor();
+                let raw = v.to_num();
+                let i = raw.floor();
                 let mut items = old.items().as_ref().clone();
+                if raw != i || i < 0.0 || i >= items.len() as f64 {
+                    self.rely(super::fidelity::ARRAY_REMOVE_INDEX.dep());
+                }
                 if i >= 0.0 && (i as usize) < items.len() {
                     items.remove(i as usize);
                 }
@@ -1023,7 +1045,8 @@ pub(crate) enum Next {
     Abort,
 }
 
-/// Server ticks a wait lasts: at least one.
+/// Server ticks a wait lasts: at least one (`sched.wait-length`, an
+/// assumption no run records, as nearly every one would).
 fn wait_ticks(secs: f64) -> u32 {
     let t = (secs / TICK - 1e-6).ceil();
     if t.is_finite() {

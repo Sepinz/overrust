@@ -99,7 +99,7 @@ impl Script {
     /// others wait for the next tick, in order, so a rule that does not
     /// wait runs once for each (a rule still running drops them, check
     /// T13 of `verify/events.ovr`).
-    pub(crate) fn next_delivery(&mut self) {
+    pub(crate) fn next_delivery(&mut self) -> bool {
         let mut now: Vec<Fired> = Vec::new();
         let mut later = Vec::new();
         for f in std::mem::take(&mut self.queue) {
@@ -114,6 +114,7 @@ impl Script {
         }
         self.delivering = now;
         self.queue = later;
+        !self.queue.is_empty()
     }
 }
 
@@ -431,6 +432,9 @@ where
         if dealt > 0.0 {
             self.held.dealt(victim, by);
         }
+        if dealt > 0.0 && by.is_none() {
+            self.rely(super::fidelity::DAMAGE_NULL.dep());
+        }
         let Some(a) = by.filter(|_| dealt > 0.0) else {
             return;
         };
@@ -555,6 +559,7 @@ where
                 let team = variant(&arg(1)).unwrap_or(0) as u8;
                 let slot = arg(2).to_num();
                 for k in present(self, players(&arg(0))) {
+                    self.rely(super::fidelity::MOVE_TO_TEAM.dep());
                     self.move_to_team(k, team, slot);
                 }
             }
@@ -567,6 +572,7 @@ where
                 }
             }
             Act::SetTeamScore | Act::AddTeamScore => {
+                self.rely(super::fidelity::TEAM_SCORE_ACTIONS.dep());
                 let team = variant(&arg(0)).unwrap_or(0) as usize;
                 let n = arg(1).to_num();
                 // Teams 1 and 2 (0 means both).
@@ -618,6 +624,7 @@ where
     /// A dummy bot in `team` (`0`: the team with fewer players) and `slot`
     /// (negative: the first free one), if that slot is free.
     fn create_bot(&mut self, hero: u16, team: u8, slot: f64, pos: [f64; 3]) {
+        let named = matches!(team, 1 | 2) && slot >= 0.0;
         let count = |s: &Self, t: u8| {
             (0..s.world.len())
                 .filter(|&k| s.world[k].team == t && !s.is_gone(k))
@@ -641,6 +648,9 @@ where
         } else {
             None
         };
+        if !named || slot.is_none() {
+            self.rely(super::fidelity::BOT_SLOT.dep());
+        }
         let Some(slot) = slot else { return };
         let k = self.world.len();
         if k >= 255 {

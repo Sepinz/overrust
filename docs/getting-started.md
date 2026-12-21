@@ -160,6 +160,9 @@ an event for each every few seconds and no deaths (this default world is
 not `skirmish`, in which a player dies every 10 s). `--scenario NAME` runs
 one named world instead (`skirmish`, `duel`, `full`, `brawl`, `bots`); a
 list is an error, as `simulate` runs one world.
+Rules whose event never happened in the run (nobody leaves the default
+world, so a `Player Left Match` rule never runs there) are named in a note
+on standard error, by `compare` too: the run says nothing about them.
 `cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
 (`--scenario` picks others), for 60 s each (`--seconds`): long enough to
 leave a warmup. If a run ends while a rule is still in a wait it began at
@@ -202,7 +205,7 @@ Walkable Position, progress bars, player state re-issues, array copies and bots 
 intervals for them hold 0 (the one for `Start Rule` is mostly negative, which
 is a misfit). One **known underestimate**: a condition on `Distance Between`
 whose inputs do not change is charged nothing, and in game 50 such rules added
-3 to 7 load; the report counts a program's rules of that form. The table is a draft (chi2/dof 2.8; the bar is 2), and the
+3 to 7 load; the report counts a program's rules of that form. A condition that gives a player as a point (`Distance Between(Event Player, p)`) is charged every check by this table only: the registered `on change` counts miss that the player walks, and stay so to keep figures comparable (`cond.unchanged` in [fidelity.md](fidelity.md)). The table is a draft (chi2/dof 2.8; the bar is 2), and the
 tick budget (`sched.tick-budget`, 100,000 units of an action 1 and a value
 0.25) stays in the registered units: it has no fit yet, because no closure
 has been tied to a measured amount of work.
