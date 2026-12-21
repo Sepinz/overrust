@@ -911,7 +911,14 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
     /// ([`profile_model`]).
     weigh: ConditionModel,
-    patterns: Vec<BTreeMap<u32, u64>>,
+    /// By rule, each combination of condition results seen and how often
+    /// ([`Profile::patterns`]), in the order first seen: a rule has few,
+    /// and a list is quicker to count into than a map.
+    patterns: Vec<Vec<(u32, u64)>>,
+    /// By rule: no one reads its condition statistics or patterns
+    /// ([`profile_conditions`]), so its checks are made as outside a
+    /// profile, and not recorded. Empty: every rule's are read.
+    unread: Vec<bool>,
     quiet: bool,
     /// Values evaluated, counted or quiet.
     evaluated: u64,
@@ -1072,30 +1079,38 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
 /// empty. The run counts no work classes and keeps no entity to
 /// re-evaluate: accounting the run does not depend on
 /// (`tests/accounting_neutral.rs`), and most of a long profile's time in a
-/// mode with many re-evaluated texts. The condition statistics, patterns
-/// and outcome's stop are [`profile_model`]'s.
+/// mode with many re-evaluated texts. Only the rules `read` names are
+/// recorded: the others' statistics are zero and their patterns empty, and
+/// their conditions are checked as outside a profile (stopping at the first
+/// false one) and not weighed under `model`. The condition statistics and
+/// patterns of the rules read, and the outcome's stop, are
+/// [`profile_model`]'s.
 pub fn profile_conditions(
     prog: &Program,
     cfg: &Config,
     model: ConditionModel,
+    read: &[bool],
 ) -> (Outcome, Profile) {
     let mut sim = Sim::<false>::new(prog, cfg);
     sim.watch_conditions();
     sim.weigh = model;
     // After the watch, which only an accounting run sets up.
     sim.account = false;
+    sim.unread = (0..prog.rules.len())
+        .map(|r| !read.get(r).copied().unwrap_or(false))
+        .collect();
     sim.cond_stats = Some(
         prog.rules
             .iter()
             .map(|r| vec![CondStat::default(); r.conditions.len()])
             .collect(),
     );
-    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.patterns = vec![Vec::new(); prog.rules.len()];
     sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let prof = Profile {
         conditions: sim.cond_stats.take().unwrap_or_default(),
-        patterns: std::mem::take(&mut sim.patterns),
+        patterns: sim.patterns_seen(),
         seconds: f64::from(sim.tick + 1) * TICK,
         parked: std::mem::take(&mut sim.parked),
         ..Profile::default()
@@ -1131,7 +1146,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
             .map(|r| vec![CondStat::default(); r.conditions.len()])
             .collect(),
     );
-    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
+    sim.patterns = vec![Vec::new(); prog.rules.len()];
     sim.log_effects = false;
     sim.run_ticks(cfg, None);
     let p = sim.profile.take().unwrap_or_default();
@@ -1139,7 +1154,7 @@ fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
     let v = sim.entry_values.take().unwrap_or_default();
     let values = sim.per_rule(v);
     let conditions = sim.cond_stats.take().unwrap_or_default();
-    let patterns = std::mem::take(&mut sim.patterns);
+    let patterns = sim.patterns_seen();
     let seconds = f64::from(sim.tick + 1) * TICK;
     let prof = Profile {
         low: counts.clone(),
@@ -1682,6 +1697,7 @@ where
             seen_out: false,
             weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
+            unread: Vec::new(),
             quiet: false,
             evaluated: 0,
             code_rule: Vec::new(),
@@ -2379,7 +2395,27 @@ where
         }
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
-        let (ok, seen) = if self.cond_stats.is_none() {
+        let unread = self.unread.get(rule).copied().unwrap_or(false);
+        // Whether the on-change models would make this check is decided
+        // before the conditions are evaluated: nothing they do changes what
+        // it reads (variables written, the world's event state, the tick
+        // and the effects made). An unread rule's check is weighed by
+        // nothing: the watch's state for it is its own, and the event state
+        // it may note, the next check that reads it notes the same
+        // (`Watch::due`).
+        let watched = !unread && self.watch.as_deref().is_some_and(|w| !w.always(rule));
+        let (due, strict) = if watched {
+            self.on_change_weigh(rule, ev)
+        } else {
+            (true, true)
+        };
+        let made = match self.weigh {
+            ConditionModel::EveryTick => true,
+            ConditionModel::OnChange => due,
+            ConditionModel::OnChangeStrict => strict,
+        };
+        // A profile observes only the checks it records.
+        let (ok, seen) = if self.cond_stats.is_none() || unread || !made {
             let mut all = conds.iter().enumerate();
             let ok = all.all(|(i, &c)| self.condition(rule, i, c, ev));
             (ok, None)
@@ -2387,24 +2423,16 @@ where
             let (ok, seen) = self.observed_conditions(rule, conds, ev);
             (ok, Some(seen))
         };
-        let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
-            self.on_change_check(rule, ev, self.cost.condition_values - before)
-        } else {
-            (true, true)
-        };
+        let values = self.cost.condition_values - before;
+        if watched && let Some(w) = self.watch.as_deref_mut() {
+            w.count(rule, (due, strict), values);
+        }
         if strict && self.series.is_some() {
             self.tick_strict.checks += 1;
-            self.tick_strict.values += self.cost.condition_values - before;
+            self.tick_strict.values += values;
         }
-        let made = match self.weigh {
-            ConditionModel::EveryTick => true,
-            ConditionModel::OnChange => due,
-            ConditionModel::OnChangeStrict => strict,
-        };
         if let Some(seen) = seen {
-            if made {
-                self.record_conditions(rule, conds.len(), &seen);
-            }
+            self.record_conditions(rule, conds.len(), &seen);
             self.seen_pool = seen;
             #[cfg(debug_assertions)]
             {
@@ -2416,16 +2444,16 @@ where
         ok
     }
 
-    /// Counts a check under the on-change models when they would make it;
-    /// whether each would.
-    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) -> (bool, bool) {
+    /// Whether the on-change models would make a check of the instance now
+    /// (`Watch::weigh`).
+    fn on_change_weigh(&mut self, rule: usize, ev: Option<u8>) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
             return (true, true);
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
         let when = (self.tick, self.effects_made);
-        w.check(
+        w.weigh(
             rule,
             ev,
             (
@@ -2435,7 +2463,6 @@ where
                 self.seated..self.present,
             ),
             when,
-            values,
         )
     }
 
@@ -2499,8 +2526,19 @@ where
         if n <= 32
             && let Some(m) = self.patterns.get_mut(rule)
         {
-            *m.entry(mask).or_insert(0) += 1;
+            match m.iter_mut().find(|(k, _)| *k == mask) {
+                Some((_, count)) => *count += 1,
+                None => m.push((mask, 1)),
+            }
         }
+    }
+
+    /// The patterns recorded, as [`Profile::patterns`].
+    fn patterns_seen(&mut self) -> Vec<BTreeMap<u32, u64>> {
+        std::mem::take(&mut self.patterns)
+            .into_iter()
+            .map(|m| m.into_iter().collect())
+            .collect()
     }
 
     /// Per-action-list counts by rule index.

@@ -103,14 +103,15 @@ fn reorderable(p: &Program, ri: usize) -> bool {
 ///   left out, as every profile-guided decision leaves it: the order must
 ///   pay in the others. With every run stopped, nothing moves.
 pub(crate) fn run(prog: &mut Program, worlds: &[&'static Scenario]) {
-    // With no rule to reorder, the profile could change nothing.
-    if !(0..prog.rules.len()).any(|ri| reorderable(prog, ri))
-        || !crate::late::whole_affordable(prog)
-    {
+    // Only the rules that may be reordered are profiled; with none, the
+    // profile could change nothing.
+    let read: Vec<bool> = (0..prog.rules.len())
+        .map(|ri| reorderable(prog, ri))
+        .collect();
+    if !read.contains(&true) || !crate::late::whole_affordable(prog) {
         return;
     }
-    let model = Some(ConditionModel::OnChangeStrict);
-    let ps = crate::profile_scenarios(prog, worlds, true, model, true, crate::late::LONGEST);
+    let ps = crate::condition_profiles(prog, worlds, ConditionModel::OnChangeStrict, &read);
     order_conditions(prog, &ps);
 }
 
