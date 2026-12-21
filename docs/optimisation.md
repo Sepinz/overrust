@@ -171,6 +171,61 @@ the simulator against the unoptimised program), the generator and differential s
 size` mode, and the property test in `src/outline/mod.rs`, which outlines
 random programs, inlines the calls back and requires the original.
 
+### Hoisting is weighed after outlining
+
+Hoisting runs before outlining and prices a move by the elements of the
+rule it is made in. Under `--goal size` that could make the output larger
+than not hoisting: copies of a sequence in several rules that hoisting
+rewrites in some of them only (a value hoisted where it is read again
+after the sequence) no longer match, and outlining makes smaller
+subroutines of them, or none. The F1 study found 4 corpus programs larger
+hoisted than not (+45, +9, +45 and +57 elements); `examples/flagship`
+was 29 elements larger (2,966 against 2,937).
+
+Since Phase III, `--goal size` finishes the program three ways when
+hoisting moved anything: hoisted before outlining (as before), not
+hoisted, and hoisted after outlining (the hoisting pass run again on the
+outlined program, so it also sees the outlined subroutines). Each is
+finished as the output is (temporaries forwarded, array functions nested
+out, `Skip If`, long numbers split) and the one with the fewest elements
+is kept; a variant that cannot be finished (no global variable left for a
+temporary) is kept only if no other can, and a tie keeps the earlier, in
+that order. Hoisting therefore never makes a size build larger than
+`--no-opt=hoist`. The cost is one more outlining run of the program at
+size. The default and speed goals do not outline and are unchanged
+(`fewest_hoisted` in `src/lib.rs`).
+
+Measured (2026-12-22, against dev fad61e8b; work as `overrust cost`
+meters it at 60 s, on-change-strict, an action 1 and a value a quarter,
+summed over the default scenarios, rated where no scenario of either
+build clipped):
+
+| 48 corpus programs, `--goal size` | before | after | `--no-opt=hoist` |
+|---|---|---|---|
+| elements | 557,199 | 556,018 (-1,181, -0.21%) | 565,600 |
+| global variables used | 2,209 | 2,193 | 2,079 |
+| programs larger than `--no-opt=hoist` | 4 | 0 | |
+| work, summed (46 rated) | | -0.165% | |
+
+The four programs the study named are now 4,654 to 4,499, 9,398 to
+9,375, 4,654 to 4,499 and 15,552 to 15,467 elements, each smaller than
+without hoisting (4,609, 9,389, 4,609, 15,495). 29 programs change, none
+is larger; hoisting after outlining is kept in all 29, hoisting first in
+the other 19, and not hoisting in none. Work falls in 17 of the changed
+programs (by up to 2.02%) and rises in 7: by 0.49% and 0.51% in two
+programs that outline 23 more sequences (more calls), and by at most
+0.002% in five. Every changed output behaves as before in `overrust
+compare` (10 s, all scenarios). In the repository, `examples/flagship`
+goes from 2,966 to 2,902 elements and `examples/streaks.ovr` from 100 to
+97, both with less work; nothing else changes, and the default and speed
+goals' outputs are byte for byte what they were, on the corpus and in the
+repository.
+
+Tests: `tests/hoist_size.rs` (a program where hoisting first broke a
+repeated sequence, one where hoisting after outlining keeps both
+savings, one where hoisting alone pays, and every example compiled with
+and without hoisting).
+
 ## `--goal size` writes the shorter forms (P1b steps 2 and 3)
 
 Besides outlining, `--goal size` runs two rewrites that each save elements

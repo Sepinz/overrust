@@ -220,6 +220,21 @@ version may change the language.
 
 ### Fixed
 
+* **Under `--goal size`, hoisting no longer makes a program larger.**
+  Hoisting ran before outlining and priced its moves rule by rule; a value
+  hoisted in some copies of a repeated sequence only kept outlining from
+  merging them, and 4 corpus programs (and `examples/flagship`, by 29
+  elements) were larger hoisted than with `--no-opt=hoist`. The size goal
+  now also finishes the program without hoisting, and with hoisting after
+  outlining, and keeps the smallest. On the 48 corpus programs the size
+  goal is 1,181 elements smaller (557,199 to 556,018), 29 programs change
+  and none grows, none is larger than without hoisting, and the work
+  summed over 46 programs falls 0.165% (two programs do about 0.5% more,
+  from more outlined calls). The flagship goes from 2,966 to 2,902
+  elements. Compiling at size costs one more outlining run. Default and
+  speed outputs are unchanged (docs/optimisation.md, "Hoisting is weighed
+  after outlining").
+
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
