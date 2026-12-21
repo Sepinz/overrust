@@ -1082,7 +1082,9 @@ pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Ou
 /// mode with many re-evaluated texts. Only the rules `read` names are
 /// recorded: the others' statistics are zero and their patterns empty, and
 /// their conditions are checked as outside a profile (stopping at the first
-/// false one) and not weighed under `model`. The condition statistics and
+/// false one), though still weighed under `model`, whose notes of the
+/// world decide the checks of the rules read. So are a read rule's checks
+/// that `model` does not make. The condition statistics and
 /// patterns of the rules read, and the outcome's stop, are
 /// [`profile_model`]'s.
 pub fn profile_conditions(
@@ -2399,11 +2401,12 @@ where
         // Whether the on-change models would make this check is decided
         // before the conditions are evaluated: nothing they do changes what
         // it reads (variables written, the world's event state, the tick
-        // and the effects made). An unread rule's check is weighed by
-        // nothing: the watch's state for it is its own, and the event state
-        // it may note, the next check that reads it notes the same
-        // (`Watch::due`).
-        let watched = !unread && self.watch.as_deref().is_some_and(|w| !w.always(rule));
+        // and the effects made). An unread rule's check is weighed too,
+        // though nothing reads the answer: the world's event state it notes
+        // (`Watch::due`) decides other rules' checks. A state changed and
+        // changed back between two checks of a rule is a change if a check
+        // in between noted it.
+        let watched = self.watch.as_deref().is_some_and(|w| !w.always(rule));
         let (due, strict) = if watched {
             self.on_change_weigh(rule, ev)
         } else {
@@ -2445,7 +2448,7 @@ where
     }
 
     /// Whether the on-change models would make a check of the instance now
-    /// (`Watch::weigh`).
+    /// (`Watch::due`).
     fn on_change_weigh(&mut self, rule: usize, ev: Option<u8>) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
             return (true, true);
@@ -2453,7 +2456,7 @@ where
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
         let when = (self.tick, self.effects_made);
-        w.weigh(
+        w.due(
             rule,
             ev,
             (

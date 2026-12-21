@@ -70,8 +70,8 @@ pub fn suggestions(p: &Program, profiles: &[Profile]) -> Vec<Reorder> {
 
 /// Whether rule `ri`'s conditions may be put in another order: two to 32
 /// of them (a pattern has a bit for each), none drawing random values, in
-/// a rule that is not disabled.
-fn reorderable(p: &Program, ri: usize) -> bool {
+/// a rule that is not disabled. Only these rules' profiles are read.
+pub fn reorderable(p: &Program, ri: usize) -> bool {
     let r = &p.rules[ri];
     (2..=32).contains(&r.conditions.len())
         && !r.disabled
@@ -103,6 +103,10 @@ fn reorderable(p: &Program, ri: usize) -> bool {
 ///   left out, as every profile-guided decision leaves it: the order must
 ///   pay in the others. With every run stopped, nothing moves.
 pub(crate) fn run(prog: &mut Program, worlds: &[&'static Scenario]) {
+    #[cfg(test)]
+    if tests::FULL_PROFILE.load(std::sync::atomic::Ordering::SeqCst) {
+        return run_on_full_profile(prog, worlds);
+    }
     // Only the rules that may be reordered are profiled; with none, the
     // profile could change nothing.
     let read: Vec<bool> = (0..prog.rules.len())
@@ -112,6 +116,19 @@ pub(crate) fn run(prog: &mut Program, worlds: &[&'static Scenario]) {
         return;
     }
     let ps = crate::condition_profiles(prog, worlds, ConditionModel::OnChangeStrict, &read);
+    order_conditions(prog, &ps);
+}
+
+/// [`run`] as it was before its profile was cut to what it reads: every
+/// rule profiled with everything the simulator counts. The reference the
+/// tests hold the cheaper profile to.
+#[cfg(test)]
+fn run_on_full_profile(prog: &mut Program, worlds: &[&'static Scenario]) {
+    if !crate::late::whole_affordable(prog) {
+        return;
+    }
+    let model = Some(ConditionModel::OnChangeStrict);
+    let ps = crate::profile_scenarios(prog, worlds, true, model, false, crate::late::LONGEST);
     order_conditions(prog, &ps);
 }
 
@@ -241,6 +258,10 @@ mod tests {
     use overrust_workshop::sim::scenario::ScenarioSet;
     use overrust_workshop::sim::{CondStat, scenario::SCENARIOS};
     use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Makes [`run`] take the full profile ([`run_on_full_profile`]).
+    pub(super) static FULL_PROFILE: AtomicBool = AtomicBool::new(false);
 
     fn prof(stats: &[(u64, u64, u64)], pats: &[(u32, u64)]) -> Profile {
         Profile {
@@ -365,5 +386,53 @@ mod tests {
         }
         // The test would pass vacuously if the model changed nothing.
         assert!(!fewer.is_empty(), "the strict model skipped no check");
+    }
+
+    /// The output of `--experimental condition-order` is the same whether
+    /// it decides from the full profile or from the condition profile it
+    /// takes (`sim::profile_conditions`), on the in-repo programs; and the
+    /// flag moves some condition, so the comparison is not vacuous.
+    #[test]
+    fn the_condition_profile_decides_as_the_full_profile() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        for dir in ["../../examples", "../../verify", "../../bench/modes/koth"] {
+            let rd = std::fs::read_dir(root.join(dir)).expect("in-repo programs");
+            files.extend(
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|e| e == "ovr")),
+            );
+        }
+        files.sort();
+        let flag = || Options {
+            experimental: crate::experimental::Experimental {
+                condition_order: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (mut compared, mut moved, mut bad) = (0, 0, Vec::new());
+        for f in &files {
+            let src = std::fs::read_to_string(f).unwrap().replace("\r\n", "\n");
+            let name = f.file_name().unwrap().to_string_lossy().into_owned();
+            let Some(cheap) = compile_str(&name, &src, flag()).0.output else {
+                continue;
+            };
+            FULL_PROFILE.store(true, Ordering::SeqCst);
+            let full = compile_str(&name, &src, flag()).0.output;
+            FULL_PROFILE.store(false, Ordering::SeqCst);
+            let plain = compile_str(&name, &src, Options::default()).0.output;
+            compared += 1;
+            if full.as_deref() != Some(cheap.as_str()) {
+                bad.push(name.clone());
+            }
+            if plain.as_deref() != Some(cheap.as_str()) {
+                moved += 1;
+            }
+        }
+        assert!(compared >= 10, "only {compared} programs compiled");
+        assert!(moved > 0, "the flag changed no program");
+        assert!(bad.is_empty(), "the profiles decide otherwise: {bad:?}");
     }
 }
