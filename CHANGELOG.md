@@ -136,7 +136,8 @@ version may change the language.
   output is byte for byte the same at every goal, with the flag and
   without, on the corpus and in-repo. Corpus compile CPU with the flag,
   summed, median of 5: 18.05 s to 15.03 s (3.48 s without it), so the
-  flag still costs 4.3 times the default goal's compile; 9.45 s of that
+  flag still costs 4.3 times the default goal's compile (5.0 times on an
+  idle machine, from 6.1); 9.45 s of that
   is the 60 s simulation itself (docs/optimisation.md, "condition-order
   decides over 60 s").
 - `--goal size` puts elements first and may add work, with no bound for a

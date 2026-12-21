@@ -530,6 +530,11 @@ interleaved:
 | before (e2c7f231) | 3.48 s | 18.05 s | 5.2x |
 | now | 3.48 s | 15.03 s | 4.3x |
 
+On an idle machine (an independent run, same method) the default goal
+took 2.87 s and the flag 17.48 s before and 14.30 s now (-18.2%; wall
+time 8.79 s to 7.52 s), so the ratio is 6.1x before and 5.0x now: the
+ratio depends on the machine's load, the saving does not.
+
 The flag's own cost falls from 14.6 s to 11.6 s (wall time 9.7 s to
 8.2 s; peak memory about 28 MiB either way). Single runs at the other
 goals with the flag: speed 18.42 s to 15.27 s, size 19.70 s to 16.63 s. Most of what is left is the
