@@ -107,6 +107,24 @@ fn hazards() -> Vec<(&'static str, String, usize, (u16, u16), &'static str)> {
             "trust_loops",
         ),
         (
+            "live across Damage (not read with a waiting rule)",
+            global(&format!(
+                "Global.a = 1; Damage(All Players(All Teams), Null, 10); {MSG_A}"
+            )) + B_RULE,
+            G,
+            (0, 1),
+            "trust_unread",
+        ),
+        (
+            "live across Heal (not read with a waiting rule)",
+            global(&format!(
+                "Global.a = 1; Heal(All Players(All Teams), Null, 10); {MSG_A}"
+            )) + B_RULE,
+            G,
+            (0, 1),
+            "trust_unread",
+        ),
+        (
             "read by a condition",
             global(&format!("Global.a = 1; {MSG_A}"))
                 + "rule(\"c\") { event { Ongoing - Global; } conditions { Global.a == 1; } actions { Small Message(All Players(All Teams), 1); } }\n"
@@ -398,7 +416,7 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
     }
     // A new action is a yield until it is read: the lists change only
     // with a reading, and this count with them.
-    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 12);
+    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 10);
     for (_, group) in STUDY_GROUPS {
         for name in *group {
             assert!(catalog().action_by_ident(name).is_some(), "{name}");
@@ -408,6 +426,8 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
     for unread in [
         "teleport",
         "respawn",
+        "damage",
+        "heal",
         "resurrect",
         "apply_impulse",
         "set_player_score",

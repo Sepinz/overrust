@@ -197,37 +197,26 @@ pub const CONTROL: &[&str] = &[
 /// nor in [`CONTROL`] is a yield**, a new catalog action included, until a
 /// reading puts it here.
 ///
-/// Two kinds of reason. A reading in game that no other rule ran between
-/// the action and the next one. These read only the very next action:
-/// relying on them further along a stretch is an inference that E04's
-/// "after 30" column is to support. Or an argument that no rule condition
+/// Two kinds of reason. A reading in game that a rule already waiting to
+/// run did not run between the action and the next one ([`P7`]: one trial
+/// that read only the next action, so relying on it further along a
+/// stretch is an inference that E04's "after 30" column is to support).
+/// `Damage` and `Heal` are yields: A1 watched only their own events, which
+/// arrive a tick late anyway, and p7 E's had a null source; E04 I7 and I8
+/// read them with the host as the source. Or an argument that no rule condition
 /// or event can read anything the action changes: no Workshop value reads
 /// a message, the objective description, the Inspector's log or a played
 /// (not created) effect, and none of them is an entity that
 /// `Last Created Entity`, `Last Text ID` or a count reads.
+/// The p7-entity-facts reading behind the entries that cite it.
+const P7: &str = "p7-entity-facts.ow E (2026-12-13; the bot's join and leave, a Text Count trigger): one trial, a rule waiting on e_armed throughout, the next action only";
+
 pub const NO_YIELD: &[(&str, &str)] = &[
-    (
-        "damage",
-        "verify.ovr A1 (2026-11-28; by a bot and by the host)",
-    ),
-    (
-        "heal",
-        "verify.ovr A1 (2026-11-28; by a bot and by the host)",
-    ),
-    ("kill", "verify.ovr A1; p7-entity-facts.ow E (2026-12-13)"),
-    ("set_status", "p7-entity-facts.ow E (2026-12-13)"),
-    (
-        "create_dummy_bot",
-        "p7-entity-facts.ow E (2026-12-13), the bot's join",
-    ),
-    (
-        "destroy_dummy_bot",
-        "p7-entity-facts.ow E (2026-12-13), the bot's leave",
-    ),
-    (
-        "create_hud_text",
-        "p7-entity-facts.ow E (2026-12-13), with a Text Count trigger",
-    ),
+    ("kill", P7),
+    ("set_status", P7),
+    ("create_dummy_bot", P7),
+    ("destroy_dummy_bot", P7),
+    ("create_hud_text", P7),
     (
         "big_message",
         "no value reads a message; it creates no entity",
@@ -252,7 +241,13 @@ pub const NO_YIELD: &[(&str, &str)] = &[
 pub const STUDY_GROUPS: &[(&str, &[&str])] = &[
     (
         "e04_actions",
-        &["teleport", "respawn", "move_player_to_team"],
+        &[
+            "damage",
+            "heal",
+            "teleport",
+            "respawn",
+            "move_player_to_team",
+        ],
     ),
     (
         "e04_effects",

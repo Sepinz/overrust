@@ -1,12 +1,11 @@
 # F1a variable pool: what the E04 readings decide
 
 Status: plan, not run. A mapping sheet, not a paste: the readings come
-from Session 2's hand-written `e04-interleave.ow`
-(C:/OverRust-durable/evidence/phase3-sitting-next/pastes/; its 14 cases,
-C1 and I1 to I14, as Session 2 lists them; the sha256 is Session 2's to
-give, the earlier 12-row file was
-`1ba716e52c11826e670ee4b859f846e9db9f4d119bc07d4094c29db9703c314f`).
-Session 1 writes no paste for this sitting:
+from Session 2's hand-written
+C:/OverRust-durable/evidence/phase3-sitting-next/pastes/e04-interleave.ow
+(C1 and I1 to I14, as Session 2 numbers them; its sha256 is the one in
+Session 2's spec/experiments.json, not repeated here because the paste may
+still change). Session 1 writes no paste for this sitting:
 its own probe outline (VP1 to VP5) is paused, and the labels VP1, ...
 stay free for a later sitting. "F1a" in this file's name is the roadmap
 item; the 2026-12-12 reading of that name is unrelated.
@@ -22,17 +21,21 @@ yield is the question E04 reads:
   yield (`varpool::yields`, tested by
   `the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted`).
 * **`CONTROL`**: variable writes and control actions, never a yield.
-* **`NO_YIELD`**: actions with a reading (A1 of 2026-11-28:
-  `Damage`, `Heal`, `Kill`, a write that makes a condition true;
-  p7-entity-facts E of 2026-12-13, `sched.no-interleaving`: `Set Status`,
-  `Create HUD Text` with a `Text Count` trigger, `Kill`, a bot's join and
-  leave), and five actions nothing in a condition or event can read:
+* **`NO_YIELD`**: actions read with a rule already waiting to run
+  (p7-entity-facts E of 2026-12-13, `sched.no-interleaving`, a rule
+  waiting on `e_armed` throughout: `Kill`, `Set Status`, `Create HUD Text`
+  with a `Text Count` trigger, a bot's creation and destruction; one
+  trial, the next action only), and five actions nothing in a condition or event can read:
   `Big Message`, `Small Message`, `Play Effect` (creates no entity),
   `Set Objective Description`, `Log To Inspector`. Effects, beams, icons,
   in-world texts, progress bars and every destroy are yields until read.
-* **A1 and p7 E read only the very next action.** Relying on them for a
-  value live further along a stretch is an inference; E04's "after 30"
-  column is what supports it.
+* **`Damage` and `Heal` are yields** until E04 I7 and I8 read them. A1
+  (verify/verify.ovr) watched only each action's own event, which arrives
+  a tick late anyway, with no other rule waiting; p7 E's `Damage` and
+  `Heal` had a null source and may have done nothing. Neither is cited.
+* **p7 E (and A1 for a write that makes a condition true) read only the
+  very next action.** Relying on them for a value live further along a
+  stretch is an inference; E04's "after 30" column is what supports it.
 * **Loops**: nothing named in a loop that does not wait in every pass is
   pooled (`TRUST_WAIT_FREE_LOOPS = false`).
 
@@ -51,10 +54,11 @@ the trigger did not fire, and the row says nothing (inconclusive).
 | I3 | a write, then a loop of 300 turns with no wait | loops of at most 300 turns only; nothing bounds a loop's turns at compile time | `TRUST_WAIT_FREE_LOOPS` stays false; no change | no change to the pool; hoisting and the default temporaries in such loops are reviewed | everything named in a loop that does not wait in every pass |
 | I4 | a write, then 100 actions in a row | stretches of at least 100 actions with a value live across them | no change; longer stretches rest on inference (open decision below) | **the pool is unsound and stops** | |
 | I5 | a player-variable write that makes a player rule's condition true | player-variable writes are no yield | no change | **the pool is unsound and stops** | |
-| I6 to I13 | one action each (`Teleport`, `Damage`, `Heal`, `Kill` by the host, `Respawn`, `Move Player To Team`, `Create Effect` read by `Last Created Entity` and by `Entity Count`, as Session 2 numbers them) | each action by itself, nothing else | the action goes on `NO_YIELD` with the row and date as its reason (for `Damage`, `Heal`, `Kill`: stays); the effect rows lift `create_effect` and, only if the row reads them, beams, icons and destroys | the action is a yield (for `Damage`, `Heal`, `Kill`: taken off `NO_YIELD`); for the effect rows, every effect, beam and icon action stays a yield | every other action without a row |
+| I6 to I13 | one action each (`Teleport`, `Damage`, `Heal`, `Kill` by the host, `Respawn`, `Move Player To Team`, `Create Effect` read by `Last Created Entity` and by `Entity Count`, as Session 2 numbers them), in two groups: "own rule" (a rule on the action's own event or state) and "waiting flag" (a rule already waiting to run when the action happens: the real yield test) | each action by itself, nothing else | pass = both groups start `0 0` and the waiting group ends in `1`: the action goes on `NO_YIELD` with the row and date as its reason (`Kill` stays, now with two readings); the effect rows lift `create_effect` only, beams, icons and destroys stay yields | anything else: the action is a yield (`Kill` taken off `NO_YIELD`, and p7 E is reviewed); for the effect rows, every effect, beam and icon action stays a yield. A waiting group that never ends in `1` is inconclusive: no change | every other action without a row |
 | I14 | two rules on the same player, each writing a player variable between waits | sharing a player slot between rules of one player | no change | **the pool is unsound and stops** | |
 
-What each yield group costs is in `stats --json` (`merged_trusting_e04_actions`,
+What each yield group costs is in `stats --json` (`merged_trusting_e04_actions`
+counts `Damage`, `Heal`, `Teleport`, `Respawn`, `Move Player To Team`;
 `merged_trusting_e04_effects`, `merged_trusting_texts`), and the corpus
 figures are in the F1a section of `docs/design/f1-variable-sharing.md`.
 
@@ -84,7 +88,7 @@ Whatever E04 reads, the pool never shares a variable that is:
 ## Open for the owner
 
 * **Stretch length (I4) and distance from the trigger.** A pass reads
-  100 actions in a row, and A1 and p7 E read only the next action after a
+  100 actions in a row, and p7 E reads only the next action after a
   trigger. The pool (like the default shared temporaries) has no bound on
   a stretch's length or on how far past an allowed action a value lives.
   Whether to add one is a decision for after the sitting.
