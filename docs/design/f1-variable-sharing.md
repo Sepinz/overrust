@@ -1,6 +1,7 @@
 # F1: explicit variable sharing — study and design
 
-Status: study and design, nothing implemented. Branch `phase3/f1-study`,
+Status: study and design; F1a implemented behind `--experimental
+var-pool` (section 9), F1b not. Branch `phase3/f1-study`,
 from `phase3/dev` `fad61e8b`. Roadmap item F1 in
 [phase3.md](phase3.md) ("an author declaration, for example state scoped
 to a phase or enum value, that the compiler checks and the simulator
@@ -454,3 +455,144 @@ global vars     97 / 128 (12 shared temporaries, 3 hoisted, 9 in the scratch poo
   [--goal size]` and `var_origins - <output>`.
 * OverPy pairs: a script over Session 2's meter files (`measure-rc6`,
   `measure-size2a246`) run by `corpus_run.py run`.
+
+## 9. F1a: the variable pool (`--experimental var-pool`)
+
+Status: implemented on `phase3/f1-study` (`varpool/`), experimental and
+off by default. Output without the flag is byte for byte what it was at
+every goal (measured below). Not run in test builds (`overrust test`),
+debugger builds, stitched modes or `autosub` trials.
+
+### Soundness rules
+
+The pool runs on the final IR of each goal, after every other pass but
+`Skip If`. A variable is a **candidate** unless one of these refuses it:
+
+1. It is read by a rule condition, by `Wait Until`, by an action that
+   keeps re-evaluating its arguments (HUD and in-world texts, progress
+   bars, effects, beams, icons, `Chase`, `Start ...` actions), or named
+   bare (anywhere but as the target of a `Set`/`Modify`).
+2. It is a `For` counter.
+3. It is named in a `left` rule, anything such a rule calls, a disabled
+   rule, action or condition, or any rule the reader lost.
+4. Its index is fixed by the source (`#[index(n)]`, `globalvar x N`).
+5. It is named in a body with `Skip`, `Skip If`, raw control actions, or
+   `Break`/`Continue` outside a loop: the whole body is refused.
+6. It is named in a loop that does not wait in every pass (no enabled
+   `Wait` or `Wait Until` directly in its body), while
+   `TRUST_WAIT_FREE_LOOPS` is false.
+7. A player variable counts only on `Event Player`; one read or written on
+   any other player, or in a rule that may run with no event player
+   (global rules and the subroutines they call), is refused.
+
+Liveness is computed backwards per rule and per subroutine, loops to a
+fixpoint (`Break` to the loop exit, `Continue` to the head, `Abort` and
+`Loop` end the path). Of the candidates, a variable is then refused if:
+
+8. it is live at the entry of a rule or subroutine (read before written:
+   another rule's value, a default 0, the state a rule starts in);
+9. it is live across a **yield**: `Wait`, `Wait Until`, `Call
+   Subroutine`, `Start Rule`, `Loop`, `Loop If`, or any action not on the
+   allow-lists (`CONTROL`: writes and control; `NO_YIELD`: actions read
+   in game, and five no value can read). A new catalog action is a yield;
+10. it is read in a loop while live at the loop's head (carried by the
+    back-edge).
+
+Two candidates **interfere** when one is written while the other is live.
+Candidates of one scope (globals; player variables) are coloured
+greedily, lowest slot first; each group of two or more becomes one slot
+named `_poolN` (a name not already used), and the other members' names
+go.
+
+### The evidence for `NO_YIELD`
+
+* E04 (Session 2's hand-written `e04-interleave.ow`, read 2026-12-21 on
+  build 2.26.0.1 - 156318.1; three rounds, one host, one bot, one build):
+  `Damage`, `Heal` (both with the host as source), `Kill`, `Teleport`,
+  `Respawn`, `Create Effect` read "0 0 1" for a rule on the action's own
+  event and for a rule already waiting to run. `Move Player To Team` was
+  inconclusive and stays a yield. I1 (a write), I2 (a call), I4 (100
+  actions in a row), I5 and I14 (player variables) read "0 0 1": the
+  premise holds. I3 read one wait-free loop of 300 turns, so rule 6 stays.
+* p7-entity-facts E (2026-12-13; one trial, the next action only):
+  `Set Status`, `Create HUD Text`, creating and destroying a dummy bot.
+* No value reads them: `Big Message`, `Small Message`, `Play Effect`,
+  `Set Objective Description`, `Log To Inspector`.
+
+Every reading covers only a short stretch after the action; relying on it
+further along a stretch is an inference. A1 (verify/verify.ovr) is cited
+for nothing: it watched only each action's own event, which arrives a
+tick late anyway.
+
+### What an author loses
+
+The pool merges author variables only when the program never reads their
+value before writing it in the same stretch: in practice, mostly
+variables the program writes and never reads (a last winner kept for
+tests, a text id never destroyed). For those variables, in a pasted
+program built with the flag:
+
+* the Inspector shows the slot as `_poolN`, not by the author's name;
+* the value left after the rule ends is not kept (another member may
+  overwrite it), so the Inspector and in-game watches by name lose it;
+* `overrust test` and the debugger build without the pool, so tests,
+  watches and source maps there are unchanged.
+
+`stats --variables` and `stats --json` (`var_pool`) list each shared
+slot and every name it holds; `merged_temps_only` counts what pooling the
+compiler's own variables alone would save.
+
+### Measured (2026-12-22, `016a45fc` + `60893566`, simulated, not timing)
+
+Corpus: 65 programs, 48 compile (the other 17 fail at every goal, with
+and without the flag). In-repo: 145 OverRust and OverPy files that
+compile (examples, tests/behaviour, bench, verify, the sketches).
+
+| | default | speed | size |
+|---|---|---|---|
+| corpus globals used, off / on | 2,277 / 2,270 | 2,262 / 2,253 | 2,282 / 2,271 |
+| corpus player variables, off / on | 2,743 / 2,714 | 2,743 / 2,714 | 2,743 / 2,714 |
+| corpus programs changed | 9 | 10 | 9 |
+| corpus programs over 100 / 120 / 126 globals (off = on) | 9 / 8 / 4 | 9 / 8 / 4 | 9 / 8 / 4 |
+| corpus programs over 100 / 120 / 126 player vars (off = on) | 17 / 5 / 1 | 17 / 5 / 1 | 17 / 5 / 1 |
+| in-repo globals, off / on | 2,376 / 2,187 | 2,302 / 2,133 | 2,357 / 2,218 |
+| in-repo player variables, off / on | 177 / 174 | 177 / 174 | 176 / 172 |
+| in-repo files changed | 59 | 54 | 54 |
+
+Elements, subroutines and simulated work (60 s per scenario, summed) are
+unchanged at every goal, in the corpus and in-repo. `overrust compare
+--seconds 60 --scenario all,bots` finds no difference between the output
+with and without the flag for any of the 48 corpus programs or 145
+in-repo files at any goal. No output with the flag uses more of anything.
+
+Savings by kind (slots merged away):
+
+| | default | speed | size |
+|---|---|---|---|
+| corpus, compiler temporaries only (globals / player) | 0 / 0 | 0 / 0 | 0 / 0 |
+| corpus, with author variables | 7 / 29 | 9 / 29 | 11 / 29 |
+| in-repo, compiler temporaries only | 38 / 2 | 25 / 2 | 32 / 3 |
+| in-repo, with author variables | 189 / 3 | 169 / 3 | 139 / 4 |
+
+The corpus is OverPy: every variable it names is the author's, and no
+two of OverRust's own temporaries (the hoists) in it were found to share.
+
+What the refusals cost (merged if the yield or rule were lifted):
+
+| | default | speed | size |
+|---|---|---|---|
+| corpus, every unread action trusted (globals / player) | 8 / 29 | 10 / 29 | 12 / 29 |
+| corpus, wait-free loops trusted | 8 / 45 | 10 / 45 | 12 / 45 |
+| corpus, `Move Player To Team`, other effects, texts trusted | +0 each | +0 each | +0 each |
+| in-repo, every unread action trusted | 192 / 3 | 172 / 3 | 141 / 4 |
+| in-repo, wait-free loops trusted | 216 / 4 | 193 / 3 | 162 / 4 |
+| in-repo, texts trusted | 190 / 3 | 170 / 3 | 140 / 4 |
+
+The rule on wait-free loops costs most: 16 player variables in the corpus
+and 27 globals in-repo at the default goal. The pool brings no corpus
+program under 100, 120 or 126 of either kind; the largest single saving
+is 8 player variables (45 to 37). The study's estimate (section 4) of
+at least 98 globals and 151 player variables was an upper bound with
+looser rules: this pool, with the yields above, takes 7 to 11 and 29.
+
+Compile time and memory: not measured yet (owed, on a quiet machine).

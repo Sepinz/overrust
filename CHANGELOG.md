@@ -9,6 +9,19 @@ version may change the language.
 
 ### Added
 
+* **`--experimental var-pool`: variables that are only temporaries share
+  a slot** (F1a). Off by default; without it the output is unchanged at
+  every goal. Two global or player variables share when every read of
+  each follows its write in the same stretch with no yield between, and
+  their values never overlap. A yield is `Wait`, `Wait Until`, `Call
+  Subroutine`, `Start Rule`, `Loop`, a loop back-edge, or any action not
+  read in game (E04 of 2026-12-21 read `Damage`, `Heal`, `Kill`,
+  `Teleport`, `Respawn` and `Create Effect`); loops that may not wait,
+  conditions, re-evaluated values, `left` rules and pinned slots are
+  refused. Shared slots are named `_poolN`; `stats` counts them and lists
+  their members, and test and debugger builds do not pool. On the corpus:
+  7 to 11 globals and 29 player variables fewer, no element or work
+  change, and `compare` finds no difference (docs/optimisation.md).
 * **A `match` and an `if let` can produce a struct or an enum value.**
   `p = match k { 0 => P { a: 1, b: 2 }, _ => P { a: 3, b: 4 } };`, an
   `if let Some(x) = o { .. } else { .. }` and a `match` on an enum with

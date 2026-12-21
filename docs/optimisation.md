@@ -988,3 +988,35 @@ load experiment O10.
 The action is added to debug builds too (debug information never changes
 the output), so with this flag the Inspector records nothing while you
 debug in game. Leave the flag off for a debugging session.
+
+## `var-pool` (F1a), experimental
+
+`--experimental var-pool` gives one Workshop slot to variables that are
+only ever temporaries and whose values never overlap: hoist and nesting
+temporaries, pooled locals, and the author's own variables when the
+program never reads them before writing them in the same stretch. It runs
+last (before `Skip If`) at every goal, and not in test or debugger
+builds. Without the flag the output is byte for byte what it was.
+
+A variable shares only if, in every rule and subroutine, it is written
+before it is read with no yield in between: no `Wait`, `Wait Until`,
+`Call Subroutine`, `Start Rule`, `Loop`, loop back-edge, and no action
+that has not been read in game not to let another rule run (an
+allow-list; E04 of 2026-12-21 read `Damage`, `Heal`, `Kill`, `Teleport`,
+`Respawn` and `Create Effect`). Nothing read by a condition or
+re-evaluation, nothing in a `left` rule, a loop that may not wait, a
+body that jumps by counting, or a pinned slot; player variables only on
+the event player of a player rule. The full rules and the evidence are in
+[the design note](design/f1-variable-sharing.md#9-f1a-the-variable-pool---experimental-var-pool).
+
+A merged slot is named `_poolN`. A merged author variable loses its name
+in the Inspector and its value after the rule ends; `stats --variables`
+lists what each slot holds.
+
+Measured (2026-12-22): elements, subroutines and simulated work do not
+change. The 48 corpus programs use 7 to 11 fewer globals (by goal) and
+29 fewer player variables in 9 or 10 programs; none falls under 100, 120
+or 126. In-repo, 139 to 189 fewer globals in 54 to 59 of 145 files,
+mostly author variables the program writes and never reads. `compare`
+finds no difference anywhere. It stays experimental: the savings are
+small, and the readings behind its allow-list are one build's.
