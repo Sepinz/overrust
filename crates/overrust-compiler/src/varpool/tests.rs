@@ -107,18 +107,18 @@ fn hazards() -> Vec<(&'static str, String, usize, (u16, u16), &'static str)> {
             "trust_loops",
         ),
         (
-            "live across Damage (not read with a waiting rule)",
+            "live across Move Player To Team (E04 I11 inconclusive)",
             global(&format!(
-                "Global.a = 1; Damage(All Players(All Teams), Null, 10); {MSG_A}"
+                "Global.a = 1; Move Player to Team(All Players(All Teams), Team 2, -1); {MSG_A}"
             )) + B_RULE,
             G,
             (0, 1),
             "trust_unread",
         ),
         (
-            "live across Heal (not read with a waiting rule)",
+            "live across Create Beam Effect (not read)",
             global(&format!(
-                "Global.a = 1; Heal(All Players(All Teams), Null, 10); {MSG_A}"
+                "Global.a = 1; Create Beam Effect(All Players(All Teams), Grapple Beam, Vector(0, 0, 0), Vector(1, 0, 0), Color(White), None); {MSG_A}"
             )) + B_RULE,
             G,
             (0, 1),
@@ -401,12 +401,18 @@ fn run_rewrites_the_slots_and_drops_the_names() {
 /// keeps the pair a temporary.
 #[test]
 fn measured_actions_are_no_yield() {
-    let r = sound(
-        &(global(&format!(
-            "Global.a = 1; Kill(All Players(All Teams), Null); {MSG_A}"
-        )) + B_RULE),
-    );
-    assert!(share(&r, G, 0, 1), "{r:?}");
+    for action in [
+        "Kill(All Players(All Teams), Null)",
+        "Damage(All Players(All Teams), Host Player, 10)",
+        "Heal(All Players(All Teams), Host Player, 10)",
+        "Teleport(All Players(All Teams), Vector(0, 0, 0))",
+        "Respawn(All Players(All Teams))",
+        "Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, None)",
+        "Set Status(All Players(All Teams), Null, Hacked, 1)",
+    ] {
+        let r = sound(&(global(&format!("Global.a = 1; {action}; {MSG_A}")) + B_RULE));
+        assert!(share(&r, G, 0, 1), "{action}: {r:?}");
+    }
 }
 
 #[test]
@@ -416,7 +422,7 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
     }
     // A new action is a yield until it is read: the lists change only
     // with a reading, and this count with them.
-    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 10);
+    assert_eq!(CONTROL.len() + NO_YIELD.len(), 23 + 15);
     for (_, group) in STUDY_GROUPS {
         for name in *group {
             assert!(catalog().action_by_ident(name).is_some(), "{name}");
@@ -424,11 +430,9 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
         }
     }
     for unread in [
-        "teleport",
-        "respawn",
-        "damage",
-        "heal",
         "resurrect",
+        "move_player_to_team",
+        "create_beam_effect",
         "apply_impulse",
         "set_player_score",
         "start_damage_over_time",
@@ -436,7 +440,6 @@ fn the_allow_lists_name_catalog_actions_and_nothing_else_is_trusted() {
         "wait",
         "call_subroutine",
         "some_action_added_later",
-        "create_effect",
         "create_in_world_text",
         "destroy_hud_text",
     ] {

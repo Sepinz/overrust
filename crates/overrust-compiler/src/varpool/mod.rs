@@ -193,26 +193,49 @@ pub const CONTROL: &[&str] = &[
     "modify_player_var_at_index",
 ];
 
+/// The E04 reading (Session 2's e04-interleave.ow, 2026-12-21, game build
+/// 2.26.0.1 - 156318.1; sitting-2026-12-21 NOTES.md and shot
+/// 8-e04-stage99.png): three rounds, one host, one bot, one build.
+pub const E04: &str =
+    "e04-interleave.ow (2026-12-21, build 2.26.0.1 - 156318.1; three rounds, one host, one bot)";
+
+/// The p7-entity-facts reading behind the entries that cite it.
+const P7: &str = "p7-entity-facts.ow E (2026-12-13; the bot's join and leave, a Text Count trigger): one trial, a rule waiting on e_armed throughout, the next action only";
+
 /// The other actions that are no yield, and why. **Every action not here
 /// nor in [`CONTROL`] is a yield**, a new catalog action included, until a
 /// reading puts it here.
 ///
 /// Two kinds of reason. A reading in game that a rule already waiting to
-/// run did not run between the action and the next one ([`P7`]: one trial
-/// that read only the next action, so relying on it further along a
-/// stretch is an inference that E04's "after 30" column is to support).
-/// `Damage` and `Heal` are yields: A1 watched only their own events, which
-/// arrive a tick late anyway, and p7 E's had a null source; E04 I7 and I8
-/// read them with the host as the source. Or an argument that no rule condition
-/// or event can read anything the action changes: no Workshop value reads
-/// a message, the objective description, the Inspector's log or a played
-/// (not created) effect, and none of them is an entity that
-/// `Last Created Entity`, `Last Text ID` or a count reads.
-/// The p7-entity-facts reading behind the entries that cite it.
-const P7: &str = "p7-entity-facts.ow E (2026-12-13; the bot's join and leave, a Text Count trigger): one trial, a rule waiting on e_armed throughout, the next action only";
-
+/// run did not run between the action and the next one, or an argument
+/// that no rule condition or event can read anything the action changes
+/// (no Workshop value reads a message, the objective description, the
+/// Inspector's log or a played, not created, effect, and none of them is an
+/// entity that `Last Created Entity`, `Last Text ID` or a count reads).
+///
+/// The readings and their limits:
+/// * [`E04`]: three rounds, one host and one bot, one game build. Each row
+///   read "0 0 1" for a rule on the action's own event or state and for a
+///   rule already waiting to run. `Move Player To Team` (I11) was
+///   inconclusive (the move probably did nothing) and stays a yield.
+/// * [`P7`]: one trial, the next action only.
+///
+/// Both read only a short stretch after the action (E04 I4 reads 100
+/// actions in a row): relying on them further along is an inference. A1
+/// (verify/verify.ovr) is cited for nothing here: it watched only each
+/// action's own event, which arrives a tick late anyway, with no rule
+/// waiting. Effects other than `Create Effect`, beams, icons, in-world
+/// texts, progress bars and every destroy were not read and are yields.
 pub const NO_YIELD: &[(&str, &str)] = &[
-    ("kill", P7),
+    ("damage", "E04 I7: 0 0 1 | 0 0 1, the host as the source"),
+    ("heal", "E04 I8: 0 0 1 | 0 0 1, the host as the source"),
+    ("kill", "E04 I9: 0 0 1 | 0 0 1; also p7-entity-facts.ow E"),
+    ("teleport", "E04 I6: 0 0 1 | 0 0 1"),
+    ("respawn", "E04 I10: 0 0 1 | 0 0 1"),
+    (
+        "create_effect",
+        "E04 I12 (Last Created Entity), I13 (Entity Count): 0 0 1 | 0 0 1",
+    ),
     ("set_status", P7),
     ("create_dummy_bot", P7),
     ("destroy_dummy_bot", P7),
@@ -239,20 +262,10 @@ pub const NO_YIELD: &[(&str, &str)] = &[
 /// Groups of yields that one planned reading could lift, for the study of
 /// what each costs (`stats --json`): `(name, actions)`.
 pub const STUDY_GROUPS: &[(&str, &[&str])] = &[
+    ("e04_inconclusive", &["move_player_to_team"]),
     (
-        "e04_actions",
+        "effects",
         &[
-            "damage",
-            "heal",
-            "teleport",
-            "respawn",
-            "move_player_to_team",
-        ],
-    ),
-    (
-        "e04_effects",
-        &[
-            "create_effect",
             "create_beam_effect",
             "create_icon",
             "destroy_effect",
@@ -280,9 +293,10 @@ pub const STUDY_GROUPS: &[(&str, &[&str])] = &[
 ];
 
 /// Whether a loop with no wait in every pass runs without another rule
-/// between its passes or actions. Not read in game: E04 I3 reads a loop of
-/// 300 turns, which would cover only loops of at most that many, so this
-/// stays false whatever I3 reads (docs/qualification/plans/f1a-var-pool.md).
+/// between its passes or actions. E04 I3 read one wait-free loop of 300
+/// turns ("0 0 1"; [`E04`]), which says nothing of longer loops, and no
+/// loop's turns are bounded at compile time: so this stays false
+/// (docs/qualification/plans/f1a-var-pool.md).
 pub const TRUST_WAIT_FREE_LOOPS: bool = false;
 
 /// Whether action `ident` may let another rule run before the next one.

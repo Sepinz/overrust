@@ -160,7 +160,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     ),
     (
         "var-pool",
-        "F1a probes",
+        "E04 (2026-12-21)",
         "share one slot between global or player variables that are only temporaries, where their lifetimes provably never overlap",
     ),
 ];
@@ -265,7 +265,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "var-pool",
-        "Gives one slot to variables (hoist and nesting temporaries, pooled locals, the author's own) that are only ever temporaries: every read follows a write in the same rule run with no wait, wait-until, subroutine call, Start Rule, `Loop` or loop back-edge in between, nothing reads them by re-evaluation (conditions, HUDs, effects, Chase, Wait Until) or in a `left` rule, and player variables only on Event Player in player rules. Slots whose values never overlap share. Rests on the premise the shared temporaries already rest on: no other rule runs between two actions of a rule with no wait between them, even when an action (Damage, Kill, Start Rule, a condition turning true) sets another rule off (A1, `sched.no-interleaving`, measured). The probes of the pool itself (docs/qualification/plans/f1a-var-pool.md) are not yet run. Not in test or debugger builds; a merged slot keeps the name of its lowest member (`stats --variables` lists the others).",
+        "Gives one slot to variables (hoist and nesting temporaries, pooled locals, the author's own) that are only ever temporaries: every read follows a write in the same rule run, and nothing is live across a yield. Yields: Wait, Wait Until, Call Subroutine, Start Rule, `Loop`, a loop back-edge, and every action not read in game (an allow-list: Damage, Heal, Kill, Teleport, Respawn and Create Effect from E04 of 2026-12-21, three rounds, one host, one bot, one build; Set Status, Create HUD Text and dummy bots from p7-entity-facts E, one trial; five display actions nothing can read). Nothing named in a loop that does not wait in every pass is pooled. Nothing read by re-evaluation (conditions, HUDs, effects, Chase, Wait Until), in a `left` rule, pinned or in disabled code; player variables only on Event Player in player rules. Not in test or debugger builds. A merged slot is named `_poolN`: the author's names of merged variables leave the Inspector (`stats --variables` lists them).",
     ),
 ];
 

@@ -1,6 +1,6 @@
 # F1a variable pool: what the E04 readings decide
 
-Status: plan, not run. A mapping sheet, not a paste: the readings come
+Status: read in game 2026-12-21 (see "Readings" below). A mapping sheet, not a paste: the readings come
 from Session 2's hand-written
 C:/OverRust-durable/evidence/phase3-sitting-next/pastes/e04-interleave.ow
 (C1 and I1 to I14, as Session 2 numbers them; its sha256 is the one in
@@ -39,6 +39,39 @@ yield is the question E04 reads:
 * **Loops**: nothing named in a loop that does not wait in every pass is
   pooled (`TRUST_WAIT_FREE_LOOPS = false`).
 
+## Readings (2026-12-21)
+
+E04 was read in game on build 2.26.0.1 - 156318.1: three rounds, one host,
+one bot, one build; every control held. Evidence (read-only):
+C:/OverRust-durable/evidence/sitting-2026-12-21/shots/8-e04-stage99.png and
+NOTES.md there; values checked by the coordinator.
+
+| Row | Read | Outcome | Change in varpool (commit after e527e954) |
+|---|---|---|---|
+| C1 | held | instrument works | none |
+| I1 global write | 0 0 1 | pass | none: the premise stands |
+| I2 Call Subroutine | 0 0 1 | pass | none (calls stay yields in the pool); the default-output assumption stands |
+| I3 a 300-turn wait-free loop | 0 0 1 | pass, for that loop only | none: `TRUST_WAIT_FREE_LOOPS` stays false |
+| I4 100 actions in a row | 0 0 1 | pass | none |
+| I5 another player's variable | 0 0 1 | pass | none |
+| I14 the host's own variable | 0 0 1 | pass | none |
+| I6 Teleport | 0 0 1 \| 0 0 1 | pass | `teleport` on `NO_YIELD` |
+| I7 Damage (host source) | 0 0 1 \| 0 0 1 | pass | `damage` on `NO_YIELD` |
+| I8 Heal (host source) | 0 0 1 \| 0 0 1 | pass | `heal` on `NO_YIELD` |
+| I9 Kill | 0 0 1 \| 0 0 1 | pass | `kill` stays, now cites E04 I9 |
+| I10 Respawn | 0 0 1 \| 0 0 1 | pass | `respawn` on `NO_YIELD` |
+| I11 Move Player To Team | 0 0 0 \| 0 0 1 | inconclusive (the move probably did nothing) | stays a yield |
+| I12, I13 Create Effect (Last Created Entity, Entity Count) | 0 0 1 \| 0 0 1 | pass | `create_effect` on `NO_YIELD`; beams, icons, other effects and every destroy stay yields |
+
+`Set Status`, `Create HUD Text` and the dummy-bot actions keep p7 E as
+their source (one trial, next action only). In-world texts and progress
+bars were not read and stay yields. The limits of the reading (three
+rounds, one host, one bot, one build, stretches of at most 100 actions
+read) are stated in the code next to `E04`.
+
+The table below is the plan as written before the sitting; the outcomes
+above follow it.
+
 ## Rows
 
 "In between" is the expected `0`; "later" is `1 or more`. A row "passes"
@@ -57,10 +90,11 @@ the trigger did not fire, and the row says nothing (inconclusive).
 | I6 to I13 | one action each (`Teleport`, `Damage`, `Heal`, `Kill` by the host, `Respawn`, `Move Player To Team`, `Create Effect` read by `Last Created Entity` and by `Entity Count`, as Session 2 numbers them), in two groups: "own rule" (a rule on the action's own event or state) and "waiting flag" (a rule already waiting to run when the action happens: the real yield test) | each action by itself, nothing else | pass = both groups start `0 0` and the waiting group ends in `1`: the action goes on `NO_YIELD` with the row and date as its reason (`Kill` stays, now with two readings); the effect rows lift `create_effect` only, beams, icons and destroys stay yields | anything else: the action is a yield (`Kill` taken off `NO_YIELD`, and p7 E is reviewed); for the effect rows, every effect, beam and icon action stays a yield. A waiting group that never ends in `1` is inconclusive: no change | every other action without a row |
 | I14 | two rules on the same player, each writing a player variable between waits | sharing a player slot between rules of one player | no change | **the pool is unsound and stops** | |
 
-What each yield group costs is in `stats --json` (`merged_trusting_e04_actions`
-counts `Damage`, `Heal`, `Teleport`, `Respawn`, `Move Player To Team`;
-`merged_trusting_e04_effects`, `merged_trusting_texts`), and the corpus
-figures are in the F1a section of `docs/design/f1-variable-sharing.md`.
+What each remaining yield group costs is in `stats --json`
+(`merged_trusting_e04_inconclusive`: `Move Player To Team`;
+`merged_trusting_effects`: beams, icons, effect and icon destroys;
+`merged_trusting_texts`), and the corpus figures are in the F1a section of
+`docs/design/f1-variable-sharing.md`.
 
 A fail either withdraws the pool or makes it share less, never more; a
 pass adds only the one action read to `NO_YIELD`, with the reading's id
