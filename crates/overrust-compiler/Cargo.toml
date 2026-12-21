@@ -19,5 +19,9 @@ research = []
 name = "size_work"
 required-features = ["research"]
 
+[[example]]
+name = "var_origins"
+required-features = ["research"]
+
 [lints]
 workspace = true

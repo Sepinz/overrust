@@ -120,6 +120,27 @@ pub fn analyse(p: &Program) -> Written {
     w
 }
 
+/// The global and player slots enabled code names: the sets whose sizes
+/// are [`analyse`]'s `used` counts. Research only (F1's variable study
+/// tells compiler-made slots from the author's); `stats` reports counts.
+#[must_use]
+pub fn used_slots(p: &Program) -> (BTreeSet<u16>, BTreeSet<u16>) {
+    let none = RuleReading::default();
+    let mut seen = Seen::default();
+    for (i, r) in p.rules.iter().enumerate() {
+        if r.disabled {
+            continue;
+        }
+        let reading = p.reading.rules.get(i).unwrap_or(&none);
+        for &cond in &r.conditions {
+            seen.expr(p, cond);
+        }
+        seen.stmts(p, &r.actions);
+        seen.stmts(p, &reading.lost);
+    }
+    (seen.globals, seen.players)
+}
+
 fn distinct(slots: &[u16]) -> u32 {
     slots.iter().collect::<BTreeSet<_>>().len() as u32
 }
@@ -243,5 +264,25 @@ impl Seen {
             }
             Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn used_slots_are_the_used_counts() {
+        let src = "variables { global: 0: a 1: b 2: c player: 0: p 1: q }\n\
+            rule(\"r\") { event { Ongoing - Global; } conditions { Global.a == 1; } actions { Global.c = 2; Event Player.q = Global.a; } }\n\
+            disabled rule(\"d\") { event { Ongoing - Global; } actions { Global.b = 1; Event Player.p = 1; } }\n";
+        let mut d = overrust_syntax::Diagnostics::new();
+        let p = crate::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let (g, pl) = used_slots(&p);
+        let w = analyse(&p);
+        assert_eq!(g.into_iter().collect::<Vec<_>>(), vec![0, 2]);
+        assert_eq!(pl.into_iter().collect::<Vec<_>>(), vec![1]);
+        assert_eq!((w.globals.used, w.players.used), (2, 1));
     }
 }
