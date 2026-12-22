@@ -81,15 +81,17 @@ below. How this release was checked:
   result passed by the rule itself was refused.
   **The help of W0106 led there**: for a subroutine that both player and
   global rules run, it said to mark it `#[subroutine(player)]`. It now says
-  to read the values before the wait, or to give the global rules a
+  to finish with the values before the wait, or to give the global rules a
   subroutine of their own. If you followed the old advice, check that mode.
   *Programs refused from now on:* those where a global rule can reach a
   `#[subroutine(player)]` that keeps a value there, also where the call is
-  never reached at run time. *Ways out:* write `#[subroutine]`, which keeps
+  never reached at run time or the value is never used. *Ways out:* write `#[subroutine]`, which keeps
   the values in global variables; or give the global rules a subroutine of
   their own; or run it from player rules only. One that keeps nothing on the
-  player still compiles, and disabled rules and calls do not count. rc.1 to
-  rc.6 do this. (That the values read 0 is what the simulator does; it was
+  player still compiles, and disabled rules and calls do not count. A
+  `player` variable that such a subroutine reads by its bare name, or
+  `event_player()` in it, still reads 0 without a message. rc.1 to rc.6 do
+  this. (That the values read 0 is what the simulator does; it was
   not read in game. docs/language.md, Functions.)
 
 ### Fixed: OverPy

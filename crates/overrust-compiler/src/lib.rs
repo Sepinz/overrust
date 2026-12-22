@@ -115,7 +115,7 @@ pub struct Options {
     /// nothing it records changes the output.
     pub account: bool,
     /// A build only looked at, never given out (`explain`'s baselines, the
-    /// editor's unoptimised costs, `simulate --no-opt`): a value kept on
+    /// editor's unoptimised costs, `simulate` and `explain` with `--no-opt`): a value kept on
     /// an event player there is none of is a warning in it
     /// ([`leftcheck::global_rules`]), since the build given out may have no
     /// variable for it. `compile --no-opt` is given out.
@@ -560,7 +560,7 @@ fn compile_full(
     }
     timings.optimize = t.elapsed();
 
-    leftcheck::global_rules(&lowered, opts.unshipped, &mut diags);
+    leftcheck::global_rules(&lowered, &opts, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {

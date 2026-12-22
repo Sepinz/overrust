@@ -213,3 +213,18 @@ fn callers_that_have_a_player_or_a_copy_run() {
         "-1",
     );
 }
+
+/// What is kept is judged, not whether a 0 in it would be noticed: such a
+/// program worked, and is refused (docs/qualification/v1.0.0-rc.7.md).
+#[test]
+fn a_result_nobody_uses_is_still_kept() {
+    refused(
+        "#[subroutine(player)] fn show() -> Number {
+             if feed > 100 { return 1; }
+             seen = feed;
+             return 3;
+         }
+         rule \"g\" { wait(1); show(); }",
+        &["`show`", "\"g\""],
+    );
+}

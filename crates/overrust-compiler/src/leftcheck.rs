@@ -83,7 +83,7 @@ const NAMED: usize = 4;
 /// optimiser took away is not kept, so a build that is only looked at
 /// (`unshipped`: `explain`'s baselines, `simulate --no-opt`) may keep what
 /// the real one does not: there it is a warning.
-pub fn global_rules(l: &Lowered, unshipped: bool, diags: &mut Diagnostics) {
+pub fn global_rules(l: &Lowered, opts: &crate::Options, diags: &mut Diagnostics) {
     let uses = kept_and_run(l);
     let mut runs: HashMap<SubIdx, Vec<usize>> = HashMap::new();
     for (i, r) in l.rules.iter().enumerate() {
@@ -117,9 +117,11 @@ pub fn global_rules(l: &Lowered, unshipped: bool, diags: &mut Diagnostics) {
     }
     for (owner, by) in found {
         let mut d = no_event_player(l, owner, &by);
-        if unshipped {
+        if opts.unshipped {
             d.severity = Severity::Warning;
-            d = d.with_note("this build is not the one `compile` gives: `overrust check` says whether that one keeps them too");
+        }
+        if opts.unshipped || !opts.optimize || !opts.passes.off().is_empty() {
+            d = d.with_note("this build leaves optimisations out, so more locals have a variable: `overrust check` without `--no-opt` says whether the normal build keeps them too");
         }
         diags.push(d);
     }
