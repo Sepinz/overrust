@@ -185,6 +185,13 @@ fn random_programs_debug_info_and_observer_change_nothing() {
         let (seed, text) = (*seed, text.as_str());
         let mut bad = Vec::new();
         for (label, opts) in common::modes() {
+            // The variable pool does not run in debug builds (its slots
+            // would hide the names the debugger shows): there the output
+            // differs by design, and tests/var_pool.rs checks that a debug
+            // build is the build without the pool.
+            if opts.experimental.var_pool {
+                continue;
+            }
             let plain = compile_str("p.ovr", text, opts).0;
             let debug = compile_str(
                 "p.ovr",

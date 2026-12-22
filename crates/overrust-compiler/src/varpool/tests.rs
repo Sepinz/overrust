@@ -54,7 +54,11 @@ fn sound(rules: &str) -> Report {
 
 /// The hazards: each program, the scope and slots that must not share,
 /// and the mutant that lets the hazard through.
-fn hazards() -> Vec<(&'static str, String, usize, (u16, u16), &'static str)> {
+/// A hazard: its name, the program, the scope, the two slots that must not
+/// share, and the mutant that lets them.
+type Hazard = (&'static str, String, usize, (u16, u16), &'static str);
+
+fn hazards() -> Vec<Hazard> {
     let hud = "Create HUD Text(All Players(All Teams), Global.a, Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);";
     let effect = "Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), Global.a, Visible To Position and Radius);";
     let player_b = each(
