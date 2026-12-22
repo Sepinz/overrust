@@ -347,13 +347,18 @@ impl Lower<'_> {
         self.depth += 1;
         match &m.body {
             MacroBody::Block(b) => {
+                let mut leading = self.nested > 1;
                 for s in subst_stmts(b, &map) {
                     match s.k {
                         // Observed: used in a block of a rule, not in the
-                        // rule itself, a macro's own directive changes
-                        // nothing there; after a `do` or `switch` it holds.
-                        S::Optimizations(on) if self.nested > 1 => self.directive = Some(on),
-                        _ => self.stmt(&s, out, false),
+                        // rule itself, a directive before the macro's first
+                        // statement changes nothing there; after a `do` or
+                        // `switch` it holds.
+                        S::Optimizations(on) if leading => self.directive = Some(on),
+                        _ => {
+                            leading &= s.is_directive();
+                            self.stmt(&s, out, false);
+                        }
                     }
                 }
             }

@@ -478,9 +478,9 @@ fn the_cases_of_a_switch() {
     }
 }
 
-/// A macro's own directive holds where the macro is used directly in a rule
-/// or `def`. Used in a block it changes nothing there, and holds only after
-/// a `do` or a `switch`.
+/// A directive before a macro's first statement holds where the macro is
+/// used directly in a rule or `def`. Used in a block it changes nothing
+/// there, and holds only after a `do` or a `switch`.
 #[test]
 fn a_macros_directive_inside_a_block() {
     let up = "    xs[i] += 5";
@@ -524,6 +524,95 @@ fn a_macros_directive_inside_a_block() {
         let src = then_rule(mac, &lines);
         assert_eq!(forms_of(&src), want, "{src}");
     }
+}
+
+/// A directive after a macro's first statement holds to the end of the block
+/// that uses the macro, whichever block it is.
+#[test]
+fn a_directive_after_a_macros_first_statement() {
+    let up = "    xs[i] += 5";
+    let use_m = "    m()";
+    let m = |lines: &[&str]| {
+        let body: String = lines.iter().map(|l| format!("    {l}\n")).collect();
+        format!("macro m():\n{body}")
+    };
+    let (own, own_off) = ("    xs[i] += 5", "    #!disableOptimizations");
+    let mid = m(&[UP, D, UP]);
+    let last = m(&[UP, UP, D]);
+    let pass = m(&["pass", D, UP]);
+    let twice = m(&[D, "x = 2", D, UP]);
+    let on_again = m(&[UP, D, E, UP]);
+    let calls = m(&[AP, D, AP]);
+    let at_else = m(&["if x == 1:", own, D, "else:", own, UP]);
+    let at_body = m(&["if x == 1:", D, own, UP]);
+    let switch = m(&[
+        "switch x:",
+        "    case 1:",
+        "        #!disableOptimizations",
+        "        break",
+        UP,
+    ]);
+    let own_block = m(&["if x == 1:", own_off, own, UP]);
+    let through = format!("{mid}macro two():\n    m()\n    {UP}\n");
+    let leads = format!("{}macro two():\n    {UP}\n    m()\n    {UP}\n", m(&[D, UP]));
+    let in_if = || vec!["if x == 1:", use_m, up, UP];
+    let two_in_if = vec!["if x == 1:", "    two()", up, UP];
+    for (mac, lines, want) in [
+        (&mid, vec!["m()", UP], "MSSM"),
+        (&mid, in_if(), "MSSMM"),
+        (
+            &mid,
+            vec!["for x in range(3):", "    x = 3", use_m, up, UP],
+            "MSSMM",
+        ),
+        (&mid, vec!["do:", use_m, up, "while x == 1", UP], "MSSSM"),
+        (
+            &mid,
+            vec![
+                "switch x:",
+                "    case 1:",
+                "        m()",
+                "        xs[i] += 5",
+                "    case 2:",
+                "        xs[i] += 5",
+                UP,
+            ],
+            "MSSMSM",
+        ),
+        (&last, in_if(), "MMSMM"),
+        (&pass, in_if(), "SSMM"),
+        (&twice, in_if(), "SSMM"),
+        (&on_again, in_if(), "MMMMM"),
+        (&calls, in_if(), "MSSMM"),
+        (&at_else, vec!["m()", UP], "MSSSM"),
+        (
+            &at_else,
+            vec!["for x in range(3):", use_m, up, UP],
+            "MSSSMM",
+        ),
+        (&at_body, in_if(), "SSSMM"),
+        (&switch, in_if(), "SSMM"),
+        (&own_block, in_if(), "SMMMM"),
+        (&through, two_in_if.clone(), "MSSSMM"),
+        (&leads, two_in_if, "MMMMMM"),
+    ] {
+        let src = then_rule(mac, &lines);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+}
+
+/// A switch that does nothing still passes its directives on.
+#[test]
+fn a_directive_in_an_empty_switch_in_a_switch() {
+    let lines = [
+        "switch x:",
+        "    case 1:",
+        "        switch i:",
+        "            case 1:",
+        "                #!disableOptimizations",
+        UP,
+    ];
+    assert_eq!(forms_of(&then_rule("", &lines)), "SM");
 }
 
 /// Reading many directives takes time in proportion to their number.
