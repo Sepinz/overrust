@@ -498,6 +498,7 @@ impl<'a> Lowerer<'a> {
             reeval: false,
             pinned: true,
             removed: false,
+            counts_up: false,
             alias: None,
         });
         self.locals.len() as u32 - 1

@@ -310,6 +310,15 @@ version may change the language.
   `--experimental pack-strings` still does, in any goal.
 ### Fixed: wrong in game
 
+* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
+  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
+  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
+  at -1 gives 0 and the write goes to element 0, so the result is
+  [5, 20, 30]. The Modify is now used only where the index is proved to be
+  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
+  these, and the counter of a `for k in 0..n` whose body does not write it.
+  Any other index keeps the Set, which costs the elements of the read. An
+  unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An

@@ -40,7 +40,7 @@ rule("modify")
 		Global.n = 1 - Global.n;
 		Modify Global Variable(n, Max, 4);
 		Global.v += Vector(1, 2, 3);
-		Global.a[Global.n] += 5;
+		Global.a[Global.n] = Global.a[Global.n] + 5;
 		Event Player.p /= 2;
 		Global.a[Random Integer(0, 3)] = Global.a[Random Integer(0, 3)] + 1;
 	}
