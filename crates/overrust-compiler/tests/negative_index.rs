@@ -41,25 +41,28 @@ fn output(src: &str, opts: Options) -> String {
 }
 
 fn run(text: &str) -> Outcome {
+    run_in("skirmish", text, 200)
+}
+
+fn run_in(scenario: &str, text: &str, ticks: u32) -> Outcome {
     let mut d = Diagnostics::new();
     let p = parse_workshop(text, 0, &mut d);
     assert!(!d.has_errors(), "{:?}\n{text}", d.list);
     // Player rules start a second in.
-    simulate(&p, &by_name("skirmish").expect("scenario").config(200))
+    simulate(&p, &by_name(scenario).expect("scenario").config(ticks))
 }
 
 /// Global `name` at the end of `src`, in every mode.
 fn ends_as(src: &str, name: &str, expected: &str) {
     for (mode, opts) in every_mode() {
         let text = output(src, opts);
-        let o = run(&text);
-        let (_, v) = o
-            .globals
-            .iter()
-            .find(|(n, _)| n == name)
-            .unwrap_or_else(|| panic!("no global `{name}`:\n{text}"));
-        assert_eq!(v.to_string(), expected, "{mode}:\n{text}");
+        assert_eq!(global(&run(&text), name), expected, "{mode}:\n{text}");
     }
+}
+
+fn global(o: &Outcome, name: &str) -> String {
+    let found = o.globals.iter().find(|(n, _)| n == name);
+    found.expect("a global of that name").1.to_string()
 }
 
 /// The body of a rule over a global array and an index the compiler
@@ -185,8 +188,8 @@ fn an_index_that_is_not_negative_keeps_the_modify() {
     ends_as(&global_rule("arr[1] = arr[1] + 5;"), "arr", "{10, 25, 30}");
 }
 
-/// A local loop counter is no other rule's: it is not negative when it
-/// starts and steps so and the body does not write it.
+/// No other rule runs while the body does not wait, so the counter is not
+/// negative when it starts and steps so and the body does not write it.
 #[test]
 fn a_loop_counter_that_only_counts_up_from_0_keeps_the_modify() {
     for head in [
@@ -235,22 +238,191 @@ fn any_other_loop_counter_keeps_the_set() {
     );
 }
 
+/// Compiled in every mode, `src` keeps the Set (or uses the Modify).
+fn assert_modifies(src: &str, expected: bool) {
+    for (mode, opts) in every_mode() {
+        let out = output(src, opts);
+        assert_eq!(out.contains("] += 5"), expected, "{mode}: {src}\n{out}");
+        assert_eq!(out.contains("] = "), !expected, "{mode}: {src}\n{out}");
+    }
+}
+
+/// Every place a loop can be in, with `LOOP` for it. Their locals are
+/// global variables of one instance, global variables of every leaver,
+/// player variables, and variables of every run of a subroutine.
+const PLACES: [(&str, &str); 7] = [
+    ("global rule", "rule \"r\" { LOOP }"),
+    (
+        "each player",
+        "rule \"r\" on each_player(team: All, player: All) { LOOP }",
+    ),
+    (
+        "joined",
+        "rule \"r\" on player_joined_match(team: All, player: All) { LOOP }",
+    ),
+    (
+        "left",
+        "rule \"r\" on player_left_match(team: All, player: All) { LOOP }",
+    ),
+    (
+        "event",
+        "rule \"r\" on player_dealt_damage(team: All, player: All) { LOOP }",
+    ),
+    (
+        "inlined function",
+        "fn f() { LOOP }\nrule \"r\" { f(); }\nrule \"s\" { wait(1); f(); }",
+    ),
+    (
+        "subroutine",
+        "#[subroutine]\nfn f() { LOOP }\nrule \"r\" { f(); }\nrule \"s\" { wait(1); f(); }",
+    ),
+];
+
+fn in_place(place: &str, body: &str) -> String {
+    format!(
+        "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
+         global go: Bool = false;\n\
+         fn pause() {{ wait(0.5); }}\nfn pause_more() {{ pause(); }}\n\
+         fn nothing() {{ n += 1; }}\n\
+         #[subroutine]\nfn sub() {{ n += 1; n += 2; }}\n\
+         rule \"calls\" {{ pause_more(); nothing(); sub(); }}\n{}\n",
+        place.replace("LOOP", &format!("for k in 0..n {{ {body} }}"))
+    )
+}
+
+#[test]
+fn a_counter_whose_body_cannot_wait_keeps_the_modify_everywhere() {
+    for (name, place) in PLACES {
+        for body in [
+            "arr[k] = arr[k] + 5;",
+            "nothing(); arr[k] = arr[k] + 5;",
+            "for j in k..n { arr[j] = arr[j] + 5; }",
+            // The outer loop waits, the inner one does not.
+            "for j in 0..n { arr[j] = arr[j] + 5; } wait(1);",
+        ] {
+            eprintln!("{name}: {body}");
+            assert_modifies(&in_place(place, body), true);
+        }
+    }
+}
+
+/// While a body waits, another run of the rule or subroutine may write
+/// another of its locals where this one keeps the counter. So a body that
+/// may wait, in whatever way, proves nothing.
+#[test]
+fn a_counter_whose_body_may_wait_keeps_the_set_everywhere() {
+    for (name, place) in PLACES {
+        for body in [
+            "wait(1); arr[k] = arr[k] + 5;",
+            "arr[k] = arr[k] + 5; wait(1);",
+            "arr[k] = arr[k] + 5; (1).wait();",
+            "arr[k] = arr[k] + 5; if n > 2 { wait_until(go, 5); }",
+            "arr[k] = arr[k] + 5; go.wait_until(5);",
+            "arr[k] = arr[k] + 5; pause_more();",
+            "arr[k] = arr[k] + 5; sub();",
+            "for j in k..n { arr[j] = arr[j] + 5; } wait(1);",
+        ] {
+            eprintln!("{name}: {body}");
+            assert_modifies(&in_place(place, body), false);
+        }
+    }
+}
+
+/// The counter of a player rule is a player variable.
+#[test]
+fn a_counter_in_a_player_rule_is_read_as_one() {
+    let src = "global seen: Array<Number> = [];\nplayer arr: Array<Number> = [];\n\
+         rule \"r\" on each_player(team: All, player: All) {\n    \
+         arr = [10, 20, 30]; wait(0.1);\n    \
+         for k in 0..3 { arr[k] = arr[k] + 5; }\n    seen = arr;\n}\n";
+    for (mode, opts) in every_mode() {
+        let out = output(src, opts);
+        assert!(
+            out.contains("Event Player.arr[Event Player._tmp0] += 5"),
+            "{mode}: {out}"
+        );
+    }
+    ends_as(src, "seen", "{15, 25, 35}");
+}
+
+/// The locals of a `left` rule are global variables (W0112), and `j` and
+/// `k` share one: the second leaver writes -1 to it while the first waits.
+/// The source reads 0 there and sets element 0 to 5.
+#[test]
+fn a_waiting_counter_of_a_left_rule_keeps_the_set() {
+    let src = "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
+         global seed: Number = 0;\n\
+         rule \"make\" {\n    \
+         create_dummy_bot(Hero::Ana, Team::Team1, 4, vector(0, 0, 0), vector(0, 0, 1));\n    \
+         create_dummy_bot(Hero::Ana, Team::Team1, 5, vector(0, 0, 0), vector(0, 0, 1));\n    \
+         wait(1);\n    destroy_dummy_bot(Team::Team1, 4);\n    \
+         wait(0.5);\n    destroy_dummy_bot(Team::Team1, 5);\n}\n\
+         rule \"leave\" on player_left_match(team: All, player: All) {\n    \
+         seed += 1;\n    \
+         if seed == 2 { for j in -1..-3 step -1 { wait(1); seed += j * 0; } }\n    \
+         for k in 0..n { wait(1); arr[k] = arr[k] + 5; }\n}\n";
+    assert_modifies(src, false);
+    for (mode, opts) in every_mode() {
+        let set = output(src, opts);
+        // What it compiled to: the simulator shows the difference.
+        let read = "Global.arr[Global.j_k] = Global.arr[Global.j_k] + 5";
+        assert!(set.contains(read), "{mode}: {set}");
+        let modify = set.replace(read, "Global.arr[Global.j_k] += 5");
+        let end = |text: &str| global(&run_in("bots", text, 1250), "arr");
+        assert_eq!(end(&set), "{5, 20, 30}", "{mode}: {set}");
+        assert_eq!(end(&modify), "{100, 20, 30}", "{mode}");
+    }
+}
+
 /// Two rules may run one subroutine at once, and its locals share slots by
 /// live range: here `x` and the counter do, so the second run's `x = -1`
-/// is in the first run's counter while that waits. No counter of a
-/// subroutine is taken as never negative.
+/// is in the first run's counter while that waits.
 #[test]
-fn a_counter_of_a_subroutine_keeps_the_set() {
+fn a_waiting_counter_of_a_subroutine_keeps_the_set() {
     let src = "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
          global out: Number = 0;\nglobal seed: Number = 0;\n\
          #[subroutine]\nfn s() {\n    \
          if seed == 0 { let x = seed - 1; wait(0.5); out = x + x * 2; }\n    \
          for k in 0..n { wait(1); arr[k] = arr[k] + 5; }\n}\n\
          rule \"one\" { s(); }\nrule \"two\" { wait(1.2); s(); }\n";
-    for (mode, opts) in every_mode() {
-        let out = output(src, opts);
-        assert!(!out.contains("] += 5"), "{mode}: {out}");
+    assert_modifies(src, false);
+}
+
+/// An action that names the counter may write it, at once or (a chase)
+/// from then on.
+#[test]
+fn a_counter_an_action_writes_keeps_the_set() {
+    for write in [
+        "set_global_var(k, -1);",
+        "k.set_global_var(-1);",
+        "modify_global_var(k, Operation::Subtract, 2);",
+        "chase_global_var_over_time(k, -5, 1, ChaseTimeReevaluation::None);",
+        "chase_global_var_at_rate(k, -5, 1, ChaseRateReevaluation::None);",
+    ] {
+        for body in [
+            format!("{write} arr[k] = arr[k] + 5;"),
+            format!("arr[k] = arr[k] + 5; {write}"),
+        ] {
+            assert_modifies(&in_place(PLACES[0].1, &body), false);
+        }
     }
+    for write in [
+        "set_player_var(event_player(), k, -1);",
+        "chase_player_var_at_rate(event_player(), k, -5, 1, ChaseRateReevaluation::None);",
+    ] {
+        let body = format!("{write} arr[k] = arr[k] + 5;");
+        assert_modifies(&in_place(PLACES[1].1, &body), false);
+    }
+    // The first turn sets the counter to -1 and element 0 to 0 + 5, then
+    // the loop starts over at 0: stopped after three turns.
+    ends_as(
+        &global_rule(
+            "let mut t = 0; for k in 0..n { if t == 3 { break; } t += 1; \
+             set_global_var(k, -1); arr[k] = arr[k] + 5; }",
+        ),
+        "arr",
+        "{5, 20, 30}",
+    );
 }
 
 #[test]
