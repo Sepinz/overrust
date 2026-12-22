@@ -101,6 +101,22 @@ pub enum S {
     Annotation(Box<str>, Option<Expr>),
     /// A comment line kept for the next action (`# text` directly above).
     Comment(Box<str>),
+    /// `#!disableOptimizations` (false) or `#!enableOptimizations`: how the
+    /// statements after it are written, to the end of its block.
+    Optimizations(bool),
+}
+
+impl Stmt {
+    /// A directive among the statements: not one of them.
+    pub fn is_directive(&self) -> bool {
+        matches!(self.k, S::Optimizations(_))
+    }
+}
+
+/// The only statement of `body`, directives aside.
+pub fn sole(body: &[Stmt]) -> Option<&Stmt> {
+    let mut it = body.iter().filter(|s| !s.is_directive());
+    it.next().filter(|_| it.next().is_none())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,6 +139,9 @@ pub enum Item {
     /// `#!rulePrefix "p"`: the rules after it are named `[p] name` (an
     /// empty prefix ends it).
     RulePrefix(Option<Box<str>>),
+    /// `#!disableOptimizations` (false) or `#!enableOptimizations`, for
+    /// the rules after it.
+    Optimizations(bool),
     Rule {
         name: Expr,
         annotations: Vec<Annotation>,

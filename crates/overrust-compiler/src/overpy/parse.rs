@@ -11,6 +11,7 @@
 
 use super::ast::*;
 use super::lex::{K, Tok};
+use super::pre::Switch;
 use overrust_syntax::{Diagnostic, Diagnostics, Span};
 
 pub struct Parser<'a> {
@@ -21,6 +22,8 @@ pub struct Parser<'a> {
     last_err: u32,
     /// Expressions being parsed inside one another (see `nested`).
     depth: u32,
+    /// The directives not yet read (see [`Parser::switch`]).
+    switches: &'a [Switch],
 }
 
 /// Expressions nested deeper than this are refused (E0104), as in
@@ -33,12 +36,19 @@ type R<T> = Result<T, ()>;
 type Case = (Option<Expr>, Vec<Stmt>, Span);
 
 pub fn parse(tokens: &[Tok], diags: &mut Diagnostics) -> Vec<Item> {
+    parse_with(tokens, &[], diags)
+}
+
+/// [`parse`], with the `#!disableOptimizations` and `#!enableOptimizations`
+/// that stand among the tokens.
+pub fn parse_with(tokens: &[Tok], switches: &[Switch], diags: &mut Diagnostics) -> Vec<Item> {
     let mut p = Parser {
         t: tokens,
         i: 0,
         diags,
         last_err: u32::MAX,
         depth: 0,
+        switches,
     };
     p.items()
 }
@@ -51,6 +61,7 @@ pub fn parse_expr(tokens: &[Tok], diags: &mut Diagnostics) -> Option<Expr> {
         diags,
         last_err: u32::MAX,
         depth: 0,
+        switches: &[],
     };
     p.expr().ok()
 }
@@ -97,6 +108,14 @@ impl Parser<'_> {
             self.bump();
         }
         y
+    }
+    /// The next directive standing before the current token.
+    fn switch(&mut self) -> Option<bool> {
+        let (s, rest) = self.switches.split_first()?;
+        (s.at <= self.i).then(|| {
+            self.switches = rest;
+            s.on
+        })
     }
     fn at_eol(&self) -> bool {
         matches!(self.k(), K::Newline | K::Eof | K::Dedent | K::Indent)
@@ -229,6 +248,9 @@ impl Parser<'_> {
     fn items(&mut self) -> Vec<Item> {
         let mut out = Vec::new();
         loop {
+            while let Some(on) = self.switch() {
+                out.push(Item::Optimizations(on));
+            }
             match self.k() {
                 K::Eof => break,
                 K::Directive { name, rest, .. } if &**name == "rulePrefix" => {
@@ -437,8 +459,8 @@ impl Parser<'_> {
             self.expect_op(":")?;
             if matches!(self.k(), K::Newline) {
                 let b = self.block()?;
-                match b.as_slice() {
-                    [Stmt { k: S::Expr(e), .. }] => MacroBody::Expr(e.clone()),
+                match sole(&b) {
+                    Some(Stmt { k: S::Expr(e), .. }) => MacroBody::Expr(e.clone()),
                     _ => MacroBody::Block(b),
                 }
             } else {
@@ -461,15 +483,16 @@ impl Parser<'_> {
     fn rule_body(&mut self) -> R<(Vec<Annotation>, Vec<Stmt>)> {
         let body = self.block()?;
         let mut ann = Vec::new();
-        let mut rest = Vec::new();
+        let mut rest: Vec<Stmt> = Vec::new();
         for s in body {
+            let first = rest.iter().all(Stmt::is_directive);
             match s.k {
-                S::Annotation(name, value) if rest.is_empty() => ann.push(Annotation {
+                S::Annotation(name, value) if first => ann.push(Annotation {
                     name,
                     value,
                     span: s.span,
                 }),
-                S::Comment(_) if rest.is_empty() => {}
+                S::Comment(_) if first => {}
                 _ => rest.push(s),
             }
         }
@@ -506,6 +529,13 @@ impl Parser<'_> {
         self.bump();
         let mut out = Vec::new();
         loop {
+            // One on the block's last line is still in it.
+            while let Some(on) = self.switch() {
+                out.push(Stmt {
+                    k: S::Optimizations(on),
+                    span: self.span(),
+                });
+            }
             match self.k() {
                 K::Dedent => {
                     self.bump();

@@ -75,8 +75,19 @@ pub struct Options {
     pub scripts: bool,
 }
 
+/// `#!disableOptimizations` (false) or `#!enableOptimizations`, before
+/// token `at` of the output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switch {
+    pub at: usize,
+    pub on: bool,
+}
+
 pub struct Output {
     pub tokens: Vec<Tok>,
+    /// In the order they were read. Beside the tokens, not among them: a
+    /// directive line can stand in the middle of a statement.
+    pub switches: Vec<Switch>,
     pub options: Options,
 }
 
@@ -94,7 +105,10 @@ const MAX_SCRIPT_RUNS: u32 = 10_000;
 /// Directives that change only how OverPy writes its output (its
 /// optimiser, element count, rule and variable naming, warnings, where
 /// the output goes): the program does the same without them, and the
-/// OverRust pipeline makes those choices itself.
+/// OverRust pipeline makes those choices itself. The one exception is
+/// followed (see [`Switch`]): an update at an array index, which OverPy
+/// writes as a Set and not a Modify under `#!disableOptimizations`, does
+/// something else at index -1.
 const OUTPUT_ONLY: &[&str] = &[
     "allowMacroRedeclaration",
     "disableInspector",
@@ -149,6 +163,7 @@ struct Pre<'a, 'l, 's> {
     defines: FxHashMap<Box<str>, Define>,
     members: FxHashMap<Box<str>, Define>,
     out: Vec<Tok>,
+    switches: Vec<Switch>,
     options: Options,
     /// Files being included, innermost last.
     stack: Vec<PathBuf>,
@@ -231,6 +246,7 @@ pub fn preprocess_with(
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
         out: Vec::new(),
+        switches: Vec::new(),
         options: Options {
             root_dir,
             scripts: scripts_on,
@@ -251,6 +267,7 @@ pub fn preprocess_with(
     });
     Output {
         tokens: p.out,
+        switches: p.switches,
         options: p.options,
     }
 }
@@ -760,6 +777,15 @@ impl Pre<'_, '_, '_> {
                 }
             }
             _ if OUTPUT_ONLY.contains(&name) => {
+                if let "disableOptimizations" | "enableOptimizations" = name {
+                    // `out` is put aside inside a format string: a later
+                    // directive is never before an earlier one.
+                    let last = self.switches.last().map_or(0, |s| s.at);
+                    self.switches.push(Switch {
+                        at: self.out.len().max(last),
+                        on: name == "enableOptimizations",
+                    });
+                }
                 self.options.ignored.push((name.to_string(), span));
             }
             _ => match UNSUPPORTED.iter().find(|(n, _)| *n == name) {
