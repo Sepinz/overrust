@@ -274,6 +274,70 @@ rule "other" {
 "#);
 }
 
+/// The same when the wait is in the default of a parameter.
+#[test]
+fn for_over_a_global_ignores_changes_made_while_a_default_waits() {
+    run(r#"
+global arr: Array<Number> = [];
+fn nap() -> Number { wait(0.1); 0 }
+fn pause(x: Number = nap()) { c += x; }
+rule "t" {
+    arr = [1, 2, 3];
+    c = 0;
+    for x in arr {
+        pause();
+        c += 1;
+    }
+    check(c == 3, "visited the elements the loop started with");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+rule "other" {
+    wait(0.15);
+    arr.push(9);
+    arr.push(9);
+}
+"#);
+}
+
+/// A body that changes the array through a parameter's default, a method's
+/// too, or in the player of a `for p.i in ..`, runs over it as it was.
+#[test]
+fn for_over_a_global_ignores_what_a_default_pushes() {
+    run(r#"
+struct Bag { id: Number }
+impl Bag { fn put(&self, x: Number = grow()) { c += x; } }
+global arr: Array<Number> = [];
+global bags: Array<Bag> = [];
+player i: Number = 0;
+fn grow() -> Number { if arr.len() < 6 { arr.push(9); } 0 }
+fn who() -> Player { arr.push(9); host_player() }
+fn add(x: Number = grow()) { c += x; }
+fn deeper(x: Number = 1, y: Number = grow()) -> Number { x + y - 1 }
+fn more_bags() -> Number { if bags.len() < 6 { bags.push(Bag { id: 9 }); } 0 }
+fn add_bag(x: Number = more_bags()) { c += x; }
+rule "t" {
+    wait_until(entity_exists(host_player()), 9);
+    arr = [1, 2, 3]; c = 0;
+    for x in arr { add(); c += 1; }
+    check(c == 3, "a function's default");
+    arr = [1, 2, 3]; c = 0;
+    for x in arr { c += deeper(); c += 1; }
+    check(c == 3, "a second default");
+    arr = [1, 2, 3]; c = 0;
+    let b = Bag { id: 1 };
+    for x in arr { b.put(); c += 1; }
+    check(c == 3, "a method's default");
+    arr = [1, 2, 3]; c = 0;
+    for x in arr { if c < 6 { for who().i in 0..1 { c += 1; } } }
+    check(c == 3, "the player of a counting loop");
+    bags = [Bag { id: 1 }, Bag { id: 2 }]; c = 0;
+    for x in bags { add_bag(); c += 1; }
+    check(c == 2, "an array of structs");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
 /// The same for an array of structs, which is one Workshop array per field.
 #[test]
 fn for_over_a_global_struct_array_ignores_changes_made_while_it_waits() {

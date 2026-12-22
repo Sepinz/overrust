@@ -332,6 +332,10 @@ version may change the language.
   made; `wait(1)` was right. The same holds of `call_subroutine(s)`, and of
   a wait in a parameter's default (`fn pause(x: Number = nap())`) or in the
   player of `for p.i in ..`.
+* **Fixed: `for x in arr` ran on over what a parameter's default pushed.** With
+  `fn add(x: Number = grow())`, where `grow` pushes to `arr`, a body that
+  calls `add()` also visited the new elements. The loop now runs over a
+  copy, as when the body or a function's own statements push.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
