@@ -112,11 +112,12 @@ impl Server {
 
     /// Runs a tool: an MCP `CallToolResult`.
     pub(crate) fn call(&mut self, name: &str, args: &Json) -> Json {
+        let one = |r: Result<(String, bool), String>| r.map(|(text, error)| (vec![text], error));
         let r = match name {
-            "overrust_debug_start" => self.debug_start(args),
-            "overrust_debug_command" => self.debug_command(args),
-            "overrust_debug_stop" => self.debug_stop(args),
-            "overrust_docs" => docs(args),
+            "overrust_debug_start" => one(self.debug_start(args)),
+            "overrust_debug_command" => one(self.debug_command(args)),
+            "overrust_debug_stop" => one(self.debug_stop(args)),
+            "overrust_docs" => one(docs(args)),
             _ => match command_line(name, args) {
                 Some(Ok(cl)) => self.run_tool(cl, args),
                 Some(Err(e)) => Err(e),
@@ -124,8 +125,8 @@ impl Server {
             },
         };
         match r {
-            Ok((text, error)) => result(&text, error),
-            Err(e) => result(&format!("error: {e}"), true),
+            Ok((texts, error)) => result(&texts, error),
+            Err(e) => result(&[format!("error: {e}")], true),
         }
     }
 
@@ -220,7 +221,11 @@ impl Server {
         Err("cannot make a work folder".into())
     }
 
-    fn run_tool(&mut self, cl: CommandLine, args: &Json) -> Result<(String, bool), String> {
+    /// The tool's texts, and whether they report an error. What standard
+    /// error says follows in the first text, but beside a JSON object it is
+    /// a text of its own: after the object it would make that no JSON.
+    fn run_tool(&mut self, cl: CommandLine, args: &Json) -> Result<(Vec<String>, bool), String> {
+        let json = cl.flags.iter().any(|f| f == "--json");
         let mut argv: Vec<String> = vec![cl.cmd.to_string()];
         let mut stdin = None;
         let mut inputs = Vec::new();
@@ -255,7 +260,10 @@ impl Server {
         inputs.iter().for_each(Input::remove);
         let (code, out, err) = ran?;
         let mut text = out;
-        if !err.trim().is_empty() {
+        let mut beside = None;
+        if json && code == 0 && !err.trim().is_empty() {
+            beside = Some(err);
+        } else if !err.trim().is_empty() {
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
             }
@@ -268,7 +276,8 @@ impl Server {
         if failed {
             text.push_str(&format!("\n(exit code {code}: {})\n", cl.failure));
         }
-        Ok((text, failed && cl.failure_is_error))
+        let texts = std::iter::once(text).chain(beside).collect();
+        Ok((texts, failed && cl.failure_is_error))
     }
 
     /// Runs this executable; (exit code, stdout, stderr).
@@ -500,15 +509,10 @@ impl Server {
     }
 }
 
-fn result(text: &str, error: bool) -> Json {
+fn result(texts: &[String], error: bool) -> Json {
+    let item = |t: &String| obj([("type", "text".into()), ("text", cut(t).into())]);
     obj([
-        (
-            "content",
-            Json::Arr(vec![obj([
-                ("type", "text".into()),
-                ("text", cut(text).into()),
-            ])]),
-        ),
+        ("content", Json::Arr(texts.iter().map(item).collect())),
         ("isError", Json::Bool(error)),
     ])
 }

@@ -9,7 +9,9 @@
 
 use super::{ItemRef, Lowerer};
 use overrust_syntax::Sym;
-use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, Stmt, StmtKind};
+use overrust_syntax::ast::{
+    Block, Else, ExprId as AstExpr, ExprKind, FnDecl, ForBind, ItemKind, Stmt, StmtKind,
+};
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
@@ -234,6 +236,19 @@ impl Lowerer<'_> {
     }
 
     fn expr_waits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        // An action is the same called as `wait(1)` or as `(1).wait()`.
+        let action = match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Name(i) => Some(i.sym),
+                _ => None,
+            },
+            ExprKind::MethodCall { method, .. } => Some(method.sym),
+            _ => None,
+        };
+        if action.is_some_and(|a| matches!(self.name(a), "wait" | "wait_until" | "call_subroutine"))
+        {
+            return true;
+        }
         let fis = self.user_callees(e);
         if !fis.is_empty() {
             return fis.into_iter().any(|fi| {
@@ -245,18 +260,10 @@ impl Lowerer<'_> {
                     || self.calls_own_closure(fi)
                     || self
                         .decl_of(fi)
-                        .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)))
+                        .is_some_and(|f| self.call_any(f, &mut |l, x| l.expr_waits(x, seen)))
             });
         }
-        match &self.ast.expr(e).kind {
-            ExprKind::Call { callee, .. } => {
-                matches!(
-                    &self.ast.expr(*callee).kind,
-                    ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
-                ) || self.is_closure_call(e)
-            }
-            _ => false,
-        }
+        self.is_closure_call(e)
     }
 
     /// Whether running `b` may change the variable `sym` names: it assigns
@@ -312,12 +319,13 @@ impl Lowerer<'_> {
             }
             StmtKind::For {
                 var,
+                bind,
                 iter,
                 step,
                 body,
-                ..
             } => {
                 var.sym == sym
+                    || matches!(bind, ForBind::Player(p) if self.expr_calls_writer(*p, sym, seen))
                     || self.expr_calls_writer(*iter, sym, seen)
                     || step.is_some_and(|e| self.expr_calls_writer(e, sym, seen))
                     || self.block_writes(body, sym, seen)
@@ -343,8 +351,11 @@ impl Lowerer<'_> {
                     seen.push(fi);
                     l.fns[fi].sub.is_some()
                         || l.calls_own_closure(fi)
-                        || l.decl_of(fi)
-                            .is_some_and(|f| l.block_writes(&f.body, sym, seen))
+                        || l.decl_of(fi).is_some_and(|f| {
+                            let mut defaults = f.params.iter().filter_map(|p| p.default);
+                            defaults.any(|d| l.expr_calls_writer(d, sym, seen))
+                                || l.block_writes(&f.body, sym, seen)
+                        })
                 })
         })
     }
@@ -499,6 +510,14 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether `f` holds for an expression a call of `decl` may evaluate:
+    /// in its body, or a parameter's default. Every default counts, also
+    /// one this call gives a value for.
+    fn call_any(&self, decl: &FnDecl, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        let mut defaults = decl.params.iter().filter_map(|p| p.default);
+        defaults.any(|d| self.expr_any(d, f)) || self.block_any(&decl.body, f)
+    }
+
     /// Whether `f` holds for an expression anywhere in `b`.
     pub(crate) fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
         self.stmts_any(&b.stmts, f)
@@ -545,9 +564,14 @@ impl Lowerer<'_> {
             }
             StmtKind::While { cond, body } => self.expr_any(*cond, f) || self.block_any(body, f),
             StmtKind::For {
-                iter, step, body, ..
+                var: _,
+                bind,
+                iter,
+                step,
+                body,
             } => {
-                self.expr_any(*iter, f)
+                matches!(bind, ForBind::Player(p) if self.expr_any(*p, f))
+                    || self.expr_any(*iter, f)
                     || step.is_some_and(|e| self.expr_any(e, f))
                     || self.block_any(body, f)
             }

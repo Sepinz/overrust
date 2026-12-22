@@ -47,6 +47,11 @@ impl Filter {
         Filter { team, player }
     }
 
+    /// A filter by hero and nothing else: the kind check A22c read.
+    pub(crate) fn is_hero_only(&self) -> bool {
+        self.team.is_none() && matches!(self.player, Who::Hero(_))
+    }
+
     /// No filter at all.
     pub(crate) fn is_all(&self) -> bool {
         self.team.is_none() && self.player == Who::All

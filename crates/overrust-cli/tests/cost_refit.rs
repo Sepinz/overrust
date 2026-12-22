@@ -239,6 +239,78 @@ fn other_conditions_are_not_a_known_underestimate() {
     assert!(!old.contains("KNOWN UNDERESTIMATE"), "{old}");
 }
 
+/// A distance to a player who walks: the registered count charges the first
+/// check only, and stays so (T1's measure); the refit charges every check.
+const WALKER: &str = "Distance Between(Host Player, Global.q) == -1;";
+
+/// A class's rate under a model, in the one scenario's `per_second`.
+fn rate(j: &str, model: &str, class: &str) -> f64 {
+    let at = j.find("\"per_second\":{\"every-tick\"").unwrap();
+    let rest = &j[at..];
+    let rest = &rest[rest.find(&format!("\"{model}\":")).unwrap()..];
+    number(rest, &format!("\"{class}\":"))
+}
+
+#[test]
+fn a_player_given_as_a_point_is_charged_every_check_by_the_refit_only() {
+    let plain = gated("walkp", WALKER, &["--json"]);
+    let new = gated("walkn", WALKER, &["--json", "--prices", NEW]);
+    let old = gated("walko", WALKER, &["--json", "--prices", OLD]);
+    let every = rate(&plain, "every-tick", "condition_value");
+    // The registered figures, whatever table is chosen.
+    for j in [&plain, &new, &old] {
+        for model in ["on-change", "on-change-strict"] {
+            let n = rate(j, model, "condition_value");
+            assert!(n < every / 20.0, "{model}: {n} of {every}");
+        }
+    }
+    assert!(load(&old) < load(&new) / 20.0, "{}", load(&old));
+    // 0.242 load per 1000 condition values a second.
+    let want = every * 0.24192 / 1000.0;
+    assert!(
+        (load(&new) - want).abs() < 0.02 * want,
+        "{} {want}",
+        load(&new)
+    );
+    // Its checks are shown among the classes assumed 0.
+    let est = &new[new.find("\"load_estimate\":{\"models\"").unwrap()..];
+    let strict = &est[est.find("\"on-change-strict\":").unwrap()..];
+    let checks = rate(&plain, "every-tick", "condition_check");
+    assert!(
+        (number(strict, "\"condition_check\":") - checks).abs() < 0.01,
+        "{strict}"
+    );
+    // The rules sum to the scenario.
+    let rules = &new[new.find("\"rules\":[").unwrap()..];
+    let sum: f64 = rules
+        .split("\"load_estimate\":")
+        .skip(1)
+        .map(|r| number(r, "\"load\":"))
+        .sum();
+    assert!((sum - load(&new)).abs() < 1e-3, "{sum} {}", load(&new));
+}
+
+#[test]
+fn the_refit_says_which_rules_it_counts_otherwise() {
+    let t = gated("walkt", WALKER, &["--prices", NEW]);
+    assert!(
+        t.contains("50 rules have a condition that gives a player where a point is taken"),
+        "{t}"
+    );
+    assert!(!t.contains("KNOWN UNDERESTIMATE"), "{t}");
+    let j = gated("walkj", WALKER, &["--json", "--prices", NEW]);
+    assert!(j.contains("\"known_underestimate\":{\"rules\":0,"), "{j}");
+    assert!(j.contains("\"corrected_conditions\":{\"rules\":50,"), "{j}");
+    for extra in [&["--prices", OLD][..], &[]] {
+        let t = gated("walku", WALKER, extra);
+        assert!(!t.contains("where a point is taken"), "{t}");
+    }
+    let j = gated("walkv", WALKER, &["--json", "--prices", OLD]);
+    assert!(!j.contains("corrected_conditions"), "{j}");
+    let t = gated("walkd", DISTANCE, &["--prices", NEW]);
+    assert!(!t.contains("where a point is taken"), "{t}");
+}
+
 #[test]
 fn the_interval_is_described_by_its_coverage_and_never_as_95_percent() {
     let hello = root().join("examples/hello.ovr");
