@@ -71,7 +71,7 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.7](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7)
-> is a release candidate.** A corrective release for 1.0.0-rc.6: an update
+> is a release candidate (2026-12-22).** A corrective release for 1.0.0-rc.6: an update
 > at an array index that may be -1 and a write or wait in a parameter's
 > default now do what the source says, `.opy` follows OverPy's
 > `#!disableOptimizations` there, and `analyze --deny` fails on surer

@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-22, for 1.0.0-rc.7 (not released yet): a corrective
+_Last updated: 2026-12-22, for 1.0.0-rc.7 (released 2026-12-22): a corrective
 release for 1.0.0-rc.6, with updates at an array index that may be -1,
 writes and waits in a parameter's default, OverPy's
 `#!disableOptimizations` and `analyze --deny`

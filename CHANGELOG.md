@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [1.0.0-rc.7] - unreleased
+## [1.0.0-rc.7] - 2026-12-22
 
 A corrective release for 1.0.0-rc.6: four kinds of program that gave a wrong
 result without a warning, `#!disableOptimizations` followed in `.opy`
@@ -2309,6 +2309,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.7]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4
