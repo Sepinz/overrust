@@ -220,6 +220,12 @@ version may change the language.
 
 ### Fixed
 
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this (docs/diagnostics.md).
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
