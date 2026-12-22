@@ -192,8 +192,9 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
-    /// The counter of a rule's `for` range that starts and steps at no less than
-    /// 0 and whose body never writes it: never negative (`sign.rs`).
+    /// The counter of a `for` range that starts and steps at no less than
+    /// 0 and whose body neither waits nor writes it: never negative while
+    /// the body runs (`sign.rs`).
     pub counts_up: bool,
     /// Belongs to the test being run (its rule, or a copy it calls): never
     /// shares a variable with the mode's, so the mode's are named and
@@ -1425,7 +1426,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether a wait, and whether a subroutine call, of the current body
     /// falls in `[start, end)`.
-    fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
+    pub(crate) fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
         let within = |&y: &u32| y >= start && y < end;
         (
             self.yields.iter().any(within),

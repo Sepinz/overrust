@@ -3,12 +3,21 @@
 //!
 //! The proof is by what the value is, so it holds whenever the value is
 //! evaluated and whatever other rules write in between: no variable
-//! counts, declared or local, but the counter of a `for` range that can
-//! only count up from 0 or more ([`super::Local::counts_up`]). That counter
-//! is a rule's local, which no other rule and no function can name, and its
-//! loop's body is seen not to write it. A subroutine's counter does not
-//! count: two rules can run the subroutine at once, and one run may write
-//! another of its locals where the other run keeps the counter.
+//! counts, declared or local, but one kind of loop counter
+//! ([`super::Local::counts_up`]).
+//!
+//! That counter is of a `for` range that starts and steps at 0 or more,
+//! and its body neither writes it nor may wait. A local's variable is not
+//! its own: other locals of the same rule or subroutine share it when
+//! their live ranges do not meet, and another run of the same code (a
+//! second leaver's in a `left` rule, whose locals are global variables, a
+//! second caller's in a subroutine) writes them there. But another run
+//! gets a turn only while this one waits (check A1: no action runs another
+//! rule's actions in the middle of a rule). With no wait from the loop's
+//! start to its end, nothing but the body and the loop itself writes the
+//! counter, in any kind of rule, subroutine or inlined function. A body
+//! that may wait, calls a subroutine or calls a closure is refused
+//! ([`Lowerer::block_may_wait`]), also where its rule runs only once.
 
 use super::{Lowerer, VIRTUAL_BASE};
 use overrust_workshop::ir::{Expr, ExprId, VarIdx, VarScope};

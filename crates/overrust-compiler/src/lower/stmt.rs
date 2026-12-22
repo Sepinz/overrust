@@ -1301,16 +1301,22 @@ impl<'a> Lowerer<'a> {
                     stop = self.inclusive_stop(stop, step);
                 }
                 let l = self.new_local(var.sym, Type::NUMBER);
-                // Not in a subroutine: a second run of it, started while
-                // this one waits, may write another local in the same slot.
-                self.locals[l as usize].counts_up = self.owner < super::subcall::SUB_OWNER_BASE
-                    && self.never_negative(start)
+                // Not when the body may wait: another run of the rule or
+                // subroutine may write another local in the same slot then.
+                let counts_up = self.never_negative(start)
                     && self.never_negative(step)
+                    && !self.block_may_wait(body)
                     && !self.block_may_write(body, var.sym);
+                self.locals[l as usize].counts_up = counts_up;
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
                 self.read_decls.insert(var.span);
+                let first = self.pos;
                 let body = self.loop_body(body);
+                debug_assert!(
+                    !counts_up || self.crossings(first, self.pos + 1) == (false, false),
+                    "a body taken not to wait does"
+                );
                 let (player, v) = self.for_var(l);
                 self.touch_loop_local(l);
                 self.emit(Stmt::For {

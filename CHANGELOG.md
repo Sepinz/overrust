@@ -316,8 +316,10 @@ version may change the language.
   at -1 gives 0 and the write goes to element 0, so the result is
   [5, 20, 30]. The Modify is now used only where the index is proved to be
   0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
-  these, and the counter of a rule's `for k in 0..n` whose body does not write it.
-  Any other index keeps the Set, which costs the elements of the read. An
+  these, and the counter of a `for k in 0..n` whose body neither writes it
+  nor may wait. (While a body waits, another run of the same `left` rule or
+  subroutine may write a negative number to the variable the counter is
+  in.) Any other index keeps the Set, which costs the elements of the read. An
   unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
 * **Fixed: `for x in arr` followed another rule's changes when its body waited
   with `(1).wait()`.** The loop runs over the array as it was when it
@@ -392,8 +394,9 @@ version may change the language.
   setting repeated in a disabled action after an action of the same rule is
   refused, and is E0507. Any other repeat with a disabled rule, action or
   condition is **W0513**, a warning that says it was never tried
-  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again with `@Disabled`
-  (156 of the 1,972 OverPy corpus files): they warn and compile as before.
+  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again
+  with `@Disabled` (156 of the 1,972 OverPy corpus files): they compile as
+  before, and warn unless the disabled definition comes first.
   Builds only looked at are not checked: a test's build, `explain`'s
   baselines, the editor's unoptimised costs, and `simulate`, `debug`,
   `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
