@@ -94,6 +94,11 @@ pub struct Lower<'a> {
     /// Off after `#!disableOptimizations`: an update at an array index is
     /// written out as a Set, as OverPy writes it (see `written_out`).
     optimizations: bool,
+    /// The last directive read in the current block: it holds after a `do`
+    /// or a `switch` (see `after_body`).
+    directive: Option<bool>,
+    /// Blocks being written inside one another; 1 in a rule's own.
+    nested: u32,
 }
 
 /// Default variable names: `A`…`Z`, then `AA`…`DX` (indices 0…127).
@@ -159,6 +164,8 @@ pub fn lower<'a>(
         per_player_noted: false,
         actually_left: false,
         optimizations: true,
+        directive: None,
+        nested: 0,
     };
     l.declarations(items, options);
     if options.setup_tags {
@@ -826,14 +833,39 @@ impl Lower<'_> {
     // ----- statements -----
 
     fn block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
+        // Observed: a directive in a block holds to the block's end.
+        let before = (self.optimizations, self.directive);
+        let out = self.open_block(body);
+        (self.optimizations, self.directive) = before;
+        out
+    }
+
+    /// The body of a `do`: its directives hold after it (observed).
+    fn do_block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
+        let before = (self.optimizations, self.directive.take());
+        let out = self.open_block(body);
+        self.after_body(before);
+        out
+    }
+
+    /// After a `do` or a `switch`: the last directive read in it holds, else
+    /// the setting `before` it.
+    fn after_body(&mut self, before: (bool, Option<bool>)) {
+        match self.directive {
+            Some(on) => self.optimizations = on,
+            None => (self.optimizations, self.directive) = before,
+        }
+    }
+
+    /// Writes a block without setting back what its directives changed.
+    fn open_block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
+        self.nested += 1;
         let mut out = Vec::new();
         let first = body.iter().position(|s| !s.is_directive());
-        // Observed: a directive in a block holds to the block's end.
-        let optimizations = self.optimizations;
         for (i, s) in body.iter().enumerate() {
             self.stmt(s, &mut out, Some(i) == first && self.depth == 0);
         }
-        self.optimizations = optimizations;
+        self.nested -= 1;
         out
     }
 
@@ -875,7 +907,10 @@ impl Lower<'_> {
         self.actually_left = false;
         match &s.k {
             S::Expr(e) => self.expr_stmt(e, out),
-            S::Optimizations(on) => self.optimizations = *on,
+            S::Optimizations(on) => {
+                self.optimizations = *on;
+                self.directive = Some(*on);
+            }
             S::Assign { target, op, value } => self.assign(target, op, value, s.span, out),
             S::If {
                 cond,
@@ -989,7 +1024,7 @@ impl Lower<'_> {
 
     fn do_while(&mut self, body: &[ast::Stmt], cond: &ast::Expr, first: bool, out: &mut Vec<Stmt>) {
         if first && is_name(cond, "RULE_CONDITION") {
-            let mut b = self.block(body);
+            let mut b = self.do_block(body);
             b.push(self.named_action("loop_if_condition_is_true", vec![]));
             out.extend(b);
             return;
@@ -997,7 +1032,7 @@ impl Lower<'_> {
         if first {
             // At the start of a rule: the body, then `Loop If` (restarts
             // the rule's actions, as OverPy writes it).
-            let mut b = self.block(body);
+            let mut b = self.do_block(body);
             let c = self.expr(cond, Ty::BOOL);
             let a = self.sp.loop_if;
             b.push(self.action(a, vec![c]));
@@ -1006,7 +1041,7 @@ impl Lower<'_> {
         }
         // Elsewhere: `while true:` body, then `if not cond: break`.
         self.in_loop += 1;
-        let mut b = self.block(body);
+        let mut b = self.do_block(body);
         self.in_loop -= 1;
         let c = self.expr(cond, Ty::BOOL);
         let not = self.sp.not;

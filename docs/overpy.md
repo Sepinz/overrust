@@ -259,7 +259,7 @@ error, with the reason.
 | `a not b` (an operator missing before `not`, often across a `\` line break) | OverPy drops `a` and reads `not b`. OverRust does the same, so the program behaves the same, and warns (W0913). |
 | A HUD with no text (`hudSubtext(p, "")`) | OverPy writes a `""` HUD text as null and leaves out a HUD with no text. OverRust does the same, so the program behaves the same, and warns (W0914). |
 | `#!optimizeForSize`, `#!optimizeStrict`, `#!suppressWarnings`, `#!replace0By…`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
-| `#!disableOptimizations`, `#!enableOptimizations` | Followed in one thing: how an update at an array index is written, since that changes what it does at index -1 (see [Array index -1](#array-index--1)). They do not turn off OverRust's own optimiser. As in OverPy, one holds for the rules after it, included files too; inside a block, to the end of that block; and a macro takes the setting where it is used. |
+| `#!disableOptimizations`, `#!enableOptimizations` | Followed in one thing: how an update at an array index is written, since that changes what it does at index -1 (see [Array index -1](#array-index--1)). They do not turn off OverRust's own optimiser. As in OverPy, one holds for the rules after it, included files too; inside a block, to the end of that block (the section says which block); and a macro takes the setting where it is used. |
 | `compress(...)`, `decompressNumbers`, `decompressVectors` | `decompressNumbers(compress([...]))` and `decompressVectors(compress([...]))` written together are `compressed([...])`. Otherwise `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
 | `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
 | `debug(value)` | A HUD text on the left (sort order -9999, white) showing `source = value` on one line, kept up to date; an array is a list as `arrayToString` writes it, at most 6 elements. OverPy writes two lines padded with em spaces and spells the label's lowercase letters with look-alike characters; the game's layout of either is not measured, and OverRust keeps the plain text. A label over 60 characters is cut with `...`. |
@@ -293,8 +293,27 @@ all of them.
 
 The `.opy` forms are `xs[i] = xs[i] op y`, `xs[i] op= y`, `++`, `--`,
 `min=`, `max=`, `.append(y)` and `.remove(y)`, on a global or a player
-variable (observed, OverPy 9.7). Where the index or the player is random
-both write one Modify, as a Set would pick it twice. Differences left:
+variable (observed, OverPy 9.7). Where the index or the player is random,
+`op=`, `++`, `--`, `min=`, `max=`, `.append(y)` and `.remove(y)` are one
+Modify in both, with the directive too, as a Set would pick it twice;
+`xs[i] = xs[i] op y` picks it twice as it is written.
+
+Where the directive holds, as in OverPy:
+
+* at file level, for the rules after it, those of included files too;
+* in a block, to the end of that block. Its column says which block: at the
+  column of an `if`, `elif`, `else`, `while` or `for` line it belongs to the
+  block that line is in, so it also holds for the branches after it and for
+  what follows. The body of a `do` counts as part of the block around it;
+* in a `switch`, each case starts with the setting before the switch, and
+  after the switch the last directive of all its cases holds;
+* a macro takes the setting where it is used. A directive in it holds from
+  there on when the macro is used directly in a rule or `def`. Used inside
+  an `if`, `else`, `for` or `while` it changes nothing, not even the macro's
+  own lines; inside a `do` or a `case` it holds only after the `do` or the
+  `switch`.
+
+Differences left:
 
 * `xs[i] += y` with a random index that comes out of a `macro` or is passed
   to one, with or without the directive: OverPy writes a Set, which picks one

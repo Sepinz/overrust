@@ -194,6 +194,9 @@ impl Lower<'_> {
         // A switch whose cases are all empty does nothing (OverPy writes
         // nothing for it): evaluating its values has no effect.
         if !cases.is_empty() && cases.iter().all(|(_, b, _)| b.iter().all(does_nothing)) {
+            for (_, b, _) in cases {
+                self.directives(b, out);
+            }
             return;
         }
         let x = self.expr(value, Ty::ANY);
@@ -207,7 +210,12 @@ impl Lower<'_> {
         body.push(self.placeholder('S', table));
         self.jumps.switches.push(end);
         let loops = std::mem::replace(&mut self.in_loop, 0);
+        // Observed: each case starts with the setting before the switch, and
+        // after it the last directive of all the cases holds.
+        let before = (self.optimizations, self.directive.take());
+        self.nested += 1;
         for (v, stmts, cspan) in cases {
+            self.optimizations = before.0;
             let l = self.jumps.fresh();
             body.push(Jumps::marker(l));
             match v {
@@ -218,7 +226,6 @@ impl Lower<'_> {
                 None if default.is_none() => default = Some(l),
                 None => self.err("E0932", "a `switch` has one `default`", *cspan),
             }
-            let optimizations = self.optimizations;
             for (i, s) in stmts.iter().enumerate() {
                 if matches!(s.k, S::Break) {
                     // A bare `Else` jumps to the `End` of `If(True)`.
@@ -227,12 +234,14 @@ impl Lower<'_> {
                     if let Some(next) = stmts[i + 1..].iter().find(|s| !s.is_directive()) {
                         self.warn("W0904", "unreachable code after `break`", next.span);
                     }
+                    self.directives(&stmts[i + 1..], &mut body);
                     break;
                 }
                 self.stmt(s, &mut body, false);
             }
-            self.optimizations = optimizations;
         }
+        self.nested -= 1;
+        self.after_body(before);
         // Without a default, a value with no case skips to the `End`, as
         // OverPy's table does (observed).
         let inner_end = self.jumps.fresh();
@@ -255,6 +264,14 @@ impl Lower<'_> {
             src: Src::NONE,
         });
         out.push(Jumps::marker(end));
+    }
+
+    /// Reads only the directives of `body`, whose other lines are not
+    /// written.
+    fn directives(&mut self, body: &[ast::Stmt], out: &mut Vec<Stmt>) {
+        for s in body.iter().filter(|s| s.is_directive()) {
+            self.stmt(s, out, false);
+        }
     }
 
     /// Lays the rule out, replaces jump placeholders by action counts and
