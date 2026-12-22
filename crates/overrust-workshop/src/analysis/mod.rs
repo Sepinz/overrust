@@ -265,15 +265,14 @@ impl<'p> Ctx<'p> {
     fn new(p: &'p Program, o: &'p Options) -> Ctx<'p> {
         let sp = crate::Special::get();
         let f = ExprFacts::new(p);
-        // Built on the first constant condition: most programs have none.
+        // Built on the first constant condition or skip: most programs have none.
         let ev: std::cell::RefCell<Option<crate::sim::Evaluator<'_>>> = Default::default();
-        let truth = |e: crate::ir::ExprId| {
+        let constant = |e: crate::ir::ExprId| {
             let fixed = facts::RANDOM | facts::WORLD | facts::VARS | facts::EVENT | facts::UNKNOWN;
             (f.flags(e) & fixed == 0).then(|| {
                 ev.borrow_mut()
                     .get_or_insert_with(|| crate::sim::Evaluator::new(p))
                     .expr(e)
-                    .truthy()
             })
         };
         let mut sub_rule = vec![None; 256];
@@ -289,7 +288,7 @@ impl<'p> Ctx<'p> {
                     sub_rule[usize::from(s.0)] = Some(i);
                 }
                 let (ins, srcs) = flatten(&r.actions, sp.r#break, sp.r#continue);
-                let g = Graph::build(&ins, p, &truth);
+                let g = Graph::build(&ins, p, &constant);
                 let time = vec![Time::Plain; ins.len() + 1];
                 Some(Body { ins, srcs, g, time })
             })

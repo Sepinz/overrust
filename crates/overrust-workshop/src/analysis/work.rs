@@ -5,14 +5,21 @@
 //! its last wait to its end (`from_y`), between two waits inside it
 //! (`inner`), and through it without waiting (`thru`). `NEG` means no such
 //! path, `f64::INFINITY` a path whose length the analysis cannot bound.
+//!
+//! `Skip`, `Skip If` and a second `Else` in an `If` jump forward by
+//! position, out of blocks and into them. Where they land is read from the
+//! rule's graph ([`super::flow`]): the walk goes down the statements in the
+//! order of the flattened list, and a jump leaves the work done so far at
+//! its landing, to be joined with what reaches that place otherwise.
 //! Units: an action is 1, a value 0.25, as `overrust cost` ranks work.
 
 use super::facts::Var;
 use super::{Confidence, Ctx, Finding};
 use crate::ir::{EventHeader, Expr, ExprId, Src, Stmt, VarScope};
 use crate::sim::exec::Ins;
-use overrust_catalog::{ValueId, catalog};
-use std::collections::HashMap;
+use overrust_catalog::{ActionId, ValueId, catalog};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 const NEG: f64 = f64::NEG_INFINITY;
 const VALUE: f64 = 0.25;
@@ -36,6 +43,19 @@ struct Seg {
 }
 
 impl Seg {
+    /// No path gets here.
+    const NONE: Seg = Seg {
+        thru: NEG,
+        to_y: NEG,
+        from_y: NEG,
+        inner: NEG,
+    };
+
+    /// Whether some path gets to the end of this.
+    fn reached(self) -> bool {
+        self.thru > NEG || self.from_y > NEG
+    }
+
     fn plain(c: f64) -> Seg {
         Seg {
             thru: c,
@@ -55,6 +75,9 @@ impl Seg {
     }
 
     fn then(self, b: Seg) -> Seg {
+        if !self.reached() {
+            return Seg::NONE;
+        }
         Seg {
             thru: self.thru + b.thru,
             to_y: self.to_y.max(self.thru + b.to_y),
@@ -99,6 +122,15 @@ impl Seg {
         }
     }
 
+    /// The body run any number of times up to `n` (`None`: any number).
+    fn up_to(self, n: Option<f64>) -> Seg {
+        match n {
+            Some(n) if n > 0.0 => self.times(Some(n)).or(Seg::plain(0.0)),
+            Some(_) => Seg::plain(0.0),
+            None => self.times(None),
+        }
+    }
+
     fn most(self) -> f64 {
         self.thru
             .max(self.to_y)
@@ -106,6 +138,48 @@ impl Seg {
             .max(self.inner)
             .max(0.0)
     }
+}
+
+/// Work on its way to where a skip lands, by position in the flattened list.
+type Landings = BTreeMap<usize, Seg>;
+
+fn land(l: &mut Landings, at: usize, s: Seg) {
+    if s.reached() {
+        l.entry(at).and_modify(|x| *x = x.or(s)).or_insert(s);
+    }
+}
+
+/// `s` joined with the skips that land at `at`.
+fn arrive(l: &mut Landings, at: usize, s: Seg) -> Seg {
+    l.remove(&at).map_or(s, |x| s.or(x))
+}
+
+/// One turn of a loop, measured from its start.
+struct Turn {
+    once: Seg,
+    /// Skips out of the loop.
+    out: Landings,
+}
+
+/// The action list being walked.
+struct List<'c> {
+    /// Its graph's edges.
+    succ: &'c [Vec<u32>],
+    /// The loops measured so far, by the position their body starts at.
+    turns: HashMap<usize, Rc<Turn>>,
+}
+
+/// A loop as [`W::looped`] runs it.
+struct Loop<'s> {
+    body: &'s [Stmt],
+    /// The work of each turn's test, before its body.
+    test: f64,
+    /// Turns when entered at its head.
+    turns: Option<f64>,
+    /// Turns that may still follow the one a skip lands in.
+    more: Option<f64>,
+    /// The work of the test that ends it.
+    tail: f64,
 }
 
 struct W<'a, 'p> {
@@ -120,6 +194,8 @@ struct W<'a, 'p> {
     /// their callers).
     every: HashMap<Var, bool>,
     sets: PlayerSets,
+    /// `Else`: as a bare action, a second one in an `If`, it goes to the `End`.
+    els: ActionId,
 }
 
 /// The values that give an array of players, and the ones that keep their
@@ -199,28 +275,48 @@ impl W<'_, '_> {
             * VALUE
     }
 
-    fn block(&mut self, b: &[Stmt]) -> Seg {
-        b.iter()
-            .fold(Seg::plain(0.0), |acc, s| acc.then(self.stmt(s)))
+    /// A whole action list, from its start to its end.
+    fn list(&mut self, l: &mut List<'_>, b: &[Stmt]) -> Seg {
+        let (mut pc, mut to) = (0, Landings::new());
+        let end = self.block(l, b, &mut pc, Seg::plain(0.0), &mut to);
+        arrive(&mut to, pc, end)
     }
 
-    fn stmt(&mut self, s: &Stmt) -> Seg {
-        let a = self.cx.a;
-        match s {
-            Stmt::Action { disabled: true, .. } => Seg::plain(0.0),
+    /// Walks `b`, which starts at position `pc`, after the work `s`; `pc`
+    /// becomes the position after it.
+    fn block(
+        &mut self,
+        l: &mut List<'_>,
+        b: &[Stmt],
+        pc: &mut usize,
+        s: Seg,
+        to: &mut Landings,
+    ) -> Seg {
+        b.iter().fold(s, |s, x| self.stmt(l, x, pc, s, to))
+    }
+
+    fn stmt(
+        &mut self,
+        l: &mut List<'_>,
+        x: &Stmt,
+        pc: &mut usize,
+        s: Seg,
+        to: &mut Landings,
+    ) -> Seg {
+        let s = arrive(to, *pc, s);
+        match x {
+            Stmt::Action { disabled: true, .. } => {
+                *pc += 1;
+                s
+            }
             Stmt::Action { id, args, .. } => {
-                let c = 1.0 + self.values(args);
-                if *id == a.wait {
-                    Seg::wait(c)
-                } else if *id == a.wait_until {
-                    Seg::plain(c).or(Seg::wait(c))
-                } else if *id == a.call {
-                    match self.cx.sub_of(args).and_then(|r| self.sub(r)) {
-                        Some(body) => Seg::plain(c).then(body),
-                        None => Seg::plain(c),
-                    }
+                *pc += 1;
+                let s = s.then(self.action(*id, args));
+                let jumps = [self.cx.a.skip, self.cx.a.skip_if, self.els];
+                if jumps.contains(id) {
+                    jump(l, *pc, s, to)
                 } else {
-                    Seg::plain(c)
+                    s
                 }
             }
             Stmt::If {
@@ -230,24 +326,38 @@ impl W<'_, '_> {
                 els,
                 ..
             } => {
-                let mut head = 1.0 + f64::from(self.cx.f.values(*cond)) * VALUE;
-                let mut out = Seg::plain(head).then(self.block(then));
+                let mut head = 1.0 + self.values(&[*cond]);
+                *pc += 1;
+                let mut out = self.block(l, then, pc, s.then(Seg::plain(head)), to);
+                // A skip to an `Else If` or `Else` goes on after the `End`.
                 for (c, body) in elifs {
-                    head += 1.0 + f64::from(self.cx.f.values(*c)) * VALUE;
-                    out = out.or(Seg::plain(head).then(self.block(body)));
+                    head += 1.0 + self.values(&[*c]);
+                    out = arrive(to, *pc, out);
+                    *pc += 1;
+                    out = out.or(self.block(l, body, pc, s.then(Seg::plain(head)), to));
                 }
                 let last = match els {
-                    Some(body) => Seg::plain(head + 1.0).then(self.block(body)),
-                    None => Seg::plain(head),
+                    Some(body) => {
+                        out = arrive(to, *pc, out);
+                        *pc += 1;
+                        self.block(l, body, pc, s.then(Seg::plain(head + 1.0)), to)
+                    }
+                    None => s.then(Seg::plain(head)),
                 };
-                out.or(last).then(Seg::plain(1.0))
+                out = arrive(to, *pc, out.or(last));
+                *pc += 1;
+                out.then(Seg::plain(1.0))
             }
             Stmt::While { cond, body, .. } => {
-                let test = 1.0 + f64::from(self.cx.f.values(*cond)) * VALUE;
-                let once = Seg::plain(test)
-                    .then(self.block(body))
-                    .then(Seg::plain(1.0));
-                once.times(None).then(Seg::plain(test))
+                let test = 1.0 + self.values(&[*cond]);
+                let lp = Loop {
+                    body,
+                    test,
+                    turns: None,
+                    more: None,
+                    tail: test,
+                };
+                self.looped(l, &lp, pc, s, to)
             }
             Stmt::For {
                 start,
@@ -256,15 +366,153 @@ impl W<'_, '_> {
                 body,
                 ..
             } => {
+                let players = f64::from(self.cx.o.players);
+                let turns = trips(self.cx, *start, *stop, *step)
+                    .or_else(|| self.over_players(*start, *stop, *step).then_some(players));
+                let lp = Loop {
+                    body,
+                    test: 0.0,
+                    turns,
+                    more: turns.map(|n| self.more(*start, *stop, *step, n)),
+                    tail: 0.0,
+                };
                 let head = 1.0 + self.values(&[*start, *stop, *step]);
-                let n = trips(self.cx, *start, *stop, *step).or_else(|| {
-                    self.over_players(*start, *stop, *step)
-                        .then_some(f64::from(self.cx.o.players))
-                });
-                let once = self.block(body).then(Seg::plain(1.0));
-                Seg::plain(head).then(once.times(n))
+                self.looped(l, &lp, pc, s.then(Seg::plain(head)), to)
             }
         }
+    }
+
+    /// What an action does by itself, wherever it goes next.
+    fn action(&mut self, id: ActionId, args: &[ExprId]) -> Seg {
+        let a = self.cx.a;
+        let c = 1.0 + self.values(args);
+        if id == a.wait {
+            Seg::wait(c)
+        } else if id == a.wait_until {
+            Seg::plain(c).or(Seg::wait(c))
+        } else if id == a.call {
+            match self.cx.sub_of(args).and_then(|r| self.sub(r)) {
+                Some(body) => Seg::plain(c).then(body),
+                None => Seg::plain(c),
+            }
+        } else {
+            Seg::plain(c)
+        }
+    }
+
+    /// A loop whose head is at `pc`, after the work `s`.
+    fn looped(
+        &mut self,
+        l: &mut List<'_>,
+        lp: &Loop<'_>,
+        pc: &mut usize,
+        s: Seg,
+        to: &mut Landings,
+    ) -> Seg {
+        let first = *pc + 1;
+        let end = first + lp.body.iter().map(length).sum::<usize>();
+        *pc = end + 1;
+        let turn = self.turn(l, lp, first, end);
+        let less = |n: Option<f64>| n.map(|n| n - 1.0);
+        let tail = Seg::plain(lp.tail);
+        let mut after = s.then(turn.once.times(lp.turns)).then(tail);
+        if lp.turns.is_none_or(|n| n > 0.0) {
+            // Skipped out of on some turn, after any number of others.
+            let before = s.then(turn.once.up_to(less(lp.turns)));
+            for (&t, &out) in &turn.out {
+                land(to, t, before.then(out));
+            }
+        }
+        // Skipped into: the rest of that turn, then the turns still to come.
+        let mut inside = to.split_off(&first);
+        to.append(&mut inside.split_off(&(end + 1)));
+        if inside.is_empty() {
+            return after;
+        }
+        let mut at = first;
+        let rest = self.block(l, lp.body, &mut at, Seg::NONE, &mut inside);
+        let rest = arrive(&mut inside, end, rest).then(Seg::plain(1.0));
+        for (t, out) in inside {
+            land(to, t, out);
+        }
+        after = after.or(rest.then(turn.once.up_to(lp.more)).then(tail));
+        if lp.more.is_none_or(|n| n > 0.0) {
+            let before = rest.then(turn.once.up_to(less(lp.more)));
+            for (&t, &out) in &turn.out {
+                land(to, t, before.then(out));
+            }
+        }
+        after
+    }
+
+    /// One turn of the loop whose body is at `first..end`, measured once.
+    fn turn(&mut self, l: &mut List<'_>, lp: &Loop<'_>, first: usize, end: usize) -> Rc<Turn> {
+        if let Some(t) = l.turns.get(&first) {
+            return Rc::clone(t);
+        }
+        let (mut pc, mut out) = (first, Landings::new());
+        let once = self.block(l, lp.body, &mut pc, Seg::plain(lp.test), &mut out);
+        let once = arrive(&mut out, end, once).then(Seg::plain(1.0));
+        let t = Rc::new(Turn { once, out });
+        l.turns.insert(first, Rc::clone(&t));
+        t
+    }
+
+    /// Turns that may follow the one a skip lands in, of a `For` of `turns`:
+    /// its variable was not set to the start, so it holds a value of an
+    /// earlier run of the loop or the 0 of a variable never set.
+    fn more(&self, start: ExprId, stop: ExprId, step: ExprId, turns: f64) -> f64 {
+        let num = |e: ExprId| super::facts::number(self.cx.p, e);
+        let from_unset = match (num(start), num(stop), num(step)) {
+            (Some(_), Some(b), Some(k)) if k != 0.0 => (b / k).ceil(),
+            _ => 0.0,
+        };
+        (turns.max(from_unset) - 1.0).max(0.0)
+    }
+
+    /// The top-level statement that does the most by itself. A `Skip If` and
+    /// what it skips are one statement, as the `If` they stand for.
+    fn heaviest(&mut self, l: &mut List<'_>, b: &[Stmt]) -> Src {
+        let mut best = (f64::NEG_INFINITY, Src::NONE);
+        let (mut i, mut pc) = (0, 0);
+        while let Some(x) = b.get(i) {
+            let n = self.skipped(x, &b[i + 1..]);
+            let part = &b[i..=i + n];
+            let mut to = Landings::new();
+            let end = self.block(l, part, &mut pc, Seg::plain(0.0), &mut to);
+            let work = to.values().fold(end, |a, &s| a.or(s)).most();
+            if work >= best.0 {
+                best = (work, x.src());
+            }
+            i += n + 1;
+        }
+        best.1
+    }
+
+    /// How many whole statements of `rest` a `Skip If` before them skips (0:
+    /// not one, or it lands inside a statement or past the end, where it
+    /// stands for an `Abort If`).
+    fn skipped(&self, x: &Stmt, rest: &[Stmt]) -> usize {
+        let count = match x {
+            Stmt::Action {
+                id,
+                args,
+                disabled: false,
+                ..
+            } if *id == self.cx.a.skip_if => args
+                .get(1)
+                .and_then(|&e| super::facts::number(self.cx.p, e)),
+            _ => None,
+        };
+        let Some(count) = count else { return 0 };
+        let (count, mut at) = (count.max(0.0) as usize, 0);
+        for (i, s) in rest.iter().enumerate() {
+            if at >= count {
+                return if at == count { i } else { 0 };
+            }
+            at += length(s);
+        }
+        if at == count { rest.len() } else { 0 }
     }
 
     /// `For` from 0 to the count of an array of players, by 1.
@@ -282,13 +530,50 @@ impl W<'_, '_> {
             None => {
                 // Recursion: counted once.
                 self.subs[r] = Some(None);
+                let cx = self.cx;
+                let body = cx.bodies[r].as_ref()?;
                 let own = std::mem::replace(&mut self.players, self.every.clone());
-                let seg = self.block(&self.cx.p.rules[r].actions);
+                let mut list = List {
+                    succ: &body.g.succ,
+                    turns: HashMap::new(),
+                };
+                let seg = self.list(&mut list, &cx.p.rules[r].actions);
                 self.players = own;
                 self.subs[r] = Some(Some(seg));
                 Some(seg)
             }
         }
+    }
+}
+
+/// Sends the work `s`, done up to and with the jump before `next`, to where
+/// the jump goes; returns the work that goes on at `next`.
+fn jump(l: &List<'_>, next: usize, s: Seg, to: &mut Landings) -> Seg {
+    let mut on = Seg::NONE;
+    for &t in l.succ.get(next - 1).into_iter().flatten() {
+        if t as usize == next {
+            on = s;
+        } else {
+            land(to, t as usize, s);
+        }
+    }
+    on
+}
+
+/// How many actions a statement is in the flattened list, which is what a
+/// skip counts (`sim::exec::flatten`).
+fn length(s: &Stmt) -> usize {
+    let all = |b: &[Stmt]| b.iter().map(length).sum::<usize>();
+    match s {
+        Stmt::Action { .. } => 1,
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            2 + all(then)
+                + elifs.iter().map(|(_, b)| 1 + all(b)).sum::<usize>()
+                + els.as_ref().map_or(0, |b| 1 + all(b))
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => 2 + all(body),
     }
 }
 
@@ -321,6 +606,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         players: HashMap::new(),
         every,
         sets,
+        els: crate::Special::get().r#else,
     };
     let mut stretches = Vec::new();
     for (r, rule) in cx.p.rules.iter().enumerate() {
@@ -332,10 +618,15 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
             *own.entry(v).or_insert(true) &= ok;
         }
         w.players = own;
-        let mut seg = w.block(&rule.actions);
+        let Some(body) = &cx.bodies[r] else { continue };
+        let mut list = List {
+            succ: &body.g.succ,
+            turns: HashMap::new(),
+        };
+        let mut seg = w.list(&mut list, &rule.actions);
         // `Loop` restarts the list: the end runs into the start.
-        let loops = rule.actions.iter().any(|s| {
-            matches!(s, Stmt::Action { id, disabled: false, .. }
+        let loops = body.ins.iter().any(|i| {
+            matches!(i, Ins::Act { id, .. }
                 if *id == cx.a.r#loop || *id == cx.a.loop_if
                     || *id == cx.a.loop_if_false || *id == cx.a.loop_if_true)
         });
@@ -346,13 +637,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
             }
         }
         let work = seg.most();
-        // The top-level statement that does the most by itself.
-        let at = rule
-            .actions
-            .iter()
-            .map(|s| (w.stmt(s).most(), s.src()))
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .map_or(Src::NONE, |x| x.1);
+        let at = w.heaviest(&mut list, &rule.actions);
         stretches.push(Stretch { rule: r, work, at });
         if work.is_finite() && work > cx.o.tick_budget {
             out.push(
@@ -375,3 +660,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
     stretches.sort_by(|a, b| b.work.total_cmp(&a.work));
     stretches
 }
+
+#[cfg(test)]
+#[path = "work_tests.rs"]
+mod tests;

@@ -8,6 +8,7 @@
 
 use super::facts::Acts;
 use crate::ir::{Expr, ExprId, Program};
+use crate::sim::Value;
 use crate::sim::exec::Ins;
 
 /// What a node does to time.
@@ -37,9 +38,15 @@ impl Graph {
         self.succ.len() - 1
     }
 
-    /// `truth` gives the value of a condition that is the same every time
-    /// (a constant); the branch it rules out gets no edge.
-    pub fn build(ins: &[Ins<'_>], p: &Program, truth: &dyn Fn(ExprId) -> Option<bool>) -> Graph {
+    /// `constant` gives the value of an expression that is the same every
+    /// time: the branch such a condition rules out gets no edge, and a skip
+    /// of such a count (`2`, `True`) one landing.
+    pub fn build(
+        ins: &[Ins<'_>],
+        p: &Program,
+        constant: &dyn Fn(ExprId) -> Option<Value>,
+    ) -> Graph {
+        let truth = |e: ExprId| constant(e).map(|v| v.truthy());
         let a = Acts::get();
         let n = ins.len();
         let mut succ: Vec<Vec<u32>> = vec![Vec::new(); n + 1];
@@ -158,7 +165,7 @@ impl Graph {
                         if t == Some(false) {
                             // Never skips.
                         } else {
-                            match num(count) {
+                            match count.and_then(|&e| constant(e)).map(|v| v.to_num()) {
                                 Some(k) => {
                                     s.push(clamp((pc + 1).saturating_add(k.max(0.0) as usize)))
                                 }
