@@ -230,7 +230,7 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
                 ),
             });
         }
-        std::fs::write(&lock_path, &text)
+        crate::fixwrite::write_whole(&lock_path, &text)
             .map_err(|e| format!("cannot write `{}`: {e}", lock_path.display()))?;
     }
     let packages = materialise(&resolution, &lock, &cache)?;

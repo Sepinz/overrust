@@ -1,7 +1,8 @@
 //! Writing the files `--fix` changed: all of them or, when one cannot be
-//! written, none, and never half a file.
+//! written, none, and never half a file. And writing `overrust.lock`, which
+//! another `overrust` may be reading.
 
-use std::fs::OpenOptions;
+use std::fs::{File, Metadata, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -15,28 +16,37 @@ pub(crate) struct Replacement<'a> {
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// Creates a new file beside `real` with a name nothing else has (never
-/// overwriting a file that exists) and writes `text` to it.
-fn create_temp(real: &Path, text: &str) -> std::io::Result<PathBuf> {
+/// overwriting a file that exists).
+fn new_beside(real: &Path) -> std::io::Result<(File, PathBuf)> {
     let name = real
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     for _ in 0..100 {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let tmp = real.with_file_name(format!(".{name}.overrust-fix-{}-{n}", std::process::id()));
+        let tmp = real.with_file_name(format!(".{name}.overrust-new-{}-{n}", std::process::id()));
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
-            Ok(mut f) => {
-                if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.flush()) {
-                    drop(f);
-                    let _ = std::fs::remove_file(&tmp);
-                    return Err(e);
-                }
-                return Ok(tmp);
-            }
+            Ok(f) => return Ok((f, tmp)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
     }
     Err(std::io::Error::other("no unused temporary name"))
+}
+
+/// Writes `text` to the new file `tmp`, which is removed if that fails.
+fn fill(mut f: File, tmp: PathBuf, text: &str) -> std::io::Result<PathBuf> {
+    let done = f.write_all(text.as_bytes()).and_then(|()| f.flush());
+    drop(f);
+    if let Err(e) = done {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(tmp)
+}
+
+fn create_temp(real: &Path, text: &str) -> std::io::Result<PathBuf> {
+    let (f, tmp) = new_beside(real)?;
+    fill(f, tmp, text)
 }
 
 /// The file a path really is: a symbolic link is followed, so that the new
@@ -116,9 +126,167 @@ pub(crate) fn write_all(files: &[Replacement<'_>]) -> Result<(), String> {
     Ok(())
 }
 
+/// Tries at a file that others read or replace too: Windows may refuse for
+/// a moment. They wait 190 ms in all.
+const TRIES: u64 = 20;
+
+fn patiently<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    for wait in 0..TRIES {
+        match f() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            done => return done,
+        }
+    }
+    f()
+}
+
+/// Writes `text` to `path`, new or not, so that who reads it meanwhile gets
+/// the old text or the new, not a part: it is written beside it and renamed.
+///
+/// It is written in place, as `std::fs::write` does, where that cannot be
+/// done or would do something else: a symbolic link or a file with other
+/// names (hard links) or another owner (Unix), a folder that takes no new
+/// file, and a file a program keeps open so that it cannot be replaced
+/// (Windows). A file that may not be written stays as it is.
+pub(crate) fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    if other_names(path) {
+        return std::fs::write(path, text);
+    }
+    // A rename asks for the folder's permission only.
+    let old = match patiently(|| OpenOptions::new().write(true).open(path)) {
+        Ok(f) => Some(f.metadata()?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let Ok((file, tmp)) = new_beside(path) else {
+        return std::fs::write(path, text);
+    };
+    let tmp = fill(file, tmp, text)?;
+    let alike = old.is_none_or(|m| made_like(&tmp, &m));
+    if alike && patiently(|| std::fs::rename(&tmp, path)).is_ok() {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::write(path, text)
+}
+
+/// Gives `tmp` the permissions of the file `old` describes. `false` where it
+/// cannot stand in for that: on Unix also where it has another owner or
+/// group, whom the permissions would then let in or keep out.
+fn made_like(tmp: &Path, old: &Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let same = |m: Metadata| (m.uid(), m.gid()) == (old.uid(), old.gid());
+        if !std::fs::metadata(tmp).is_ok_and(same) {
+            return false;
+        }
+    }
+    std::fs::set_permissions(tmp, old.permissions()).is_ok()
+}
+
+/// `path` is a symbolic link, or (on Unix, where they can be counted) a file
+/// with other hard links.
+fn other_names(path: &Path) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    if std::os::unix::fs::MetadataExt::nlink(&m) > 1 && m.is_file() {
+        return true;
+    }
+    m.is_symlink()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_written_by_many_is_read_whole() {
+        let d = dir("whole");
+        let p = d.join("overrust.lock");
+        let texts = ["version = 1\n".repeat(4000), "version = 2\n".repeat(5000)];
+        write_whole(&p, &texts[0]).unwrap();
+        let read = AtomicU32::new(0);
+        std::thread::scope(|s| {
+            for text in &texts {
+                s.spawn(|| (0..50).for_each(|_| write_whole(&p, text).unwrap()));
+            }
+            for _ in 0..2 {
+                s.spawn(|| {
+                    for _ in 0..200 {
+                        // Windows may refuse to open it for a moment.
+                        if let Ok(t) = std::fs::read_to_string(&p) {
+                            assert!(texts.contains(&t), "{} bytes", t.len());
+                            read.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                });
+            }
+        });
+        assert!(read.into_inner() > 0);
+        // No temporary file is left.
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_that_may_not_be_written_stays() {
+        let d = dir("readonly");
+        let p = d.join("overrust.lock");
+        std::fs::write(&p, "old").unwrap();
+        let free = std::fs::metadata(&p).unwrap().permissions();
+        let mut kept = free.clone();
+        kept.set_readonly(true);
+        std::fs::set_permissions(&p, kept).unwrap();
+        // Root may write it all the same, as with a plain write.
+        let may = OpenOptions::new().write(true).open(&p).is_ok();
+        assert_eq!(write_whole(&p, "new").is_ok(), may);
+        let now = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(now, if may { "new" } else { "old" });
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        std::fs::set_permissions(&p, free).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// As Python's `open` and some editors hold it: it can be written, not
+    /// replaced.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_another_program_holds_is_written_in_place() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = dir("held");
+        let p = d.join("overrust.lock");
+        std::fs::write(&p, "old, and longer").unwrap();
+        let read_and_write = 3;
+        let held = (OpenOptions::new().read(true).share_mode(read_and_write))
+            .open(&p)
+            .unwrap();
+        write_whole(&p, "new").unwrap();
+        drop(held);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_stay_links() {
+        let d = dir("links");
+        let (real, link, twin) = (d.join("real"), d.join("link"), d.join("twin"));
+        std::os::unix::fs::symlink("real", &link).unwrap();
+        // The link leads nowhere yet: its target is made.
+        write_whole(&link, "one").unwrap();
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "one");
+        std::fs::hard_link(&real, &twin).unwrap();
+        write_whole(&twin, "two").unwrap();
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "two");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn dir(name: &str) -> PathBuf {
         let d =
@@ -205,7 +373,7 @@ mod tests {
         let a = d.join("a.ovr");
         std::fs::write(&a, "old").unwrap();
         // Files named like the temporaries of this process are left alone.
-        let name = format!(".a.ovr.overrust-fix-{}-", std::process::id());
+        let name = format!(".a.ovr.overrust-new-{}-", std::process::id());
         for n in 0..50 {
             std::fs::write(d.join(format!("{name}{n}")), "keep").unwrap();
         }
