@@ -123,6 +123,18 @@ fn a_for_with_a_stop_that_is_no_constant_is_recorded() {
 }
 
 #[test]
+fn a_for_reads_its_stop_before_every_turn() {
+    // e06-assumptions.ow F1, F2 (2026-12-21): a stop the body changes on
+    // the first turn gave 6 turns raised from 3 to 6, and 3 lowered from 6.
+    for (from, to, turns) in [(3, 6, "6"), (6, 3, "3")] {
+        let o = row(&format!(
+            "Global.c = {from}; For Global Variable(a, 0, Global.c, 1); Global.b += 1; Global.c = {to}; End;"
+        ));
+        assert_eq!(global(&o, "b"), turns, "stop from {from} to {to}");
+    }
+}
+
+#[test]
 fn a_for_with_a_step_that_is_no_constant_is_recorded() {
     let body = "Global.b += 1; End;";
     check(
