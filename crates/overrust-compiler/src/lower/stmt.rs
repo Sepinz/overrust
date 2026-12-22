@@ -1301,7 +1301,10 @@ impl<'a> Lowerer<'a> {
                     stop = self.inclusive_stop(stop, step);
                 }
                 let l = self.new_local(var.sym, Type::NUMBER);
-                self.locals[l as usize].counts_up = self.never_negative(start)
+                // Not in a subroutine: a second run of it, started while
+                // this one waits, may write another local in the same slot.
+                self.locals[l as usize].counts_up = self.owner < super::subcall::SUB_OWNER_BASE
+                    && self.never_negative(start)
                     && self.never_negative(step)
                     && !self.block_may_write(body, var.sym);
                 self.bind_at(var, Binding::Local(l), false);

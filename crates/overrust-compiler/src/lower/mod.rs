@@ -192,7 +192,7 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
-    /// The counter of a `for` range that starts and steps at no less than
+    /// The counter of a rule's `for` range that starts and steps at no less than
     /// 0 and whose body never writes it: never negative (`sign.rs`).
     pub counts_up: bool,
     /// Belongs to the test being run (its rule, or a copy it calls): never

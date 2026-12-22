@@ -235,6 +235,24 @@ fn any_other_loop_counter_keeps_the_set() {
     );
 }
 
+/// Two rules may run one subroutine at once, and its locals share slots by
+/// live range: here `x` and the counter do, so the second run's `x = -1`
+/// is in the first run's counter while that waits. No counter of a
+/// subroutine is taken as never negative.
+#[test]
+fn a_counter_of_a_subroutine_keeps_the_set() {
+    let src = "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
+         global out: Number = 0;\nglobal seed: Number = 0;\n\
+         #[subroutine]\nfn s() {\n    \
+         if seed == 0 { let x = seed - 1; wait(0.5); out = x + x * 2; }\n    \
+         for k in 0..n { wait(1); arr[k] = arr[k] + 5; }\n}\n\
+         rule \"one\" { s(); }\nrule \"two\" { wait(1.2); s(); }\n";
+    for (mode, opts) in every_mode() {
+        let out = output(src, opts);
+        assert!(!out.contains("] += 5"), "{mode}: {out}");
+    }
+}
+
 #[test]
 fn a_place_without_an_index_keeps_the_modify() {
     let out = output(&global_rule("n = n + 5;"), Options::default());
