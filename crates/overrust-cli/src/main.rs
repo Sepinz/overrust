@@ -1133,7 +1133,7 @@ fn denied(c: &Compilation, level: overrust_workshop::analysis::Confidence) -> bo
     c.diags.list.iter().any(|d| {
         d.confidence
             .and_then(Confidence::parse)
-            .is_some_and(|k| k <= level)
+            .is_some_and(|k| k >= level)
     })
 }
 
