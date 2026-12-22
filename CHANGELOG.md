@@ -7,7 +7,7 @@ version may change the language.
 
 ## [1.0.0-rc.7] - unreleased
 
-A corrective release for 1.0.0-rc.6: two kinds of program that gave a wrong
+A corrective release for 1.0.0-rc.6: three kinds of program that gave a wrong
 result without a warning, `#!disableOptimizations` followed in `.opy`
 programs as OverPy follows it, and `analyze --deny`. It is built from
 1.0.0-rc.6 (`v1.0.0-rc.6`) with these corrections only; no other Phase III
@@ -17,7 +17,8 @@ development is in it. Compile and paste a mode again if it
   finding nothing),
 * calls a function with a default parameter that writes a variable or waits,
 * has a `for x in arr` whose body waits with `(1).wait()` or calls
-  `call_subroutine(..)`, or
+  `call_subroutine(..)`,
+* assigns to a variable of a group of players from its own old value, or
 * is an `.opy` program with `#!disableOptimizations`.
 
 A CI check that uses `analyze --deny` may start to fail: read its entry
@@ -51,21 +52,32 @@ below. How this release was checked:
   of a `for x in arr`, a wait written as a method, `(1).wait()`, one behind
   `call_subroutine(s)`, and one in the player of `for p.i in ..` were missed
   in the same way. (A body with `call_subroutine(s)` now copies the array
-  also when `s` never waits.) rc.6 does all of this, and rc.1 already did it
-  where the default pushes to the array of a `for x in arr`.
+  also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
+  rc.6 in `if let` and `let .. else`.
+
+* **Fixed: an assignment to a group of players added to each player's own
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
+  out one value and gives it to all of them. It compiled to one
+  `Modify Player Variable`, which adds 5 to each player's own. The Modify is
+  now used only where the target is known to be one player (its type is
+  `Player`). Only an `as Any` makes such a read compile (E0419 without it),
+  so few programs have it; `overrust migrate` writes it. rc.1 to rc.6 do
+  this. The written `gs.n += 5` stays a Modify and adds to each player's
+  own. (What the game does with a group was taken from the simulator, not
+  read in game.)
 
 ### Fixed: OverPy
 
 * **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
-  an array index.** Under it OverPy writes `xs[i] += 5` (and
+  an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
   `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
   Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
   the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
   Modify; it now writes the Set wherever the directive holds in OverPy (the
   guide has the details). Such programs get larger. An update of a group
-  of players, `getPlayers(Team.ALL).ps[i] += 5`, is a Set there too, which
-  gives all of them one value at any index, as OverPy's does. `.opy` programs without
-  the directive compile to the same text as before: at -1 they keep the
+  of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
+  too, which gives all of them one value, as OverPy's does. `.opy` programs
+  without the directive compile to the same text as before: at -1 they keep the
   Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
   says what `.opy`, `.ovr` and Workshop text each do there, and what to
   check when moving a program to `.ovr`.

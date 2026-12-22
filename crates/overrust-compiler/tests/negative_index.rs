@@ -568,3 +568,77 @@ fn a_place_without_an_index_keeps_the_modify() {
     let out = output(&global_rule("n = n + 5;"), Options::default());
     assert!(out.contains("Global.n += 5"), "{out}");
 }
+
+/// A Set gives a group one value, a Modify adds to each player's own: only
+/// a target known to be one player is one Modify.
+#[test]
+fn an_assignment_to_a_group_keeps_the_set() {
+    let program = |update: &str| {
+        format!(
+            "player n: Any;\nplayer ps: Any;\nglobal gs: Array<Player> = [];\nglobal who: Player = null;\n\
+             rule \"r\" on ongoing_each_player {{ {update} }}\n"
+        )
+    };
+    let modifies = |update: &str| {
+        let answers: Vec<bool> = (every_mode().into_iter())
+            .map(|(_, o)| {
+                let out = output(&program(update), o);
+                assert_ne!(out.contains(" += 5"), out.contains(" + 5"), "{out}");
+                out.contains(" += 5")
+            })
+            .collect();
+        assert!(answers.iter().all(|&m| m == answers[0]), "{update}");
+        answers[0]
+    };
+    for group in [
+        "all_players()",
+        "gs",
+        "all_living_players(Team::AllTeams)",
+        "(gs as Any)",
+    ] {
+        for var in ["n", "ps[1]"] {
+            let read = format!("({group} as Any).{var}");
+            assert!(
+                !modifies(&format!("{group}.{var} = {read} + 5;")),
+                "{group}.{var}"
+            );
+            assert!(modifies(&format!("{group}.{var} += 5;")), "{group}.{var}");
+        }
+    }
+    for one in [
+        "event_player()",
+        "victim()",
+        "host_player()",
+        "who",
+        "gs[0]",
+    ] {
+        for var in ["n", "ps[1]"] {
+            let update = format!("{one}.{var} = {one}.{var} + 5;");
+            assert!(modifies(&update), "{update}");
+        }
+    }
+}
+
+/// The same of a struct's field, of a group a local holds, and of one held
+/// while a later value runs.
+#[test]
+fn a_group_is_known_wherever_it_is_named() {
+    let head =
+        "struct Pos { up, down }\nplayer pos: Pos = Pos { up = 0, down = 0 };\nplayer n: Any;\n\
+                global gs: Array<Player> = [];\nglobal g: Number = 0;\n\
+                fn next() -> Number { g += 1; g }\n"
+            .replace("up,", "up:Number,")
+            .replace("down }\nplayer", "down:Number }\nplayer")
+            .replace("up = 0, down = 0", "up:0, down:0");
+    for update in [
+        "(gs as Any).pos.up = (gs as Any).pos.up + 5;",
+        "let who = all_players(); who.n = (who as Any).n + 5;",
+        "gs.n = (gs as Any).n + (5 * next());",
+    ] {
+        for (mode, o) in every_mode() {
+            let out = output(&format!("{head}rule \"r\" {{ {update} }}\n"), o);
+            let sum = (out.lines()).filter(|l| l.contains(".n + ") || l.contains(" + 5;"));
+            assert_eq!(sum.count(), 1, "{mode}: {update}\n{out}");
+        }
+    }
+}
