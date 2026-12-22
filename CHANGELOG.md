@@ -134,6 +134,11 @@ version may change the language.
   holds a False, which orders below 0. On the corpus 3,242 elements fewer in
   33 programs (-0.58%, none larger). The default and speed goals'
   outputs are unchanged.
+* **`--goal size` writes an ordered 0 as `Null`** beside an operand proved
+  to be a number (`x < 0` as `x < Null`, E02a, 2026-12-21; in a rule's
+  condition only `x > 0`). On the corpus 99 elements fewer in 24 programs
+  (-0.02%, none larger): 1,603 comparisons have an operand that is not
+  proved, and 72 are in a condition in a form that was not read.
 
 ### Changed
 

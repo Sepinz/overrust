@@ -8,6 +8,7 @@ pub mod alloc;
 pub mod analysis;
 mod autosub;
 mod boolvars;
+mod cmpord;
 pub mod condorder;
 mod constforms;
 mod control;
@@ -24,6 +25,7 @@ mod leftcheck;
 pub mod lower;
 mod names;
 mod nulldestroy;
+mod numproof;
 pub mod opt;
 mod outline;
 pub mod overpy;
@@ -1764,6 +1766,12 @@ fn optimize_passes(
         constforms::run(prog, constforms::contexts());
     } else if size_forms {
         constforms::run_read(prog);
+        // An ordered 0 beside a proved number as `Null` (E02a). The proof
+        // reads the whole program, so not where a test build has split its
+        // test rules off.
+        if prog.mode_rules.is_none() {
+            cmpord::run(prog);
+        }
     }
     whole
 }

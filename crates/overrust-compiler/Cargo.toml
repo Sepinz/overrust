@@ -11,12 +11,16 @@ overrust-catalog.workspace = true
 overrust-workshop.workspace = true
 
 [features]
-# The research aid (`research`, the `size_work` example): not the
-# compiler's path, and not part of the library otherwise.
+# The research aid (`research`, the `size_work` and `cmp_ord` examples): not
+# the compiler's path, and not part of the library otherwise.
 research = []
 
 [[example]]
 name = "size_work"
+required-features = ["research"]
+
+[[example]]
+name = "cmp_ord"
 required-features = ["research"]
 
 [lints]

@@ -173,7 +173,7 @@ random programs, inlines the calls back and requires the original.
 
 ## `--goal size` writes the shorter forms (P1b steps 2 and 3)
 
-Besides outlining, `--goal size` runs two rewrites that each save elements
+Besides outlining, `--goal size` runs three rewrites that each save elements
 and none of which changes what the program does (the other goals leave them
 off; `--experimental const-forms` and `skip-if` still turn them on under
 any goal). They run last, after outlining.
@@ -197,6 +197,15 @@ any goal). They run last, after outlining.
   `False < 0` is True), an equality (`7 == True`), a stored number, an operand or a
   `[literal]` value (Workshop settings). `--experimental const-forms` is the
   wide form: every slot not excluded.
+* **An ordered 0 as `Null`** (`cmp-ord`). `x < 0` is `x < Null`, one
+  element less, with `<`, `<=`, `>` and `>=` and the 0 on either side, in an
+  action; in a rule's condition only where the whole of it is `x > 0` (what
+  E02a read, 2026-12-21). Only where `x` is proved a number, never by its
+  declared type: a Bool, Null, player, vector or text was not read against
+  `Null`. A variable is a number when every write to it in the program stores
+  one (`numproof` has the rules). A 1 is never `True` there. The simulator
+  takes `Null` for 0 beside anything, so `overrust compare` cannot show a
+  wrong one; the tests read the emitted text.
 * **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
   A`, one element less, where the condition negates without a `Not`: `!x`,
   `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a

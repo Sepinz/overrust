@@ -409,6 +409,8 @@ fn goal_size_packs_nothing_in_the_review_s_repro() {
 
 // The review's repro (size2rev/adv/skipif.ovr): `Min` hands an argument on,
 // which may be a Bool, and `False >= 0` was not read.
+// (Here `v` holds only numbers, so `cmp-ord` writes the 0 as `Null`; the
+// order is still not flipped.)
 #[test]
 fn skip_if_does_not_flip_an_order_on_min_or_max() {
     let o = size_out(
@@ -423,7 +425,7 @@ rule "Order" when is_game_in_progress() {
 }
 "#,
     );
-    assert!(o.contains("If(Min(Global.v, 5) < 0)"), "{o}");
-    assert!(o.contains("If(Max(Global.v, 5) < 0)"), "{o}");
+    assert!(o.contains("If(Min(Global.v, 5) < Null)"), "{o}");
+    assert!(o.contains("If(Max(Global.v, 5) < Null)"), "{o}");
     assert!(o.contains("Skip If(Health(Host Player) >= 0"), "{o}");
 }

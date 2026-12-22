@@ -140,6 +140,25 @@ pub fn summed(a: &[Run], b: &[Run]) -> Vec<(f64, f64, f64)> {
         .collect()
 }
 
+/// What `cmp-ord` does with each ordered comparison of `p` with 0: how many
+/// it writes with `Null` (`written`), how many it leaves for the form of a
+/// rule's condition alone (`unread_condition`), and how many it refuses,
+/// by the reason the other operand is not proved a number (`refused_..`).
+pub fn ordered_zeros(mut p: Program) -> Vec<(String, u32)> {
+    let r = crate::cmpord::run(&mut p);
+    let mut out = vec![
+        ("written".to_string(), r.written),
+        ("unread_condition".to_string(), r.unread_condition),
+        ("refused".to_string(), r.refused.values().sum()),
+    ];
+    out.extend(
+        r.refused
+            .iter()
+            .map(|(why, n)| (format!("refused_{}", why.label()), *n)),
+    );
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
