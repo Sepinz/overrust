@@ -39,7 +39,12 @@ def run(job):
 
 jobs = [(c, p) for p in FILES for c in COMMANDS
         if c != "test" or b"#[test" in p.read_bytes()]
+# A first compile writes overrust.lock, and another process may read it half written: packages one at a time.
+alone = {j for j in jobs if any((d / "overrust.toml").exists() for d in j[1].parents if ROOT in d.parents)}
+done = {j: run(j) for j in jobs if j in alone}
 with ThreadPoolExecutor(4) as ex:
-    lines = list(ex.map(run, jobs))
+    done.update(zip([j for j in jobs if j not in alone], ex.map(run, [j for j in jobs if j not in alone])))
+lines = [done[j] for j in jobs]
+print(f"{len(alone)} runs alone")
 Path(OUT).write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(f"{len(FILES)} files, {len(lines)} runs, {sum('timeout' in l for l in lines)} timeouts")
