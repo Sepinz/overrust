@@ -307,11 +307,12 @@ Where the directive holds, as in OverPy:
   what follows. The body of a `do` counts as part of the block around it;
 * in a `switch`, each case starts with the setting before the switch, and
   after the switch the last directive of all its cases holds;
-* a macro takes the setting where it is used. A directive in it holds from
-  there on when the macro is used directly in a rule or `def`. Used inside
-  an `if`, `else`, `for` or `while` it changes nothing, not even the macro's
-  own lines; inside a `do` or a `case` it holds only after the `do` or the
-  `switch`.
+* a macro takes the setting where it is used. A directive in it goes on from
+  there, to the end of the block that uses the macro. But one before the
+  macro's first statement works only when the macro is used directly in a
+  rule or `def`: used inside an `if`, `else`, `for` or `while` it changes
+  nothing, not even the macro's own lines, and inside a `do` or a `case` it
+  holds only after the `do` or the `switch`.
 
 Differences left:
 

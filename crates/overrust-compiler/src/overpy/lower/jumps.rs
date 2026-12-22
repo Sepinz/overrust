@@ -269,8 +269,16 @@ impl Lower<'_> {
     /// Reads only the directives of `body`, whose other lines are not
     /// written.
     fn directives(&mut self, body: &[ast::Stmt], out: &mut Vec<Stmt>) {
-        for s in body.iter().filter(|s| s.is_directive()) {
-            self.stmt(s, out, false);
+        for s in body {
+            match &s.k {
+                S::Switch { cases, .. } if does_nothing(s) => {
+                    for (_, b, _) in cases {
+                        self.directives(b, out);
+                    }
+                }
+                _ if s.is_directive() => self.stmt(s, out, false),
+                _ => {}
+            }
         }
     }
 
