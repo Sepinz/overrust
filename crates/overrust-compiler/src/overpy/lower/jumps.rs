@@ -194,6 +194,9 @@ impl Lower<'_> {
         // A switch whose cases are all empty does nothing (OverPy writes
         // nothing for it): evaluating its values has no effect.
         if !cases.is_empty() && cases.iter().all(|(_, b, _)| b.iter().all(does_nothing)) {
+            for (_, b, _) in cases {
+                self.directives(b, out);
+            }
             return;
         }
         let x = self.expr(value, Ty::ANY);
@@ -207,7 +210,12 @@ impl Lower<'_> {
         body.push(self.placeholder('S', table));
         self.jumps.switches.push(end);
         let loops = std::mem::replace(&mut self.in_loop, 0);
+        // Observed: each case starts with the setting before the switch, and
+        // after it the last directive of all the cases holds.
+        let before = (self.optimizations, self.directive.take());
+        self.nested += 1;
         for (v, stmts, cspan) in cases {
+            self.optimizations = before.0;
             let l = self.jumps.fresh();
             body.push(Jumps::marker(l));
             match v {
@@ -223,14 +231,17 @@ impl Lower<'_> {
                     // A bare `Else` jumps to the `End` of `If(True)`.
                     let els = self.sp.r#else;
                     body.push(self.action(els, vec![]));
-                    if i + 1 < stmts.len() {
-                        self.warn("W0904", "unreachable code after `break`", stmts[i + 1].span);
+                    if let Some(next) = stmts[i + 1..].iter().find(|s| !s.is_directive()) {
+                        self.warn("W0904", "unreachable code after `break`", next.span);
                     }
+                    self.directives(&stmts[i + 1..], &mut body);
                     break;
                 }
                 self.stmt(s, &mut body, false);
             }
         }
+        self.nested -= 1;
+        self.after_body(before);
         // Without a default, a value with no case skips to the `End`, as
         // OverPy's table does (observed).
         let inner_end = self.jumps.fresh();
@@ -253,6 +264,22 @@ impl Lower<'_> {
             src: Src::NONE,
         });
         out.push(Jumps::marker(end));
+    }
+
+    /// Reads only the directives of `body`, whose other lines are not
+    /// written.
+    fn directives(&mut self, body: &[ast::Stmt], out: &mut Vec<Stmt>) {
+        for s in body {
+            match &s.k {
+                S::Switch { cases, .. } if does_nothing(s) => {
+                    for (_, b, _) in cases {
+                        self.directives(b, out);
+                    }
+                }
+                _ if s.is_directive() => self.stmt(s, out, false),
+                _ => {}
+            }
+        }
     }
 
     /// Lays the rule out, replaces jump placeholders by action counts and
@@ -429,7 +456,7 @@ fn finish_pass(list: &mut Vec<Stmt>, keep: bool) {
 /// switch whose cases are all such.
 fn does_nothing(s: &ast::Stmt) -> bool {
     match &s.k {
-        S::Pass | S::Break | S::Comment(_) => true,
+        S::Pass | S::Break | S::Comment(_) | S::Optimizations(_) => true,
         S::Switch { cases, .. } => cases.iter().all(|(_, b, _)| b.iter().all(does_nothing)),
         _ => false,
     }

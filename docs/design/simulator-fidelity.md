@@ -435,9 +435,10 @@ Done so far (2026-12-03, `p2s/uncertainty`):
 * A rule that starts, ends or restarts on a change of what its conditions
   read, seen at once, is recorded when the game may see it late:
   `cond.sampled` (contradicted: `Position Of` and ray casts outside
-  `Update Every Frame`, A20) and `cond.volatile` (unknown: time, random
-  values and the other values that change without an event). A rule
-  true at its first check is not recorded.
+  `Update Every Frame`, A20), `cond.random` (contradicted: a random value
+  drawn again at a re-check, 2026-12-21) and `cond.volatile` (unknown:
+  time, facing, health and the other values that change without an event).
+  A rule true at its first check is not recorded.
 * `verify/schedule.ow` (Q1 to Q3) asks the game for the order of global
   and Each Player rules in the first tick and later (A23), and for
   Restart When True in an event rule.
@@ -449,7 +450,8 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   modelled, so this errs late). `--fidelity strict` re-runs a test that
   relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
   the matching alternative: a changed verdict fails it, an unchanged one
-  settles that reliance. `sched.join-tick` is settled the same way, and
+  settles that reliance. No alternative settles `cond.random`, so strict
+  fails a test that relies on it. `sched.join-tick` is settled the same way, and
   strict runs it for every test with players whether or not the reliance
   was recorded (`p2s/join-tick`): the detector missed 374 of the 460 runs
   `tests/join_tick_impact.rs` found to differ. The alternative was then
@@ -567,7 +569,9 @@ Done so far:
   `world.hero-health` (measured, heroes.ow): each hero's own pools; how
   damage takes them is `world.health-pools` (assumed).
 * `Set Respawn Max Time` shortens the respawn to the shorter of it and
-  the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
+  the assumed 2 s (not measured: runs 13 and 14 of 2026-12-13, Skirmish,
+  an enemy bot killed in the host's spawn room, showed about 10 s;
+  `world.respawn-time`); `Disable Built-In Game Mode Respawning` keeps a dead
   player dead (a pending respawn is dropped) until respawning is enabled
   again, which starts a full delay (`world.respawn-settings`, unknown).
   `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the

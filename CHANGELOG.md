@@ -220,6 +220,56 @@ version may change the language.
 
 ### Fixed
 
+* **Simulator: a condition that reads a player as a point follows the
+  player.** `Distance Between(Event Player, p)` was taken as unchanged while
+  the player walked. `Has Spawned` of a player who left is False.
+* **`overrust simulate` and `overrust compare` name the rules whose event
+  never happened**, so a run that agrees because nothing ran says so (over
+  MCP, beside the JSON as a text of its own). The
+  ledger of what the simulator assumes (docs/fidelity.md) gains 30 rows.
+  `overrust test --fidelity strict` can therefore fail a test that passed
+  it before. Seven rows are newly recorded by a run, each something the
+  game does otherwise or that has not been read: `Move Player To Team`
+  (`world.move-to-team`), `Set Team Score` and `Modify Team Score`
+  (`world.team-score-actions`), `Is In Spawn Room` (`world.hero-select`), a
+  rule started by drawing a random value in its conditions again
+  (`cond.random`), appending to an element read past the end of an array
+  (`array.append-past-end`), an array that is not empty compared with a
+  number, Bool or Null (`compare.array-number`), and a number or other value
+  given where a position is expected (`num.vector-argument`).
+* **Under `--goal size`, hoisting no longer makes a program larger.**
+  Hoisting ran before outlining and priced its moves rule by rule; a value
+  hoisted in some copies of a repeated sequence only kept outlining from
+  merging them, and 4 corpus programs (and `examples/flagship`, by 29
+  elements) were larger hoisted than with `--no-opt=hoist`. The size goal
+  now also finishes the program without hoisting, and with hoisting after
+  outlining, and keeps the smallest, unless it cannot be finished, is
+  over a hard limit, or brings one more rule near the size limit for a
+  rule (W0503). For a given set of subroutines it is never larger hoisted
+  than not; F2 still chooses its set from trials hoisted first, and only
+  the build given out weighs the three (on 600 random programs with
+  functions that left 80 up to 15 elements larger than weighing in every
+  trial would, none larger than before). The static analysis reads the
+  program hoisted first, as before, and says the same. On the 42 corpus
+  programs with rules the size
+  goal is 1,181 elements smaller (557,199 to 556,018), 29 programs change
+  and none grows, none is larger than without hoisting, and the work
+  summed over 40 programs falls 0.165% (two programs do about 0.5% more,
+  from more outlined calls). The flagship goes from 2,966 to 2,902
+  elements. Compiling at size costs, once per build where hoisting moved
+  anything, an outlining run, a hoisting run and three finishes more
+  (F2's trials add nothing): 5.4 s to 8.7 s of CPU summed over the corpus
+  programs, not from an idle machine. Default and
+  speed outputs are unchanged (docs/optimisation.md, "Hoisting is weighed
+  after outlining").
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
+  to work around it, change it to `--deny possible`: `--deny proven` now
+  passes findings that are only possible or simulated.
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
@@ -245,6 +295,69 @@ version may change the language.
 * **W0609 takes the writes of `#[test]` code**: a rule waiting for a value
   only a test sets (directly or through a function it calls) was
   reported as never able to fire.
+* **W0602 follows `Skip` and `Skip If` in Workshop text.** The measure of
+  the work between two waits took both for ordinary actions, so a `Wait`
+  they go past counted as always run and a heavy loop round it was not
+  reported: a loop of 1,100 turns with `Skip If(.., 1); Wait(..);` read 7
+  units and gave no warning, where the same loop with
+  `If(..); Wait(..); End;` gives 6,052 and W0602. The jumps are now
+  followed where they land, also out of and into `If`s and loops and past
+  the end of the rule. A count known only when the rule runs may land on any
+  later action, and the heaviest case is reported, so such a rule can now
+  get a W0602 for a wait it never skips. A second `Else` in an `If` (OverPy's
+  `switch`) is followed too. Wrong in every release candidate from rc.1 to
+  rc.6, for text that has a `Skip` in it.
+* **W0602 follows every action that moves control, in OverRust and in
+  Workshop text:** also `Loop`, `Loop If`, `Break`, `Continue` and `Abort`.
+  * `Loop` is a jump to the start of the rule or subroutine. The work from
+    the last wait to it joins the work from the start to the first wait,
+    wherever it stands. The work is unbounded only where a path without a
+    wait goes round through a `Loop` again, which W0601 reports; where only
+    further turns of a `For` allow that, they bound it. rc.1 to rc.6 read
+    only a `Loop` that stood in no block.
+  * `Break` and `Continue` go to the end of their loop or its next turn.
+    `Abort` in a subroutine returns to the caller, so the work before it
+    runs on into the caller's: a `Wait` after the `Abort` no longer hides
+    it.
+  * Paths that a `Break` or an `Abort` keeps apart are no longer added
+    together, so the figure for a rule can be lower than it was. A function
+    that returns early is no longer listed as unbounded for that.
+  * A `While` with a constant condition is never entered or never ends by
+    its test, and code that no path reaches behind an unconditional jump is
+    no longer counted. A rule can so lose a warning it had for work it
+    never does.
+  * A loop of unknown length (a `For` to a variable) that leaves a rule
+    without a bound, and without a W0601, no longer hides the rest: the rule
+    is listed as unbounded, and W0602 says it does at least so much with one
+    turn of each such loop, where that is over the budget.
+* **A rule without conditions never takes `Loop If Condition Is False`** or
+  `Abort If Condition Is False`, and always takes their `True` forms, also
+  in a rule that waits: W0601 and W0602 read them so. Not inside a
+  subroutine, whose conditions are its caller's.
+* **A `For` with a step of 0 and the start before the stop has no known
+  end:** it counts up and never arrives (check F1). W0602 took it for no
+  turns at all. With the start at or past the stop it has no turn, and W0601
+  no longer reports it.
+* **W0601 reports a `For` that a `Skip` enters past its head while
+  something else writes its variable again** between its turns: such a loop
+  can run without end. It was taken for bounded.
+* **`Skip If(.., True)` and `Wait(True)` in Workshop text are read as 1 by
+  every check.** The other checks did follow skips, but took a count written
+  `True` for an unknown one that may land anywhere. They reported loops that
+  never wait (W0601) and values read after a wait (W0608) on paths no run
+  takes, or pointed W0608 at the wrong read. A text remade once a second
+  after `Wait(True)` (W0616) was only a heuristic finding. Wrong from rc.1
+  to rc.6, for text with such a count.
+* **`--goal size` no longer loses or invents warnings over its `Skip If`.**
+  After rc.6 the size goal came to write an `If` of one action as
+  `Skip If(.., True)`, so both mistakes above reached compiled programs:
+  W0602 was lost, and W0601 and W0608 were reported where the default goal
+  reports nothing (136 such findings on the 511 in-repo files, all gone).
+  **No release has this**: rc.6 and earlier do not write the `Skip If`. A
+  size build can still differ where its output does: a subroutine written
+  in place of its only call moves a finding to the action inside it, or
+  removes one that was about the call. No compiled output changes
+  (tests/analysis_skips.rs).
 * **`--experimental condition-order` changes no element and no longer
   makes `h11_arena` do more work.** It handed its 5 s profile to hoisting,
   which then took its profile-guided path even where no condition moved
@@ -310,6 +423,59 @@ version may change the language.
   `--experimental pack-strings` still does, in any goal.
 ### Fixed: wrong in game
 
+* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
+  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
+  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
+  at -1 gives 0 and the write goes to element 0, so the result is
+  [5, 20, 30]. The Modify is now used only where the index is proved to be
+  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
+  these, and the counter of a `for k in 0..n` whose body neither writes it
+  nor may wait. (While a body waits, another run of the same `left` rule or
+  subroutine may write a negative number to the variable the counter is
+  in.) A body that calls a `#[subroutine]` counts as one that may wait, also
+  when the subroutine never does. Any other index keeps the Set, which
+  costs the elements of the read. rc.1 to rc.6 do this.
+  The written `arr[i] += 5` stays a Modify, so at -1 it still reads and
+  writes element 0. Test the index first (`if i >= 0 { .. }`) where it can
+  be -1 and the element should stay as it is.
+* **Fixed: a write or a wait in a parameter's default was not seen.** With
+  `fn h(x: Number = clear())`, a call `h()` runs `clear()`. Three things
+  went wrong when such a default wrote or waited: `if let Some(z) = v` and
+  `let Some(z) = v else` read `v` again after the default had changed it, so
+  `z` was the new value, or 0; `for x in arr` also visited what the default
+  pushed to `arr`; and it followed another rule's changes to `arr` during
+  the wait. The value and the array are now kept as they were. In the body
+  of a `for x in arr`, a wait written as a method, `(1).wait()`, one behind
+  `call_subroutine(s)`, and one in the player of `for p.i in ..` were missed
+  in the same way. (A body with `call_subroutine(s)` now copies the array
+  also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
+  rc.6 in `if let` and `let .. else`.
+* **Fixed: an assignment to a group of players added to each player's own
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
+  out one value and gives it to all of them. It compiled to one
+  `Modify Player Variable`, which adds 5 to each player's own. The Modify is
+  now used only where the target's type is `Player`. On an array of players
+  such a read is E0419 without the `as Any`, so few programs have it;
+  `overrust migrate` writes it, and a variable of type `Any` may hold a
+  group. An `Any` that holds one player gets the Set too, which does the
+  same and costs the elements of the read: declare it `Player`. A group put
+  into a name declared `Player` is still taken for one player. rc.1 to rc.6
+  do this. The written `gs.n += 5` stays a Modify and adds to each player's
+  own. (What the game does with a group was taken from the simulator, not
+  read in game.)
+* **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
+  an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
+  `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
+  Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
+  the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
+  Modify; it now writes the Set wherever the directive holds in OverPy (the
+  guide has the details). Such programs get larger. An update of a group
+  of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
+  too, which gives all of them one value, as OverPy's does. `.opy` programs
+  without the directive compile to the same text as before: at -1 they keep the
+  Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
+  says what `.opy`, `.ovr` and Workshop text each do there, and what to
+  check when moving a program to `.ovr`.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
@@ -374,11 +540,14 @@ version may change the language.
   different kinds named alike (`verify/locale/4-values.ow`, which passes
   `check` with the warning), and one kind named alike but for case or
   spacing was never tried. `#[allow(W0512)]` takes it.
-  Both refusals were seen of enabled code, so both errors need every place
-  involved enabled; a repeat with a disabled rule, action or condition is
-  **W0513**, a warning that says it was never tried (`#[allow(W0513)]`
-  takes it). OverPy projects define a subroutine again with `@Disabled`
-  (156 of the 1,972 OverPy corpus files): they warn and compile as before.
+  Two forms with disabled code were seen on 2026-12-21: a subroutine's
+  disabled rule before its enabled one imports, and is not reported; a
+  setting repeated in a disabled action after an action of the same rule is
+  refused, and is E0507. Any other repeat with a disabled rule, action or
+  condition is **W0513**, a warning that says it was never tried
+  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again
+  with `@Disabled` (156 of the 1,972 OverPy corpus files): they compile as
+  before, and warn unless the disabled definition comes first.
   Builds only looked at are not checked: a test's build, `explain`'s
   baselines, the editor's unoptimised costs, and `simulate`, `debug`,
   `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
@@ -843,7 +1012,7 @@ release was checked: [docs/qualification/v1.0.0-rc.5.md](docs/qualification/v1.0
   world (four players, an event every 47 ticks, no deaths) is not
   `skirmish`: `skirmish` has a death every 10 s. The other commands take it as before. With a named
   world the text header names it.
-* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. The registered work units stay the default and the official measure, and T1's criterion is unchanged.
+* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. It charges every check of a condition that gives a player as a point (`Distance Between(Event Player, p)`), which the registered on-change counts miss; those stay as they are (`cond.unchanged` in docs/fidelity.md). The registered work units stay the default and the official measure, and T1's criterion is unchanged.
 * `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
 
 ### Other fixes

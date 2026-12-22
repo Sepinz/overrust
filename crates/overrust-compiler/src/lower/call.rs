@@ -2100,7 +2100,9 @@ impl<'a> Lowerer<'a> {
         {
             let id = self.new_local(name, Type::PLAYER);
             self.write_local(id, pl);
-            p.base = super::stmt::PlaceBase::Player(self.read_local(id), v);
+            let kept = self.read_local(id);
+            self.same_target(pl, kept);
+            p.base = super::stmt::PlaceBase::Player(kept, v);
         }
         p
     }

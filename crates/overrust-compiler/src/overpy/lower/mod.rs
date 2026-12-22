@@ -91,6 +91,14 @@ pub struct Lower<'a> {
     /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
     /// HUD it positions gets OverPy's padding (see `push_action`).
     actually_left: bool,
+    /// Off after `#!disableOptimizations`: an update at an array index is
+    /// written out as a Set, as OverPy writes it (see `written_out`).
+    optimizations: bool,
+    /// The last directive read in the current block: it holds after a `do`
+    /// or a `switch` (see `after_body`).
+    directive: Option<bool>,
+    /// Blocks being written inside one another; 1 in a rule's own.
+    nested: u32,
 }
 
 /// Default variable names: `A`…`Z`, then `AA`…`DX` (indices 0…127).
@@ -155,6 +163,9 @@ pub fn lower<'a>(
         lang: None,
         per_player_noted: false,
         actually_left: false,
+        optimizations: true,
+        directive: None,
+        nested: 0,
     };
     l.declarations(items, options);
     if options.setup_tags {
@@ -192,6 +203,10 @@ pub fn lower<'a>(
         let (title, annotations, body, span, sub) = match it {
             Item::RulePrefix(p) => {
                 prefix = p.clone();
+                continue;
+            }
+            Item::Optimizations(on) => {
+                l.optimizations = *on;
                 continue;
             }
             Item::Rule {
@@ -840,10 +855,39 @@ impl Lower<'_> {
     // ----- statements -----
 
     fn block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
-        let mut out = Vec::new();
-        for (i, s) in body.iter().enumerate() {
-            self.stmt(s, &mut out, i == 0 && self.depth == 0);
+        // Observed: a directive in a block holds to the block's end.
+        let before = (self.optimizations, self.directive);
+        let out = self.open_block(body);
+        (self.optimizations, self.directive) = before;
+        out
+    }
+
+    /// The body of a `do`: its directives hold after it (observed).
+    fn do_block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
+        let before = (self.optimizations, self.directive.take());
+        let out = self.open_block(body);
+        self.after_body(before);
+        out
+    }
+
+    /// After a `do` or a `switch`: the last directive read in it holds, else
+    /// the setting `before` it.
+    fn after_body(&mut self, before: (bool, Option<bool>)) {
+        match self.directive {
+            Some(on) => self.optimizations = on,
+            None => (self.optimizations, self.directive) = before,
         }
+    }
+
+    /// Writes a block without setting back what its directives changed.
+    fn open_block(&mut self, body: &[ast::Stmt]) -> Vec<Stmt> {
+        self.nested += 1;
+        let mut out = Vec::new();
+        let first = body.iter().position(|s| !s.is_directive());
+        for (i, s) in body.iter().enumerate() {
+            self.stmt(s, &mut out, Some(i) == first && self.depth == 0);
+        }
+        self.nested -= 1;
         out
     }
 
@@ -885,6 +929,10 @@ impl Lower<'_> {
         self.actually_left = false;
         match &s.k {
             S::Expr(e) => self.expr_stmt(e, out),
+            S::Optimizations(on) => {
+                self.optimizations = *on;
+                self.directive = Some(*on);
+            }
             S::Assign { target, op, value } => self.assign(target, op, value, s.span, out),
             S::If {
                 cond,
@@ -901,7 +949,7 @@ impl Lower<'_> {
                 }
                 if elifs.is_empty()
                     && els.is_none()
-                    && let [ast::Stmt { k: S::Goto(t), .. }] = then.as_slice()
+                    && let Some(ast::Stmt { k: S::Goto(t), .. }) = ast::sole(then)
                     && self.goto_if(cond, t, out)
                 {
                     return;
@@ -975,7 +1023,7 @@ impl Lower<'_> {
         if !is_name(c, "RULE_CONDITION") && !is_name(c, "ruleCondition") {
             return None;
         }
-        let [s] = then else { return None };
+        let s = ast::sole(then)?;
         let lp = match &s.k {
             S::Return => false,
             S::Goto(t)
@@ -998,7 +1046,7 @@ impl Lower<'_> {
 
     fn do_while(&mut self, body: &[ast::Stmt], cond: &ast::Expr, first: bool, out: &mut Vec<Stmt>) {
         if first && is_name(cond, "RULE_CONDITION") {
-            let mut b = self.block(body);
+            let mut b = self.do_block(body);
             b.push(self.named_action("loop_if_condition_is_true", vec![]));
             out.extend(b);
             return;
@@ -1006,7 +1054,7 @@ impl Lower<'_> {
         if first {
             // At the start of a rule: the body, then `Loop If` (restarts
             // the rule's actions, as OverPy writes it).
-            let mut b = self.block(body);
+            let mut b = self.do_block(body);
             let c = self.expr(cond, Ty::BOOL);
             let a = self.sp.loop_if;
             b.push(self.action(a, vec![c]));
@@ -1015,7 +1063,7 @@ impl Lower<'_> {
         }
         // Elsewhere: `while true:` body, then `if not cond: break`.
         self.in_loop += 1;
-        let mut b = self.block(body);
+        let mut b = self.do_block(body);
         self.in_loop -= 1;
         let c = self.expr(cond, Ty::BOOL);
         let not = self.sp.not;
@@ -1149,6 +1197,13 @@ impl Lower<'_> {
         if let (Some(j), E::Index(..)) = (index, &base.k) {
             return self.write_nested(base, j, op, value, span, out);
         }
+        if let Some(op) = op
+            && !self.optimizations
+            && (index.is_some() || self.maybe_a_group(base))
+            && let Some(whole) = self.written_out(target, op, value)
+        {
+            return self.write(target, None, whole, span, out);
+        }
         let Some((player, var)) = self.var_target(base, span) else {
             return;
         };
@@ -1179,6 +1234,56 @@ impl Lower<'_> {
         }
         args.push(value);
         out.push(self.action(id, args));
+    }
+
+    /// Whether `target` is a player variable of what may be more than one
+    /// player: anything but a value of the game that is one.
+    fn maybe_a_group(&mut self, target: &ast::Expr) -> bool {
+        let E::Member(who, name) = &target.k else {
+            return false;
+        };
+        if self.player(name).is_none() {
+            return false;
+        }
+        let who = self.read(who);
+        !matches!(self.b.get(who), Expr::Value(v, _) if catalog().value(*v).ret == Ty::PLAYER)
+    }
+
+    /// `target op value` for the array element, or the variable of a group,
+    /// `target`, which OverPy writes with a Set under
+    /// `#!disableOptimizations` (observed), not one Modify. They differ at
+    /// index -1 (a read there gives 0, a Modify reads and writes element 0)
+    /// and on a group (the Set gives all of them one value, the Modify adds
+    /// to each player's own). OverPy also writes the Set for the whole
+    /// variable of one player or a global, where both do the same; ours
+    /// stays the Modify. `None` where OverPy keeps the Modify: a random
+    /// player or index, which the Set would pick twice, and `del`.
+    fn written_out(&mut self, target: &ast::Expr, op: &str, value: ExprId) -> Option<ExprId> {
+        let sp = self.sp;
+        let f = match op {
+            "Add" => sp.add,
+            "Subtract" => sp.subtract,
+            "Multiply" => sp.multiply,
+            "Divide" => sp.divide,
+            "Modulo" => sp.modulo,
+            "RaiseToPower" => sp.raise_to_power,
+            "Min" => sp.min,
+            "Max" => sp.max,
+            "AppendToArray" => sp.append_to_array,
+            "RemoveFromArrayByValue" => self.val("remove_from_array"),
+            _ => return None,
+        };
+        let cur = self.read(target);
+        (!crate::opt::nondeterministic(&self.b, cur)).then(|| self.b.value(f, &[cur, value]))
+    }
+
+    /// `target` read as a value; its diagnostics, if any, come from the
+    /// write itself.
+    fn read(&mut self, target: &ast::Expr) -> ExprId {
+        let before = self.diags.list.len();
+        let cur = self.expr(target, Ty::ANY);
+        self.diags.list.truncate(before);
+        cur
     }
 
     /// `inner[j] op= value` where `inner` is itself an element (`a[i][j]`):
@@ -1302,11 +1407,7 @@ impl Lower<'_> {
         if args.len() != 2 {
             return None;
         }
-        // The target read as a value; its diagnostics, if any, come from
-        // the write itself.
-        let before = self.diags.list.len();
-        let cur = self.expr(target, Ty::ANY);
-        self.diags.list.truncate(before);
+        let cur = self.read(target);
         (args[0] == cur && !crate::opt::nondeterministic(&self.b, cur)).then_some((op, args[1]))
     }
 
@@ -1352,6 +1453,8 @@ fn hero_by_word(w: &str) -> Option<&'static str> {
 /// The rule names and hidden state the lowering keeps, for tests.
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unoptimized_tests;
 #[cfg(test)]
 mod width_tests;
 

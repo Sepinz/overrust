@@ -730,3 +730,20 @@ fn a_loop_action_in_a_left_rules_subroutine() {
         "{codes:?}"
     );
 }
+
+/// A skip of a written count lands on one action: what it jumps over does
+/// not read the local.
+#[test]
+fn a_read_that_a_written_skip_jumps_over() {
+    let body = |count: &str, want: &str| {
+        format!(
+            "global seen: Number = 0;
+            #[subroutine] fn slow() {{
+                let kept = feed * 10; wait(1); skip({count}); seen = kept;
+            }} {}",
+            two_rules(&format!("slow(); check(seen, {want});"))
+        )
+    };
+    safe(&body("1", "0"));
+    hazard(&body("0", "N * 10"), &["kept"]);
+}

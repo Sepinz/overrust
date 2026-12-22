@@ -47,6 +47,7 @@
 use super::facts::{self, Acts, EVENT, ExprFacts, RANDOM, UNKNOWN, VARS, Var, WORLD};
 use super::flow::Graph;
 use crate::ir::{EventHeader, Expr, ExprId, Program, Rule, VarScope};
+use crate::sim::Value;
 use crate::sim::exec::{Ins, flatten};
 use overrust_catalog::{ActionId, catalog};
 use overrust_syntax::FxHashMap;
@@ -331,12 +332,13 @@ impl<'p> Bodies<'p> {
             return Vec::new();
         }
         let sp = crate::Special::get();
-        let truth = |e: ExprId| match self.p.expr(e) {
-            Expr::Value(v, _) if *v == sp.r#true => Some(true),
-            Expr::Value(v, _) if *v == sp.r#false => Some(false),
+        let constant = |e: ExprId| match self.p.expr(e) {
+            Expr::Num(x) => Some(Value::Num(*x)),
+            Expr::Value(v, _) if *v == sp.r#true => Some(Value::Bool(true)),
+            Expr::Value(v, _) if *v == sp.r#false => Some(Value::Bool(false)),
             _ => None,
         };
-        let g = Graph::build(ins, self.p, &truth);
+        let g = Graph::build(ins, self.p, &constant);
         let live = uses.live(&g);
         let reached = g.reach(0, &|_| false);
         let waits_at = |pc: usize| {

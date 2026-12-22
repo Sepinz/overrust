@@ -9,13 +9,14 @@
 //! `Start Rule`, reevaluation).
 
 use crate::cost::Run;
-use crate::cost_load::MODELS;
+use crate::cost_load::{MODELS, of_rule};
 use overrust_json::write_str as string;
-use overrust_workshop::sim::ConditionModel;
+use overrust_workshop::ir::Program;
 use overrust_workshop::sim::entity_work::EntityWork;
 use overrust_workshop::sim::prices::fitted::{self, Extras, LoadEstimate};
 use overrust_workshop::sim::prices::fitted_1213;
 use overrust_workshop::sim::prices::table::Table;
+use overrust_workshop::sim::{Class, CondWork, ConditionModel, RuleWork, Work};
 use std::fmt::Write;
 
 fn num(x: f64) -> String {
@@ -35,10 +36,66 @@ fn entities(r: &Run) -> EntityWork {
     EntityWork::sum(r.outcome.rules.iter().map(|w| w.entities))
 }
 
-/// A run's estimate under a condition model; `None` for a clipped run.
-fn estimate(t: Table, r: &Run, m: ConditionModel) -> Option<(LoadEstimate, f64)> {
-    let (w, sec) = (r.outcome.cost.classes(m)?, r.rate_seconds()?);
-    Some((t.estimate(&w, &entities(r), sec), sec))
+/// A fitted table for one program: which rules it counts otherwise than
+/// the registered units do.
+pub(crate) struct Fitted {
+    pub(crate) table: Table,
+    /// By rule: every check counts under the on-change models too. All
+    /// false for `fitted-2026-12`, whose figures stay as they were.
+    every: Vec<bool>,
+    /// Rules the table is known to charge too little for.
+    distances: usize,
+}
+
+impl Fitted {
+    pub(crate) fn new(table: Table, p: &Program) -> Fitted {
+        use overrust_workshop::sim::{checked_every_tick, unchanged_distances};
+        let (every, distances) = match table {
+            Table::Dec2026 => (vec![false; p.rules.len()], 0),
+            Table::Dec2026Refit => (checked_every_tick(p), unchanged_distances(p)),
+        };
+        Fitted {
+            table,
+            every,
+            distances,
+        }
+    }
+
+    fn corrected(&self) -> usize {
+        self.every.iter().filter(|&&e| e).count()
+    }
+
+    /// The work of rule `i` the table prices under a condition model.
+    pub(crate) fn rule(&self, i: usize, w: &RuleWork, m: ConditionModel) -> Work {
+        if self.every.get(i).copied().unwrap_or(false) {
+            w.work
+        } else {
+            of_rule(w, m)
+        }
+    }
+
+    /// A run's work the table prices: the registered count, and the checks
+    /// it leaves out of the corrected rules.
+    fn work(&self, r: &Run, m: ConditionModel) -> Option<Work> {
+        let registered = r.outcome.cost.classes(m)?;
+        let mut c = CondWork {
+            checks: registered.get(Class::ConditionCheck),
+            values: registered.get(Class::ConditionValue),
+        };
+        for (i, w) in r.outcome.rules.iter().enumerate() {
+            let (priced, counted) = (self.rule(i, w, m), of_rule(w, m));
+            let more = |k| priced.get(k) - counted.get(k);
+            c.checks += more(Class::ConditionCheck);
+            c.values += more(Class::ConditionValue);
+        }
+        Some(registered.with_conditions(c))
+    }
+
+    /// A run's estimate under a condition model; `None` for a clipped run.
+    fn estimate(&self, r: &Run, m: ConditionModel) -> Option<(LoadEstimate, f64)> {
+        let (w, sec) = (self.work(r, m)?, r.rate_seconds()?);
+        Some((self.table.estimate(&w, &entities(r), sec), sec))
+    }
 }
 
 /// Where the table stands: superseded and why, or not validated.
@@ -62,14 +119,8 @@ fn status(s: &mut String, t: Table) {
 }
 
 /// The text report's section for a fitted table.
-pub(crate) fn lines(
-    s: &mut String,
-    t: Table,
-    runs: &[Run],
-    model: ConditionModel,
-    kinds: &str,
-    distances: usize,
-) {
+pub(crate) fn lines(s: &mut String, f: &Fitted, runs: &[Run], model: ConditionModel, kinds: &str) {
+    let (t, distances) = (f.table, f.distances);
     let interval_is = match t {
         Table::Dec2026 => format!(
             "95% for the PRICED classes only (the fit's covariance and a {:.1}% session term)",
@@ -83,7 +134,16 @@ pub(crate) fn lines(
         t.version()
     );
     status(s, t);
-    if t == Table::Dec2026Refit && distances > 0 {
+    let n = f.corrected();
+    if n > 0 {
+        let _ = writeln!(
+            s,
+            "  counted otherwise than the registered units: {n} {} {}",
+            if n == 1 { "rule has" } else { "rules have" },
+            fitted_1213::CORRECTED
+        );
+    }
+    if distances > 0 {
         let _ = writeln!(
             s,
             "  KNOWN UNDERESTIMATE: {distances} {} a condition with {}",
@@ -103,7 +163,7 @@ pub(crate) fn lines(
     for (m, label) in MODELS {
         let _ = write!(s, "  {label:<25}");
         for r in runs {
-            let cell = estimate(t, r, m).map_or("-".into(), |(e, _)| interval(&e));
+            let cell = f.estimate(r, m).map_or("-".into(), |(e, _)| interval(&e));
             let _ = write!(s, "{cell:>24}");
         }
         let _ = writeln!(s);
@@ -119,7 +179,7 @@ pub(crate) fn lines(
     for (m, label) in MODELS {
         let _ = write!(s, "  {label:<25}");
         for r in runs {
-            let cell = estimate(t, r, m).map_or("-".into(), |(e, _)| {
+            let cell = f.estimate(r, m).map_or("-".into(), |(e, _)| {
                 format!("{:.2} .. {:.2}", e.bound_low, e.bound_high)
             });
             let _ = write!(s, "{cell:>24}");
@@ -137,7 +197,7 @@ pub(crate) fn lines(
         model.name()
     );
     for r in runs {
-        let Some((e, sec)) = estimate(t, r, model) else {
+        let Some((e, sec)) = f.estimate(r, model) else {
             continue;
         };
         let x = Extras::of_series(&r.outcome.series);
@@ -162,7 +222,7 @@ pub(crate) fn lines(
         model.name()
     );
     for r in runs {
-        let Some((e, sec)) = estimate(t, r, model) else {
+        let Some((e, sec)) = f.estimate(r, model) else {
             continue;
         };
         let _ = writeln!(
@@ -233,7 +293,6 @@ fn pair_notes(s: &mut String, runs: &[Run]) {
 /// Flags on `fitted-2026-12`'s entity price, which rests on one row: a HUD text created
 /// and destroyed, at n=9 a tick.
 fn entity_notes(s: &mut String, runs: &[Run], model: ConditionModel, kinds: &str) {
-    use overrust_workshop::sim::Class;
     let mut any = false;
     for r in runs {
         let (Some(w), Some(sec)) = (r.outcome.cost.classes(model), r.rate_seconds()) else {
@@ -314,7 +373,7 @@ pub(crate) fn estimate_json(s: &mut String, e: &LoadEstimate, sec: f64, rates: b
 
 /// A scenario's `load_estimate`: per condition model, and the proposed
 /// counts the table leaves unpriced (`null` for a clipped run).
-pub(crate) fn scenario_json(s: &mut String, t: Table, r: &Run) {
+pub(crate) fn scenario_json(s: &mut String, f: &Fitted, r: &Run) {
     s.push_str(",\"load_estimate\":");
     let Some(sec) = r.rate_seconds() else {
         s.push_str("null");
@@ -323,7 +382,7 @@ pub(crate) fn scenario_json(s: &mut String, t: Table, r: &Run) {
     s.push_str("{\"models\":{");
     let mut first = true;
     for (m, _) in MODELS {
-        let Some((e, _)) = estimate(t, r, m) else {
+        let Some((e, _)) = f.estimate(r, m) else {
             continue;
         };
         if !first {
@@ -344,8 +403,8 @@ pub(crate) fn scenario_json(s: &mut String, t: Table, r: &Run) {
 }
 
 /// The table itself, with its provenance: the report's `load_estimate`.
-/// `distances` counts the program's rules the refit charges too little for.
-pub(crate) fn table_json(s: &mut String, t: Table, distances: usize) {
+pub(crate) fn table_json(s: &mut String, f: &Fitted) {
+    let (t, distances) = (f.table, f.distances);
     s.push_str(",\"load_estimate\":{\"table\":");
     string(s, t.name());
     s.push_str(",\"version\":");
@@ -373,6 +432,12 @@ pub(crate) fn table_json(s: &mut String, t: Table, distances: usize) {
             ",\"known_underestimate\":{{\"rules\":{distances},\"what\":"
         );
         string(s, fitted_1213::UNDERESTIMATE);
+        let _ = write!(
+            s,
+            "}},\"corrected_conditions\":{{\"rules\":{},\"what\":",
+            f.corrected()
+        );
+        string(s, fitted_1213::CORRECTED);
         s.push('}');
     }
     let interval_is = match t {

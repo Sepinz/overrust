@@ -336,7 +336,9 @@ counter live across a recursive call in the loop is now E0464
   `If` (found in game, 2026-11-28): the statements after an `if` that
   continues move into the branches that fall through.
 * `x = x op y` (also `a[i] = a[i] + y`, and `y op x` for commutative
-  operators) is emitted as one Modify action. Not when the index is random.
+  operators) is emitted as one Modify action. Not when the index is random,
+  nor when it may be negative: at index -1 a read gives 0 and a Modify reads
+  the first element.
 * A function may end in an `if … { a } else { b }` value; such functions
   are pure and usable in conditions.
 * A player is accepted wherever a vector is expected (its position), as in
@@ -757,11 +759,14 @@ on either.
   inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
   comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array; `And`/`Or` evaluate both operands. A rule's
+  a one-element array (to an element read past the end of an array the
+  game gave [0, 7] instead: `array.append-past-end`, contradicted); `And`/`Or` evaluate both operands. A rule's
   conditions stop at the first false one (S12, measured); their work is
   counted only when what they read changes (A18, A19), and a rule that
   the game may see change late is recorded (`cond.sampled`,
-  `cond.volatile`). The string functions are computed on known texts
+  `cond.volatile`), as is one started by drawing a random value again
+  (`cond.random`, contradicted: beside a global nothing writes, the game
+  started such a rule 0 times). The string functions are computed on known texts
   (edge cases: checks A13, I9). Values the world does not model (facing,
   ultimate charge, ...) are deterministic stand-ins that hold by the
   value's nature (per tick, slow, per player, the match, static);
