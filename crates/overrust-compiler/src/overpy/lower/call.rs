@@ -265,7 +265,7 @@ impl Lower<'_> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<ExprId> {
-        let MacroBody::Expr(body) = &m.body else {
+        let Some(body) = m.body.value() else {
             self.err(
                 "E0952",
                 "this macro is a block of statements, not a value",
@@ -294,9 +294,7 @@ impl Lower<'_> {
             },
             _ => return None,
         };
-        let MacroBody::Expr(body) = &m.body else {
-            return None;
-        };
+        let body = m.body.value()?;
         if m.params.as_ref().map_or(0, Vec::len) != args.len() {
             return None;
         }
@@ -350,7 +348,13 @@ impl Lower<'_> {
         match &m.body {
             MacroBody::Block(b) => {
                 for s in subst_stmts(b, &map) {
-                    self.stmt(&s, out, false);
+                    match s.k {
+                        // Observed: used in a block of a rule, not in the
+                        // rule itself, a macro's own directive changes
+                        // nothing there; after a `do` or `switch` it holds.
+                        S::Optimizations(on) if self.nested > 1 => self.directive = Some(on),
+                        _ => self.stmt(&s, out, false),
+                    }
                 }
             }
             MacroBody::Expr(x) => {

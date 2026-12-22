@@ -134,6 +134,20 @@ pub enum MacroBody {
     Block(Vec<Stmt>),
 }
 
+impl MacroBody {
+    /// The expression the macro stands for, if it is one: directives beside
+    /// it matter only where it is used as a statement.
+    pub fn value(&self) -> Option<&Expr> {
+        match self {
+            MacroBody::Expr(e) => Some(e),
+            MacroBody::Block(b) => match &sole(b)?.k {
+                S::Expr(e) => Some(e),
+                _ => None,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     /// `#!rulePrefix "p"`: the rules after it are named `[p] name` (an

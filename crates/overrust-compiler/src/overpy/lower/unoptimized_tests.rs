@@ -300,3 +300,237 @@ fn a_directive_among_statements_changes_nothing_else() {
         assert!(!da.has_errors(), "{da:?}\n{with}");
     }
 }
+
+const D: &str = "#!disableOptimizations";
+const E: &str = "#!enableOptimizations";
+const AP: &str = "xs[i].append(5)";
+
+/// `lines` as the first rule, with the update `UP` as a second rule after
+/// it; `mac` stands before them.
+fn then_rule(mac: &str, lines: &[&str]) -> String {
+    format!("{HEAD}{mac}{}{}", rule(lines), rule(&[UP]))
+}
+
+/// Every form here is OverPy's for the same program (seen from outside,
+/// 2026-12-22: `scope.py`, `rv_`, `sw_`, `co_` and `dz_`).
+#[test]
+fn a_macro_of_one_call_keeps_its_directives() {
+    for (body, want) in [
+        (vec![D, AP], "SSM"),
+        (vec![AP, D], "MSM"),
+        (vec![D, AP, E], "SMM"),
+        (vec![D, UP, E], "SMM"),
+        (vec![D], "SM"),
+    ] {
+        let mac = format!("macro add():\n    {}\n", body.join("\n    "));
+        let src = then_rule(&mac, &["add()", UP]);
+        assert_eq!(forms_of(&src), want, "{src}");
+        let two = format!("{mac}macro two():\n    add()\n");
+        let src = then_rule(&two, &["two()", UP]);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+    // Turned on inside, the setting is on after the use.
+    let mac = format!("macro add():\n    {AP}\n    {E}\n{D}\n");
+    let src = then_rule(&mac, &["add()", UP]);
+    assert_eq!(forms_of(&src), "SMS", "{src}");
+    // One that stands for a value is still one (OverPy refuses it).
+    let mac = format!("macro ix():\n    {D}\n    i\n");
+    let src = then_rule(&mac, &["xs[ix()] += 5"]);
+    assert_eq!(forms_of(&src), "MM", "{src}");
+}
+
+/// At the column of the header, the line is one of the enclosing block:
+/// it holds for the branches after it and to that block's end.
+#[test]
+fn at_the_headers_column_it_is_the_enclosing_blocks() {
+    let up = "    xs[i] = xs[i] + 5";
+    let deep = "        xs[i] = xs[i] + 5";
+    let inner = "    #!disableOptimizations";
+    for (lines, want) in [
+        (vec!["if x == 1:", up, D, "elif x == 3:", up, UP], "MSSM"),
+        (vec!["if x == 1:", up, D, "else:", up, UP], "MSSM"),
+        (
+            vec!["if x == 1:", up, D, "elif x == 3:", up, "else:", up],
+            "MSSM",
+        ),
+        (vec!["if x == 1:", D, up, UP], "SSM"),
+        (vec!["if x == 1:", up, "else:", D, up, UP], "MSSM"),
+        (vec!["while x == 1:", D, up, UP], "SSM"),
+        (
+            vec!["if x == 1:", "    if i == 1:", deep, D, "else:", up, UP],
+            "MSSM",
+        ),
+        // Deeper than the header, it is the block's own.
+        (
+            vec!["if x == 1:", "  #!disableOptimizations", up, UP],
+            "SMM",
+        ),
+        (vec!["while x == 1:", inner, up, UP], "SMM"),
+        (vec!["for x in range(3):", inner, up, UP], "SMM"),
+    ] {
+        let src = then_rule("", &lines);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+}
+
+/// A block of nothing but a directive keeps it.
+#[test]
+fn a_block_of_only_a_directive_keeps_it() {
+    let inner = "    #!disableOptimizations";
+    for (mac, lines, want) in [
+        ("macro d():\n    #!disableOptimizations\n", vec![UP], "MM"),
+        (
+            "macro d():\n    #!disableOptimizations\n",
+            vec![UP, "d()", UP],
+            "MSM",
+        ),
+        (
+            "subroutine s\ndef s():\n    #!disableOptimizations\n",
+            vec![UP],
+            "MM",
+        ),
+        ("rule \"e\":\n    #!disableOptimizations\n", vec![UP], "MM"),
+        ("", vec!["if x == 1:", inner, UP], "MM"),
+        ("", vec!["while x == 1:", inner, UP], "MM"),
+        (
+            "",
+            vec!["if x == 1:", "    xs[i] += 5", "else:", inner, UP],
+            "MMM",
+        ),
+    ] {
+        let src = then_rule(mac, &lines);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+}
+
+/// The body of a `do` is no block of its own for the setting.
+#[test]
+fn after_a_do_it_goes_on() {
+    let inner = "    #!disableOptimizations";
+    for cond in ["while x == 1", "while RULE_CONDITION"] {
+        let src = then_rule("", &["do:", inner, "    xs[i] += 5", cond, UP]);
+        assert_eq!(forms_of(&src), "SSM", "{src}");
+    }
+}
+
+/// Each case starts with the setting before the switch; after the switch
+/// the cases' directives hold, the last one read winning.
+#[test]
+fn the_cases_of_a_switch() {
+    let switch = |cases: &[&[&str]]| {
+        let mut lines = vec!["switch x:".to_string()];
+        for (k, body) in cases.iter().enumerate() {
+            lines.push(format!("    case {}:", k + 1));
+            lines.extend(body.iter().map(|l| format!("        {l}")));
+        }
+        lines.push(UP.to_string());
+        lines
+    };
+    let mac = format!("macro m():\n    {D}\n    {AP}\n");
+    for (pre, cases, want) in [
+        ("", vec![vec![UP, D, "break"], vec![UP, E, "break"]], "MMMM"),
+        ("", vec![vec![UP, E, "break"], vec![UP, D, "break"]], "MMSM"),
+        (
+            "",
+            vec![vec![D, UP, "break"], vec![UP, "break"], vec![UP]],
+            "SMMSM",
+        ),
+        ("", vec![vec![D, UP, E, "break"], vec![UP]], "SMMM"),
+        ("", vec![vec![D, UP], vec![UP, "break"]], "SMSM"),
+        ("", vec![vec![UP, "break", D], vec![UP]], "MMSM"),
+        ("", vec![vec![D], vec![UP, "break"]], "MSM"),
+        ("", vec![vec![D, "break"], vec!["break"]], "SM"),
+        (
+            "",
+            vec![
+                vec![UP, "if x == 1:", "    #!disableOptimizations", "    x = 2"],
+                vec![UP],
+            ],
+            "MMMM",
+        ),
+        (D, vec![vec![E, UP, "break"], vec![UP, "break"]], "MSMM"),
+        ("", vec![vec!["m()", "break"], vec![UP]], "MMSM"),
+        (
+            "",
+            vec![
+                vec![
+                    "switch i:",
+                    "    case 1:",
+                    "        #!disableOptimizations",
+                    "        xs[i] += 5",
+                    "        break",
+                    UP,
+                    "break",
+                ],
+                vec![UP],
+            ],
+            "SSMSM",
+        ),
+    ] {
+        let bodies: Vec<&[&str]> = cases.iter().map(Vec::as_slice).collect();
+        let lines = switch(&bodies);
+        let mut lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        if !pre.is_empty() {
+            lines.insert(0, pre);
+        }
+        let src = then_rule(&mac, &lines);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+}
+
+/// A macro's own directive holds where the macro is used directly in a rule
+/// or `def`. Used in a block it changes nothing there, and holds only after
+/// a `do` or a `switch`.
+#[test]
+fn a_macros_directive_inside_a_block() {
+    let up = "    xs[i] += 5";
+    let use_m = "    m()";
+    let m = |body: &str| format!("macro m():\n    {body}\n");
+    let off_up = m(&format!("{D}\n    {UP}"));
+    let off_call = m(&format!("{D}\n    {AP}"));
+    let on_up = m(&format!("{E}\n    {UP}"));
+    let own_if = m(&format!("if x == 1:\n        {D}\n        {UP}"));
+    let before_if = m(&format!("{D}\n    if x == 1:\n        {UP}"));
+    let through = format!("{off_up}macro two():\n    m()\n");
+    let through_if = format!("{off_up}macro two():\n    if x == 1:\n        m()\n        {UP}\n");
+    for (mac, lines, want) in [
+        (&off_up, vec!["m()", UP], "SSM"),
+        (&off_up, vec!["if x == 1:", use_m, up, UP], "MMMM"),
+        (
+            &off_up,
+            vec!["if x == 1:", "    x = 2", "else:", use_m, up, UP],
+            "MMMM",
+        ),
+        (&off_up, vec!["for x in range(3):", use_m, up, UP], "MMMM"),
+        (&off_up, vec!["while x == 1:", use_m, up, UP], "MMMM"),
+        (&off_call, vec!["if x == 1:", use_m, up, UP], "MMMM"),
+        (&off_up, vec!["do:", use_m, up, "while x == 1", UP], "MMSM"),
+        (
+            &off_call,
+            vec!["do:", use_m, up, "while x == 1", UP],
+            "MMSM",
+        ),
+        (&m(D), vec!["if x == 1:", use_m, up, UP], "MMM"),
+        (&on_up, vec![D, "if x == 1:", use_m, up, UP], "SSSM"),
+        (&on_up, vec![D, "m()", UP], "MMM"),
+        (&through, vec!["if x == 1:", "    two()", up, UP], "MMMM"),
+        (&through_if, vec!["two()", UP], "MMMM"),
+        // One in a block of the macro is that block's, wherever it is used.
+        (&own_if, vec!["m()", UP], "SMM"),
+        (&own_if, vec!["if x == 1:", use_m, up, UP], "SMMM"),
+        (&before_if, vec!["m()", UP], "SSM"),
+        (&before_if, vec!["if x == 1:", use_m, up, UP], "MMMM"),
+    ] {
+        let src = then_rule(mac, &lines);
+        assert_eq!(forms_of(&src), want, "{src}");
+    }
+}
+
+/// Reading many directives takes time in proportion to their number.
+#[test]
+fn many_directives_are_read_once_each() {
+    let lines = vec![D; 40_000];
+    let start = std::time::Instant::now();
+    assert_eq!(forms_of(&then_rule("", &lines)), "M");
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
