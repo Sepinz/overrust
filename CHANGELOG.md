@@ -277,12 +277,17 @@ version may change the language.
     no longer counted. A rule can so lose a warning it had for work it
     never does.
   * A loop of unknown length (a `For` to a variable) that leaves a rule
-    without a bound, and without a W0601, now counts as one turn if the rule
-    is over the budget even so: a heavy rule with such a loop beside the
-    heavy part gets W0602 where it got nothing.
+    without a bound, and without a W0601, no longer hides the rest: the rule
+    is listed as unbounded, and W0602 says it does at least so much with one
+    turn of each such loop, where that is over the budget.
 * **A rule without conditions never takes `Loop If Condition Is False`** or
   `Abort If Condition Is False`, and always takes their `True` forms, also
-  in a rule that waits: W0601 and W0602 read them so.
+  in a rule that waits: W0601 and W0602 read them so. Not inside a
+  subroutine, whose conditions are its caller's.
+* **A `For` with a step of 0 and the start before the stop has no known
+  end:** it counts up and never arrives (check F1). W0602 took it for no
+  turns at all. With the start at or past the stop it has no turn, and W0601
+  no longer reports it.
 * **W0601 reports a `For` that a `Skip` enters past its head while
   something else writes its variable again** between its turns: such a loop
   can run without end. It was taken for bounded.

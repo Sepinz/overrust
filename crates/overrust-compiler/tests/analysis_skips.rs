@@ -74,7 +74,10 @@ fn split(f: &[Found]) -> (Vec<Found>, Vec<f64>) {
     let mut rest = f.to_vec();
     for (code, _, m, _) in &mut rest {
         if *code == "W0602" {
-            let (head, tail) = m.split_once("about ").expect("its message");
+            let (head, tail) = m
+                .split_once("about ")
+                .or_else(|| m.split_once("at least "))
+                .expect("its message");
             let (n, tail) = tail.split_once(' ').expect("its message");
             units.push(n.parse().expect("a number"));
             *m = format!("{head}about N {tail}");
@@ -607,5 +610,74 @@ fn a_for_entered_past_its_head_and_reset_has_no_bound() {
     assert!(has(&f, "W0601"), "{f:?}");
     // Nothing sets it again: three turns.
     let f = global("Skip(3);\nFor Global Variable(i, 0, 3, 1);\nLoop;\nGlobal.x = 1;\nEnd;");
+    assert!(!has(&f, "W0601"), "{f:?}");
+}
+
+/// Two `For`s on one variable, one after the other: the second runs only
+/// once the first has ended, so it is not a writer between its turns.
+#[test]
+fn a_later_for_on_the_same_variable_does_not_reset_the_one_before() {
+    let inner = "For Global Variable(log, 0, 10, 1);\nGlobal.x = 1;\nEnd;\nFor Global Variable(log, 0, 5, 1);\nGlobal.x = 1;\nEnd;";
+    let f = global(&format!(
+        "Skip(2);\nFor Global Variable(i, 0, 2, 1);\n{inner}\nEnd;"
+    ));
+    assert!(!has(&f, "W0601"), "{f:?}");
+}
+
+/// The stretches of a global rule and its W0602 message, under `budget`.
+fn measured(actions: &str, budget: f64) -> (f64, Option<String>) {
+    let src = format!(
+        "variables {{ global: 0: x 1: b 2: c 3: i 4: log }}\nrule(\"r\") {{ event {{ Ongoing - Global; }} actions {{\n{actions}\n}} }}"
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}\n{src}", d.list);
+    let c = compile_program(
+        p,
+        Options {
+            optimize: false,
+            tick_budget: budget,
+            ..options(Goal::Balanced)
+        },
+    );
+    let message = found(&c.diags)
+        .into_iter()
+        .find(|f| f.0 == "W0602")
+        .map(|f| f.2);
+    (c.analysis.stretches[0].1, message)
+}
+
+/// The listing says unbounded under every budget; W0602 gives the floor.
+#[test]
+fn one_turn_of_an_unknown_loop_is_a_floor_not_the_figure() {
+    let actions = "For Global Variable(log, 0, Global.c, 1);\nGlobal.x = 1;\nEnd;\nFor Global Variable(i, 0, 800, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+    let (work, message) = measured(actions, 2000.0);
+    assert!(work.is_infinite(), "{work}");
+    let message = message.expect("W0602");
+    assert!(message.contains("at least "), "{message}");
+    assert!(message.contains("one turn of each loop"), "{message}");
+    let (work, message) = measured(actions, 1e9);
+    assert!(
+        work.is_infinite() && message.is_none(),
+        "{work} {message:?}"
+    );
+}
+
+/// A step of 0 counts up and never arrives (check F1), a wait in the loop
+/// or not; with the start at or past the stop there is no turn.
+#[test]
+fn a_for_with_a_step_of_0_has_no_known_end() {
+    let around = |range: &str| {
+        format!(
+            "For Global Variable(log, {range}, 0);\n{BUSY}\nWait(0.016, Ignore Condition);\nEnd;"
+        )
+    };
+    let f = global(&around("0, 3"));
+    assert!(has(&f, "W0602") && !has(&f, "W0601"), "{f:?}");
+    let f = global(&around("3, 3"));
+    assert!(!has(&f, "W0602") && !has(&f, "W0601"), "{f:?}");
+    let f = global("For Global Variable(log, 0, 3, 0);\nGlobal.x = 1;\nEnd;");
+    assert!(has(&f, "W0601"), "{f:?}");
+    let f = global("For Global Variable(log, 3, 3, 0);\nGlobal.x = 1;\nEnd;");
     assert!(!has(&f, "W0601"), "{f:?}");
 }

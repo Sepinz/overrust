@@ -379,9 +379,9 @@ fn no_run_of_a_rule_does_more_than_reported() {
             if report.findings.iter().any(|f| f.code == "W0601") {
                 continue;
             }
-            // In silence only where a `For` has no known length, or a
+            // Without W0601 only where a `For` has no known length, or a
             // constant condition leaves code that never runs (which is
-            // priced all the same), and one turn is within the budget.
+            // priced all the same).
             let text = format!("{main}{sub}");
             assert!(
                 ["Global.c, 1);", "(True)", "(False)"]
@@ -390,7 +390,17 @@ fn no_run_of_a_rule_does_more_than_reported() {
                 "unbounded and not reported:\n{main}--\n{sub}"
             );
             once += 1;
-            got = o.tick_budget;
+            // No run does more than the budget, or than the floor W0602
+            // gives (in whole units).
+            got = report
+                .findings
+                .iter()
+                .find(|f| f.code == "W0602")
+                .map_or(o.tick_budget, |f| {
+                    let n = f.message.split_once("at least ").expect("a floor").1;
+                    let n = n.split_once(' ').expect("its unit").0;
+                    n.parse::<f64>().expect("a number") + 0.5
+                });
         }
         bounded += 1;
         let most = (0..30)

@@ -91,7 +91,9 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
 
 /// What it takes to tell whether a `For` entered past its head (a `Skip`
 /// into it) has its variable written again between its turns: the head
-/// then does not run first, and the count of turns has no bound. Each part
+/// then does not run first, and the count of turns has no bound. A write
+/// counts if it can run between two passes of the `End` with no wait and
+/// without the head, which sets the variable anew. Each part
 /// is found once, on first need.
 #[derive(Default)]
 struct Reentry {
@@ -141,11 +143,22 @@ impl Reentry {
             }
             cycle
         });
-        cycle[end] != usize::MAX
-            && self.writers.get(&var).is_some_and(|w| {
-                w.iter()
-                    .any(|&x| cycle[x] == cycle[end] && x != h && !body(x))
-            })
+        if cycle[end] == usize::MAX {
+            return false;
+        }
+        let writers = self.writers.get(&var).into_iter().flatten().copied();
+        let near: Vec<usize> = writers
+            .filter(|&x| cycle[x] == cycle[end] && x != h && !body(x))
+            .collect();
+        if near.is_empty() {
+            return false;
+        }
+        // Being on one cycle is not enough: an outer loop's cycle holds a
+        // later `For` on the same variable, which runs after this one ends.
+        let stop = |x: usize| x == h || b.time[x] == Time::Yield;
+        let after = b.g.reach(end, &stop);
+        let between: Vec<usize> = near.into_iter().filter(|&x| after[x]).collect();
+        !between.is_empty() && b.g.reach_from(&between, &stop)[end]
     }
 }
 

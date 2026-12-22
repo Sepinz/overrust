@@ -47,6 +47,22 @@ fn land(l: &mut Landings, at: usize, s: Seg) {
     }
 }
 
+/// [`land`] at every position of `lo..=hi`, where a skip of unknown count
+/// goes. After the first such skip nearly all are there already, and going
+/// along them is far cheaper than looking each up.
+fn land_run(l: &mut Landings, lo: usize, hi: usize, s: Seg) {
+    let mut there = 0;
+    for (_, x) in l.range_mut(lo..=hi) {
+        *x = x.or(s);
+        there += 1;
+    }
+    if there <= hi - lo {
+        for at in lo..=hi {
+            l.entry(at).or_insert(s);
+        }
+    }
+}
+
 /// `s` joined with the skips that land at `at`.
 fn arrive(l: &mut Landings, at: usize, s: Seg) -> Seg {
     l.remove(&at).map_or(s, |x| s.or(x))
@@ -211,10 +227,11 @@ impl W<'_, '_> {
             .filter_map(|&h| match body.ins[h] {
                 Ins::For {
                     start, stop, step, ..
-                } => Some(match self.turns_of(start, stop, step) {
-                    Some(n) => self.more(start, stop, step, n) + 1.0,
-                    None => self.endless.max(1.0),
-                }),
+                } => Some(
+                    self.turns_of(start, stop, step)
+                        .and_then(|n| self.more(start, stop, step, n))
+                        .map_or(self.endless.max(1.0), |n| n + 1.0),
+                ),
                 _ => None,
             })
             .product()
@@ -253,8 +270,17 @@ impl W<'_, '_> {
             return s;
         }
         let from = next - 1;
+        let succ = l.body.g.succ.get(from).map_or(&[][..], Vec::as_slice);
+        // A skip of unknown count: this action's end and every later one.
+        if let [first, _, .., last] = *succ
+            && first as usize == next
+            && (last - first) as usize + 1 == succ.len()
+        {
+            land_run(to, next + 1, last as usize, s);
+            return s;
+        }
         let mut on = Seg::NONE;
-        for &t in l.body.g.succ.get(from).into_iter().flatten() {
+        for &t in succ {
             let t = t as usize;
             if l.held && loops::condition_edge_never_taken(self.cx, l.body, from, t) {
                 continue;
@@ -360,7 +386,7 @@ impl W<'_, '_> {
                     body,
                     test: 0.0,
                     turns,
-                    more: turns.map(|n| self.more(*start, *stop, *step, n)),
+                    more: turns.and_then(|n| self.more(*start, *stop, *step, n)),
                     tail: 0.0,
                     exits: true,
                 };
@@ -457,14 +483,16 @@ impl W<'_, '_> {
 
     /// Turns that may follow the one a skip lands in, of a `For` of `turns`:
     /// its variable was not set to the start, so it holds a value of an
-    /// earlier run of the loop or the 0 of a variable never set.
-    fn more(&self, start: ExprId, stop: ExprId, step: ExprId, turns: f64) -> f64 {
+    /// earlier run of the loop or the 0 of a variable never set. `None`: no
+    /// known end (a step of 0 with that 0 short of the stop).
+    fn more(&self, start: ExprId, stop: ExprId, step: ExprId, turns: f64) -> Option<f64> {
         let num = |e: ExprId| super::facts::number(self.cx.p, e);
         let from_unset = match (num(start), num(stop), num(step)) {
             (Some(_), Some(b), Some(k)) if k != 0.0 => (b / k).ceil(),
+            (Some(_), Some(b), Some(_)) if b > 0.0 => return None,
             _ => 0.0,
         };
-        (turns.max(from_unset) - 1.0).max(0.0)
+        Some((turns.max(from_unset) - 1.0).max(0.0))
     }
 
     /// The top-level statement that does the most by itself. A `Skip If` and
@@ -474,10 +502,25 @@ impl W<'_, '_> {
         let (mut i, mut pc) = (0, 0);
         while let Some(x) = b.get(i) {
             let n = self.skipped(x, &b[i + 1..]);
-            let part = &b[i..=i + n];
-            let mut to = Landings::new();
-            let end = self.block(l, part, &mut pc, Seg::plain(0.0), &mut to);
-            let work = to.values().fold(end, |a, &s| a.or(s)).most();
+            let work = match x {
+                // One action does the same wherever it goes next: its jumps
+                // need no walking (a skip of unknown count lands everywhere).
+                Stmt::Action {
+                    id,
+                    args,
+                    disabled: false,
+                    ..
+                } if n == 0 => {
+                    pc += 1;
+                    self.action(*id, args).most()
+                }
+                _ => {
+                    let mut to = Landings::new();
+                    let part = &b[i..=i + n];
+                    let end = self.block(l, part, &mut pc, Seg::plain(0.0), &mut to);
+                    to.values().fold(end, |a, &s| a.or(s)).most()
+                }
+            };
             if work >= best.0 {
                 best = (work, x.src());
             }
@@ -557,7 +600,8 @@ fn length(s: &Stmt) -> usize {
 }
 
 /// The trip count of a `For` with constant start, stop and step; `None`
-/// otherwise. (A body that writes the loop variable changes it: W0602 is
+/// otherwise, and for a step of 0 short of the stop, which counts up and
+/// never gets there (check F1). (A body that writes the loop variable changes it: W0602 is
 /// a heuristic, and such a loop is rare enough not to be modelled.)
 fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64> {
     let num = |e: ExprId| match cx.p.expr(e) {
@@ -569,6 +613,8 @@ fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64>
         Some(((b - a) / s).ceil().max(0.0))
     } else if s < 0.0 {
         Some(((a - b) / -s).ceil().max(0.0))
+    } else if a < b {
+        None
     } else {
         Some(0.0)
     }
@@ -619,28 +665,31 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         }
         w.players = own;
         let Some(body) = &cx.bodies[r] else { continue };
-        let (mut work, mut at) = w.measure(r, body);
-        // Without a bound, and no W0601 to say so: a loop of unknown length
-        // (a `For` to a variable). Where one turn of each is already over
-        // the budget, the rule gets its warning.
-        if work.is_infinite() && !names_a_loop(cx, out, r) {
-            let once = w.once(r, body);
-            if once.0 > cx.o.tick_budget {
-                (work, at) = once;
-            }
-        }
+        let (work, at) = w.measure(r, body);
         stretches.push(Stretch { rule: r, work, at });
+        // Without a bound, and no W0601 to say so: a loop of unknown length
+        // (a `For` to a variable, or with a step of 0). One turn of each is
+        // then a floor for what the rule can do.
+        let floor = work.is_infinite() && !names_a_loop(cx, out, r);
+        let (work, at) = if floor { w.once(r, body) } else { (work, at) };
         if work.is_finite() && work > cx.o.tick_budget {
+            let budget = cx.o.tick_budget;
+            let message = if floor {
+                format!(
+                    "this rule can do at least {work:.0} units of work between two waits, with one turn of each loop of unknown length (budget {budget:.0})"
+                )
+            } else {
+                format!(
+                    "this rule can do about {work:.0} units of work between two waits (budget {budget:.0})"
+                )
+            };
             out.push(
                 Finding::new(
                     "W0602",
                     Confidence::Heuristic,
                     r,
                     at,
-                    format!(
-                        "this rule can do about {:.0} units of work between two waits (budget {:.0})",
-                        work, cx.o.tick_budget
-                    ),
+                    message,
                 )
                 .note("an action is 1 unit and a value 0.25; loops count by their trip count")
                 .note("the game's own limit is not measured yet (verify/load.ow will price it)")
