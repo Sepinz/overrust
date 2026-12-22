@@ -268,6 +268,10 @@ pub(crate) fn trace(a: &TraceArgs) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // The values it prints would be wrong for no reason given.
+    for w in (p.warnings.iter()).filter(|w| w.starts_with("warning[E0504]")) {
+        eprintln!("{w}");
+    }
     let mut opts = a.opts.clone();
     if a.summary && opts.limit == DEFAULT_LIMIT {
         // Only the counts are printed.

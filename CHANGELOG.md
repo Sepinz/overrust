@@ -7,7 +7,7 @@ version may change the language.
 
 ## [1.0.0-rc.7] - unreleased
 
-A corrective release for 1.0.0-rc.6: three kinds of program that gave a wrong
+A corrective release for 1.0.0-rc.6: four kinds of program that gave a wrong
 result without a warning, `#!disableOptimizations` followed in `.opy`
 programs as OverPy follows it, and `analyze --deny`. It is built from
 1.0.0-rc.6 (`v1.0.0-rc.6`) with these corrections only; no other Phase III
@@ -18,7 +18,9 @@ development is in it. Compile and paste a mode again if it
 * calls a function with a default parameter that writes a variable or waits,
 * has a `for x in arr` whose body waits with `(1).wait()` or calls
   `call_subroutine(..)`,
-* assigns to a variable of a group of players from its own old value, or
+* assigns to a variable of a group of players from its own old value,
+* has a global rule that runs a `#[subroutine(player)]` (it may now be
+  refused, with E0504), or
 * is an `.opy` program with `#!disableOptimizations`.
 
 A CI check that uses `analyze --deny` may start to fail: read its entry
@@ -68,6 +70,27 @@ below. How this release was checked:
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
   own. (What the game does with a group was taken from the simulator, not
   read in game.)
+
+* **Fixed: a global rule that runs a `#[subroutine(player)]` read 0 for what
+  the subroutine keeps.** Such a subroutine keeps its parameters, result and
+  locals on the event player, and a global rule has none. With `feed` at 5,
+  `#[subroutine(player)] fn show() { let k = feed; feed = 9; seen = k; }` run
+  by a global rule set `seen` to 0, and nothing said so. This is now an
+  error (E0504), whether the rule calls the subroutine, starts it with
+  `start_rule` or reaches it through others. Before, only a parameter or a
+  result passed by the rule itself was refused.
+  **The help of W0106 led there**: for a subroutine that both player and
+  global rules run, it said to mark it `#[subroutine(player)]`. It now says
+  to read the values before the wait, or to give the global rules a
+  subroutine of their own. If you followed the old advice, check that mode.
+  *Programs refused from now on:* those where a global rule can reach a
+  `#[subroutine(player)]` that keeps a value there, also where the call is
+  never reached at run time. *Ways out:* write `#[subroutine]`, which keeps
+  the values in global variables; or give the global rules a subroutine of
+  their own; or run it from player rules only. One that keeps nothing on the
+  player still compiles, and disabled rules and calls do not count. rc.1 to
+  rc.6 do this. (That the values read 0 is what the simulator does; it was
+  not read in game. docs/language.md, Functions.)
 
 ### Fixed: OverPy
 

@@ -9,13 +9,17 @@
 //!   source names it on the event player; this finds the rest, such as
 //!   those of a local or parameter that only ever holds the event player
 //!   (`let p = event_player(); p.kills`), and those in subroutines.
+//!
+//! A global rule has no event player either. The one way a compiler-made
+//! variable gets there is `#[subroutine(player)]`, which is the program's
+//! to change: E0504 ([`global_rules`]).
 
 use crate::lower::{LEFT_EVENT, Lowered, VIRTUAL_BASE};
 use overrust_catalog::catalog;
-use overrust_syntax::{Diagnostic, Diagnostics, Interner, Span};
+use overrust_syntax::{Diagnostic, Diagnostics, Interner, Severity, Span};
 use overrust_workshop::Special;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Rule, Stmt, SubIdx, VarIdx, VarScope};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub const LEAVER_NOTE: &str = "the game clears a leaver's player variables before the rule runs (measured in game, 2026-12-13)";
 pub const LEAVER_HELP: &str = "keep what the rule needs in a global variable, such as an array of players and one of their values";
@@ -41,12 +45,7 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
         holders(l)
     };
     while let Some(rule) = todo.pop() {
-        let mut uses = Uses {
-            held: &held,
-            made: false,
-            declared: Vec::new(),
-            subs: Vec::new(),
-        };
+        let mut uses = Uses::new(&held);
         for &c in &rule.conditions {
             uses.expr(l, c, rule.origin);
         }
@@ -56,7 +55,7 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
                 todo.extend((l.rules.iter()).filter(|r| r.event == EventHeader::Subroutine(s)));
             }
         }
-        if uses.made {
+        if !uses.made.is_empty() {
             diags.push(
                 Diagnostic::error(
                     "E0505",
@@ -74,6 +73,116 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
             warn(int.resolve(info.name), at, rule.origin, diags);
         }
     }
+}
+
+/// Most global rules E0504 names for one subroutine.
+const NAMED: usize = 4;
+
+/// E0504 for each subroutine a global rule runs, directly or not, that
+/// keeps a parameter, its result or a local on the event player. What the
+/// optimiser took away is not kept, so a build that is only looked at
+/// (`unshipped`: `explain`'s baselines, `simulate --no-opt`) may keep what
+/// the real one does not: there it is a warning.
+pub fn global_rules(l: &Lowered, unshipped: bool, diags: &mut Diagnostics) {
+    let uses = kept_and_run(l);
+    let mut runs: HashMap<SubIdx, Vec<usize>> = HashMap::new();
+    for (i, r) in l.rules.iter().enumerate() {
+        if let (EventHeader::Subroutine(s), false) = (&r.event, r.disabled) {
+            runs.entry(*s).or_default().push(i);
+        }
+    }
+    // The subroutines found, in order, each with the rules that run it.
+    let mut found: Vec<(u32, Vec<&Rule>)> = Vec::new();
+    for (i, rule) in l.rules.iter().enumerate() {
+        if rule.disabled || !matches!(rule.event, EventHeader::Global(_)) {
+            continue;
+        }
+        let mut reached: HashSet<usize> = HashSet::from([i]);
+        let mut todo = vec![i];
+        while let Some(at) = todo.pop() {
+            let (owners, subs) = &uses[at];
+            for &owner in owners {
+                match found.iter_mut().find(|f| f.0 == owner) {
+                    Some((_, by)) if by.last().is_some_and(|r| std::ptr::eq(*r, rule)) => {}
+                    Some((_, by)) => by.push(rule),
+                    None => found.push((owner, vec![rule])),
+                }
+            }
+            for next in subs.iter().filter_map(|s| runs.get(s)).flatten() {
+                if reached.insert(*next) {
+                    todo.push(*next);
+                }
+            }
+        }
+    }
+    for (owner, by) in found {
+        let mut d = no_event_player(l, owner, &by);
+        if unshipped {
+            d.severity = Severity::Warning;
+            d = d.with_note("this build is not the one `compile` gives: `overrust check` says whether that one keeps them too");
+        }
+        diags.push(d);
+    }
+}
+
+/// By rule: the owners in the source of the compiler-made variables it
+/// keeps on a player, and the subroutines it runs. Of disabled actions,
+/// which do nothing, neither.
+fn kept_and_run(l: &Lowered) -> Vec<(Vec<u32>, Vec<SubIdx>)> {
+    let held = HashSet::new();
+    let of = |r: &Rule| {
+        let mut uses = Uses::new(&held);
+        uses.skip_disabled = true;
+        for &c in &r.conditions {
+            uses.expr(l, c, r.origin);
+        }
+        uses.stmts(l, &r.actions, r.origin);
+        // The stack of a recursion has no owner in the source; its
+        // subroutine is found by what it saves there.
+        let mut owners: Vec<u32> = (uses.made.iter())
+            .filter_map(|v| l.locals.get(usize::from(v.0 - VIRTUAL_BASE)))
+            .map(|l| l.owner)
+            .filter(|o| l.owners.contains_key(o))
+            .collect();
+        owners.sort_unstable();
+        owners.dedup();
+        (owners, uses.subs)
+    };
+    l.rules.iter().map(of).collect()
+}
+
+/// E0504 for the subroutine `owner`, which the global rules `by` run.
+fn no_event_player(l: &Lowered, owner: u32, by: &[&Rule]) -> Diagnostic {
+    let (name, span) = &l.owners[&owner];
+    let name = name.strip_prefix("fn ").unwrap_or(name);
+    let mut rules: Vec<String> = (by.iter().take(NAMED))
+        .map(|r| format!("\"{}\"", r.name))
+        .collect();
+    if by.len() > NAMED {
+        rules.push(format!("{} more", by.len() - NAMED));
+    }
+    let what = match &rules[..] {
+        [one] => format!("the global rule {one} runs it: it has no event player"),
+        [most @ .., last] => format!(
+            "the global rules {} and {last} run it: they have no event player",
+            most.join(", ")
+        ),
+        [] => unreachable!("a rule was found"),
+    };
+    let mut d = Diagnostic::error(
+        "E0504",
+        format!("`{name}` keeps its values on the event player, and {what}"),
+        *span,
+    )
+    .with_note("`#[subroutine(player)]` keeps parameters, the result and locals in player variables: with no player they would read 0")
+    .with_help("write `#[subroutine]`, which keeps them in global variables when a global rule runs it, or run it from player rules only");
+    for at in by.iter().take(NAMED).filter_map(|r| r.origin) {
+        d = d.with_secondary(
+            at,
+            "this rule runs it, directly or through another subroutine",
+        );
+    }
+    d
 }
 
 /// W0113 for `name`, unless the lowerer said it of this rule (a struct
@@ -167,20 +276,33 @@ fn writes(l: &Lowered, list: &[Stmt], out: &mut Vec<(VarIdx, Option<ExprId>)>) {
 struct Uses<'h> {
     /// Variables that hold the event player ([`holders`]).
     held: &'h HashSet<VarIdx>,
-    /// It keeps a compiler-made variable on a player.
-    made: bool,
+    /// The compiler-made variables it keeps on a player, as often as it
+    /// uses them.
+    made: Vec<VarIdx>,
     /// Declared variables of `Event Player`, each with the first statement
     /// that uses it.
     declared: Vec<(VarIdx, Option<Span>)>,
     subs: Vec<SubIdx>,
+    /// Disabled actions, which do nothing, are not looked at.
+    skip_disabled: bool,
 }
 
-impl Uses<'_> {
+impl<'h> Uses<'h> {
+    fn new(held: &'h HashSet<VarIdx>) -> Self {
+        Uses {
+            held,
+            made: Vec::new(),
+            declared: Vec::new(),
+            subs: Vec::new(),
+            skip_disabled: false,
+        }
+    }
+
     fn var(&mut self, l: &Lowered, player: ExprId, v: VarIdx, at: Option<Span>) {
         let own = is_event_player(l, player)
             || matches!(l.b.prog.expr(player), Expr::Global(g) if self.held.contains(g));
         if v.0 >= VIRTUAL_BASE {
-            self.made = true;
+            self.made.push(v);
         } else if own && !self.declared.iter().any(|d| d.0 == v) {
             self.declared.push((v, at));
         }
@@ -205,6 +327,7 @@ impl Uses<'_> {
         for s in list {
             let at = l.b.prog.origin_of(s.src()).map(|o| o.span).or(rule);
             match s {
+                Stmt::Action { disabled: true, .. } if self.skip_disabled => {}
                 Stmt::Action { args, .. } => {
                     for (i, &a) in args.iter().enumerate() {
                         // `Set Player Variable(player, variable, ...)`.
