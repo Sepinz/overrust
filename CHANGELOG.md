@@ -227,12 +227,16 @@ version may change the language.
   never happened**, so a run that agrees because nothing ran says so (over
   MCP, beside the JSON as a text of its own). The
   ledger of what the simulator assumes (docs/fidelity.md) gains 30 rows.
-  `overrust test --fidelity strict` now also fails a test that calls
-  `move_player_to_team` (`world.move-to-team`: the game did more than the
-  simulator does), one with a rule started by drawing a random value in its
-  conditions again (`cond.random`: the game did not start it), and one that
-  appends to an element read past the end of an array
-  (`array.append-past-end`: the game gave [0, 7], not [7]).
+  `overrust test --fidelity strict` can therefore fail a test that passed
+  it before. Seven rows are newly recorded by a run, each something the
+  game does otherwise or that has not been read: `Move Player To Team`
+  (`world.move-to-team`), `Set Team Score` and `Modify Team Score`
+  (`world.team-score-actions`), `Is In Spawn Room` (`world.hero-select`), a
+  rule started by drawing a random value in its conditions again
+  (`cond.random`), appending to an element read past the end of an array
+  (`array.append-past-end`), an array that is not empty compared with a
+  number, Bool or Null (`compare.array-number`), and a number or other value
+  given where a position is expected (`num.vector-argument`).
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and

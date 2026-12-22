@@ -344,11 +344,13 @@ catches only a variable shared across the join window, while a run can
 depend on the join tick in other ways (a time stamped by a join rule, a
 player's timers against a global rule's). A verdict that changes fails
 the test with the alternative named (which delay); a verdict that holds
-settles that reliance. A rule started because a random value in its
-conditions was drawn again (`cond.random`) is never settled, so strict
-fails such a test: beside a global nothing writes the game started such a
-rule 0 times, and no alternative does that. So strict takes about three times as long for a
+settles that reliance. So strict takes about three times as long for a
 test with players, even when nothing in it depends on the join tick.
+
+A rule started because a random value in its conditions was drawn again
+(`cond.random`) is never settled, so strict fails such a test: beside a
+global nothing writes the game started such a rule 0 times, and no
+alternative does that.
 
 ### What the game has confirmed
 
