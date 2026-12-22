@@ -343,7 +343,9 @@ pub enum PlaceKind {
     Condition,
     /// A disabled action of an enabled rule.
     DisabledAction,
-    /// A disabled condition, or anything in a disabled rule.
+    /// A disabled condition, anything in a disabled rule, or a disabled
+    /// action the reader dropped (whether it comes after another place is
+    /// not known).
     Disabled,
 }
 
@@ -442,14 +444,16 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
         }
         let mut roots = Vec::new();
         stmt_roots(&r.actions, on, &mut roots);
+        // What the reader dropped comes last here, wherever the text has it.
+        let in_order = roots.len();
         if let Some(s) = seen {
             stmt_roots(&s.lost, on, &mut roots);
         }
-        for (e, src, enabled) in roots {
+        for (k, (e, src, enabled)) in roots.into_iter().enumerate() {
             let kind = match (on, enabled) {
                 (true, true) => PlaceKind::Action,
-                (true, false) => PlaceKind::DisabledAction,
-                (false, _) => PlaceKind::Disabled,
+                (true, false) if k < in_order => PlaceKind::DisabledAction,
+                _ => PlaceKind::Disabled,
             };
             let at = Place { rule: i, src, kind };
             setting_refs_in(prog, &holds, e, at, &mut out);

@@ -339,6 +339,24 @@ fn a_setting_repeated_with_another_disabled_place_is_a_warning() {
     }
 }
 
+/// The reader drops an `Else` without an `If` and lists what is in it
+/// after the rest of the rule: the disabled action is written first here,
+/// a form no paste tried.
+#[test]
+fn a_disabled_action_the_reader_drops_is_not_taken_as_the_later_one() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!(
+            "\t\tElse;\n\t\t\tdisabled Global.b = {SETTING};\n\t\tEnd;\n\t\tGlobal.a = {SETTING};"
+        ),
+    ));
+    let c = ow(&t);
+    assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 1, "{:?}", c.diags.list);
+}
+
 #[test]
 fn a_setting_in_a_disabled_rule_is_a_warning() {
     let rules = text(&format!(
