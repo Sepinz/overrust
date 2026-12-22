@@ -1,7 +1,11 @@
 # Status
 
-_Last updated: 2026-12-18, for 1.0.0-rc.6 (released 2026-12-18): a corrective release
-for 1.0.0-rc.5, with three fixes of programs that were wrong in game, a
+_Last updated: 2026-12-22, for 1.0.0-rc.7 (not released yet): a corrective
+release for 1.0.0-rc.6, with updates at an array index that may be -1,
+writes and waits in a parameter's default, OverPy's
+`#!disableOptimizations` and `analyze --deny`
+([qualification/v1.0.0-rc.7.md](qualification/v1.0.0-rc.7.md)).
+1.0.0-rc.6 (2026-12-18) was a corrective release for 1.0.0-rc.5, with three fixes of programs that were wrong in game, a
 fourth found in their review, and W0114
 ([qualification/v1.0.0-rc.6.md](qualification/v1.0.0-rc.6.md)).
 1.0.0-rc.5 (2026-12-17) released the first
@@ -28,6 +32,11 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.7 (corrective): `arr[i] = arr[i] + 5` is a Modify only
+  where the index is known not to be negative; a write or a wait in a
+  parameter's default counts as one in the function that is called; `.opy`
+  follows `#!disableOptimizations` for updates at an array index;
+  `analyze --deny` fails on its level and surer.
 * New in 1.0.0-rc.6 (corrective): a function called in an argument the
   game keeps evaluating (HUD and in-world texts, effects, chases,
   `start_*` actions, `wait_until`) is inlined as one expression and

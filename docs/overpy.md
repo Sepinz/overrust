@@ -284,7 +284,8 @@ differ when `i` is -1 (often from `indexOf` finding nothing). With `xs`
 |---|---|---|
 | `.opy` | `[15, 20, 30]`, as from OverPy | one Modify |
 | `.opy` under `#!disableOptimizations` | `[5, 20, 30]`, as from OverPy | a Set, more elements |
-| `.ovr` | `[5, 20, 30]`: the assignment as it reads (a read outside the array is 0) | a Modify where the index is known not to be negative, else a Set |
+| `.ovr`, `xs[i] = xs[i] + 5` | `[5, 20, 30]`: the assignment as it reads (a read outside the array is 0) | a Modify where the index is known not to be negative, else a Set |
+| `.ovr`, `xs[i] += 5` | `[15, 20, 30]` | one Modify |
 | Workshop text | what its own action does | the action it has |
 
 A program moved from `.opy` to `.ovr` can therefore change at index -1.
@@ -297,6 +298,12 @@ variable (observed, OverPy 9.7). Where the index or the player is random,
 `op=`, `++`, `--`, `min=`, `max=`, `.append(y)` and `.remove(y)` are one
 Modify in both, with the directive too, as a Set would pick it twice;
 `xs[i] = xs[i] op y` picks it twice as it is written.
+
+An update of a group of players, `getPlayers(Team.ALL).ps[i] += 5`, is also
+a Set under the directive, as from OverPy, and there the two forms differ at
+every index, not only -1: the Modify adds to each player's own value, the
+Set works out one value and gives it to all of them (as the simulator runs
+it; not checked in the game).
 
 Where the directive holds, as in OverPy:
 

@@ -16,7 +16,8 @@ development is in it. Compile and paste a mode again if it
 * updates an array element whose index can be -1 (often from `index_of`
   finding nothing),
 * calls a function with a default parameter that writes a variable or waits,
-  or
+* has a `for x in arr` whose body waits with `(1).wait()` or calls
+  `call_subroutine(..)`, or
 * is an `.opy` program with `#!disableOptimizations`.
 
 A CI check that uses `analyze --deny` may start to fail: read its entry
@@ -46,9 +47,11 @@ below. How this release was checked:
   `let Some(z) = v else` read `v` again after the default had changed it, so
   `z` was the new value, or 0; `for x in arr` also visited what the default
   pushed to `arr`; and it followed another rule's changes to `arr` during
-  the wait. The value and the array are now kept as they were. A wait
-  written as a method, `(1).wait()`, or in the player of `for p.i in ..` was
-  missed in the same way. rc.6 does all of this, and rc.1 already did it
+  the wait. The value and the array are now kept as they were. In the body
+  of a `for x in arr`, a wait written as a method, `(1).wait()`, one behind
+  `call_subroutine(s)`, and one in the player of `for p.i in ..` were missed
+  in the same way. (A body with `call_subroutine(s)` now copies the array
+  also when `s` never waits.) rc.6 does all of this, and rc.1 already did it
   where the default pushes to the array of a `for x in arr`.
 
 ### Fixed: OverPy
@@ -59,7 +62,9 @@ below. How this release was checked:
   Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
   the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
   Modify; it now writes the Set wherever the directive holds in OverPy (the
-  guide has the details). Such programs get larger. `.opy` programs without
+  guide has the details). Such programs get larger. An update of a group
+  of players, `getPlayers(Team.ALL).ps[i] += 5`, is a Set there too, which
+  gives all of them one value at any index, as OverPy's does. `.opy` programs without
   the directive compile to the same text as before: at -1 they keep the
   Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
   says what `.opy`, `.ovr` and Workshop text each do there, and what to
