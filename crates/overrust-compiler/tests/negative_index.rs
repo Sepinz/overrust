@@ -328,6 +328,134 @@ fn a_counter_whose_body_may_wait_keeps_the_set_everywhere() {
     }
 }
 
+/// Functions that wait, or call a subroutine that does not, in a place
+/// other than a body: a parameter's default, or the player whose variable
+/// a loop counts in.
+const HIDDEN: &str = "player pl: Number = 0;\n\
+     fn nap() -> Number { wait(1); 0 }\n\
+     #[subroutine]\nfn quick() -> Number { n += 1; 0 }\n\
+     fn who() -> Player { wait(1); host_player() }\n\
+     fn pause_by(x: Number = nap()) { n += x; }\n\
+     fn read(x: Number = nap()) -> Number { x }\n\
+     fn two(x: Number = 1, y: Number = read()) { n += x + y; }\n\
+     fn outer() { pause_by(); }\n\
+     fn sub_by(x: Number = quick()) { n += x; }\n\
+     #[subroutine]\nfn sub_default(x: Number = nap()) { n += x; n += 1; }\n\
+     struct Unit { hp: Number }\n\
+     impl Unit {\n    \
+     fn heal(&self, x: Number = nap()) -> Number { self.hp + x }\n    \
+     fn make(x: Number = nap()) -> Unit { Unit { hp: x } }\n}\n";
+
+#[test]
+fn a_wait_outside_a_body_is_a_wait() {
+    for (name, place) in PLACES {
+        for call in [
+            "pause_by();",
+            "n += read();",
+            "two();",
+            "two(2);",
+            "outer();",
+            "sub_by();",
+            "sub_default();",
+            "let u = Unit { hp: 1 }; n += u.heal();",
+            "let u = Unit::make(); n += u.hp;",
+            "for who().pl in 0..2 { n += 1; }",
+            "for (who()).pl in 0..read() { n += 1; }",
+        ] {
+            for body in [
+                format!("{call} arr[k] = arr[k] + 5;"),
+                format!("arr[k] = arr[k] + 5; {call}"),
+            ] {
+                eprintln!("{name}: {body}");
+                let src = format!("{HIDDEN}{}", in_place(place, &body));
+                assert_modifies(&src, false);
+            }
+        }
+        // A default that does nothing of the kind.
+        let body = "plain(); arr[k] = arr[k] + 5;";
+        let src = format!(
+            "fn plain(x: Number = n + 1) {{ n = x; }}\n{}",
+            in_place(place, body)
+        );
+        assert_modifies(&src, true);
+    }
+}
+
+/// A subroutine that does not wait is refused too: safe, at the cost of
+/// the elements of the read.
+#[test]
+fn a_counter_whose_body_calls_a_subroutine_keeps_the_set() {
+    for (_, place) in PLACES {
+        for body in [
+            "quiet(); arr[k] = arr[k] + 5;",
+            "arr[k] = arr[k] + 5; quiet();",
+        ] {
+            let sub = "#[subroutine]\nfn quiet() { n += 1; }\n";
+            let src = format!("{sub}{}", in_place(place, body));
+            assert_modifies(&src, false);
+        }
+    }
+}
+
+/// Every way to call a function whose parameter's default waits, with
+/// `NAP` for what the default runs. `UP` is the update by 5.
+const DEFAULTS: [(&str, &str); 14] = [
+    ("called directly", "n += one(); UP"),
+    ("called as a statement", "act(); UP"),
+    ("a second parameter", "n += second(1); UP"),
+    (
+        "a second parameter, the first named",
+        "n += second(x: 1); UP",
+    ),
+    ("in a sum", "n = 1 + one() + n; UP"),
+    ("in an array literal", "list = [1, one(), 2]; UP"),
+    ("in an if value", "n = if go { one() } else { 2 }; UP"),
+    ("a Bool default", "go = truth(); UP"),
+    ("one function further down", "n += deeper(); UP"),
+    ("a default with such a default", "n += twice(); UP"),
+    ("a method's", "let u = Unit { hp: 1 }; n += u.heal(); UP"),
+    ("in the assigned value", "arr[k] = one() + arr[k];"),
+    (
+        "in the assigned value, statements",
+        "arr[k] = more() + arr[k];",
+    ),
+    ("after the update", "UP n += one();"),
+];
+
+const DEFAULT_FNS: &str = "global arr: Array<Number> = [10, 20, 30];\n\
+     global n: Number = 3;\nglobal go: Bool = false;\nglobal list: Array<Number> = [];\n\
+     fn nap() -> Number { NAP 5 }\n\
+     fn nap_bool() -> Bool { NAP true }\n\
+     fn one(x: Number = nap()) -> Number { x }\n\
+     fn act(x: Number = nap()) { n += x; }\n\
+     fn second(x: Number, y: Number = nap()) -> Number { x + y }\n\
+     fn truth(x: Bool = nap_bool()) -> Bool { x }\n\
+     fn deeper() -> Number { one() }\n\
+     fn twice(x: Number = one()) -> Number { x }\n\
+     fn more(x: Number = nap()) -> Number { n += 1; x }\n\
+     struct Unit { hp: Number }\n\
+     impl Unit { fn heal(&self, x: Number = nap()) -> Number { self.hp + x } }\n";
+
+#[test]
+fn a_default_that_waits_keeps_the_set_and_one_that_does_not_the_modify() {
+    for (rule, place) in PLACES {
+        for (form, body) in DEFAULTS {
+            let body = body.replace("UP", "arr[k] = arr[k] + 5;");
+            let rule_text = place.replace("LOOP", &format!("for k in 0..3 {{ {body} }}"));
+            for (nap, modify) in [("wait(1);", false), ("n += 1;", true)] {
+                let src = format!("{}{rule_text}\n", DEFAULT_FNS.replace("NAP", nap));
+                for (mode, opts) in every_mode() {
+                    let out = output(&src, opts);
+                    let what = format!("{rule}, {form}, {nap} {mode}: {src}\n{out}");
+                    assert!(modify || out.contains("Wait("), "{what}");
+                    assert_eq!(out.contains("] += "), modify, "{what}");
+                    assert_eq!(out.contains("] = "), !modify, "{what}");
+                }
+            }
+        }
+    }
+}
+
 /// The counter of a player rule is a player variable.
 #[test]
 fn a_counter_in_a_player_rule_is_read_as_one() {
@@ -350,8 +478,16 @@ fn a_counter_in_a_player_rule_is_read_as_one() {
 /// The source reads 0 there and sets element 0 to 5.
 #[test]
 fn a_waiting_counter_of_a_left_rule_keeps_the_set() {
-    let src = "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
+    // The wait written in the body, and in a default the call leaves out.
+    for pause in ["wait(1);", "pause();"] {
+        left_rule_keeps_the_set(&LEFT_RULE.replace("PAUSE", pause));
+    }
+}
+
+const LEFT_RULE: &str = "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
          global seed: Number = 0;\n\
+         fn nap() -> Number { wait(1); 0 }\n\
+         fn pause(x: Number = nap()) { seed += x; }\n\
          rule \"make\" {\n    \
          create_dummy_bot(Hero::Ana, Team::Team1, 4, vector(0, 0, 0), vector(0, 0, 1));\n    \
          create_dummy_bot(Hero::Ana, Team::Team1, 5, vector(0, 0, 0), vector(0, 0, 1));\n    \
@@ -360,7 +496,9 @@ fn a_waiting_counter_of_a_left_rule_keeps_the_set() {
          rule \"leave\" on player_left_match(team: All, player: All) {\n    \
          seed += 1;\n    \
          if seed == 2 { for j in -1..-3 step -1 { wait(1); seed += j * 0; } }\n    \
-         for k in 0..n { wait(1); arr[k] = arr[k] + 5; }\n}\n";
+         for k in 0..n { PAUSE arr[k] = arr[k] + 5; }\n}\n";
+
+fn left_rule_keeps_the_set(src: &str) {
     assert_modifies(src, false);
     for (mode, opts) in every_mode() {
         let set = output(src, opts);
