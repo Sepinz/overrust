@@ -234,7 +234,7 @@ version may change the language.
   functions that left 80 up to 15 elements larger than weighing in every
   trial would, none larger than before). The static analysis reads the
   program hoisted first, as before, and says the same. On the 42 corpus
-  programs that give output the size
+  programs with rules the size
   goal is 1,181 elements smaller (557,199 to 556,018), 29 programs change
   and none grows, none is larger than without hoisting, and the work
   summed over 40 programs falls 0.165% (two programs do about 0.5% more,

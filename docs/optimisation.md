@@ -191,11 +191,11 @@ out, `Skip If`, long numbers split: the same function as the output's
 finish) and ranked by, in order: whether it fails (it cannot be finished,
 with no global variable left for a temporary, say, or it is over one of
 the Workshop's hard limits on elements, variables or subroutines), how
-many of its rules come near the game's size limit for a rule (W0503), and
-its elements. A warning never outweighs an error: no program is kept
-over the element limit to avoid a W0503. The least is kept; a tie keeps
-the earlier, in the order above (`fewest_hoisted` and `pick` in
-`src/lib.rs`).
+many of its rules come near the game's size limit for a rule (W0503;
+`#[allow(W0503)]` is not read here), and its elements. A warning never
+outweighs an error: no program is kept over the element limit to avoid a
+W0503. The least is kept; a tie keeps the earlier, in the order above
+(`fewest_hoisted` and `pick` in `src/lib.rs`).
 
 Whichever is kept, the static analysis reads the program hoisted first,
 before outlining, as it did before: it behaves as the output does, and
@@ -203,11 +203,13 @@ each rule keeps the source positions of its own code. The output's own
 code before outlining would not: an outlined subroutine has one copy,
 whose statements carry the first occurrence's positions, so written back
 in each rule a finding in every rule would be said once, at the first,
-and `#[allow]` would be read there only. The findings are those of dev
-fad61e8b: at every goal, the diagnostics are the same, positions
-included, on the 28 programs of `examples/` and `bench/` and 166 more
-(the compiler's test cases and behaviour tests, `verify/`, the size
-probes), and each corpus program's diagnostic codes are the same.
+and `#[allow]` would be read there only. The static analysis findings
+are those from before this change: at every goal, the diagnostics are the
+same, positions included, on the 28 programs of `examples/` and `bench/`
+and 166 more (the compiler's test cases and behaviour tests, `verify/`,
+the size probes), and each corpus program's diagnostic codes are the
+same. W0503 and E0501, which are not the analysis's, describe the
+program that is kept.
 
 So for a given set of subroutines a size build is never larger hoisted
 than not, unless the smaller one could not be finished or would bring
@@ -224,8 +226,9 @@ come out smaller once weighed. On the 28 programs of `examples/` and
 `bench/` (and 5 generated ones) it costs none: their outputs, at every
 goal, are byte for byte the same as when every trial weighed the three.
 On 600 random programs with functions (the review's), 80 came out larger
-than when every trial weighed, by at most 15 elements and 0.2% in all,
-and none larger than at fad61e8b.
+than when every trial weighed, by at most 15 elements and 0.1% in all
+(142,824 elements against 142,660), and none larger than before this
+change.
 
 The cost, once per build at size and only when hoisting moved anything:
 an inlining of single calls, an outlining run and a hoisting run (without
@@ -236,13 +239,15 @@ does not read) the compile CPU at size went from 5.4 s to 8.7 s summed
 (not from an idle machine). The default and speed goals do not outline
 and are unchanged.
 
-Measured (2026-12-22, against dev fad61e8b; work as `overrust cost`
-meters it at 60 s, on-change-strict, an action 1 and a value a quarter,
-summed over the default scenarios, rated where no scenario of either
-build clipped):
+Measured (2026-12-22, against the compiler before this change; work as
+`overrust cost` meters it at 60 s, on-change-strict, an action 1 and a
+value a quarter, summed over the default scenarios, rated where no
+scenario of either build clipped):
 
-Of the corpus programs that compile, 42 give output and 6 hold no rule
-(only comments and settings) and give none; the figures are over the 42.
+Of the 48 corpus programs that compile, 42 have rules, 2 give only
+settings and 4 give no text; the figures are over the 42. Two of the 42
+are not rated for work: a simulator cap clips all three scenarios of one
+and two of the other, in both builds.
 
 | 42 corpus programs, `--goal size` | before | after | `--no-opt=hoist` |
 |---|---|---|---|
