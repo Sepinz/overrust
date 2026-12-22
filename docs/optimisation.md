@@ -187,13 +187,37 @@ hoisting moved anything: hoisted before outlining (as before), not
 hoisted, and hoisted after outlining (the hoisting pass run again on the
 outlined program, so it also sees the outlined subroutines). Each is
 finished as the output is (temporaries forwarded, array functions nested
-out, `Skip If`, long numbers split) and the one with the fewest elements
-is kept; a variant that cannot be finished (no global variable left for a
-temporary) is kept only if no other can, and a tie keeps the earlier, in
-that order. Hoisting therefore never makes a size build larger than
-`--no-opt=hoist`. The cost is one more outlining run of the program at
-size. The default and speed goals do not outline and are unchanged
-(`fewest_hoisted` in `src/lib.rs`).
+out, `Skip If`, long numbers split: the same function as the output's
+finish) and ranked by, in order: whether it can be finished at all (no
+global variable left for a temporary, say), how many of its rules come
+near the game's size limit for a rule (W0503), and its elements. The
+least is kept; a tie keeps the earlier, in the order above
+(`fewest_hoisted` and `pick` in `src/lib.rs`). The static analysis reads
+the kept program as it was before outlining; for hoisting after
+outlining, that is the output with its outlined subroutines written back
+in place (`outline::inline_outlined`), hoisted as the output is.
+
+So for a given set of subroutines a size build is never larger hoisted
+than not, unless the smaller one could not be finished or would bring
+one more rule near the size limit. For an OverRust source the set is not
+fixed: F2 chooses which functions become subroutines by compiling a trial
+for each candidate set, and `--no-opt=hoist` compares its trials without
+hoisting, so it may choose another set and come out smaller. The trials
+compare their sets hoisted first, as before: only the build that is
+given out weighs the three programs. That keeps F2's choice and its
+findings what they were (a trial's findings do not depend on which of
+the three it would have kept), and costs nothing in elements on the 33
+programs in the repository: their outputs are byte for byte the same as
+when every trial weighed the three.
+
+The cost, once per build at size and only when hoisting moved anything:
+an inlining of single calls, an outlining run and a hoisting run (without
+a profile) of the unhoisted program, three finishes, and a size estimate
+of every rule of each. F2's trials (up to 12 sets, and a base build) add
+nothing. On the 48 corpus programs (Workshop and OverPy sources, which F2
+does not read) the compile CPU at size went from 5.4 s to 8.7 s summed
+(not from an idle machine). The default and speed goals do not outline
+and are unchanged.
 
 Measured (2026-12-22, against dev fad61e8b; work as `overrust cost`
 meters it at 60 s, on-change-strict, an action 1 and a value a quarter,
@@ -223,8 +247,13 @@ repository.
 
 Tests: `tests/hoist_size.rs` (a program where hoisting first broke a
 repeated sequence, one where hoisting after outlining keeps both
-savings, one where hoisting alone pays, and every example compiled with
-and without hoisting).
+savings, one with a value hoisted inside an outlined subroutine and what
+the analysis reads of it, one where hoisting alone pays, a function F2
+makes a subroutine, a test's build, and every example compiled with and
+without hoisting; each program sets its inputs to distinct values that
+are not zero and runs every rule, and a hoisted value computed wrongly is
+shown to change what `compare` sees), the ranking in `src/lib.rs`, and
+outlining written back in `src/outline/mod.rs`.
 
 ## `--goal size` writes the shorter forms (P1b steps 2 and 3)
 
