@@ -5,6 +5,77 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [1.0.0-rc.7] - unreleased
+
+A corrective release for 1.0.0-rc.6: two kinds of program that gave a wrong
+result without a warning, `#!disableOptimizations` followed in `.opy`
+programs as OverPy follows it, and `analyze --deny`. It is built from
+1.0.0-rc.6 (`v1.0.0-rc.6`) with these corrections only; no other Phase III
+development is in it. Compile and paste a mode again if it
+
+* updates an array element whose index can be -1 (often from `index_of`
+  finding nothing),
+* calls a function with a default parameter that writes a variable or waits,
+  or
+* is an `.opy` program with `#!disableOptimizations`.
+
+A CI check that uses `analyze --deny` may start to fail: read its entry
+below. How this release was checked:
+[docs/qualification/v1.0.0-rc.7.md](docs/qualification/v1.0.0-rc.7.md).
+
+### Fixed: wrong in game
+
+* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
+  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
+  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
+  at -1 gives 0 and the write goes to element 0, so the result is
+  [5, 20, 30]. The Modify is now used only where the index is proved to be
+  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
+  these, and the counter of a `for k in 0..n` whose body neither writes it
+  nor may wait. (While a body waits, another run of the same `left` rule or
+  subroutine may write a negative number to the variable the counter is
+  in.) A body that calls a `#[subroutine]` counts as one that may wait, also
+  when the subroutine never does. Any other index keeps the Set, which
+  costs the elements of the read. rc.1 to rc.6 do this.
+  The written `arr[i] += 5` stays a Modify, so at -1 it still reads and
+  writes element 0. Test the index first (`if i >= 0 { .. }`) where it can
+  be -1 and the element should stay as it is.
+* **Fixed: a write or a wait in a parameter's default was not seen.** With
+  `fn h(x: Number = clear())`, a call `h()` runs `clear()`. Three things
+  went wrong when such a default wrote or waited: `if let Some(z) = v` and
+  `let Some(z) = v else` read `v` again after the default had changed it, so
+  `z` was the new value, or 0; `for x in arr` also visited what the default
+  pushed to `arr`; and it followed another rule's changes to `arr` during
+  the wait. The value and the array are now kept as they were. A wait
+  written as a method, `(1).wait()`, or in the player of `for p.i in ..` was
+  missed in the same way. rc.6 does all of this, and rc.1 already did it
+  where the default pushes to the array of a `for x in arr`.
+
+### Fixed: OverPy
+
+* **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
+  an array index.** Under it OverPy writes `xs[i] += 5` (and
+  `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
+  Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
+  the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
+  Modify; it now writes the Set wherever the directive holds in OverPy (the
+  guide has the details). Such programs get larger. `.opy` programs without
+  the directive compile to the same text as before: at -1 they keep the
+  Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
+  says what `.opy`, `.ovr` and Workshop text each do there, and what to
+  check when moving a program to `.ovr`.
+
+### Fixed: tools
+
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
+  to work around it, change it to `--deny possible`: `--deny proven` now
+  passes findings that are only possible or simulated.
+
 ## [1.0.0-rc.6] - 2026-12-18
 
 A corrective release for 1.0.0-rc.5: three fixes of programs that were
@@ -22,19 +93,6 @@ still refused elsewhere (E0462). How this release was checked:
 
 ### Fixed: wrong in game
 
-* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
-  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
-  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
-  at -1 gives 0 and the write goes to element 0, so the result is
-  [5, 20, 30]. The Modify is now used only where the index is proved to be
-  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
-  these, and the counter of a rule's `for k in 0..n` whose body does not write it.
-  Any other index keeps the Set, which costs the elements of the read. An
-  unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
-* **Fixed: `for x in arr` followed another rule's changes when its body waited
-  with `(1).wait()`.** The loop runs over the array as it was when it
-  started. A wait written as a method was not seen as one, so no copy was
-  made; `wait(1)` was right.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
