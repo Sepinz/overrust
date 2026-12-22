@@ -59,10 +59,13 @@ below. How this release was checked:
   value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
   out one value and gives it to all of them. It compiled to one
   `Modify Player Variable`, which adds 5 to each player's own. The Modify is
-  now used only where the target is known to be one player (its type is
-  `Player`). Only an `as Any` makes such a read compile (E0419 without it),
-  so few programs have it; `overrust migrate` writes it. rc.1 to rc.6 do
-  this. The written `gs.n += 5` stays a Modify and adds to each player's
+  now used only where the target's type is `Player`. On an array of players
+  such a read is E0419 without the `as Any`, so few programs have it;
+  `overrust migrate` writes it, and a variable of type `Any` may hold a
+  group. An `Any` that holds one player gets the Set too, which does the
+  same and costs the elements of the read: declare it `Player`. A group put
+  into a name declared `Player` is still taken for one player. rc.1 to rc.6
+  do this. The written `gs.n += 5` stays a Modify and adds to each player's
   own. (What the game does with a group was taken from the simulator, not
   read in game.)
 
