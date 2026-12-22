@@ -60,15 +60,12 @@ fn evidence_of(id: &str) -> Evidence {
         .evidence
 }
 
-/// Each entry: what relies on it, and the neighbour that does not.
+/// Each entry: what relies on it, and the neighbour that does not. A run
+/// records a measured entry it used as it does an assumed one.
 fn check(id: &str, evidence: Evidence, uses: &[&str], not: &[&str]) {
     assert_eq!(evidence_of(id), evidence, "{id}");
-    let reported = matches!(
-        evidence,
-        Evidence::Contradicted | Evidence::Unknown | Evidence::Assumed
-    );
     for a in uses {
-        assert_eq!(relies(&row(a), id), reported, "{id}: {a}");
+        assert!(relies(&row(a), id), "{id}: {a}");
     }
     for a in not {
         assert!(!relies(&row(a), id), "{id}, not: {a}");
@@ -76,11 +73,11 @@ fn check(id: &str, evidence: Evidence, uses: &[&str], not: &[&str]) {
 }
 
 #[test]
-fn a_modify_at_index_minus_one_is_not_the_set_that_was_read() {
-    // arrays.ow Q8a read a Set.
+fn a_modify_at_index_minus_one_adds_to_element_0() {
+    // e06-assumptions.ow A1; arrays.ow Q8a read a Set.
     check(
         "array.negative-modify",
-        Evidence::Assumed,
+        Evidence::Measured,
         &["Global.a = Array(1, 2); Modify Global Variable At Index(a, -1, Add, 5);"],
         &["Global.a = Array(1, 2); Global.a[-1] = 5;"],
     );
@@ -117,11 +114,26 @@ fn a_for_with_a_stop_that_is_no_constant_is_recorded() {
     let body = "Global.b += 1; End;";
     check(
         "sched.for-reevaluates",
-        Evidence::Assumed,
+        Evidence::Measured,
         &[&format!(
             "Global.c = 3; For Global Variable(a, 0, Global.c, 1); {body}"
         )],
         &[&format!("For Global Variable(a, 0, 3, 1); {body}")],
+    );
+}
+
+#[test]
+fn a_for_with_a_step_that_is_no_constant_is_recorded() {
+    let body = "Global.b += 1; End;";
+    check(
+        "sched.for-step",
+        Evidence::Assumed,
+        &[&format!(
+            "Global.c = 1; For Global Variable(a, 0, 3, Global.c); {body}"
+        )],
+        &[&format!(
+            "Global.c = 3; For Global Variable(a, 0, Global.c, 1); {body}"
+        )],
     );
 }
 

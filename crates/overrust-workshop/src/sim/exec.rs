@@ -648,8 +648,11 @@ where
             self.rely_leaver_for(player);
             return end + 1;
         }
-        if !self.constant(stop_at) || !self.constant(step_at) {
+        if !self.constant(stop_at) {
             self.rely(super::fidelity::FOR_REEVALUATES.dep());
+        }
+        if !self.constant(step_at) {
+            self.rely(super::fidelity::FOR_STEP.dep());
         }
         if v != stop && super::fidelity::near_equal(v, stop) {
             self.rely(super::fidelity::FOR_BAND.dep());
