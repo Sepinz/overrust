@@ -668,7 +668,7 @@ fn compile_full(
     // The mode's limits were judged when it was compiled on its own; the
     // test's rules run only in the simulator.
     if stitched {
-    } else if counts.elements > ELEMENT_LIMIT {
+    } else if over_element_limit(counts.elements) {
         diags.push(
             Diagnostic::error(
                 "E0501",
@@ -1215,7 +1215,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     );
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
-    if counts.elements > ELEMENT_LIMIT {
+    if over_element_limit(counts.elements) {
         diags.push(Diagnostic::error(
             "E0501",
             format!(
@@ -1272,6 +1272,12 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
     let root = sm.add(name, src);
     let c = compile(&mut sm, root, &MemLoader::default(), opts);
     (c, sm)
+}
+
+/// Whether a program of `elements` elements is over the Workshop's limit
+/// (E0501): the one test of it, wherever a build is judged or weighed.
+pub(crate) fn over_element_limit(elements: u32) -> bool {
+    elements > ELEMENT_LIMIT
 }
 
 /// The last nesting pass: [`unnest::unnest`], unless
@@ -1424,7 +1430,7 @@ fn optimize_within_limit(
     let mut d = Diagnostics::new();
     unnest::unnest(prog, &mut d, types);
     let n = count(prog).elements;
-    if n <= ELEMENT_LIMIT {
+    if !over_element_limit(n) {
         return (Some(d), whole);
     }
     *prog = before;
@@ -1917,7 +1923,7 @@ fn finished(
         .filter(|r| may_exceed_limit(&Shape::of(&p, r)))
         .count();
     let elements = count(&p).elements;
-    let over = elements > ELEMENT_LIMIT
+    let over = over_element_limit(elements)
         || p.global_names.len() > lower::MAX_VARS
         || p.player_names.len() > lower::MAX_VARS
         || p.subroutine_names.len() > lower::MAX_SUBROUTINES;
@@ -2008,7 +2014,7 @@ mod tests {
         // Over the element limit (E0501) it fails, which outranks W0503: a
         // variant that only warns is kept over one that would be refused.
         let over = finished(&program(8000), &opts, None);
-        assert!(over.elements > ELEMENT_LIMIT && over.fails, "{over:?}");
+        assert!(over_element_limit(over.elements) && over.fails, "{over:?}");
         let warned = weighed(false, 1, ELEMENT_LIMIT);
         assert_eq!(pick(warned, Some(over), warned), Variant::First);
         assert_eq!(pick(over, Some(warned), over), Variant::Later);

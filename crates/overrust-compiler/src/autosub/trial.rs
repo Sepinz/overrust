@@ -7,7 +7,7 @@ use crate::{Options, analysis, lower};
 use overrust_syntax::ast::Ast;
 use overrust_syntax::{Diagnostic, Diagnostics, Interner, SourceMap, Span};
 use overrust_workshop::Program;
-use overrust_workshop::count::{ELEMENT_LIMIT, count};
+use overrust_workshop::count::count;
 
 /// `with`, its functions made subroutines as F2 chose them for `ast`
 /// (`--goal size`, a build that is not a test's). `said` is what the
@@ -114,7 +114,7 @@ fn lowered(
 /// refused); over the element limit it is an error.
 fn limits(prog: &Program, lowered: &lower::Lowered, diags: &mut Diagnostics) {
     crate::check_rule_sizes(prog, &lowered.allows, diags);
-    if count(prog).elements > ELEMENT_LIMIT {
+    if crate::over_element_limit(count(prog).elements) {
         diags.push(Diagnostic::error(
             "E0501",
             "over the Workshop's element limit",
