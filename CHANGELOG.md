@@ -132,7 +132,7 @@ version may change the language.
   1 of a `For Global Variable`. The start of a `For` as False was read as
   well and is not written: the paste does not tell whether the variable then
   holds a False, which orders below 0. On the corpus 3,242 elements fewer in
-  33 of 48 programs (-0.58%, none larger). The default and speed goals'
+  33 programs (-0.58%, none larger). The default and speed goals'
   outputs are unchanged.
 
 ### Changed
