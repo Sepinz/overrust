@@ -335,7 +335,9 @@ version may change the language.
 * **Fixed: `for x in arr` ran on over what a parameter's default pushed.** With
   `fn add(x: Number = grow())`, where `grow` pushes to `arr`, a body that
   calls `add()` also visited the new elements. The loop now runs over a
-  copy, as when the body or a function's own statements push.
+  copy, as when the body or a function's own statements push. For the same
+  reason `if let Some(z) = v` and `let Some(z) = v else` read `v` again after
+  a default had changed it: `z` was then the new value, or 0. It is now kept.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
