@@ -204,6 +204,7 @@ fn a_for_with_a_short_step_says_what_it_rests_on() {
     for head in [
         "Global Variable(A, False, 4, 1)",
         "Global Variable(A, False, 4, True)",
+        "Global Variable(A, 0, False, True)",
         "Player Variable(Host Player, P, 0, 4, True)",
     ] {
         let o = run(head);

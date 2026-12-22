@@ -127,7 +127,8 @@ version may change the language.
   behaves as before in `overrust compare` (60 s, all scenarios and bots).
 * **`--goal size` writes the 0s and 1s E01 read in game short**
   (2026-12-21): one 0 or 1 of a `Vector` in any place (only a 0 as y
-  before; one a vector, as each was read with numbers in the other two), the
+  before; only one in each vector, as each was read with numbers in the other
+  two), the
   index 0 or 1 of `Set` and `Modify Player Variable At Index`, and the step
   1 of a `For Global Variable`. The start of a `For` as False was read as
   well and is not written: the paste does not tell whether the variable then

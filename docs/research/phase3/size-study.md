@@ -851,6 +851,11 @@ catalog (`constforms::tests`) tries every callee with a Number slot at 0 and
 at 1 and the pairs, and requires that exactly the rows above are rewritten.
 `--experimental const-forms` keeps the wide form (every slot not excluded).
 
+*2026-12-21:* E01 read more slots, and `read_slots::READ` is the current list:
+one False or True in any component of a `Vector`, the index of `Set` and `Modify
+Player Variable At Index`, and the step of a `For Global Variable` as True. The
+table above and 10.6 are as of the study.
+
 ### 10.3 Elements (`overrust stats`, `--goal size`)
 
 | set | default | `--goal size` on main | + step 2 (const-forms, read slots) | + step 3 (skip-if) | + step 4 (pack-strings) |

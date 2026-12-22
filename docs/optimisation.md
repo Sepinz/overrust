@@ -196,7 +196,7 @@ any goal). They run last, after outlining.
   ordered comparison or a `For`'s start or stop (a False does not order as 0:
   `False < 0` is True), an equality (`7 == True`), a stored number, an operand or a
   `[literal]` value (Workshop settings). `--experimental const-forms` is the
-  wide form: every slot not excluded.
+  wide form: every slot not excluded, but not the `For` step.
 * **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
   A`, one element less, where the condition negates without a `Not`: `!x`,
   `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a

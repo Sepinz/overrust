@@ -63,10 +63,13 @@ pub const READ: &[Read] = &[
         tuples: &[&[T]],
         run: "2f F1e",
     },
-    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was (10, 0, 5). E01 V1 to V5:
+    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was shown as (10.00, 0.00, 5.00),
+    // so that component was stored as the number. E01 V1 to V5:
     // `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`, `(2, 3, True)`
-    // and `(2, True, 3)` were the vectors of the numbers. One short form in
-    // each ([`ONE_AT_A_TIME`]).
+    // and `(2, True, 3)` had the components of the numbers, read in arithmetic
+    // only: that these are stored as numbers too, and not as a Bool that would
+    // order differently (`num.order-false`), is inferred from F1b and from a
+    // vector being three numbers. One short form in each ([`ONE_AT_A_TIME`]).
     Read {
         ident: "vector",
         params: &["y"],
