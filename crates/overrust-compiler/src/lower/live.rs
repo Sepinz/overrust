@@ -749,7 +749,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `#[allow(code)]` on an item holding `span` silences it.
-    fn allowed(&self, code: &str, span: Span) -> bool {
+    pub(crate) fn allowed(&self, code: &str, span: Span) -> bool {
         self.allows
             .iter()
             .any(|&(sp, c)| c == code && sp.lo <= span.lo && span.lo < sp.hi)

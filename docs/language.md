@@ -30,7 +30,9 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0114, W0512 and W0513 (E0117 otherwise). See
+It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0512 and W0513
+(E0117 otherwise). W0109 is about a subroutine, so its `allow` belongs on
+the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 
@@ -706,10 +708,66 @@ Use one for code that is long or called from many places.
   saved values (W0110). The game nests at least 1,001 calls (check C6,
   2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
-  are not per call: if another rule calls it during the wait, a
-  parameter read after the wait has the second caller's value (W0109).
-  A `#[subroutine(player)]` has one set per player, so only two rules of
-  the same player calling it at once clash.
+  and locals are variables of the subroutine, not of each call: if a
+  second run of it starts during the wait, what the first reads after the
+  wait is the second's (W0109). Whether two runs share them is two
+  separate questions.
+
+  *Different players.* A `#[subroutine(player)]` has one set of
+  parameters and locals for each player, and a `#[subroutine(global)]` one
+  set for the whole game. Without the word it is per player if only player
+  rules run it, and global otherwise. With one global set even a single
+  each-player rule clashes, as it runs for every player at once:
+
+  ```rust
+  #[subroutine(global)]           // W0109; (player) keeps the players apart
+  fn mark() {
+      let who = event_player();
+      wait(1);
+      small_message(who, "marked");   // the last player to call it
+  }
+  rule "Mark" on each_player(team: All, player: All) { mark(); }
+  ```
+
+  *The same player, or the game, twice at once.* A set for each player
+  does not keep two rules of one player apart, and two global rules have
+  one set between them:
+
+  ```rust
+  #[subroutine(player)]
+  fn pay(amount: Number) {        // W0109: a death during the wait of
+      wait(1);                    // "Kill" makes it pay 5, twice
+      event_player().coins += amount;
+  }
+  rule "Kill" on elimination(team: All, player: All) { pay(20); }
+  rule "Death" on died(team: All, player: All) { pay(5); }
+  ```
+
+  Read the value before the first wait, or make the callers take turns.
+  One rule never overlaps itself for one player: while it waits it is not
+  started again. An inlined function (no `#[subroutine]`) has locals of
+  its own in each rule that calls it. `start_rule` runs a subroutine
+  beside the rule that starts it, so a call of it can overlap that run.
+
+  What the game goes on evaluating counts as read during the wait: a
+  `wait_until` condition, and the arguments that the re-evaluation option of
+  an action before the wait names. Many actions go on reading their
+  arguments: chases, texts, effects, facing, throttle, acceleration, forced
+  position, scaling, damage and healing modification, voice-line changes.
+  The option `None` (`false` where it is a `Bool`) reads nothing again.
+
+  W0109 has limits. If one of those goes on reading a local after the
+  subroutine has ended, a later run changes what it reads, and nothing
+  warns; nor if a helper subroutine starts a chase and ends while its caller
+  waits. Give it a variable of your own, or `None`. A chase stopped, or a
+  text destroyed, before the wait still warns, though nothing goes wrong.
+  That `start_rule` keeps
+  one run for each player, and that the run goes on when its player leaves
+  the starting rule's filter, is assumed, not measured. That a team move
+  ends a rule's run before it starts the rule again was seen once in game
+  (check E13: one host, one move). `when` conditions and flags are not
+  followed: put `#[allow(W0109)]` on a subroutine whose callers take turns
+  by them.
 
 * **Names.** A `#[subroutine] fn` of the program's own is named as
   written, which must be a Workshop name (ASCII letters, digits or `_`,

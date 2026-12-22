@@ -24,6 +24,7 @@ mod option;
 mod order;
 mod payload;
 mod scan;
+mod shared;
 mod sign;
 pub(crate) mod spill;
 pub(crate) mod stmt;
@@ -296,9 +297,11 @@ pub struct Lowerer<'a> {
     pub(crate) sub_reads: Vec<(u32, u32)>,
     /// `If` conditions whose reads were noted where they are evaluated.
     pub(crate) noted_conds: std::collections::HashSet<ExprId>,
-    /// Subroutines with parameters read after a wait in their body, and
-    /// those parameters (for W0109).
-    pub(crate) waiting_params: Vec<(usize, Vec<String>)>,
+    /// The name the source gives each local of a subroutine (for W0109).
+    pub(crate) local_names: FxHashMap<u32, Ident>,
+    /// Subroutines whose shared locals W0106 or W0112 covers: W0109 does
+    /// not say it again.
+    pub(crate) shared_said: Vec<usize>,
     /// Whether calling each function (transitively) calls a subroutine.
     pub(crate) fn_calls_sub: Vec<bool>,
     /// The subroutine being lowered.
@@ -429,14 +432,14 @@ pub struct Lowerer<'a> {
     /// The positions each entry of `sub_calls` spans in its caller, from
     /// the first argument written to one past the last result copied.
     pub(crate) call_span: Vec<(u32, u32)>,
-    /// Subroutines whose wait checks (W0106, W0109) wait until it is known
+    /// Subroutines whose wait checks (W0106, W0112) wait until it is known
     /// which calls wait: (function, its first local, one past its last).
     pub(crate) sub_checks: Vec<(usize, usize, usize)>,
     /// Every wait, and call of a subroutine that may wait, as (owner,
     /// position), sorted ([`Self::settle_calls`]).
     pub(crate) wait_points: Vec<(u32, u32)>,
     /// Like `wait_points`, without the calls that only recurse: the waits
-    /// another rule can run in (for W0106, W0109 and W0110).
+    /// another rule can run in (for W0106, W0110 and W0112).
     pub(crate) real_wait_points: Vec<(u32, u32)>,
     /// By function: the subroutine waits, or calls one that does.
     pub(crate) really_waits: Vec<bool>,
@@ -862,7 +865,8 @@ fn lower_by(
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
         noted_conds: std::collections::HashSet::new(),
-        waiting_params: Vec::new(),
+        local_names: FxHashMap::default(),
+        shared_said: Vec::new(),
         fn_calls_sub: Vec::new(),
         cur_sub: None,
         cur_impl: None,
@@ -1002,6 +1006,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
+    l.warn_shared_waits();
     if indexed {
         l.index_functions();
     }
@@ -1811,6 +1816,7 @@ impl<'a> Lowerer<'a> {
     /// Binds a name declared in the source (a `let`, a loop variable, a
     /// parameter) and records the declaration.
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
+        self.note_local_name(name, b);
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
             *self.scope_names.entry(name.sym).or_default() += 1;
@@ -2226,6 +2232,7 @@ impl<'a> Lowerer<'a> {
                         .iter()
                         .chain(&[
                             overrust_workshop::rule_size::WARNING_CODE,
+                            shared::CODE,
                             live::FROZEN,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
@@ -2239,16 +2246,17 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
+                        shared::CODE,
                         live::FROZEN,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0114, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0114, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
