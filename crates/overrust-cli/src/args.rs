@@ -736,8 +736,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     if cmd == Command::Stats && (by_function || variables || cost_json) {
         opts.account = true;
     }
-    // A run of the unoptimised build is never given out.
-    if cmd == Command::Simulate && !opts.optimize {
+    // A build with passes off is only looked at here, never given out.
+    if matches!(cmd, Command::Simulate | Command::Explain)
+        && !(opts.optimize && opts.passes.off().is_empty())
+    {
         opts.unshipped = true;
     }
     Ok(Parsed::Run(Box::new(Args {

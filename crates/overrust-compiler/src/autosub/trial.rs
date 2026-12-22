@@ -99,7 +99,7 @@ fn lowered(
         );
     }
     crate::temps::locals(&mut lowered, opts);
-    crate::leftcheck::global_rules(&lowered, opts.unshipped, diags);
+    crate::leftcheck::global_rules(&lowered, opts, diags);
     crate::check_event_values(&lowered, diags);
     crate::leftcheck::run(&lowered, int, diags);
     if diags.has_errors() {
