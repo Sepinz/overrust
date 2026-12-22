@@ -750,7 +750,7 @@ Use one for code that is long or called from many places.
   rule "Death" on died(team: All, player: All) { pay(5); }
   ```
 
-  Read the value before the first wait, or make the callers take turns.
+  Finish with the value before the first wait, or make the callers take turns.
   One rule never overlaps itself for one player: while it waits it is not
   started again. An inlined function (no `#[subroutine]`) has locals of
   its own in each rule that calls it. `start_rule` runs a subroutine

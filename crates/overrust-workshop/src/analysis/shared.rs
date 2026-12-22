@@ -56,7 +56,7 @@ use overrust_syntax::FxHashMap;
 pub type Reevaluated<'a> = &'a dyn Fn(ActionId, &[ExprId]) -> Vec<bool>;
 
 /// The players a rule runs for: its filters, as written in Workshop text.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 enum Who {
     Global,
     Players { team: Box<str>, player: Box<str> },
@@ -136,11 +136,6 @@ impl Run {
         matches!(&self.from[..], [w @ Who::Players { .. }] if !w.many())
     }
 
-    fn meets(&self, other: &Run) -> bool {
-        let theirs = other.who();
-        self.who().iter().any(|x| theirs.iter().any(|y| x.meets(y)))
-    }
-
     fn players_only(&self) -> bool {
         !self.from.contains(&Who::Global)
     }
@@ -186,24 +181,73 @@ pub fn shared_waits(
     bodies.flatten_rules(rules);
     let runs = bodies.runs(rules);
     let held = bodies.without_constants(held, &runs);
+    let kinds = Kinds::of(&runs);
     held.into_iter()
         .filter_map(|(rule, held)| {
-            let of: Vec<&Run> = (runs.iter())
-                .filter(|(_, reach)| reach[rule])
-                .map(|(r, _)| r)
-                .collect();
-            clash(rule, held, &of)
+            let (of, kind): (Vec<&Run>, Vec<usize>) = (runs.iter().zip(&kinds.kind))
+                .filter(|((_, reach), _)| reach[rule])
+                .map(|((r, _), &k)| (r, k))
+                .unzip();
+            clash(rule, held, &of, &kinds.meeting(&kind))
         })
         .collect()
 }
 
-fn clash(rule: usize, held: Vec<Held>, of: &[&Run]) -> Option<Shared> {
-    let meeting = |i: usize| (0..of.len()).any(|j| j != i && of[i].meets(of[j]));
-    let same_player = (0..of.len()).any(meeting);
+/// The runs by the players they may be for: runs for the same players meet
+/// the same others. Rules may number thousands, their filters no more than
+/// teams times slots and heroes.
+struct Kinds {
+    /// By run: its kind.
+    kind: Vec<usize>,
+    /// By kind, and by kind: two runs of them may be of one player.
+    meets: Vec<Vec<bool>>,
+}
+
+impl Kinds {
+    fn of(runs: &[(Run, Vec<bool>)]) -> Kinds {
+        let mut number: FxHashMap<Vec<Who>, usize> = FxHashMap::default();
+        let mut kinds: Vec<Vec<Who>> = Vec::new();
+        let kind = (runs.iter())
+            .map(|(r, _)| {
+                let mut who = r.who();
+                who.sort_unstable();
+                who.dedup();
+                *number.entry(who).or_insert_with_key(|who| {
+                    kinds.push(who.clone());
+                    kinds.len() - 1
+                })
+            })
+            .collect();
+        let meet = |x: &[Who], y: &[Who]| x.iter().any(|x| y.iter().any(|y| x.meets(y)));
+        let meets = (kinds.iter())
+            .map(|x| kinds.iter().map(|y| meet(x, y)).collect())
+            .collect();
+        Kinds { kind, meets }
+    }
+
+    /// Of runs of these kinds: which may be of one player at once with
+    /// another of them.
+    fn meeting(&self, runs: &[usize]) -> Vec<bool> {
+        let mut count = vec![0usize; self.meets.len()];
+        runs.iter().for_each(|&k| count[k] += 1);
+        let meets: Vec<bool> = (0..count.len())
+            .map(|k| {
+                count[k] > 0
+                    && (0..count.len()).any(|o| self.meets[k][o] && count[o] > usize::from(o == k))
+            })
+            .collect();
+        runs.iter().map(|&k| meets[k]).collect()
+    }
+}
+
+/// `meeting`: by run of `of`, whether another of them may be of its player
+/// at once.
+fn clash(rule: usize, held: Vec<Held>, of: &[&Run], meeting: &[bool]) -> Option<Shared> {
+    let same_player = meeting.contains(&true);
     let global = held.first()?.var.0 == VarScope::Global;
     let runs: Vec<Run> = if !global {
         (0..of.len())
-            .filter(|&i| meeting(i))
+            .filter(|&i| meeting[i])
             .map(|i| of[i].clone())
             .collect()
     } else if of.len() > 1 || of.iter().any(|r| r.many()) {

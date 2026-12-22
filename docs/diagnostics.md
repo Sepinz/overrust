@@ -480,7 +480,7 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
     once. `#[subroutine(player)]` is the way out.
   * *the same player, or two global rules*: two rules that can both be in
     it, or a call beside a `start_rule` of it. A set for each player does
-    not help. Read the value before the first wait, or make the callers
+    not help. Finish with the value before the first wait, or make the callers
     take turns.
   * *read during the wait*: the condition of `wait_until`, and what an
     action before the wait has the game go on evaluating. Many actions go
