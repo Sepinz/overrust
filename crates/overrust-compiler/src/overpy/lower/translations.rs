@@ -285,8 +285,8 @@ impl Lower<'_> {
             } => Some((prefix.to_string(), text.to_string(), fargs.clone())),
             E::Name(n) if depth < 8 => {
                 let m = self.find_macro(n, false, None)?;
-                match (&m.params, &m.body) {
-                    (None, MacroBody::Expr(b)) => self.literal_string(b, depth + 1),
+                match (&m.params, m.body.value()) {
+                    (None, Some(b)) => self.literal_string(b, depth + 1),
                     _ => None,
                 }
             }

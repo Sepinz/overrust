@@ -262,7 +262,14 @@ version may change the language.
   programs, not from an idle machine. Default and
   speed outputs are unchanged (docs/optimisation.md, "Hoisting is weighed
   after outlining").
-
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
+  to work around it, change it to `--deny possible`: `--deny proven` now
+  passes findings that are only possible or simulated.
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
@@ -427,23 +434,48 @@ version may change the language.
   subroutine may write a negative number to the variable the counter is
   in.) A body that calls a `#[subroutine]` counts as one that may wait, also
   when the subroutine never does. Any other index keeps the Set, which
-  costs the elements of the read. An
-  unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
-  An OverPy program (`.opy`) keeps the Modify, at -1 too, as OverPy writes
-  it; under `#!disableOptimizations` OverPy writes a Set, and OverRust does
-  not yet.
-* **Fixed: `for x in arr` followed another rule's changes when its body waited
-  with `(1).wait()`.** The loop runs over the array as it was when it
-  started. A wait written as a method was not seen as one, so no copy was
-  made; `wait(1)` was right. The same holds of `call_subroutine(s)`, and of
-  a wait in a parameter's default (`fn pause(x: Number = nap())`) or in the
-  player of `for p.i in ..`.
-* **Fixed: `for x in arr` ran on over what a parameter's default pushed.** With
-  `fn add(x: Number = grow())`, where `grow` pushes to `arr`, a body that
-  calls `add()` also visited the new elements. The loop now runs over a
-  copy, as when the body or a function's own statements push. For the same
-  reason `if let Some(z) = v` and `let Some(z) = v else` read `v` again after
-  a default had changed it: `z` was then the new value, or 0. It is now kept.
+  costs the elements of the read. rc.1 to rc.6 do this.
+  The written `arr[i] += 5` stays a Modify, so at -1 it still reads and
+  writes element 0. Test the index first (`if i >= 0 { .. }`) where it can
+  be -1 and the element should stay as it is.
+* **Fixed: a write or a wait in a parameter's default was not seen.** With
+  `fn h(x: Number = clear())`, a call `h()` runs `clear()`. Three things
+  went wrong when such a default wrote or waited: `if let Some(z) = v` and
+  `let Some(z) = v else` read `v` again after the default had changed it, so
+  `z` was the new value, or 0; `for x in arr` also visited what the default
+  pushed to `arr`; and it followed another rule's changes to `arr` during
+  the wait. The value and the array are now kept as they were. In the body
+  of a `for x in arr`, a wait written as a method, `(1).wait()`, one behind
+  `call_subroutine(s)`, and one in the player of `for p.i in ..` were missed
+  in the same way. (A body with `call_subroutine(s)` now copies the array
+  also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
+  rc.6 in `if let` and `let .. else`.
+* **Fixed: an assignment to a group of players added to each player's own
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
+  out one value and gives it to all of them. It compiled to one
+  `Modify Player Variable`, which adds 5 to each player's own. The Modify is
+  now used only where the target's type is `Player`. On an array of players
+  such a read is E0419 without the `as Any`, so few programs have it;
+  `overrust migrate` writes it, and a variable of type `Any` may hold a
+  group. An `Any` that holds one player gets the Set too, which does the
+  same and costs the elements of the read: declare it `Player`. A group put
+  into a name declared `Player` is still taken for one player. rc.1 to rc.6
+  do this. The written `gs.n += 5` stays a Modify and adds to each player's
+  own. (What the game does with a group was taken from the simulator, not
+  read in game.)
+* **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
+  an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
+  `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
+  Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
+  the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
+  Modify; it now writes the Set wherever the directive holds in OverPy (the
+  guide has the details). Such programs get larger. An update of a group
+  of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
+  too, which gives all of them one value, as OverPy's does. `.opy` programs
+  without the directive compile to the same text as before: at -1 they keep the
+  Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
+  says what `.opy`, `.ovr` and Workshop text each do there, and what to
+  check when moving a program to `.ovr`.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
