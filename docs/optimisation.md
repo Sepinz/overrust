@@ -188,14 +188,26 @@ hoisted, and hoisted after outlining (the hoisting pass run again on the
 outlined program, so it also sees the outlined subroutines). Each is
 finished as the output is (temporaries forwarded, array functions nested
 out, `Skip If`, long numbers split: the same function as the output's
-finish) and ranked by, in order: whether it can be finished at all (no
-global variable left for a temporary, say), how many of its rules come
-near the game's size limit for a rule (W0503), and its elements. The
-least is kept; a tie keeps the earlier, in the order above
-(`fewest_hoisted` and `pick` in `src/lib.rs`). The static analysis reads
-the kept program as it was before outlining; for hoisting after
-outlining, that is the output with its outlined subroutines written back
-in place (`outline::inline_outlined`), hoisted as the output is.
+finish) and ranked by, in order: whether it fails (it cannot be finished,
+with no global variable left for a temporary, say, or it is over one of
+the Workshop's hard limits on elements, variables or subroutines), how
+many of its rules come near the game's size limit for a rule (W0503), and
+its elements. A warning never outweighs an error: no program is kept
+over the element limit to avoid a W0503. The least is kept; a tie keeps
+the earlier, in the order above (`fewest_hoisted` and `pick` in
+`src/lib.rs`).
+
+Whichever is kept, the static analysis reads the program hoisted first,
+before outlining, as it did before: it behaves as the output does, and
+each rule keeps the source positions of its own code. The output's own
+code before outlining would not: an outlined subroutine has one copy,
+whose statements carry the first occurrence's positions, so written back
+in each rule a finding in every rule would be said once, at the first,
+and `#[allow]` would be read there only. The findings are those of dev
+fad61e8b: at every goal, the diagnostics are the same, positions
+included, on the 28 programs of `examples/` and `bench/` and 166 more
+(the compiler's test cases and behaviour tests, `verify/`, the size
+probes), and each corpus program's diagnostic codes are the same.
 
 So for a given set of subroutines a size build is never larger hoisted
 than not, unless the smaller one could not be finished or would bring
@@ -206,16 +218,20 @@ hoisting, so it may choose another set and come out smaller. The trials
 compare their sets hoisted first, as before: only the build that is
 given out weighs the three programs. That keeps F2's choice and its
 findings what they were (a trial's findings do not depend on which of
-the three it would have kept), and costs nothing in elements on the 28
-programs of `examples/` and `bench/` (and 5 generated ones): their
-outputs, at every goal, are byte for byte the same as when every trial
-weighed the three.
+the three it would have kept), and saves the weighing's cost in every
+trial. It can cost elements: a set F2 rejected hoisted first may have
+come out smaller once weighed. On the 28 programs of `examples/` and
+`bench/` (and 5 generated ones) it costs none: their outputs, at every
+goal, are byte for byte the same as when every trial weighed the three.
+On 600 random programs with functions (the review's), 80 came out larger
+than when every trial weighed, by at most 15 elements and 0.2% in all,
+and none larger than at fad61e8b.
 
 The cost, once per build at size and only when hoisting moved anything:
 an inlining of single calls, an outlining run and a hoisting run (without
 a profile) of the unhoisted program, three finishes, and a size estimate
 of every rule of each. F2's trials (up to 12 sets, and a base build) add
-nothing. On the 48 corpus programs (Workshop and OverPy sources, which F2
+nothing. On the corpus programs (Workshop and OverPy sources, which F2
 does not read) the compile CPU at size went from 5.4 s to 8.7 s summed
 (not from an idle machine). The default and speed goals do not outline
 and are unchanged.
@@ -225,36 +241,43 @@ meters it at 60 s, on-change-strict, an action 1 and a value a quarter,
 summed over the default scenarios, rated where no scenario of either
 build clipped):
 
-| 48 corpus programs, `--goal size` | before | after | `--no-opt=hoist` |
+Of the corpus programs that compile, 42 give output and 6 hold no rule
+(only comments and settings) and give none; the figures are over the 42.
+
+| 42 corpus programs, `--goal size` | before | after | `--no-opt=hoist` |
 |---|---|---|---|
 | elements | 557,199 | 556,018 (-1,181, -0.21%) | 565,600 |
 | global variables used | 2,209 | 2,193 | 2,079 |
 | programs larger than `--no-opt=hoist` | 4 | 0 | |
-| work, summed (46 rated) | | -0.165% | |
+| work, summed (40 rated) | | -0.165% | |
 
 The four programs the study named are now 4,654 to 4,499, 9,398 to
 9,375, 4,654 to 4,499 and 15,552 to 15,467 elements, each smaller than
 without hoisting (4,609, 9,389, 4,609, 15,495). 29 programs change, none
-is larger; hoisting after outlining is kept in all 29, hoisting first in
-the other 19, and not hoisting in none. Work falls in 17 of the changed
+is larger; hoisting after outlining is kept in all 29. Hoisting moved
+something in 38 of the 42: hoisting first is kept in the other 9, and not
+hoisting in none. Work falls in 17 of the changed
 programs (by up to 2.02%) and rises in 7: by 0.49% and 0.51% in two
 programs that outline 23 more sequences (more calls), and by at most
 0.002% in five. Every changed output behaves as before in `overrust
 compare` (10 s, all scenarios). In the repository, `examples/flagship`
 goes from 2,966 to 2,902 elements and `examples/streaks.ovr` from 100 to
-97, both with less work; nothing else changes, and the default and speed
+97, both with less work, and of the compiler's behaviour tests
+`generics.ovr` from 1,224 to 1,217 and `match_values.ovr` from 2,971 to
+2,947, each behaving the same; nothing else changes, and the default and speed
 goals' outputs are byte for byte what they were, on the corpus and in the
 repository.
 
 Tests: `tests/hoist_size.rs` (a program where hoisting first broke a
 repeated sequence, one where hoisting after outlining keeps both
-savings, one with a value hoisted inside an outlined subroutine and what
-the analysis reads of it, one where hoisting alone pays, a function F2
-makes a subroutine, a test's build, and every example compiled with and
-without hoisting; each program sets its inputs to distinct values that
-are not zero and runs every rule, and a hoisted value computed wrongly is
-shown to change what `compare` sees), the ranking in `src/lib.rs`, and
-outlining written back in `src/outline/mod.rs`.
+savings, one with a value hoisted inside an outlined subroutine, what the
+analysis reads, a finding in each of four rules that share an outlined
+subroutine (each said at its own place, `#[allow]` on one rule silencing
+that rule's only), one where hoisting alone pays, a function F2 makes a
+subroutine, a test's build, and every example compiled with and without
+hoisting; each program sets its inputs to distinct values that are not
+zero and runs every rule, and a hoisted value computed wrongly is shown
+to change what `compare` sees), and the ranking in `src/lib.rs`.
 
 ## `--goal size` writes the shorter forms (P1b steps 2 and 3)
 
