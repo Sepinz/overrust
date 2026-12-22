@@ -284,7 +284,8 @@ differ when `i` is -1 (often from `indexOf` finding nothing). With `xs`
 |---|---|---|
 | `.opy` | `[15, 20, 30]`, as from OverPy | one Modify |
 | `.opy` under `#!disableOptimizations` | `[5, 20, 30]`, as from OverPy | a Set, more elements |
-| `.ovr` | `[5, 20, 30]`: the assignment as it reads (a read outside the array is 0) | a Modify where the index is known not to be negative, else a Set |
+| `.ovr`, `xs[i] = xs[i] + 5` | `[5, 20, 30]`: the assignment as it reads (a read outside the array is 0) | a Modify where the index is known not to be negative, else a Set |
+| `.ovr`, `xs[i] += 5` | `[15, 20, 30]` | one Modify |
 | Workshop text | what its own action does | the action it has |
 
 A program moved from `.opy` to `.ovr` can therefore change at index -1.
