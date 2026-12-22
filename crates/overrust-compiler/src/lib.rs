@@ -1821,10 +1821,16 @@ fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options, size_for
 /// the program before hoisting. `plain` is finished without hoisting, and
 /// again with hoisting after outlining (which then sees the outlined
 /// subroutines), and [`pick`] keeps one of the three by what they are once
-/// finished as the output is ([`finished`]). The result is the copy before
-/// outlining of the one kept: for hoisting after outlining, its outlined
-/// subroutines written back in place ([`outline::inline_outlined`]), so
-/// that the analysis reads the output's code, hoisted as it is there.
+/// finished as the output is ([`finished`]).
+///
+/// The result is `whole` whichever is kept: the static analysis reads the
+/// program hoisted first, before outlining, as it did before the three
+/// were weighed. It behaves as the output does, and each of its rules
+/// keeps the source positions of its own code. (The output's code before
+/// outlining is not that: an outlined subroutine has one copy, whose
+/// statements carry the positions of the first occurrence, and written
+/// back in place every rule would carry them, so a finding in each rule
+/// would be said once, at the first, and `#[allow]` read there.)
 fn fewest_hoisted(
     prog: &mut overrust_workshop::Program,
     whole: Option<overrust_workshop::Program>,
@@ -1836,38 +1842,29 @@ fn fewest_hoisted(
     if plain.mode_rules.is_none() {
         outline::inline::inline_single_calls(&mut plain);
     }
-    let analysed = opts.analysis != analysis::Level::Off;
-    let whole_plain = analysed.then(|| plain.clone());
-    let own = plain.subroutine_names.len();
     outline::outline(&mut plain, None, 0.0);
     let mut after = plain.clone();
     let late_moves = hoist::hoist(&mut after, None, opts.goal).moved;
-    let outlined_after = (analysed && late_moves > 0).then(|| after.clone());
     shorter_forms(&mut plain, opts, true);
     shorter_forms(&mut after, opts, true);
     let first = finished(prog, opts, pooled);
     let later = (late_moves > 0).then(|| finished(&after, opts, pooled));
     let none = finished(&plain, opts, pooled);
     match pick(first, later, none) {
-        Variant::First => whole,
-        Variant::Later => {
-            *prog = after;
-            outlined_after.map(|mut w| {
-                outline::inline_outlined(&mut w, own);
-                w
-            })
-        }
-        Variant::Unhoisted => {
-            *prog = plain;
-            whole_plain
-        }
+        Variant::First => {}
+        Variant::Later => *prog = after,
+        Variant::Unhoisted => *prog = plain,
     }
+    whole
 }
 
 /// What [`fewest_hoisted`] weighs a program by, least first: whether it
-/// fails to finish (no global variable left for a temporary, say), its
-/// rules that come near the game's size limit for a rule (W0503, which a
-/// variant must not raise to save elements elsewhere), then its elements.
+/// fails, that is cannot be finished (no global variable left for a
+/// temporary, say) or is over one of the Workshop's hard limits (elements,
+/// E0501; variables; subroutines), its rules that come near the game's
+/// size limit for a rule (W0503, which a variant must not raise to save
+/// elements elsewhere; but a warning does not outweigh an error), then
+/// its elements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Finished {
     fails: bool,
@@ -1901,9 +1898,9 @@ fn pick(first: Finished, later: Option<Finished>, none: Finished) -> Variant {
 
 /// `prog` finished as [`finish_passes`] finishes the output
 /// ([`finish_tail`]), its long numbers split as the output's are after the
-/// analysis, and weighed as [`fewest_hoisted`] weighs it: its rules near
-/// the size limit as `check_rule_sizes` finds them (with no
-/// `#[allow(W0503)]` read), and its elements.
+/// analysis, and weighed as [`fewest_hoisted`] weighs it: whether it
+/// fails, its rules near the size limit as `check_rule_sizes` finds them
+/// (with no `#[allow(W0503)]` read), and its elements.
 fn finished(
     prog: &overrust_workshop::Program,
     opts: &Options,
@@ -1919,10 +1916,15 @@ fn finished(
         .iter()
         .filter(|r| may_exceed_limit(&Shape::of(&p, r)))
         .count();
+    let elements = count(&p).elements;
+    let over = elements > ELEMENT_LIMIT
+        || p.global_names.len() > lower::MAX_VARS
+        || p.player_names.len() > lower::MAX_VARS
+        || p.subroutine_names.len() > lower::MAX_SUBROUTINES;
     Finished {
-        fails: d.has_errors(),
+        fails: d.has_errors() || over,
         near_limit,
-        elements: count(&p).elements,
+        elements,
     }
 }
 
@@ -2003,6 +2005,13 @@ mod tests {
         assert_eq!(finished(&program(10), &opts, None).near_limit, 0);
         let big = finished(&program(2000), &opts, None);
         assert_eq!((big.fails, big.near_limit), (false, 1), "{big:?}");
+        // Over the element limit (E0501) it fails, which outranks W0503: a
+        // variant that only warns is kept over one that would be refused.
+        let over = finished(&program(8000), &opts, None);
+        assert!(over.elements > ELEMENT_LIMIT && over.fails, "{over:?}");
+        let warned = weighed(false, 1, ELEMENT_LIMIT);
+        assert_eq!(pick(warned, Some(over), warned), Variant::First);
+        assert_eq!(pick(over, Some(warned), over), Variant::Later);
     }
 
     #[test]

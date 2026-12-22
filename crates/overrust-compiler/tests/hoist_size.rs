@@ -264,11 +264,11 @@ fn a_value_is_hoisted_inside_an_outlined_subroutine() {
 }
 
 #[test]
-fn the_analysis_reads_the_output_hoisted_as_it_is() {
-    // The analysis reads the program before outlining. Hoisted after
-    // outlining, that is the output with its outlined subroutines written
-    // back in place: `E` is computed once in each rule, not twice, and the
-    // work between waits it measures is less than without hoisting.
+fn the_analysis_reads_the_program_hoisted_first() {
+    // Whichever program is kept, the analysis reads the program hoisted
+    // first, before outlining (as before the three were weighed): no
+    // outlined subroutine, and `E` computed once in each rule, so the work
+    // between waits it measures is less than without hoisting.
     let work = |hoist: bool| {
         let opts = Options {
             stretches: true,
@@ -288,6 +288,83 @@ fn the_analysis_reads_the_output_hoisted_as_it_is() {
     };
     let (with, without) = (work(true), work(false));
     assert!(with < without, "{with} >= {without}");
+}
+
+/// Four rules with the same loop that never waits (W0601) in a sequence
+/// that is outlined, and `E` hoisted in that subroutine after outlining;
+/// `#[allow(W0601)]` on rule `allow`, if any.
+fn a_finding_in_every_rule(allow: Option<usize>) -> String {
+    let e = "vector(x * 2, y * 3, z * 4)";
+    let f = "vector(y * 6, z * 8, x * 10)";
+    let mut src = String::from(
+        "global x: Number = 3;\nglobal y: Number = 5;\nglobal z: Number = 7;\n\
+         global nn: Number = 0;\nglobal bee: Number;\nglobal cee: Number;\n\
+         global eee: Number;\nglobal va: Vector = vector(1, 2, 3);\n\
+         global dee: Vector = vector(1, 2, 3);\nglobal eff: Vector = vector(1, 2, 3);\n\
+         global hh: Vector = vector(1, 2, 3);\n",
+    );
+    for i in 0..4 {
+        let last = if i < 2 {
+            format!("eff = eff + {f} * {};", i + 2)
+        } else {
+            format!("eff = eff + vector({}, 0, 0);", i + 1)
+        };
+        if allow == Some(i) {
+            src += "#[allow(W0601)]\n";
+        }
+        src += &format!(
+            "rule \"r{i}\" {{\n    va = va + {e};\n    bee = bee + y * 7 + z * 9;\n    \
+             hh = hh + {f};\n    cee = cee * x + z * 11 - y;\n    \
+             while x > 2 {{ nn += 1; }}\n    dee = dee + {e} * 2;\n    \
+             eee = eee - z * y + 17;\n    {last}\n}}\n"
+        );
+    }
+    src
+}
+
+#[test]
+fn findings_in_rules_that_share_an_outlined_subroutine_keep_their_places() {
+    // Each rule's loop is reported at its own place, and `#[allow]` on a
+    // rule silences its own only, though the four loops are one outlined
+    // subroutine in the output.
+    for allow in [None, Some(0), Some(1)] {
+        let src = a_finding_in_every_rule(allow);
+        let c = compile_str("t.ovr", &src, size(true)).0;
+        let out = c
+            .output
+            .as_deref()
+            .unwrap_or_else(|| panic!("{:?}", c.diags.list));
+        let outlined_hoist = out
+            .split("rule(\"")
+            .any(|r| r.starts_with("_outline") && r.contains("Global._hoist"));
+        assert!(outlined_hoist, "not hoisted after outlining:\n{out}");
+        // Where each rule's loop starts, in the source, but the silenced.
+        let mut want: Vec<u32> = src
+            .match_indices("while x > 2")
+            .map(|(at, _)| at as u32)
+            .enumerate()
+            .filter(|&(i, _)| allow != Some(i))
+            .map(|(_, at)| at)
+            .collect();
+        want.sort_unstable();
+        let mut got: Vec<(&str, u32, u32)> = c
+            .diags
+            .list
+            .iter()
+            .map(|d| (d.code, d.span.lo, d.span.hi))
+            .collect();
+        got.sort_unstable();
+        assert_eq!(
+            got.iter().map(|g| (g.0, g.1)).collect::<Vec<_>>(),
+            want.iter().map(|&w| ("W0601", w)).collect::<Vec<_>>(),
+            "allow {allow:?}: {:#?}",
+            c.diags.list
+        );
+        // Four places, not one place said four times.
+        let mut spans: Vec<_> = got.iter().map(|g| (g.1, g.2)).collect();
+        spans.dedup();
+        assert_eq!(spans.len(), want.len(), "{got:?}");
+    }
 }
 
 #[test]
