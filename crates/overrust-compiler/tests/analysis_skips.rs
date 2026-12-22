@@ -349,3 +349,135 @@ fn a_loop_behind_a_condition_restarts_the_rule() {
     assert!(has(&with_if, "W0602"), "{with_if:?}");
     same(&with_if, &form("Skip If(Global.b != 1, 1);", ""));
 }
+
+// ------------------------------------------------------------- into loops
+
+/// A skip into a loop: the rest of that turn and every turn after it run.
+/// `Skip(1)` lands on the first action of the body, `Skip(2)` on the `End`.
+#[test]
+fn a_skip_into_a_loop_runs_its_turns() {
+    for count in [1, 2] {
+        let f = global(&format!(
+            "Skip({count});\nFor Global Variable(i, 0, 1000, 1);\nGlobal.x = Global.i;\nEnd;"
+        ));
+        assert!(has(&f, "W0602"), "Skip({count}): {f:?}");
+        assert!(units(&f) > 2000.0, "Skip({count}): {f:?}");
+    }
+}
+
+// ------------------------------------------------------------------- Loop
+
+/// The heavy loop of the report: two writes a turn, 1,100 turns.
+const BUSY: &str =
+    "For Global Variable(i, 0, 1100, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+
+/// The one W0602 of a rule, and no W0601: its work has a bound.
+fn bounded_and_heavy(f: &[Found]) -> f64 {
+    assert!(has(f, "W0602"), "{f:?}");
+    assert!(!has(f, "W0601"), "{f:?}");
+    units(f)
+}
+
+/// Only a path that goes through a `Loop` without waiting runs the rule
+/// without end. These loops are behind a wait, never taken or skipped.
+#[test]
+fn a_loop_nothing_reaches_without_waiting_keeps_the_warning() {
+    let alone = bounded_and_heavy(&global(BUSY));
+    for tail in [
+        "If(Global.b == 1);\nWait(0.016, Ignore Condition);\nLoop;\nEnd;",
+        "If(Global.b == 1);\nLoop If(False);\nEnd;",
+        "If(Global.b == 1);\nSkip(1);\nLoop;\nEnd;",
+    ] {
+        let got = bounded_and_heavy(&global(&format!("{BUSY}\n{tail}")));
+        assert!((alone..alone + 10.0).contains(&got), "{got}:\n{tail}");
+    }
+    // The same, a turn of an outer loop each: three of the heavy one.
+    let got = bounded_and_heavy(&global(&format!(
+        "For Global Variable(j, 0, 3, 1);\n{BUSY}\nIf(Global.b == 1);\nWait(0.016, Ignore Condition);\nLoop;\nEnd;\nEnd;"
+    )));
+    assert!((3.0 * alone..3.0 * alone + 30.0).contains(&got), "{got}");
+}
+
+/// A loop on the rule's conditions, where nothing can change them: they
+/// hold, so `Loop If Condition Is False` never loops, inside an `If` or not.
+#[test]
+fn a_loop_the_conditions_rule_out_keeps_the_warning() {
+    let form = |tail: &str| {
+        let src = format!(
+            "variables {{ global: 0: x 1: b 2: c 3: i }}\nrule(\"r\") {{ event {{ Ongoing - Global; }} conditions {{ Global.c == 0; }} actions {{\n{BUSY}\n{tail}\n}} }}"
+        );
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}\n{src}", d.list);
+        let o = Options {
+            optimize: false,
+            ..options(Goal::Balanced)
+        };
+        bounded_and_heavy(&found(&compile_program(p, o).diags))
+    };
+    form("If(Global.b == 1);\nLoop If Condition Is False;\nEnd;");
+    form("Loop If Condition Is False;");
+}
+
+/// The report's program, as OverRust, at every goal.
+#[test]
+fn a_loop_behind_a_wait_keeps_the_warning_at_every_goal() {
+    let src = "global x: Number = 0;
+global b: Number = 0;
+rule \"heavy\" {
+    for global i in 0..1100 { x = b + 1; x = b + 1; }
+    if b == 1 { wait(0.016); r#loop(); }
+}
+global i: Number = 0;
+";
+    for goal in GOALS {
+        let (_, f) = source(src, goal);
+        bounded_and_heavy(&f);
+    }
+}
+
+/// A `Loop` that a wait-free path does reach runs the rule without end:
+/// W0601 says so, in place of W0602.
+#[test]
+fn a_loop_reached_without_waiting_is_w0601() {
+    for tail in [
+        "Loop;",
+        "If(Global.b == 1);\nLoop;\nEnd;",
+        "Loop If(Global.b == 1);",
+        "Skip If(Global.b == 1, 1);\nLoop;",
+    ] {
+        let f = global(&format!("{BUSY}\n{tail}"));
+        assert!(has(&f, "W0601"), "{tail}: {f:?}");
+        assert!(!has(&f, "W0602"), "{tail}: {f:?}");
+    }
+}
+
+/// Following a skip can find a loop without a bound that W0601 does not
+/// name (a `For` whose length is not known): the work of the paths that
+/// take no jump is still reported.
+#[test]
+fn a_skip_loses_no_warning_to_a_for_of_unknown_length() {
+    let f = global(&format!(
+        "{BUSY}\nFor Global Variable(j, 0, Global.c, 1);\nSkip If(Global.b == 1, 1);\nWait(0.016, Ignore Condition);\nEnd;"
+    ));
+    assert!(has(&f, "W0602"), "{f:?}");
+}
+
+/// A `Loop` in a subroutine restarts the subroutine. One behind a wait
+/// never returns to the caller: the stretches before its waits stand, also
+/// when the caller has more to do after the call.
+#[test]
+fn a_loop_in_a_subroutine() {
+    for body in [
+        format!("{BUSY}\nWait(0.016, Ignore Condition);\nLoop;"),
+        format!("Wait(0.016, Ignore Condition);\n{BUSY}\nWait(0.016, Ignore Condition);\nLoop;"),
+    ] {
+        let sub = format!("rule(\"s\") {{ event {{ Subroutine; sub; }} actions {{\n{body}\n}} }}");
+        let f = text(
+            "Ongoing - Global;",
+            "Call Subroutine(sub);\nGlobal.x = 1;",
+            &sub,
+        );
+        bounded_and_heavy(&f);
+    }
+}

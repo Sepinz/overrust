@@ -7,14 +7,17 @@
 //! path, `f64::INFINITY` a path whose length the analysis cannot bound.
 //!
 //! `Skip`, `Skip If` and a second `Else` in an `If` jump forward by
-//! position, out of blocks and into them. Where they land is read from the
-//! rule's graph ([`super::flow`]): the walk goes down the statements in the
-//! order of the flattened list, and a jump leaves the work done so far at
-//! its landing, to be joined with what reaches that place otherwise.
+//! position, out of blocks and into them, and `Loop` and `Loop If` jump
+//! back to the start of the list. Where they go is read from the rule's
+//! graph ([`super::flow`]): the walk goes down the statements in the order
+//! of the flattened list, and a jump leaves the work done so far at its
+//! landing, to be joined with what reaches that place otherwise. What is
+//! left at position 0 runs on from the start of the list
+//! ([`Seg::restarted`]).
 //! Units: an action is 1, a value 0.25, as `overrust cost` ranks work.
 
 use super::facts::Var;
-use super::{Confidence, Ctx, Finding};
+use super::{Body, Confidence, Ctx, Finding, loops};
 use crate::ir::{EventHeader, Expr, ExprId, Src, Stmt, VarScope};
 use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, ValueId, catalog};
@@ -23,6 +26,16 @@ use std::rc::Rc;
 
 const NEG: f64 = f64::NEG_INFINITY;
 const VALUE: f64 = 0.25;
+
+/// The work of two parts of one path: none (`NEG`) if either has none,
+/// also beside an unbounded one.
+fn add(first: f64, second: f64) -> f64 {
+    if first == NEG || second == NEG {
+        NEG
+    } else {
+        first + second
+    }
+}
 
 /// The heaviest stretch of a rule between two waits.
 #[derive(Clone, Debug)]
@@ -75,14 +88,32 @@ impl Seg {
     }
 
     fn then(self, b: Seg) -> Seg {
+        // Nothing runs after it; the stretches before its waits stand.
         if !self.reached() {
-            return Seg::NONE;
+            return self;
         }
         Seg {
-            thru: self.thru + b.thru,
-            to_y: self.to_y.max(self.thru + b.to_y),
-            from_y: b.from_y.max(self.from_y + b.thru),
-            inner: self.inner.max(b.inner).max(self.from_y + b.to_y),
+            thru: add(self.thru, b.thru),
+            to_y: self.to_y.max(add(self.thru, b.to_y)),
+            from_y: b.from_y.max(add(self.from_y, b.thru)),
+            inner: self.inner.max(b.inner).max(add(self.from_y, b.to_y)),
+        }
+    }
+
+    /// A whole list: `self` the paths to its end, `back` those that take a
+    /// `Loop`, which run on from the start to the first wait or the end.
+    fn restarted(self, back: Seg) -> Seg {
+        let to_y = self.to_y.max(back.to_y);
+        Seg {
+            thru: self.thru,
+            to_y,
+            from_y: self.from_y.max(add(back.from_y, self.thru)),
+            inner: self
+                .inner
+                .max(back.inner)
+                .max(back.thru)
+                .max(back.from_y)
+                .max(add(back.from_y, to_y)),
         }
     }
 
@@ -114,9 +145,9 @@ impl Seg {
                 let rep = if s.thru > NEG { f64::INFINITY } else { 0.0 };
                 Seg {
                     thru: if s.thru > NEG { f64::INFINITY } else { 0.0 },
-                    to_y: s.to_y + rep,
-                    from_y: s.from_y + rep,
-                    inner: s.inner.max(s.from_y + s.to_y + rep),
+                    to_y: add(s.to_y, rep),
+                    from_y: add(s.from_y, rep),
+                    inner: s.inner.max(add(add(s.from_y, s.to_y), rep)),
                 }
             }
         }
@@ -162,9 +193,10 @@ struct Turn {
 }
 
 /// The action list being walked.
-struct List<'c> {
-    /// Its graph's edges.
-    succ: &'c [Vec<u32>],
+struct List<'c, 'p> {
+    body: &'c Body<'p>,
+    /// The rule's conditions hold at every action.
+    held: bool,
     /// The loops measured so far, by the position their body starts at.
     turns: HashMap<usize, Rc<Turn>>,
 }
@@ -196,6 +228,8 @@ struct W<'a, 'p> {
     sets: PlayerSets,
     /// `Else`: as a bare action, a second one in an `If`, it goes to the `End`.
     els: ActionId,
+    /// Whether jumps go where they land; if not they are ordinary actions.
+    follow: bool,
 }
 
 /// The values that give an array of players, and the ones that keep their
@@ -275,18 +309,116 @@ impl W<'_, '_> {
             * VALUE
     }
 
-    /// A whole action list, from its start to its end.
-    fn list(&mut self, l: &mut List<'_>, b: &[Stmt]) -> Seg {
+    /// The action list of rule `r`, from its start to wherever it ends, and
+    /// the walk's state for it.
+    fn list<'c, 'p2>(&mut self, r: usize, body: &'c Body<'p2>) -> (Seg, List<'c, 'p2>) {
+        let cx = self.cx;
+        let mut l = List {
+            body,
+            held: loops::conditions_hold(cx, r, body),
+            turns: HashMap::new(),
+        };
         let (mut pc, mut to) = (0, Landings::new());
-        let end = self.block(l, b, &mut pc, Seg::plain(0.0), &mut to);
-        arrive(&mut to, pc, end)
+        let actions = &cx.p.rules[r].actions;
+        let end = self.block(&mut l, actions, &mut pc, Seg::plain(0.0), &mut to);
+        let mut seg = arrive(&mut to, pc, end);
+        let back = to.remove(&0).unwrap_or(Seg::NONE);
+        seg = seg.restarted(back);
+        if !self.follow {
+            // With `Loop` an ordinary action, the end runs into the start.
+            if body.ins.iter().any(|i| cx.a.restarts(i)) {
+                seg.inner = seg.inner.max(add(seg.from_y, seg.to_y));
+            }
+        } else {
+            match loops::restarts(cx, r, body, l.held) {
+                loops::Restarts::Never => {}
+                loops::Restarts::ByTurns => {
+                    let again = self.turns_in(body) * back.thru.max(0.0);
+                    seg.inner = seg.most() + again;
+                }
+                loops::Restarts::WithoutEnd => seg.inner = f64::INFINITY,
+            }
+        }
+        (seg, l)
+    }
+
+    /// The most turns the `For` loops of a list can take between them,
+    /// each inside the others.
+    fn turns_in(&self, body: &Body<'_>) -> f64 {
+        body.ins
+            .iter()
+            .filter_map(|i| match *i {
+                Ins::For {
+                    start, stop, step, ..
+                } => Some(self.turns_of(start, stop, step).unwrap_or(f64::INFINITY)),
+                _ => None,
+            })
+            .map(|n| n.max(1.0))
+            .product()
+    }
+
+    /// The trip count of a `For`, where it has a bound.
+    fn turns_of(&self, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64> {
+        let players = f64::from(self.cx.o.players);
+        trips(self.cx, start, stop, step)
+            .or_else(|| self.over_players(start, stop, step).then_some(players))
+    }
+
+    /// The work of rule `r` with no jump taken. Subroutines are measured
+    /// again: what is memoised followed them.
+    fn straight(&mut self, r: usize, body: &Body<'_>) -> f64 {
+        let none = vec![None; self.subs.len()];
+        let kept = std::mem::replace(&mut self.subs, none);
+        self.follow = false;
+        let work = self.list(r, body).0.most();
+        self.follow = true;
+        self.subs = kept;
+        work
+    }
+
+    /// Whether this action may go elsewhere than to the next one, and the
+    /// walk follows it there.
+    fn jumps(&self, id: ActionId) -> bool {
+        let a = self.cx.a;
+        let all = [
+            a.skip,
+            a.skip_if,
+            self.els,
+            a.r#loop,
+            a.loop_if,
+            a.loop_if_false,
+            a.loop_if_true,
+        ];
+        self.follow && all.contains(&id)
+    }
+
+    /// Sends the work `s`, done up to and with the jump before `next`, to
+    /// where the jump goes; returns the work that goes on at `next`.
+    fn jump(&self, l: &List<'_, '_>, next: usize, s: Seg, to: &mut Landings) -> Seg {
+        if !s.reached() {
+            return s;
+        }
+        let from = next - 1;
+        let mut on = Seg::NONE;
+        for &t in l.body.g.succ.get(from).into_iter().flatten() {
+            let t = t as usize;
+            if l.held && loops::condition_edge_never_taken(self.cx, l.body, from, t) {
+                continue;
+            }
+            if t == next {
+                on = s;
+            } else {
+                land(to, t, s);
+            }
+        }
+        on
     }
 
     /// Walks `b`, which starts at position `pc`, after the work `s`; `pc`
     /// becomes the position after it.
     fn block(
         &mut self,
-        l: &mut List<'_>,
+        l: &mut List<'_, '_>,
         b: &[Stmt],
         pc: &mut usize,
         s: Seg,
@@ -297,7 +429,7 @@ impl W<'_, '_> {
 
     fn stmt(
         &mut self,
-        l: &mut List<'_>,
+        l: &mut List<'_, '_>,
         x: &Stmt,
         pc: &mut usize,
         s: Seg,
@@ -312,9 +444,8 @@ impl W<'_, '_> {
             Stmt::Action { id, args, .. } => {
                 *pc += 1;
                 let s = s.then(self.action(*id, args));
-                let jumps = [self.cx.a.skip, self.cx.a.skip_if, self.els];
-                if jumps.contains(id) {
-                    jump(l, *pc, s, to)
+                if self.jumps(*id) {
+                    self.jump(l, *pc, s, to)
                 } else {
                     s
                 }
@@ -366,9 +497,7 @@ impl W<'_, '_> {
                 body,
                 ..
             } => {
-                let players = f64::from(self.cx.o.players);
-                let turns = trips(self.cx, *start, *stop, *step)
-                    .or_else(|| self.over_players(*start, *stop, *step).then_some(players));
+                let turns = self.turns_of(*start, *stop, *step);
                 let lp = Loop {
                     body,
                     test: 0.0,
@@ -403,7 +532,7 @@ impl W<'_, '_> {
     /// A loop whose head is at `pc`, after the work `s`.
     fn looped(
         &mut self,
-        l: &mut List<'_>,
+        l: &mut List<'_, '_>,
         lp: &Loop<'_>,
         pc: &mut usize,
         s: Seg,
@@ -446,7 +575,7 @@ impl W<'_, '_> {
     }
 
     /// One turn of the loop whose body is at `first..end`, measured once.
-    fn turn(&mut self, l: &mut List<'_>, lp: &Loop<'_>, first: usize, end: usize) -> Rc<Turn> {
+    fn turn(&mut self, l: &mut List<'_, '_>, lp: &Loop<'_>, first: usize, end: usize) -> Rc<Turn> {
         if let Some(t) = l.turns.get(&first) {
             return Rc::clone(t);
         }
@@ -472,7 +601,7 @@ impl W<'_, '_> {
 
     /// The top-level statement that does the most by itself. A `Skip If` and
     /// what it skips are one statement, as the `If` they stand for.
-    fn heaviest(&mut self, l: &mut List<'_>, b: &[Stmt]) -> Src {
+    fn heaviest(&mut self, l: &mut List<'_, '_>, b: &[Stmt]) -> Src {
         let mut best = (f64::NEG_INFINITY, Src::NONE);
         let (mut i, mut pc) = (0, 0);
         while let Some(x) = b.get(i) {
@@ -533,31 +662,13 @@ impl W<'_, '_> {
                 let cx = self.cx;
                 let body = cx.bodies[r].as_ref()?;
                 let own = std::mem::replace(&mut self.players, self.every.clone());
-                let mut list = List {
-                    succ: &body.g.succ,
-                    turns: HashMap::new(),
-                };
-                let seg = self.list(&mut list, &cx.p.rules[r].actions);
+                let (seg, _) = self.list(r, body);
                 self.players = own;
                 self.subs[r] = Some(Some(seg));
                 Some(seg)
             }
         }
     }
-}
-
-/// Sends the work `s`, done up to and with the jump before `next`, to where
-/// the jump goes; returns the work that goes on at `next`.
-fn jump(l: &List<'_>, next: usize, s: Seg, to: &mut Landings) -> Seg {
-    let mut on = Seg::NONE;
-    for &t in l.succ.get(next - 1).into_iter().flatten() {
-        if t as usize == next {
-            on = s;
-        } else {
-            land(to, t as usize, s);
-        }
-    }
-    on
 }
 
 /// How many actions a statement is in the flattened list, which is what a
@@ -595,6 +706,27 @@ fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64>
     }
 }
 
+/// Whether W0601 is reported in rule `r` or a subroutine it calls.
+fn names_a_loop(cx: &Ctx<'_>, found: &[Finding], r: usize) -> bool {
+    let (mut todo, mut seen) = (vec![r], vec![false; cx.p.rules.len()]);
+    while let Some(x) = todo.pop() {
+        if std::mem::replace(&mut seen[x], true) {
+            continue;
+        }
+        if found.iter().any(|f| f.code == "W0601" && f.rule == x) {
+            return true;
+        }
+        for ins in cx.bodies[x].iter().flat_map(|b| &b.ins) {
+            if let Ins::Act { id, args } = *ins
+                && id == cx.a.call
+            {
+                todo.extend(cx.sub_of(args));
+            }
+        }
+    }
+    false
+}
+
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
     let sets = PlayerSets::new();
     let is_sub = |r: usize| matches!(cx.p.rules[r].event, EventHeader::Subroutine(_));
@@ -607,6 +739,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         every,
         sets,
         els: crate::Special::get().r#else,
+        follow: true,
     };
     let mut stretches = Vec::new();
     for (r, rule) in cx.p.rules.iter().enumerate() {
@@ -619,25 +752,18 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         }
         w.players = own;
         let Some(body) = &cx.bodies[r] else { continue };
-        let mut list = List {
-            succ: &body.g.succ,
-            turns: HashMap::new(),
-        };
-        let mut seg = w.list(&mut list, &rule.actions);
-        // `Loop` restarts the list: the end runs into the start.
-        let loops = body.ins.iter().any(|i| {
-            matches!(i, Ins::Act { id, .. }
-                if *id == cx.a.r#loop || *id == cx.a.loop_if
-                    || *id == cx.a.loop_if_false || *id == cx.a.loop_if_true)
-        });
-        if loops {
-            seg.inner = seg.inner.max(seg.from_y + seg.to_y);
-            if seg.thru > NEG {
-                seg.inner = f64::INFINITY;
+        let (seg, mut list) = w.list(r, body);
+        let mut work = seg.most();
+        let at = w.heaviest(&mut list, &rule.actions);
+        // Following a jump can leave the work without a bound that no W0601
+        // names (a `For` of unknown length whose wait a `Skip` goes past):
+        // the paths that take no jump still do what they do.
+        if work.is_infinite() && !names_a_loop(cx, out, r) {
+            let straight = w.straight(r, body);
+            if straight.is_finite() {
+                work = straight;
             }
         }
-        let work = seg.most();
-        let at = w.heaviest(&mut list, &rule.actions);
         stretches.push(Stretch { rule: r, work, at });
         if work.is_finite() && work > cx.o.tick_budget {
             out.push(

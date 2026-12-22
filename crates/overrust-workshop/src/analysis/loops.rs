@@ -158,15 +158,62 @@ pub(super) fn decisions(
     true
 }
 
+/// Whether an edge of a rule can be on a path that goes round without
+/// waiting: not out of a wait, not the next turn of a bounded `For`, and
+/// not one the rule's conditions rule out (`held`).
+fn wait_free<'a>(
+    cx: &'a Ctx<'_>,
+    body: &'a Body<'_>,
+    bounded: &'a [(usize, usize)],
+    held: bool,
+) -> impl Fn(usize, usize) -> bool + 'a {
+    move |v, w| {
+        body.time[v] != Time::Yield
+            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+            && !(held && condition_edge_never_taken(cx, body, v, w))
+    }
+}
+
+/// How often a rule can go back through a `Loop` without waiting.
+#[derive(PartialEq, Eq, Debug)]
+pub(super) enum Restarts {
+    Never,
+    /// Only by way of further turns of a bounded `For` (a `Skip` into it,
+    /// say): as often as such loops turn.
+    ByTurns,
+    /// Without end: a cycle [`waitless_loops`] reports.
+    WithoutEnd,
+}
+
+pub(super) fn restarts(cx: &Ctx<'_>, r: usize, body: &Body<'_>, held: bool) -> Restarts {
+    // Whether a cycle from the start through a `Loop` stays on such edges.
+    let cycle = |bounded: &[(usize, usize)]| {
+        let keep = wait_free(cx, body, bounded, held);
+        let loops_back = |x: usize| {
+            body.ins.get(x).is_some_and(|i| cx.a.restarts(i))
+                && body.g.succ[x].contains(&0)
+                && keep(x, 0)
+        };
+        // Cycles are sorted: one through the start begins with it.
+        body.g
+            .cycles(&keep)
+            .iter()
+            .any(|c| c[0] == 0 && c.iter().any(|&x| loops_back(x)))
+    };
+    if !cycle(&[]) {
+        Restarts::Never
+    } else if cycle(&bounded_fors(cx, r, body)) {
+        Restarts::WithoutEnd
+    } else {
+        Restarts::ByTurns
+    }
+}
+
 fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
     let Some(b) = &cx.bodies[r] else { return };
     let bounded = bounded_fors(cx, r, b);
     let held = conditions_hold(cx, r, b);
-    let keep = |v: usize, w: usize| {
-        b.time[v] != Time::Yield
-            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
-            && !(held && condition_edge_never_taken(cx, b, v, w))
-    };
+    let keep = wait_free(cx, b, &bounded, held);
     let cycles = b.g.cycles(&keep);
     if cycles.is_empty() {
         return;
@@ -273,7 +320,7 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
 /// Whether the rule's conditions hold at every action: it runs only when
 /// they do, nothing in it can wait (so nothing else runs), and nothing in
 /// it changes what they read.
-fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
+pub(super) fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
     let rule = &cx.p.rules[r];
     if matches!(rule.event, crate::ir::EventHeader::Subroutine(_))
         || b.time.iter().any(|&t| t != Time::Plain)
@@ -287,7 +334,7 @@ fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
 /// With the conditions holding, `Loop If Condition Is False` never loops
 /// and `Loop If Condition Is True` always does; `Abort If Condition Is
 /// True` always aborts and `Abort If Condition Is False` never does.
-fn condition_edge_never_taken(cx: &Ctx<'_>, b: &Body<'_>, v: usize, w: usize) -> bool {
+pub(super) fn condition_edge_never_taken(cx: &Ctx<'_>, b: &Body<'_>, v: usize, w: usize) -> bool {
     let a = cx.a;
     match b.ins.get(v) {
         Some(Ins::Act { id, .. }) if *id == a.loop_if_false => w <= v,

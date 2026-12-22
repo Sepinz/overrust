@@ -2,6 +2,7 @@
 
 use crate::ir::{Expr, ExprId, Program, VarScope};
 use crate::sim::eval::{Op, ops};
+use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, Catalog, catalog};
 
 /// A variable: its scope and index.
@@ -239,6 +240,17 @@ impl Acts {
                 inert,
             }
         })
+    }
+
+    /// Whether `ins` is `Loop` or one of its conditional forms.
+    pub fn restarts(&self, ins: &Ins<'_>) -> bool {
+        let loops = [
+            self.r#loop,
+            self.loop_if,
+            self.loop_if_false,
+            self.loop_if_true,
+        ];
+        matches!(ins, Ins::Act { id, .. } if loops.contains(id))
     }
 
     /// Control flow and variable writes: everything else acts on the game.

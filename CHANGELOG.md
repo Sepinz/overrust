@@ -255,8 +255,21 @@ version may change the language.
   the end of the rule. A count known only when the rule runs may land on any
   later action, and the heaviest case is reported, so such a rule can now
   get a W0602 for a wait it never skips. A second `Else` in an `If` (OverPy's
-  `switch`) and a `Loop` inside a block are followed too. Wrong in every
-  release candidate from rc.1 to rc.6, for text that has a `Skip` in it.
+  `switch`) is followed too. Wrong in every release candidate from rc.1 to
+  rc.6, for text that has a `Skip` in it.
+* **W0602 follows `Loop` and `Loop If`, in OverRust and in Workshop text.**
+  Each is a jump to the start of the rule or subroutine. The work from the
+  last wait to the `Loop` is joined to the work from the start to the first
+  wait, wherever the `Loop` stands, and what follows an unconditional `Loop`
+  is no longer counted with it. The work is unbounded only where a path
+  without a wait goes through a `Loop` and round again, which W0601 reports;
+  where only further turns of a `For` allow that, they bound it. A loop on
+  the rule's conditions, where those always hold, is read as W0601 reads it,
+  so `Loop If Condition Is False` after a heavy loop now gets W0602 where it
+  got neither code. Where following a jump leaves the work without a bound
+  and W0601 has nothing to report (a `For` of unknown length whose wait a
+  `Skip` goes past), the paths that take no jump are measured. rc.1 to rc.6
+  read only a `Loop` that stood in no block.
 * **`Skip If(.., True)` and `Wait(True)` in Workshop text are read as 1 by
   every check.** The other checks did follow skips, but took a count written
   `True` for an unknown one that may land anywhere. They reported loops that
