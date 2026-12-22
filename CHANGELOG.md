@@ -93,17 +93,6 @@ still refused elsewhere (E0462). How this release was checked:
 
 ### Fixed: wrong in game
 
-* **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
-  an array index.** Under it OverPy writes `xs[i] += 5` (and
-  `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
-  Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
-  the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
-  Modify; it now writes the Set wherever the directive holds in OverPy (to
-  the end of its block; the guide has the details). Such
-  programs get larger. `.opy` programs without the directive compile to the
-  same text as before. The OverPy guide, "Array index -1", says what `.opy`,
-  `.ovr` and Workshop text each do there, and what to check when moving a
-  program to `.ovr`.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
