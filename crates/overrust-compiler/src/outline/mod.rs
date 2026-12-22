@@ -215,6 +215,96 @@ pub fn outline_seen(p: &mut Program, profile: Option<&Profile>, rate: f64) -> (u
     (added, blind)
 }
 
+/// Undoes [`outline`] on `p`, whose subroutines numbered `from` and up are
+/// the ones it added: it numbers them from the program's count, adds them
+/// as the last rules and calls them only with `Call Subroutine`. Every
+/// call to one is written as its body (the calls in it so written too),
+/// and they go. What ran on the outlined program since (hoisting, say)
+/// stays, in each copy. For the static analysis, which reads the program
+/// before outlining (`fewest_hoisted` in `lib.rs`).
+pub(crate) fn inline_outlined(p: &mut Program, from: usize) {
+    let added = |r: &Rule| match r.event {
+        EventHeader::Subroutine(SubIdx(i)) => usize::from(i) >= from,
+        _ => false,
+    };
+    let (subs, mut rules): (Vec<Rule>, Vec<Rule>) =
+        std::mem::take(&mut p.rules).into_iter().partition(added);
+    let bodies: FxHashMap<u8, Vec<Stmt>> = subs
+        .into_iter()
+        .filter_map(|r| match r.event {
+            EventHeader::Subroutine(SubIdx(i)) => Some((i, r.actions)),
+            _ => None,
+        })
+        .collect();
+    let call = overrust_workshop::Special::get().call_subroutine;
+    for r in &mut rules {
+        r.actions = inlined(p, &r.actions, &bodies, call);
+    }
+    p.rules = rules;
+    p.subroutine_names.truncate(from);
+}
+
+/// `block` with every call to a subroutine of `subs` written as its body,
+/// recursively.
+fn inlined(
+    p: &Program,
+    block: &[Stmt],
+    subs: &FxHashMap<u8, Vec<Stmt>>,
+    call: overrust_catalog::ActionId,
+) -> Vec<Stmt> {
+    let deep = |b: &[Stmt]| inlined(p, b, subs, call);
+    let mut out = Vec::with_capacity(block.len());
+    for s in block {
+        match s {
+            Stmt::Action {
+                id, args, disabled, ..
+            } if *id == call && !*disabled => match args.first().map(|&a| p.expr(a)) {
+                Some(Expr::SubRef(SubIdx(i))) if subs.contains_key(i) => {
+                    out.extend(deep(&subs[i]));
+                }
+                _ => out.push(s.clone()),
+            },
+            Stmt::Action { .. } => out.push(s.clone()),
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+                src,
+            } => out.push(Stmt::If {
+                cond: *cond,
+                then: deep(then),
+                elifs: elifs.iter().map(|(c, b)| (*c, deep(b))).collect(),
+                els: els.as_deref().map(deep),
+                src: *src,
+            }),
+            Stmt::While { cond, body, src } => out.push(Stmt::While {
+                cond: *cond,
+                body: deep(body),
+                src: *src,
+            }),
+            Stmt::For {
+                player,
+                var,
+                start,
+                stop,
+                step,
+                body,
+                src,
+            } => out.push(Stmt::For {
+                player: *player,
+                var: *var,
+                start: *start,
+                stop: *stop,
+                step: *step,
+                body: deep(body),
+                src: *src,
+            }),
+        }
+    }
+    out
+}
+
 /// Finds the sequence whose outlining saves the most: elements, less the
 /// price of the calls it adds per second.
 fn best_candidate(
@@ -731,41 +821,7 @@ mod tests {
         subs: &FxHashMap<u8, Vec<Stmt>>,
         k: &Kinds,
     ) -> Vec<Stmt> {
-        let mut out = Vec::new();
-        for s in block {
-            match s {
-                Stmt::Action { id, args, .. } if *id == k.call => {
-                    let Expr::SubRef(SubIdx(i)) = p.expr(args[0]) else {
-                        panic!()
-                    };
-                    out.extend(inline(&subs[i], p, subs, k));
-                }
-                Stmt::Action { .. } => out.push(s.clone()),
-                Stmt::If {
-                    cond,
-                    then,
-                    elifs,
-                    els,
-                    ..
-                } => out.push(Stmt::If {
-                    cond: *cond,
-                    then: inline(then, p, subs, k),
-                    elifs: elifs
-                        .iter()
-                        .map(|(c, b)| (*c, inline(b, p, subs, k)))
-                        .collect(),
-                    els: els.as_ref().map(|b| inline(b, p, subs, k)),
-                    src: Src::NONE,
-                }),
-                Stmt::While { cond, body, src } => out.push(Stmt::While {
-                    cond: *cond,
-                    body: inline(body, p, subs, k),
-                    src: *src,
-                }),
-                Stmt::For { .. } => unreachable!(),
-            }
-        }
-        out
+        super::inlined(p, block, subs, k.call)
     }
 
     #[test]
@@ -814,6 +870,13 @@ mod tests {
                     "seed {seed}"
                 );
             }
+            // `inline_outlined` gives the program back whole.
+            let mut back = p.clone();
+            super::inline_outlined(&mut back, 0);
+            assert!(back.subroutine_names.is_empty(), "seed {seed}");
+            let pairs: Vec<_> = back.rules.iter().map(|r| (&r.name, &r.actions)).collect();
+            let want: Vec<_> = rules.iter().map(|r| (&r.name, &r.actions)).collect();
+            assert_eq!(pairs, want, "seed {seed}");
         }
         assert!(outlined_any, "the generator should produce repeats");
     }

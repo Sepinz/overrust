@@ -65,7 +65,12 @@ fn trial(
         ..*opts
     };
     let pooled = crate::temps::pooled(&lowered, opts);
-    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled));
+    // Hoisted first: only the build given out weighs it against the
+    // program unhoisted and hoisted after outlining (`fewest_hoisted`),
+    // which costs an outlining run, a hoisting run and three finishes,
+    // and could make a trial's findings depend on which of the three it
+    // kept rather than on its set of subroutines.
+    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled), false);
     limits(&prog, &lowered, &mut diags);
     let whole = whole.unwrap_or_else(|| prog.clone());
     findings(&whole, &lowered, opts, &mut diags);
