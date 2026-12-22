@@ -414,6 +414,14 @@ version may change the language.
   functions and allocator OverPy is compiled without, are refused for it
   (they printed tables of zeros), as for Workshop text.
 
+* **Several compiles at once in a package folder could stop with "missing
+  `version = 1`"** where `overrust.lock` was missing or out of date: one read
+  the file while another was still writing it. It is now written beside its
+  place and renamed. Where it cannot be replaced it is still written in
+  place, and a reader can then see part of it: through a link, in a folder
+  that takes no new file, a file of another owner (Unix), and on Windows while
+  some programs hold it open. rc.6 and rc.7 do this.
+
 ### Open
 
 - Q-P1: whether the game's profanity filter sees a word formed across the `0`
