@@ -1,22 +1,20 @@
 //! Work between waits (W0602): the most a rule can do in one tick.
 //!
-//! Computed on the structured statements: each block gives, over its
-//! paths, the most work from its start to its first wait (`to_y`), from
-//! its last wait to its end (`from_y`), between two waits inside it
-//! (`inner`), and through it without waiting (`thru`). `NEG` means no such
-//! path, `f64::INFINITY` a path whose length the analysis cannot bound.
+//! Computed on the structured statements: each block gives a [`Seg`].
 //!
-//! `Skip`, `Skip If` and a second `Else` in an `If` jump forward by
-//! position, out of blocks and into them, and `Loop` and `Loop If` jump
-//! back to the start of the list. Where they go is read from the rule's
-//! graph ([`super::flow`]): the walk goes down the statements in the order
-//! of the flattened list, and a jump leaves the work done so far at its
-//! landing, to be joined with what reaches that place otherwise. What is
-//! left at position 0 runs on from the start of the list
-//! ([`Seg::restarted`]).
+//! Where an action goes next is read from the rule's graph
+//! ([`super::flow`]), whatever the action: the next one, or somewhere else
+//! (`Skip`, `Break`, `Continue`, `Abort`, `Loop`, a second `Else` in an
+//! `If`), out of blocks and into them. The walk goes down the statements in
+//! the order of the flattened list, and a jump leaves the work done so far
+//! at its landing, to be joined with what reaches that place otherwise.
+//! Two places are behind the walk when it gets there: the head of a
+//! `While`, where `Continue` starts its next turn, and the start of the
+//! list, where `Loop` does ([`Seg::restarted`]).
 //! Units: an action is 1, a value 0.25, as `overrust cost` ranks work.
 
 use super::facts::Var;
+use super::seg::Seg;
 use super::{Body, Confidence, Ctx, Finding, loops};
 use crate::ir::{EventHeader, Expr, ExprId, Src, Stmt, VarScope};
 use crate::sim::exec::Ins;
@@ -24,18 +22,7 @@ use overrust_catalog::{ActionId, ValueId, catalog};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-const NEG: f64 = f64::NEG_INFINITY;
 const VALUE: f64 = 0.25;
-
-/// The work of two parts of one path: none (`NEG`) if either has none,
-/// also beside an unbounded one.
-fn add(first: f64, second: f64) -> f64 {
-    if first == NEG || second == NEG {
-        NEG
-    } else {
-        first + second
-    }
-}
 
 /// The heaviest stretch of a rule between two waits.
 #[derive(Clone, Debug)]
@@ -47,132 +34,12 @@ pub struct Stretch {
     pub at: Src,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Seg {
-    thru: f64,
-    to_y: f64,
-    from_y: f64,
-    inner: f64,
-}
-
-impl Seg {
-    /// No path gets here.
-    const NONE: Seg = Seg {
-        thru: NEG,
-        to_y: NEG,
-        from_y: NEG,
-        inner: NEG,
-    };
-
-    /// Whether some path gets to the end of this.
-    fn reached(self) -> bool {
-        self.thru > NEG || self.from_y > NEG
-    }
-
-    fn plain(c: f64) -> Seg {
-        Seg {
-            thru: c,
-            to_y: NEG,
-            from_y: NEG,
-            inner: NEG,
-        }
-    }
-
-    fn wait(c: f64) -> Seg {
-        Seg {
-            thru: NEG,
-            to_y: c,
-            from_y: 0.0,
-            inner: NEG,
-        }
-    }
-
-    fn then(self, b: Seg) -> Seg {
-        // Nothing runs after it; the stretches before its waits stand.
-        if !self.reached() {
-            return self;
-        }
-        Seg {
-            thru: add(self.thru, b.thru),
-            to_y: self.to_y.max(add(self.thru, b.to_y)),
-            from_y: b.from_y.max(add(self.from_y, b.thru)),
-            inner: self.inner.max(b.inner).max(add(self.from_y, b.to_y)),
-        }
-    }
-
-    /// A whole list: `self` the paths to its end, `back` those that take a
-    /// `Loop`, which run on from the start to the first wait or the end.
-    fn restarted(self, back: Seg) -> Seg {
-        let to_y = self.to_y.max(back.to_y);
-        Seg {
-            thru: self.thru,
-            to_y,
-            from_y: self.from_y.max(add(back.from_y, self.thru)),
-            inner: self
-                .inner
-                .max(back.inner)
-                .max(back.thru)
-                .max(back.from_y)
-                .max(add(back.from_y, to_y)),
-        }
-    }
-
-    fn or(self, b: Seg) -> Seg {
-        Seg {
-            thru: self.thru.max(b.thru),
-            to_y: self.to_y.max(b.to_y),
-            from_y: self.from_y.max(b.from_y),
-            inner: self.inner.max(b.inner),
-        }
-    }
-
-    /// The body run `n` times (`None`: an unknown number, possibly 0).
-    fn times(self, n: Option<f64>) -> Seg {
-        let s = self;
-        match n {
-            Some(n) if n <= 0.0 => Seg::plain(0.0),
-            Some(n) => Seg {
-                thru: if s.thru == NEG { NEG } else { n * s.thru },
-                to_y: s.to_y.max((n - 1.0) * s.thru.max(0.0) + s.to_y),
-                from_y: s.from_y.max(s.from_y + (n - 1.0) * s.thru.max(0.0)),
-                inner: if n >= 2.0 {
-                    s.inner.max(s.from_y + (n - 2.0) * s.thru.max(0.0) + s.to_y)
-                } else {
-                    s.inner
-                },
-            },
-            None => {
-                let rep = if s.thru > NEG { f64::INFINITY } else { 0.0 };
-                Seg {
-                    thru: if s.thru > NEG { f64::INFINITY } else { 0.0 },
-                    to_y: add(s.to_y, rep),
-                    from_y: add(s.from_y, rep),
-                    inner: s.inner.max(add(add(s.from_y, s.to_y), rep)),
-                }
-            }
-        }
-    }
-
-    /// The body run any number of times up to `n` (`None`: any number).
-    fn up_to(self, n: Option<f64>) -> Seg {
-        match n {
-            Some(n) if n > 0.0 => self.times(Some(n)).or(Seg::plain(0.0)),
-            Some(_) => Seg::plain(0.0),
-            None => self.times(None),
-        }
-    }
-
-    fn most(self) -> f64 {
-        self.thru
-            .max(self.to_y)
-            .max(self.from_y)
-            .max(self.inner)
-            .max(0.0)
-    }
-}
-
-/// Work on its way to where a skip lands, by position in the flattened list.
+/// Work on its way to where a jump lands, by position in the flattened list.
 type Landings = BTreeMap<usize, Seg>;
+
+/// Where [`Landings`] keeps what a `Loop` takes back to the start: apart
+/// from position 0, where a `Continue` of a `While` there goes.
+const RESTART: usize = usize::MAX;
 
 fn land(l: &mut Landings, at: usize, s: Seg) {
     if s.reached() {
@@ -212,6 +79,8 @@ struct Loop<'s> {
     more: Option<f64>,
     /// The work of the test that ends it.
     tail: f64,
+    /// Whether that test can end it.
+    exits: bool,
 }
 
 struct W<'a, 'p> {
@@ -226,10 +95,9 @@ struct W<'a, 'p> {
     /// their callers).
     every: HashMap<Var, bool>,
     sets: PlayerSets,
-    /// `Else`: as a bare action, a second one in an `If`, it goes to the `End`.
-    els: ActionId,
-    /// Whether jumps go where they land; if not they are ordinary actions.
-    follow: bool,
+    /// What a loop of unknown length without a wait adds: infinity, or
+    /// nothing when measuring it as one turn.
+    endless: f64,
 }
 
 /// The values that give an array of players, and the ones that keep their
@@ -321,39 +189,34 @@ impl W<'_, '_> {
         let (mut pc, mut to) = (0, Landings::new());
         let actions = &cx.p.rules[r].actions;
         let end = self.block(&mut l, actions, &mut pc, Seg::plain(0.0), &mut to);
-        let mut seg = arrive(&mut to, pc, end);
-        let back = to.remove(&0).unwrap_or(Seg::NONE);
-        seg = seg.restarted(back);
-        if !self.follow {
-            // With `Loop` an ordinary action, the end runs into the start.
-            if body.ins.iter().any(|i| cx.a.restarts(i)) {
-                seg.inner = seg.inner.max(add(seg.from_y, seg.to_y));
-            }
-        } else {
-            match loops::restarts(cx, r, body, l.held) {
-                loops::Restarts::Never => {}
-                loops::Restarts::ByTurns => {
-                    let again = self.turns_in(body) * back.thru.max(0.0);
-                    seg.inner = seg.most() + again;
+        let seg = arrive(&mut to, pc, end);
+        let back = to.remove(&RESTART).unwrap_or(Seg::NONE);
+        let mut seg = seg.restarted(back);
+        match loops::restarts(cx, r, body, l.held) {
+            loops::Restarts::Never => {}
+            loops::Restarts::ByTurns(fors) => {
+                if back.thru > 0.0 {
+                    seg = seg.after(self.turns_at(body, &fors) * back.thru);
                 }
-                loops::Restarts::WithoutEnd => seg.inner = f64::INFINITY,
             }
+            loops::Restarts::WithoutEnd => seg.inner = f64::INFINITY,
         }
         (seg, l)
     }
 
-    /// The most turns the `For` loops of a list can take between them,
-    /// each inside the others.
-    fn turns_in(&self, body: &Body<'_>) -> f64 {
-        body.ins
-            .iter()
-            .filter_map(|i| match *i {
+    /// The most turns the `For`s with heads `fors` take between them,
+    /// entered at their head or not, each inside the others.
+    fn turns_at(&self, body: &Body<'_>, fors: &[usize]) -> f64 {
+        fors.iter()
+            .filter_map(|&h| match body.ins[h] {
                 Ins::For {
                     start, stop, step, ..
-                } => Some(self.turns_of(start, stop, step).unwrap_or(f64::INFINITY)),
+                } => Some(match self.turns_of(start, stop, step) {
+                    Some(n) => self.more(start, stop, step, n) + 1.0,
+                    None => self.endless.max(1.0),
+                }),
                 _ => None,
             })
-            .map(|n| n.max(1.0))
             .product()
     }
 
@@ -364,37 +227,28 @@ impl W<'_, '_> {
             .or_else(|| self.over_players(start, stop, step).then_some(players))
     }
 
-    /// The work of rule `r` with no jump taken. Subroutines are measured
-    /// again: what is memoised followed them.
-    fn straight(&mut self, r: usize, body: &Body<'_>) -> f64 {
+    /// The work of rule `r` and the statement that does most of it.
+    fn measure(&mut self, r: usize, body: &Body<'_>) -> (f64, Src) {
+        let cx = self.cx;
+        let (seg, mut list) = self.list(r, body);
+        (seg.most(), self.heaviest(&mut list, &cx.p.rules[r].actions))
+    }
+
+    /// [`W::measure`] with each loop of unknown length counted as one turn.
+    /// Subroutines are measured again: what is memoised is not.
+    fn once(&mut self, r: usize, body: &Body<'_>) -> (f64, Src) {
         let none = vec![None; self.subs.len()];
         let kept = std::mem::replace(&mut self.subs, none);
-        self.follow = false;
-        let work = self.list(r, body).0.most();
-        self.follow = true;
+        self.endless = 0.0;
+        let measured = self.measure(r, body);
+        self.endless = f64::INFINITY;
         self.subs = kept;
-        work
+        measured
     }
 
-    /// Whether this action may go elsewhere than to the next one, and the
-    /// walk follows it there.
-    fn jumps(&self, id: ActionId) -> bool {
-        let a = self.cx.a;
-        let all = [
-            a.skip,
-            a.skip_if,
-            self.els,
-            a.r#loop,
-            a.loop_if,
-            a.loop_if_false,
-            a.loop_if_true,
-        ];
-        self.follow && all.contains(&id)
-    }
-
-    /// Sends the work `s`, done up to and with the jump before `next`, to
-    /// where the jump goes; returns the work that goes on at `next`.
-    fn jump(&self, l: &List<'_, '_>, next: usize, s: Seg, to: &mut Landings) -> Seg {
+    /// Sends the work `s`, done up to and with the action before `next`, to
+    /// where the action goes; returns the work that goes on at `next`.
+    fn go(&self, l: &List<'_, '_>, next: usize, s: Seg, to: &mut Landings) -> Seg {
         if !s.reached() {
             return s;
         }
@@ -407,6 +261,8 @@ impl W<'_, '_> {
             }
             if t == next {
                 on = s;
+            } else if t == 0 && self.cx.a.restarts(&l.body.ins[from]) {
+                land(to, RESTART, s);
             } else {
                 land(to, t, s);
             }
@@ -444,11 +300,7 @@ impl W<'_, '_> {
             Stmt::Action { id, args, .. } => {
                 *pc += 1;
                 let s = s.then(self.action(*id, args));
-                if self.jumps(*id) {
-                    self.jump(l, *pc, s, to)
-                } else {
-                    s
-                }
+                self.go(l, *pc, s, to)
             }
             Stmt::If {
                 cond,
@@ -481,12 +333,18 @@ impl W<'_, '_> {
             }
             Stmt::While { cond, body, .. } => {
                 let test = 1.0 + self.values(&[*cond]);
+                // A constant condition leaves the graph one way out of
+                // the head: a `While` never entered, or never ended.
+                let succ = &l.body.g.succ[*pc];
+                let after = *pc + 2 + body.iter().map(length).sum::<usize>();
+                let turns = (!succ.contains(&(*pc as u32 + 1))).then_some(0.0);
                 let lp = Loop {
                     body,
                     test,
-                    turns: None,
-                    more: None,
+                    turns,
+                    more: turns,
                     tail: test,
+                    exits: succ.contains(&(after as u32)),
                 };
                 self.looped(l, &lp, pc, s, to)
             }
@@ -504,6 +362,7 @@ impl W<'_, '_> {
                     turns,
                     more: turns.map(|n| self.more(*start, *stop, *step, n)),
                     tail: 0.0,
+                    exits: true,
                 };
                 let head = 1.0 + self.values(&[*start, *stop, *step]);
                 self.looped(l, &lp, pc, s.then(Seg::plain(head)), to)
@@ -544,10 +403,14 @@ impl W<'_, '_> {
         let turn = self.turn(l, lp, first, end);
         let less = |n: Option<f64>| n.map(|n| n - 1.0);
         let tail = Seg::plain(lp.tail);
-        let mut after = s.then(turn.once.times(lp.turns)).then(tail);
+        let endless = self.endless;
+        let mut after = s.then(turn.once.times(lp.turns, endless)).then(tail);
+        if !lp.exits {
+            after = after.stopped();
+        }
         if lp.turns.is_none_or(|n| n > 0.0) {
             // Skipped out of on some turn, after any number of others.
-            let before = s.then(turn.once.up_to(less(lp.turns)));
+            let before = s.then(turn.once.up_to(less(lp.turns), endless));
             for (&t, &out) in &turn.out {
                 land(to, t, before.then(out));
             }
@@ -561,12 +424,15 @@ impl W<'_, '_> {
         let mut at = first;
         let rest = self.block(l, lp.body, &mut at, Seg::NONE, &mut inside);
         let rest = arrive(&mut inside, end, rest).then(Seg::plain(1.0));
+        // A `Continue` of this `While`, on its way to the next turn.
+        let rest = arrive(&mut inside, first - 1, rest);
         for (t, out) in inside {
             land(to, t, out);
         }
-        after = after.or(rest.then(turn.once.up_to(lp.more)).then(tail));
+        let ended = rest.then(turn.once.up_to(lp.more, endless)).then(tail);
+        after = after.or(if lp.exits { ended } else { ended.stopped() });
         if lp.more.is_none_or(|n| n > 0.0) {
-            let before = rest.then(turn.once.up_to(less(lp.more)));
+            let before = rest.then(turn.once.up_to(less(lp.more), endless));
             for (&t, &out) in &turn.out {
                 land(to, t, before.then(out));
             }
@@ -582,6 +448,8 @@ impl W<'_, '_> {
         let (mut pc, mut out) = (first, Landings::new());
         let once = self.block(l, lp.body, &mut pc, Seg::plain(lp.test), &mut out);
         let once = arrive(&mut out, end, once).then(Seg::plain(1.0));
+        // A `Continue` of a `While` ends a turn at its head.
+        let once = arrive(&mut out, first - 1, once);
         let t = Rc::new(Turn { once, out });
         l.turns.insert(first, Rc::clone(&t));
         t
@@ -738,8 +606,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         players: HashMap::new(),
         every,
         sets,
-        els: crate::Special::get().r#else,
-        follow: true,
+        endless: f64::INFINITY,
     };
     let mut stretches = Vec::new();
     for (r, rule) in cx.p.rules.iter().enumerate() {
@@ -752,16 +619,14 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         }
         w.players = own;
         let Some(body) = &cx.bodies[r] else { continue };
-        let (seg, mut list) = w.list(r, body);
-        let mut work = seg.most();
-        let at = w.heaviest(&mut list, &rule.actions);
-        // Following a jump can leave the work without a bound that no W0601
-        // names (a `For` of unknown length whose wait a `Skip` goes past):
-        // the paths that take no jump still do what they do.
+        let (mut work, mut at) = w.measure(r, body);
+        // Without a bound, and no W0601 to say so: a loop of unknown length
+        // (a `For` to a variable). Where one turn of each is already over
+        // the budget, the rule gets its warning.
         if work.is_infinite() && !names_a_loop(cx, out, r) {
-            let straight = w.straight(r, body);
-            if straight.is_finite() {
-                work = straight;
+            let once = w.once(r, body);
+            if once.0 > cx.o.tick_budget {
+                (work, at) = once;
             }
         }
         stretches.push(Stretch { rule: r, work, at });

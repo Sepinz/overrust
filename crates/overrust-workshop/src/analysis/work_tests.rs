@@ -3,7 +3,7 @@
 //! path, and in a list without loops hardly more than the heaviest one.
 
 use super::super::{Ctx, Options, analyze};
-use crate::ir::Program;
+use crate::ir::{Expr, Program};
 use crate::parse_workshop;
 use crate::sim::exec::Ins;
 use overrust_syntax::Diagnostics;
@@ -38,19 +38,9 @@ impl Rng {
 /// Random actions with skips of every kind. `over` counts what the walk may
 /// add to a path: it prices an `If`'s `End` and each condition whether or
 /// not the path meets them.
-fn block(r: &mut Rng, depth: u32, loops: bool, over: &mut f64) -> String {
+fn block(r: &mut Rng, depth: u32, over: &mut f64) -> String {
     let mut s = String::new();
     for _ in 0..=r.below(4) {
-        if loops && r.below(10) == 0 {
-            s += match r.below(5) {
-                0 => "Loop;\n",
-                1 => "Loop If(Global.b == 2);\n",
-                2 => "Loop If(False);\n",
-                3 => "Loop If Condition Is False;\n",
-                _ => "Wait(0.016, Ignore Condition);\nLoop;\n",
-            };
-            continue;
-        }
         match r.below(if depth == 0 { 8 } else { 12 }) {
             0 | 1 => s += "Global.x = Global.b + 1;\n",
             2 => s += "Wait(0.016, Ignore Condition);\n",
@@ -60,22 +50,17 @@ fn block(r: &mut Rng, depth: u32, loops: bool, over: &mut f64) -> String {
             6 => s += "Skip If(Global.b == 2, True);\n",
             7 if r.below(4) == 0 => s += "Skip(Global.c);\n",
             7 => s += "Global.b = 3;\n",
-            8 | 9 if loops => {
-                let v = if depth == 2 { "i" } else { "j" };
-                let body = block(r, depth - 1, loops, over);
-                s += &format!("For Global Variable({v}, 0, 3, 1);\n{body}End;\n");
-            }
             _ => {
-                let body = block(r, depth - 1, loops, over);
+                let body = block(r, depth - 1, over);
                 s += &format!("If(Global.b == 4);\n{body}");
                 *over += 3.0;
                 if r.below(3) == 0 {
-                    let body = block(r, depth - 1, loops, over);
+                    let body = block(r, depth - 1, over);
                     s += &format!("Else If(Global.b == 5);\n{body}");
                     *over += 2.0;
                 }
                 if r.below(3) == 0 {
-                    let body = block(r, depth - 1, loops, over);
+                    let body = block(r, depth - 1, over);
                     s += &format!("Else;\n{body}");
                 }
                 s += "End;\n";
@@ -112,7 +97,7 @@ fn without_loops_the_heaviest_path_is_found() {
     let mut with_both = 0;
     for _ in 0..4000 {
         let mut over = 0.0;
-        let text = block(&mut r, 3, false, &mut over);
+        let text = block(&mut r, 3, &mut over);
         let p = parse(&text);
         let o = Options::default();
         let cx = Ctx::new(&p, &o);
@@ -141,75 +126,297 @@ fn without_loops_the_heaviest_path_is_found() {
     assert!(with_both > 500, "{with_both}");
 }
 
-/// Walks random paths, each `For` counted by its variable as the game
-/// does. A path that goes round a `Loop` without waiting grows until it
-/// passes any finite bound, so such a rule must be reported as unbounded,
-/// and an unbounded one as W0601.
-#[test]
-fn with_loops_no_path_does_more_than_reported() {
-    let mut r = Rng(4_506);
-    let (mut jumped_in, mut restarted, mut bounded_loops) = (0, 0, 0);
-    for _ in 0..6000 {
-        let text = block(&mut r, 2, true, &mut 0.0);
-        let p = parse(&text);
-        let o = Options::default();
-        let cx = Ctx::new(&p, &o);
-        let own = nodes(&cx);
-        let body = cx.bodies[0].as_ref().expect("enabled");
-        let report = analyze(&p, &o);
-        let got = report.stretches[0].work;
-        if got.is_infinite() {
-            assert!(
-                report.findings.iter().any(|f| f.code == "W0601"),
-                "unbounded and not reported:\n{text}"
-            );
-        }
-        bounded_loops += u32::from(got.is_finite() && text.contains("Loop"));
-        for _ in 0..40 {
-            let (mut pc, mut since, mut steps) = (0, 0.0, 0);
-            let mut vars = [0.0f64; 256];
-            while let Some(&(cost, may, must)) = own.get(pc) {
-                since += cost;
-                assert!(got >= since, "{got} is less than a path's {since}:\n{text}");
-                if must || (may && r.below(2) == 0) {
-                    since = 0.0;
-                }
-                let to = &body.g.succ[pc];
-                pc = match body.ins[pc] {
-                    // The rule has no conditions: they are always true.
-                    Ins::Act { id, .. } if id == cx.a.loop_if_false => pc + 1,
-                    Ins::For { var, .. } => {
-                        vars[usize::from(var.0)] = 0.0;
-                        pc + 1
-                    }
-                    Ins::End { back: Some(h) } => match body.ins[h] {
-                        Ins::For { var, .. } => {
-                            let x = &mut vars[usize::from(var.0)];
-                            *x += 1.0;
-                            if *x < 3.0 { h + 1 } else { pc + 1 }
-                        }
-                        _ => h,
-                    },
-                    _ => {
-                        let t = to[r.below(to.len() as u64) as usize] as usize;
-                        jumped_in += u32::from(body.ins.iter().enumerate().any(|(h, i)| {
-                            matches!(*i, Ins::For { end, .. } if pc < h && t > h && t <= end)
-                        }));
-                        restarted += u32::from(t == 0 && pc > 0);
-                        t
-                    }
+/// Every action that moves control, in `For`s and `While`s, in the rule
+/// and in a subroutine it calls.
+fn control(r: &mut Rng, depth: u32, sub: bool) -> String {
+    let mut s = String::new();
+    for _ in 0..=r.below(4) {
+        // A condition or count that is the same every time, now and then.
+        let fixed = ["True", "False"][r.below(2) as usize];
+        match r.below(if depth == 0 { 20 } else { 30 }) {
+            0..=2 => s += "Global.x = Global.b + 1;\n",
+            3 => s += "Wait(0.016, Ignore Condition);\n",
+            4 => s += "Wait Until(Global.b == 1, 1);\n",
+            5 => s += &format!("Skip({});\n", r.below(9)),
+            6 => s += &format!("Skip If(Global.b == 2, {});\n", r.below(9)),
+            7 if r.below(2) == 0 => s += "Skip(Global.c);\n",
+            7 => match r.below(5) {
+                0 => s += "Skip(2000);\n",
+                1 => s += &format!("Skip If({fixed}, {});\n", r.below(9)),
+                2 => s += &format!("Loop If({fixed});\n"),
+                3 => s += &format!("Abort If({fixed});\n"),
+                _ => s += "disabled Wait(1, Ignore Condition);\n",
+            },
+            8 | 9 => s += "Break;\n",
+            10 | 11 => s += "Continue;\n",
+            12 => s += "Loop;\n",
+            13 => s += "Loop If(Global.b == 2);\n",
+            14 => s += "Loop If Condition Is False;\n",
+            15 => s += "Loop If Condition Is True;\n",
+            16 => s += "Abort If(Global.b == 2);\n",
+            17 if r.below(2) == 0 => s += "Abort;\n",
+            17 => s += "Abort If Condition Is True;\n",
+            18 => s += "Abort If Condition Is False;\n",
+            19 if !sub => s += "Call Subroutine(sub);\n",
+            19 => s += "Start Rule(sub, Restart Rule);\n",
+            20..=22 => {
+                // Each list its own variables: a body that writes its
+                // loop's variable is not modelled.
+                let v = match (sub, depth) {
+                    (true, _) => "m",
+                    (false, 2) => "i",
+                    (false, _) => "j",
                 };
-                steps += 1;
-                // Only a rule that waits between restarts goes on for ever.
-                if steps == 2_000 {
-                    break;
+                let stop = ["Global.c", "3", "3", "3", "1", "0", "5"][r.below(7) as usize];
+                let start = if r.below(6) == 0 { 2 } else { 0 };
+                let body = control(r, depth - 1, sub);
+                s += &format!("For Global Variable({v}, {start}, {stop}, 1);\n{body}End;\n");
+            }
+            23 | 24 => {
+                let c = ["True", "False", "Global.b == 6", "Global.b == 6"][r.below(4) as usize];
+                let body = control(r, depth - 1, sub);
+                s += &format!("While({c});\n{body}End;\n");
+            }
+            _ => {
+                let body = control(r, depth - 1, sub);
+                let c = if r.below(8) == 0 {
+                    fixed
+                } else {
+                    "Global.b == 4"
+                };
+                s += &format!("If({c});\n{body}");
+                if r.below(3) == 0 {
+                    let body = control(r, depth - 1, sub);
+                    s += &format!("Else If(Global.b == 5);\n{body}");
                 }
+                if r.below(2) == 0 {
+                    let body = control(r, depth - 1, sub);
+                    s += &format!("Else;\n{body}");
+                    // A second `Else` is an action that goes to the `End`.
+                    if r.below(3) == 0 {
+                        let body = control(r, depth - 1, sub);
+                        s += &format!("Else;\n{body}");
+                    }
+                }
+                s += "End;\n";
             }
         }
     }
-    assert!(jumped_in > 500, "{jumped_in}");
-    assert!(restarted > 500, "{restarted}");
-    assert!(bounded_loops > 300, "{bounded_loops}");
+    s
+}
+
+/// A rule and the subroutine it may call. The condition, if any, reads a
+/// variable nothing writes.
+fn with_subroutine(actions: &str, sub: &str, conditions: bool) -> Program {
+    let c = if conditions {
+        "conditions { Global.k == 0; }"
+    } else {
+        ""
+    };
+    let src = format!(
+        "variables {{ global: 0: x 1: b 2: c 3: i 4: j 5: k 6: m }}\nsubroutines {{ 0: sub }}\nrule(\"r\") {{ event {{ Ongoing - Global; }} {c} actions {{\n{actions}}} }}\nrule(\"s\") {{ event {{ Subroutine; sub; }} actions {{\n{sub}}} }}"
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}\n{src}", d.list);
+    p
+}
+
+/// One run of the flattened lists by the rules of the game, not by the
+/// graph the analysis reads: the most work between two waits it does.
+/// Conditions are picked at random; a `For` of unknown stop turns at most
+/// once.
+fn run(cx: &Ctx<'_>, r: &mut Rng, seen: &mut [u32; 4]) -> f64 {
+    let v = |e| f64::from(cx.f.values(e)) * 0.25;
+    let num = |e| super::super::facts::number(cx.p, e);
+    let conditions = !cx.p.rules[0].conditions.is_empty();
+    let (mut at, mut back): ((usize, usize), Option<usize>) = ((0, 0), None);
+    let (mut since, mut most, mut waited) = (0.0f64, 0.0f64, false);
+    let mut vars = [0.0f64; 8];
+    let stop_of_unknown = r.below(2) as f64;
+    for _ in 0..600 {
+        let (rule, pc) = at;
+        let ins = &cx.bodies[rule].as_ref().expect("enabled").ins;
+        let Some(&i) = ins.get(pc) else {
+            match back.take() {
+                Some(to) => at = (0, to),
+                None => break,
+            }
+            continue;
+        };
+        let mut truth = |e| match cx.p.expr(e) {
+            Expr::Value(..) if num(e).is_some() => num(e) != Some(0.0),
+            _ => r.below(2) == 0,
+        };
+        let abort = ins.len();
+        let (cost, next) = match i {
+            Ins::If { cond, mut next } => {
+                let to = if truth(cond) {
+                    pc + 1
+                } else {
+                    loop {
+                        match ins[next] {
+                            Ins::ElseIf { cond, next: n, .. } if !truth(cond) => next = n,
+                            _ => break next + 1,
+                        }
+                    }
+                };
+                (1.0 + v(cond), to)
+            }
+            Ins::ElseIf { end, .. } | Ins::Else { end } => (1.0, end + 1),
+            Ins::End { back: None } => (1.0, pc + 1),
+            Ins::End { back: Some(h) } => match ins[h] {
+                Ins::For { var, stop, .. } => {
+                    let x = &mut vars[usize::from(var.0)];
+                    *x += 1.0;
+                    let stop = num(stop).unwrap_or(stop_of_unknown);
+                    (1.0, if *x < stop { h + 1 } else { pc + 1 })
+                }
+                _ => (1.0, h),
+            },
+            Ins::While { cond, end } => (1.0 + v(cond), if truth(cond) { pc + 1 } else { end + 1 }),
+            Ins::For {
+                var,
+                start,
+                stop,
+                step,
+                end,
+                ..
+            } => {
+                let first = num(start).expect("constant");
+                vars[usize::from(var.0)] = first;
+                let enters = num(stop).unwrap_or(stop_of_unknown) > first;
+                (
+                    1.0 + v(start) + v(stop) + v(step),
+                    if enters { pc + 1 } else { end + 1 },
+                )
+            }
+            Ins::Break(Some(h)) => {
+                seen[0] += 1;
+                let (Ins::For { end, .. } | Ins::While { end, .. }) = ins[h] else {
+                    panic!("a loop")
+                };
+                (1.0, end + 1)
+            }
+            Ins::Continue(Some(h)) => {
+                seen[1] += 1;
+                match ins[h] {
+                    Ins::For { end, .. } => (1.0, end),
+                    _ => (1.0, h),
+                }
+            }
+            Ins::Break(None) | Ins::Continue(None) => (1.0, pc + 1),
+            // A skip counts it; it does no work.
+            Ins::Disabled => (0.0, pc + 1),
+            Ins::Act { id, args } => {
+                let a = cx.a;
+                // For `Loop If`, `Abort If` and `Skip If`, whose condition
+                // is their first argument.
+                let tested = [a.loop_if, a.abort_if, a.skip_if].contains(&id);
+                let passes = tested && truth(args[0]);
+                // The rule's conditions: true until something else runs.
+                let held = !conditions || !waited || r.below(2) == 0;
+                let to = if id == a.abort
+                    || (id == a.abort_if && passes)
+                    || (id == a.abort_if_true && held)
+                    || (id == a.abort_if_false && !held)
+                {
+                    seen[2] += 1;
+                    abort
+                } else if id == a.r#loop
+                    || (id == a.loop_if && passes)
+                    || (id == a.loop_if_true && held)
+                    || (id == a.loop_if_false && !held)
+                {
+                    seen[3] += 1;
+                    0
+                } else if id == a.skip {
+                    let n = num(args[0]).unwrap_or_else(|| r.below(9) as f64);
+                    pc + 1 + n as usize
+                } else if id == a.skip_if && passes {
+                    pc + 1 + num(args[1]).expect("constant") as usize
+                } else {
+                    pc + 1
+                };
+                (1.0 + args.iter().map(|&e| v(e)).sum::<f64>(), to)
+            }
+        };
+        since += cost;
+        most = most.max(since);
+        at = (rule, next);
+        if let Ins::Act { id, args } = i {
+            if id == cx.a.wait || (id == cx.a.wait_until && r.below(2) == 0) {
+                (since, waited) = (0.0, true);
+            }
+            if id == cx.a.call && cx.sub_of(args).is_some() {
+                (at, back) = ((1, 0), Some(next));
+            }
+        }
+    }
+    most
+}
+
+#[test]
+fn no_run_of_a_rule_does_more_than_reported() {
+    let mut r = Rng(4_506);
+    let mut seen = [0u32; 4];
+    let (mut programs, mut bounded, mut under) = (0u32, 0u32, Vec::new());
+    let mut once = 0u32;
+    for _ in 0..20_000 {
+        let main = control(&mut r, 2, false);
+        let sub = control(&mut r, 1, true);
+        let p = with_subroutine(&main, &sub, r.below(3) == 0);
+        // A budget small enough for these rules to pass.
+        let o = Options {
+            tick_budget: 40.0,
+            ..Options::default()
+        };
+        let cx = Ctx::new(&p, &o);
+        let report = analyze(&p, &o);
+        let mut got = report.stretches[0].work;
+        programs += 1;
+        if got.is_infinite() {
+            if report.findings.iter().any(|f| f.code == "W0601") {
+                continue;
+            }
+            // In silence only where a `For` has no known length, or a
+            // constant condition leaves code that never runs (which is
+            // priced all the same), and one turn is within the budget.
+            let text = format!("{main}{sub}");
+            assert!(
+                ["Global.c, 1);", "(True)", "(False)"]
+                    .iter()
+                    .any(|x| text.contains(x)),
+                "unbounded and not reported:\n{main}--\n{sub}"
+            );
+            once += 1;
+            got = o.tick_budget;
+        }
+        bounded += 1;
+        let most = (0..30)
+            .map(|_| run(&cx, &mut r, &mut seen))
+            .fold(0.0, f64::max);
+        if most > got {
+            under.push((
+                main.len() + sub.len(),
+                got,
+                most,
+                format!("{main}--\n{sub}"),
+            ));
+        }
+    }
+    under.sort_by_key(|u| u.0);
+    assert!(
+        under.is_empty(),
+        "{} of {programs} under-reported; the shortest: {} for {}\n{}",
+        under.len(),
+        under[0].1,
+        under[0].2,
+        under[0].3
+    );
+    assert!(bounded > 8_000, "{bounded} of {programs}");
+    assert!(once < programs / 20, "{once} of {programs}");
+    assert!(seen.iter().all(|&n| n > 1_000), "{seen:?}");
 }
 
 /// A `Loop` ends the path it is on: what follows is not part of its stretch.

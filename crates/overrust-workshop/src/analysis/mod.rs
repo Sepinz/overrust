@@ -13,6 +13,7 @@ pub(crate) mod facts;
 pub(crate) mod flow;
 mod loops;
 mod resources;
+mod seg;
 mod simulated;
 mod stability;
 mod vars;

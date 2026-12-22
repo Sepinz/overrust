@@ -481,3 +481,131 @@ fn a_loop_in_a_subroutine() {
         bounded_and_heavy(&f);
     }
 }
+
+// ------------------------------------------- Break, Continue, Abort, turns
+
+/// What `Break` and `Continue` go to runs, whatever follows them in the
+/// loop's body.
+#[test]
+fn break_and_continue_are_followed() {
+    for (word, last) in [
+        ("Break", "Loop;"),
+        ("Continue", "Loop;"),
+        ("Break", "Skip(2000);"),
+        ("Continue", "Skip(2000);"),
+        ("Break", "Abort;"),
+    ] {
+        let f = global(&format!(
+            "Wait(0.016, Ignore Condition);\nFor Global Variable(j, 0, 10, 1);\nIf(Global.b == 1);\n{word};\nEnd;\nWait(0.016, Ignore Condition);\n{last}\nEnd;\n{BUSY}"
+        ));
+        bounded_and_heavy(&f);
+    }
+    // In a `While`, `Continue` goes back to its test: the work before it
+    // runs on into the next turn.
+    let f = global(&format!(
+        "While(Global.b == 6);\nWait(0.016, Ignore Condition);\n{BUSY}\nIf(Global.b == 1);\nContinue;\nEnd;\nWait(0.016, Ignore Condition);\nEnd;"
+    ));
+    bounded_and_heavy(&f);
+    let cycle = global(&format!(
+        "While(Global.b == 6);\n{BUSY}\nContinue;\nWait(1, Ignore Condition);\nEnd;"
+    ));
+    assert!(has(&cycle, "W0601") && !has(&cycle, "W0602"), "{cycle:?}");
+}
+
+/// `Abort` in a subroutine returns to the caller: the work before it runs
+/// on into the caller's, past a wait it goes round.
+#[test]
+fn an_abort_in_a_subroutine_returns() {
+    let half = "For Global Variable(i, 0, 300, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+    for abort in [
+        "Abort;",
+        "Abort If(Global.b == 1);",
+        "Abort If Condition Is True;",
+        "Abort If Condition Is False;",
+    ] {
+        let sub = format!(
+            "rule(\"s\") {{ event {{ Subroutine; sub; }} actions {{\n{half}\n{abort}\nWait(1, Ignore Condition);\n}} }}"
+        );
+        let f = text(
+            "Ongoing - Global;",
+            &format!("Call Subroutine(sub);\n{half}"),
+            &sub,
+        );
+        bounded_and_heavy(&f);
+    }
+}
+
+/// A `Loop` reached only by further turns of a `For` restarts as often as
+/// that `For` turns, in a subroutine too.
+#[test]
+fn restarts_by_turns_count_their_loop_only() {
+    let turns = "Skip(3);\nFor Global Variable(j, 0, 300, 1);\nLoop;\nGlobal.x = Global.b;\nGlobal.c = Global.c + 1;\nEnd;";
+    let sub = format!("rule(\"s\") {{ event {{ Subroutine; sub; }} actions {{\n{turns}\n}} }}");
+    let half = "For Global Variable(i, 0, 420, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+    let f = text(
+        "Ongoing - Global;",
+        &format!("{half}\nCall Subroutine(sub);"),
+        &sub,
+    );
+    assert!(bounded_and_heavy(&f) > 2900.0, "{f:?}");
+    // Loops behind waits are not part of it.
+    let wait = "Wait(0.016, Ignore Condition);";
+    let f = global(&format!(
+        "Skip(3);\nFor Global Variable(j, 0, 3, 1);\nLoop;\nGlobal.x = 1;\nGlobal.c = Global.c + 1;\nEnd;\n{wait}\n{BUSY}\n{wait}\nFor Global Variable(k, 0, 400, 1);\nEnd;\n{wait}"
+    ));
+    assert!(bounded_and_heavy(&f) < 6000.0, "{f:?}");
+}
+
+/// A loop of unknown length that leaves the work without a bound, and
+/// without a W0601, counts once; the other jumps are still followed.
+#[test]
+fn a_loop_of_unknown_length_counts_once() {
+    let half = "For Global Variable(i, 0, 400, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+    let wait = "Wait(0.016, Ignore Condition);";
+    let unknown = format!(
+        "For Global Variable(j, 0, Global.c, 1);\nSkip If(Global.b == 1, 1);\n{wait}\nEnd;\n{wait}"
+    );
+    // Joined round the `Loop`.
+    let f = global(&format!(
+        "{half}\n{wait}\n{unknown}\n{half}\nIf(Global.b == 2);\nLoop;\nEnd;\n{wait}"
+    ));
+    bounded_and_heavy(&f);
+    // Joined past the skipped wait.
+    let f = global(&format!(
+        "{unknown}\n{half}\nSkip If(Global.b == 1, 1);\n{wait}\n{half}"
+    ));
+    bounded_and_heavy(&f);
+    // The warning is at the heavy loop, not the one of unknown length.
+    let at = |unknown: &str| {
+        let f = global(&format!(
+            "{unknown}\n{half}\nSkip If(Global.b == 1, 1);\n{wait}\n{half}"
+        ));
+        let at = f.iter().find(|f| f.0 == "W0602").expect("W0602").3.0;
+        at - u32::try_from(unknown.len()).expect("short")
+    };
+    let known = "For Global Variable(j, 0, 3, 1);\nSkip If(Global.b == 1, 1);\n";
+    assert_eq!(at(&unknown), at(&format!("{known}{wait}\nEnd;\n{wait}")));
+}
+
+/// With no conditions they always hold, waits or not.
+#[test]
+fn no_conditions_are_never_false() {
+    let half = "For Global Variable(i, 0, 420, 1);\nGlobal.x = Global.b + 1;\nGlobal.x = Global.b + 1;\nEnd;";
+    let f = global(&format!(
+        "{half}\nWait(1, Ignore Condition);\n{half}\nLoop If Condition Is False;"
+    ));
+    assert!(!has(&f, "W0602"), "{f:?}");
+}
+
+/// A `Skip` into a `For` whose variable is set again before every return
+/// to it never runs out of turns: no bound, and W0601 says so.
+#[test]
+fn a_for_entered_past_its_head_and_reset_has_no_bound() {
+    let f = global(
+        "Global.i = 0;\nSkip(3);\nFor Global Variable(i, 0, 3, 1);\nLoop;\nGlobal.x = 1;\nEnd;",
+    );
+    assert!(has(&f, "W0601"), "{f:?}");
+    // Nothing sets it again: three turns.
+    let f = global("Skip(3);\nFor Global Variable(i, 0, 3, 1);\nLoop;\nGlobal.x = 1;\nEnd;");
+    assert!(!has(&f, "W0601"), "{f:?}");
+}

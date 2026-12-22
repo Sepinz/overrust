@@ -257,19 +257,35 @@ version may change the language.
   get a W0602 for a wait it never skips. A second `Else` in an `If` (OverPy's
   `switch`) is followed too. Wrong in every release candidate from rc.1 to
   rc.6, for text that has a `Skip` in it.
-* **W0602 follows `Loop` and `Loop If`, in OverRust and in Workshop text.**
-  Each is a jump to the start of the rule or subroutine. The work from the
-  last wait to the `Loop` is joined to the work from the start to the first
-  wait, wherever the `Loop` stands, and what follows an unconditional `Loop`
-  is no longer counted with it. The work is unbounded only where a path
-  without a wait goes through a `Loop` and round again, which W0601 reports;
-  where only further turns of a `For` allow that, they bound it. A loop on
-  the rule's conditions, where those always hold, is read as W0601 reads it,
-  so `Loop If Condition Is False` after a heavy loop now gets W0602 where it
-  got neither code. Where following a jump leaves the work without a bound
-  and W0601 has nothing to report (a `For` of unknown length whose wait a
-  `Skip` goes past), the paths that take no jump are measured. rc.1 to rc.6
-  read only a `Loop` that stood in no block.
+* **W0602 follows every action that moves control, in OverRust and in
+  Workshop text:** also `Loop`, `Loop If`, `Break`, `Continue` and `Abort`.
+  * `Loop` is a jump to the start of the rule or subroutine. The work from
+    the last wait to it joins the work from the start to the first wait,
+    wherever it stands. The work is unbounded only where a path without a
+    wait goes round through a `Loop` again, which W0601 reports; where only
+    further turns of a `For` allow that, they bound it. rc.1 to rc.6 read
+    only a `Loop` that stood in no block.
+  * `Break` and `Continue` go to the end of their loop or its next turn.
+    `Abort` in a subroutine returns to the caller, so the work before it
+    runs on into the caller's: a `Wait` after the `Abort` no longer hides
+    it.
+  * Paths that a `Break` or an `Abort` keeps apart are no longer added
+    together, so the figure for a rule can be lower than it was. A function
+    that returns early is no longer listed as unbounded for that.
+  * A `While` with a constant condition is never entered or never ends by
+    its test, and code that no path reaches behind an unconditional jump is
+    no longer counted. A rule can so lose a warning it had for work it
+    never does.
+  * A loop of unknown length (a `For` to a variable) that leaves a rule
+    without a bound, and without a W0601, now counts as one turn if the rule
+    is over the budget even so: a heavy rule with such a loop beside the
+    heavy part gets W0602 where it got nothing.
+* **A rule without conditions never takes `Loop If Condition Is False`** or
+  `Abort If Condition Is False`, and always takes their `True` forms, also
+  in a rule that waits: W0601 and W0602 read them so.
+* **W0601 reports a `For` that a `Skip` enters past its head while
+  something else writes its variable again** between its turns: such a loop
+  can run without end. It was taken for bounded.
 * **`Skip If(.., True)` and `Wait(True)` in Workshop text are read as 1 by
   every check.** The other checks did follow skips, but took a count written
   `True` for an unknown one that may land anywhere. They reported loops that
