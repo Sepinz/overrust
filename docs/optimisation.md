@@ -206,9 +206,10 @@ hoisting, so it may choose another set and come out smaller. The trials
 compare their sets hoisted first, as before: only the build that is
 given out weighs the three programs. That keeps F2's choice and its
 findings what they were (a trial's findings do not depend on which of
-the three it would have kept), and costs nothing in elements on the 33
-programs in the repository: their outputs are byte for byte the same as
-when every trial weighed the three.
+the three it would have kept), and costs nothing in elements on the 28
+programs of `examples/` and `bench/` (and 5 generated ones): their
+outputs, at every goal, are byte for byte the same as when every trial
+weighed the three.
 
 The cost, once per build at size and only when hoisting moved anything:
 an inlining of single calls, an outlining run and a hoisting run (without
