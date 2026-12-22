@@ -221,7 +221,7 @@ pub(crate) fn reliance_section(s: &mut String, r: &Reliance, at: &dyn Fn(Src) ->
     }
     let _ = writeln!(
         s,
-        "\nnot measured in game (the run rests on these; see docs/fidelity.md):"
+        "\nnot measured in game, or known to differ (the run rests on these; see docs/fidelity.md):"
     );
     for item in r.items.iter().take(SHOWN) {
         let place = match at(item.first_at) {

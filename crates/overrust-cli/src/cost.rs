@@ -247,7 +247,7 @@ fn finish(mut s: String, all: &Reliance) -> String {
     if let Some(line) = all.line(4) {
         let _ = writeln!(
             s,
-            "\nsimulated figures: {line}\n(not measured in game: `overrust simulate` lists where; see docs/fidelity.md)"
+            "\nsimulated figures: {line}\n(not measured in game, or known to differ: `overrust simulate` lists where; see docs/fidelity.md)"
         );
     }
     s

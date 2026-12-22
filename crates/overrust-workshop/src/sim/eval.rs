@@ -1293,10 +1293,17 @@ where
         Value::array(out)
     }
 
+    /// Whether an expression is a `Value In Array`.
+    fn is_value_in(&self, e: Option<&ExprId>) -> bool {
+        matches!(e.map(|&e| self.prog.expr(e)), Some(Expr::Value(v, _))
+            if matches!(self.ops[usize::from(v.0)], Op::ValueIn))
+    }
+
     /// `Value In Array`.
     fn value_in(&mut self, args: &[ExprId], ev: Option<u8>) -> Value {
         let a = self.arg(args, 0, ev);
-        if !matches!(a, Value::Array(_)) {
+        let is_array = matches!(a, Value::Array(_));
+        if !is_array {
             self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
         }
         let a = a.items();
@@ -1306,6 +1313,7 @@ where
             self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
         }
         let i = fractional_index(raw);
+        self.read_past_end = is_array && i >= a.len() as f64;
         if i < 0.0 {
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
@@ -1319,7 +1327,11 @@ where
             Op::Array => Value::array(args.iter().map(|&a| self.eval(a, ev)).collect()),
             Op::EmptyArray => Value::array(Vec::new()),
             Op::Append => {
+                self.read_past_end = false;
                 let a = self.arg(args, 0, ev);
+                if self.read_past_end && self.is_value_in(args.first()) {
+                    self.rely(super::fidelity::ARRAY_APPEND_PAST_END.dep());
+                }
                 let b = self.arg(args, 1, ev);
                 append(&a, &b)
             }

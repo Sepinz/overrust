@@ -179,11 +179,11 @@ registry! {
         "arrays.ow Q8a, Q8b (2026-12-13, game 2.26.0.0 - 155905.1, run 15), on [10, 20, 30]: a write of 7 at 0.5 gave [10, 7, 30], at 1.5 [10, 20, 7], at 2.5 [10, 20, 30, 7]: halves round up, as reads do (numerics.ow N12). Other fractions, and negative ones, were not tried",
         "a write at a fractional index was rounded as a read is, to the nearest";
     ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Derived,
-        "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked. Append To Array is `array.append-past-end`",
+        "arrays.ow R6 (2026-12-09, again 2026-12-10): `0[0]` 0, `0[1]` 0, `7[0]` 7, `7[1]` 0; R7: a write at index 2 of 0 made [0, 0, 5]; render.ow V10, V11: `First Of` 7 and Null, `7[0]`; reads of other values (a vector, a string, a player) and writes into a number other than 0 are taken the same way, not checked. `Append To Array` to an element read past the end of an array is `array.append-past-end`; to a literal 0, a variable that is 0, or Null, it was not read",
         "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
     ARRAY_APPEND_PAST_END = "array.append-past-end", Contradicted,
         "e14-modify-at-index.ow Q2 (2026-12-22, game 2.26.0.1 - 156318.1): `Append To Array` of 7 to element 3 of a 3-element array gave length 2, first 0, last 7, by a Set and by a Modify. Only that was read: not a literal 0, a variable that is 0, or Null, nor any other array function on such a value",
-        "`Append To Array` to an element read past the end of an array took it as the empty array, giving [7] (not recorded by a run)";
+        "`Append To Array` to an element read past the end of an array took it as the empty array, so appending 7 gave [7]";
     COUNT_NON_ARRAY = "array.count-non-array", Derived,
         "nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked",
         "`Count Of` of a value that is not an array and not a player, number or null gave 0";
@@ -409,12 +409,15 @@ registry! {
     COND_SAMPLED = "cond.sampled", Contradicted,
         "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
         "a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened";
-    COND_VOLATILE = "cond.volatile", Contradicted,
-        "contradicted in the one form read, a random value beside a global nothing writes: in e06-assumptions.ow D2 (2026-12-21, game 2.26.0.1 - 156318.1) such a condition, with `Random Integer(0, 1)` in it, started its rule 0 times in 20 s, where the simulator, which draws again every tick, starts it about 300 times. With a changing global beside it (C1) the game started the rule 328 times. This decides what runs, not only the work counted. Check A19n (load, 2026-12-01) fits it: conditions are re-checked when a variable changes. How the game samples the other values that change without an event (time, facing, health, a player given as a point ...) was not read",
-        "a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health, a player given as a point ...), seen in the tick it happened";
+    COND_VOLATILE = "cond.volatile", Unknown,
+        "checks A18 and A19 (and A19n: load, 2026-12-01) show conditions re-checked when a variable changes; how the game samples a value that changes without an event was read for `Position Of` and ray casts (`cond.sampled`) and for a random value (`cond.random`) only",
+        "a rule started, ended or restarted on a change of a value that changes without an event (time, facing, health, a player given as a point ...), seen in the tick it happened";
+    COND_RANDOM = "cond.random", Contradicted,
+        "e06-assumptions.ow D2 (2026-12-21, game 2.26.0.1 - 156318.1): a condition with `Random Integer(0, 1)` beside a global nothing writes started its rule 0 times in 20 s, where the simulator, which draws again every tick, starts it about 300 times. With a changing global beside it (C1) the game started the rule 328 times, and a run lists this row there too. This decides what runs, not only the work counted. Check A19n (load, 2026-12-01) fits it. Only `Random Integer` was read; the other random values are taken the same way",
+        "a rule started, ended or restarted because a random value in its conditions was drawn again, with nothing else changed";
     COND_UNCHANGED = "cond.unchanged", Contradicted,
         "load only. It fits sums of globals (A18 -0.2; a same-value write, A19s +0.8; L2:S12_sum +0.1 and -0.5) and a `Vector` comparison (L2:S12_vector -0.2 and 0.0). It fails for `Distance Between` of points nothing moves: load experiment S12 +6.9, +7.7 and +5.9, L2:S12_distance +2.5 and +3.0 (2026-12-01, 12-05, 12-09; every interval above 0), where the count is 0. e06-assumptions.ow D1 (2026-12-21, game 2.26.0.1 - 156318.1): the condition `Random Integer(0, 1) + Distance Between(Global.p0, Global.p1) * 0 == 1`, with points nothing wrote, was checked 314 times in 20 s; with a global nothing wrote in its place 0 times, with a changing one 328. In that form the game re-checks, which would explain the load. Other values of unchanged inputs were not read. KNOWN UNDERCOUNT, kept so that registered figures stay comparable: a player given as a point (`Distance Between(Event Player, p)`) counts as unchanged though the player walks. Charging every such check, as for `Position Of`, would change the registered units of 9 of 46 comparable corpus programs, +7.6% in total and +35.2% in four of them (2026-12-14). Only the opt-in table `fitted-2026-12-13` charges them",
-        "work counts only: `on-change-strict` charged no check of a condition whose inputs kept their values (not recorded by a run: the simulator checks every condition every tick, and a re-check of unchanged inputs gives the same result)";
+        "work counts only: `on-change-strict` charged no check of a condition whose inputs kept their values (not recorded by a run: the simulator checks every condition every tick, and a re-check of unchanged inputs gives the same result unless it draws a random value, `cond.random`)";
     TERNARY_LAZY = "value.ternary-lazy", Contradicted,
         "e12-operands.ow (2026-12-22, game 2.26.0.1 - 156318.1), a probe seen as a load spike, all controls held: the branch not taken was evaluated in 5 of 5 trials, with a false condition (L1) and with a true one and the probe in Else (L2). e08-evaluation.ow (2026-12-21) had read L1 249 246 240 and L2 mixed. One kind of probe; whether a random value in that branch is drawn was not read. The simulator evaluates only the branch taken, so it counts too little work, and a program that guards work with If-Then-Else is not cheaper in game for this kind of probe",
         "`If-Then-Else` evaluated only the branch it takes, which decides the work counted and the random values drawn (not recorded by a run)";
@@ -533,7 +536,7 @@ registry! {
         "events.ow T7, T18 and the join runs made bots in a named team and free slot; other calls were not read",
         "`Create Dummy Bot` for All Teams joined the smaller team, with a negative slot the first free one, and did nothing for a slot that is taken, fractional or above 11";
     MOVE_TO_TEAM = "world.move-to-team", Contradicted,
-        "e13-team-moves.ow (2026-12-22, game 2.26.0.1 - 156318.1): the host moved to the other team and back (slot -1), and an Each Player rule for any team, not only the one for the new team, had started once more after the way back, where a death on the same team started neither (one move; a hero was picked again in between). A dummy bot did not move at all, with slot 3 or -1. The simulator moves both and starts only the rules whose filter begins to match. A taken slot was not read",
+        "e13-team-moves.ow (2026-12-22, game 2.26.0.1 - 156318.1): the host moved to the other team and back (slot -1), and an Each Player rule for any team, not only the one for the new team, had started once more after the way back, where a death on the same team started neither (one move; a hero was picked again between the two, which the death does not control for, so the pick may be what started them). A dummy bot did not move at all, with slot 3 or -1. The simulator moves both and starts only the rules whose filter begins to match. A taken slot was not read",
         "`Move Player To Team` changed the player's team and slot at once and nothing else, and did nothing if the slot was taken";
     RULE_SIZE = "limit.rule-size", Derived,
         "Script Diagnostics' size of the largest rule, in KB: verify.ow 78, outline.ow 72, compressed.ow 101 (refused) and 43, promo-o9 95 (loaded), and the probes verify/rulesize/k-*.ow read 2026-12-12 (evidence/sitting-2026-12-12/pastes/rulesize/READINGS.tsv: acts 13 and 27, vals 35 and 75, lits 32 and 70, strs 39 and 82, strl 39 and 83, deep 39 and 83, cmt 40 and 86, dact 42 and 89, refp 63, refused: refg a and b, refp b); widths.ow and debug.ow loaded. Points in `rule_size::POINTS` and `PROBES`; fitted by non-negative least squares on relative error (evidence/rsize-2026-12-12/fit4.py), within 2% of each of those readings. Probes read afterwards (2026-12-13, run 20, import only, noted without screenshots) bear out player reads (1,244 and 2,484: 20 and 40 KB, as estimated) and not the rest: global reads 508, 1,306 and 2,608 gave 8, 21 and 43 KB, estimated 9.7, 25.1 and 50.2; subroutine names 460 and 1,141 gave 15 and 39, estimated 20 and 50. Not refitted",
@@ -928,7 +931,9 @@ pub fn reference() -> String {
         "at the latest delay measured in game, 49 and 84 ticks after the",
         "first pass (`sched.join-tick`): the recorded reliance sees only",
         "some of the ways a run can depend on the join tick, so strict does",
-        "not wait for it.",
+        "not wait for it. A condition that starts a rule by drawing a random",
+        "value again (`cond.random`) always fails it: no alternative does what",
+        "the game did.",
         "",
         "## Behaviours",
         "",

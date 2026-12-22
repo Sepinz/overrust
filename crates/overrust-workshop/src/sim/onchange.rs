@@ -241,11 +241,14 @@ pub(crate) enum Sampling {
     #[default]
     OnChange,
     /// A value that may change at any time and whose sampling is not
-    /// measured (time, random values, facing, health ...).
+    /// measured (time, facing, health ...).
     Unmeasured,
     /// `Position Of` or a ray cast outside `Update Every Frame`: the game
     /// saw only 0.24 and 0.20 of their rises (check A20).
     Sampled,
+    /// A random value: drawing it again is no change the game sees
+    /// (e06-assumptions.ow D2).
+    Random,
 }
 
 impl Sampling {
@@ -273,6 +276,13 @@ fn sampling(prog: &Program, ops: &[Op], e: ExprId) -> Sampling {
             Sampling::Sampled
         }
         _ if matches!(op, Op::PositionOf) => Sampling::Sampled,
+        _ if matches!(
+            op,
+            Op::RandInt | Op::RandReal | Op::RandValue | Op::Randomized
+        ) =>
+        {
+            Sampling::Random
+        }
         _ if !matches!(op, Op::GlobalVar | Op::PlayerVar) && kind(op, v) == Kind::Volatile => {
             Sampling::Unmeasured
         }

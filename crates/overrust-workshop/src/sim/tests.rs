@@ -2338,3 +2338,72 @@ fn the_work_series_counts_conditions_under_on_change_strict() {
         assert_eq!(t.strict.checks, t.work.get(work::Class::ConditionCheck));
     }
 }
+
+#[test]
+fn a_rule_started_by_drawing_a_random_value_again_is_reported_as_contradicted() {
+    // e06-assumptions.ow D2: beside a global nothing writes, the game
+    // started such a rule 0 times.
+    let rule = |cond: &str| {
+        run(&prog(&format!(
+            r#"rule("t") {{ event {{ Ongoing - Global; }} conditions {{ {cond}; }} actions {{
+                Global.a += 1;
+            }} }}"#
+        )))
+    };
+    for cond in [
+        "Random Integer(0, 1) + Global.c * 0 == 1",
+        "Random Real(0, 1) + Global.c * 0 > 0.500",
+        "Random Value In Array(Array(0, 1)) == 1",
+        "First Of(Randomized Array(Array(0, 1))) == 1",
+        // The worst of a rule's values decides.
+        "Random Integer(0, 1) + Total Time Elapsed * 0 == 1",
+    ] {
+        let o = rule(cond);
+        assert_ne!(global(&o, "a"), "0", "{cond}");
+        assert!(relies_on(&o, "cond.random"), "{cond}: {:?}", relied(&o));
+        assert!(!relies_on(&o, "cond.volatile"), "{cond}");
+    }
+}
+
+#[test]
+fn appending_to_an_element_read_past_the_end_is_reported() {
+    // e14-modify-at-index.ow Q2: by a Set and by a Modify the game gave
+    // [0, 7] for the element, the simulator [7].
+    let o = |body: &str| {
+        run(&prog(&format!(
+            r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{
+                Global.a = Array(10, 20, 30);
+                {body}
+            }} }}"#
+        )))
+    };
+    let id = "array.append-past-end";
+    for body in [
+        "Global.a[3] = Append To Array(Global.a[3], 7);",
+        "Global.b = Append To Array(Value In Array(Global.a, 5), 7);",
+        "Modify Global Variable At Index(a, 3, Append To Array, 7);",
+    ] {
+        let o = o(body);
+        assert!(relies_on(&o, id), "{body}: {:?}", relied(&o));
+    }
+    for body in [
+        // Inside the array, also where the element is 0.
+        "Global.b = Append To Array(Global.a[2], 7);",
+        "Global.a[0] = 0; Global.b = Append To Array(Global.a[0], 7);",
+        "Modify Global Variable At Index(a, 2, Append To Array, 7);",
+        // Not read in game: a 0 in a variable or as written, Null, and an
+        // element of a value that is no array.
+        "Global.b = Append To Array(Global.c, 7);",
+        "Global.b = Append To Array(0, 7);",
+        "Global.b = Append To Array(Null, 7);",
+        "Global.b = Append To Array(Value In Array(5, 3), 7);",
+        // Read past the end, but not what is appended to.
+        "Global.b = Append To Array(Global.a, Global.a[3]);",
+        "Global.b = Append To Array(Array(Global.a[3]), 7);",
+        "Global.b = Global.a[3];",
+        "Modify Global Variable At Index(a, 3, Add, 7);",
+    ] {
+        let o = o(body);
+        assert!(!relies_on(&o, id), "{body}: {:?}", relied(&o));
+    }
+}
