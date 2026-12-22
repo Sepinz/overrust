@@ -263,6 +263,21 @@ impl<'a> Lowerer<'a> {
         out
     }
 
+    /// Every subroutine with its function ([`super::Lowered::sub_fns`]).
+    pub(super) fn sub_fns(&self) -> Vec<super::SubFn> {
+        (self.fns.iter().enumerate())
+            .filter_map(|(fi, f)| {
+                let of = f.copy_of.unwrap_or(fi);
+                Some(super::SubFn {
+                    sub: f.sub?,
+                    of: self.fns[of].sub?,
+                    name: self.name(self.fn_decl(fi).name.sym).to_string(),
+                    on_player: self.storage_attr(fi) == Some(Context::Player),
+                })
+            })
+            .collect()
+    }
+
     /// `#[subroutine(player)]` or `#[subroutine(global)]`.
     fn storage_attr(&self, fi: usize) -> Option<Context> {
         let a = self.fn_item(fi).attr(self.sym.subroutine)?;

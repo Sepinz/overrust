@@ -72,8 +72,9 @@ fn golden_cases() {
     assert!(n > 0);
 }
 
-/// The in-game verification mode (`verify/`) compiles without warnings, and
-/// the checked-in `.ow` files are up to date (with and without settings).
+/// The in-game verification mode (`verify/`) compiles with one warning,
+/// W0115, and the checked-in `.ow` files are up to date (with and without
+/// settings).
 #[test]
 fn verification_mode_is_up_to_date() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
@@ -81,7 +82,10 @@ fn verification_mode_is_up_to_date() {
         .unwrap()
         .replace("\r\n", "\n");
     let (c, _) = compile_str("verify.ovr", &src, Options::default());
-    assert!(c.diags.list.is_empty(), "verify.ovr has diagnostics");
+    // `called_sub` asks whether its player is the host. The test rule, a
+    // global one, runs it for check E6, which looks only at whether it ran.
+    let codes: Vec<&str> = c.diags.list.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W0115"], "verify.ovr diagnostics");
     let full = c.output.expect("verify.ovr compiles");
     let rules_only = full
         .find("variables\n")

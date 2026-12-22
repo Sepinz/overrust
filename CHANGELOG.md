@@ -579,6 +579,19 @@ version may change the language.
 
 ### Added: warnings
 
+* **W0115: a subroutine that a global rule runs uses the event player.** A
+  global rule has none, so `event_player()`, `victim()` and the other event
+  values read 0 in the subroutine, a `player` variable by its bare name too,
+  and a write to one is lost (in the simulator; not read in game). Nothing
+  said so. One warning for each subroutine now names what it uses and the
+  global rules that run it, directly, with `start_rule` or through others.
+  A use under a test for a player, such as `if entity_exists(event_player())`
+  or after `let p = event_player(); if p == null { return; }`, gives none
+  (docs/diagnostics.md lists the tests known), nor does a subroutine with
+  `#[allow(W0115)]`. Every goal and `--no-opt` give the same
+  warnings for a program that compiles.
+  Compiled programs are unchanged.
+
 * **W0109 covers a subroutine's locals, not only its parameters.** A
   `let`, a `for` counter or a struct kept across a `wait` is a variable of
   the subroutine, so a run that starts during the wait overwrites it, and

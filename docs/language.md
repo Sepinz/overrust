@@ -30,9 +30,9 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0512 and W0513
-(E0117 otherwise). W0109 is about a subroutine, so its `allow` belongs on
-the subroutine: on a rule that calls it, it does nothing. See
+It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0115, W0512 and
+W0513 (E0117 otherwise). W0109 and W0115 are about a subroutine, so their
+`allow` belongs on the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 
@@ -420,9 +420,23 @@ A global rule has no player to keep them on, so one that runs a
 `#[subroutine(player)]` with a value to keep, directly or through another
 subroutine, is an error (E0504). A local that compiles to no variable, such
 as one read once, is no value to keep; `compile --no-opt` makes one of it.
-What the subroutine itself reads from the event player is not checked: in a
-global rule `event_player()` in it, and a `player` variable by its bare name,
-read 0, and what it writes to one is lost.
+What the subroutine itself reads of the event is 0 when a global rule runs
+it: `event_player()`, `victim()`, a `player` variable by its bare name. What
+it writes to such a variable is lost. This is what the simulator does; it was
+not read in game. The compiler warns of it (W0115). A subroutine that serves
+both kinds of rule tests for a player first, and then gets no warning (nor
+does one with `#[allow(W0115)]`):
+
+```rust
+#[subroutine]
+fn cheer() {
+    if entity_exists(event_player()) {
+        heal(event_player(), null, 10);
+    }
+    rounds += 1;
+}
+```
+
 A `left` rule runs a copy that keeps them in globals, whatever is set: a
 player who has left has no player variables (W0112, W0113). So do the
 initial value of a global variable and a test, which have no player.
