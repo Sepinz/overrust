@@ -226,7 +226,7 @@ version may change the language.
 * **`overrust simulate` and `overrust compare` name the rules whose event
   never happened**, so a run that agrees because nothing ran says so (over
   MCP, beside the JSON as a text of its own). The
-  ledger of what the simulator assumes (docs/fidelity.md) gains 28 rows.
+  ledger of what the simulator assumes (docs/fidelity.md) gains 29 rows.
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
