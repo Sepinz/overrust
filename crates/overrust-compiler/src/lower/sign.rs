@@ -17,10 +17,24 @@
 //! start to its end, nothing but the body and the loop itself writes the
 //! counter, in any kind of rule, subroutine or inlined function. A body
 //! that may wait, calls a subroutine or calls a closure is refused
-//! ([`Lowerer::block_may_wait`]), also where its rule runs only once.
+//! ([`body_may_wait`]), also where its rule runs only once.
+//!
+//! That is asked of the source, before the body is lowered. Should it miss
+//! a wait, the lowered body shows it, and the program is lowered again
+//! with no counter trusted (`Lowerer::counter_waited`).
 
 use super::{Lowerer, VIRTUAL_BASE};
+use overrust_syntax::ast::Block;
 use overrust_workshop::ir::{Expr, ExprId, VarIdx, VarScope};
+
+/// Whether another run may get a turn while `body` runs.
+pub(super) fn body_may_wait(l: &Lowerer<'_>, body: &Block) -> bool {
+    #[cfg(test)]
+    if tests::MISS_WAITS.get() {
+        return false;
+    }
+    l.block_may_wait(body)
+}
 
 impl Lowerer<'_> {
     /// Whether `e` is proved to be 0 or more whenever it is evaluated.
@@ -58,5 +72,58 @@ impl Lowerer<'_> {
         v.0.checked_sub(VIRTUAL_BASE)
             .and_then(|l| self.locals.get(usize::from(l)))
             .is_some_and(|l| l.counts_up && l.scope == scope)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Options, compile_str};
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Makes the check of a loop's body miss every wait.
+        pub(super) static MISS_WAITS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn compiled(body: &str, miss: bool) -> (String, usize) {
+        let src = format!(
+            "global arr: Array<Number> = [10, 20, 30];\nglobal n: Number = 3;\n\
+             #[subroutine]\nfn sub() {{ n += 1; }}\n\
+             rule \"r\" {{ let unused = 1; for k in 0..n {{ {body} }} }}\n\
+             rule \"s\" {{ for k in 0..n {{ arr[k] = arr[k] + 7; }} sub(); arr[1] = arr[1] + 9; }}\n"
+        );
+        MISS_WAITS.set(miss);
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        MISS_WAITS.set(false);
+        assert!(!c.diags.has_errors(), "{:?}", c.diags.list);
+        (c.output.expect("compiles"), c.diags.list.len())
+    }
+
+    /// A wait the check misses is seen once the body is lowered: no
+    /// counter proves anything then, and each warning is said once.
+    #[test]
+    fn a_missed_wait_still_gives_the_set() {
+        for body in [
+            "wait(1); arr[k] = arr[k] + 5;",
+            "arr[k] = arr[k] + 5; wait(1);",
+            "arr[k] = arr[k] + 5; for j in 0..n { arr[j] = arr[j] + 5; wait(1); }",
+        ] {
+            let (seen, warned) = compiled(body, false);
+            assert!(
+                !seen.contains("] += 5") && seen.contains("] += 7"),
+                "{seen}"
+            );
+            let (missed, warned_again) = compiled(body, true);
+            assert!(
+                !missed.contains("] += 5") && !missed.contains("] += 7"),
+                "{missed}"
+            );
+            // A proof without a counter stays.
+            assert!(missed.contains("[1] += 9"), "{missed}");
+            assert_eq!((warned, warned_again), (1, 1));
+        }
+        // Nothing to miss: nothing is lowered again.
+        let body = "arr[k] = arr[k] + 5;";
+        assert_eq!(compiled(body, true), compiled(body, false));
     }
 }

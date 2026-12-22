@@ -1290,9 +1290,10 @@ impl<'a> Lowerer<'a> {
                 let l = self.new_local(var.sym, Type::NUMBER);
                 // Not when the body may wait: another run of the rule or
                 // subroutine may write another local in the same slot then.
-                let counts_up = self.never_negative(start)
+                let counts_up = self.trust_counters
+                    && self.never_negative(start)
                     && self.never_negative(step)
-                    && !self.block_may_wait(body)
+                    && !super::sign::body_may_wait(self, body)
                     && !self.block_may_write(body, var.sym);
                 self.locals[l as usize].counts_up = counts_up;
                 self.bind_at(var, Binding::Local(l), false);
@@ -1300,10 +1301,9 @@ impl<'a> Lowerer<'a> {
                 self.read_decls.insert(var.span);
                 let first = self.pos;
                 let body = self.loop_body(body);
-                debug_assert!(
-                    !counts_up || self.crossings(first, self.pos + 1) == (false, false),
-                    "a body taken not to wait does"
-                );
+                // The check read the source; this is what it became.
+                self.counter_waited |=
+                    counts_up && self.crossings(first, self.pos + 1) != (false, false);
                 let (player, v) = self.for_var(l);
                 self.touch_loop_local(l);
                 self.emit(Stmt::For {
