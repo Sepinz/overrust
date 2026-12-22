@@ -43,22 +43,24 @@
 //! What orders in the game is not what is equal: `False == 0` holds and
 //! `False < 0` holds with it. So no context writes `False` or `True` where
 //! the game itself puts a number in an ordered comparison: the bounds of a
-//! `For` (`stop`, `step`), and the arguments of the values that compare an
-//! argument (`EXCLUDED`).
+//! `For` (`start`, `stop`), and the arguments of the values that compare an
+//! argument (`EXCLUDED`). The step of a `For Global Variable` was read as
+//! `True` (E01 L1, 2026-12-21), which `--goal size` writes.
 //!
 //! The flag turns on `slot` only, in every slot the catalog types Number
 //! that is not excluded. `--goal size` runs `slot` in the slots and with
 //! the values that were read in game and no others (`read_slots::READ`:
 //! `Wait(True)`, `Vector(x, False, z)`, `Skip If(c, True)`, ... each with
-//! its run); the flag is the wide form. The study sets `OVERRUST_CONST_FORMS`
-//! (a comma-separated list of the names above, or `all`) to measure each
-//! context on its own; that variable is for the study and goes with the
-//! prototype.
+//! its run; one short form in a `Vector`); the flag is the wide form. The
+//! study sets `OVERRUST_CONST_FORMS` (a comma-separated list of the names
+//! above, or `all`) to measure each context on its own; that variable is for
+//! the study and goes with the prototype.
 //!
 //! Array elements, `Custom String` arguments, and anything the program
 //! displays or stores are never rewritten by `slot`: a `True` there would
 //! show as "True", not 1.
 
+use crate::boolvars::{BoolVars, is_bool};
 use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
@@ -222,6 +224,35 @@ fn number_slot(ty: overrust_catalog::Ty) -> bool {
     ty.base == BaseTy::Number && ty.depth == 0
 }
 
+/// The first row of `READ` that covers argument `i` of the call of `f`: its
+/// parameters all hold a literal 0 or 1, and the values were read together.
+fn read_row_with(
+    b: &Builder,
+    f: &overrust_catalog::Func,
+    args: &[ExprId],
+    i: usize,
+) -> Option<usize> {
+    read_slots::READ.iter().position(|r| {
+        if r.ident != f.ident {
+            return false;
+        }
+        let at: Option<Vec<usize>> = r
+            .params
+            .iter()
+            .map(|n| f.params.iter().position(|p| p.name == *n))
+            .collect();
+        let Some(at) = at else { return false };
+        if !at.contains(&i) {
+            return false;
+        }
+        let vals: Option<Vec<bool>> = at
+            .iter()
+            .map(|&k| args.get(k).and_then(|&a| literal_01(b, a)))
+            .collect();
+        vals.is_some_and(|v| r.tuples.contains(&v.as_slice()))
+    })
+}
+
 impl Cx {
     fn block(&mut self, b: &mut Builder, stmts: &mut [Stmt]) {
         for s in stmts {
@@ -256,17 +287,25 @@ impl Cx {
                     body,
                     ..
                 } => {
+                    // The control variable may be assigned the start as it is
+                    // written: a `False` there would be what the variable
+                    // holds, and the loop orders it against the stop, where
+                    // a False is not 0 (F1q, F1r). Neither is rewritten. The
+                    // step is, as `True`, in the global form (E01 L1).
+                    let step_at = if self.read_only
+                        && player.is_none()
+                        && self.for_step_ok(b, [*start, *stop, *step])
+                    {
+                        At::Slot
+                    } else {
+                        At::Other
+                    };
                     if let Some(p) = player {
                         *p = self.expr(b, *p, At::Other);
                     }
-                    // The control variable is assigned the start as it is
-                    // written: a `False` there would be what the variable holds.
-                    // The loop orders the variable against the stop, and
-                    // takes the step's sign: a False is not 0 there
-                    // (F1q, F1r), so neither is rewritten.
                     *start = self.expr(b, *start, At::Other);
                     *stop = self.expr(b, *stop, At::Other);
-                    *step = self.expr(b, *step, At::Other);
+                    *step = self.expr(b, *step, step_at);
                     self.block(b, body);
                 }
             }
@@ -318,33 +357,39 @@ impl Cx {
         }
     }
 
+    /// Whether the step of a `For Global Variable` may be written short.
+    fn for_step_ok(&self, b: &Builder, [start, stop, step]: [ExprId; 3]) -> bool {
+        let c = catalog();
+        let Some(f) = c.action_by_ident("for_global_var").map(|id| c.action(id)) else {
+            return false;
+        };
+        // The variable, then the start, the stop and the step.
+        self.slot_ok(b, f, &[start, start, stop, step], 3)
+    }
+
     /// Whether argument `i` of a call of `f` may be written short: in
     /// `read_only` mode, when it is in a row of `READ` whose parameters all
-    /// hold a literal 0 or 1 and whose values were read together; else
-    /// whenever the callee is not excluded.
+    /// hold a literal 0 or 1 and whose values were read together (the first
+    /// such argument alone, for a callee read one short form at a time);
+    /// else whenever the callee is not excluded.
     fn slot_ok(&self, b: &Builder, f: &overrust_catalog::Func, args: &[ExprId], i: usize) -> bool {
         if !self.read_only {
             return self.allowed(f.ident);
         }
-        read_slots::READ
-            .iter()
-            .filter(|r| r.ident == f.ident)
-            .any(|r| {
-                let at: Option<Vec<usize>> = r
-                    .params
-                    .iter()
-                    .map(|n| f.params.iter().position(|p| p.name == *n))
-                    .collect();
-                let Some(at) = at else { return false };
-                if !at.contains(&i) {
-                    return false;
-                }
-                let vals: Option<Vec<bool>> = at
-                    .iter()
-                    .map(|&k| args.get(k).and_then(|&a| literal_01(b, a)))
-                    .collect();
-                vals.is_some_and(|v| r.tuples.contains(&v.as_slice()))
-            })
+        if !read_slots::ONE_AT_A_TIME.contains(&f.ident) {
+            return read_row_with(b, f, args, i).is_some();
+        }
+        // Read with ordinary numbers beside the short form, so not beside
+        // one that is there already.
+        let short = |&e: &ExprId| {
+            is_bool(&b.prog, e, &BoolVars::default())
+                || matches!(b.get(e), Expr::Value(v, _) if *v == self.sp.null)
+        };
+        !args.iter().any(short)
+            && (0..args.len())
+                .filter_map(|k| read_row_with(b, f, args, k).map(|row| (row, k)))
+                .min()
+                .is_some_and(|(_, k)| k == i)
     }
 
     fn allowed(&self, ident: &str) -> bool {
@@ -481,7 +526,9 @@ mod tests {
     /// before and after `run_read`.
     fn rewritten(f: &Func, is_action: bool, set: &[(&str, &str)]) -> Option<Vec<usize>> {
         let c = call(f, set);
-        let body = if is_action {
+        let body = if f.ident.starts_with("for_") {
+            format!("{c}; End;")
+        } else if is_action {
             format!("{c};")
         } else {
             format!("Global.A = {c};")
@@ -495,8 +542,21 @@ mod tests {
             return None;
         }
         let args_of = |p: &Program| -> Vec<ExprId> {
-            let Some(Stmt::Action { args, .. }) = p.rules[0].actions.first() else {
-                return vec![];
+            let args = match p.rules[0].actions.first() {
+                Some(Stmt::Action { args, .. }) => args,
+                // In the order of the parameters; the start stands for the
+                // control variable, which is no expression.
+                Some(Stmt::For {
+                    player,
+                    start,
+                    stop,
+                    step,
+                    ..
+                }) => {
+                    let head = player.iter().copied();
+                    return head.chain([*start, *start, *stop, *step]).collect();
+                }
+                _ => return vec![],
             };
             if is_action {
                 return args.to_vec();

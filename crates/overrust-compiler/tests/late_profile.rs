@@ -154,12 +154,30 @@ fn a_loop_after_the_profile_is_hoisted() {
     }
 }
 
+/// A build of the size goal with the step of each `For Global Variable`
+/// written `1` again, as the other goals write it (one element more each:
+/// `read_slots`), so that what is left to compare is the moves.
+fn with_long_steps((out, elements): (String, u32)) -> (String, u32) {
+    let mut steps = 0;
+    let lines: Vec<String> = out
+        .split('\n')
+        .map(|l| match l.strip_suffix(", True);") {
+            Some(head) if l.trim_start().starts_with("For Global Variable(") => {
+                steps += 1;
+                format!("{head}, 1);")
+            }
+            _ => l.to_string(),
+        })
+        .collect();
+    (lines.join("\n"), elements + steps)
+}
+
 /// Past the longer profile too, a loop stays cold: the same program with a
 /// start after 60 seconds is decided as before, with no move.
 #[test]
 fn a_loop_after_the_longer_profile_stays_cold() {
     let (out, elements) = build(&invariant_loop("90"), Goal::Speed, false);
-    let (size, size_elements) = build(&invariant_loop("90"), Goal::Size, false);
+    let (size, size_elements) = with_long_steps(build(&invariant_loop("90"), Goal::Size, false));
     assert!(!out.contains("_hoist"), "{out}");
     assert_eq!((out, elements), (size, size_elements));
 }

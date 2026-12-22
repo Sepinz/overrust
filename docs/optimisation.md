@@ -181,16 +181,20 @@ any goal). They run last, after outlining.
 * **Numbers in Number slots** (`const-forms`, read slots only). A literal 0
   or 1 in a slot that was read in game with `False` or `True` in it is written
   short, one element less each: `Wait(1)` as `Wait(True)`, `Skip If(c, 1)`,
-  `Vector(x, 0, z)` as `Vector(x, False, z)` (the y component only), `Random
+  one 0 or 1 of a `Vector` (`Vector(x, 0, z)` as `Vector(x, False, z)`; a
+  second one keeps its number: E01 read one short form at a time), `Random
   Integer(0, 1)` as `(False, True)`, an index of `Value In Array` or of `Set` and
-  `Modify Global Variable At Index`, `Create HUD Text`'s sort order 1,
+  `Modify Global Variable At Index` and their player forms, the step 1 of a
+  `For Global Variable` (not its start: the reading does not tell whether the
+  variable then holds a False, which would run a turn too many for a stop of
+  0; not the player form, not read), `Create HUD Text`'s sort order 1,
   `Absolute Value`, `Round To Integer(1, ..)`, `Set Match Time(1)`, `Set Move
   Speed`, `Players In Slot`, and the start and length of `String Slice` and
   `Array Slice` as the pairs read. The list is `read_slots::READ` with the
   run of each; any other slot (`Wait(0)`, `Damage`, `Set Status`, `Random Real`,
   the throttle and acceleration actions, ...) is written as it was. Never in an
-  ordered comparison or a `For` bound (a False does not order as 0: `False < 0`
-  is True), an equality (`7 == True`), a stored number, an operand or a
+  ordered comparison or a `For`'s start or stop (a False does not order as 0:
+  `False < 0` is True), an equality (`7 == True`), a stored number, an operand or a
   `[literal]` value (Workshop settings). `--experimental const-forms` is the
   wide form: every slot not excluded.
 * **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)

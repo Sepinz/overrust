@@ -116,6 +116,24 @@ fn compile(src: &str, goal: Goal) -> (String, u32) {
     (out, c.counts.elements)
 }
 
+/// A build of the size goal with the step of each `For Global Variable`
+/// written `1` again, as the other goals write it (one element more each:
+/// `read_slots`), so that what is left to compare is the moves.
+fn with_long_steps((out, elements): (String, u32)) -> (String, u32) {
+    let mut steps = 0;
+    let lines: Vec<String> = out
+        .split('\n')
+        .map(|l| match l.strip_suffix(", True);") {
+            Some(head) if l.trim_start().starts_with("For Global Variable(") => {
+                steps += 1;
+                format!("{head}, 1);")
+            }
+            _ => l.to_string(),
+        })
+        .collect();
+    (lines.join("\n"), elements + steps)
+}
+
 /// Simulated actions and values (a value counts a quarter, as hoisting
 /// prices it) over `TICKS`, summed over the default scenarios.
 fn work(ow: &str) -> f64 {
@@ -148,7 +166,7 @@ fn a_cold_loop_in_a_large_program_stays_unmoved() {
     let (out, elements) = compile(&src, Goal::Balanced);
     assert!(elements > 200, "{elements}");
     assert!(!out.contains("_hoist"), "{out}");
-    let (size, size_elements) = compile(&src, Goal::Size);
+    let (size, size_elements) = with_long_steps(compile(&src, Goal::Size));
     assert_eq!(out, size);
     assert_eq!(elements, size_elements);
 }
@@ -170,7 +188,7 @@ fn hot_loops_in_large_programs_are_still_decided_by_simulating() {
         let (out, elements) = compile(&src, Goal::Balanced);
         assert!(elements > 2000, "{name}: {elements}");
         assert!(out.contains("Global._hoist"), "{name}: not hoisted");
-        let (size, size_elements) = compile(&src, Goal::Size);
+        let (size, size_elements) = with_long_steps(compile(&src, Goal::Size));
         assert!(
             work(&out) < work(&size) * saved,
             "{name}: {} against {} with the move left out",

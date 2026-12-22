@@ -125,6 +125,15 @@ version may change the language.
   limit now leaves as it was). No in-repo output changes. The default
   and speed goals' outputs are unchanged. Every changed corpus output
   behaves as before in `overrust compare` (60 s, all scenarios and bots).
+* **`--goal size` writes the 0s and 1s E01 read in game short**
+  (2026-12-21): one 0 or 1 of a `Vector` in any place (only a 0 as y
+  before; one a vector, as each was read with numbers in the other two), the
+  index 0 or 1 of `Set` and `Modify Player Variable At Index`, and the step
+  1 of a `For Global Variable`. The start of a `For` as False was read as
+  well and is not written: the paste does not tell whether the variable then
+  holds a False, which orders below 0. On the corpus 3,242 elements fewer in
+  33 of 48 programs (-0.58%, none larger). The default and speed goals'
+  outputs are unchanged.
 
 ### Changed
 

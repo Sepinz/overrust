@@ -8,12 +8,24 @@
 //! holds a literal and their values are one of its tuples; the simulator
 //! reads a Bool or Null in these parameters as the number and nowhere
 //! else. Nothing else is read: `Wait(False)`, `Random Integer(True, ..)`,
-//! `Vector(False, ..)`, the slots of `Damage`, `Set Status`, `Modify Player
-//! Score` and the rest are not in it.
+//! `Vector(False, False, ..)`, the step of a `For Player Variable`, the
+//! slots of `Damage`, `Set Status`, `Modify Player Score` and the rest are
+//! not in it.
+//!
+//! In the callees of [`ONE_AT_A_TIME`] each short form was read on its own,
+//! with ordinary numbers in the other slots: two of them in one call are
+//! not read.
+//!
+//! One slot was read and is left out: `For Global Variable(i, False, 4, 1)`
+//! counted 0 to 3 (E01 L2), but the paste only added the variable to
+//! numbers and compared it with a stop of 4. A variable that held the
+//! `False` on its first turn would have read the same, and would run a turn
+//! too many for a stop of 0 (`False < 0` is True, `num.order-false`).
 //!
 //! The run ids are those of `C:/OverRust-durable/evidence/sitting-2026-12-12`
 //! and `sitting-2026-12-13` (`NOTES.md`): `2b` is the run of `f1a.ow`, and so
-//! on; `r17`, `r18` and `r15` are runs 17, 18 and 15 of 2026-12-13.
+//! on; `r17`, `r18` and `r15` are runs 17, 18 and 15 of 2026-12-13. `E01` is
+//! `e01-size-slots.ow` of `sitting-2026-12-21` (game 2.26.0.1 - 156318.1).
 
 /// One row of the list.
 pub struct Read {
@@ -51,13 +63,35 @@ pub const READ: &[Read] = &[
         tuples: &[&[T]],
         run: "2f F1e",
     },
-    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was (10, 0, 5): the y component
-    // and False only. x, z and True were not read, and are not taken from it.
+    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was (10, 0, 5). E01 V1 to V5:
+    // `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`, `(2, 3, True)`
+    // and `(2, True, 3)` were the vectors of the numbers. One short form in
+    // each ([`ONE_AT_A_TIME`]).
     Read {
         ident: "vector",
         params: &["y"],
-        tuples: &[&[F]],
-        run: "2c F1b",
+        tuples: &[&[F], &[T]],
+        run: "2c F1b, E01 V5",
+    },
+    Read {
+        ident: "vector",
+        params: &["x"],
+        tuples: &[&[F], &[T]],
+        run: "E01 V1, V3",
+    },
+    Read {
+        ident: "vector",
+        params: &["z"],
+        tuples: &[&[F], &[T]],
+        run: "E01 V2, V4",
+    },
+    // E01 L1: `For Global Variable(i, 0, 4, True)` counted 0 to 3. The global
+    // form only; its start is left out (see above).
+    Read {
+        ident: "for_global_var",
+        params: &["step"],
+        tuples: &[&[T]],
+        run: "E01 L1",
     },
     // 2d, f1c.ow F1c: `Random Integer(False, True)` drew 0 and 1 only.
     Read {
@@ -87,7 +121,8 @@ pub const READ: &[Read] = &[
         run: "2h F1g",
     },
     // 2l, f4a.ow F4a: `a[True] = 7` and `a[False] = 7`; 2m, f4b.ow F4b:
-    // `c[True] += 5` and `c[False] += 5`. The global forms only.
+    // `c[True] += 5` and `c[False] += 5`, of globals. E01 S1 to S4: the same
+    // four of a player variable.
     Read {
         ident: "set_global_var_at_index",
         params: &["index"],
@@ -99,6 +134,18 @@ pub const READ: &[Read] = &[
         params: &["index"],
         tuples: &[&[F], &[T]],
         run: "2m F4b",
+    },
+    Read {
+        ident: "set_player_var_at_index",
+        params: &["index"],
+        tuples: &[&[F], &[T]],
+        run: "E01 S1, S2",
+    },
+    Read {
+        ident: "modify_player_var_at_index",
+        params: &["index"],
+        tuples: &[&[F], &[T]],
+        run: "E01 S3, S4",
     },
     // 2o, f4d.ow F4d: `String Slice` of abcde with (True, True), (False,
     // True) and (True, False) gave B, A and nothing; (False, False) was not read.
@@ -153,6 +200,10 @@ pub const READ: &[Read] = &[
         run: "r15 F4c",
     },
 ];
+
+/// The callees whose rows were read with one short form in the call and
+/// ordinary numbers in its other `Number` slots.
+pub const ONE_AT_A_TIME: &[&str] = &["vector", "for_global_var"];
 
 /// Whether the game was given `value` (`true` is a `True`, `false` a `False`
 /// or `Null`) in the parameter `param` of `ident`, in a row of [`READ`]: the

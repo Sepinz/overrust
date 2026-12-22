@@ -10,7 +10,7 @@ use super::eval::{Arith, append, remove};
 use super::value::Value;
 use super::{Effect, Sim, TICK};
 use crate::ir::{Expr, ExprId, Src, Stmt, VarIdx};
-use overrust_catalog::ActionId;
+use overrust_catalog::{ActionId, ValueId};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Ins<'p> {
@@ -574,6 +574,7 @@ where
             } => {
                 let pl = player.map(|p| self.eval(p, ev));
                 let v = self.eval(start, ev);
+                self.rely_for_bounds(&v, [stop, step], pl.is_some());
                 self.set_for_var(pl.as_ref(), var, v);
                 Next::Go(self.for_test(pc, pl.as_ref(), var, stop, step, end, ev))
             }
@@ -621,6 +622,29 @@ where
             Some(p) => self.set_player_var(p, var.0, v),
             None => self.set_global(var.0, v),
         }
+    }
+
+    /// Records what a `For` with a Bool or Null for a bound rests on: a
+    /// `True` step of the global form, numbers beside it, was read (E01 L1,
+    /// `num.bool-argument`); any other is assumed. The stop and the step are
+    /// judged as written, so that nothing is evaluated once more.
+    fn rely_for_bounds(&mut self, start: &Value, [stop, step]: [ExprId; 2], player: bool) {
+        let sp = crate::special::Special::get();
+        let is = |e: ExprId, values: &[ValueId]| match self.prog.expr(e) {
+            Expr::Value(v, _) => values.contains(v),
+            _ => false,
+        };
+        let short = [sp.r#true, sp.r#false, sp.null];
+        let start = matches!(start, Value::Bool(_) | Value::Null);
+        let (stop, step, one) = (is(stop, &short), is(step, &short), is(step, &[sp.r#true]));
+        if !(start || stop || step) {
+            return;
+        }
+        self.rely(if one && !(player || start || stop) {
+            super::fidelity::BOOL_ARGUMENT.dep()
+        } else {
+            super::fidelity::BOOL_ARGUMENT_OTHER.dep()
+        });
     }
 
     /// The loop test of `For`; the stop and step are evaluated each time.
