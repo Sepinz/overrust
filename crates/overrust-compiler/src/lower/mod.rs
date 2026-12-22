@@ -416,6 +416,11 @@ pub struct Lowerer<'a> {
     call_pos: Vec<u32>,
     /// Every action that may wait, as (owner, position).
     pub(crate) all_yields: Vec<(u32, u32)>,
+    /// Whether a loop counter may prove an index not negative (`sign.rs`).
+    trust_counters: bool,
+    /// A loop's body was taken not to wait and does: what was lowered by
+    /// that is thrown away ([`Again::WithoutCounters`]).
+    counter_waited: bool,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
@@ -751,30 +756,44 @@ fn lower_impl(
     mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
     let mut calls: Option<callers::Calls> = None;
+    let mut trust_counters = true;
     loop {
         let last = (calls.as_ref()).is_some_and(|c| c.round >= callers::MAX_LOWERINGS);
         let mut said = diags.clone();
-        match lower_by(ast, int, sm, &mut said, mode, calls, last) {
+        match lower_by(ast, int, sm, &mut said, mode, trust_counters, calls, last) {
             Ok(done) => {
                 *diags = said;
                 return done;
             }
-            Err(found) => calls = Some(found),
+            Err(Again::Calls(found)) => calls = Some(found),
+            // From the start, once: nothing is trusted then.
+            Err(Again::WithoutCounters) => (trust_counters, calls) = (false, None),
         }
     }
 }
 
-/// Lowers by `calls`, or by a guess of them; gives the calls there are if
-/// it must be done again by those (see [`callers`]).
+/// Why a lowering must be done again.
+enum Again {
+    /// By the calls there are (see [`callers`]).
+    Calls(callers::Calls),
+    /// Without the proof from loop counters: a body taken not to wait does
+    /// (see [`sign`]).
+    WithoutCounters,
+}
+
+/// Lowers by `calls`, or by a guess of them; says why if it must be done
+/// again. `trust_counters`: whether a loop counter may prove an index.
+#[allow(clippy::too_many_arguments)]
 fn lower_by(
     ast: &Ast,
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
     mode: Mode,
+    trust_counters: bool,
     calls: Option<callers::Calls>,
     last: bool,
-) -> Result<(Lowered, Option<crate::index::Index>), callers::Calls> {
+) -> Result<(Lowered, Option<crate::index::Index>), Again> {
     let Mode {
         indexed,
         test,
@@ -827,6 +846,8 @@ fn lower_by(
         sub_calls: Vec::new(),
         call_pos: Vec::new(),
         all_yields: Vec::new(),
+        trust_counters,
+        counter_waited: false,
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),
@@ -957,9 +978,15 @@ fn lower_by(
     let next = l.lower_subroutines(0);
     l.no_player_in_init_copies();
     l.lower_tests(next);
+    if l.counter_waited {
+        // Unit tests make the check miss on purpose.
+        #[cfg(not(test))]
+        debug_assert!(!l.counter_waited, "a loop body taken not to wait does");
+        return Err(Again::WithoutCounters);
+    }
     if let Some(calls) = l.recorded_calls(&used) {
         if !last {
-            return Err(calls);
+            return Err(Again::Calls(calls));
         }
         l.err(
             "E0505",
