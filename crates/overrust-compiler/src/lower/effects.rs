@@ -239,12 +239,13 @@ impl Lowerer<'_> {
             }
             StmtKind::For {
                 var,
+                bind,
                 iter,
                 step,
                 body,
-                ..
             } => {
                 var.sym == sym
+                    || matches!(bind, ForBind::Player(p) if self.expr_calls_writer(*p, sym, seen))
                     || self.expr_calls_writer(*iter, sym, seen)
                     || step.is_some_and(|e| self.expr_calls_writer(e, sym, seen))
                     || self.block_writes(body, sym, seen)
@@ -270,8 +271,11 @@ impl Lowerer<'_> {
                     seen.push(fi);
                     l.fns[fi].sub.is_some()
                         || l.calls_own_closure(fi)
-                        || l.decl_of(fi)
-                            .is_some_and(|f| l.block_writes(&f.body, sym, seen))
+                        || l.decl_of(fi).is_some_and(|f| {
+                            let mut defaults = f.params.iter().filter_map(|p| p.default);
+                            defaults.any(|d| l.expr_calls_writer(d, sym, seen))
+                                || l.block_writes(&f.body, sym, seen)
+                        })
                 })
         })
     }
