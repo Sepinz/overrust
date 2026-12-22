@@ -5,8 +5,10 @@
 //! evaluated and whatever other rules write in between: no variable
 //! counts, declared or local, but the counter of a `for` range that can
 //! only count up from 0 or more ([`super::Local::counts_up`]). That counter
-//! is a local, which no other rule and no function can name, and its loop's
-//! body is seen not to write it.
+//! is a rule's local, which no other rule and no function can name, and its
+//! loop's body is seen not to write it. A subroutine's counter does not
+//! count: two rules can run the subroutine at once, and one run may write
+//! another of its locals where the other run keeps the counter.
 
 use super::{Lowerer, VIRTUAL_BASE};
 use overrust_workshop::ir::{Expr, ExprId, VarIdx, VarScope};
