@@ -1401,7 +1401,7 @@ impl<'a> Lowerer<'a> {
             span,
         )
         .with_help(
-            "mark it `#[subroutine(player)]` to keep the locals per player, or `#[subroutine(global)]` with `#[allow(W0109)]` if only one caller runs it at a time",
+            "finish with them before the first wait, or work them out again after it; or give the global rules a subroutine of their own and mark this one `#[subroutine(player)]`, which keeps the locals per player (a global rule has none: E0504); or mark it `#[subroutine(global)]` with `#[allow(W0109)]` if only one caller runs it at a time",
         );
         true
     }

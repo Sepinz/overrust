@@ -514,6 +514,17 @@ version may change the language.
   cases in every mode, and tests/live_args.rs every argument of every
   such action.
 
+* **A global rule that runs a `#[subroutine(player)]` is refused** where the
+  subroutine keeps a parameter, its result or a local (E0504). A global rule
+  has no event player to keep them on, so they read 0, and nothing said so:
+  `#[subroutine(player)] fn show() { let k = feed; feed = 9; seen = k; }` run
+  by a global rule set `seen` to 0. Only a parameter or result passed by the
+  rule itself was refused, not one passed through another subroutine. Write
+  `#[subroutine]`, which keeps them in global variables there. In every
+  release candidate so far (seen in the simulator; docs/language.md). The
+  help of W0106, for a subroutine that player and global rules run, said to
+  mark it so; it now says to give the global rules one of their own.
+
 ### Fixed: refused at import
 
 * **`check` and `compile` refuse two things the game refuses at import.**
