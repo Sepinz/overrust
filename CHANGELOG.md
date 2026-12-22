@@ -383,10 +383,12 @@ version may change the language.
   different kinds named alike (`verify/locale/4-values.ow`, which passes
   `check` with the warning), and one kind named alike but for case or
   spacing was never tried. `#[allow(W0512)]` takes it.
-  Both refusals were seen of enabled code, so both errors need every place
-  involved enabled; a repeat with a disabled rule, action or condition is
-  **W0513**, a warning that says it was never tried (`#[allow(W0513)]`
-  takes it). OverPy projects define a subroutine again with `@Disabled`
+  Two forms with disabled code were seen on 2026-12-21: a subroutine's
+  disabled rule before its enabled one imports, and is not reported; a
+  setting repeated in a disabled action after an action of the same rule is
+  refused, and is E0507. Any other repeat with a disabled rule, action or
+  condition is **W0513**, a warning that says it was never tried
+  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again with `@Disabled`
   (156 of the 1,972 OverPy corpus files): they warn and compile as before.
   Builds only looked at are not checked: a test's build, `explain`'s
   baselines, the editor's unoptimised costs, and `simulate`, `debug`,

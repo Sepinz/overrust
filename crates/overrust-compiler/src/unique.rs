@@ -7,9 +7,13 @@
 //! ignoring case and spacing are a warning (W0512): the game's message
 //! says such names are refused, but five settings of different kinds
 //! named alike imported on 2026-12-05 (`import.setting-name-unique`).
-//! Both refusals were seen of enabled code: a repeat where a rule, action
-//! or condition involved is disabled is a warning (W0513), as the game was
-//! never seen with one (`import.unique-disabled`).
+//!
+//! A repeat where a rule, action or condition involved is disabled is a
+//! warning (W0513), but for the two forms the game was seen with (sitting
+//! 2026-12-21, the same build; pastes e00a-w0513-sub and e00b-w0513-set):
+//! a subroutine's disabled rule before its enabled one imports, so nothing
+//! is said, and a setting repeated in a disabled action after an action of
+//! the same rule is refused, so it is E0507.
 //!
 //! The check reads Workshop IR, so it is the same for every front end:
 //! OverRust source is checked as compiled, Workshop text as read and as
@@ -18,8 +22,8 @@
 use crate::analysis::Allow;
 use overrust_syntax::{Diagnostic, Diagnostics, Severity, Span};
 use overrust_workshop::check::{
-    DISABLED_REPEAT, NAME_CLASH, SettingRef, SettingRepeat, SubroutineRepeat, repeated_settings,
-    setting_refs, subroutines_defined_twice,
+    DISABLED_REPEAT, NAME_CLASH, Seen, SettingRef, SettingRepeat, SubroutineRepeat,
+    repeated_settings, setting_refs, subroutines_defined_twice,
 };
 use overrust_workshop::ir::{Program, Reading, Rule, Src};
 
@@ -77,19 +81,21 @@ pub(crate) fn check(
     let warn = stage != Stage::Compiled;
     for r in subroutines_defined_twice(rules) {
         let places = [rules[r.again].origin, Some(rule_at(r.again))];
-        if r.enabled || (warn && !at.allowed(allows, DISABLED_REPEAT, &places)) {
+        let said = match r.seen {
+            Seen::Refused => true,
+            Seen::Imported => false,
+            Seen::Untried => warn && !at.allowed(allows, DISABLED_REPEAT, &places),
+        };
+        if said {
             diags.push(at.subroutine(&r));
         }
     }
     for r in repeated_settings(&setting_refs(prog, rules, reading)) {
-        let code = match (r.same, r.enabled) {
-            (true, true) => {
-                diags.push(at.setting(&r));
-                continue;
-            }
-            (true, false) => DISABLED_REPEAT,
-            (false, _) => NAME_CLASH,
-        };
+        if r.seen == Seen::Refused {
+            diags.push(at.setting(&r));
+            continue;
+        }
+        let code = if r.same { DISABLED_REPEAT } else { NAME_CLASH };
         let places = [rules[r.again.rule].origin, Some(at.place(&r.again))];
         if warn && !at.allowed(allows, code, &places) {
             diags.push(if r.same {
@@ -112,7 +118,7 @@ struct Places<'a> {
 
 impl Places<'_> {
     /// E0506 for a subroutine that rule `again` defines after rule
-    /// `first`; W0513 when either rule is disabled.
+    /// `first`; W0513 when `again` is disabled.
     fn subroutine(&self, r: &SubroutineRepeat) -> Diagnostic {
         let (first, again) = (r.first, r.again);
         let name = self
@@ -126,7 +132,7 @@ impl Places<'_> {
             self.rules[first].name, self.rules[again].name
         );
         let at = (self.rule_at)(again);
-        let mut d = if r.enabled {
+        let mut d = if r.seen == Seen::Refused {
             Diagnostic::error("E0506", message, at).with_help(format!(
                 "the game refuses the text at import (\"{SUBROUTINE_REFUSAL}\", seen 2026-12-17): keep one rule for the subroutine"
             ))
@@ -134,6 +140,7 @@ impl Places<'_> {
             self.unmeasured(
                 Diagnostic::warning(DISABLED_REPEAT, message, at),
                 SUBROUTINE_REFUSAL,
+                "imported a disabled rule followed by the enabled one (seen 2026-12-21)",
                 "keep one rule for the subroutine, or delete the disabled one",
             )
         }
@@ -163,10 +170,15 @@ impl Places<'_> {
             }
         };
         let at = self.place(&r.again);
-        let mut d = if r.enabled {
+        let mut d = if r.seen == Seen::Refused {
+            let seen = if r.again.kind.enabled() {
+                "seen 2026-12-17"
+            } else {
+                "seen 2026-12-21 of a disabled action: disabling it is not enough"
+            };
             self.pair(Diagnostic::error("E0507", message, at), r, "written")
                 .with_help(format!(
-                    "the game refuses the text at import (\"{SETTING_REFUSAL}\", seen 2026-12-17)"
+                    "the game refuses the text at import (\"{SETTING_REFUSAL}\", {seen})"
                 ))
                 .with_help(fix)
         } else {
@@ -175,7 +187,12 @@ impl Places<'_> {
                 r,
                 "written",
             );
-            self.unmeasured(d, SETTING_REFUSAL, fix)
+            self.unmeasured(
+                d,
+                SETTING_REFUSAL,
+                "refused an action followed by a disabled action of the same rule (seen 2026-12-21)",
+                fix,
+            )
         };
         for (span, call) in inlined_at(self.prog, r.again.src) {
             d = d.with_secondary(span, call);
@@ -211,11 +228,12 @@ impl Places<'_> {
         d
     }
 
-    /// W0513's notes: what was seen, and that this was not; then `fix`.
-    fn unmeasured(&self, d: Diagnostic, refusal: &str, fix: &str) -> Diagnostic {
+    /// W0513's notes: what was seen (of enabled places, and `disabled` of
+    /// one form with a disabled place), and that this was not; then `fix`.
+    fn unmeasured(&self, d: Diagnostic, refusal: &str, disabled: &str, fix: &str) -> Diagnostic {
         let d = d
             .with_note(format!(
-                "the game refused this at import when both places were enabled (\"{refusal}\", seen 2026-12-17); here one is disabled, which was never tried: the game may refuse the text"
+                "the game refused this at import when both places were enabled (\"{refusal}\", seen 2026-12-17), and {disabled}; this form, with a disabled place, was never tried: the game may refuse the text"
             ))
             .with_help(fix);
         if self.stage == Stage::Source {

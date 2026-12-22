@@ -259,6 +259,18 @@ pub fn setting_values() -> &'static [ValueId] {
     V.get_or_init(|| ids_of(SETTING_VALUES))
 }
 
+/// What the game did with a text that has something twice, by which of the
+/// two places are enabled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// It refused the text at import.
+    Refused,
+    /// It imported the text and used the enabled place.
+    Imported,
+    /// This form was never tried.
+    Untried,
+}
+
 /// A later rule that defines a subroutine an earlier rule defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SubroutineRepeat {
@@ -266,29 +278,35 @@ pub struct SubroutineRepeat {
     /// The earlier rule and the later one, by index into the rules.
     pub first: usize,
     pub again: usize,
-    /// Both rules are enabled. The game refuses that at import ("Multiple
-    /// rules define the same subroutine", sitting 2026-12-17, game
-    /// 2.26.0.1 - 156318.1); a pair with a disabled rule was never tried.
-    pub enabled: bool,
+    /// Two enabled rules are refused at import ("Multiple rules define the
+    /// same subroutine", sitting 2026-12-17, game 2.26.0.1 - 156318.1). A
+    /// disabled rule and then an enabled one import, and a call runs the
+    /// enabled one (sitting 2026-12-21, the same build, paste
+    /// e00a-w0513-sub). A disabled rule that comes second was never tried.
+    pub seen: Seen,
 }
 
-/// The rules that define a subroutine again. An enabled rule is paired
-/// with the first enabled rule that defines it, when there is one; any
-/// other rule, with the first rule that defines it. So each rule after the
-/// first makes one pair, and the pairs of enabled rules are the measured
-/// refusal.
+/// The rules that define a subroutine again. Each is paired with the first
+/// enabled rule before it that defines it, when there is one, and with the
+/// first rule that defines it otherwise. So each rule after the first makes
+/// one pair, and the pairs of enabled rules are the measured refusal.
 pub fn subroutines_defined_twice(rules: &[Rule]) -> Vec<SubroutineRepeat> {
     let mut first: Vec<Firsts> = vec![Firsts::default(); 256];
     let mut found = Vec::new();
     for (i, r) in rules.iter().enumerate() {
         if let EventHeader::Subroutine(sub) = r.event {
             let at = &mut first[usize::from(sub.0)];
-            if let Some((first, enabled)) = at.pair(i, !r.disabled) {
+            if let Some(first) = at.pair(i, !r.disabled) {
+                let seen = match (rules[first].disabled, r.disabled) {
+                    (false, false) => Seen::Refused,
+                    (true, false) => Seen::Imported,
+                    (_, true) => Seen::Untried,
+                };
                 found.push(SubroutineRepeat {
                     sub,
                     first,
                     again: i,
-                    enabled,
+                    seen,
                 });
             }
         }
@@ -304,19 +322,35 @@ struct Firsts {
 }
 
 impl Firsts {
-    /// Records place `i` and gives the earlier place it repeats, if any,
-    /// with whether both are enabled.
-    fn pair(&mut self, i: usize, enabled: bool) -> Option<(usize, bool)> {
-        let found = match (enabled, self.enabled, self.any) {
-            (true, Some(f), _) => Some((f, true)),
-            (_, _, Some(f)) => Some((f, false)),
-            (_, _, None) => None,
-        };
+    /// Records place `i` and gives the earlier place it repeats, if any:
+    /// the first enabled one, else the first.
+    fn pair(&mut self, i: usize, enabled: bool) -> Option<usize> {
+        let found = self.enabled.or(self.any);
         self.any.get_or_insert(i);
         if enabled {
             self.enabled.get_or_insert(i);
         }
         found
+    }
+}
+
+/// What a place that writes a setting is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceKind {
+    /// An enabled action of an enabled rule.
+    Action,
+    /// An enabled condition of an enabled rule.
+    Condition,
+    /// A disabled action of an enabled rule.
+    DisabledAction,
+    /// A disabled condition, or anything in a disabled rule.
+    Disabled,
+}
+
+impl PlaceKind {
+    /// Whether its rule and its action or condition are enabled.
+    pub fn enabled(self) -> bool {
+        matches!(self, PlaceKind::Action | PlaceKind::Condition)
     }
 }
 
@@ -334,9 +368,7 @@ pub struct SettingRef {
     /// Two places with the same write the same setting (whatever their
     /// default, range or sort order).
     pub identity: String,
-    /// Whether the place is enabled: its rule, its action (and the blocks
-    /// around it) or its condition.
-    pub enabled: bool,
+    pub kind: PlaceKind,
 }
 
 /// A name as the game compares Workshop settings' names: "ignoring case
@@ -361,8 +393,12 @@ pub struct SettingRepeat {
     pub first: SettingRef,
     pub again: SettingRef,
     pub same: bool,
-    /// Both places are enabled: the refusal measured is of enabled code.
-    pub enabled: bool,
+    /// The same setting at two enabled places is refused (above), and so is
+    /// an action and then a disabled action of the same rule (sitting
+    /// 2026-12-21, game 2.26.0.1 - 156318.1, paste e00b-w0513-set). Other
+    /// forms with a disabled place, and two settings named alike, were
+    /// never tried.
+    pub seen: Seen,
 }
 
 /// At most this many places are listed: a program over it repeats a
@@ -374,7 +410,7 @@ const MOST_PLACES: usize = 10_000;
 /// [`Reading`]), the disabled conditions and the statements the reader
 /// dropped, which the text has too, are counted as well. Disabled rules,
 /// conditions and actions are listed, marked as such
-/// ([`SettingRef::enabled`]).
+/// ([`SettingRef::kind`]).
 pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -> Vec<SettingRef> {
     let settings = setting_values();
     if !prog
@@ -390,12 +426,17 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
         let seen = reading.and_then(|x| x.rules.get(i));
         let disabled = seen.map_or(&[][..], |s| &s.disabled_conditions[..]);
         let on = !r.disabled;
-        let conditions = r.conditions.iter().map(|&c| (c, on));
-        for (c, enabled) in conditions.chain(disabled.iter().map(|&c| (c, false))) {
+        let condition = if on {
+            PlaceKind::Condition
+        } else {
+            PlaceKind::Disabled
+        };
+        let conditions = r.conditions.iter().map(|&c| (c, condition));
+        for (c, kind) in conditions.chain(disabled.iter().map(|&c| (c, PlaceKind::Disabled))) {
             let at = Place {
                 rule: i,
                 src: Src::NONE,
-                enabled,
+                kind,
             };
             setting_refs_in(prog, &holds, c, at, &mut out);
         }
@@ -405,11 +446,12 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
             stmt_roots(&s.lost, on, &mut roots);
         }
         for (e, src, enabled) in roots {
-            let at = Place {
-                rule: i,
-                src,
-                enabled,
+            let kind = match (on, enabled) {
+                (true, true) => PlaceKind::Action,
+                (true, false) => PlaceKind::DisabledAction,
+                (false, _) => PlaceKind::Disabled,
             };
+            let at = Place { rule: i, src, kind };
             setting_refs_in(prog, &holds, e, at, &mut out);
         }
         if out.len() >= MOST_PLACES {
@@ -420,9 +462,9 @@ pub fn setting_refs(prog: &Program, rules: &[Rule], reading: Option<&Reading>) -
 }
 
 /// The places of `refs` that write a setting again ([`SettingRepeat`]),
-/// in order. An enabled place of a setting written before is paired with
-/// that setting's first enabled place, when there is one; any other place
-/// of it, with its first place. The first place of another setting whose
+/// in order. A place of a setting written before is paired with that
+/// setting's first enabled place, when there is one before it, and with its
+/// first place otherwise. The first place of another setting whose
 /// name is alike is paired with the first place of the first setting of
 /// that name.
 pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
@@ -434,22 +476,37 @@ pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
         let key = setting_name_key(&r.name);
         let firsts = by_identity.entry(&r.identity).or_default();
         let known = firsts.any.is_some();
-        let pair = match firsts.pair(i, r.enabled) {
-            Some((f, enabled)) => Some((f, true, enabled)),
-            None if !known => by_name.get(&key).map(|&f| (f, false, false)),
+        let pair = match firsts.pair(i, r.kind.enabled()) {
+            Some(f) => Some((f, true)),
+            None if !known => by_name.get(&key).map(|&f| (f, false)),
             None => None,
         };
         by_name.entry(key).or_insert(i);
-        if let Some((f, same, enabled)) = pair {
+        if let Some((f, same)) = pair {
+            let first = &refs[f];
+            let refused = same && (r.kind.enabled() || disabled_after(first, r));
+            let refused = refused && first.kind.enabled();
             found.push(SettingRepeat {
-                first: refs[f].clone(),
+                first: first.clone(),
                 again: r.clone(),
                 same,
-                enabled: enabled && same,
+                seen: if refused {
+                    Seen::Refused
+                } else {
+                    Seen::Untried
+                },
             });
         }
     }
     found
+}
+
+/// Whether `again` is a disabled action after the action `first` of the
+/// same rule: the form paste e00b-w0513-set tried.
+fn disabled_after(first: &SettingRef, again: &SettingRef) -> bool {
+    first.rule == again.rule
+        && first.kind == PlaceKind::Action
+        && again.kind == PlaceKind::DisabledAction
 }
 
 /// The warning for two different Workshop settings whose names are alike
@@ -457,8 +514,8 @@ pub fn repeated_settings(refs: &[SettingRef]) -> Vec<SettingRepeat> {
 pub const NAME_CLASH: &str = "W0512";
 
 /// The warning for a subroutine defined twice, or a setting written
-/// twice, where a place involved is disabled: the game's refusal was seen
-/// of enabled code only.
+/// twice, where a place involved is disabled and the game was not seen
+/// with that form ([`Seen::Untried`]).
 pub const DISABLED_REPEAT: &str = "W0513";
 
 /// For each expression, whether a setting is in it.
@@ -493,12 +550,12 @@ fn holds_setting(prog: &Program, settings: &[ValueId]) -> Vec<bool> {
 
 /// The settings written in `root`, each place once (an expression shared
 /// by two places of the text is written at both).
-/// Where an expression is: its rule, its statement, whether it is enabled.
+/// Where an expression is: its rule, its statement, and what it is.
 #[derive(Clone, Copy)]
 struct Place {
     rule: usize,
     src: Src,
-    enabled: bool,
+    kind: PlaceKind,
 }
 
 fn setting_refs_in(
@@ -527,7 +584,7 @@ fn setting_refs_in(
                     src: at.src,
                     name,
                     identity,
-                    enabled: at.enabled,
+                    kind: at.kind,
                 });
             }
             // Pushed in reverse, so the first argument is looked at first.
@@ -797,22 +854,19 @@ mod tests {
             disabled,
             origin: None,
         };
-        let pair = |first, again, enabled| SubroutineRepeat {
+        let pair = |first, again| SubroutineRepeat {
             sub: SubIdx(3),
             first,
             again,
-            enabled,
+            seen: Seen::Refused,
         };
         let rules = [rule("a", false), rule("b", false), rule("c", false)];
-        assert_eq!(
-            subroutines_defined_twice(&rules),
-            [pair(0, 1, true), pair(0, 2, true)]
-        );
+        assert_eq!(subroutines_defined_twice(&rules), [pair(0, 1), pair(0, 2)]);
         assert!(subroutines_defined_twice(&rules[..1]).is_empty());
     }
 
     #[test]
-    fn an_enabled_repeat_is_paired_with_the_first_enabled_rule() {
+    fn a_repeat_is_paired_with_the_first_enabled_rule() {
         let rule = |disabled: bool| Rule {
             name: "s".into(),
             event: EventHeader::Subroutine(SubIdx(0)),
@@ -822,27 +876,49 @@ mod tests {
             origin: None,
         };
         let found = subroutines_defined_twice(&[rule(true), rule(false), rule(true), rule(false)]);
-        let pairs: Vec<_> = found
-            .iter()
-            .map(|r| (r.first, r.again, r.enabled))
-            .collect();
-        assert_eq!(pairs, [(0, 1, false), (0, 2, false), (1, 3, true)]);
+        let pairs: Vec<_> = found.iter().map(|r| (r.first, r.again, r.seen)).collect();
+        assert_eq!(
+            pairs,
+            [
+                (0, 1, Seen::Imported),
+                (1, 2, Seen::Untried),
+                (1, 3, Seen::Refused)
+            ]
+        );
     }
 
     #[test]
     fn a_repeat_with_a_disabled_place_is_marked() {
-        let at = |rule: usize, enabled: bool| SettingRef {
+        use PlaceKind::{Action, Condition, Disabled, DisabledAction};
+        let at = |rule: usize, kind: PlaceKind| SettingRef {
             rule,
             src: Src::NONE,
             name: "n".into(),
             identity: "k\0c\0n".into(),
-            enabled,
+            kind,
         };
-        let rep = repeated_settings(&[at(0, false), at(1, true), at(2, true)]);
+        let rep = repeated_settings(&[at(0, Disabled), at(1, Action), at(2, Condition)]);
         let pairs: Vec<_> = rep
             .iter()
-            .map(|r| (r.first.rule, r.again.rule, r.same, r.enabled))
+            .map(|r| (r.first.rule, r.again.rule, r.same, r.seen))
             .collect();
-        assert_eq!(pairs, [(0, 1, true, false), (1, 2, true, true)]);
+        assert_eq!(
+            pairs,
+            [(0, 1, true, Seen::Untried), (1, 2, true, Seen::Refused)]
+        );
+        // With a disabled action: refused after an action of its own rule,
+        // the one form tried.
+        let seen = |first, again| repeated_settings(&[first, again])[0].seen;
+        assert_eq!(seen(at(0, Action), at(0, DisabledAction)), Seen::Refused);
+        for (first, again) in [
+            (at(0, Action), at(1, DisabledAction)),
+            (at(0, Condition), at(0, DisabledAction)),
+            (at(0, DisabledAction), at(0, Action)),
+            (at(0, DisabledAction), at(0, DisabledAction)),
+            (at(0, Action), at(0, Disabled)),
+            (at(0, Action), at(1, Disabled)),
+        ] {
+            assert_eq!(seen(first, again), Seen::Untried);
+        }
     }
 }
