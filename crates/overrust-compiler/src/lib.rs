@@ -1984,6 +1984,28 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_near_the_size_limit_is_counted_where_programs_are_weighed() {
+        let program = |actions: usize| {
+            let body = "\t\tGlobal.a = Global.a + 1;\n".repeat(actions);
+            let text = format!(
+                "variables\n{{\n\tglobal:\n\t\t0: a\n}}\n\nrule(\"r\")\n{{\n\tevent\n\t{{\n\t\t\
+                 Ongoing - Global;\n\t}}\n\n\tactions\n\t{{\n{body}\t}}\n}}\n"
+            );
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "{:?}", d.list);
+            p
+        };
+        let opts = Options {
+            goal: goal::Goal::Size,
+            ..Options::default()
+        };
+        assert_eq!(finished(&program(10), &opts, None).near_limit, 0);
+        let big = finished(&program(2000), &opts, None);
+        assert_eq!((big.fails, big.near_limit), (false, 1), "{big:?}");
+    }
+
+    #[test]
     fn a_rule_brought_near_the_size_limit_outweighs_elements() {
         // Fewer elements in all, but one rule more near the limit (W0503).
         assert_eq!(
