@@ -1344,12 +1344,14 @@ impl<'a> Lowerer<'a> {
                 } else {
                     let tmp_name = self.int.intern("__iter");
                     let t = self.new_local(tmp_name, at);
+                    self.note_local_name(var, Binding::Local(t));
                     self.write_local(t, arr);
                     self.bind(tmp_name, Binding::Local(t));
                     self.read_local(t)
                 };
                 let idx_name = self.int.intern("__i");
                 let i = self.new_local(idx_name, Type::NUMBER);
+                self.note_local_name(var, Binding::Local(i));
                 self.bind(idx_name, Binding::Local(i));
                 let start = self.b.num(0.0);
                 let count = self.sp.count_of;

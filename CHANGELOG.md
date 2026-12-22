@@ -391,6 +391,28 @@ version may change the language.
 
 ### Added: warnings
 
+* **W0109 covers a subroutine's locals, not only its parameters.** A
+  `let`, a `for` counter or a struct kept across a `wait` is a variable of
+  the subroutine, so a run that starts during the wait overwrites it, and
+  `check` said nothing. One warning for each subroutine now names every
+  parameter and local read after such a wait, the runs that overlap and a
+  way out for them. Two situations are told apart:
+  * *different players*: `#[subroutine(global)] fn mark() { let who =
+    event_player(); wait(1); kill(who); }` run by a single each-player rule
+    has one set of locals for all players. This was missed for parameters
+    too. `#[subroutine(player)]` is the cure;
+  * *the same player twice*: `#[subroutine(player)] fn pay(n: Number) {
+    wait(1); event_player().coins += n; }` run by a `died` and an
+    `elimination` rule still clashes. Read `n` before the wait, or make the
+    rules take turns.
+
+  `start_rule` beside a call, and one caller that two rules run, count too.
+  No longer reported: a parameter the wait itself reads (`wait(t)`), one
+  written again before it is read, one that is the same constant or the
+  event player in every call, and callers that are disabled, never run, or
+  whose filters exclude each other. `#[allow(W0109)]` works now: it was
+  refused (E0117). Compiled output does not change (docs/language.md,
+  Subroutines, Waits).
 * **W0114: an argument the game keeps evaluating will not update.** Where
   the value needs actions first (a `#[subroutine]`, a loop, a `let mut`,
   a call that changes a variable), it is computed once, when the action

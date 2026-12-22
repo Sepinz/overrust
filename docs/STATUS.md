@@ -659,7 +659,7 @@ on either.
   call. Recursion that needs a value after its own call saves it on a
   stack (Phase II A3); an array needed after the call
   is still an error (E0464). Two rules running a subroutine that waits
-  share its parameters (W0109), and its stack if it recurses (W0110).
+  share its parameters and locals (W0109), and its stack if it recurses (W0110).
   The stack holds 1,000 values; only simulated games check the depth
   (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01),
   and the patch notes of 2020-02-25 give a limit of 1,024. The simulator

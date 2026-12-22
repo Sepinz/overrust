@@ -13,6 +13,7 @@ pub(crate) mod facts;
 pub(crate) mod flow;
 mod loops;
 mod resources;
+mod shared;
 mod simulated;
 mod stability;
 mod vars;
@@ -23,6 +24,7 @@ use crate::sim::exec::{Ins, flatten};
 use facts::{Acts, ExprFacts, Var};
 use flow::{Graph, Time};
 
+pub use shared::{Run, Shared, shared_waits};
 pub use simulated::Simulate;
 pub use work::Stretch;
 

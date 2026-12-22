@@ -30,9 +30,9 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0114, W0512 and W0513 (E0117 otherwise). See
-[the diagnostics](diagnostics.md#static-analysis) for what each code
-means and how sure it is.
+It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0512 and W0513
+(E0117 otherwise). See [the diagnostics](diagnostics.md#static-analysis)
+for what each code means and how sure it is.
 
 `settings { ... }` is copied to the game as written, in the Workshop's own
 format. Its section, game mode, map, hero and extension names are
@@ -706,10 +706,46 @@ Use one for code that is long or called from many places.
   saved values (W0110). The game nests at least 1,001 calls (check C6,
   2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
-  are not per call: if another rule calls it during the wait, a
-  parameter read after the wait has the second caller's value (W0109).
-  A `#[subroutine(player)]` has one set per player, so only two rules of
-  the same player calling it at once clash.
+  and locals are variables of the subroutine, not of each call: if a
+  second run of it starts during the wait, what the first reads after the
+  wait is the second's (W0109). Whether two runs share them is two
+  separate questions.
+
+  *Different players.* A `#[subroutine(player)]` has one set of
+  parameters and locals for each player, and a `#[subroutine(global)]` one
+  set for the whole game. Without the word it is per player if only player
+  rules run it, and global otherwise. With one global set even a single
+  each-player rule clashes, as it runs for every player at once:
+
+  ```rust
+  #[subroutine(global)]           // W0109; (player) keeps the players apart
+  fn mark() {
+      let who = event_player();
+      wait(1);
+      small_message(who, "marked");   // the last player to call it
+  }
+  rule "Mark" on each_player(team: All, player: All) { mark(); }
+  ```
+
+  *The same player, or the game, twice at once.* A set for each player
+  does not keep two rules of one player apart, and two global rules have
+  one set between them:
+
+  ```rust
+  #[subroutine(player)]
+  fn pay(amount: Number) {        // W0109: a death during the wait of
+      wait(1);                    // "Kill" makes it pay 5, twice
+      event_player().coins += amount;
+  }
+  rule "Kill" on elimination(team: All, player: All) { pay(20); }
+  rule "Death" on died(team: All, player: All) { pay(5); }
+  ```
+
+  Read the value before the first wait, or make the callers take turns.
+  One rule never overlaps itself for one player: while it waits it is not
+  started again. An inlined function (no `#[subroutine]`) has locals of
+  its own in each rule that calls it. `start_rule` runs a subroutine
+  beside the rule that starts it, so a call of it can overlap that run.
 
 * **Names.** A `#[subroutine] fn` of the program's own is named as
   written, which must be a Workshop name (ASCII letters, digits or `_`,
