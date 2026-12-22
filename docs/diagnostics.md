@@ -483,13 +483,20 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
     not help. Read the value before the first wait, or make the callers
     take turns.
   * *read during the wait*: the condition of `wait_until`, and what an
-    action before the wait has the game go on evaluating (a chase, a text,
-    an effect, `start_facing`, `start_throttle_in_direction` and the like).
-    The re-evaluation option decides which arguments: none with `None`, nor,
-    in a text or an effect, what is in `evaluate_once(..)`.
+    action before the wait has the game go on evaluating. Many actions go
+    on reading their arguments: chases, texts, effects and icons, the
+    objective description, facing, throttle, acceleration, forced
+    position, player and barrier scaling, damage and healing modification,
+    assists, health pools, voice-line changes. The re-evaluation option
+    decides which arguments: none with `None`, or with `false` where the
+    option is a `Bool`. `evaluate_once(..)` keeps its value in a text, an
+    effect or an icon made with `create_..`; in `create_projectile_effect`,
+    `set_objective_description` and the other actions that is not known, so
+    it does not silence the warning there.
   * *not reported, by the value*: one written again after the wait before
-    it is read, one that every call sets to the same constant (or, per
-    player, to `event_player()`), and one last read before the wait.
+    it is read, unless the game goes on reading it; one that every call
+    sets to the same constant (or, per player, to `event_player()`); and
+    one last read before the wait, unless the game goes on reading it.
   * *not reported, by the runs*: one rule for one player, which is not
     started again while it waits (check T13); rules whose team, slot or
     hero filters exclude each other, for a set per player
@@ -503,12 +510,19 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   * *limit, `start_rule`*: it is taken to keep one run for each event
     player, as its description in the game suggests, and that run to go on
     when its player leaves the starting rule's filter. Neither is measured.
-  * *limit, after the end*: a chase, a facing, a throttle, a text or an
-    effect that goes on reading a local after the subroutine has ended is
-    not reported, though a later run changes what it reads. Nor is one of
-    an action without a re-evaluation option (`start_camera`,
-    `start_forcing_throttle`): whether those go on evaluating is not
-    established.
+    So even a rule for one slot can overlap a run it started: another
+    player takes the slot while the first run waits.
+  * *limit, stopped in time*: a chase that is stopped, or a text that is
+    destroyed, before the wait is still reported, though nothing reads the
+    local any more.
+  * *limit, after the end*: an action that goes on reading a local after
+    the subroutine has ended (any of those above) is not reported, though a
+    later run changes what it reads. That holds for a helper too: a
+    subroutine that starts a chase and ends, while the one that called it
+    waits, is silent. Start the chase in the subroutine that waits, or give
+    it a variable of your own. Nor is an argument of an action without a
+    re-evaluation option (`start_camera`, `start_forcing_throttle`):
+    whether those go on evaluating is not established.
   * *limit, turns*: `when` conditions and flags are not followed. Callers
     that take turns by them carry `#[allow(W0109)]` on the subroutine; on a
     rule that calls it, it does nothing.

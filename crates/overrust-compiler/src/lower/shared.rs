@@ -104,6 +104,10 @@ impl Lowerer<'_> {
         };
         let per_player = s.vars.iter().any(|v| v.0 == VarScope::Player);
         let clash = match &s.runs[..] {
+            [one] if one.one_slot() => format!(
+                "{} can overlap itself: if another player takes the slot during the wait, their run overwrites {it}",
+                self.run_name(one)
+            ),
             [one] => format!(
                 "{} runs it for several players at once: each overwrites the others'",
                 self.run_name(one)
@@ -128,17 +132,19 @@ impl Lowerer<'_> {
             "one set for the whole game"
         };
         let runs = self.run_names(&s.runs);
-        let reread = self.shared_names(fi, &s.reread);
+        let reread = match &self.shared_names(fi, &s.reread)[..] {
+            [] => "that value".to_string(),
+            names => names.join(", "),
+        };
         let help = ways_out(s, it, per_player);
         let d = self.warn(CODE, format!("`{n}` {reads}, and {clash}"), span);
         d.notes.push(format!(
             "a subroutine's parameters and locals are variables of its own, {set}, not one for each call"
         ));
         d.notes.push(format!("run by {runs}"));
-        if !reread.is_empty() {
+        if !s.reread.is_empty() {
             d.notes.push(format!(
-                "the game goes on evaluating {} during the wait, in an argument of a chase, a text, an effect or a `start_..` action before it",
-                reread.join(", ")
+                "the game goes on evaluating {reread} during the wait, for an action before it that goes on reading its arguments (a chase, a text, an effect, a `start_..` action)"
             ));
         }
         d.help.extend(help);
@@ -228,7 +234,7 @@ fn ways_out(s: &Shared, it: &str, per_player: bool) -> Vec<String> {
         ));
     }
     if !s.reread.is_empty() {
-        out.push("where the action need not follow a change, give it the re-evaluation option `None` (or `false`), or in a text or an effect wrap the argument in `evaluate_once(..)`".to_string());
+        out.push("where the action need not follow a change, give it the re-evaluation option `None` (`false` where the option is a `Bool`), or in a text, an effect or an icon made with `create_..` (not `create_projectile_effect`) wrap the argument in `evaluate_once(..)`".to_string());
     }
     let flag = if per_player {
         "a player variable"

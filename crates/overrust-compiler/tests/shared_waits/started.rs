@@ -62,5 +62,9 @@ fn a_slots_started_run_outlives_its_player() {
             wait(0.5);
             create_dummy_bot(Hero::Ana, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));
         }";
-    goes_wrong(run_scripted(src), src, &["kept"]);
+    let d = goes_wrong(run_scripted(src), src, &["kept"]);
+    assert_eq!(
+        d.message,
+        "`slow` reads `kept` after a wait, and `start_rule(slow, ..)` in rule \"slot\" can overlap itself: if another player takes the slot during the wait, their run overwrites it"
+    );
 }

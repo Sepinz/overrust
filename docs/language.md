@@ -750,13 +750,18 @@ Use one for code that is long or called from many places.
   beside the rule that starts it, so a call of it can overlap that run.
 
   What the game goes on evaluating counts as read during the wait: a
-  `wait_until` condition, and the arguments of a chase, a facing, a
-  throttle, a text or an effect that its re-evaluation option names (none
-  with `None`).
+  `wait_until` condition, and the arguments that the re-evaluation option of
+  an action before the wait names. Many actions go on reading their
+  arguments: chases, texts, effects, facing, throttle, acceleration, forced
+  position, scaling, damage and healing modification, voice-line changes.
+  The option `None` (`false` where it is a `Bool`) reads nothing again.
 
   W0109 has limits. If one of those goes on reading a local after the
   subroutine has ended, a later run changes what it reads, and nothing
-  warns: give it a variable of your own, or `None`. That `start_rule` keeps
+  warns; nor if a helper subroutine starts a chase and ends while its caller
+  waits. Give it a variable of your own, or `None`. A chase stopped, or a
+  text destroyed, before the wait still warns, though nothing goes wrong.
+  That `start_rule` keeps
   one run for each player, and that the run goes on when its player leaves
   the starting rule's filter, is assumed, not measured. That a team move
   ends a rule's run before it starts the rule again was seen once in game

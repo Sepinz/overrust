@@ -408,15 +408,17 @@ version may change the language.
 
   `start_rule` beside a call, and one caller that two rules run, count too.
   So does a local the game reads during the wait: in a `wait_until`
-  condition, or in an argument a chase, a facing, a throttle, a text or an
-  effect goes on evaluating by its re-evaluation option.
+  condition, or for an action that goes on reading its arguments by its
+  re-evaluation option (chases, texts, effects, facing, throttle,
+  acceleration, scaling, damage and healing modification and others).
   No longer reported: a parameter the wait itself reads (`wait(t)`), one
   written again before it is read, one that is the same constant or the
   event player in every call, and callers that are disabled, never run, or
   whose filters exclude each other. `#[allow(W0109)]` on the subroutine
-  works now: it was refused (E0117). Limits: what such a chase, facing,
-  throttle, text or effect reads after the subroutine has ended is not
-  reported, and that `start_rule` keeps one run for each player is assumed,
+  works now: it was refused (E0117). Limits: what such an action
+  reads after the subroutine has ended is not reported, also where a helper
+  starts it and its caller waits; one stopped before the wait still warns;
+  and that `start_rule` keeps one run for each player is assumed,
   not measured. Compiled output does not change (docs/language.md,
   Subroutines, Waits).
 * **`overrust --explain` shows a note's list as a list**, not run together

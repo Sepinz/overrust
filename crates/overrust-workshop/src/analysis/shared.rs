@@ -14,8 +14,8 @@
 //! * So is one the game reads by itself during the wait: in the condition
 //!   of `Wait Until`, or in an argument that an action before the wait has
 //!   it go on evaluating (a chase, a text, an effect, `Start Facing`,
-//!   `Start Throttle In Direction` and the like, by their re-evaluation
-//!   option). The compiler says which arguments those are, as for W0114.
+//!   a damage modification and the like, by their re-evaluation option).
+//!   The compiler says which arguments those are, as for W0114.
 //!   That a stop may come before the wait is not looked at, nor what is
 //!   read again after the body has ended.
 //! * One every write sets to the same constant is not held, nor is one of
@@ -109,21 +109,39 @@ pub struct Run {
     pub rule: usize,
     /// The subroutine a `Start Rule` starts.
     pub started: Option<usize>,
-    who: Vec<Who>,
+    /// The filters of the rules it comes from.
+    from: Vec<Who>,
 }
 
 impl Run {
+    /// The players it may be running for: any, for one that `Start Rule`
+    /// made for a player.
+    fn who(&self) -> Vec<Who> {
+        let started = self.started.is_some();
+        (self.from.iter())
+            .map(|w| if started { w.started() } else { w.clone() })
+            .collect()
+    }
+
     /// It overlaps itself: it runs for several players at once.
     fn many(&self) -> bool {
-        self.who.len() > 1 || self.who.iter().any(Who::many)
+        let who = self.who();
+        who.len() > 1 || who.iter().any(Who::many)
+    }
+
+    /// Whether it is started for the player of one slot only, so that it
+    /// overlaps itself only when the slot changes hands.
+    pub fn one_slot(&self) -> bool {
+        matches!(&self.from[..], [w @ Who::Players { .. }] if !w.many())
     }
 
     fn meets(&self, other: &Run) -> bool {
-        (self.who.iter()).any(|x| other.who.iter().any(|y| x.meets(y)))
+        let theirs = other.who();
+        self.who().iter().any(|x| theirs.iter().any(|y| x.meets(y)))
     }
 
     fn players_only(&self) -> bool {
-        !self.who.contains(&Who::Global)
+        !self.from.contains(&Who::Global)
     }
 }
 
@@ -357,9 +375,11 @@ impl<'p> Bodies<'p> {
         held
     }
 
-    /// The variables the game goes on reading once `i` has run. A text or an
-    /// effect keeps what `Evaluate Once` gave as it was created (seen in
-    /// game); that a chase or a `Start ..` action does is not known.
+    /// The variables the game goes on reading once `i` has run. A text, an
+    /// effect or an icon that a creation action of `sim/reeval.rs` makes
+    /// keeps what `Evaluate Once` gave then (seen in game). That any other
+    /// action does is not known: a chase, a `Start ..` action, `Set
+    /// Objective Description`, `Create Projectile Effect`.
     fn read_again(&self, i: &Ins<'_>) -> Vec<Var> {
         let mut out = Vec::new();
         let Ins::Act { id, args } = *i else {
@@ -552,7 +572,7 @@ impl<'p> Bodies<'p> {
                 let run = Run {
                     rule: i,
                     started: None,
-                    who: vec![who],
+                    from: vec![who],
                 };
                 out.push((run, self.reach(i)));
             }
@@ -568,15 +588,14 @@ impl<'p> Bodies<'p> {
                         let run = Run {
                             rule: by,
                             started: Some(sub),
-                            who: Vec::new(),
+                            from: Vec::new(),
                         };
                         out.push((run, self.reach(sub)));
                         out.len() - 1
                     });
-                    let who: Vec<Who> = out[k].0.who.iter().map(Who::started).collect();
-                    for w in who {
-                        if !out[at].0.who.contains(&w) {
-                            out[at].0.who.push(w);
+                    for w in out[k].0.from.clone() {
+                        if !out[at].0.from.contains(&w) {
+                            out[at].0.from.push(w);
                             changed = true;
                         }
                     }
