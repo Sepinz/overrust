@@ -154,6 +154,19 @@ impl Lowerer<'_> {
     }
 
     fn expr_waits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        // An action is the same called as `wait(1)` or as `(1).wait()`.
+        let action = match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Name(i) => Some(i.sym),
+                _ => None,
+            },
+            ExprKind::MethodCall { method, .. } => Some(method.sym),
+            _ => None,
+        };
+        if action.is_some_and(|a| matches!(self.name(a), "wait" | "wait_until" | "call_subroutine"))
+        {
+            return true;
+        }
         let fis = self.user_callees(e);
         if !fis.is_empty() {
             return fis.into_iter().any(|fi| {
@@ -168,15 +181,7 @@ impl Lowerer<'_> {
                         .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)))
             });
         }
-        match &self.ast.expr(e).kind {
-            ExprKind::Call { callee, .. } => {
-                matches!(
-                    &self.ast.expr(*callee).kind,
-                    ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
-                ) || self.is_closure_call(e)
-            }
-            _ => false,
-        }
+        self.is_closure_call(e)
     }
 
     /// Whether running `b` may change the variable `sym` names: it assigns

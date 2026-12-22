@@ -251,6 +251,29 @@ rule "other" {
 "#);
 }
 
+/// The same when the wait is written as a method, `(0.1).wait()`.
+#[test]
+fn for_over_a_global_ignores_changes_made_while_a_method_waits() {
+    run(r#"
+global arr: Array<Number> = [];
+rule "t" {
+    arr = [1, 2, 3];
+    c = 0;
+    for x in arr {
+        (0.1).wait();
+        c += 1;
+    }
+    check(c == 3, "visited the elements the loop started with");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+rule "other" {
+    wait(0.15);
+    arr.push(9);
+    arr.push(9);
+}
+"#);
+}
+
 /// The same for an array of structs, which is one Workshop array per field.
 #[test]
 fn for_over_a_global_struct_array_ignores_changes_made_while_it_waits() {
