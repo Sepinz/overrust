@@ -8,10 +8,16 @@
 //! rests on (`docs/fidelity.md` where an entry is named):
 //!
 //! * A variable is **held** when some path reads it after a wait and does
-//!   not write it in between. The condition of `Wait Until` counts as read
-//!   after it: it is evaluated while the wait lasts. Between two actions
-//!   with no wait no other rule runs (`sched.no-interleaving`, measured),
-//!   so nothing else needs care.
+//!   not write it in between. Between two actions with no wait no other
+//!   rule runs (`sched.no-interleaving`, measured), so nothing else needs
+//!   care.
+//! * So is one the game reads by itself during the wait: in the condition
+//!   of `Wait Until`, or in an argument that an action before the wait has
+//!   it go on evaluating (a chase, a text, an effect, `Start Facing`,
+//!   `Start Throttle In Direction` and the like, by their re-evaluation
+//!   option). The compiler says which arguments those are, as for W0114.
+//!   That a stop may come before the wait is not looked at, nor what is
+//!   read again after the body has ended.
 //! * One every write sets to the same constant is not held, nor is one of
 //!   a player's set that always holds the event player.
 //! * A **run** of the subroutine is a rule that calls it, directly or
@@ -24,10 +30,16 @@
 //! * `Start Rule` keeps one run of its subroutine for each event player:
 //!   another start restarts it or does nothing. Taken from its description
 //!   in the game, as the simulator has it; whether the game keeps one for
-//!   each event player or one in all is not measured.
+//!   each event player or one in all is not measured. Such a run is no
+//!   instance of the rule that starts it, and nothing measured says that it
+//!   ends when its player stops matching that rule's filter: it is taken to
+//!   be any player's.
 //! * Rules whose team, slot or hero filters no player passes at once never
 //!   share a player's set: a run ends when its player stops matching
-//!   (`sched.filter-ends-instance`, measured).
+//!   (`sched.filter-ends-instance`, measured). A team move starts a rule
+//!   for any team once more, and the run before it stops, so the two do not
+//!   overlap (check E13, in game 2026-12-22: one host, one move that could
+//!   be read, a hero picked again some time before it).
 //!
 //! Conditions say nothing: they are checked when a rule starts, and a rule
 //! that has started goes on when they turn false.
@@ -36,8 +48,11 @@ use super::facts::{self, Acts, EVENT, ExprFacts, RANDOM, UNKNOWN, VARS, Var, WOR
 use super::flow::Graph;
 use crate::ir::{EventHeader, Expr, ExprId, Program, Rule, VarScope};
 use crate::sim::exec::{Ins, flatten};
-use overrust_catalog::ActionId;
+use overrust_catalog::{ActionId, catalog};
 use overrust_syntax::FxHashMap;
+
+/// Which arguments of an action the game goes on evaluating after it ran.
+pub type Reevaluated<'a> = &'a dyn Fn(ActionId, &[ExprId]) -> Vec<bool>;
 
 /// The players a rule runs for: its filters, as written in Workshop text.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -47,6 +62,17 @@ enum Who {
 }
 
 impl Who {
+    /// The players of a run that `Start Rule` made for one of these.
+    fn started(&self) -> Who {
+        match self {
+            Who::Global => Who::Global,
+            Who::Players { .. } => Who::Players {
+                team: "All".into(),
+                player: "All".into(),
+            },
+        }
+    }
+
     /// More than one player may pass (a slot holds one player of a team).
     fn many(&self) -> bool {
         match self {
@@ -108,6 +134,12 @@ pub struct Shared {
     pub rule: usize,
     /// The variables held.
     pub vars: Vec<(VarScope, u16)>,
+    /// Those of them that an action has the game go on evaluating during a
+    /// wait.
+    pub reread: Vec<(VarScope, u16)>,
+    /// Those of them that the body itself reads after a wait, or a `Wait
+    /// Until` during it.
+    pub read_after: Vec<(VarScope, u16)>,
     /// The runs that clash: one that overlaps itself, or two or more.
     pub runs: Vec<Run>,
     /// Every run is a player's, so a set for each player (which `vars` are
@@ -119,13 +151,15 @@ pub struct Shared {
 
 /// The subroutines of `rules` (whose expressions are `p`'s) that hold
 /// variables of their own which another run overwrites. `own` gives the
-/// index of the rule a variable is a local or parameter of.
+/// index of the rule a variable is a local or parameter of, `reevaluated`
+/// the arguments of an action the game goes on evaluating.
 pub fn shared_waits(
     p: &Program,
     rules: &[Rule],
     own: &dyn Fn(VarScope, u16) -> Option<usize>,
+    reevaluated: Reevaluated<'_>,
 ) -> Vec<Shared> {
-    let mut bodies = Bodies::new(p, rules);
+    let mut bodies = Bodies::new(p, rules, reevaluated);
     let held = bodies.held(own);
     if held.is_empty() {
         return Vec::new();
@@ -134,20 +168,20 @@ pub fn shared_waits(
     let runs = bodies.runs(rules);
     let held = bodies.without_constants(held, &runs);
     held.into_iter()
-        .filter_map(|(rule, vars)| {
+        .filter_map(|(rule, held)| {
             let of: Vec<&Run> = (runs.iter())
                 .filter(|(_, reach)| reach[rule])
                 .map(|(r, _)| r)
                 .collect();
-            clash(rule, vars, &of)
+            clash(rule, held, &of)
         })
         .collect()
 }
 
-fn clash(rule: usize, vars: Vec<Var>, of: &[&Run]) -> Option<Shared> {
+fn clash(rule: usize, held: Vec<Held>, of: &[&Run]) -> Option<Shared> {
     let meeting = |i: usize| (0..of.len()).any(|j| j != i && of[i].meets(of[j]));
     let same_player = (0..of.len()).any(meeting);
-    let global = vars.first()?.0 == VarScope::Global;
+    let global = held.first()?.var.0 == VarScope::Global;
     let runs: Vec<Run> = if !global {
         (0..of.len())
             .filter(|&i| meeting(i))
@@ -158,17 +192,29 @@ fn clash(rule: usize, vars: Vec<Var>, of: &[&Run]) -> Option<Shared> {
     } else {
         Vec::new()
     };
+    let only = |f: fn(&Held) -> bool| held.iter().filter(|h| f(h)).map(|h| h.var).collect();
     (!runs.is_empty()).then(|| Shared {
         rule,
-        vars,
+        vars: only(|_| true),
+        reread: only(|h| h.reread),
+        read_after: only(|h| h.read_after),
         set_per_player_helps: global && runs.iter().all(Run::players_only),
         runs,
         same_player,
     })
 }
 
+/// A variable held across a wait, and by what: at least one is set.
+#[derive(Clone, Copy)]
+struct Held {
+    var: Var,
+    read_after: bool,
+    reread: bool,
+}
+
 struct Bodies<'p> {
     p: &'p Program,
+    reevaluated: Reevaluated<'p>,
     acts: &'static Acts,
     /// By rule: its actions; empty where it is disabled or not needed yet.
     ins: Vec<Vec<Ins<'p>>>,
@@ -178,9 +224,10 @@ struct Bodies<'p> {
 }
 
 impl<'p> Bodies<'p> {
-    fn new(p: &'p Program, rules: &'p [Rule]) -> Bodies<'p> {
+    fn new(p: &'p Program, rules: &'p [Rule], reevaluated: Reevaluated<'p>) -> Bodies<'p> {
         let mut b = Bodies {
             p,
+            reevaluated,
             acts: Acts::get(),
             ins: vec![Vec::new(); rules.len()],
             sub_rule: vec![None; 256],
@@ -245,7 +292,7 @@ impl<'p> Bodies<'p> {
     }
 
     /// The subroutines that hold variables of their own, and those.
-    fn held(&self, own: &dyn Fn(VarScope, u16) -> Option<usize>) -> Vec<(usize, Vec<Var>)> {
+    fn held(&self, own: &dyn Fn(VarScope, u16) -> Option<usize>) -> Vec<(usize, Vec<Held>)> {
         let waits = self.may_wait();
         let mut out = Vec::new();
         for &r in self.subs.iter().filter(|&&r| waits[r]) {
@@ -258,12 +305,12 @@ impl<'p> Bodies<'p> {
     }
 
     /// The variables of subroutine `r` (those `own` accepts) that are live
-    /// after some wait that can be reached.
-    fn held_in(&self, r: usize, waits: &[bool], own: &dyn Fn(Var) -> bool) -> Vec<Var> {
+    /// after some wait that can be reached, or read by the game during one.
+    fn held_in(&self, r: usize, waits: &[bool], own: &dyn Fn(Var) -> bool) -> Vec<Held> {
         let ins = &self.ins[r];
         let uses = self.uses(r, own);
         if uses.vars.is_empty() {
-            return uses.vars;
+            return Vec::new();
         }
         let sp = crate::Special::get();
         let truth = |e: ExprId| match self.p.expr(e) {
@@ -274,31 +321,70 @@ impl<'p> Bodies<'p> {
         let g = Graph::build(ins, self.p, &truth);
         let live = uses.live(&g);
         let reached = g.reach(0, &|_| false);
-        let mut held = vec![false; uses.vars.len()];
-        for (pc, i) in ins.iter().enumerate() {
-            let calls = self.target(i, self.acts.call).is_some_and(|t| waits[t]);
-            if !reached[pc] || !(calls || self.is_wait(i)) {
+        let waits_at = |pc: usize| {
+            let calls = self
+                .target(&ins[pc], self.acts.call)
+                .is_some_and(|t| waits[t]);
+            calls || self.is_wait(&ins[pc])
+        };
+        let mut held: Vec<Held> = (uses.vars.iter())
+            .map(|&var| Held {
+                var,
+                read_after: false,
+                reread: false,
+            })
+            .collect();
+        for pc in (0..ins.len()).filter(|&pc| reached[pc]) {
+            if waits_at(pc) {
+                for (b, h) in held.iter_mut().enumerate() {
+                    h.read_after |= g.succ[pc].iter().any(|&t| bit(&live[t as usize], b));
+                }
+            }
+            let again = self.read_again(&ins[pc]);
+            if !held.iter().any(|h| again.contains(&h.var)) {
                 continue;
             }
-            for (b, h) in held.iter_mut().enumerate() {
-                *h |= g.succ[pc].iter().any(|&t| bit(&live[t as usize], b));
-            }
-            // The condition of `Wait Until` is evaluated while it waits.
-            if let Ins::Act { id, args } = *i
-                && id == self.acts.wait_until
-                && let Some(&cond) = args.first()
-            {
-                let mut read = Vec::new();
-                facts::reads(self.p, cond, &mut read);
-                for (b, v) in uses.vars.iter().enumerate() {
-                    held[b] |= read.contains(v);
+            let from = g.reach(pc, &|_| false);
+            if (0..ins.len()).any(|to| from[to] && waits_at(to)) {
+                let own_wait = self.is_wait(&ins[pc]);
+                for h in held.iter_mut().filter(|h| again.contains(&h.var)) {
+                    h.read_after |= own_wait;
+                    h.reread |= !own_wait;
                 }
             }
         }
-        (uses.vars.iter().zip(held))
-            .filter(|(_, h)| *h)
-            .map(|(&v, _)| v)
-            .collect()
+        held.retain(|h| h.read_after || h.reread);
+        held
+    }
+
+    /// The variables the game goes on reading once `i` has run. A text or an
+    /// effect keeps what `Evaluate Once` gave as it was created (seen in
+    /// game); that a chase or a `Start ..` action does is not known.
+    fn read_again(&self, i: &Ins<'_>) -> Vec<Var> {
+        let mut out = Vec::new();
+        let Ins::Act { id, args } = *i else {
+            return out;
+        };
+        let again = (self.reevaluated)(id, args);
+        let once = (crate::sim::reeval::creation(id))
+            .and_then(|_| catalog().value_by_ident("evaluate_once"));
+        let mut todo: Vec<ExprId> = (args.iter().zip(again))
+            .filter(|(_, again)| *again)
+            .map(|(&e, _)| e)
+            .collect();
+        while let Some(e) = todo.pop() {
+            match self.p.expr(e) {
+                Expr::Value(v, _) if Some(*v) == once => {}
+                Expr::Value(_, args) => todo.extend(args.iter().copied()),
+                Expr::Global(v) => out.push((VarScope::Global, v.0)),
+                Expr::Player(of, v) => {
+                    out.push((VarScope::Player, v.0));
+                    todo.push(*of);
+                }
+                _ => {}
+            }
+        }
+        out
     }
 
     /// What each instruction of subroutine `r` reads and writes of the
@@ -385,9 +471,9 @@ impl<'p> Bodies<'p> {
     /// one value that is the same for every run on their set.
     fn without_constants(
         &self,
-        held: Vec<(usize, Vec<Var>)>,
+        held: Vec<(usize, Vec<Held>)>,
         runs: &[(Run, Vec<bool>)],
-    ) -> Vec<(usize, Vec<Var>)> {
+    ) -> Vec<(usize, Vec<Held>)> {
         // The one value written so far; `None` once there are two.
         let mut value: FxHashMap<Var, Option<ExprId>> = FxHashMap::default();
         let mut wrote = |v: Var, to: Option<ExprId>| {
@@ -422,8 +508,8 @@ impl<'p> Bodies<'p> {
             to.is_some_and(|e| self.same_for_all(&f, e, v.0))
         };
         held.into_iter()
-            .map(|(r, vars)| (r, vars.into_iter().filter(|&v| !same(v)).collect()))
-            .filter(|(_, vars): &(usize, Vec<Var>)| !vars.is_empty())
+            .map(|(r, vars)| (r, vars.into_iter().filter(|h| !same(h.var)).collect()))
+            .filter(|(_, vars): &(usize, Vec<Held>)| !vars.is_empty())
             .collect()
     }
 
@@ -471,8 +557,7 @@ impl<'p> Bodies<'p> {
                 out.push((run, self.reach(i)));
             }
         }
-        // What `Start Rule` starts runs for the event players of what
-        // starts it, and may start more.
+        // What `Start Rule` starts, which may start more.
         loop {
             let mut changed = false;
             let mut k = 0;
@@ -488,7 +573,8 @@ impl<'p> Bodies<'p> {
                         out.push((run, self.reach(sub)));
                         out.len() - 1
                     });
-                    for w in out[k].0.who.clone() {
+                    let who: Vec<Who> = out[k].0.who.iter().map(Who::started).collect();
+                    for w in who {
                         if !out[at].0.who.contains(&w) {
                             out[at].0.who.push(w);
                             changed = true;

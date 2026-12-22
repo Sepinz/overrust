@@ -3,6 +3,9 @@
 //! the simulator: one that warns must go wrong there (`bad` counts the
 //! runs that got another run's value), and one declared safe must not.
 
+mod reread;
+mod started;
+
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::{Diagnostic, Diagnostics};
@@ -43,20 +46,33 @@ struct Seen {
 }
 
 fn run_with(src: &str, opts: Options) -> Seen {
+    let cfg = Config {
+        ticks: 900,
+        bots: true,
+        event_period: 0,
+        ..Config::default()
+    };
+    run_in(src, opts, &cfg)
+}
+
+/// Runs `src` in a world that heroes, teams and bots can change in.
+fn run_scripted(src: &str) -> Seen {
+    let cfg = Config {
+        ticks: 900,
+        scripted: true,
+        event_period: 0,
+        ..Config::default()
+    };
+    run_in(src, Options::default(), &cfg)
+}
+
+fn run_in(src: &str, opts: Options, cfg: &Config) -> Seen {
     let (c, _) = compile_str("t.ovr", &format!("{HEAD}{src}"), opts);
     assert!(!c.diags.has_errors(), "{:?}\n{src}", c.diags);
     let mut d = Diagnostics::new();
     let p = parse_workshop(&c.output.unwrap(), 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
-    let o = simulate(
-        &p,
-        &Config {
-            ticks: 900,
-            bots: true,
-            event_period: 0,
-            ..Config::default()
-        },
-    );
+    let o = simulate(&p, cfg);
     let value = |name: &str| -> f64 {
         let v = o.globals.iter().find(|(n, _)| n == name);
         let v = v.unwrap_or_else(|| panic!("no global {name}"));
@@ -79,12 +95,17 @@ fn run(src: &str) -> Seen {
 /// `src` warns once, naming exactly `names`, and goes wrong when run.
 #[track_caller]
 fn hazard(src: &str, names: &[&str]) -> Diagnostic {
-    let s = run(src);
+    goes_wrong(run(src), src, names)
+}
+
+#[track_caller]
+fn goes_wrong(s: Seen, src: &str, names: &[&str]) -> Diagnostic {
     assert!(s.ran >= 2.0, "ran {} times: {src}", s.ran);
     assert!(s.bad > 0.0, "no run went wrong: {src}");
     assert_eq!(s.w0109.len(), 1, "{:?}\n{src}", s.codes);
     let d = s.w0109[0].clone();
-    let said: Vec<&str> = d.message.split('`').skip(1).step_by(2).skip(1).collect();
+    let what = d.message.split(" a wait").next().unwrap();
+    let said: Vec<&str> = what.split('`').skip(1).step_by(2).skip(1).collect();
     assert_eq!(said, names, "{}", d.message);
     d
 }
@@ -92,7 +113,11 @@ fn hazard(src: &str, names: &[&str]) -> Diagnostic {
 /// `src` does not warn, and every run gets its own values.
 #[track_caller]
 fn safe(src: &str) {
-    let s = run(src);
+    goes_right(run(src), src);
+}
+
+#[track_caller]
+fn goes_right(s: Seen, src: &str) {
     assert!(s.ran >= 1.0, "never ran: {src}");
     assert_eq!(s.bad, 0.0, "{} of {} runs went wrong: {src}", s.bad, s.ran);
     assert!(s.w0109.is_empty(), "{:?}\n{src}", s.w0109);
@@ -647,11 +672,14 @@ fn the_examples_in_the_docs() {
         assert!(!c.diags.has_errors(), "{:?}\n{src}", c.diags);
         (c.diags.list.iter()).filter(|d| d.code == "W0109").count()
     };
-    let guide = fences(include_str!("../../../docs/language.md"), "* **Waits.**");
+    let guide = fences(include_str!("../../../../docs/language.md"), "* **Waits.**");
     assert_eq!(guide.len(), 2);
     assert_eq!((warned(&guide[0]), warned(&guide[1])), (1, 1));
     assert_eq!(warned(&guide[0].replace("(global)", "(player)")), 0);
-    let codes = fences(include_str!("../../../docs/diagnostics.md"), "* **W0109**:");
+    let codes = fences(
+        include_str!("../../../../docs/diagnostics.md"),
+        "* **W0109**:",
+    );
     assert_eq!(codes.len(), 1);
     assert_eq!(warned(&codes[0]), 2);
 }

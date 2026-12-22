@@ -24,7 +24,7 @@ use crate::sim::exec::{Ins, flatten};
 use facts::{Acts, ExprFacts, Var};
 use flow::{Graph, Time};
 
-pub use shared::{Run, Shared, shared_waits};
+pub use shared::{Reevaluated, Run, Shared, shared_waits};
 pub use simulated::Simulate;
 pub use work::Stretch;
 

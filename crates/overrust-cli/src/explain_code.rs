@@ -18,7 +18,7 @@ pub(crate) fn explain(code: &str) -> Option<String> {
         .chain(note(DOC, &code))
     {
         out.push_str("\n\n");
-        out.push_str(&wrap(&plain(&text), 76));
+        out.push_str(&with_lists(&plain(&text)));
     }
     out.push_str("\n\nAll codes: docs/diagnostics.md\n");
     Some(out)
@@ -158,11 +158,24 @@ fn note(doc: &str, code: &str) -> Option<String> {
             if line.trim().is_empty() {
                 break;
             }
-            text.push(' ');
+            // An item of a list in the note starts a line of its own.
+            let start = line.trim_start().starts_with("* ");
+            text.push(if start { '\n' } else { ' ' });
             text.push_str(line.trim());
         }
     }
     found
+}
+
+/// Wraps a note, each line of `text` by itself: list items are indented.
+fn with_lists(text: &str) -> String {
+    let lines: Vec<String> = (text.lines())
+        .map(|l| match l.strip_prefix("* ") {
+            Some(item) => format!("  * {}", wrap(item, 72).replace('\n', "\n    ")),
+            None => wrap(l, 76),
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// Markdown links as their text and target: `[the note](design/x.md)`
@@ -306,6 +319,22 @@ mod tests {
             }
         }
         assert!(n >= 10, "{n}");
+    }
+
+    #[test]
+    fn a_note_with_a_list_is_shown_whole() {
+        let t = explain("W0109").unwrap();
+        assert!(t.contains("\n  * *different players*"), "{t}");
+        assert!(t.contains("\n  * *the same player"), "{t}");
+        for part in [
+            "not reported",
+            "start_rule",
+            "after the end",
+            "#[allow(W0109)]",
+        ] {
+            assert!(t.contains(part), "{part}: {t}");
+        }
+        assert!(!t.contains("```"), "{t}");
     }
 
     #[test]

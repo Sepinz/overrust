@@ -31,8 +31,10 @@ an error (E0114), so a misspelt one is not silently dropped.
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
 It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0512 and W0513
-(E0117 otherwise). See [the diagnostics](diagnostics.md#static-analysis)
-for what each code means and how sure it is.
+(E0117 otherwise). W0109 is about a subroutine, so its `allow` belongs on
+the subroutine: on a rule that calls it, it does nothing. See
+[the diagnostics](diagnostics.md#static-analysis) for what each code
+means and how sure it is.
 
 `settings { ... }` is copied to the game as written, in the Workshop's own
 format. Its section, game mode, map, hero and extension names are
@@ -746,6 +748,21 @@ Use one for code that is long or called from many places.
   started again. An inlined function (no `#[subroutine]`) has locals of
   its own in each rule that calls it. `start_rule` runs a subroutine
   beside the rule that starts it, so a call of it can overlap that run.
+
+  What the game goes on evaluating counts as read during the wait: a
+  `wait_until` condition, and the arguments of a chase, a facing, a
+  throttle, a text or an effect that its re-evaluation option names (none
+  with `None`).
+
+  W0109 has limits. If one of those goes on reading a local after the
+  subroutine has ended, a later run changes what it reads, and nothing
+  warns: give it a variable of your own, or `None`. That `start_rule` keeps
+  one run for each player, and that the run goes on when its player leaves
+  the starting rule's filter, is assumed, not measured. That a team move
+  ends a rule's run before it starts the rule again was seen once in game
+  (check E13: one host, one move). `when` conditions and flags are not
+  followed: put `#[allow(W0109)]` on a subroutine whose callers take turns
+  by them.
 
 * **Names.** A `#[subroutine] fn` of the program's own is named as
   written, which must be a Workshop name (ASCII letters, digits or `_`,

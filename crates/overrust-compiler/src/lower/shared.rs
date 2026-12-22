@@ -9,6 +9,7 @@ use super::stmt::{Place, PlaceBase};
 use super::structs::Leaf;
 use super::subcall::SUB_OWNER_BASE;
 use super::*;
+use overrust_catalog::ActionId;
 use overrust_workshop::analysis::{Run, Shared, shared_waits};
 
 pub(crate) const CODE: &str = "W0109";
@@ -69,7 +70,10 @@ impl Lowerer<'_> {
             }
             rule_of.get(fi).copied().flatten()
         };
-        for s in shared_waits(&self.b.prog, &self.rules, &own) {
+        let again = |id: ActionId, args: &[ExprId]| {
+            super::live::reevaluated(&self.b, self.cat.action(id), args)
+        };
+        for s in shared_waits(&self.b.prog, &self.rules, &own, &again) {
             let fi = rule_of.iter().position(|&r| r == Some(s.rule));
             if let Some(fi) = fi
                 && !self.shared_said.contains(&fi)
@@ -86,12 +90,17 @@ impl Lowerer<'_> {
             return;
         }
         let n = self.name(f.name.sym).to_string();
-        let names = self.shared_names(fi, s);
+        let names = self.shared_names(fi, &s.vars);
+        let when = if s.read_after.is_empty() {
+            "during"
+        } else {
+            "after"
+        };
         let it = if names.len() > 1 { "them" } else { "it" };
         let reads = if names.is_empty() {
             "uses a value it worked out before a wait".to_string()
         } else {
-            format!("reads {} after a wait", names.join(", "))
+            format!("reads {} {when} a wait", names.join(", "))
         };
         let per_player = s.vars.iter().any(|v| v.0 == VarScope::Player);
         let clash = match &s.runs[..] {
@@ -119,19 +128,26 @@ impl Lowerer<'_> {
             "one set for the whole game"
         };
         let runs = self.run_names(&s.runs);
+        let reread = self.shared_names(fi, &s.reread);
         let help = ways_out(s, it, per_player);
         let d = self.warn(CODE, format!("`{n}` {reads}, and {clash}"), span);
         d.notes.push(format!(
             "a subroutine's parameters and locals are variables of its own, {set}, not one for each call"
         ));
         d.notes.push(format!("run by {runs}"));
+        if !reread.is_empty() {
+            d.notes.push(format!(
+                "the game goes on evaluating {} during the wait, in an argument of a chase, a text, an effect or a `start_..` action before it",
+                reread.join(", ")
+            ));
+        }
         d.help.extend(help);
     }
 
-    /// The names the source gives the variables of `s`, once each: the
+    /// The names the source gives `vars`, once each: the
     /// parameters, then the locals as they are declared.
-    fn shared_names(&self, fi: usize, s: &Shared) -> Vec<String> {
-        let mut ids: Vec<u32> = (s.vars.iter())
+    fn shared_names(&self, fi: usize, vars: &[(VarScope, u16)]) -> Vec<String> {
+        let mut ids: Vec<u32> = (vars.iter())
             .map(|v| u32::from(v.1 - VIRTUAL_BASE))
             .collect();
         ids.sort_unstable();
@@ -206,9 +222,14 @@ fn ways_out(s: &Shared, it: &str, per_player: bool) -> Vec<String> {
             "every caller is a player's rule: `#[subroutine(player)]` gives each player a set of their own{still}"
         ));
     }
-    out.push(format!(
-        "read {it} before the first wait, or work {it} out again after it"
-    ));
+    if !s.read_after.is_empty() {
+        out.push(format!(
+            "read {it} before the first wait, or work {it} out again after it"
+        ));
+    }
+    if !s.reread.is_empty() {
+        out.push("where the action need not follow a change, give it the re-evaluation option `None` (or `false`), or in a text or an effect wrap the argument in `evaluate_once(..)`".to_string());
+    }
     let flag = if per_player {
         "a player variable"
     } else {

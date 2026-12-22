@@ -365,8 +365,8 @@ between waits. In JSON each one has a `"confidence"`.
 | heuristic | a pattern that is often a problem in practice, not a fact about this program | `analyze --all`; the editor as a faint hint |
 
 `#[allow(W0605)]` on a rule or function silences codes inside it; on a
-rule it takes W0503 too, on a function W0109, and on a rule or function
-W0114 (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
+rule it takes W0503 too, on the subroutine itself W0109 (on a rule that
+runs it, that does nothing), and on a rule or function W0114 (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
 
 A finding in a function is shown once, at the function's line. A label
@@ -473,14 +473,48 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   the game, or one for each player. Two runs that overlap across a wait
   share a set. The game check C5 (`verify/calls.ow`) shows it for a
   parameter; a local is the same kind of variable. The warning names every
-  value read after a wait it was kept across, and the runs that overlap:
+  value read after a wait it was kept across, or during one, and the runs
+  that overlap. In short:
   * *different players*, on one global set: `#[subroutine(global)]` run by
     one each-player rule is enough, as the rule runs for every player at
-    once. `#[subroutine(player)]` is the way out;
+    once. `#[subroutine(player)]` is the way out.
   * *the same player, or two global rules*: two rules that can both be in
     it, or a call beside a `start_rule` of it. A set for each player does
     not help. Read the value before the first wait, or make the callers
     take turns.
+  * *read during the wait*: the condition of `wait_until`, and what an
+    action before the wait has the game go on evaluating (a chase, a text,
+    an effect, `start_facing`, `start_throttle_in_direction` and the like).
+    The re-evaluation option decides which arguments: none with `None`, nor,
+    in a text or an effect, what is in `evaluate_once(..)`.
+  * *not reported, by the value*: one written again after the wait before
+    it is read, one that every call sets to the same constant (or, per
+    player, to `event_player()`), and one last read before the wait.
+  * *not reported, by the runs*: one rule for one player, which is not
+    started again while it waits (check T13); rules whose team, slot or
+    hero filters exclude each other, for a set per player
+    (`sched.filter-ends-instance` in [fidelity.md](fidelity.md)); disabled
+    rules; and subroutines nothing runs. No other rule runs between two
+    actions without a wait (`sched.no-interleaving`).
+  * *a team move* starts a rule for any team once more, and the run before
+    it stops, so the two do not overlap (check E13, 2026-12-22). That rests
+    on one host and one move that could be read, with a hero picked again
+    some time before it.
+  * *limit, `start_rule`*: it is taken to keep one run for each event
+    player, as its description in the game suggests, and that run to go on
+    when its player leaves the starting rule's filter. Neither is measured.
+  * *limit, after the end*: a chase, a facing, a throttle, a text or an
+    effect that goes on reading a local after the subroutine has ended is
+    not reported, though a later run changes what it reads. Nor is one of
+    an action without a re-evaluation option (`start_camera`,
+    `start_forcing_throttle`): whether those go on evaluating is not
+    established.
+  * *limit, turns*: `when` conditions and flags are not followed. Callers
+    that take turns by them carry `#[allow(W0109)]` on the subroutine; on a
+    rule that calls it, it does nothing.
+  * A subroutine run by both player and global rules gets W0106 instead,
+    and one of `left` rules W0112. Recursion that never waits is not a wait
+    here.
 
   ```rust
   #[subroutine(global)]
@@ -492,23 +526,6 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   rule "Kill" on elimination(team: All, player: All) { heal_late(50); }
   rule "Death" on died(team: All, player: All) { heal_late(10); }
   ```
-
-  Not reported: a value written again after the wait before it is read,
-  one that every call sets to the same constant (or, per player, to
-  `event_player()`), and a wait after the last read. Nor runs that cannot
-  overlap: one rule for one player, which is not started again while it
-  waits (check T13); rules whose team, slot or hero filters exclude each
-  other, for a set per player (`sched.filter-ends-instance` in
-  [fidelity.md](fidelity.md)); disabled rules; and subroutines nothing
-  runs. No other rule runs between two actions without a wait
-  (`sched.no-interleaving`). `start_rule` is taken to keep one run for
-  each event player, as its description in the game suggests; that is not
-  measured. The compiler does not follow `when` conditions or flags:
-  callers that take turns by them carry `#[allow(W0109)]` on the
-  subroutine. A subroutine run by both player and global rules gets W0106
-  instead, and one of `left` rules W0112. A text or effect that goes on
-  showing a local after its action ran is not looked at. Recursion that
-  never waits is not a wait here.
 * **W0110**: a recursive subroutine saves values on one stack per scope
   (one global stack, or one per player). If it waits and two rules run it
   at once, their pushes and pops interleave and each restores the
