@@ -237,6 +237,32 @@ version may change the language.
   (`array.append-past-end`), an array that is not empty compared with a
   number, Bool or Null (`compare.array-number`), and a number or other value
   given where a position is expected (`num.vector-argument`).
+* **Under `--goal size`, hoisting no longer makes a program larger.**
+  Hoisting ran before outlining and priced its moves rule by rule; a value
+  hoisted in some copies of a repeated sequence only kept outlining from
+  merging them, and 4 corpus programs (and `examples/flagship`, by 29
+  elements) were larger hoisted than with `--no-opt=hoist`. The size goal
+  now also finishes the program without hoisting, and with hoisting after
+  outlining, and keeps the smallest, unless it cannot be finished, is
+  over a hard limit, or brings one more rule near the size limit for a
+  rule (W0503). For a given set of subroutines it is never larger hoisted
+  than not; F2 still chooses its set from trials hoisted first, and only
+  the build given out weighs the three (on 600 random programs with
+  functions that left 80 up to 15 elements larger than weighing in every
+  trial would, none larger than before). The static analysis reads the
+  program hoisted first, as before, and says the same. On the 42 corpus
+  programs with rules the size
+  goal is 1,181 elements smaller (557,199 to 556,018), 29 programs change
+  and none grows, none is larger than without hoisting, and the work
+  summed over 40 programs falls 0.165% (two programs do about 0.5% more,
+  from more outlined calls). The flagship goes from 2,966 to 2,902
+  elements. Compiling at size costs, once per build where hoisting moved
+  anything, an outlining run, a hoisting run and three finishes more
+  (F2's trials add nothing): 5.4 s to 8.7 s of CPU summed over the corpus
+  programs, not from an idle machine. Default and
+  speed outputs are unchanged (docs/optimisation.md, "Hoisting is weighed
+  after outlining").
+
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
