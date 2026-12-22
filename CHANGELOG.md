@@ -288,6 +288,69 @@ version may change the language.
 * **W0609 takes the writes of `#[test]` code**: a rule waiting for a value
   only a test sets (directly or through a function it calls) was
   reported as never able to fire.
+* **W0602 follows `Skip` and `Skip If` in Workshop text.** The measure of
+  the work between two waits took both for ordinary actions, so a `Wait`
+  they go past counted as always run and a heavy loop round it was not
+  reported: a loop of 1,100 turns with `Skip If(.., 1); Wait(..);` read 7
+  units and gave no warning, where the same loop with
+  `If(..); Wait(..); End;` gives 6,052 and W0602. The jumps are now
+  followed where they land, also out of and into `If`s and loops and past
+  the end of the rule. A count known only when the rule runs may land on any
+  later action, and the heaviest case is reported, so such a rule can now
+  get a W0602 for a wait it never skips. A second `Else` in an `If` (OverPy's
+  `switch`) is followed too. Wrong in every release candidate from rc.1 to
+  rc.6, for text that has a `Skip` in it.
+* **W0602 follows every action that moves control, in OverRust and in
+  Workshop text:** also `Loop`, `Loop If`, `Break`, `Continue` and `Abort`.
+  * `Loop` is a jump to the start of the rule or subroutine. The work from
+    the last wait to it joins the work from the start to the first wait,
+    wherever it stands. The work is unbounded only where a path without a
+    wait goes round through a `Loop` again, which W0601 reports; where only
+    further turns of a `For` allow that, they bound it. rc.1 to rc.6 read
+    only a `Loop` that stood in no block.
+  * `Break` and `Continue` go to the end of their loop or its next turn.
+    `Abort` in a subroutine returns to the caller, so the work before it
+    runs on into the caller's: a `Wait` after the `Abort` no longer hides
+    it.
+  * Paths that a `Break` or an `Abort` keeps apart are no longer added
+    together, so the figure for a rule can be lower than it was. A function
+    that returns early is no longer listed as unbounded for that.
+  * A `While` with a constant condition is never entered or never ends by
+    its test, and code that no path reaches behind an unconditional jump is
+    no longer counted. A rule can so lose a warning it had for work it
+    never does.
+  * A loop of unknown length (a `For` to a variable) that leaves a rule
+    without a bound, and without a W0601, no longer hides the rest: the rule
+    is listed as unbounded, and W0602 says it does at least so much with one
+    turn of each such loop, where that is over the budget.
+* **A rule without conditions never takes `Loop If Condition Is False`** or
+  `Abort If Condition Is False`, and always takes their `True` forms, also
+  in a rule that waits: W0601 and W0602 read them so. Not inside a
+  subroutine, whose conditions are its caller's.
+* **A `For` with a step of 0 and the start before the stop has no known
+  end:** it counts up and never arrives (check F1). W0602 took it for no
+  turns at all. With the start at or past the stop it has no turn, and W0601
+  no longer reports it.
+* **W0601 reports a `For` that a `Skip` enters past its head while
+  something else writes its variable again** between its turns: such a loop
+  can run without end. It was taken for bounded.
+* **`Skip If(.., True)` and `Wait(True)` in Workshop text are read as 1 by
+  every check.** The other checks did follow skips, but took a count written
+  `True` for an unknown one that may land anywhere. They reported loops that
+  never wait (W0601) and values read after a wait (W0608) on paths no run
+  takes, or pointed W0608 at the wrong read. A text remade once a second
+  after `Wait(True)` (W0616) was only a heuristic finding. Wrong from rc.1
+  to rc.6, for text with such a count.
+* **`--goal size` no longer loses or invents warnings over its `Skip If`.**
+  After rc.6 the size goal came to write an `If` of one action as
+  `Skip If(.., True)`, so both mistakes above reached compiled programs:
+  W0602 was lost, and W0601 and W0608 were reported where the default goal
+  reports nothing (136 such findings on the 511 in-repo files, all gone).
+  **No release has this**: rc.6 and earlier do not write the `Skip If`. A
+  size build can still differ where its output does: a subroutine written
+  in place of its only call moves a finding to the action inside it, or
+  removes one that was about the call. No compiled output changes
+  (tests/analysis_skips.rs).
 * **`--experimental condition-order` changes no element and no longer
   makes `h11_arena` do more work.** It handed its 5 s profile to hoisting,
   which then took its profile-guided path even where no condition moved
