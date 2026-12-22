@@ -156,6 +156,6 @@ warning[W0109]: `slow` reads `x` after a wait, and 2 rules that run it can overl
    |
    = note: a subroutine's parameters and locals are variables of its own, one set for the whole game, not one for each call
    = note: run by rule "A" and rule "B"
-   = help: read it before the first wait, or work it out again after it
+   = help: finish with it before the first wait, or work it out again after each wait
    = help: or make the callers take turns: run it from one rule only, or let each wait until a global variable says that no other is running it; then `#[allow(W0109)]` on the subroutine silences this
 

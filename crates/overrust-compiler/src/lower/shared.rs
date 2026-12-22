@@ -230,7 +230,7 @@ fn ways_out(s: &Shared, it: &str, per_player: bool) -> Vec<String> {
     }
     if !s.read_after.is_empty() {
         out.push(format!(
-            "read {it} before the first wait, or work {it} out again after it"
+            "finish with {it} before the first wait, or work {it} out again after each wait"
         ));
     }
     if !s.reread.is_empty() {
