@@ -12,12 +12,18 @@
 //! their live ranges do not meet, and another run of the same code (a
 //! second leaver's in a `left` rule, whose locals are global variables, a
 //! second caller's in a subroutine) writes them there. But another run
-//! gets a turn only while this one waits (check A1: no action runs another
-//! rule's actions in the middle of a rule). With no wait from the loop's
+//! gets a turn only while this one waits (check A1 and ledger row
+//! `sched.no-interleaving`: no action runs another rule's actions in the
+//! middle of a rule. Read for the actions tried, Damage, Kill, Set Status,
+//! Create HUD Text, Start Rule and a bot's join and leave among them, and
+//! taken for the rest; the row holds Heal inconclusive and Damage
+//! doubtful). With no wait from the loop's
 //! start to its end, nothing but the body and the loop itself writes the
 //! counter, in any kind of rule, subroutine or inlined function. A body
 //! that may wait, calls a subroutine or calls a closure is refused
-//! ([`body_may_wait`]), also where its rule runs only once.
+//! ([`body_may_wait`]), also where its rule runs only once. A subroutine
+//! that never waits is refused with the others: that costs the elements of
+//! the read, nothing else.
 //!
 //! That is asked of the source, before the body is lowered. Should it miss
 //! a wait, the lowered body shows it, and the program is lowered again

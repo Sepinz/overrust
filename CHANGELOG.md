@@ -319,12 +319,19 @@ version may change the language.
   these, and the counter of a `for k in 0..n` whose body neither writes it
   nor may wait. (While a body waits, another run of the same `left` rule or
   subroutine may write a negative number to the variable the counter is
-  in.) Any other index keeps the Set, which costs the elements of the read. An
+  in.) A body that calls a `#[subroutine]` counts as one that may wait, also
+  when the subroutine never does. Any other index keeps the Set, which
+  costs the elements of the read. An
   unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
+  An OverPy program (`.opy`) keeps the Modify, at -1 too, as OverPy writes
+  it; under `#!disableOptimizations` OverPy writes a Set, and OverRust does
+  not yet.
 * **Fixed: `for x in arr` followed another rule's changes when its body waited
   with `(1).wait()`.** The loop runs over the array as it was when it
   started. A wait written as a method was not seen as one, so no copy was
-  made; `wait(1)` was right.
+  made; `wait(1)` was right. The same holds of `call_subroutine(s)`, and of
+  a wait in a parameter's default (`fn pause(x: Number = nap())`) or in the
+  player of `for p.i in ..`.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
