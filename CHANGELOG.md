@@ -85,7 +85,7 @@ below. How this release was checked:
   subroutine of their own. If you followed the old advice, check that mode.
   *Programs refused from now on:* those where a global rule can reach a
   `#[subroutine(player)]` that keeps a value there, also where the call is
-  never reached at run time or the value is never used. *Ways out:* write `#[subroutine]`, which keeps
+  never reached at run time or the value changes nothing. *Ways out:* write `#[subroutine]`, which keeps
   the values in global variables; or give the global rules a subroutine of
   their own; or run it from player rules only. One that keeps nothing on the
   player still compiles, and disabled rules and calls do not count. A
