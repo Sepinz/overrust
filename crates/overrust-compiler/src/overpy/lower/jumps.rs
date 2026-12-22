@@ -218,18 +218,20 @@ impl Lower<'_> {
                 None if default.is_none() => default = Some(l),
                 None => self.err("E0932", "a `switch` has one `default`", *cspan),
             }
+            let optimizations = self.optimizations;
             for (i, s) in stmts.iter().enumerate() {
                 if matches!(s.k, S::Break) {
                     // A bare `Else` jumps to the `End` of `If(True)`.
                     let els = self.sp.r#else;
                     body.push(self.action(els, vec![]));
-                    if i + 1 < stmts.len() {
-                        self.warn("W0904", "unreachable code after `break`", stmts[i + 1].span);
+                    if let Some(next) = stmts[i + 1..].iter().find(|s| !s.is_directive()) {
+                        self.warn("W0904", "unreachable code after `break`", next.span);
                     }
                     break;
                 }
                 self.stmt(s, &mut body, false);
             }
+            self.optimizations = optimizations;
         }
         // Without a default, a value with no case skips to the `End`, as
         // OverPy's table does (observed).
@@ -429,7 +431,7 @@ fn finish_pass(list: &mut Vec<Stmt>, keep: bool) {
 /// switch whose cases are all such.
 fn does_nothing(s: &ast::Stmt) -> bool {
     match &s.k {
-        S::Pass | S::Break | S::Comment(_) => true,
+        S::Pass | S::Break | S::Comment(_) | S::Optimizations(_) => true,
         S::Switch { cases, .. } => cases.iter().all(|(_, b, _)| b.iter().all(does_nothing)),
         _ => false,
     }

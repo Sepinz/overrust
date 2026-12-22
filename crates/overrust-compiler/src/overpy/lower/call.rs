@@ -82,6 +82,7 @@ fn subst_stmt(s: &ast::Stmt, map: &[(Box<str>, ast::Expr)]) -> ast::Stmt {
     let e = |x: &ast::Expr| subst_expr(x, map);
     let k = match &s.k {
         S::Expr(x) => S::Expr(e(x)),
+        S::Optimizations(on) => S::Optimizations(*on),
         S::Assign { target, op, value } => S::Assign {
             target: e(target),
             op,
