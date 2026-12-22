@@ -336,7 +336,9 @@ counter live across a recursive call in the loop is now E0464
   `If` (found in game, 2026-11-28): the statements after an `if` that
   continues move into the branches that fall through.
 * `x = x op y` (also `a[i] = a[i] + y`, and `y op x` for commutative
-  operators) is emitted as one Modify action. Not when the index is random.
+  operators) is emitted as one Modify action. Not when the index is random,
+  nor when it may be negative: at index -1 a read gives 0 and a Modify reads
+  the first element.
 * A function may end in an `if … { a } else { b }` value; such functions
   are pure and usable in conditions.
 * A player is accepted wherever a vector is expected (its position), as in

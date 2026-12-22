@@ -310,6 +310,34 @@ version may change the language.
   `--experimental pack-strings` still does, in any goal.
 ### Fixed: wrong in game
 
+* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
+  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
+  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
+  at -1 gives 0 and the write goes to element 0, so the result is
+  [5, 20, 30]. The Modify is now used only where the index is proved to be
+  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
+  these, and the counter of a `for k in 0..n` whose body neither writes it
+  nor may wait. (While a body waits, another run of the same `left` rule or
+  subroutine may write a negative number to the variable the counter is
+  in.) A body that calls a `#[subroutine]` counts as one that may wait, also
+  when the subroutine never does. Any other index keeps the Set, which
+  costs the elements of the read. An
+  unindexed `x = x + 5` and the written `arr[i] += 5` are Modifies as before.
+  An OverPy program (`.opy`) keeps the Modify, at -1 too, as OverPy writes
+  it; under `#!disableOptimizations` OverPy writes a Set, and OverRust does
+  not yet.
+* **Fixed: `for x in arr` followed another rule's changes when its body waited
+  with `(1).wait()`.** The loop runs over the array as it was when it
+  started. A wait written as a method was not seen as one, so no copy was
+  made; `wait(1)` was right. The same holds of `call_subroutine(s)`, and of
+  a wait in a parameter's default (`fn pause(x: Number = nap())`) or in the
+  player of `for p.i in ..`.
+* **Fixed: `for x in arr` ran on over what a parameter's default pushed.** With
+  `fn add(x: Number = grow())`, where `grow` pushes to `arr`, a body that
+  calls `add()` also visited the new elements. The loop now runs over a
+  copy, as when the body or a function's own statements push. For the same
+  reason `if let Some(z) = v` and `let Some(z) = v else` read `v` again after
+  a default had changed it: `z` was then the new value, or 0. It is now kept.
 * **Fixed: an array literal of structs read an earlier element after a
   later element's call.** In `arr = [P { a: k, b: 2 }, P { a: setk(7), b: 0 }]`,
   where `setk` writes `k`, `arr[0].a` was 7; it is 1, as written. An
@@ -374,11 +402,14 @@ version may change the language.
   different kinds named alike (`verify/locale/4-values.ow`, which passes
   `check` with the warning), and one kind named alike but for case or
   spacing was never tried. `#[allow(W0512)]` takes it.
-  Both refusals were seen of enabled code, so both errors need every place
-  involved enabled; a repeat with a disabled rule, action or condition is
-  **W0513**, a warning that says it was never tried (`#[allow(W0513)]`
-  takes it). OverPy projects define a subroutine again with `@Disabled`
-  (156 of the 1,972 OverPy corpus files): they warn and compile as before.
+  Two forms with disabled code were seen on 2026-12-21: a subroutine's
+  disabled rule before its enabled one imports, and is not reported; a
+  setting repeated in a disabled action after an action of the same rule is
+  refused, and is E0507. Any other repeat with a disabled rule, action or
+  condition is **W0513**, a warning that says it was never tried
+  (`#[allow(W0513)]` takes it). OverPy projects define a subroutine again
+  with `@Disabled` (156 of the 1,972 OverPy corpus files): they compile as
+  before, and warn unless the disabled definition comes first.
   Builds only looked at are not checked: a test's build, `explain`'s
   baselines, the editor's unoptimised costs, and `simulate`, `debug`,
   `trace` and the debug adapter with `--no-opt`; `compile --no-opt` is.
