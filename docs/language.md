@@ -418,7 +418,8 @@ player variable), otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
 A global rule has no player to keep them on, so one that runs a
 `#[subroutine(player)]` with a value to keep, directly or through another
-subroutine, is an error (E0504).
+subroutine, is an error (E0504). A local that compiles to no variable, such
+as one read once, is no value to keep; `compile --no-opt` makes one of it.
 A `left` rule runs a copy that keeps them in globals, whatever is set: a
 player who has left has no player variables (W0112, W0113). So do the
 initial value of a global variable and a test, which have no player.

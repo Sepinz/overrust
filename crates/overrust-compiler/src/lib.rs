@@ -583,7 +583,7 @@ fn compile_full(
     temps::locals(&mut lowered, &opts);
     timings.optimize = t.elapsed();
 
-    leftcheck::global_rules(&lowered, &mut diags);
+    leftcheck::global_rules(&lowered, opts.unshipped, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {

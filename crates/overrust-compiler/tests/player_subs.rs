@@ -114,6 +114,44 @@ fn started_and_with_a_player_rule_beside() {
 }
 
 #[test]
+fn a_recursion_is_reported_once() {
+    refused(
+        "#[subroutine(player)] fn show(n: Number) { if n > 0 { show(n - 1); seen += n; } }
+         rule \"g\" { wait(1); show(feed); }",
+        &["`show`", "\"g\""],
+    );
+}
+
+/// `explain` and `simulate --no-opt` build what is never given out: a local
+/// the real build has no variable for is one there.
+#[test]
+fn a_build_only_looked_at_is_warned() {
+    let src = "#[subroutine(player)] fn show() { let k = feed; seen = k; }
+               rule \"g\" { wait(1); show(); }";
+    gives(src, "5");
+    let build = |unshipped| {
+        let opts = Options {
+            optimize: false,
+            unshipped,
+            ..Options::default()
+        };
+        compile_str("t.ovr", &format!("{HEAD}{src}"), opts).0
+    };
+    let looked_at = build(true);
+    assert!(looked_at.output.is_some(), "{:?}", looked_at.diags);
+    assert!(looked_at.diags.list.iter().any(|d| d.code == "E0504"));
+    assert!(build(false).output.is_none(), "its output can be pasted");
+}
+
+#[test]
+fn a_disabled_call_runs_nothing() {
+    gives(
+        &format!("{SHOW}rule \"g\" {{ wait(1); #[disabled] show(); seen = 2; }}"),
+        "2",
+    );
+}
+
+#[test]
 fn what_keeps_nothing_on_the_player_runs() {
     gives(
         "#[subroutine(player)] fn show() { seen = feed; }
