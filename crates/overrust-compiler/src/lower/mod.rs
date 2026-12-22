@@ -421,6 +421,9 @@ pub struct Lowerer<'a> {
     /// A loop's body was taken not to wait and does: what was lowered by
     /// that is thrown away ([`Again::WithoutCounters`]).
     counter_waited: bool,
+    /// What a player variable was written on that is not known to be one
+    /// player ([`Self::note_target`]).
+    maybe_groups: std::collections::HashSet<ExprId>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
@@ -848,6 +851,7 @@ fn lower_by(
         all_yields: Vec::new(),
         trust_counters,
         counter_waited: false,
+        maybe_groups: Default::default(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),

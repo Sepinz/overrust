@@ -1197,8 +1197,9 @@ impl Lower<'_> {
         if let (Some(j), E::Index(..)) = (index, &base.k) {
             return self.write_nested(base, j, op, value, span, out);
         }
-        if let (Some(_), Some(op)) = (index, op)
+        if let Some(op) = op
             && !self.optimizations
+            && (index.is_some() || self.maybe_a_group(base))
             && let Some(whole) = self.written_out(target, op, value)
         {
             return self.write(target, None, whole, span, out);
@@ -1235,11 +1236,28 @@ impl Lower<'_> {
         out.push(self.action(id, args));
     }
 
-    /// `target op value` for the array element `target`, which OverPy
-    /// writes with a Set under `#!disableOptimizations` (observed), not
-    /// one Modify. They differ at index -1: a read there gives 0, a Modify
-    /// reads and writes element 0. `None` where OverPy keeps the Modify: a
-    /// random player or index, which the Set would pick twice, and `del`.
+    /// Whether `target` is a player variable of what may be more than one
+    /// player: anything but a value of the game that is one.
+    fn maybe_a_group(&mut self, target: &ast::Expr) -> bool {
+        let E::Member(who, name) = &target.k else {
+            return false;
+        };
+        if self.player(name).is_none() {
+            return false;
+        }
+        let who = self.read(who);
+        !matches!(self.b.get(who), Expr::Value(v, _) if catalog().value(*v).ret == Ty::PLAYER)
+    }
+
+    /// `target op value` for the array element, or the variable of a group,
+    /// `target`, which OverPy writes with a Set under
+    /// `#!disableOptimizations` (observed), not one Modify. They differ at
+    /// index -1 (a read there gives 0, a Modify reads and writes element 0)
+    /// and on a group (the Set gives all of them one value, the Modify adds
+    /// to each player's own). OverPy also writes the Set for the whole
+    /// variable of one player or a global, where both do the same; ours
+    /// stays the Modify. `None` where OverPy keeps the Modify: a random
+    /// player or index, which the Set would pick twice, and `del`.
     fn written_out(&mut self, target: &ast::Expr, op: &str, value: ExprId) -> Option<ExprId> {
         let sp = self.sp;
         let f = match op {

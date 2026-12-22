@@ -96,6 +96,43 @@ fn a_player_variables_element_is_written_out_too() {
     }
 }
 
+/// A whole variable of a group: the Set gives all of them one value, the
+/// Modify adds to each player's own. For one player both do the same, so
+/// the shorter Modify stays.
+#[test]
+fn a_groups_whole_variable_is_written_out_too() {
+    let form = |head: &str, line: &str| {
+        let t = ok(&format!("{head}{HEAD}{}", rule(&[line])));
+        let writes = |verb: &str| t.contains(&format!("{verb} Player Variable("));
+        assert_ne!(writes("Set"), writes("Modify"), "{line}\n{t}");
+        if writes("Set") { 'S' } else { 'M' }
+    };
+    for who in [
+        "getPlayers(Team.ALL)",
+        "getPlayers(Team.1)",
+        "getLivingPlayers(Team.2)",
+        "[p for p in getPlayers(Team.ALL) if p.isAlive()]",
+        "xs",
+        "xs[0]",
+    ] {
+        for op in [
+            "{} += 5",
+            "{}++",
+            "{} min= 5",
+            "{}.append(5)",
+            "{} = {} + 5",
+        ] {
+            let line = op.replace("{}", &format!("{who}.ps"));
+            assert_eq!(form(OFF, &line), 'S', "{line}");
+            assert_eq!(form("", &line), 'M', "{line}");
+        }
+    }
+    for who in ["hostPlayer", "random.choice(getPlayers(Team.ALL))"] {
+        let line = format!("{who}.ps += 5");
+        assert_eq!(form(OFF, &line), 'M', "{line}");
+    }
+}
+
 /// A Set would pick the element (or the player) twice.
 #[test]
 fn a_random_element_stays_one_modify() {

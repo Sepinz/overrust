@@ -298,6 +298,14 @@ variable (observed, OverPy 9.7). Where the index or the player is random,
 Modify in both, with the directive too, as a Set would pick it twice;
 `xs[i] = xs[i] op y` picks it twice as it is written.
 
+An update of a group of players, `getPlayers(Team.ALL).ps[i] += 5` or
+`getPlayers(Team.ALL).n += 5`, is also a Set under the directive, as from
+OverPy. There the two forms differ always, not only at -1: the Modify adds
+to each player's own value, the Set works out one value and gives it to all
+of them (as the simulator runs it; not checked in the game).
+`overrust migrate` writes that Set out,
+`all_players().n = (all_players() as Any).n + 5`.
+
 Where the directive holds, as in OverPy:
 
 * at file level, for the rules after it, those of included files too;
@@ -316,6 +324,12 @@ Where the directive holds, as in OverPy:
 
 Differences left:
 
+* `x += 5` on a global, or on a variable of what is known to be one player
+  (`eventPlayer.n += 5`), under the directive: OverPy writes a Set, OverRust
+  the shorter Modify. Both do the same;
+* `++` and `--` on a whole variable of a random player, with or without
+  the directive: OverPy writes a Set, which picks one player to read and
+  another to write; OverRust writes the Modify, one player;
 * `xs[i] += y` with a random index that comes out of a `macro` or is passed
   to one, with or without the directive: OverPy writes a Set, which picks one
   element to read and another to write; OverRust writes the Modify, one

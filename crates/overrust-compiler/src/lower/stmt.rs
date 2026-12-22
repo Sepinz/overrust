@@ -684,6 +684,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
+                self.note_target(pl, pt);
                 self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1014,7 +1015,9 @@ impl<'a> Lowerer<'a> {
     /// `m`.
     pub(crate) fn settle_place(&mut self, m: &mut super::order::Mark, p: &mut Place) {
         if let PlaceBase::Player(pl, v) = p.base {
-            p.base = PlaceBase::Player(self.settle(m, pl, Type::PLAYER), v);
+            let kept = self.settle(m, pl, Type::PLAYER);
+            self.same_target(pl, kept);
+            p.base = PlaceBase::Player(kept, v);
         }
         if let Some(i) = p.index {
             p.index = Some(self.settle(m, i, Type::NUMBER));
@@ -1099,13 +1102,30 @@ impl<'a> Lowerer<'a> {
         self.b.literal(opid, vi)
     }
 
+    /// Notes that a player variable is written on `pl`, of type `t`: only a
+    /// `Player` is known to be one player.
+    pub(crate) fn note_target(&mut self, pl: ExprId, t: Type) {
+        if t != Type::PLAYER {
+            self.maybe_groups.insert(pl);
+        }
+    }
+
+    /// `kept` holds what `pl` was.
+    pub(crate) fn same_target(&mut self, pl: ExprId, kept: ExprId) {
+        if self.maybe_groups.contains(&pl) {
+            self.maybe_groups.insert(kept);
+        }
+    }
+
     /// Recognises `x = x op y` (and `x = y op x` for commutative `op`), which
     /// one Modify action does with fewer elements. Only for numbers and
     /// vectors, never when the place's index is random (Set evaluates it
     /// twice, Modify once), and only when the index is proved not to be
     /// negative: at -1 a read gives 0 but a write goes to element 0, so the
     /// Set makes element 0 `0 op y`, where a Modify, which reads element 0
-    /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1).
+    /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1). And
+    /// only on what is known to be one player: a Set gives a group one
+    /// value, a Modify adds to each player's own.
     fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;
@@ -1116,6 +1136,9 @@ impl<'a> Lowerer<'a> {
             PlaceBase::Player(p, _) => Some(p),
             _ => None,
         };
+        if player.is_some_and(|p| self.maybe_groups.contains(&p)) {
+            return None;
+        }
         if place
             .index
             .into_iter()

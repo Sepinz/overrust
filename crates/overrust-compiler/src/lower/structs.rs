@@ -1515,6 +1515,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let fname = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &fname, self.span_of(*base));
+                    self.note_target(p, pt);
                     self.warn_left_var(p, *field);
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
