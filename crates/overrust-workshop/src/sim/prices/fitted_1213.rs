@@ -39,7 +39,10 @@
 //!   move between sittings is unknown;
 //! * progress bars were never measured: counted, not priced;
 //! * a condition with `Distance Between` on inputs that do not change is
-//!   charged 0, and the game charged for it ([`UNDERESTIMATE`]).
+//!   charged 0, and the game charged for it ([`UNDERESTIMATE`]);
+//! * a condition that gives a player as a point is charged every check, not
+//!   the registered on-change count, which misses it ([`CORRECTED`]). No row
+//!   of the fit has such a condition, so no price depends on it.
 
 use super::super::entity_work::{EntityKind, EntityWork};
 use super::super::work::{Class, Work};
@@ -63,9 +66,12 @@ pub const T3: f64 = 3.18;
 /// What the intervals are worth, as every report prints it.
 pub const INTERVAL: &str = "+-3.18 s.d. (t for the four sittings behind the fit) for the PRICED classes only, from the fit's covariance and a 12.4% session term; with a whole sitting left out, intervals made this way held about 90% of its readings (24 of 26)";
 
+/// What this table counts otherwise than the registered units.
+pub const CORRECTED: &str = "a condition that gives a player where a point is taken (`Distance Between(Event Player, p)`) and reads nothing else that moves: this table charges every check, as for `Position Of`, where the registered on-change counts, kept as they are for comparability, miss that the player walks";
+
 /// The work the table is known to charge too little for, after `N rules
 /// have a condition with`.
-pub const UNDERESTIMATE: &str = "`Distance Between` whose inputs count as unchanged (a player given directly counts so too, wherever they walk), so this table charges them nothing between changes; in game 50 such rules added 3.1 load, and 5.9 and 6.9 with two distances each (about 1 load per 1000 distances a second if checked every tick; three readings, not a fitted price)";
+pub const UNDERESTIMATE: &str = "`Distance Between` whose inputs count as unchanged, so this table charges them nothing between changes; in game 50 such rules added 3.1 load, and 5.9 and 6.9 with two distances each (about 1 load per 1000 distances a second if checked every tick; three readings, not a fitted price)";
 
 const N: usize = 11;
 

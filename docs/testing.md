@@ -329,7 +329,7 @@ that there is no basis for the simulator's choice, *assumed* a
 reasonable choice not checked in game. `docs/fidelity.md` lists every
 one. `--fidelity strict` fails a test that passes only by relying on
 something contradicted or unknown, so such a test cannot pass by
-accident in CI. Where the unknown is the schedule, strict mode runs the
+accident in CI. Where the doubt is the schedule, strict mode runs the
 test again under the alternatives: all rules in list order, and player
 rules before global rules, when it relied on their order
 (`sched.order-mixed`; the default, derived from Q2, resumes the waits
@@ -346,6 +346,11 @@ player's timers against a global rule's). A verdict that changes fails
 the test with the alternative named (which delay); a verdict that holds
 settles that reliance. So strict takes about three times as long for a
 test with players, even when nothing in it depends on the join tick.
+
+A rule started because a random value in its conditions was drawn again
+(`cond.random`) is never settled, so strict fails such a test: beside a
+global nothing writes the game started such a rule 0 times, and no
+alternative does that.
 
 ### What the game has confirmed
 

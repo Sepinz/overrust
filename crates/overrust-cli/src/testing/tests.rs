@@ -949,3 +949,37 @@ fn does_not_fit_is_at_the_test() {
     let start = usize::try_from(d.span.lo).unwrap();
     assert!(start >= at && start < src.len(), "{d:?}");
 }
+
+#[test]
+fn strict_fails_a_rule_started_by_drawing_a_random_value_again() {
+    // The game started such a rule 0 times (e06-assumptions.ow D2).
+    let src = "global c: Number = 0;\nglobal ran: Number = 0;\n\
+        rule \"r\" when random_integer(0, 1) + c * 0 == 1 { ran += 1; }\n\
+        #[test]\nfn runs() {\n    wait(2);\n    assert(ran > 0);\n}\n";
+    passes(src);
+    let (r, ok) = strict(src);
+    assert!(!ok, "{r}");
+    assert!(r.contains("does not know (cond.random)"), "{r}");
+}
+
+#[test]
+fn strict_still_settles_a_condition_on_time() {
+    let src = "global ran: Number = 0;\n\
+        rule \"r\" when total_time_elapsed() > 1 { ran += 1; }\n\
+        #[test]\nfn runs() {\n    wait(2);\n    assert(ran > 0);\n}\n";
+    let (r, ok) = strict(src);
+    assert!(ok, "{r}");
+    let (_, json, _) = results(src, RUN);
+    assert!(json.contains("cond.volatile"), "{json}");
+}
+
+#[test]
+fn strict_fails_a_test_that_moves_a_player_to_another_team() {
+    let src = "#[test]\nfn moves() {\n    wait(1);\n    let p = host_player();\n    \
+        move_player_to_team(p, Team::Team2, 3);\n    wait(0.1);\n    \
+        assert(p.team() == Team::Team2);\n}\n";
+    passes(src);
+    let (r, ok) = strict(src);
+    assert!(!ok, "{r}");
+    assert!(r.contains("(world.move-to-team)"), "{r}");
+}

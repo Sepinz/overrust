@@ -220,6 +220,23 @@ version may change the language.
 
 ### Fixed
 
+* **Simulator: a condition that reads a player as a point follows the
+  player.** `Distance Between(Event Player, p)` was taken as unchanged while
+  the player walked. `Has Spawned` of a player who left is False.
+* **`overrust simulate` and `overrust compare` name the rules whose event
+  never happened**, so a run that agrees because nothing ran says so (over
+  MCP, beside the JSON as a text of its own). The
+  ledger of what the simulator assumes (docs/fidelity.md) gains 30 rows.
+  `overrust test --fidelity strict` can therefore fail a test that passed
+  it before. Seven rows are newly recorded by a run, each something the
+  game does otherwise or that has not been read: `Move Player To Team`
+  (`world.move-to-team`), `Set Team Score` and `Modify Team Score`
+  (`world.team-score-actions`), `Is In Spawn Room` (`world.hero-select`), a
+  rule started by drawing a random value in its conditions again
+  (`cond.random`), appending to an element read past the end of an array
+  (`array.append-past-end`), an array that is not empty compared with a
+  number, Bool or Null (`compare.array-number`), and a number or other value
+  given where a position is expected (`num.vector-argument`).
 * **A team compared in a function or a condition reads back** (E0700).
   `fn f(t: Team) { if t == Team::Team1 { .. } }` folded to
   `If(Team 1 == Team 1)`, which `check` took but `simulate`, `cost` and
@@ -842,7 +859,7 @@ release was checked: [docs/qualification/v1.0.0-rc.5.md](docs/qualification/v1.0
   world (four players, an event every 47 ticks, no deaths) is not
   `skirmish`: `skirmish` has a death every 10 s. The other commands take it as before. With a named
   world the text header names it.
-* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. The registered work units stay the default and the official measure, and T1's criterion is unchanged.
+* **`overrust cost --prices fitted-2026-12-13`**, a refit of the fitted load table, opt-in and experimental; **it has not been validated on independent data**, and the report and the JSON (`"validated":false`) say so. A pre-registered in-game validation (2026-12-13) falsified `fitted-2026-12` for effects and beams (measured +42.65 and +44.25 against +9.83 and +9.88), destroys that find nothing (+2.33 against +8.48) and `Destroy All` in place of 8 destroys (-2.00 against -8.48); it supported an action costing about 0 beyond its values, and the HUD text, in-world text and icon prices. The refit prices create and destroy pairs by kind (HUD text, in-world text, icon, effect, beam: measured; the two halves are not separated) and a destroy action beyond the pair; progress bars are counted and not priced; the report marks entity rates outside the measured doses as extrapolated. `fitted-2026-12` gives the same figures as before and is marked superseded (`superseded_by`, `falsified` in the JSON). This is revision 2 of the refit, corrected before any release after an independent review: revision 1 weighted the rows by their measured load, which gave rows that read low more weight (a value 0.0567 and a condition value 0.192 load per 1000 a second, now 0.0597 and 0.242), and called its intervals 95%; they are now 3.18 standard deviations, for four sittings, and with a whole sitting left out such intervals held about 90% of its readings (24 of 26). The report names a known underestimate: rules with a condition on `Distance Between` whose inputs count as unchanged are charged nothing, and the game charged for them. It charges every check of a condition that gives a player as a point (`Distance Between(Event Player, p)`), which the registered on-change counts miss; those stay as they are (`cond.unchanged` in docs/fidelity.md). The registered work units stay the default and the official measure, and T1's criterion is unchanged.
 * `overrust cost --prices fitted-2026-12` prices the simulated work in load units (`Server Load Average`) from a fitted, versioned table (cost-model audit, 2026-12-13), with an interval from the fit's covariance and a session term; the JSON gains `load_estimate` only with the flag. Work the table cannot price is counted and reported as not priced, never as 0; actions, condition checks, calls, `Start Rule` and reevaluation are reported as assumed 0. `--prices registered` is the default and changes nothing; the tick budget stays in the registered units. Each class is marked measured (a direct probe), inferred (fitted from mixed rows, or derived) or unmeasured (assumed 0 or not priced), in the text and as `basis` in the JSON. The fitted load figure is an experimental secondary metric only: the registered work units stay the official measure for Phase III, T1's registered work criterion is unchanged, and nothing in the M1/T1 results changes.
 
 ### Other fixes

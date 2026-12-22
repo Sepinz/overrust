@@ -198,6 +198,28 @@ fn simulate_takes_a_scenario_and_json() {
     assert!(err || text.contains("one world"), "{text}");
 }
 
+/// The note on rules that never ran is a text of its own, so the first one
+/// is the JSON and nothing else.
+#[test]
+fn simulate_json_stays_json_beside_a_note() {
+    let mut a = Agent::start();
+    let src = quote(
+        "global n: Number = 0;\nrule \"left\" on player_left_match(team: All, player: All) { n += 1; }\n",
+    );
+    let r = a.ask(
+        "tools/call",
+        &format!(
+            r#"{{"name":"overrust_simulate","arguments":{{"source":{src},"json":true,"seconds":1}}}}"#
+        ),
+    );
+    let content = r.at(&["result", "content"]).as_arr();
+    let text = |k: usize| content[k].get("text").as_str().unwrap();
+    assert_eq!(content.len(), 2, "{r}");
+    let j = parse(text(0).trim()).expect("the whole first text is JSON");
+    assert_eq!(j.get("schema").as_u32(), Some(2));
+    assert!(text(1).contains("never happened"), "{}", text(1));
+}
+
 #[test]
 fn an_agent_debugs_a_test() {
     let mut a = Agent::start();
