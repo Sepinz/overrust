@@ -261,6 +261,21 @@ mutant run again.
 Not mutated in that run: `stitch.rs`'s allocation, initial-value moving
 and subroutine renumbering; the workspace tests were not run per mutant.
 
+## Open correctness work after 1.0.0-rc.7
+
+Accepted for rc.7 by the owner on 2026-12-22 as documented limits, to be
+followed up in Phase III. Both give a wrong result without a message; what is
+said of values is the simulator's, not read in game.
+
+| Id | Fault | Done when | State |
+|---|---|---|---|
+| C7-1 | A subroutine that a global rule runs, directly, with `start_rule` or through others, reads 0 where it uses `event_player()` or another event value itself, or a `player` variable by its bare name; a write to one is lost. E0504 covers only what the compiler keeps on the player, and event values in the rule itself. | each such use is refused or warned of, naming the rule; no new report where no global rule reaches it, or the rule or call is disabled; refused programs and ways out are documented | open |
+| C7-2 | Runs of one subroutine that overlap across a wait share its parameters and locals, and W0106 and W0109 name only some: 672 of 6,000 made-up programs, written to provoke it, went wrong with no warning. | the 672 are sorted by cause; each cause is warned of or documented with a reason; false warnings are counted on the repository's programs and do not grow without one | open |
+
+Also before a release from `phase3/dev`: `overrust.lock` written whole
+(`9207c96e`) has run on Windows and Linux only and still needs its macOS run.
+It is not in rc.7.
+
 ## In-game questions G1 to G10: answered 2026-12-12
 
 Game 2.26.0.0 (build 155905.1); `outline.ow` of `phase3/bench`, 21 of 21
