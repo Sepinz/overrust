@@ -161,7 +161,7 @@ registry! {
         "numerics.ow N12 (2026-12-09, again 2026-12-10): `arr[-1]` read 0 (reads out of range are 0: check A6)",
         "a negative index read 0";
     ARRAY_NEGATIVE_WRITE = "array.negative-write", Measured,
-        "arrays.ow Q8a (2026-12-13, game 2.26.0.0 - 155905.1, run 15): `a = [10, 20, 30]; a[-1] = 7` gave [7, 20, 30], length 3. A Set was read; a Modify at -1 is taken the same way. (A read at -1 is 0: `array.negative-index`)",
+        "arrays.ow Q8a (2026-12-13, game 2.26.0.0 - 155905.1, run 15): `a = [10, 20, 30]; a[-1] = 7` gave [7, 20, 30], length 3. A Set was read; a Modify at -1 reads and writes element 0: `a[-1] += 5` left 15 (e06-assumptions.ow A1, 2026-12-21, game 2.26.0.1 - 156318.1; read for Add on a global variable, the other operations are taken the same way). (A read at -1 is 0: `array.negative-index`)",
         "a write at index -1 wrote element 0";
     ARRAY_NEGATIVE_WRITE_OTHER = "array.negative-write-other", Unknown,
         "arrays.ow Q8a (2026-12-13, game 2.26.0.0 - 155905.1) tried -1 only",

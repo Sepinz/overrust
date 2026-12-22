@@ -114,6 +114,12 @@ pub struct Options {
     /// Records what `overrust stats --by-function` needs ([`Compilation::account`]);
     /// nothing it records changes the output.
     pub account: bool,
+    /// A build only looked at, never given out (`explain`'s baselines, the
+    /// editor's unoptimised costs, `simulate` and `explain` with `--no-opt`): a value kept on
+    /// an event player there is none of is a warning in it
+    /// ([`leftcheck::global_rules`]), since the build given out may have no
+    /// variable for it. `compile --no-opt` is given out.
+    pub unshipped: bool,
 }
 
 impl Default for Options {
@@ -140,6 +146,7 @@ impl Default for Options {
             allow_scripts: false,
             allow_hooks: false,
             account: false,
+            unshipped: false,
         }
     }
 }
@@ -553,6 +560,7 @@ fn compile_full(
     }
     timings.optimize = t.elapsed();
 
+    leftcheck::global_rules(&lowered, &opts, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {
@@ -785,6 +793,8 @@ fn onto_mode(
 /// final IR catches any that reach a global rule another way.
 fn check_event_values(lowered: &lower::Lowered, diags: &mut Diagnostics) {
     use overrust_workshop::check::event_values_in_global_rule;
+    // Said already, perhaps as a warning (`leftcheck::global_rules`, in a
+    // build only looked at): an error here would fail that build.
     if diags.list.iter().any(|d| d.code == "E0504") {
         return;
     }

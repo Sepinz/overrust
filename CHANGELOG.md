@@ -5,6 +5,122 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [1.0.0-rc.7] - 2026-12-22
+
+A corrective release for 1.0.0-rc.6: four kinds of program that gave a wrong
+result without a warning, `#!disableOptimizations` followed in `.opy`
+programs as OverPy follows it, and `analyze --deny`. It is built from
+1.0.0-rc.6 (`v1.0.0-rc.6`) with these corrections only; no other Phase III
+development is in it. Compile and paste a mode again if it
+
+* updates an array element whose index can be -1 (often from `index_of`
+  finding nothing),
+* calls a function with a default parameter that writes a variable or waits,
+* has a `for x in arr` whose body waits with `(1).wait()` or calls
+  `call_subroutine(..)`,
+* assigns to a variable of a group of players from its own old value,
+* has a global rule that runs a `#[subroutine(player)]` (it may now be
+  refused, with E0504), or
+* is an `.opy` program with `#!disableOptimizations`.
+
+A CI check that uses `analyze --deny` may start to fail: read its entry
+below. How this release was checked:
+[docs/qualification/v1.0.0-rc.7.md](docs/qualification/v1.0.0-rc.7.md).
+
+### Fixed: wrong in game
+
+* **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
+  `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
+  game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
+  at -1 gives 0 and the write goes to element 0, so the result is
+  [5, 20, 30]. The Modify is now used only where the index is proved to be
+  0 or more: a literal, `len()`, `abs`, `max(i, 0)`, sums and products of
+  these, and the counter of a `for k in 0..n` whose body neither writes it
+  nor may wait. (While a body waits, another run of the same `left` rule or
+  subroutine may write a negative number to the variable the counter is
+  in.) A body that calls a `#[subroutine]` counts as one that may wait, also
+  when the subroutine never does. Any other index keeps the Set, which
+  costs the elements of the read. rc.1 to rc.6 do this.
+  The written `arr[i] += 5` stays a Modify, so at -1 it still reads and
+  writes element 0. Test the index first (`if i >= 0 { .. }`) where it can
+  be -1 and the element should stay as it is.
+* **Fixed: a write or a wait in a parameter's default was not seen.** With
+  `fn h(x: Number = clear())`, a call `h()` runs `clear()`. Three things
+  went wrong when such a default wrote or waited: `if let Some(z) = v` and
+  `let Some(z) = v else` read `v` again after the default had changed it, so
+  `z` was the new value, or 0; `for x in arr` also visited what the default
+  pushed to `arr`; and it followed another rule's changes to `arr` during
+  the wait. The value and the array are now kept as they were. In the body
+  of a `for x in arr`, a wait written as a method, `(1).wait()`, one behind
+  `call_subroutine(s)`, and one in the player of `for p.i in ..` were missed
+  in the same way. (A body with `call_subroutine(s)` now copies the array
+  also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
+  rc.6 in `if let` and `let .. else`.
+
+* **Fixed: an assignment to a group of players added to each player's own
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
+  out one value and gives it to all of them. It compiled to one
+  `Modify Player Variable`, which adds 5 to each player's own. The Modify is
+  now used only where the target's type is `Player`. On an array of players
+  such a read is E0419 without the `as Any`, so few programs have it;
+  `overrust migrate` writes it, and a variable of type `Any` may hold a
+  group. An `Any` that holds one player gets the Set too, which does the
+  same and costs the elements of the read: declare it `Player`. A group put
+  into a name declared `Player` is still taken for one player. rc.1 to rc.6
+  do this. The written `gs.n += 5` stays a Modify and adds to each player's
+  own. (What the game does with a group was taken from the simulator, not
+  read in game.)
+
+* **Fixed: a global rule that runs a `#[subroutine(player)]` read 0 for what
+  the subroutine keeps.** Such a subroutine keeps its parameters, result and
+  locals on the event player, and a global rule has none. With `feed` at 5,
+  `#[subroutine(player)] fn show() { let k = feed; feed = 9; seen = k; }` run
+  by a global rule set `seen` to 0, and nothing said so. This is now an
+  error (E0504), whether the rule calls the subroutine, starts it with
+  `start_rule` or reaches it through others. Before, only a parameter or a
+  result passed by the rule itself was refused.
+  **The help of W0106 led there**: for a subroutine that both player and
+  global rules run, it said to mark it `#[subroutine(player)]`. It now says
+  to finish with the values before the wait, or to give the global rules a
+  subroutine of their own. If you followed the old advice, check that mode.
+  *Programs refused from now on:* those where a global rule can reach a
+  `#[subroutine(player)]` that keeps a value there, also where the call is
+  never reached at run time or the value changes nothing. *Ways out:* write `#[subroutine]`, which keeps
+  the values in global variables; or give the global rules a subroutine of
+  their own; or run it from player rules only. One that keeps nothing on the
+  player still compiles, and disabled rules and calls do not count. A
+  `player` variable that such a subroutine reads by its bare name, or
+  `event_player()` or another event value in it, still reads 0 without a
+  message. rc.1 to rc.6 do this. (That the values read 0 is what the
+  simulator does; it was not read in game. docs/language.md, Functions.)
+
+### Fixed: OverPy
+
+* **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
+  an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
+  `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
+  Set and not a Modify, and at index -1 the two differ: from `[10, 20, 30]`
+  the Set gives `[5, 20, 30]`, the Modify `[15, 20, 30]`. OverRust wrote the
+  Modify; it now writes the Set wherever the directive holds in OverPy (the
+  guide has the details). Such programs get larger. An update of a group
+  of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
+  too, which gives all of them one value, as OverPy's does. `.opy` programs
+  without the directive compile to the same text as before: at -1 they keep the
+  Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
+  says what `.opy`, `.ovr` and Workshop text each do there, and what to
+  check when moving a program to `.ovr`.
+
+### Fixed: tools
+
+* **`analyze --deny possible` and `--deny heuristic` fail on surer findings
+  too.** The levels were compared the wrong way round, so a program with a
+  proven finding, such as a loop that never ends, exited 0 under
+  `--deny possible`, `--deny simulated` and `--deny heuristic`, and a CI
+  check with one of them passed. `--deny proven` also failed on findings
+  less sure than proven. rc.1 to rc.6 do this. If you used `--deny proven`
+  to work around it, change it to `--deny possible`: `--deny proven` now
+  passes findings that are only possible or simulated.
+
 ## [1.0.0-rc.6] - 2026-12-18
 
 A corrective release for 1.0.0-rc.5: three fixes of programs that were
@@ -2193,6 +2309,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.7]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.4

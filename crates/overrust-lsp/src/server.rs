@@ -1006,6 +1006,7 @@ impl<W: Write> Server<W> {
         let optimised = build(Options::default())?;
         let plain = build(Options {
             optimize: false,
+            unshipped: true,
             ..Options::default()
         })?;
         let c = Rc::new(Costs { optimised, plain });

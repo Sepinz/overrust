@@ -11,6 +11,7 @@
 
 use super::ast::*;
 use super::lex::{K, Tok};
+use super::pre::Switch;
 use overrust_syntax::{Diagnostic, Diagnostics, Span};
 
 pub struct Parser<'a> {
@@ -21,6 +22,12 @@ pub struct Parser<'a> {
     last_err: u32,
     /// Expressions being parsed inside one another (see `nested`).
     depth: u32,
+    /// The directives not yet read (see [`Parser::switch`]).
+    switches: &'a [Switch],
+    /// The setting of a directive that stood at the column of a header,
+    /// between a statement's lines: it is the enclosing block's, from the
+    /// next block on (see [`Parser::block`]).
+    carry: Option<bool>,
 }
 
 /// Expressions nested deeper than this are refused (E0104), as in
@@ -33,12 +40,20 @@ type R<T> = Result<T, ()>;
 type Case = (Option<Expr>, Vec<Stmt>, Span);
 
 pub fn parse(tokens: &[Tok], diags: &mut Diagnostics) -> Vec<Item> {
+    parse_with(tokens, &[], diags)
+}
+
+/// [`parse`], with the `#!disableOptimizations` and `#!enableOptimizations`
+/// that stand among the tokens.
+pub fn parse_with(tokens: &[Tok], switches: &[Switch], diags: &mut Diagnostics) -> Vec<Item> {
     let mut p = Parser {
         t: tokens,
         i: 0,
         diags,
         last_err: u32::MAX,
         depth: 0,
+        switches,
+        carry: None,
     };
     p.items()
 }
@@ -51,6 +66,8 @@ pub fn parse_expr(tokens: &[Tok], diags: &mut Diagnostics) -> Option<Expr> {
         diags,
         last_err: u32::MAX,
         depth: 0,
+        switches: &[],
+        carry: None,
     };
     p.expr().ok()
 }
@@ -97,6 +114,26 @@ impl Parser<'_> {
             self.bump();
         }
         y
+    }
+    /// The next directive standing before the current token.
+    fn switch(&mut self) -> Option<Switch> {
+        let (s, rest) = self.switches.split_first()?;
+        (s.at <= self.i).then(|| {
+            self.switches = rest;
+            *s
+        })
+    }
+    /// Directives before a further branch or case, at its header's column.
+    fn carry_switches(&mut self) {
+        while let Some(s) = self.switch() {
+            self.carry = Some(s.on);
+        }
+    }
+    fn optimizations(&self, on: bool) -> Stmt {
+        Stmt {
+            k: S::Optimizations(on),
+            span: self.span(),
+        }
     }
     fn at_eol(&self) -> bool {
         matches!(self.k(), K::Newline | K::Eof | K::Dedent | K::Indent)
@@ -229,6 +266,12 @@ impl Parser<'_> {
     fn items(&mut self) -> Vec<Item> {
         let mut out = Vec::new();
         loop {
+            if let Some(on) = self.carry.take() {
+                out.push(Item::Optimizations(on));
+            }
+            while let Some(s) = self.switch() {
+                out.push(Item::Optimizations(s.on));
+            }
             match self.k() {
                 K::Eof => break,
                 K::Directive { name, rest, .. } if &**name == "rulePrefix" => {
@@ -462,15 +505,19 @@ impl Parser<'_> {
         let body = self.block()?;
         let mut ann = Vec::new();
         let mut rest = Vec::new();
+        let mut first = true;
         for s in body {
             match s.k {
-                S::Annotation(name, value) if rest.is_empty() => ann.push(Annotation {
+                S::Annotation(name, value) if first => ann.push(Annotation {
                     name,
                     value,
                     span: s.span,
                 }),
-                S::Comment(_) if rest.is_empty() => {}
-                _ => rest.push(s),
+                S::Comment(_) if first => {}
+                _ => {
+                    first &= s.is_directive();
+                    rest.push(s);
+                }
             }
         }
         Ok((ann, rest))
@@ -479,9 +526,21 @@ impl Parser<'_> {
     // ----- statements -----
 
     /// After a `:`: an indented block, or statements on the same line.
+    ///
+    /// A directive in the block is a statement of it, also where it is all
+    /// there is. One at the column of the header is the enclosing block's
+    /// (observed): it holds here, in the branches after this one and after
+    /// the whole statement, so it is left in `carry` as well.
     fn block(&mut self) -> R<Vec<Stmt>> {
+        let mut carry = self.carry.take();
+        let mut out: Vec<Stmt> = carry.map(|on| self.optimizations(on)).into_iter().collect();
+        let r = self.block_lines(&mut out, &mut carry);
+        self.carry = carry;
+        r.map(|()| out)
+    }
+
+    fn block_lines(&mut self, out: &mut Vec<Stmt>, carry: &mut Option<bool>) -> R<()> {
         if !matches!(self.k(), K::Newline) {
-            let mut out = Vec::new();
             loop {
                 out.push(self.simple_stmt()?);
                 if !self.eat_op(";") || self.at_eol() {
@@ -489,11 +548,21 @@ impl Parser<'_> {
                 }
             }
             self.end_line()?;
-            return Ok(out);
+            return Ok(());
         }
         let colon = self.prev_span();
         self.bump();
-        if !matches!(self.k(), K::Indent) {
+        let empty = !matches!(self.k(), K::Indent);
+        // With no line in it, the block has only the directives of its own.
+        while self.switches.first().is_some_and(|s| s.inner || !empty)
+            && let Some(s) = self.switch()
+        {
+            out.push(self.optimizations(s.on));
+            if !s.inner {
+                *carry = Some(s.on);
+            }
+        }
+        if empty {
             // Observed: OverPy compiles a block with no lines indented
             // under it as empty.
             self.diags.push(Diagnostic::warning(
@@ -501,11 +570,17 @@ impl Parser<'_> {
                 "this block is empty: no lines are indented under it",
                 colon,
             ));
-            return Ok(Vec::new());
+            return Ok(());
         }
         self.bump();
-        let mut out = Vec::new();
         loop {
+            if let Some(on) = self.carry.take() {
+                out.push(self.optimizations(on));
+            }
+            // One on the block's last line is still in it.
+            while let Some(s) = self.switch() {
+                out.push(self.optimizations(s.on));
+            }
             match self.k() {
                 K::Dedent => {
                     self.bump();
@@ -523,7 +598,7 @@ impl Parser<'_> {
                 },
             }
         }
-        Ok(out)
+        Ok(())
     }
 
     fn stmt(&mut self) -> R<Stmt> {
@@ -545,6 +620,9 @@ impl Parser<'_> {
                 let mut elifs = Vec::new();
                 let mut els = None;
                 loop {
+                    if self.is_name("elif") || self.is_name("else") {
+                        self.carry_switches();
+                    }
                     if self.eat_name("elif") {
                         let c = self.expr()?;
                         self.expect_op(":")?;
@@ -689,6 +767,7 @@ impl Parser<'_> {
                 K::Eof => break,
                 K::Newline => self.bump(),
                 _ => {
+                    self.carry_switches();
                     let lo = self.span();
                     let value = if self.eat_name("case") {
                         Some(self.expr()?)
