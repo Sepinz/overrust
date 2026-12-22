@@ -9,6 +9,10 @@
 //!   source names it on the event player; this finds the rest, such as
 //!   those of a local or parameter that only ever holds the event player
 //!   (`let p = event_player(); p.kills`), and those in subroutines.
+//!
+//! A global rule has no event player either. The one way a compiler-made
+//! variable gets there is `#[subroutine(player)]`, which is the program's
+//! to change: E0504 ([`global_rules`]).
 
 use crate::lower::{LEFT_EVENT, Lowered, VIRTUAL_BASE};
 use overrust_catalog::catalog;
@@ -41,12 +45,7 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
         holders(l)
     };
     while let Some(rule) = todo.pop() {
-        let mut uses = Uses {
-            held: &held,
-            made: false,
-            declared: Vec::new(),
-            subs: Vec::new(),
-        };
+        let mut uses = Uses::new(&held);
         for &c in &rule.conditions {
             uses.expr(l, c, rule.origin);
         }
@@ -56,7 +55,7 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
                 todo.extend((l.rules.iter()).filter(|r| r.event == EventHeader::Subroutine(s)));
             }
         }
-        if uses.made {
+        if !uses.made.is_empty() {
             diags.push(
                 Diagnostic::error(
                     "E0505",
@@ -73,6 +72,60 @@ pub fn run(l: &Lowered, int: &Interner, diags: &mut Diagnostics) {
             };
             warn(int.resolve(info.name), at, rule.origin, diags);
         }
+    }
+}
+
+/// E0504 for each subroutine a global rule runs, directly or not, that
+/// keeps a parameter, its result or a local on the event player.
+pub fn global_rules(l: &Lowered, diags: &mut Diagnostics) {
+    let held = HashSet::new();
+    let mut said: HashSet<u32> = HashSet::new();
+    let mut reached: HashSet<SubIdx> = HashSet::new();
+    let global = |r: &&Rule| matches!(r.event, EventHeader::Global(_)) && !r.disabled;
+    for rule in l.rules.iter().filter(global) {
+        let mut todo = vec![rule];
+        while let Some(r) = todo.pop() {
+            let mut uses = Uses::new(&held);
+            for &c in &r.conditions {
+                uses.expr(l, c, r.origin);
+            }
+            uses.stmts(l, &r.actions, r.origin);
+            for v in uses.made {
+                let local = l.locals.get(usize::from(v.0 - VIRTUAL_BASE));
+                let owner = local.map_or(u32::MAX, |l| l.owner);
+                if said.insert(owner) {
+                    diags.push(no_event_player(l, owner, rule));
+                }
+            }
+            for s in uses.subs {
+                if reached.insert(s) {
+                    let runs = |r: &&Rule| r.event == EventHeader::Subroutine(s) && !r.disabled;
+                    todo.extend(l.rules.iter().filter(runs));
+                }
+            }
+        }
+    }
+}
+
+/// E0504 for the subroutine `owner`, which the global rule `rule` runs.
+fn no_event_player(l: &Lowered, owner: u32, rule: &Rule) -> Diagnostic {
+    let (name, span) = match l.owners.get(&owner) {
+        Some((n, at)) => (n.strip_prefix("fn ").unwrap_or(n), *at),
+        None => (rule.name.as_str(), rule.origin.unwrap_or(Span::DUMMY)),
+    };
+    let d = Diagnostic::error(
+        "E0504",
+        format!(
+            "`{name}` keeps its values on the event player, and the global rule \"{}\" runs it: it has no event player",
+            rule.name
+        ),
+        span,
+    )
+    .with_note("`#[subroutine(player)]` keeps parameters, the result and locals in player variables: with no player they would read 0")
+    .with_help("write `#[subroutine]`, which keeps them in global variables when a global rule runs it, or run it from player rules only");
+    match rule.origin {
+        Some(at) => d.with_secondary(at, "this rule runs it"),
+        None => d,
     }
 }
 
@@ -167,20 +220,30 @@ fn writes(l: &Lowered, list: &[Stmt], out: &mut Vec<(VarIdx, Option<ExprId>)>) {
 struct Uses<'h> {
     /// Variables that hold the event player ([`holders`]).
     held: &'h HashSet<VarIdx>,
-    /// It keeps a compiler-made variable on a player.
-    made: bool,
+    /// The compiler-made variables it keeps on a player, as often as it
+    /// uses them.
+    made: Vec<VarIdx>,
     /// Declared variables of `Event Player`, each with the first statement
     /// that uses it.
     declared: Vec<(VarIdx, Option<Span>)>,
     subs: Vec<SubIdx>,
 }
 
-impl Uses<'_> {
+impl<'h> Uses<'h> {
+    fn new(held: &'h HashSet<VarIdx>) -> Self {
+        Uses {
+            held,
+            made: Vec::new(),
+            declared: Vec::new(),
+            subs: Vec::new(),
+        }
+    }
+
     fn var(&mut self, l: &Lowered, player: ExprId, v: VarIdx, at: Option<Span>) {
         let own = is_event_player(l, player)
             || matches!(l.b.prog.expr(player), Expr::Global(g) if self.held.contains(g));
         if v.0 >= VIRTUAL_BASE {
-            self.made = true;
+            self.made.push(v);
         } else if own && !self.declared.iter().any(|d| d.0 == v) {
             self.declared.push((v, at));
         }

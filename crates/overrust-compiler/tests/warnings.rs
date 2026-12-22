@@ -25,7 +25,12 @@ fn subroutine_locals_shared_by_players() {
     assert!(codes(&sub("")).contains(&"W0106"));
     // Chosen explicitly: no warning.
     assert!(!codes(&sub("(global)")).contains(&"W0106"));
-    assert!(!codes(&sub("(player)")).contains(&"W0106"));
+    // The help's way out: the global rule runs one of its own.
+    let own = sub("(player)").replace(
+        "rule \"Global\" { pulse(); }",
+        "rule \"Global\" { ours(); }",
+    ) + "#[subroutine] fn ours() { let start = count; wait(1); count = start + 1; }";
+    assert!(!codes(&own).contains(&"W0106"));
 }
 
 #[test]
