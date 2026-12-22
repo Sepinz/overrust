@@ -9,7 +9,9 @@
 
 use super::{ItemRef, Lowerer};
 use overrust_syntax::Sym;
-use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, Stmt, StmtKind};
+use overrust_syntax::ast::{
+    Block, Else, ExprId as AstExpr, ExprKind, FnDecl, ForBind, ItemKind, Stmt, StmtKind,
+};
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
@@ -258,7 +260,7 @@ impl Lowerer<'_> {
                     || self.calls_own_closure(fi)
                     || self
                         .decl_of(fi)
-                        .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)))
+                        .is_some_and(|f| self.call_any(f, &mut |l, x| l.expr_waits(x, seen)))
             });
         }
         self.is_closure_call(e)
@@ -504,6 +506,14 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether `f` holds for an expression a call of `decl` may evaluate:
+    /// in its body, or a parameter's default. Every default counts, also
+    /// one this call gives a value for.
+    fn call_any(&self, decl: &FnDecl, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        let mut defaults = decl.params.iter().filter_map(|p| p.default);
+        defaults.any(|d| self.expr_any(d, f)) || self.block_any(&decl.body, f)
+    }
+
     /// Whether `f` holds for an expression anywhere in `b`.
     pub(crate) fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
         self.stmts_any(&b.stmts, f)
@@ -550,9 +560,14 @@ impl Lowerer<'_> {
             }
             StmtKind::While { cond, body } => self.expr_any(*cond, f) || self.block_any(body, f),
             StmtKind::For {
-                iter, step, body, ..
+                var: _,
+                bind,
+                iter,
+                step,
+                body,
             } => {
-                self.expr_any(*iter, f)
+                matches!(bind, ForBind::Player(p) if self.expr_any(*p, f))
+                    || self.expr_any(*iter, f)
                     || step.is_some_and(|e| self.expr_any(e, f))
                     || self.block_any(body, f)
             }
