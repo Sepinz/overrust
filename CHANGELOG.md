@@ -90,9 +90,9 @@ below. How this release was checked:
   their own; or run it from player rules only. One that keeps nothing on the
   player still compiles, and disabled rules and calls do not count. A
   `player` variable that such a subroutine reads by its bare name, or
-  `event_player()` in it, still reads 0 without a message. rc.1 to rc.6 do
-  this. (That the values read 0 is what the simulator does; it was
-  not read in game. docs/language.md, Functions.)
+  `event_player()` or another event value in it, still reads 0 without a
+  message. rc.1 to rc.6 do this. (That the values read 0 is what the
+  simulator does; it was not read in game. docs/language.md, Functions.)
 
 ### Fixed: OverPy
 
