@@ -1,4 +1,5 @@
-// `x = x op y` becomes one Modify action; a random index keeps Set.
+// `x = x op y` becomes one Modify action; a random index, or one not proved
+// to be 0 or more, keeps Set.
 global n: Number = 0;
 global v: Vector = vector(0, 0, 0);
 global a: Array<Number> = [];

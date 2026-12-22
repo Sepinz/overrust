@@ -22,6 +22,7 @@ mod option;
 mod order;
 mod payload;
 mod scan;
+mod sign;
 pub(crate) mod spill;
 pub(crate) mod stmt;
 mod struct_arrays;
@@ -187,6 +188,9 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
+    /// The counter of a `for` range that starts and steps at no less than
+    /// 0 and whose body never writes it: never negative (`sign.rs`).
+    pub counts_up: bool,
     /// Belongs to the test being run (its rule, or a copy it calls): never
     /// shares a variable with the mode's, so the mode's are named and
     /// placed as `compile` places them.
@@ -1896,6 +1900,7 @@ impl<'a> Lowerer<'a> {
             reeval: false,
             pinned: false,
             removed: false,
+            counts_up: false,
             alias: None,
         });
         id

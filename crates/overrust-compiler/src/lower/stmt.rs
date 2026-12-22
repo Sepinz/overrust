@@ -1101,8 +1101,11 @@ impl<'a> Lowerer<'a> {
 
     /// Recognises `x = x op y` (and `x = y op x` for commutative `op`), which
     /// one Modify action does with fewer elements. Only for numbers and
-    /// vectors, and never when the place's index is random (Set evaluates
-    /// it twice, Modify once).
+    /// vectors, never when the place's index is random (Set evaluates it
+    /// twice, Modify once), and only when the index is proved not to be
+    /// negative: at -1 a read gives 0 but a write goes to element 0, so the
+    /// Set makes element 0 `0 op y`, where a Modify, which reads element 0
+    /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1).
     fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;
@@ -1122,7 +1125,11 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         let cur = self.read_place(place);
-        self.modify_op(cur, v)
+        let found = self.modify_op(cur, v)?;
+        place
+            .index
+            .is_none_or(|i| self.never_negative(i))
+            .then_some(found)
     }
 
     /// `v` as `cur op y` (or `y op cur` for commutative `op`): the
@@ -1281,6 +1288,9 @@ impl<'a> Lowerer<'a> {
                     stop = self.inclusive_stop(stop, step);
                 }
                 let l = self.new_local(var.sym, Type::NUMBER);
+                self.locals[l as usize].counts_up = self.never_negative(start)
+                    && self.never_negative(step)
+                    && !self.block_may_write(body, var.sym);
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
                 self.read_decls.insert(var.span);
