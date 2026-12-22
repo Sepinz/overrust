@@ -735,6 +735,10 @@ fn compare(
             }
             return Err(format!("`{}` does not compile", p.display()));
         };
+        // A warning in an unoptimised build only: what it does is wrong.
+        for d in c.diags.list.iter().filter(|d| d.code == "E0504") {
+            eprintln!("{}", render(d, &sm, RenderOptions { color: false }));
+        }
         let mut d = overrust_syntax::Diagnostics::new();
         let declared = c
             .debug

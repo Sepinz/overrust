@@ -139,8 +139,30 @@ fn a_build_only_looked_at_is_warned() {
     };
     let looked_at = build(true);
     assert!(looked_at.output.is_some(), "{:?}", looked_at.diags);
-    assert!(looked_at.diags.list.iter().any(|d| d.code == "E0504"));
+    let said = looked_at.diags.list.iter().find(|d| d.code == "E0504");
+    let notes = &said.expect("a warning").notes;
+    assert!(notes.iter().any(|n| n.contains("overrust check")));
     assert!(build(false).output.is_none(), "its output can be pasted");
+}
+
+#[test]
+fn every_global_rule_that_runs_it_is_named() {
+    let rules: String = (1..=6)
+        .map(|i| format!("rule \"g{i}\" {{ wait({i}); show(); }}\n"))
+        .collect();
+    let d = refused(
+        &format!("{SHOW}{rules}"),
+        &["\"g1\", \"g2\", \"g3\", \"g4\" and 2 more run it"],
+    );
+    assert_eq!(d.secondary.len(), 4);
+    refused(
+        &format!(
+            "{SHOW}#[subroutine] fn mid() {{ show(); feed = 1; }}
+             rule \"one\" {{ wait(1); mid(); }}
+             rule \"two\" {{ wait(1); mid(); }}"
+        ),
+        &["rules \"one\" and \"two\" run it"],
+    );
 }
 
 #[test]
