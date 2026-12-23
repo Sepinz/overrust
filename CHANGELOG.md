@@ -2358,6 +2358,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.8]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5

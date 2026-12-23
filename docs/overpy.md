@@ -307,8 +307,8 @@ neither that nor one value for all: a read of a group's variable is the
 first player's value, and the results fit the Set working its value out again
 for each player in turn, after the write to the one before. From 100, 200
 and 400, with the player at 400 first, the Modify gives 105, 205 and 405,
-the Set 410, 410 and 405. (The simulator of this release gives all of them
-405.)
+the Set 410, 410 and 405. (The simulator of this release does not show this:
+it reads a group's variable as 0 and gives all of them 5.)
 `overrust migrate` writes that Set out,
 `all_players().n = (all_players() as Any).n + 5`. In `.ovr`, to give all of
 them one value, work it out in a statement of its own:

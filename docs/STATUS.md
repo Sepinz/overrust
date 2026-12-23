@@ -1,6 +1,10 @@
 # Status
 
-_Last updated: 2026-12-22, for 1.0.0-rc.7 (released 2026-12-22): a corrective
+_Last updated: 2026-12-24, for 1.0.0-rc.8 (not released yet): a corrective
+release for 1.0.0-rc.7, with one fix, of a value kept in a local and then
+assigned to several players
+([qualification/v1.0.0-rc.8.md](qualification/v1.0.0-rc.8.md)).
+1.0.0-rc.7 (2026-12-22) was a corrective
 release for 1.0.0-rc.6, with updates at an array index that may be -1,
 writes and waits in a parameter's default, OverPy's
 `#!disableOptimizations` and `analyze --deny`
@@ -32,6 +36,10 @@ counter live across a recursive call in the loop is now E0464
 
 ## Working
 
+* New in 1.0.0-rc.8 (corrective): `let v = (gs as Any).n + 5; gs.n = v;`,
+  with `gs` several players, gives all of them the value of `v`; the
+  compiler no longer writes a value into an assignment to several players
+  that may change it.
 * New in 1.0.0-rc.7 (corrective): `arr[i] = arr[i] + 5` is a Modify only
   where the index is known not to be negative; a write or a wait in a
   parameter's default counts as one in the function that is called; `.opy`

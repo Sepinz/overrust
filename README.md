@@ -70,8 +70,10 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 </details>
 
 > [!NOTE]
-> **[1.0.0-rc.7](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7)
-> is a release candidate (2026-12-22).** A corrective release for 1.0.0-rc.6: an update
+> **[1.0.0-rc.8](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8)
+> is a release candidate.** A corrective release for 1.0.0-rc.7: a value
+> kept in a local and then assigned to several players is one value for all
+> of them again. 1.0.0-rc.7 (2026-12-22) corrected 1.0.0-rc.6: an update
 > at an array index that may be -1 and a write or wait in a parameter's
 > default now do what the source says, `.opy` follows OverPy's
 > `#!disableOptimizations` there, and `analyze --deny` fails on surer
@@ -296,8 +298,9 @@ accepted limitation and trade-off, is in
 [its report](docs/qualification/phase2-final.md); how 1.0.0-rc.5 was
 checked, in game included, is in
 [its qualification report](docs/qualification/v1.0.0-rc.5.md), and
-the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md)
-and [1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md).
+the corrections since in [1.0.0-rc.6's](docs/qualification/v1.0.0-rc.6.md),
+[1.0.0-rc.7's](docs/qualification/v1.0.0-rc.7.md) and
+[1.0.0-rc.8's](docs/qualification/v1.0.0-rc.8.md).
 
 Things to know before you rely on it:
 
@@ -343,8 +346,8 @@ The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
 1.0.0-rc.4 on 2026-12-12 ([design](docs/design/phase2.md),
 [qualification](docs/qualification/phase2-final.md)), and the first
 Phase III work in 1.0.0-rc.5 on 2026-12-17
-([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6 and
-1.0.0-rc.7. The focus now is
+([plan](docs/design/phase3.md)), corrected in 1.0.0-rc.6,
+1.0.0-rc.7 and 1.0.0-rc.8. The focus now is
 on people using OverRust on real modes, and on reaching a stable 1.0
 from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
 [issue](https://github.com/Sepinz/overrust/issues) describing what
@@ -367,6 +370,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.8](docs/qualification/v1.0.0-rc.8.md) | A corrective release: a value kept in a local and then assigned to several players |
 | [1.0.0-rc.7](docs/qualification/v1.0.0-rc.7.md) | A corrective release: updates at an array index that may be -1, writes and waits in a parameter's default, OverPy's `#!disableOptimizations`, `analyze --deny` |
 | [1.0.0-rc.6](docs/qualification/v1.0.0-rc.6.md) | A corrective release: helpers in arguments the game keeps evaluating, array literals of structs, branches not taken, W0114 |
 | [1.0.0-rc.5](docs/qualification/v1.0.0-rc.5.md) | Phase III's first release: the release checks, in game, the debugger in an editor and compiler mutation |
