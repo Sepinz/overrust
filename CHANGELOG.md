@@ -137,8 +137,11 @@ version may change the language.
   that order differently; the 0 as y is written as before). On the corpus
   2,431 elements fewer in 33 of 48 programs (-0.44%, none larger), each
   behaving as before in `overrust compare`. The default and speed goals'
-  outputs are unchanged. `analyze` bounds a loop by `True` as it does one
-  by 1.
+  outputs are unchanged. A value `--goal size` kept in a variable may now be
+  written out where it is used, if only then a step is proven and the whole is
+  smaller. `analyze` and the compiler's warnings now read a step `True` as 1,
+  so a program that writes one itself can get a W0601 (a loop that never ends)
+  it did not get before, at every goal.
 
 ### Changed
 

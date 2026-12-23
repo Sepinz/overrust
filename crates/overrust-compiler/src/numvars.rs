@@ -294,9 +294,14 @@ mod tests {
 
     /// The globals among `v0` to `v5` that hold only numbers, by number.
     fn numbers(actions: &str) -> String {
+        numbers_in("rule", actions)
+    }
+
+    /// The same, of a rule that starts with `rule`.
+    fn numbers_in(rule: &str, actions: &str) -> String {
         let text = format!(
             "variables {{ global: 0: v0 1: v1 2: v2 3: v3 4: v4 5: v5 player: 0: pv }}\n\
-             rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ {actions} }} }}"
+             {rule}(\"r\") {{ event {{ Ongoing - Global; }} actions {{ {actions} }} }}"
         );
         let mut d = Diagnostics::new();
         let p = parse_workshop(&text, 0, &mut d);
@@ -373,11 +378,14 @@ mod tests {
             "For Global Variable(v0, False, 4, 1); End;",
             "For Global Variable(v0, 0, 4, True); End;",
             "If(Global.v1 == 0); Else If(Global.v1 == 1); Else; Global.v0 = True; End;",
+            "If(Global.v1 == 0); Else If(Global.v1 == 1); Global.v0 = True; End;",
             "While(Global.v1 == 0); Global.v0 = Null; End;",
             "For Global Variable(v1, 0, 4, 1); Global.v0 = Null; End;",
         ] {
             assert_eq!(numbers(no), "12345", "{no}");
         }
+        // One in a disabled rule too.
+        assert_eq!(numbers_in("disabled rule", "Global.v0 = True;"), "12345");
     }
 
     #[test]
@@ -388,6 +396,9 @@ mod tests {
         // A Bool put in anywhere on it, first or last.
         assert_eq!(numbers(&format!("{cycle} Global.v2 = True;")), "345");
         assert_eq!(numbers(&format!("Global.v1 = True; {cycle}")), "345");
+        // Copied into two others: both go.
+        let two = "Global.v1 = True; Global.v0 = Global.v1; Global.v2 = Global.v1;";
+        assert_eq!(numbers(two), "345");
         // Not the other way: what `v0` is written from stays.
         assert_eq!(numbers("Global.v0 = Global.v1; Global.v0 = True;"), "12345");
     }
