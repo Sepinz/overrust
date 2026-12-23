@@ -1,6 +1,6 @@
 //! A value must not move into an assignment to several players when it
-//! reads the variable written: the game works it out again for each player
-//! and sees the earlier writes (E16, sitting of 2026-12-23).
+//! reads the variable written: in game they then do not all get one value
+//! (E16 and E17, sittings of 2026-12-23).
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};

@@ -554,10 +554,10 @@ fn a_copy_and_its_subroutine_are_told_of_once() {
     warned(src, &["`show` reads", "initialize globals\" and \"g\""]);
 }
 
-/// `--goal size` removes a local nothing reads, and then has nothing to
-/// warn of; the other builds keep it.
+/// A local nothing reads is not in the default build, which every build is
+/// judged by: nothing to warn of, with `--no-opt` too.
 #[test]
-fn size_says_nothing_of_a_use_it_removed() {
+fn a_use_the_default_build_removes_is_not_warned_of() {
     let src = format!(
         "#[subroutine] fn show() {{
             let mut q = event_player();
@@ -565,7 +565,7 @@ fn size_says_nothing_of_a_use_it_removed() {
         }}\n{RUN}"
     );
     let told: Vec<usize> = at_each_goal(&src).iter().map(Vec::len).collect();
-    assert_eq!(told, [1, 0, 1, 1, 1]);
+    assert_eq!(told, [0; 5]);
 }
 
 /// A method is named as E0504 names it.

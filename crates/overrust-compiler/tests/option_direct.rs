@@ -19,8 +19,26 @@ fn read_param(o: Option<Player>) { if let Some(p) = o { target = None; n = healt
 ";
 
 fn compile(rule: &str) -> String {
+    compile_with(rule, Options::default())
+}
+
+/// Without the passes that take a local away again after it was made.
+fn compile_as_lowered(rule: &str) -> String {
+    let passes = ["dead-temp", "copy-coalesce", "tmp-forward"]
+        .into_iter()
+        .fold(Options::default().passes, |p, name| p.without(name));
+    compile_with(
+        rule,
+        Options {
+            passes,
+            ..Options::default()
+        },
+    )
+}
+
+fn compile_with(rule: &str, opts: Options) -> String {
     let src = format!("{HEAD}\nrule \"R\" {{\n{rule}\n}}\n");
-    let (c, _) = compile_str("t.ovr", &src, Options::default());
+    let (c, _) = compile_str("t.ovr", &src, opts);
     c.output
         .unwrap_or_else(|| panic!("does not compile:\n{rule}\n{:?}", c.diags.list))
 }
@@ -131,7 +149,7 @@ fn a_local_source_follows_the_same_rule() {
     let head = "let o: Option<Player> = target; ";
     let out = compile(&format!("{head}if let Some(p) = o {{ n = health(p); }}"));
     assert!(!copies_local(&out), "{out}");
-    let out = compile(&format!(
+    let out = compile_as_lowered(&format!(
         "{head}if let Some(p) = o {{ o = None; n = health(p); }}"
     ));
     assert!(copies_local(&out), "{out}");

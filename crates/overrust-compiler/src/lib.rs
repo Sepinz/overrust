@@ -618,13 +618,8 @@ fn compile_full(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(
-        &mut prog,
-        &opts,
-        &mut diags,
-        Some(&temps::pooled(&lowered, &opts)),
-        true,
-    );
+    let pooled = temps::pooled(&lowered, &opts);
+    let whole = finish_passes(&mut prog, &opts, &mut diags, Some(&pooled), true);
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
         for g in list {
@@ -711,7 +706,7 @@ fn compile_full(
     }
     let debug = opts
         .debug_info
-        .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
+        .then(|| debuginfo::build(&lowered, &ast, &int, &prog, &pooled.moved()));
     let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let kept_text = opts.account.then(|| output.clone());

@@ -269,6 +269,21 @@ fn texts_created_forever_and_never_destroyed_are_proven() {
     );
 }
 
+/// The id `let _` throws away is not in the program, so the maker's check
+/// of the text count does not look like a condition the loop changes.
+#[test]
+fn a_text_whose_id_nobody_keeps_is_found_in_a_loop() {
+    let of = |keep: &str| {
+        prog(&format!(
+            "rule \"r\" {{ loop {{ {keep}std::ui::top(|| \"hi\"); wait(1); }} }}"
+        ))
+    };
+    for keep in ["let _ = ", "let id = "] {
+        let p = of(keep);
+        assert!(has(&p, "W0605", "possible"), "{keep}: {:?}", findings(&p));
+    }
+}
+
 #[test]
 fn effects_created_in_a_repeating_rule_are_possible() {
     let p = prog(

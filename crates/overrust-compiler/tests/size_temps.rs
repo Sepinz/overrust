@@ -1,8 +1,7 @@
-//! `--goal size`'s temporaries passes (`src/temps/`): `dead-temp`,
-//! `copy-coalesce` and `tmp-forward`. Each case checks the shape of the
-//! output, that the default and speed goals and `--no-opt=<pass>` leave it
-//! as it was, and runs the program in the simulator against the
-//! unoptimised build. The guards are tested where a source can reach
+//! The temporaries passes (`src/temps/`): `dead-temp`, `copy-coalesce` and
+//! `tmp-forward`, which every goal runs. Each case checks the shape of the
+//! output, that `--no-opt=<pass>` leaves it as it was, and runs each
+//! goal's program in the simulator against the unoptimised build. The guards are tested where a source can reach
 //! them; those of `tmp-forward`'s scan, on Workshop text, in
 //! `src/temps/tests.rs`.
 
@@ -52,7 +51,7 @@ fn elements(out: &str) -> u32 {
     overrust_workshop::count::count(&program(out)).elements
 }
 
-/// The size goal's build does in every world what the unoptimised one does.
+/// Each goal's build does in every world what the unoptimised one does.
 fn same_behaviour(src: &str) {
     let reference = program(&output(
         src,
@@ -61,7 +60,8 @@ fn same_behaviour(src: &str) {
             ..Options::default()
         },
     ));
-    let optimised = program(&output(src, options(Goal::Size)));
+    let optimised =
+        [Goal::Balanced, Goal::Speed, Goal::Size].map(|g| (g, program(&output(src, options(g)))));
     let mut worlds: Vec<(String, Config)> = ScenarioSet::parse("all,bots")
         .expect("scenarios")
         .list()
@@ -77,24 +77,32 @@ fn same_behaviour(src: &str) {
         },
     ));
     for (name, cfg) in &worlds {
-        let (a, b) = (simulate(&reference, cfg), simulate(&optimised, cfg));
+        let want = simulate(&reference, cfg);
         assert!(
-            !a.effects.is_empty(),
+            !want.effects.is_empty(),
             "the reference does nothing in {name}"
         );
-        assert_eq!(difference(&a, &b), None, "world {name}");
+        for (goal, p) in &optimised {
+            let got = simulate(p, cfg);
+            assert_eq!(difference(&want, &got), None, "{goal:?}, world {name}");
+        }
     }
 }
 
-/// The default and speed goals, and the size goal without `pass`, are
-/// what they were: the pass is the size goal's alone.
-fn only_size_runs(src: &str, pass: &str, gone: &str) {
-    for goal in [Goal::Balanced, Goal::Speed] {
-        let out = output(src, options(goal));
-        assert!(out.contains(gone), "{goal:?} keeps `{gone}`: {out}");
+/// `pass` takes `gone` away at every goal, and `--no-opt=pass` keeps it;
+/// with the pass the output is smaller.
+fn every_goal_runs(src: &str, pass: &str, gone: &str) {
+    for goal in [Goal::Balanced, Goal::Speed, Goal::Size, Goal::Rate(5.0)] {
+        let with = output(src, options(goal));
+        assert!(!with.contains(gone), "{goal:?} has `{gone}`: {with}");
+        let off = Options {
+            passes: Passes::default().without(pass),
+            ..options(goal)
+        };
+        let off = output(src, off);
+        assert!(off.contains(gone), "{goal:?} --no-opt={pass}: {off}");
+        assert!(elements(&with) < elements(&off), "{goal:?}: {with}");
     }
-    let out = output(src, size_without(pass));
-    assert!(out.contains(gone), "--no-opt={pass} keeps `{gone}`: {out}");
 }
 
 const TEXTS: &str = "use std::entity::Hud;\nuse std::ui::top;\n";
@@ -109,7 +117,7 @@ fn dead_temp_drops_the_id_nobody_keeps() {
     let out = output(&src, options(Goal::Size));
     assert!(!out.contains("Last Text ID"), "{out}");
     assert!(out.contains("Create HUD Text"), "{out}");
-    only_size_runs(&src, "dead-temp", "Last Text ID");
+    every_goal_runs(&src, "dead-temp", "Last Text ID");
     assert!(elements(&out) < elements(&output(&src, size_without("dead-temp"))));
     same_behaviour(&src);
 }
@@ -161,7 +169,7 @@ fn copy_coalesce_writes_the_destination_directly() {
     let out = output(&src, options(Goal::Size));
     assert!(out.contains("Global.line_id = Last Text ID"), "{out}");
     assert!(!out.contains("Global.line_id = Global._tmp"), "{out}");
-    only_size_runs(&src, "copy-coalesce", "Global.line_id = Global._tmp");
+    every_goal_runs(&src, "copy-coalesce", "Global.line_id = Global._tmp");
     assert!(elements(&out) < elements(&output(&src, size_without("copy-coalesce"))));
     same_behaviour(&src);
 }
@@ -239,7 +247,7 @@ fn tmp_forward_writes_the_value_where_hoisting_read_it() {
     assert!(!out.contains("Event Player._tmp0 = Attacker;"), "{out}");
     assert!(out.contains("= Attacker;"), "{out}");
     assert!(elements(&out) < elements(&without));
-    only_size_runs(src, "tmp-forward", "Event Player._tmp0 = Attacker;");
+    every_goal_runs(src, "tmp-forward", "Event Player._tmp0 = Attacker;");
 }
 
 #[test]
@@ -343,4 +351,65 @@ fn copy_coalesce_refuses_what_would_change_a_value() {
     let out = output(&src, options(Goal::Size));
     assert!(out.contains(".mine = Event Player._tmp"), "player: {out}");
     same_behaviour(&src);
+}
+
+/// A rule condition or a `Wait Until` watches the variable: written twice,
+/// it would change and change back, so the local stays.
+#[test]
+fn copy_coalesce_leaves_a_watched_variable_alone() {
+    let body = "let mut val = 0; if ga > 3 { val = ga * 2; } gb = val; ga += 1; \
+                small_message(all_players(), format!(\"{}\", gb)); wait(0.25); \
+                loop_if_condition_is_true();";
+    let src = |watcher: &str| {
+        format!(
+            "global ga: Number = 0;\nglobal gb: Number = 7;\nglobal hits: Number = 0;\n\
+             rule \"r\" {{ {body} }}\n{watcher}\n"
+        )
+    };
+    let kept = "Global.gb = Global._tmp0;";
+    for (watcher, watched) in [
+        ("rule \"w\" when gb == 8 { hits += 1; }", true),
+        ("rule \"w\" { wait_until(gb == 8, 99); hits += 1; }", true),
+        ("rule \"w\" when global_var(gb) == 8 { hits += 1; }", true),
+        (
+            "rule \"w\" { wait_until(global_var(gb) == 8, 99); hits += 1; }",
+            true,
+        ),
+        ("rule \"w\" when ga == 8 { hits += gb; }", false),
+    ] {
+        let src = src(watcher);
+        for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+            let out = output(&src, options(goal));
+            assert_eq!(out.contains(kept), watched, "{goal:?}, {watcher}: {out}");
+        }
+        same_behaviour(&src);
+    }
+}
+
+/// Written once, a watched variable is still not written before another
+/// watched one: `gb == gc` would be true for a moment.
+#[test]
+fn copy_coalesce_keeps_the_order_of_watched_writes() {
+    for (between, cond, kept) in [
+        ("gc = 1;", "gb == gc", true),
+        ("if ga > 0 { gc = 1; }", "gb == gc", true),
+        ("create_hud_text(all_players(), \"x\");", "gb == 0", true),
+        ("gc = 1;", "gb == 0", false),
+        ("gc = 1;", "gc == 1", false),
+    ] {
+        let src = format!(
+            "global ga: Number = 0;\nglobal gb: Number = 5;\nglobal gc: Number = 0;\n\
+             global hits: Number = 0;\n\
+             rule \"r\" {{ wait(0.5); let val = gc; {between} gb = val; \
+             small_message(all_players(), format!(\"{{}}\", gb)); }}\n\
+             rule \"w\" when {cond} {{ hits += 1; }}\n"
+        );
+        for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+            let out = output(&src, options(goal));
+            let copied =
+                out.contains("Global.gb = Global._tmp") || out.contains("Global.gb = Global.val");
+            assert_eq!(copied, kept, "{goal:?}, {between} {cond}: {out}");
+        }
+        same_behaviour(&src);
+    }
 }

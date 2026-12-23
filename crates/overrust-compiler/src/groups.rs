@@ -1,16 +1,18 @@
 //! Writes to a player variable of several players at once.
 //!
-//! In game, `Set Player Variable(players, n, E)` with several players works
-//! `E` out again for each of them, in order, and sees what it already wrote
-//! to the earlier ones (E16, 2026-12-23: from 100 / 200 / 400, `E` being
-//! `players.n + 5`, the players got 410 / 410 / 405). So a value that reads
-//! `n` is not the same there as in a statement before, and no pass may move
-//! one in. A value that does not read `n` is the same for every player.
+//! In game, `Set Player Variable(players, n, E)` with several players does
+//! not give all of them one value if `E` reads `n` (E16 and E17, 2026-12-23:
+//! from 100 / 200 / 400, the last being first in the group, `E` being
+//! `players.n + 5`, they got 410 / 410 / 405). It fits `E` being worked out
+//! again for each of them in turn, after the write to the one before. So a
+//! value that reads `n` is not the same there as in a statement before, and
+//! no pass may move one in. A value that does not read `n` is the same for
+//! every player.
 //!
 //! Read in game: a whole variable and an element, `E` reading the variable
-//! through the group. A value that names one player, an index that reads
-//! the variable, and the value of a `Modify`, were not read; they are taken
-//! to be worked out again too.
+//! through the group or of one named player. An index that reads the
+//! variable, and the value of a `Modify`, were not; they are taken to
+//! change on the way too.
 //!
 //! Whether a target is one player is proved from what the program writes to
 //! its variables, not taken from the source's types: `gs as Any` may be

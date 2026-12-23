@@ -70,15 +70,25 @@ pub fn modes() -> Vec<(String, Options)> {
     // Every other combination of the default passes of every goal: a pass
     // may rely on another having run (or not run) first, and each subset
     // is a program a user can ask for with `--no-opt`.
-    let every: Vec<_> = PASSES.iter().filter(|p| p.goal.is_none()).collect();
-    for mask in 1..(1u32 << every.len()) {
+    let every: Vec<&str> = (PASSES.iter().filter(|p| p.goal.is_none()))
+        .map(|p| p.name)
+        .filter(|n| !TEMPS.contains(n))
+        .collect();
+    let mut sets: Vec<Vec<&str>> = subsets(&every);
+    // The three passes on temporaries, in every combination: with all the
+    // others on, with each of those they work with off, and alone. (Every
+    // combination of all nine would be 511 builds of each program.)
+    for off in subsets(TEMPS) {
+        sets.push(off.clone());
+        for other in ["fold", "inline-locals", "hoist"] {
+            sets.push([&[other][..], &off].concat());
+        }
+        sets.push([&every[..], &off].concat());
+    }
+    for off in sets {
         let mut passes = Passes::default();
-        let mut off = Vec::new();
-        for (i, pass) in every.iter().enumerate() {
-            if mask & (1 << i) != 0 {
-                passes.disable(pass.name);
-                off.push(pass.name);
-            }
+        for name in &off {
+            assert!(passes.disable(name), "no pass `{name}`");
         }
         out.push((
             format!("--no-opt={}", off.join(",")),
@@ -102,6 +112,21 @@ pub fn modes() -> Vec<(String, Options)> {
         }
     }
     out
+}
+
+/// The default passes on temporaries (`src/temps/`).
+const TEMPS: &[&str] = &["dead-temp", "copy-coalesce", "tmp-forward"];
+
+/// Every subset of `names` but the empty one.
+fn subsets<'a>(names: &[&'a str]) -> Vec<Vec<&'a str>> {
+    (1..1u32 << names.len())
+        .map(|mask| {
+            (names.iter().enumerate())
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, n)| *n)
+                .collect()
+        })
+        .collect()
 }
 
 /// Maps `f` over `items` on every available core and returns the results

@@ -31,16 +31,17 @@
 //! * not in a subroutine's rule (its caller may read a result after it),
 //!   and not in a rule whose actions jump by counting.
 
-use super::{Var, blocks, is_event_player, mentions, random, write_of};
+use super::{FxHashSet, Var, blocks, is_event_player, mentions, random, write_of};
 use crate::control::Control;
 use crate::groups::Shapes;
-use crate::lower::Lowered;
+use crate::lower::{Lowered, VarInfo};
 use overrust_catalog::catalog;
 use overrust_syntax::FxHashMap;
 use overrust_workshop::VarScope;
 use overrust_workshop::build::Builder;
-use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Stmt};
+use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
 use overrust_workshop::special::Special;
+use std::cell::RefCell;
 
 /// The variables only pooled locals use: locals that live across no wait,
 /// are no subroutine's parameter or result, and are not shown by a
@@ -48,6 +49,23 @@ use overrust_workshop::special::Special;
 #[derive(Default)]
 pub(crate) struct Pooled {
     vars: Vec<Var>,
+    /// Every variable declared or given to a local: one that is none of
+    /// these is an optimiser's temporary (`_hoist0`).
+    named: FxHashSet<Var>,
+    /// What was forwarded, in this build and the ones it was weighed
+    /// against, for the debugger.
+    moved: RefCell<Vec<Moved>>,
+}
+
+/// A forwarded assignment `t = E`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Moved {
+    pub var: Var,
+    /// The assignment's origin.
+    pub src: Src,
+    /// The optimiser's temporary `E` is now assigned to, at that origin, if
+    /// the statement that read `t` was `temporary = t`.
+    pub to: Option<Var>,
 }
 
 impl Pooled {
@@ -60,7 +78,13 @@ impl Pooled {
     pub(super) fn of(vars: &[Var]) -> Self {
         Pooled {
             vars: vars.to_vec(),
+            ..Pooled::default()
         }
+    }
+
+    /// What was forwarded.
+    pub(crate) fn moved(&self) -> Vec<Moved> {
+        self.moved.borrow().clone()
     }
 }
 
@@ -74,7 +98,18 @@ pub(super) fn pooled(l: &Lowered) -> Pooled {
     }
     let mut vars: Vec<Var> = ok.into_iter().filter(|(_, k)| *k).map(|(v, _)| v).collect();
     vars.sort_unstable_by_key(|v| (v.0 == VarScope::Player, v.1));
-    Pooled { vars }
+    let slots = (l.locals.iter().zip(&l.local_slots)).filter_map(|(x, w)| Some((x.scope, (*w)?)));
+    let declared =
+        |list: &[VarInfo], scope| -> Vec<Var> { list.iter().map(|g| (scope, g.idx.0)).collect() };
+    let named = slots
+        .chain(declared(&l.globals, VarScope::Global))
+        .chain(declared(&l.players, VarScope::Player))
+        .collect();
+    Pooled {
+        vars,
+        named,
+        moved: RefCell::default(),
+    }
 }
 
 /// Forwards every value that allows it; how many.
@@ -93,7 +128,17 @@ pub(super) fn run(prog: &mut Program, pooled: &Pooled) -> u32 {
         }
         while let Some((path, i, t, value)) = find(&b.prog, &r.actions, pooled, &shapes) {
             let block = block_mut(&mut r.actions, &path);
+            let src = block[i].src();
+            let to = copied_to(&b.prog, &block[i + 1], t, pooled);
             receive(&mut b, &mut block[i + 1], t, value);
+            if to.is_some()
+                && let Stmt::Action { src: at, .. } = &mut block[i + 1]
+            {
+                // The temporary takes `t`'s place: its value is found where
+                // `t`'s was (an argument at the call, not in the callee).
+                *at = src;
+            }
+            pooled.moved.borrow_mut().push(Moved { var: t, src, to });
             block.remove(i);
             done += 1;
         }
@@ -101,6 +146,17 @@ pub(super) fn run(prog: &mut Program, pooled: &Pooled) -> u32 {
     b.prog.rules = rules;
     *prog = b.prog;
     done
+}
+
+/// The optimiser's temporary `s` sets to a plain read of `t`, if that is
+/// what `s` does.
+fn copied_to(b: &Program, s: &Stmt, t: Var, pooled: &Pooled) -> Option<Var> {
+    let w = write_of(b, s).filter(|w| w.plain && !pooled.named.contains(&w.var))?;
+    let Stmt::Action { args, .. } = s else {
+        return None;
+    };
+    let ours = w.var.0 == VarScope::Global || is_event_player(b, args[0]);
+    (ours && is_read(b, args[w.value], t)).then_some(w.var)
 }
 
 /// Where a nested block is: per level, the statement and which of its
@@ -181,7 +237,9 @@ fn site(
             args,
             disabled: false,
             ..
-        } if !catalog().action(*id).reevaluates() => args.to_vec(),
+        } if !catalog().action(*id).reevaluates() && *id != super::ids().wait_until => {
+            args.to_vec()
+        }
         Stmt::If { cond, .. } => vec![*cond],
         _ => return None,
     };

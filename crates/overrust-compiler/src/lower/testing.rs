@@ -275,6 +275,7 @@ impl<'a> Lowerer<'a> {
                 self.sub_flow.truncate(calls);
                 self.vis.truncate(vis.0);
                 self.vis_at.truncate(vis.1);
+                self.vis_owner.truncate(vis.1);
             }
             return;
         };

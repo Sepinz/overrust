@@ -1290,3 +1290,47 @@ fn a_packed_local_in_an_outer_recursive_frame_is_not_the_callees() {
         }
     }
 }
+
+/// `val` is written straight to `gb`, and its copy on line 12 goes.
+const STRAIGHT: &str = "\
+global ga: Number = 1;
+global gb: Number = 0;
+
+rule \"r\" {
+    wait(1);
+    let mut val = 0;
+    if ga > 0 {
+        val = ga * 7;
+    } else {
+        val = ga + 5;
+    }
+    gb = val;
+    gb += 1;
+    let unused = val;
+    ga = gb;
+}
+";
+
+#[test]
+fn a_local_written_straight_to_a_variable_shows_until_that_changes() {
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(STRAIGHT, target, &[8, 12, 15]);
+    let at = |d: &mut Driver| {
+        let s = d.stop().expect("a stop");
+        let line = s.at.as_ref().unwrap().line;
+        let v = named(&d.scope(s.thread, "Locals"), "val").value.clone();
+        d.s.resume(Resume::Continue);
+        (line, v)
+    };
+    assert_eq!(at(&mut d), (8, "0".to_string()));
+    // The copy has no code left: the breakpoint is on the line after it.
+    assert_eq!(at(&mut d), (13, "7".to_string()));
+    // `gb` is 8 now, which `val` never was; `unused`, not in the program,
+    // still reads it in the source.
+    let (line, v) = at(&mut d);
+    assert_eq!(line, 15);
+    assert!(v.contains("not live"), "{v}");
+}

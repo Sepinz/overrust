@@ -23,14 +23,15 @@
 //! scan forward (see [`forward`] for its guards on `Else`, `Break` and the
 //! rest).
 //!
-//! Each removes actions and adds none, so none adds work. They run under
-//! `--goal size` by name, as `de-morgan` does (see `passes`), and
-//! `--no-opt=dead-temp`, `--no-opt=copy-coalesce` and
-//! `--no-opt=tmp-forward` turn one off.
+//! Each removes actions and adds none, so none adds work and there is
+//! nothing for a goal to trade: they run at every goal. (Until 2026-12-23
+//! they were `--goal size`'s alone.) `--no-opt=dead-temp`,
+//! `--no-opt=copy-coalesce` and `--no-opt=tmp-forward` turn one off.
 
 mod coalesce;
 mod dead;
 mod forward;
+mod shown;
 #[cfg(test)]
 mod tests;
 
@@ -42,7 +43,10 @@ use overrust_workshop::special::Special;
 use overrust_workshop::{VarIdx, VarScope};
 use std::sync::OnceLock;
 
-pub(crate) use forward::Pooled;
+pub(crate) use forward::{Moved, Pooled};
+pub(crate) use shown::{Shown, shown};
+
+type FxHashSet<T> = std::collections::HashSet<T, overrust_syntax::intern::FxBuild>;
 
 /// A variable: its scope and index.
 pub(crate) type Var = (VarScope, u16);
@@ -59,12 +63,11 @@ pub(crate) fn locals(l: &mut Lowered, opts: &Options) {
     if inline {
         crate::substitute::substitute_single_use(l);
     }
-    let size = opts.goal == crate::goal::Goal::Size;
     let mut changed = 0;
-    if size && opts.passes.is_on("dead-temp") {
+    if opts.passes.is_on("dead-temp") {
         changed += dead::run(l);
     }
-    if size && opts.passes.is_on("copy-coalesce") {
+    if opts.passes.is_on("copy-coalesce") {
         changed += coalesce::run(l);
     }
     if inline && changed > 0 {
@@ -83,7 +86,7 @@ pub(crate) fn pooled(l: &Lowered, opts: &Options) -> Pooled {
 }
 
 fn forwards(opts: &Options) -> bool {
-    opts.optimize && opts.goal == crate::goal::Goal::Size && opts.passes.is_on("tmp-forward")
+    opts.optimize && opts.passes.is_on("tmp-forward")
 }
 
 /// `tmp-forward` on the optimised program, when it runs.
@@ -104,6 +107,8 @@ struct Ids {
     /// kin).
     quiet: Vec<ActionId>,
     random: [ValueId; 4],
+    /// It checks its condition again until it is true.
+    wait_until: ActionId,
 }
 
 fn ids() -> &'static Ids {
@@ -147,6 +152,7 @@ fn ids() -> &'static Ids {
                 "randomized_array",
             ]
             .map(|n| c.must_value(n)),
+            wait_until: c.must_action("wait_until"),
         }
     })
 }

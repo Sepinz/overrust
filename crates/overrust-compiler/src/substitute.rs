@@ -20,8 +20,7 @@
 //!   a wait (verified in game, check A1);
 //! * the value must not draw random numbers;
 //! * the receiving statement must not write a variable the value reads to
-//!   several players: it works its value out again for each of them, after
-//!   the write to the one before (`crate::groups`).
+//!   several players: they would not all get one value (`crate::groups`).
 //!
 //! Anything else keeps the variable.
 
@@ -552,11 +551,23 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
 mod tests {
     use crate::{Options, compile_str};
 
-    /// The actions of the compiled program (rule headers stripped).
+    /// The actions of the compiled program (rule headers stripped), made
+    /// without the passes of `crate::temps`, which take locals away too.
     fn compile(body: &str) -> String {
+        let passes = ["dead-temp", "copy-coalesce", "tmp-forward"]
+            .into_iter()
+            .fold(Options::default().passes, |p, name| p.without(name));
         let src =
             format!("global a: Number = 0;\nglobal b: Number = 0;\nrule \"r\" {{\n{body}\n}}\n");
-        let c = compile_str("t.ovr", &src, Options::default()).0;
+        let c = compile_str(
+            "t.ovr",
+            &src,
+            Options {
+                passes,
+                ..Options::default()
+            },
+        )
+        .0;
         let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags));
         let start = out.find("actions").expect("actions");
         out[start..].to_string()
