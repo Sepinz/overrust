@@ -30,10 +30,10 @@ pub(crate) enum Shown {
 
 /// Positions of a body: which body, first and last.
 #[derive(Clone, Copy)]
-struct Place {
-    owner: u32,
-    lo: u32,
-    hi: u32,
+pub(super) struct Place {
+    pub owner: u32,
+    pub lo: u32,
+    pub hi: u32,
 }
 
 /// [`Shown`] of every local, once the program is finished.
@@ -92,7 +92,7 @@ pub(crate) fn shown(l: &Lowered, prog: &Program, moved: &[Moved]) -> Vec<Shown> 
 }
 
 /// The place of each origin.
-fn places(l: &Lowered) -> FxHashMap<usize, Place> {
+pub(super) fn places(l: &Lowered) -> FxHashMap<usize, Place> {
     let mut out: FxHashMap<usize, Place> = FxHashMap::default();
     for (&(src, _, at), &owner) in l.vis.at.iter().zip(&l.vis.at_owner) {
         if let Some(k) = src.index() {

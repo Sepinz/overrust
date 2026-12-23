@@ -114,10 +114,13 @@ version may change the language.
   Each turns off with `--no-opt=<name>` (docs/optimisation.md, "Needless
   temporaries").
   The debugger shows such a local in the variable that now holds it, or as
-  inlined; a breakpoint on a removed line moves to the next. W0605 is new
+  inlined; a breakpoint on a removed line moves to the next. A name shown
+  in another variable (`let t = g;`, or a parameter given `g`) now shows
+  as not live once that variable may have changed, where it showed the new
+  value: for a parameter, at every goal and before this too. W0605 is new
   for a text made in an endless loop whose id nobody keeps (`let _ =
-  top(..)`), which the leftover id hid: `analyze --deny possible` can now
-  fail on it. W0608 and W0115 say nothing of a read that was removed.
+  top(..)`), which the leftover id hid, and W0616 where such a loop also
+  destroys the texts: `analyze --deny possible` can now fail on them. W0608 and W0115 say nothing of a read that was removed.
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
   sequence reading `Event Player` alone three calls deep where every

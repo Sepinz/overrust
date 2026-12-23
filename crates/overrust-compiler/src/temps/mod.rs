@@ -31,6 +31,7 @@
 mod coalesce;
 mod dead;
 mod forward;
+mod held;
 mod shown;
 #[cfg(test)]
 mod tests;
@@ -44,6 +45,7 @@ use overrust_workshop::{VarIdx, VarScope};
 use std::sync::OnceLock;
 
 pub(crate) use forward::{Moved, Pooled};
+pub(crate) use held::{Held, Start};
 pub(crate) use shown::{Shown, shown};
 
 type FxHashSet<T> = std::collections::HashSet<T, overrust_syntax::intern::FxBuild>;

@@ -3,6 +3,7 @@
 //! small programs whose behaviour is worked out by hand.
 
 use overrust_compiler::MemLoader;
+use overrust_compiler::goal::Goal;
 use overrust_debug::engine::{
     BreakpointSpec, Event, Exception, Query, Reason, Reply, Resume, Stopped, VarOut,
 };
@@ -109,11 +110,16 @@ impl Driver {
 
     /// Variables of a scope of the top frame.
     fn scope(&self, thread: u32, name: &str) -> Vec<VarOut> {
+        self.scope_of(thread, 0, name)
+    }
+
+    /// [`Self::scope`] of the frame `at` calls up.
+    fn scope_of(&self, thread: u32, at: usize, name: &str) -> Vec<VarOut> {
         let Reply::Stack(frames) = self.s.query(Query::Stack { thread }) else {
             panic!()
         };
         let Reply::Scopes(scopes) = self.s.query(Query::Scopes {
-            frame: frames[0].id,
+            frame: frames[at].id,
         }) else {
             panic!()
         };
@@ -1333,4 +1339,495 @@ fn a_local_written_straight_to_a_variable_shows_until_that_changes() {
     let (line, v) = at(&mut d);
     assert_eq!(line, 15);
     assert!(v.contains("not live"), "{v}");
+}
+
+/// The statement after the copy is in a loop that changes `gb`: at its
+/// second turn `val` is not what `gb` holds.
+#[test]
+fn a_local_written_straight_to_a_variable_is_not_shown_in_a_loop_after_it() {
+    let src = "\
+global ga: Number = 1;
+global gb: Number = 0;
+global gc: Number = 0;
+rule \"r\" {
+    wait(1);
+    let mut val = ga * 3;
+    if ga > 0 {
+        val = ga * 7;
+    }
+    gc += 1; // before
+    gb = val;
+    for i in 0..2 {
+        gc = gb; // turn
+        gb = gc + 5;
+    }
+}
+";
+    let cases = [
+        ("before", "val", Some("7")),
+        ("turn", "val", None),
+        ("turn", "val", None),
+    ];
+    shows(src, &cases);
+}
+
+/// `val` is read in `ga`, and `more` in `gc`, which it was given: each shows
+/// until that variable changes, and then not the new value.
+const COPIED: &str = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 4;
+fn keep(given: Number, more: Number) {
+    gb = given + more;
+    gc = gb * 9;
+    gb += 1;
+}
+rule \"r\" {
+    wait(0.5);
+    let val = ga;
+    gb = val;
+    gb += 1;
+    ga = 59;
+    gb += 2;
+    keep(gb, gc);
+}
+";
+
+#[test]
+fn a_name_read_in_a_variable_shows_until_that_changes() {
+    for optimize in [true, false] {
+        let target = Target {
+            optimize,
+            ..Target::default()
+        };
+        let mut d = start(COPIED, target, &[5, 7, 13, 15]);
+        for (line, name, want) in [
+            (13, "val", Some("3")),
+            (15, "val", None),
+            (5, "more", Some("4")),
+            (7, "more", None),
+        ] {
+            let s = d.stop().expect("a stop");
+            assert_eq!(s.at.as_ref().unwrap().line, line);
+            let v = named(&d.scope(s.thread, "Locals"), name).value.clone();
+            match want {
+                Some(w) => assert_eq!(v, w, "{optimize} {line}"),
+                None => assert!(v.contains("not live"), "{optimize} {line}: {v}"),
+            }
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// `dead-temp` takes `kept`, which leaves `back` one read: `inline-locals`
+/// takes it too, and it is `ga` until the loop changes that.
+#[test]
+fn a_local_taken_after_a_removed_read_does_not_show_a_later_value() {
+    let src = "\
+use std::entity::Hud;
+use std::ui::top;
+global ga: Number = 3;
+global gb: Number = 0;
+global hud: Hud = Hud::none();
+rule \"r\" {
+    for turn in 0..2 {
+        hud = top(|| format!(\"{}\", gb));
+        let back = ga;
+        ga = back;
+        for i in 0..2 {
+            ga += 5;
+        }
+        let mut kept = back;
+        wait(0.3);
+    }
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[12, 15]);
+    for line in [12, 12, 15, 12, 12, 15] {
+        let s = d.stop().expect("a stop");
+        assert_eq!(s.at.as_ref().unwrap().line, line);
+        let v = named(&d.scope(s.thread, "Locals"), "back").value.clone();
+        assert!(v.contains("not live"), "{line}: {v}");
+        d.s.resume(Resume::Continue);
+    }
+}
+
+/// What the debugger shows for the names of `cases`, `(mark, name, value)`:
+/// at each stop on the line ending in `// mark`, in the frame of the
+/// function called there or, with `mark^`, in its caller's. `None`: not live.
+fn shows(src: &str, cases: &[(&str, &str, Option<&str>)]) {
+    shows_at(Goal::default(), src, cases);
+}
+
+fn shows_at(goal: Goal, src: &str, cases: &[(&str, &str, Option<&str>)]) {
+    let line = |mark: &str| {
+        let end = format!("// {}", mark.trim_end_matches('^'));
+        src.lines().position(|l| l.ends_with(&end)).unwrap() as u32 + 1
+    };
+    let mut lines: Vec<u32> = cases.iter().map(|c| line(c.0)).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    let target = Target {
+        optimize: true,
+        goal,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &lines);
+    for &(mark, name, want) in cases {
+        let s = d.stop().expect(mark);
+        assert_eq!(s.at.as_ref().unwrap().line, line(mark), "{mark}");
+        let v = d.scope_of(s.thread, usize::from(mark.ends_with('^')), "Locals");
+        let v = &named(&v, name).value;
+        match want {
+            Some(w) => assert_eq!(v, w, "{mark}: {name}"),
+            None => assert!(v.contains("not live"), "{mark}: {name} = {v}"),
+        }
+        d.s.resume(Resume::Continue);
+    }
+}
+
+#[test]
+fn a_wait_ends_what_another_rule_may_change() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 4;
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    let same = gc;
+    gb = same;
+    gb += 1; // before
+    wait(0.3);
+    gb += 2; // changed
+    gb += 3; // kept
+}
+rule \"other\" {
+    wait(0.1);
+    ga = 7;
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("changed", "val", None),
+            ("kept", "same", Some("4")),
+        ],
+    );
+}
+
+#[test]
+fn a_chase_may_change_a_variable_no_rule_assigns() {
+    shows(
+        "\
+global ga: Number = 0;
+global gb: Number = 0;
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    chase_global_var_at_rate(ga, 10, 1, None);
+    wait(1);
+    gb += 2; // after
+}
+",
+        &[("before", "val", Some("0")), ("after", "val", None)],
+    );
+}
+
+#[test]
+fn a_loop_comes_round_to_the_lines_before_a_change() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+fn add(given: Number) {
+    gb += given;
+    gb += 1; // given
+}
+rule \"r\" {
+    let old = ga;
+    gb = old;
+    for i in 0..2 {
+        gb += 3; // old
+        ga += 1;
+    }
+    for i in 0..2 {
+        let new = ga;
+        gb = new;
+        gb += 4; // new
+        ga += 1;
+    }
+    for i in 0..2 {
+        add(i);
+    }
+}
+",
+        &[
+            ("old", "old", None),
+            ("old", "old", None),
+            ("new", "new", Some("5")),
+            ("new", "new", Some("6")),
+            ("given", "given", Some("0")),
+            ("given", "given", Some("1")),
+        ],
+    );
+}
+
+/// The caller is at its call while the subroutine runs, waits or not, and
+/// while it calls itself.
+#[test]
+fn a_caller_s_name_ends_when_a_subroutine_may_change_it() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn bump() {
+    ga = 59;
+    gb += 2; // bump
+}
+#[subroutine]
+fn slow() {
+    wait(1);
+    gb += 2; // slow
+}
+rule \"r\" {
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    bump();
+    gb += 1;
+    bump();
+    let two = ga;
+    gb = two;
+    slow();
+    gb += 1; // after
+    slow();
+}
+rule \"other\" {
+    wait(0.5);
+    ga = 7;
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("bump^", "val", None),
+            ("bump^", "val", None),
+            ("slow^", "two", None),
+            ("after", "two", None),
+        ],
+    );
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) {
+    let given = ga;
+    gb += given;
+    gb += 1; // down
+    if n > 0 {
+        rec(n - 1);
+        gb += 1; // up
+    } else {
+        ga = 59;
+        gb += 1; // base
+    }
+}
+rule \"r\" {
+    rec(1);
+}
+",
+        &[
+            ("down", "given", Some("3")),
+            ("down", "given", Some("3")),
+            ("base^", "given", None),
+            ("up", "given", None),
+        ],
+    );
+}
+
+/// A rule that waits at the end of an `if` is shown at the `if`, whose `End`
+/// comes next: before the wait in the source, after it in time.
+#[test]
+fn a_rule_that_waits_in_an_if_does_not_show_a_later_value() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 1;
+rule \"w\" {
+    let val = ga;
+    gb = val;
+    if gc > 0 {
+        if gc > 5 {
+            gb += 1;
+        } else {
+            gb += 2;
+            wait(1);
+        }
+    }
+    gb += 3;
+}
+rule \"o\" {
+    wait(0.3);
+    ga = 7;
+    gb += 100;
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[19]);
+    let stopped = d.stop().expect("a stop").thread;
+    let Reply::Threads(threads) = d.s.query(Query::Threads) else {
+        panic!()
+    };
+    let waiting = threads.iter().find(|t| t.id != stopped).expect("rule w");
+    let locals = d.scope(waiting.id, "Locals");
+    let v = &named(&locals, "val").value;
+    assert!(v.contains("not live"), "{v}");
+}
+
+/// A watchpoint stops at the action after the change: here the `End` of the
+/// `if`, whose line comes before the change.
+#[test]
+fn a_watchpoint_at_the_end_of_an_if_does_not_show_a_later_value() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 1;
+rule \"w\" {
+    let val = ga;
+    gb = val;
+    gb += 1;
+    if gc > 0 {
+        ga = 7;
+    }
+    gb += 3;
+}
+";
+    let target = Target {
+        optimize: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[7]);
+    let s = d.stop().expect("the breakpoint");
+    assert_eq!(named(&d.scope(s.thread, "Locals"), "val").value, "3");
+    let Reply::Watch(Some(w)) = d.s.query(Query::WatchExpr {
+        text: "ga".into(),
+        frame: None,
+    }) else {
+        panic!("ga can be watched")
+    };
+    d.s.set_watches(vec![w]);
+    let s = d.go(Resume::Continue).expect("the watchpoint");
+    assert_eq!(s.at.as_ref().unwrap().line, 8);
+    let locals = d.scope(s.thread, "Locals");
+    let v = &named(&locals, "val").value;
+    assert!(v.contains("not live"), "{v}");
+}
+
+/// `--goal size` puts `set`, called once, into the rule: what it changes
+/// ends the ranges of its own names and of the caller's.
+#[test]
+fn a_subroutine_put_into_its_caller_ends_the_caller_s_ranges() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn set() {
+    let own = ga;
+    gb = own;
+    gb += 1; // own
+    ga = 59;
+    gb += 2; // changed
+}
+rule \"one\" {
+    wait(0.5);
+    let val = ga;
+    gb = val;
+    gb += 3; // before
+    set();
+    gb += 4; // after
+}
+";
+    let cases = [
+        ("before", "val", Some("3")),
+        ("own", "own", Some("3")),
+        ("changed", "own", None),
+        ("after", "val", None),
+    ];
+    shows_at(Goal::Size, src, &cases);
+}
+
+/// The function called first in a rule has the call's own position.
+#[test]
+fn a_parameter_shows_in_the_first_call_of_a_rule() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+fn set(given: Number) {
+    gb += given; // in
+    gb += 1; // still
+    ga = 59;
+    gb += 2; // out
+}
+rule \"r\" {
+    set(ga);
+    let val = ga;
+    gb = val;
+    gb += 1; // before
+    set(1);
+    gb += 1;
+}
+",
+        &[
+            ("in", "given", Some("3")),
+            ("still", "given", Some("3")),
+            ("out", "given", None),
+            ("before", "val", Some("59")),
+            ("in^", "val", None),
+            ("still^", "val", None),
+            ("out^", "val", None),
+        ],
+    );
+}
+
+/// The line that calls `bump` still adds its result after `bump` changed
+/// `ga`, and is the caller's line meanwhile.
+#[test]
+fn a_call_that_changes_the_variable_ends_the_range() {
+    shows(
+        "\
+global ga: Number = 3;
+global gb: Number = 0;
+global gc: Number = 0;
+fn bump(given: Number) -> Number {
+    gb += given; // in
+    ga = 59;
+    gb += 2; // out
+    return gb * 2;
+}
+rule \"r\" {
+    let val = ga;
+    gc = val;
+    gc += 1; // before
+    gc += bump(ga);
+    gc += 1; // after
+}
+",
+        &[
+            ("before", "val", Some("3")),
+            ("in", "given", Some("3")),
+            ("out^", "val", None),
+            ("after", "val", None),
+        ],
+    );
 }

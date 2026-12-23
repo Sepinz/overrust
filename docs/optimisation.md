@@ -770,12 +770,17 @@ What a program's author may notice:
 * A removed assignment has no line in the source map, and no breakpoint:
   one set there moves to the next line with code. The debugger shows a
   local in the variable it was written to until that changes, then "not
-  live"; a local whose value was written in place shows as inlined.
+  live"; a local whose value was written in place shows as inlined. A name
+  read in another variable shows until that may have changed: after a
+  wait, in a loop or an `if` that changes it, or on a line calling a
+  function that may, "not live" is shown even if the value is still the
+  same.
 * W0608 and W0115 say nothing of a read that was removed.
 * W0605 is new where an id nobody keeps is made in an endless loop
   (`let _ = top(..)`): the leftover id made the maker's own check of the
-  text count look like a guard. The finding is right, and it is new to
-  `analyze --deny possible`.
+  text count look like a guard. W0616 is new likewise where the loop also
+  destroys the texts (`destroy_all_hud_text()`). The findings are right,
+  and they are new to `analyze --deny possible`.
 * The three programs that grow under `--goal size` do so for the rule on
   watched variables above.
 
