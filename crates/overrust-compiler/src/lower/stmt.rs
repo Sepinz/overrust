@@ -684,7 +684,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
-                self.note_target(pl, pt);
+                self.note_target(pl, pt, *base);
                 self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1104,8 +1104,22 @@ impl<'a> Lowerer<'a> {
 
     /// Notes that a player variable is written on `pl`, of type `t`: only a
     /// `Player` is known to be one player.
-    pub(crate) fn note_target(&mut self, pl: ExprId, t: Type) {
-        if t != Type::PLAYER {
+    ///
+    /// `base` is its source. A write through `(p as Player)` makes a
+    /// Modify, as it always did, but no value is moved into it: the cast
+    /// claims one player and does not show it. (A variable, a parameter or a
+    /// result declared `Player` is taken at its word.)
+    pub(crate) fn note_target(&mut self, pl: ExprId, t: Type, base: AstExpr) {
+        let mut base = base;
+        while let ExprKind::Paren(e) = self.ast.expr(base).kind {
+            base = e;
+        }
+        if matches!(self.ast.expr(base).kind, ExprKind::Cast { .. }) {
+            self.claimed.insert(pl);
+        }
+        if t == Type::PLAYER {
+            self.one_player.insert(pl);
+        } else {
             self.maybe_groups.insert(pl);
         }
     }
@@ -1114,6 +1128,12 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn same_target(&mut self, pl: ExprId, kept: ExprId) {
         if self.maybe_groups.contains(&pl) {
             self.maybe_groups.insert(kept);
+        }
+        if self.one_player.contains(&pl) {
+            self.one_player.insert(kept);
+        }
+        if self.claimed.contains(&pl) {
+            self.claimed.insert(kept);
         }
     }
 

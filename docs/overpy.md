@@ -301,11 +301,18 @@ Modify in both, with the directive too, as a Set would pick it twice;
 
 An update of a group of players, `getPlayers(Team.ALL).ps[i] += 5` or
 `getPlayers(Team.ALL).n += 5`, is also a Set under the directive, as from
-OverPy. There the two forms differ always, not only at -1: the Modify adds
-to each player's own value, the Set works out one value and gives it to all
-of them (as the simulator runs it; not checked in the game).
-`overrust migrate` writes that Set out,
-`all_players().n = (all_players() as Any).n + 5`.
+OverPy. There the two forms differ always, not only at -1 (read in game,
+2026-12-23). The Modify adds to each player's own value. The Set gives
+neither that nor one value for all: a read of a group's variable is the
+first player's value, and the Set works its value out again for each player
+in turn, after the write to the one before. From 100, 200 and 400, with the
+player at 400 first, the Modify gives 105, 205 and 405, the Set 410, 410 and
+405. `overrust migrate` writes that Set out,
+`all_players().n = (all_players() as Any).n + 5`. In `.ovr`, to give all of
+them one value, work it out in a statement of its own:
+`let v = (all_players() as Any).n + 5; all_players().n = v;`. (rc.7 and
+earlier write `v` back into the Set; there, compile with
+`--no-opt=inline-locals`.)
 
 Where the directive holds, as in OverPy:
 

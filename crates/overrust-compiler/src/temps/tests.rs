@@ -243,3 +243,32 @@ fn another_players_write_or_a_later_read_keeps_it() {
     );
     assert_eq!(n, 0, "{out}");
 }
+
+/// The game works the value of a write to several players out again for
+/// each (`crate::groups`), so one that reads the variable stays before it.
+#[test]
+fn a_read_of_the_variable_stays_before_a_write_to_a_group() {
+    for write in [
+        "Global.arr.q = Global._tmp0 * 2;",
+        "All Players(All Teams).q += Global._tmp0;",
+        "Global.arr.q[1] = Global._tmp0;",
+        "Global.arr.q[Global._tmp0] = 1;",
+    ] {
+        for value in [
+            "Host Player.q + 5",
+            "Global.arr.q",
+            "First Of(Global.arr).q",
+        ] {
+            let (out, n) = global(&format!("Global._tmp0 = {value}; {write}"));
+            assert_eq!(n, 0, "{out}");
+        }
+        // Another variable, or the same name of the other scope.
+        for value in ["Host Player._p + 5", "Global.x"] {
+            let (out, n) = global(&format!("Global._tmp0 = {value}; {write}"));
+            assert_eq!(n, 1, "{out}");
+        }
+    }
+    // One player is written once.
+    let (out, n) = global("Global._tmp0 = Host Player.q + 5; Host Player.q = Global._tmp0;");
+    assert_eq!(n, 1, "{out}");
+}

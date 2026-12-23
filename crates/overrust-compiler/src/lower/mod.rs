@@ -427,6 +427,10 @@ pub struct Lowerer<'a> {
     /// What a player variable was written on that is not known to be one
     /// player ([`Self::note_target`]).
     maybe_groups: std::collections::HashSet<ExprId>,
+    /// The other ones: of type `Player`.
+    one_player: std::collections::HashSet<ExprId>,
+    /// Those said to be a `Player` with `as`.
+    claimed: std::collections::HashSet<ExprId>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
@@ -641,6 +645,8 @@ pub struct Lowered {
     /// slots, so the allocator gives the callee's ephemeral locals, and
     /// its parameters and results, other ones.
     pub calls: Vec<(u32, u32, u32, u32)>,
+    /// Which targets of player assignments are one player.
+    pub targets: crate::groups::Targets,
     /// What each owner of locals is in the source (`rule "x"`, `fn f`)
     /// and where, for diagnostics that name the locals of a body.
     pub owners: FxHashMap<u32, (String, Span)>,
@@ -868,6 +874,8 @@ fn lower_by(
         trust_counters,
         counter_waited: false,
         maybe_groups: Default::default(),
+        one_player: Default::default(),
+        claimed: Default::default(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),
@@ -1057,6 +1065,7 @@ fn lower_by(
             globals: l.globals,
             players: l.players,
             locals: l.locals,
+            targets: crate::groups::Targets::new(l.one_player, &l.maybe_groups | &l.claimed),
             subroutine_names: l.subroutine_names,
             allows: l.allows,
             vis,

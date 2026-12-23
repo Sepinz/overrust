@@ -617,8 +617,8 @@ fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
 
 // ------------------------------------------------------------ statements
 
-/// Optimises all rules in place.
-pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
+/// Optimises all rules in place. Returns what each expression became.
+pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) -> FxHashMap<ExprId, ExprId> {
     b.prog.bools.sort_unstable();
     b.prog.bools.dedup();
     let mut memo = FxHashMap::default();
@@ -648,6 +648,7 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
     if x.long_strings {
         crate::strmerge::merge_strings(b, rules);
     }
+    memo
 }
 
 /// A condition `a && b` is two conditions, `a` and `b`: a rule's

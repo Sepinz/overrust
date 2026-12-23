@@ -153,6 +153,14 @@ fn site(b: &Program, block: &[Stmt], i: usize, pooled: &Pooled) -> Option<(Var, 
         return None;
     }
     let next = block.get(i + 1)?;
+    // Written to several players, the value is worked out again for each.
+    if let Some(v) = crate::groups::rereads(b, next, |_| false) {
+        let mut reads = false;
+        super::vars_in(b, value, &mut |x, _| reads |= x == (VarScope::Player, v));
+        if reads {
+            return None;
+        }
+    }
     let own: Vec<ExprId> = match next {
         Stmt::Action {
             id,
