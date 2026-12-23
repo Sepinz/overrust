@@ -38,7 +38,9 @@ pub struct Source<'a> {
 /// It is judged on the program as the default build has it. `--goal size`
 /// makes subroutines of functions the program calls, and `--no-opt` keeps
 /// variables that stand between a use and its test: neither is to change
-/// what is said, which functions are named or what `#[allow]` is for.
+/// what is said, which functions are named or what `#[allow]` is for. Only a
+/// build in which no use is left in what a global rule runs says nothing
+/// without a look at the default one: its output has nothing to warn of.
 ///
 /// Apart from [`super::global_rules`] because `--goal size` weighs what a
 /// choice of subroutines makes the checks say, and this must not change

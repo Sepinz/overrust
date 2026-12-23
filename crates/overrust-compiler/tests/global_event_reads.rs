@@ -291,6 +291,7 @@ fn what_does_not_guard_is_still_warned_of() {
         // jump past the test.
         "skip_if(feed > 1, 1); abort_if(event_player() == null); kills = 1;",
         "r#if(feed > 9); abort_if(event_player() == null); r#end(); kills = 1;",
+        "skip(1); if event_player() != null { kills = 1; }",
     ] {
         warned(
             &format!("#[subroutine(player)] fn show() {{ {body} }}\n{RUN}"),
@@ -340,6 +341,7 @@ fn a_local_that_may_hold_another_player_does_not() {
         "let p = event_player(); if feed > 1 { wait(1); } if p == null { return; } kill(p, null);",
         "let p = event_player(); while feed > 1 { if p == null { return; } kill(p, null); wait(1); }",
         "let p = event_player(); while feed > 1 { wait(1); feed -= 1; } if p == null { return; } kill(p, null);",
+        "let p = event_player(); wait(1); let q = p; if q == null { return; } kill(q, null); q.kills = 1;",
         // Set to something else as well.
         "let mut p = event_player(); if feed > 1 { p = host_player(); } if p == null { return; } kill(p, null); kill(event_player(), null);",
         "let mut p = host_player(); if feed > 1 { p = event_player(); } if p != null { kill(p, null); p.kills = 1; }",
@@ -539,6 +541,32 @@ fn a_copy_has_the_name_of_its_subroutine() {
 }
 
 /// A method is named as E0504 names it.
+#[test]
+fn a_copy_and_its_subroutine_are_told_of_once() {
+    let src = "#[subroutine(player)] fn show(num: Number) -> Number {
+            kill(event_player(), null); feed += num; return feed;
+        }
+        global first: Number = show(3);
+        rule \"g\" { wait(1); show(3); }";
+    let (_, out) = compile(src);
+    assert_eq!(out.unwrap().matches("Subroutine;").count(), 2);
+    warned(src, &["`show` reads", "initialize globals\" and \"g\""]);
+}
+
+/// `--goal size` removes a local nothing reads, and then has nothing to
+/// warn of; the other builds keep it.
+#[test]
+fn size_says_nothing_of_a_use_it_removed() {
+    let src = format!(
+        "#[subroutine] fn show() {{
+            let mut q = event_player();
+            if feed % 2 == 0 {{ q = host_player(); }}
+        }}\n{RUN}"
+    );
+    let told: Vec<usize> = at_each_goal(&src).iter().map(Vec::len).collect();
+    assert_eq!(told, [1, 0, 1, 1, 1]);
+}
+
 #[test]
 fn a_method_has_the_name_e0504_gives_it() {
     let method = |attr: &str, body: &str| {

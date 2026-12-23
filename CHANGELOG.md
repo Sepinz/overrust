@@ -614,7 +614,8 @@ version may change the language.
   or after `let p = event_player(); if p == null { return; }`, gives none
   (docs/diagnostics.md lists the tests known), nor does a subroutine with
   `#[allow(W0115)]`. Every goal and `--no-opt` give the same
-  warnings for a program that compiles.
+  warnings for a program that compiles, except that `--goal size` gives none
+  where it has removed every such use.
   Compiled programs are unchanged.
 * **W0109 covers a subroutine's locals, not only its parameters.** A
   `let`, a `for` counter or a struct kept across a `wait` is a variable of
