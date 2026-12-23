@@ -483,8 +483,7 @@ type Kept = (overrust_workshop::Program, Vec<u16>, [Vec<bool>; 2]);
 fn folded(l: &mut lower::Lowered, opts: &Options) {
     if opts.optimize && opts.passes.fold() {
         let experimental = opts.experimental.with_passes(opts.passes);
-        let folds = opt::optimize(&mut l.b, &mut l.rules, experimental);
-        l.targets.folded(&folds);
+        opt::optimize(&mut l.b, &mut l.rules, experimental);
     }
     temps::locals(l, opts);
 }

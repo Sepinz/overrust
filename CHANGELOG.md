@@ -455,15 +455,15 @@ version may change the language.
   write to the one before (read 2026-12-23): from 100 / 200 / 400 the
   players got 410 / 410 / 405, where `v` is 405 for all. `inline-locals`,
   and `tmp-forward` under `--goal size`, now leave the value in its variable
-  when it reads the variable written and the target may be several players:
-  anything but a value of the game that is one player, or an expression of
-  type `Player` (not an `as Player` at the write itself). A variable, a
-  parameter or a result declared `Player` is taken at its word. That a value naming one of the players
+  when it reads the variable written and the target may be several players.
+  That it is one player is proved from what the program writes to its
+  variables; a declared `Player` does not count, since `gs as Any` may be
+  passed there. That a value naming one of the players
   (`host_player().n * 2`), an index, and the value of `+=` are worked out
   again too was not read; they are kept in their variable as well. No
   program of this repository changes. rc.1 to rc.7 do this (rc.5 was not
-  run), also with a function's arguments, `give(gs, host_player().n + 5)`. There,
-  compile with `--no-opt=inline-locals`, keep the value in a declared
+  run), also with a function's arguments, `give(gs, host_player().n + 5)`.
+  There, compile with `--no-opt=inline-locals`, keep the value in a declared
   `global`, or write the players one at a time (`for p in gs { p.n = v; }`).
   `gs.n = (gs as Any).n + 5` written directly stays one Set, which the game
   works out for each player: use a `let` for one value.
@@ -506,9 +506,9 @@ version may change the language.
   into a name declared `Player` is still taken for one player. rc.1 to rc.6
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
   own. (rc.7's text said that the Set works out one value and gives it to
-  all of them, as the simulator does. The game was read since, on
+  all of them, as the simulator did. The game was read since, on
   2026-12-23: it works the value out again for each player in turn, after
-  the write to the one before. From 100 / 200 / 400 the players got 410 /
+  the write to the one before, and the simulator now does too. From 100 / 200 / 400 the players got 410 /
   410 / 405. That a Set and a Modify differ on a group is confirmed.)
 * **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
   an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and

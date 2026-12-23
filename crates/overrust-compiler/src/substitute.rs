@@ -371,8 +371,7 @@ struct Pass<'a> {
     done: u32,
     /// [`reads_of`]'s results, by node.
     reads: FxHashMap<ExprId, Reads>,
-    /// [`Lowered::targets`].
-    targets: &'a mut crate::groups::Targets,
+    shapes: crate::groups::Shapes,
 }
 
 impl Pass<'_> {
@@ -471,18 +470,11 @@ impl Pass<'_> {
             }
             match receives(b, s, &read) {
                 Some(true) => {
-                    let group = crate::groups::rereads(&b.prog, s, |e| self.targets.one(e));
+                    let group = self.shapes.rereads(&b.prog, s);
                     if group.is_some_and(|v| reads.contains(&(VarScope::Player, v))) {
                         return false;
                     }
-                    let who = crate::groups::target(&b.prog, s).map(|(who, _)| who);
                     substitute_into(b, s, &read, value);
-                    // A `Player` named by what it was set to is still one.
-                    if let Some(was) = who
-                        && let Some((now, _)) = crate::groups::target(&b.prog, s)
-                    {
-                        self.targets.renamed(was, now);
-                    }
                     self.locals[l].removed = true;
                     // The value's variables do not change before the read
                     // (`transparent`), so one that is the whole value holds
@@ -544,7 +536,7 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
         calls: &mut l.calls,
         done: 0,
         reads: FxHashMap::default(),
-        targets: &mut l.targets,
+        shapes: crate::groups::Shapes::of(&l.b.prog, &l.rules),
     };
     for r in l.rules.iter_mut() {
         // Removing an assignment would move where a `Skip` lands.

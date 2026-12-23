@@ -33,6 +33,7 @@
 
 use super::{Var, blocks, is_event_player, mentions, random, write_of};
 use crate::control::Control;
+use crate::groups::Shapes;
 use crate::lower::Lowered;
 use overrust_catalog::catalog;
 use overrust_syntax::FxHashMap;
@@ -84,12 +85,13 @@ pub(super) fn run(prog: &mut Program, pooled: &Pooled) -> u32 {
     let sp = Special::get();
     let mut b = Builder::from_program(std::mem::take(prog));
     let mut rules = std::mem::take(&mut b.prog.rules);
+    let shapes = Shapes::of(&b.prog, &rules);
     let mut done = 0;
     for r in rules.iter_mut() {
         if matches!(r.event, EventHeader::Subroutine(_)) || sp.counted_jumps(&r.actions) {
             continue;
         }
-        while let Some((path, i, t, value)) = find(&b.prog, &r.actions, pooled) {
+        while let Some((path, i, t, value)) = find(&b.prog, &r.actions, pooled, &shapes) {
             let block = block_mut(&mut r.actions, &path);
             receive(&mut b, &mut block[i + 1], t, value);
             block.remove(i);
@@ -107,9 +109,14 @@ type Path = Vec<(usize, usize)>;
 
 /// The first site of the rule: the block's path, the index of `t = E`,
 /// `t` and `E`.
-fn find(b: &Program, root: &[Stmt], pooled: &Pooled) -> Option<(Path, usize, Var, ExprId)> {
+fn find(
+    b: &Program,
+    root: &[Stmt],
+    pooled: &Pooled,
+    shapes: &Shapes,
+) -> Option<(Path, usize, Var, ExprId)> {
     let mut path = Vec::new();
-    find_in(b, root, root, &mut path, pooled)
+    find_in(b, root, root, &mut path, pooled, shapes)
 }
 
 fn find_in(
@@ -118,16 +125,17 @@ fn find_in(
     block: &[Stmt],
     path: &mut Path,
     pooled: &Pooled,
+    shapes: &Shapes,
 ) -> Option<(Path, usize, Var, ExprId)> {
     for (i, s) in block.iter().enumerate() {
-        if let Some((t, value)) = site(b, block, i, pooled)
+        if let Some((t, value)) = site(b, block, i, pooled, shapes)
             && dead_after(b, root, path, i + 1, t)
         {
             return Some((path.clone(), i, t, value));
         }
         for (k, inner) in blocks(s).into_iter().enumerate() {
             path.push((i, k));
-            let hit = find_in(b, root, inner, path, pooled);
+            let hit = find_in(b, root, inner, path, pooled, shapes);
             path.pop();
             if hit.is_some() {
                 return hit;
@@ -138,7 +146,13 @@ fn find_in(
 }
 
 /// `(t, E)` if `block[i]` is `t = E` and `block[i + 1]` takes the value.
-fn site(b: &Program, block: &[Stmt], i: usize, pooled: &Pooled) -> Option<(Var, ExprId)> {
+fn site(
+    b: &Program,
+    block: &[Stmt],
+    i: usize,
+    pooled: &Pooled,
+    shapes: &Shapes,
+) -> Option<(Var, ExprId)> {
     let s = &block[i];
     let w = write_of(b, s).filter(|w| w.plain && pooled.has(w.var))?;
     let Stmt::Action { args, .. } = s else {
@@ -154,7 +168,7 @@ fn site(b: &Program, block: &[Stmt], i: usize, pooled: &Pooled) -> Option<(Var, 
     }
     let next = block.get(i + 1)?;
     // Written to several players, the value is worked out again for each.
-    if let Some(v) = crate::groups::rereads(b, next, |_| false) {
+    if let Some(v) = shapes.rereads(b, next) {
         let mut reads = false;
         super::vars_in(b, value, &mut |x, _| reads |= x == (VarScope::Player, v));
         if reads {

@@ -1,11 +1,15 @@
 //! A value must not move into an assignment to several players when it
 //! reads the variable written: the game works it out again for each player
-//! and sees the earlier writes (E16, sitting of 2026-12-23). The simulator
-//! does not show the difference at the time of writing, so these tests
-//! read the written text.
+//! and sees the earlier writes (E16, sitting of 2026-12-23).
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::ir::Program;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::compare::difference;
+use overrust_workshop::sim::scenario::ScenarioSet;
+use overrust_workshop::sim::{Config, simulate};
 
 const HEAD: &str = "player n: Number = 0;
 player m: Number = 0;
@@ -13,10 +17,13 @@ player ps: [Number] = [];
 global gs: [Player] = [];
 global any: Any = 0;
 global one: Player = host_player();
+global two: Any = 0;
+global at_start: Any = all_players();
 fn give(p: Any, v: Number) { p.n = v; }
 fn claim(p: Any, v: Number) { (p as Player).n = v; }
 fn set(p: Player, v: Number) { p.n = v; }
 fn mark(p: Player) { p.m = 1; }
+fn whose() -> Player { any = all_players(); any }
 ";
 
 fn options() -> Vec<(&'static str, Options)> {
@@ -34,7 +41,9 @@ fn options() -> Vec<(&'static str, Options)> {
 
 /// The lines of the rule `body` makes, without indentation.
 fn lines(body: &str, opts: Options) -> Vec<String> {
-    let src = format!("{HEAD}rule \"r\" {{\n    wait(1);\n    {body}\n}}\n");
+    let src = format!(
+        "{HEAD}rule \"held\" {{ any = gs; }}\nrule \"r\" {{\n    wait(1);\n    {body}\n}}\n"
+    );
     let c = compile_str("t.ovr", &src, opts).0;
     let out = c.output.unwrap_or_else(|| panic!("{body}: {:?}", c.diags));
     let at = out.find("rule(\"r\")").expect("the rule");
@@ -62,7 +71,14 @@ fn a_read_of_the_variable_stays_before_a_write_to_a_group() {
         "let v = host_player().n; gs.filter(|p| p.m > 3).n = v;",
         "let who = all_players(); let v = host_player().n; who.n = v;",
         "give(gs, (gs as Any).n + 5);",
-        // `as Player` claims one player; `any` may hold several.
+        // `as Player` and `as Any` claim; `any` may hold several.
+        "set(gs as Any, host_player().n + 5);",
+        "let who: Player = gs as Any; let v = host_player().n; who.n = v;",
+        "let v = host_player().n; whose().n = v;",
+        "let v = host_player().n; at_start.n = v;",
+        "two = [gs]; let v = host_player().n; (two as [Player])[0].n = v;",
+        "let v = host_player().n; players_in_slot(0).n = v;",
+        "gs[1] = gs as Any; let v = host_player().n; gs[1].n = v;",
         "claim(gs, host_player().n + 5);",
         "let v = host_player().n; (any as Player).n = v;",
         "set(any as Player, 1); let v = host_player().n; any.n = v;",
@@ -115,6 +131,12 @@ fn other_values_and_one_player_still_take_the_value() {
             "Host Player.m",
         ),
         ("let v = one.n + 5; one.n = v * 2;", "n", "Global.one.n"),
+        // An array appended gives its elements: still no group in `gs`.
+        (
+            "gs.push(gs as Any); let v = host_player().n; gs[0].n = v;",
+            "n",
+            "Host Player.n",
+        ),
         (
             "let v = host_player().n + 5; host_player().n = v * 2;",
             "n",
@@ -148,4 +170,89 @@ fn hoisting_leaves_a_direct_group_write_alone() {
         let l = lines(body, opts);
         assert!(written(&l, "n").contains("gs.n * 3"), "{what}\n{l:#?}");
     }
+}
+
+/// The program that runs `body` with a different `n` on each player, and
+/// shows what they have after.
+fn shown(body: &str, opts: Options) -> Program {
+    let src = format!(
+        "{HEAD}global seen: [Number] = [];\nrule \"r\" {{\n    wait(1);\n    gs = all_players();
+    for i in 0..gs.len() {{ gs[i].n = (i + 1) * 100; gs[i].m = i; gs[i].ps = [i, i * 10 + 1]; }}
+    any = gs; one = gs[0];\n    {body}\n    wait(1);
+    seen = gs.map(|p| p.n * 1000 + p.ps[1]);
+    small_message(all_players(), format!(\"{{}}\", seen[1]));\n}}\n"
+    );
+    let c = compile_str("t.ovr", &src, opts).0;
+    let out = c.output.unwrap_or_else(|| panic!("{body}: {:?}", c.diags));
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&out, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}\n{out}", d.list);
+    p
+}
+
+/// The first world in which the two do not do the same.
+fn differs(reference: &Program, other: &Program) -> Option<String> {
+    let worlds = ScenarioSet::parse("all,bots").expect("scenarios").list();
+    let worlds = worlds
+        .into_iter()
+        .map(|s| (s.name.to_string(), s.config(600)));
+    let scripted = Config {
+        ticks: 600,
+        scripted: true,
+        ..Config::default()
+    };
+    worlds
+        .chain([("scripted".to_string(), scripted)])
+        .find_map(|(name, cfg)| {
+            let (x, y) = (simulate(reference, &cfg), simulate(other, &cfg));
+            assert!(!x.effects.is_empty(), "nothing happens in {name}");
+            difference(&x, &y).map(|d| format!("{name}, {d:?}"))
+        })
+}
+
+fn unoptimised() -> Options {
+    Options {
+        optimize: false,
+        ..Options::default()
+    }
+}
+
+#[test]
+fn every_goal_gives_the_players_what_the_source_says() {
+    for body in [
+        "let v = (gs as Any).n + 5; gs.n = v;",
+        "let v = gs[1].n; gs.n = v + 1;",
+        "let v = gs[0].n; any.n = v * 2;",
+        "let k = gs[1].n; let c = k * 2; gs.n = c + 1;",
+        "let v = gs[1].ps[1] + 5; gs.ps[1] = v;",
+        "let k = gs[1].ps[0]; gs.ps[k] = 3;",
+        "let v = gs[0].n; gs.n += v;",
+        "give(gs, (gs as Any).n + 5);",
+        "claim(gs, gs[0].n + 5);",
+        "set(gs as Any, gs[0].n + 5);",
+        "mark(any); give(any, gs[0].n + 5);",
+        "if gs[0].n > 3 { let v = gs[0].n + 1; gs.n = v; }",
+        "for i in 0..3 { let v = gs[0].n + i; gs.n = v; wait(0.1); }",
+        "gs.n = (gs as Any).n + 5;",
+        "for p in gs { let v = p.n + 5; p.n = v * 2; }",
+        "let v = one.n + 5; one.n = v * 2;",
+    ] {
+        let reference = shown(body, unoptimised());
+        for (what, opts) in options() {
+            assert_eq!(
+                differs(&reference, &shown(body, opts)),
+                None,
+                "{what} {body}"
+            );
+        }
+    }
+}
+
+/// The test above can fail: a value kept first and the same value written
+/// in the assignment are two programs.
+#[test]
+fn a_value_kept_first_is_not_the_value_in_the_assignment() {
+    let kept = shown("let v = gs[0].n + 5; gs.n = v;", unoptimised());
+    let moved = shown("gs.n = gs[0].n + 5;", unoptimised());
+    assert!(differs(&kept, &moved).is_some());
 }

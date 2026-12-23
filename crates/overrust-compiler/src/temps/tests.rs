@@ -248,6 +248,7 @@ fn another_players_write_or_a_later_read_keeps_it() {
 /// each (`crate::groups`), so one that reads the variable stays before it.
 #[test]
 fn a_read_of_the_variable_stays_before_a_write_to_a_group() {
+    const ARR: &str = "Global.arr = All Players(All Teams);";
     for write in [
         "Global.arr.q = Global._tmp0 * 2;",
         "All Players(All Teams).q += Global._tmp0;",
@@ -259,12 +260,12 @@ fn a_read_of_the_variable_stays_before_a_write_to_a_group() {
             "Global.arr.q",
             "First Of(Global.arr).q",
         ] {
-            let (out, n) = global(&format!("Global._tmp0 = {value}; {write}"));
+            let (out, n) = global(&format!("{ARR} Global._tmp0 = {value}; {write}"));
             assert_eq!(n, 0, "{out}");
         }
         // Another variable, or the same name of the other scope.
         for value in ["Host Player._p + 5", "Global.x"] {
-            let (out, n) = global(&format!("Global._tmp0 = {value}; {write}"));
+            let (out, n) = global(&format!("{ARR} Global._tmp0 = {value}; {write}"));
             assert_eq!(n, 1, "{out}");
         }
     }
