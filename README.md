@@ -71,7 +71,7 @@ The game's own infix form, ready to paste: 24 elements and 1 player variable.
 
 > [!NOTE]
 > **[1.0.0-rc.8](https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8)
-> is a release candidate.** A corrective release for 1.0.0-rc.7: a value
+> is a release candidate (2026-12-24).** A corrective release for 1.0.0-rc.7: a value
 > kept in a local and then assigned to several players is one value for all
 > of them again. 1.0.0-rc.7 (2026-12-22) corrected 1.0.0-rc.6: an update
 > at an array index that may be -1 and a write or wait in a parameter's

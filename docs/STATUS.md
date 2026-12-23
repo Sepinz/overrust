@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-24, for 1.0.0-rc.8 (not released yet): a corrective
+_Last updated: 2026-12-24, for 1.0.0-rc.8 (released 2026-12-24): a corrective
 release for 1.0.0-rc.7, with one fix, of a value kept in a local and then
 assigned to several players
 ([qualification/v1.0.0-rc.8.md](qualification/v1.0.0-rc.8.md)).

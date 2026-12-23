@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [1.0.0-rc.8] - unreleased
+## [1.0.0-rc.8] - 2026-12-24
 
 A corrective release for 1.0.0-rc.7: one kind of program that gave a wrong
 result without a warning. It is built from 1.0.0-rc.7 (`v1.0.0-rc.7`) with
