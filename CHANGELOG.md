@@ -466,7 +466,8 @@ version may change the language.
   There, compile with `--no-opt=inline-locals`, keep the value in a declared
   `global`, or write the players one at a time (`for p in gs { p.n = v; }`).
   `gs.n = (gs as Any).n + 5` written directly stays one Set, which the game
-  works out for each player: use a `let` for one value.
+  works out for each player: use a `let` for one value. (A search nested in
+  another's condition is still taken out of it, and worked out once.)
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
   `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
   game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
