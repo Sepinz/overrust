@@ -3,7 +3,9 @@
 //! the simulator: one that warns must go wrong there (`bad` counts the
 //! runs that got another run's value), and one declared safe must not.
 
+mod advice;
 mod reread;
+mod stack;
 mod started;
 
 use overrust_compiler::goal::Goal;
@@ -40,6 +42,7 @@ const EACH: &str = "on each_player(team: All, player: All)";
 
 struct Seen {
     w0109: Vec<Diagnostic>,
+    w0110: Vec<Diagnostic>,
     codes: Vec<&'static str>,
     ran: f64,
     bad: f64,
@@ -80,12 +83,15 @@ fn run_in(src: &str, opts: Options, cfg: &Config) -> Seen {
     };
     Seen {
         codes: c.diags.list.iter().map(|d| d.code).collect(),
-        w0109: (c.diags.list.into_iter())
-            .filter(|d| d.code == "W0109")
-            .collect(),
+        w0109: with_code(&c.diags, "W0109"),
+        w0110: with_code(&c.diags, "W0110"),
         ran: value("ran"),
         bad: value("bad"),
     }
+}
+
+fn with_code(d: &Diagnostics, code: &str) -> Vec<Diagnostic> {
+    d.list.iter().filter(|d| d.code == code).cloned().collect()
 }
 
 fn run(src: &str) -> Seen {

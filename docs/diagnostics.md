@@ -218,7 +218,7 @@ see [language.md](language.md#closure-parameters)).
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
 | E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, a `settings` block holds a setting, value or list name the language's settings table lacks, or a decimal where that language's copies drop the decimal point, or the language gives the element the same name as another one that takes the same arguments (tr-TR `Hız` is both Speed Of and Velocity Of), so the text could not be read back as written; a Balanced Overwatch mode named like its base mode (de-DE `Eskorte`) reads back as the base mode, which the game holds it as, so it is refused and the base mode is written instead. The output would mix languages, or say something else, and the game would refuse it or misread it. A `settings` block is translated into the words the game's own copies write, except that a percentage is written `n%` in every language (the only form the game imports) and a mode or hero switch written `On` or `Off` takes the language's `On`/`Off` word, but only where a paste with that word has imported (fr-FR, it-IT, ko-KR, pl-PL, ru-RU); in the other languages such a switch is E0520 (the switch word is not proven to import). A switch written `Enabled` or `Disabled` is translated as copied, and the game refuses it on import wherever that word differs from its `Off`/`On` (English included). |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
-| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`), W0503, W0109, W0114, W0512 or W0513: `#[allow(W0605, W0608)]` |
+| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`), W0503, W0109, W0110, W0114, W0115, W0512 or W0513: `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. Also `…` keeps its values on the event player, and the global rule `…` runs it: a `#[subroutine(player)]` whose parameters, result or locals would read 0 there, reported at the function. Write `#[subroutine]`, or run it from player rules only. It is judged on the program as compiled, where a local read once may have no variable; with `--no-opt` more locals have one, so a program that compiles may be refused with it. `simulate`, `explain`, `debug`, `trace` and `compare` then give a warning and go on; the other commands give the error. |
 | E0548 | a part that reads `Local Player` where the compiler would have to move it into a temporary global, to fix a nest (E0535) or a type the game refuses (E0536). The game accepts a local value only inside a visual or HUD action ("Local values may only be used in visual or HUD actions", seen 2026-12-10), never in a variable, so the compiler leaves it where it is written and refuses the statement. Compute the part that reads `local_player()` outside the nested or mistyped place, or write it directly in the HUD or visual action |
@@ -338,11 +338,12 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter or a local after a wait, and another run of it can start during the wait (another rule, a `start_rule`, or the same rule for another player): that run overwrites it |
-| W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
+| W0110 | a recursive subroutine that waits and saves values on the stack can be in two runs at once, or beside other such recursion on that stack: their saved values mix |
 | W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
 | W0112 | a local of a `left` rule, or of a subroutine one runs, is read again later: after a wait, or by a text, an effect or a chase that goes on reading it. It is a global variable, shared by the players who leave meanwhile |
 | W0113 | a `left` rule uses a player variable of the player who left: it reads 0, and a write to it is lost |
 | W0114 | the `…` argument of `…` uses a value computed once, when the action runs: it will not update. An argument the game keeps evaluating (a HUD or in-world text, an effect, an icon, a chase, a `start_*` action with a re-evaluation option, the condition of `wait_until`) reads a variable of the compiler's that actions before its action set: a `#[subroutine]`'s result, a function with a loop, a `let mut`, a call with side effects or a `?`, or a random value or a costly one (not a plain read) that a helper reads more than once and so computes once. A function whose body can be written as one expression (`let`s of values, `if c { return a; }`, a final `if`/`else`, `match` or `if let` of values) and runs no action is inlined as one and stays live, with no warning (docs/language.md, Arguments that keep evaluating). Compute the value into a variable that a rule keeps up to date, or write it as an expression. Not reported for an argument in `evaluate_once(..)`, one the action's re-evaluation option leaves out (`HudReevaluation::VisibleTo` for a header), or under `#[allow(W0114)]` on the rule or function |
+| W0115 | `…` reads or writes something of the event player, or reads another value of a player event (`victim()`, `event_damage()`), and the global rule `…` runs it: a subroutine that a global rule runs has no event player, so it reads 0 there and a write is lost. Test for a player first (`if entity_exists(event_player()) { .. }`), pass the player in, or run it from player rules only. `#[allow(W0115)]` on the subroutine silences it |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
@@ -365,8 +366,8 @@ between waits. In JSON each one has a `"confidence"`.
 | heuristic | a pattern that is often a problem in practice, not a fact about this program | `analyze --all`; the editor as a faint hint |
 
 `#[allow(W0605)]` on a rule or function silences codes inside it; on a
-rule it takes W0503 too, on the subroutine itself W0109 (on a rule that
-runs it, that does nothing), and on a rule or function W0114 (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
+rule it takes W0503 too, on the subroutine itself W0109, W0110 and W0115 (on a
+rule that runs it, they do nothing), and on a rule or function W0114 (E0117 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
 
 A finding in a function is shown once, at the function's line. A label
@@ -481,7 +482,8 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   * *the same player, or two global rules*: two rules that can both be in
     it, or a call beside a `start_rule` of it. A set for each player does
     not help. Finish with the value before the first wait, or make the callers
-    take turns.
+    take turns: one rule only (a global one for one global set), without
+    `start_rule`.
   * *read during the wait*: the condition of `wait_until`, and what an
     action before the wait has the game go on evaluating. Many actions go
     on reading their arguments: chases, texts, effects and icons, the
@@ -541,9 +543,32 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   rule "Death" on died(team: All, player: All) { heal_late(10); }
   ```
 * **W0110**: a recursive subroutine saves values on one stack per scope
-  (one global stack, or one per player). If it waits and two rules run it
-  at once, their pushes and pops interleave and each restores the
-  other's values. Call it from one rule, or make the calls take turns.
+  (one global stack, or one per player). If it waits and two runs of it
+  overlap, their pushes and pops interleave and each restores the other's
+  values. All recursion of one scope shares its stack, so two different
+  subroutines mix too. The runs are counted as for W0109, and the warning
+  names them:
+  * *on the global stack* any two runs overlap. One each-player rule is
+    enough, directly, through another subroutine or by `start_rule`.
+    `#[subroutine(player)]` gives each player a stack, unless a global
+    or a `left` rule runs it: those have no player to keep one on.
+  * *on a player's stack* two rules one player can be in, or a call beside
+    a `start_rule`.
+  * *not reported*: several calls in turn by one global rule, or by one
+    rule on a stack per player; disabled rules, rules whose filters exclude
+    each other on a stack per player, and recursion that never waits.
+
+  Call it (all the recursion the help names) from one rule only, without
+  `start_rule` anywhere on the way: a global rule if the stack is global.
+  The help leaves this out where the rules are of both kinds, or a `left`
+  rule is one. Or wait before or after the recursion, not inside it. Callers
+  that take turns by a flag are not followed: put `#[allow(W0110)]` on the
+  recursive subroutine, or on any of those that call each other (on a rule
+  that calls it, it does nothing). It silences that recursion only, not
+  another on the same stack; it covers both stacks where the recursion uses
+  both, and the copy `left` rules run. W0109 can be
+  said of the same subroutine: it is about its variables, and its ways out
+  are others.
 * **E0497**, **E0498**, **E0499**: enums with payloads (Phase II B3).
   An enum with payloads is stored as a tag and slots its variants'
   fields share (see [language.md](language.md#enums-with-payloads)).
@@ -586,6 +611,48 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   build, for the test. A program near a limit can therefore get E0309 (128
   subroutines), E0500 (variables) or E0455 (a chase of a local) from a
   copy alone.
+* **W0115**: a subroutine has no event of its own, so what it reads of one
+  is that of the rule that runs it. A global rule has none. In the simulator
+  `event_player()` and the other event values are then 0 (null, false), so is
+  a `player` variable read by its bare name, and a write to one is lost. This
+  was not read in game. Written in the global rule itself such a value is
+  E0504. The warning comes once for each subroutine, at the first use, and
+  names what is used and the enabled global rules that run the subroutine, by
+  a call, with `start_rule` or through others. The program is judged as the
+  default build has it, so a program that compiles gets the same warnings at
+  every goal and with `--no-opt`, and a use that build removes gives none.
+  One exception: `--goal size` gives none where it has removed every such use
+  itself, as of a local set to `event_player()` that nothing reads. A
+  function that `--goal size` makes a subroutine counts as part of those that
+  call it. Disabled rules and actions do not count. A subroutine that has E0504 for values kept on the
+  player gets only that.
+  * One subroutine may serve global and player rules, if it asks for a player
+    first: `if entity_exists(event_player()) { .. }`, or
+    `if event_player() == null { return; }` before the use. `!= null`, `!`,
+    `&&`, `||`, `else` and `while` work too, and so does a test of
+    `attacker()`, `victim()`, `healer()` or `healee()`: a global rule has none
+    of them.
+  * A local that is only ever set to `event_player()` can be tested instead:
+    `let p = event_player(); if p == null { return; }`. Test it before any
+    wait or call of a subroutine: the local is a global variable, which a run
+    for a player sets too.
+  * A test of another form may still get the warning, such as
+    `is_alive(event_player())` or `event_player() == host_player()`. So does
+    a test that a called subroutine makes of its parameter, and every test in
+    a subroutine that uses `skip`, `skip_if` or a block written
+    action by action (`r#if(..)`), which may jump past it.
+  * A parameter of a `#[subroutine(player)]` is kept on the event player
+    (E0504), so to pass the player in, write `#[subroutine]` as well.
+  * Where the 0 is meant, `#[allow(W0115)]` on the subroutine silences this;
+    other subroutines, those it runs too, are still told of.
+  * Workshop text and OverPy given as a program are not checked.
+
+  ```rust
+  #[subroutine]
+  fn cheer() { heal(event_player(), null, 10); }   // W0115
+  rule "round" { wait(60); cheer(); }
+  ```
+
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.

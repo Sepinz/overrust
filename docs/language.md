@@ -30,9 +30,9 @@ an error (E0114), so a misspelt one is not silently dropped.
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
 describes on purpose (a mode that creates 200 texts to test the limit).
-It takes analysis codes, `W06xx`, W0503, W0109, W0114, W0512 and W0513
-(E0117 otherwise). W0109 is about a subroutine, so its `allow` belongs on
-the subroutine: on a rule that calls it, it does nothing. See
+It takes analysis codes, `W06xx`, W0503, W0109, W0110, W0114, W0115, W0512
+and W0513 (E0117 otherwise). W0109, W0110 and W0115 are about a subroutine, so their
+`allow` belongs on the subroutine: on a rule that calls it, it does nothing. See
 [the diagnostics](diagnostics.md#static-analysis) for what each code
 means and how sure it is.
 
@@ -420,9 +420,23 @@ A global rule has no player to keep them on, so one that runs a
 `#[subroutine(player)]` with a value to keep, directly or through another
 subroutine, is an error (E0504). A local that compiles to no variable, such
 as one read once, is no value to keep; `compile --no-opt` makes one of it.
-What the subroutine itself reads from the event player is not checked: in a
-global rule `event_player()` in it, and a `player` variable by its bare name,
-read 0, and what it writes to one is lost.
+What the subroutine itself reads of the event is 0 when a global rule runs
+it: `event_player()`, `victim()`, a `player` variable by its bare name. What
+it writes to such a variable is lost. This is what the simulator does; it was
+not read in game. The compiler warns of it (W0115). A subroutine that serves
+both kinds of rule tests for a player first, and then gets no warning (nor
+does one with `#[allow(W0115)]`):
+
+```rust
+#[subroutine]
+fn cheer() {
+    if entity_exists(event_player()) {
+        heal(event_player(), null, 10);
+    }
+    rounds += 1;
+}
+```
+
 A `left` rule runs a copy that keeps them in globals, whatever is set: a
 player who has left has no player variables (W0112, W0113). So do the
 initial value of a global variable and a test, which have no player.
@@ -711,9 +725,11 @@ Use one for code that is long or called from many places.
   player variable. The stack holds 1,000 values: depth times values
   saved per call. The check follows control flow, so a read after a
   `return` that always follows the call does not count. A recursive
-  subroutine that waits and runs from two rules at once mixes their
-  saved values (W0110). The game nests at least 1,001 calls (check C6,
-  2026-12-01), and the patch notes of 2020-02-25 give a limit of 1,024.
+  subroutine that waits mixes the saved values of runs that overlap
+  (W0110): two rules, one each-player rule on the global stack, or a call
+  beside a `start_rule`. All recursion of one scope shares its stack. The
+  game nests at least 1,001 calls (check C6, 2026-12-01), and the patch
+  notes of 2020-02-25 give a limit of 1,024.
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   and locals are variables of the subroutine, not of each call: if a
   second run of it starts during the wait, what the first reads after the
@@ -750,7 +766,8 @@ Use one for code that is long or called from many places.
   rule "Death" on died(team: All, player: All) { pay(5); }
   ```
 
-  Finish with the value before the first wait, or make the callers take turns.
+  Finish with the value before the first wait, or make the callers take turns:
+  call it from one rule only, without `start_rule`.
   One rule never overlaps itself for one player: while it waits it is not
   started again. An inlined function (no `#[subroutine]`) has locals of
   its own in each rule that calls it. `start_rule` runs a subroutine
@@ -773,8 +790,8 @@ Use one for code that is long or called from many places.
   the starting rule's filter, is assumed, not measured. That a team move
   ends a rule's run before it starts the rule again was seen once in game
   (check E13: one host, one move). `when` conditions and flags are not
-  followed: put `#[allow(W0109)]` on a subroutine whose callers take turns
-  by them.
+  followed: put `#[allow(W0109)]` (W0110 for recursion) on a subroutine
+  whose callers take turns by them.
 
 * **Names.** A `#[subroutine] fn` of the program's own is named as
   written, which must be a Workshop name (ASCII letters, digits or `_`,

@@ -579,6 +579,44 @@ version may change the language.
 
 ### Added: warnings
 
+* **W0110 counts the runs that can overlap, not the callers.** It warns of
+  recursion that waits while values are on the shared stack, and now uses
+  the runs W0109 uses. Values mixed in the simulator and nothing was said
+  for: one each-player rule on the global stack, also through `start_rule`
+  or another subroutine; two rules that reach the recursion through one
+  subroutine; and a rule that both starts and calls it. It warned though
+  nothing could mix for: a disabled second rule; one rule that reaches it
+  through two subroutines in turn; and rules no player passes both of, on a
+  stack for each player. The message names the runs, also those of other
+  recursion on the same stack, and the help says what to do in each case:
+  it joins only recursion that clashes, and leaves out what cannot be done
+  or cannot help with the rules that call it.
+  `#[allow(W0110)]` on the recursive subroutine silences it, for callers
+  that take turns by a flag, which is not followed; it was refused (E0117).
+  Compiled output does not change.
+* **The help of W0109 says to call the subroutine from one rule only,
+  without `start_rule`**: one rule that starts and calls it overlaps itself.
+  For one set for the whole game it says a global rule, as an each-player
+  rule is a run for every player. It no longer offers
+  `#[subroutine(player)]` for what a `left` rule runs, nor one rule for
+  what both a global rule and a player's rule run.
+* **W0106, W0109, W0110 and W0112 name a method with its type**
+  (`A::walk`), as two types may have methods of one name.
+* **W0106 and W0112 name only what the source names**, not `__iter`, `__i`
+  or `_arg`, and say "a value it works out" when nothing else is left.
+* **W0115: a subroutine that a global rule runs uses the event player.** A
+  global rule has none, so `event_player()`, `victim()` and the other event
+  values read 0 in the subroutine, a `player` variable by its bare name too,
+  and a write to one is lost (in the simulator; not read in game). Nothing
+  said so. One warning for each subroutine now names what it uses and the
+  global rules that run it, directly, with `start_rule` or through others.
+  A use under a test for a player, such as `if entity_exists(event_player())`
+  or after `let p = event_player(); if p == null { return; }`, gives none
+  (docs/diagnostics.md lists the tests known), nor does a subroutine with
+  `#[allow(W0115)]`. Every goal and `--no-opt` give the same
+  warnings for a program that compiles, except that `--goal size` gives none
+  where it has removed every such use.
+  Compiled programs are unchanged.
 * **W0109 covers a subroutine's locals, not only its parameters.** A
   `let`, a `for` counter or a struct kept across a `wait` is a variable of
   the subroutine, so a run that starts during the wait overwrites it, and

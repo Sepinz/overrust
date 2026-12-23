@@ -1251,10 +1251,10 @@ impl<'a> Lowerer<'a> {
         reach
     }
 
-    /// The locals among `ids` that live across a wait, as "`name`".
-    fn locals_across_waits(&self, ids: std::ops::Range<usize>) -> Vec<String> {
+    /// The locals among `ids` that live across a wait.
+    fn locals_across_waits(&self, ids: std::ops::Range<usize>) -> Vec<u32> {
         ids.filter(|&i| !self.locals[i].ephemeral && self.crosses_wait(i))
-            .map(|i| format!("`{}`", self.name(self.locals[i].name)))
+            .map(|i| i as u32)
             .collect()
     }
 
@@ -1291,6 +1291,7 @@ impl<'a> Lowerer<'a> {
             .and_then(|fi| self.sub_sigs[fi].as_ref()?.ret.clone())
             .map_or(Vec::new(), |r| r.1);
         let mut shared: Vec<String> = Vec::new();
+        let mut unnamed = false;
         for (i, l) in self.locals.iter().enumerate() {
             let id = i as u32;
             let param = params.iter().find(|p| p.0 == id);
@@ -1299,13 +1300,22 @@ impl<'a> Lowerer<'a> {
             if l.owner != owner || results.contains(&id) || !later {
                 continue;
             }
-            let n = format!("`{}`", self.name(param.map_or(l.name, |p| p.1)));
-            if !shared.contains(&n) {
-                shared.push(n);
+            let names = match param {
+                Some(p) => vec![format!("`{}`", self.name(p.1))],
+                None => self.source_names(fi, &[id]),
+            };
+            unnamed |= names.is_empty();
+            for n in names {
+                if !shared.contains(&n) {
+                    shared.push(n);
+                }
             }
         }
         if shared.is_empty() {
-            return false;
+            if !unnamed {
+                return false;
+            }
+            shared.push(super::shared::UNNAMED.to_string());
         }
         let what = if fi.is_some() {
             "this subroutine runs in a `left` rule, where its locals are global variables"
@@ -1385,10 +1395,14 @@ impl<'a> Lowerer<'a> {
         fi: usize,
         span: Span,
     ) -> bool {
-        let mut shared = self.locals_across_waits(locals);
+        let across = self.locals_across_waits(locals);
+        let mut shared = self.source_names(Some(fi), &across);
         shared.extend(self.params_across_waits(fi));
         if shared.is_empty() {
-            return false;
+            if across.is_empty() {
+                return false;
+            }
+            shared.push(super::shared::UNNAMED.to_string());
         }
         self.warn(
             "W0106",
@@ -1539,68 +1553,7 @@ impl<'a> Lowerer<'a> {
             .with_note("values live across a re-entering call are saved on a stack, but an array value is not yet: the game's limit on arrays nested in an array is not measured")
             .with_help("use the array before the call, pass it on as an argument, or keep it in a global or player variable");
         }
-        self.warn_waiting_spills(&spills, reach);
         spills
-    }
-
-    /// W0110: a recursion that saves values on the stack and waits while
-    /// they are saved, entered from more than one rule. Runs that overlap
-    /// push and pop in between each other's frames (one stack per scope;
-    /// per player for player subroutines).
-    fn warn_waiting_spills(&mut self, spills: &[(usize, Vec<u32>)], reach: &[Vec<bool>]) {
-        let n = self.fns.len();
-        let sub_of = |o: u32| {
-            (o >= SUB_OWNER_BASE)
-                .then(|| (o - SUB_OWNER_BASE) as usize)
-                .filter(|&f| f < n)
-        };
-        // Each waiting cycle that spills: a member, the stack's scope, and
-        // the callers that enter it from outside.
-        let mut cycles: Vec<(usize, VarScope, Vec<u32>)> = Vec::new();
-        for (ci, locals) in spills {
-            let (o, _, g, _, _) = self.sub_calls[*ci];
-            if !self.really_waits.get(g).copied().unwrap_or(false) {
-                continue;
-            }
-            let Some(f) = sub_of(o) else { continue };
-            let in_cycle = |h: usize| h == f || (reach[f][h] && reach[h][f]);
-            if cycles.iter().any(|c| in_cycle(c.0)) {
-                continue;
-            }
-            let mut entries: Vec<u32> = (self.sub_calls.iter())
-                .filter(|c| in_cycle(c.2) && sub_of(c.0).is_none_or(|h| !in_cycle(h)))
-                .map(|c| c.0)
-                .collect();
-            entries.sort_unstable();
-            entries.dedup();
-            let scope = self.locals[locals[0] as usize].scope;
-            cycles.push((f, scope, entries));
-        }
-        for (f, scope, _) in &cycles {
-            // Every rule that runs a waiting, spilling recursion on this
-            // stack.
-            let mut all: Vec<u32> = (cycles.iter())
-                .filter(|c| c.1 == *scope)
-                .flat_map(|c| c.2.iter().copied())
-                .collect();
-            all.sort_unstable();
-            all.dedup();
-            if all.len() < 2 {
-                continue;
-            }
-            let fd = self.fn_decl(*f);
-            let (name, span) = (self.name(fd.name.sym).to_string(), fd.name.span);
-            self.warn(
-                "W0110",
-                format!(
-                    "`{name}` saves values on the stack across a recursive call that waits, and {} callers start recursion that does: runs that overlap mix their saved values",
-                    all.len()
-                ),
-                span,
-            )
-            .with_note("recursive calls keep the caller's values on one stack (per player for `#[subroutine(player)]`)")
-            .with_help("make sure only one rule runs it at a time, or wait only outside the recursion");
-        }
     }
 }
 

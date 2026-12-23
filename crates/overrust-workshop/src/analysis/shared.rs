@@ -46,10 +46,11 @@
 
 use super::facts::{self, Acts, EVENT, ExprFacts, RANDOM, UNKNOWN, VARS, Var, WORLD};
 use super::flow::Graph;
+use super::mixed::{Mixed, Recursion, mixed};
 use crate::ir::{EventHeader, Expr, ExprId, Program, Rule, VarScope};
 use crate::sim::Value;
 use crate::sim::exec::{Ins, flatten};
-use overrust_catalog::{ActionId, catalog};
+use overrust_catalog::{ActionId, EventId, catalog};
 use overrust_syntax::FxHashMap;
 
 /// Which arguments of an action the game goes on evaluating after it ran.
@@ -112,6 +113,8 @@ pub struct Run {
     pub started: Option<usize>,
     /// The filters of the rules it comes from.
     from: Vec<Who>,
+    /// It comes from a `left` rule: its player has no variables any more.
+    left: bool,
 }
 
 impl Run {
@@ -125,7 +128,7 @@ impl Run {
     }
 
     /// It overlaps itself: it runs for several players at once.
-    fn many(&self) -> bool {
+    pub(super) fn many(&self) -> bool {
         let who = self.who();
         who.len() > 1 || who.iter().any(Who::many)
     }
@@ -136,8 +139,14 @@ impl Run {
         matches!(&self.from[..], [w @ Who::Players { .. }] if !w.many())
     }
 
-    fn players_only(&self) -> bool {
-        !self.from.contains(&Who::Global)
+    /// It has a player to keep variables on, whichever rule it comes from.
+    pub(super) fn has_player(&self) -> bool {
+        !self.left && !self.from.contains(&Who::Global)
+    }
+
+    /// It comes from global rules alone.
+    pub(super) fn global_only(&self) -> bool {
+        self.from.iter().all(|w| *w == Who::Global)
     }
 }
 
@@ -156,33 +165,48 @@ pub struct Shared {
     pub read_after: Vec<(VarScope, u16)>,
     /// The runs that clash: one that overlaps itself, or two or more.
     pub runs: Vec<Run>,
-    /// Every run is a player's, so a set for each player (which `vars` are
+    /// Every run has a player, so a set for each player (which `vars` are
     /// not yet) keeps different players apart.
     pub set_per_player_helps: bool,
+    /// Every run comes from global rules: one of them can do it all.
+    pub global_only: bool,
     /// Two of the runs may be of one player at once.
     pub same_player: bool,
 }
 
+/// What runs of subroutines share across a wait.
+#[derive(Debug, Default)]
+pub struct Overlaps {
+    pub shared: Vec<Shared>,
+    pub mixed: Vec<Mixed>,
+    /// For `mixed`: recursions that clash, directly or through others.
+    pub groups: Vec<Vec<usize>>,
+    /// Every run there is, for `mixed`.
+    pub runs: Vec<Run>,
+}
+
 /// The subroutines of `rules` (whose expressions are `p`'s) that hold
-/// variables of their own which another run overwrites. `own` gives the
+/// variables of their own which another run overwrites, and those of
+/// `recursions` whose runs mix what they keep on a stack. `own` gives the
 /// index of the rule a variable is a local or parameter of, `reevaluated`
 /// the arguments of an action the game goes on evaluating.
-pub fn shared_waits(
+pub fn overlaps(
     p: &Program,
     rules: &[Rule],
     own: &dyn Fn(VarScope, u16) -> Option<usize>,
     reevaluated: Reevaluated<'_>,
-) -> Vec<Shared> {
+    recursions: &[Recursion],
+) -> Overlaps {
     let mut bodies = Bodies::new(p, rules, reevaluated);
     let held = bodies.held(own);
-    if held.is_empty() {
-        return Vec::new();
+    if held.is_empty() && recursions.is_empty() {
+        return Overlaps::default();
     }
     bodies.flatten_rules(rules);
     let runs = bodies.runs(rules);
     let held = bodies.without_constants(held, &runs);
     let kinds = Kinds::of(&runs);
-    held.into_iter()
+    let shared = (held.into_iter())
         .filter_map(|(rule, held)| {
             let (of, kind): (Vec<&Run>, Vec<usize>) = (runs.iter().zip(&kinds.kind))
                 .filter(|((_, reach), _)| reach[rule])
@@ -190,17 +214,24 @@ pub fn shared_waits(
                 .unzip();
             clash(rule, held, &of, &kinds.meeting(&kind))
         })
-        .collect()
+        .collect();
+    let (mixed, groups) = mixed(recursions, &runs, &kinds);
+    Overlaps {
+        shared,
+        mixed,
+        groups,
+        runs: runs.into_iter().map(|(r, _)| r).collect(),
+    }
 }
 
 /// The runs by the players they may be for: runs for the same players meet
 /// the same others. Rules may number thousands, their filters no more than
 /// teams times slots and heroes.
-struct Kinds {
+pub(super) struct Kinds {
     /// By run: its kind.
-    kind: Vec<usize>,
+    pub(super) kind: Vec<usize>,
     /// By kind, and by kind: two runs of them may be of one player.
-    meets: Vec<Vec<bool>>,
+    pub(super) meets: Vec<Vec<bool>>,
 }
 
 impl Kinds {
@@ -227,7 +258,7 @@ impl Kinds {
 
     /// Of runs of these kinds: which may be of one player at once with
     /// another of them.
-    fn meeting(&self, runs: &[usize]) -> Vec<bool> {
+    pub(super) fn meeting(&self, runs: &[usize]) -> Vec<bool> {
         let mut count = vec![0usize; self.meets.len()];
         runs.iter().for_each(|&k| count[k] += 1);
         let meets: Vec<bool> = (0..count.len())
@@ -237,6 +268,15 @@ impl Kinds {
             })
             .collect();
         runs.iter().map(|&k| meets[k]).collect()
+    }
+
+    /// By kind: a run of it may be of one player with one of `runs`.
+    pub(super) fn met_by(&self, runs: &[usize]) -> Vec<bool> {
+        let mut has = vec![false; self.meets.len()];
+        runs.iter().for_each(|&i| has[self.kind[i]] = true);
+        (self.meets.iter())
+            .map(|meets| meets.iter().zip(&has).any(|(m, h)| *m && *h))
+            .collect()
     }
 }
 
@@ -261,7 +301,8 @@ fn clash(rule: usize, held: Vec<Held>, of: &[&Run], meeting: &[bool]) -> Option<
         vars: only(|_| true),
         reread: only(|h| h.reread),
         read_after: only(|h| h.read_after),
-        set_per_player_helps: global && runs.iter().all(Run::players_only),
+        set_per_player_helps: global && runs.iter().all(Run::has_player),
+        global_only: runs.iter().all(Run::global_only),
         runs,
         same_player,
     })
@@ -601,6 +642,7 @@ impl<'p> Bodies<'p> {
     /// calls).
     fn runs(&self, rules: &[Rule]) -> Vec<(Run, Vec<bool>)> {
         let mut out: Vec<(Run, Vec<bool>)> = Vec::new();
+        let left: Option<EventId> = catalog().event_by_ident("player_left_match");
         for (i, r) in rules.iter().enumerate() {
             let who = match &r.event {
                 EventHeader::Global(_) => Who::Global,
@@ -619,6 +661,7 @@ impl<'p> Bodies<'p> {
                     rule: i,
                     started: None,
                     from: vec![who],
+                    left: matches!(&r.event, EventHeader::Player { event, .. } if Some(*event) == left),
                 };
                 out.push((run, self.reach(i)));
             }
@@ -635,10 +678,15 @@ impl<'p> Bodies<'p> {
                             rule: by,
                             started: Some(sub),
                             from: Vec::new(),
+                            left: false,
                         };
                         out.push((run, self.reach(sub)));
                         out.len() - 1
                     });
+                    if out[k].0.left && !out[at].0.left {
+                        out[at].0.left = true;
+                        changed = true;
+                    }
                     for w in out[k].0.from.clone() {
                         if !out[at].0.from.contains(&w) {
                             out[at].0.from.push(w);
