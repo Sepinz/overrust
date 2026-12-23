@@ -671,15 +671,15 @@ near the default goal's compile time by bookkeeping alone; a cheaper
 simulator, or a shorter or narrower run that decides the same, would be
 needed.
 
-## Temporaries under `--goal size` (Phase III, M3)
+## Needless temporaries (Phase III, M3)
 
-Three passes of `--goal size` alone, each turned off by
-`--no-opt=<name>` and reported by `overrust explain`. None runs under the
-default or speed goal, a numeric `--goal`, or the fallback of a program
-over the element limit (W0502): they run on the program before the
-fallback is known, at the goal asked for, and the fallback optimises the
-finished program again without them, so its temporaries are the default
-goal's (`tests/size_fallback.rs`). Each adds no element and no variable.
+Three passes of every goal, each turned off by `--no-opt=<name>` and
+reported by `overrust explain`. They were `--goal size`'s alone until
+2026-12-23; each only takes actions away, so there is nothing for a goal
+to trade. They run on the program before the fallback of one over the
+element limit (W0502) is known; the fallback optimises the finished
+program again and has nothing left for them. Each adds no element and no
+variable.
 
 **`dead-temp`** removes every assignment of a local that nothing reads.
 `let _ = top(|| ..)` inlines `std::entity`'s text maker, whose id is set
@@ -707,7 +707,16 @@ of `t` lies between the two, and that region holds assignments, `If`s and
 the creating and destroying of texts, effects and icons only (no wait,
 loop, jump, call, `Start Rule`, or anything that could run another rule
 at once) and neither reads nor names `line_id`. Not in a subroutine's
-rule, nor in a rule that jumps by counting.
+rule, nor in a rule that jumps by counting. If a rule's
+condition or a `Wait Until` reads `line_id` (by its name, or as
+`global_var(line_id)` or `player_var(p, line_id)`), the region must write
+`t` once, and else only variables that none of them reads, and
+create or destroy nothing. Written twice,
+`line_id` would change and change back within the tick; written before
+another watched variable, the two would hold values together that they
+never did. This is a precaution: whether the game starts a rule on either
+was not read. The simulator cannot show it, since it runs the rules a
+write wakes in list order, whichever variable was written first.
 
 **`tmp-forward`** writes a temporary's value where the next statement
 reads it: `t = E; A(.. t ..)` becomes `A(.. E ..)` when `t` is dead after
@@ -718,7 +727,8 @@ that only pooled locals use, never a user's variable, even one named
 `_tmp0`. `E` must draw no random value and not read `t`; `A` must read
 `t` exactly once in its own arguments or its `If` condition, not inside a
 value evaluated per element (`Filtered Array` and kin), and must not be an
-action that keeps re-evaluating its arguments. Dead after means: on every
+action that keeps re-evaluating its arguments, or a `Wait Until`. Dead
+after means: on every
 path forward a whole `Set` of `t` comes before any read, or the rule ends.
 An `If` kills `t` only if every block does and it has an `Else` (a write
 in the `Else` alone, or in the `If` without an `Else`, does not); a
@@ -732,6 +742,49 @@ jump by counting.
 The three are Session 2's measured proposals, implemented from its
 specification of the guards, with the defects it reported (a write in an
 `Else`, a write before a `Break`, taken as kills) guarded and tested.
+
+### Every goal (2026-12-23)
+
+Measured against 0af83876 on 447 in-repo files, those whose output
+changes (work: actions and a quarter of the values, 60 s in four worlds):
+
+| goal | outputs changed | elements | work |
+|---|---|---|---|
+| default | 21 | 35,901 to 35,352 (-549) | 10,755,028 to 10,391,667 (-3.4%) |
+| speed | 18 | 34,501 to 33,967 (-534) | 9,261,653 to 8,899,159 (-3.9%) |
+| size | 3 | 1,014 to 1,025 (+11) | 1,947,814 to 1,948,853 (+0.05%) |
+
+Under the default and speed goals no output grows or does more work. Each
+changed output behaves as its source and as the one before in every world
+of `overrust compare`, but `verify/verify.ovr`, which prints its own
+element count. `compare` calls that one different from its source with
+and without the passes. No program of the corpus
+changes: the 48 that compile keep their elements (583,437 at the default
+goal, 584,207 at speed) and variables, and behave the same. Compile CPU
+and peak memory of five in-repo programs, 80 rounds with the builds
+alternating: 115.8 and 115.4 ms (default), 124.4 and 118.0 (speed), 150.8
+and 148.6 (size), summed; memory within 0.1 MiB.
+
+What a program's author may notice:
+
+* A removed assignment has no line in the source map, and no breakpoint:
+  one set there moves to the next line with code. The debugger shows a
+  local in the variable it was written to until that changes, then "not
+  live"; a local whose value was written in place shows as inlined. A name
+  read in another variable shows until that may have changed: after a
+  wait, in a loop or an `if` that changes it, or on a line calling a
+  function that may, "not live" is shown even if the value is still the
+  same.
+* W0608 and W0115 say nothing of a read that was removed.
+* W0605 is new where an id nobody keeps is made in an endless loop
+  (`let _ = top(..)`): the leftover id made the maker's own check of the
+  text count look like a guard. W0616 is new likewise where the loop also
+  destroys the texts (`destroy_all_hud_text()`). The findings are right,
+  and they are new to `analyze --deny possible`.
+* The three programs that grow under `--goal size` do so for the rule on
+  watched variables above.
+
+### As `--goal size`'s own (2026-12-20)
 
 Measured against 30e4938f (2026-12-20), whose output is f8f703eb's:
 

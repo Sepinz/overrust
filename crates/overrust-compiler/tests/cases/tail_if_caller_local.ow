@@ -266,13 +266,11 @@ rule("struct if")
 		Global._tmp0 = 0;
 		If(Global.c == 1);
 			Global._tmp0 += 1;
-			Global._tmp2 = 3;
-			Global._tmp1 = 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._tmp2 = 0;
-			Global._tmp1 = 2;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._tmp2 * 100) + Global._tmp0;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 
@@ -288,13 +286,11 @@ rule("struct tail if")
 		Global._tmp0 = 0;
 		If(Global.c == 1);
 			Global._tmp0 += 1;
-			Global._tmp2 = 3;
-			Global._tmp1 = 1;
+			Global._tmp1 = 3;
 		Else;
-			Global._tmp2 = 0;
-			Global._tmp1 = 2;
+			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._tmp2 * 100) + Global._tmp0;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
 	}
 }
 

@@ -344,10 +344,10 @@ mod tests {
 
     #[test]
     fn reports_what_each_pass_does() {
-        // `t` is set once and read once (inline-locals); `y = 2` after
+        // `t` is set once and read once, not to be copied (inline-locals); `y = 2` after
         // `abort()` never runs (fold).
         let src = "global x: Number = 0;\nglobal y: Number = 0;\n\
-                   rule \"r\" {\n    let t = x + 1;\n    y = t;\n    abort();\n    y = 2;\n}\n";
+                   rule \"r\" {\n    let t = x + 1;\n    y = t * 2;\n    abort();\n    y = 2;\n}\n";
         let build = |o: Options| compile_str("a.ovr", src, o);
         let (plain, psm) = build(Options {
             optimize: false,
@@ -386,7 +386,7 @@ mod tests {
         assert!(pass("hoist").trim_start().starts_with("+0"), "{r}");
         // The lines under fold include the one it dropped.
         let fold_at = r.find(&pass("fold")).unwrap();
-        let next = r[fold_at..].find("inline-locals").unwrap();
+        let next = r[fold_at..].find("long-strings").unwrap();
         assert!(
             r[fold_at..fold_at + next].contains("a.ovr:7  (2 -> 0)"),
             "{r}"

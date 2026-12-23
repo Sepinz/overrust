@@ -129,8 +129,7 @@ rule("OverRust array verification")
 			Global.fail_mask += 2;
 		End;
 		Global.stage = 3;
-		Global._tmp0 = Count Of(Global.rows);
-		Global._hoist26 = Global._tmp0 - 1;
+		Global._hoist26 = Count Of(Global.rows) - 1;
 		Global._tmp1 = Global.rows[Global._hoist26];
 		Global.rows = Array Slice(Global.rows, 0, Global._hoist26);
 		Global.detail_3 = Custom String("row length {0} (3)   first value {1} (399)   rows left {2} (399)", Count Of(Global._tmp1), First Of(Global._tmp1), Count Of(Global.rows));

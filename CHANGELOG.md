@@ -94,22 +94,33 @@ version may change the language.
   `Is Alive(p) == False`, at no element cost. `--no-opt=de-morgan` turns
   it off, and `--no-opt=filter-split` the speed goal's filter-split. None
   of the 159 in-repo programs changes.
-* **`--goal size` drops temporaries it does not need** (M3): `dead-temp`
-  removes the assignments of a local nothing reads (the id `let _ =
-  top(..)` keeps), `copy-coalesce` writes a value straight to the
-  variable a temporary was copied to, and `tmp-forward` writes a
-  temporary's value where the next statement reads it once (the shape
-  hoisting leaves). Each refuses what could change behaviour: a random
-  draw, a wait, call, loop or jump in the way, a read on any later path
-  (a write in an `Else` alone, or before a `Break`, is no kill), a
-  subroutine's rule, a rule that jumps by counting, a user's variable
-  (even one named `_tmp0`). In-repo, 16 outputs change: 319 elements
-  fewer (152, 137 and 30), 0.8% less work at 60 s, none more; every
-  change behaves the same in the simulator (the demo sketch's
-  parameter variable, also used as a temporary before, ends with another
-  value). No corpus program changes. Each turns off with
-  `--no-opt=<name>`; the default and speed goals are byte for byte what
-  they were (docs/optimisation.md, "Temporaries under `--goal size`").
+* **Every goal drops temporaries a program does not need** (M3): `dead-temp`
+  removes the assignments of a local nothing reads (the id `let _ = top(..)`
+  keeps), `copy-coalesce` writes a value straight to the variable a
+  temporary was copied to, and `tmp-forward` writes a temporary's value
+  where the next statement reads it once (the shape hoisting leaves). Each
+  refuses what could change behaviour: a random draw, a wait, call, loop or
+  jump in the way, a read on any later path, a subroutine's rule, a rule
+  that jumps by counting, a user's variable (even one named `_tmp0`), and a
+  variable that a rule's condition or a `Wait Until` reads, if it would be
+  written twice, or before another such variable (a precaution; not read in
+  game).
+  In-repo, 21 outputs change at the default goal, 549 elements and 3.4% of
+  the work fewer, and 18 at the speed goal (534 and 3.9%); none grows or
+  does more work, and each ends the same in the simulator (but for
+  `verify.ovr`, which prints its own element count). Under
+  `--goal size`, which had the passes already, three grow by 11 elements
+  in all for the last of those rules. No corpus program changes.
+  Each turns off with `--no-opt=<name>` (docs/optimisation.md, "Needless
+  temporaries").
+  The debugger shows such a local in the variable that now holds it, or as
+  inlined; a breakpoint on a removed line moves to the next. A name shown
+  in another variable (`let t = g;`, or a parameter given `g`) now shows
+  as not live once that variable may have changed, where it showed the new
+  value: for a parameter, at every goal and before this too. W0605 is new
+  for a text made in an endless loop whose id nobody keeps (`let _ =
+  top(..)`), which the leftover id hid, and W0616 where such a loop also
+  destroys the texts: `analyze --deny possible` can now fail on them. W0608 and W0115 say nothing of a read that was removed.
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
   sequence reading `Event Player` alone three calls deep where every
@@ -446,28 +457,36 @@ version may change the language.
   changes the value of a split piece, is not measured. `--goal size` therefore
   does not pack string tables (it was worth 24 corpus elements);
   `--experimental pack-strings` still does, in any goal.
+
 ### Fixed: wrong in game
 
-* **Fixed: a local read before an assignment to several players was worked
-  out again for each of them.** `let v = (gs as Any).n + 5; gs.n = v;`, with
-  `gs` an array of players, became `gs.n = gs.n + 5`, at every goal. The
-  game works the value of such a Set out again for each player, after the
-  write to the one before (read 2026-12-23): from 100 / 200 / 400 the
-  players got 410 / 410 / 405, where `v` is 405 for all. `inline-locals`,
-  and `tmp-forward` under `--goal size`, now leave the value in its variable
-  when it reads the variable written and the target may be several players.
-  That it is one player is proved from what the program writes to its
-  variables; a declared `Player` does not count, since `gs as Any` may be
-  passed there. That a value naming one of the players
-  (`host_player().n * 2`), an index, and the value of `+=` are worked out
-  again too was not read; they are kept in their variable as well. No
-  program of this repository changes. rc.1 to rc.7 do this (rc.5 was not
-  run), also with a function's arguments, `give(gs, host_player().n + 5)`.
-  There, compile with `--no-opt=inline-locals`, keep the value in a declared
-  `global`, or write the players one at a time (`for p in gs { p.n = v; }`).
-  `gs.n = (gs as Any).n + 5` written directly stays one Set, which the game
-  works out for each player: use a `let` for one value. (A search nested in
-  another's condition is still taken out of it, and worked out once.)
+* **Fixed: a value kept in a local and then assigned to several players
+  could come out different for each of them.** `let v = (gs as Any).n + 5;
+  gs.n = v;`, with `gs` an array of players, became `gs.n = gs.n + 5`, at
+  every goal. With 400 on the first player of the group and 200 and 100 on
+  the others, rc.7's output left 405, 410 and 410, and the corrected output
+  405 on all three (both seen in game 2026-12-23, at the default goal). That
+  fits the value of a Set being worked out again for each player in turn,
+  after the write to the one before. `inline-locals`, and `tmp-forward`,
+  now leave the value in its variable when it reads the
+  variable written and the target may be several players. That it is one
+  player is proved from what the program writes to its variables; a declared
+  `Player` does not count, since `gs as Any` may be passed there. A value
+  naming one of the players (`host_player().n * 2`) changes on the way too
+  (seen in game, with hand-written Workshop code). That an index and the
+  value of `+=` do was not seen; they are kept in their variable as well. No
+  program of this repository changes. rc.1 to rc.7 do this, also with a
+  function's arguments, `give(gs, host_player().n + 5)`. There, compile with
+  `--no-opt=inline-locals` (the `let` program then gave 405 for all in
+  game), keep the value in a declared `global`, or write the players one at
+  a time (`for p in gs { p.n = v; }`); the last two were checked in the
+  compiled text and the simulator. `gs.n = (gs as Any).n + 5` written
+  directly stays one Set, which does not give all of them one value: use a
+  `let` for that (docs/language.md). (A search nested in another's condition
+  is still taken out of it, and worked out once.)
+  Not changed: the result of a function that is one expression, or an
+  argument it returns, is still written into the assignment, as if you had
+  written it there (`gs.n = f(gs[0].n)`), with `--no-opt` too. Use a `let`.
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
   `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
   game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
@@ -508,9 +527,10 @@ version may change the language.
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
   own. (rc.7's text said that the Set works out one value and gives it to
   all of them, as the simulator did. The game was read since, on
-  2026-12-23: it works the value out again for each player in turn, after
-  the write to the one before, and the simulator now does too. From 100 / 200 / 400 the players got 410 /
-  410 / 405. That a Set and a Modify differ on a group is confirmed.)
+  2026-12-23: from 100 / 200 / 400, the last being first in the group, the
+  players got 410 / 410 / 405. That fits working the value out again for
+  each player in turn, after the write to the one before, and the simulator
+  now does so. That a Set and a Modify differ on a group is confirmed.)
 * **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
   an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
   `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a

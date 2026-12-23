@@ -58,6 +58,18 @@ fn a_value_read_once_next_is_written_there() {
     assert!(out.contains("If(Global.c > 2)"), "{out}");
 }
 
+/// `Wait Until` checks its condition again and again, so a value worked out
+/// once before it is not written there. (No source gives this shape today:
+/// a local read by a wait is not pooled.)
+#[test]
+fn a_wait_until_keeps_the_value_read_before_it() {
+    let (out, n) = global("Global._tmp0 = Global.c; Wait Until(Global.x > Global._tmp0, 5);");
+    assert_eq!(n, 0, "{out}");
+    // A `Wait` reads its time once.
+    let (out, n) = global("Global._tmp0 = Global.c; Wait(Global._tmp0, Ignore Condition);");
+    assert_eq!(n, 1, "{out}");
+}
+
 #[test]
 fn a_player_temporary_of_the_event_player_is_forwarded() {
     let (out, n) = forward_in(

@@ -366,6 +366,8 @@ pub struct Lowerer<'a> {
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
+    /// [`Visibility::at_owner`].
+    pub(crate) vis_owner: Vec<u32>,
 
     // ---- per-body state
     pub locals: Vec<Local>,
@@ -598,6 +600,8 @@ pub struct Visibility {
     /// (in its body's numbering of locals' live ranges) of its first
     /// statement.
     pub at: Vec<(Src, Option<u32>, u32)>,
+    /// Per entry of `at`: the body (an owner of locals) it is in.
+    pub at_owner: Vec<u32>,
     pub agg_binds: Vec<AggBind>,
     /// Per node: its type's name, its enum, and for a struct its leaves'
     /// names (`centre`, `pos.x`) and types.
@@ -911,6 +915,7 @@ fn lower_by(
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),
+        vis_owner: Vec::new(),
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
@@ -1647,6 +1652,7 @@ impl<'a> Lowerer<'a> {
         Visibility {
             nodes: std::mem::take(&mut self.vis),
             at: std::mem::take(&mut self.vis_at),
+            at_owner: std::mem::take(&mut self.vis_owner),
             agg_binds: std::mem::take(&mut self.agg_binds),
             type_names,
             type_enums,
@@ -1696,6 +1702,7 @@ impl<'a> Lowerer<'a> {
         // The statement's first action is emitted at the next position.
         if self.debug_info {
             self.vis_at.push((at, self.vis_top, self.pos + 1));
+            self.vis_owner.push(self.owner);
         }
         at
     }

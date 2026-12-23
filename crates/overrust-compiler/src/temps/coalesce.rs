@@ -31,16 +31,24 @@
 //!   nothing that could run another rule at once (a dummy bot, damage, a
 //!   kill). So no other code runs inside it and sees `d` early;
 //! * the region does not read or name `d`: it sees nothing of the change;
+//! * if a rule condition or a `Wait Until` reads `d`, the region writes `t`
+//!   once, and else only variables that none of them reads. Written twice,
+//!   `d` would hold the earlier value for a moment (7, then 0, then 7
+//!   again); written before another watched variable, the two would hold
+//!   values together that they never did. Whether the game starts a rule on
+//!   a change undone within the tick was not read;
 //! * not in a subroutine's rule, and not in a rule whose actions jump by
 //!   counting.
 //!
 //! `d` then holds after the region what the copy gave it, on every path.
 
 use super::{
-    Var, each_stmt, ids, idx, is_event_player, local_of, mentions, plain_local, uses, write_of,
+    FxHashSet, Var, each_stmt, ids, idx, is_event_player, local_of, mentions, plain_local, uses,
+    vars_in, write_of,
 };
 use crate::debuginfo::Alias;
 use crate::lower::Lowered;
+
 use overrust_workshop::VarScope;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Stmt};
@@ -50,6 +58,7 @@ use overrust_workshop::special::Special;
 pub(super) fn run(l: &mut Lowered) -> u32 {
     let u = uses(l);
     let sp = Special::get();
+    let watched = watched(l);
     let mut done = 0;
     let mut rules = std::mem::take(&mut l.rules);
     for r in rules.iter_mut() {
@@ -58,6 +67,7 @@ pub(super) fn run(l: &mut Lowered) -> u32 {
         }
         let mut cx = Cx {
             l: &mut *l,
+            watched: &watched,
             once: &|i| (u[i].reads == 1 && u[i].refs == u[i].plain).then_some(u[i].refs),
             done: 0,
         };
@@ -70,6 +80,7 @@ pub(super) fn run(l: &mut Lowered) -> u32 {
 
 struct Cx<'a, 'f> {
     l: &'a mut Lowered,
+    watched: &'f FxHashSet<Var>,
     /// If local `i` is read once and only written by whole `Set`s, how
     /// many `Set`s.
     once: &'f dyn Fn(usize) -> Option<u32>,
@@ -135,15 +146,53 @@ impl Cx<'_, '_> {
         if !first || inside != sets || !stmts[j..i].iter().all(|s| quiet(s) && !mentions(b, s, d)) {
             return false;
         }
+        if self.watched.contains(&d)
+            && (sets > 1 || !stmts[j + 1..i].iter().all(|s| self.unseen(s)))
+        {
+            return false;
+        }
+        let at = stmts[i].src();
         let d_ref = self.l.b.add(Expr::VarRef(d.0, idx(d)));
         for s in &mut stmts[j..i] {
             retarget(&self.l.b, s, t, d_ref);
         }
         let x = &mut self.l.locals[ti];
         x.removed = true;
-        x.alias = Some(Alias::Var(d.0, d.1));
+        x.alias = Some(Alias::UntilCopy(d.0, d.1, at));
         true
     }
+
+    /// Whether `s` only assigns to variables that nothing watches.
+    fn unseen(&self, s: &Stmt) -> bool {
+        let mut ok = true;
+        each_stmt(std::slice::from_ref(s), &mut |s| {
+            if matches!(s, Stmt::Action { .. }) {
+                ok &= write_of(&self.l.b.prog, s).is_some_and(|w| !self.watched.contains(&w.var));
+            }
+        });
+        ok
+    }
+}
+
+/// The variables a rule condition or a `Wait Until` reads or names (as
+/// `global_var(d)` does): what the game watches for a change.
+fn watched(l: &Lowered) -> FxHashSet<Var> {
+    let b = &l.b.prog;
+    let mut out = FxHashSet::default();
+    for r in &l.rules {
+        let mut see = |v: Var, _| {
+            out.insert(v);
+        };
+        r.conditions.iter().for_each(|&c| vars_in(b, c, &mut see));
+        each_stmt(&r.actions, &mut |s| {
+            if let Stmt::Action { id, args, .. } = s
+                && *id == ids().wait_until
+            {
+                args.iter().for_each(|&a| vars_in(b, a, &mut see));
+            }
+        });
+    }
+    out
 }
 
 /// `(t, d)` if `s` is `d = t`, a whole `Set` of a variable to a plain read

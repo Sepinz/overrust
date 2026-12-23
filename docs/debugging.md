@@ -121,8 +121,10 @@ The Workshop has no local variables, so the compiler keeps locals in
 global or player variables, and gives one variable to several locals
 whose lifetimes do not overlap. A local's value is shown from its first
 assignment until another local takes its variable (until its last use,
-for a variable that other rules share between their waits). Elsewhere it
-shows as `<not live here>`, never as the other local's value.
+for a variable that other rules share between their waits). A local the
+compiler reads in another variable (`let t = g;`, or a parameter given
+`g`) shows until that variable may change. Elsewhere it shows as
+`<not live here>`, never as another value.
 
 In recursion, a subroutine that calls back into itself (or into a
 function that calls it) saves the values it still needs on a stack

@@ -109,11 +109,9 @@ fn source(n: usize) -> String {
 }
 
 #[test]
-fn the_fallback_leaves_the_temporaries_as_the_goal_asked_for_left_them() {
-    // The size goal's temporaries passes (`dead-temp`, `copy-coalesce`,
-    // `tmp-forward`) run before the fallback is known, at the goal asked
-    // for: the default goal's output keeps its temporaries even when the
-    // program is then optimised again for size (docs/optimisation.md).
+fn a_program_that_takes_the_fallback_has_no_needless_temporaries() {
+    // The temporaries passes run before the fallback is known, at every
+    // goal, so a program optimised again for size has had them too.
     let (c, _) = compile_str("t.ovr", &source(4200), Options::default());
     assert!(
         c.diags.list.iter().any(|d| d.code == "W0502"),
@@ -123,11 +121,11 @@ fn the_fallback_leaves_the_temporaries_as_the_goal_asked_for_left_them() {
     let out = c
         .output
         .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list));
-    // "show"'s dead id and "remake"'s id: dead-temp keeps both.
-    assert_eq!(out.matches("Last Text ID").count(), 2, "dead-temp ran");
+    // "remake" keeps its id, straight in `line_id`; "show" keeps none.
+    assert_eq!(out.matches("Last Text ID").count(), 1, "dead-temp");
     assert!(
-        out.contains("Global.line_id = Global._tmp"),
-        "copy-coalesce ran"
+        !out.contains("Global.line_id = Global._tmp"),
+        "copy-coalesce"
     );
     // At the size goal, both run.
     let (c, _) = compile_str(

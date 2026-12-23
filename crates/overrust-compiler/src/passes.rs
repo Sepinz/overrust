@@ -14,8 +14,10 @@
 //! `long-strings` (A15) became a default pass in Phase II, after the game
 //! kept custom strings of 128 characters (check A15, 2026-12-01).
 //!
-//! `filter-split`, `de-morgan`, `dead-temp`, `copy-coalesce` and
-//! `tmp-forward` (Phase III, M3) run in one goal each,
+//! `dead-temp`, `copy-coalesce` and `tmp-forward` (Phase III, M3) run at
+//! every goal since 2026-12-23; they were `--goal size`'s alone before.
+//!
+//! `filter-split` and `de-morgan` (Phase III, M3) run in one goal each,
 //! named: like the other rewrites of one goal (`--goal size`'s `Skip If`,
 //! inlining and outlining), they are not chosen by the exchange rate, so
 //! `--goal 0` and `--goal 1e9` run neither. The one exception is the
@@ -48,13 +50,13 @@ pub const PASSES: &[Pass] = &[
     },
     Pass {
         name: "dead-temp",
-        what: "under `--goal size`: drops the assignments of a local that is never read (the id `let _ = top(..)` keeps), and an `If` they leave empty",
-        goal: Some(Goal::Size),
+        what: "drops the assignments of a local that is never read (the id `let _ = top(..)` keeps), and an `If` they leave empty",
+        goal: None,
     },
     Pass {
         name: "copy-coalesce",
-        what: "under `--goal size`: a local read once, to be copied to a declared variable (`line = top(..)`), is written as that variable, and the copy goes",
-        goal: Some(Goal::Size),
+        what: "a local read once, to be copied to a declared variable (`line = top(..)`), is written as that variable, and the copy goes",
+        goal: None,
     },
     Pass {
         name: "inline-locals",
@@ -88,8 +90,8 @@ pub const PASSES: &[Pass] = &[
     },
     Pass {
         name: "tmp-forward",
-        what: "under `--goal size`: `t = E` followed by the one read of the temporary `t` (as hoisting leaves `_tmp0 = Attacker; _hoist3 = _tmp0`) writes `E` there, when `t` is dead after it",
-        goal: Some(Goal::Size),
+        what: "`t = E` followed by the one read of the temporary `t` (as hoisting leaves `_tmp0 = Attacker; _hoist3 = _tmp0`) writes `E` there, when `t` is dead after it",
+        goal: None,
     },
 ];
 

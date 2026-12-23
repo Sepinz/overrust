@@ -109,8 +109,8 @@ elements are in the caller's: price those calls with this table.
 | `fn Pool::raw_at(&self, i: Number) -> Any` | 5 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::raw_of(&self, owner: Player) -> Any` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::keep(&mut self, h: H, owner: Player, max: Number)` | 30 | 3 | 0 | 0 | 0 | fixed |
-| `fn Pool::release(&mut self, owner: Player)` | 44 | 5 | 0 | 0 | 0 | fixed |
-| `fn Pool::release_gone(&mut self)` | 48 | 4 | 0 | 0 | 0 | fixed |
+| `fn Pool::release(&mut self, owner: Player)` | 41 | 5 | 0 | 0 | 0 | fixed |
+| `fn Pool::release_gone(&mut self)` | 45 | 4 | 0 | 0 | 0 | fixed |
 | `fn Pool::recycle_oldest(&mut self)` | 14 | 0 | 0 | 0 | 0 | fixed |
 | `fn Pool::clear(&mut self)` | 14 | 1 | 0 | 0 | 0 | fixed |
 | `fn discard<H: Handle>(h: H) -> H` | 13 | 1 | 0 | 0 | 0 | fixed |
@@ -120,8 +120,8 @@ elements are in the caller's: price those calls with this table.
 | `fn texts_fit(n: Number, reserve: Number) -> Bool` | 11 | 0 | 0 | 0 | 0 | fixed |
 | `fn checked_text(make: fn()) -> TextId` | 35 | 2 | 1 | 1 | 0 | fixed |
 | `fn Throttle::calm() -> Self` | 2 | 0 | 0 | 0 | 0 | fixed |
-| `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 68 | 5 | 0 | 0 | 0 | fixed |
-| `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 69 | 5 | 0 | 0 | 0 | fixed |
+| `fn Throttle::update(&mut self, busy: Number, over: Number, gap: Number)` | 65 | 5 | 0 | 0 | 0 | fixed |
+| `fn Throttle::observe(&mut self, reading: Number, busy: Number, over: Number, gap: Number)` | 66 | 5 | 0 | 0 | 0 | fixed |
 | `fn Throttle::level(&self) -> Number` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Throttle::is_calm(&self) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |
 | `fn Throttle::allows(&self, up_to: Number) -> Bool` | 6 | 0 | 0 | 0 | 0 | fixed |

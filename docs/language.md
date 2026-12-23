@@ -161,6 +161,27 @@ In a player rule, a bare player variable means the event player's:
 `kills += 1` is `Event Player.kills += 1`. Another player's variable is
 `p.kills`.
 
+A variable of several players is written the same way: with `gs` an array
+of players, `gs.kills += 1` adds one to each player's own. Reading it needs
+a cast, `(gs as Any).kills`, and gives the first player's value. In an
+assignment that reads the variable it writes, where the value is worked out
+matters:
+
+```rust
+gs.kills = (gs as Any).kills + 5;       // may differ from player to player
+
+let v = (gs as Any).kills + 5;          // once, before the assignment
+gs.kills = v;                           // the same for all of them
+```
+
+With the first player at 400 and the others at 100 and 200, the first form
+gives the first player 405 and the others 410 (read in game). That fits its
+value being worked out again for each player, after the write to the one
+before. The second gives all three 405 (seen in game too). The result of a
+function that is one expression counts as written directly: with
+`fn f(x: Number) -> Number { x + 5 }`, write `let v = f(..); gs.kills = v;`
+to give all of them one value.
+
 ## Expansion with `#[each]`
 
 `#[each(name: a | b | ..)]` on a `rule`, a `global` or `player` variable,

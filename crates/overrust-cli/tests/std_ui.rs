@@ -568,7 +568,8 @@ rule "Panel" on each_player(team: All, player: All) {
 {out}"
         );
     }
-    assert_eq!(out.matches("= Last Text ID;").count(), 3, "{out}");
+    // The two ids kept; `let _` keeps none.
+    assert_eq!(out.matches("= Last Text ID;").count(), 2, "{out}");
 }
 
 #[test]

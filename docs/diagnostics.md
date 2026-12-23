@@ -620,9 +620,8 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   names what is used and the enabled global rules that run the subroutine, by
   a call, with `start_rule` or through others. The program is judged as the
   default build has it, so a program that compiles gets the same warnings at
-  every goal and with `--no-opt`, and a use that build removes gives none.
-  One exception: `--goal size` gives none where it has removed every such use
-  itself, as of a local set to `event_player()` that nothing reads. A
+  every goal and with `--no-opt`, and a use that build removes gives none, as
+  of a local set to `event_player()` that nothing reads. A
   function that `--goal size` makes a subroutine counts as part of those that
   call it. Disabled rules and actions do not count. A subroutine that has E0504 for values kept on the
   player gets only that.

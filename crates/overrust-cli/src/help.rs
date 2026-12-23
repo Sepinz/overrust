@@ -51,8 +51,8 @@ GLOBAL OPTIONS:
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
                           inline-locals, living-players, loop-builtins,
-                          filter-split (speed), de-morgan, dead-temp,
-                          copy-coalesce, tmp-forward (size), hoist
+                          filter-split (speed), de-morgan (size),
+                          dead-temp, copy-coalesce, tmp-forward, hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements: also outlines repeated
