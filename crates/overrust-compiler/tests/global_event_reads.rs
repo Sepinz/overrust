@@ -342,6 +342,8 @@ fn a_local_that_may_hold_another_player_does_not() {
         "let p = event_player(); while feed > 1 { if p == null { return; } kill(p, null); wait(1); }",
         "let p = event_player(); while feed > 1 { wait(1); feed -= 1; } if p == null { return; } kill(p, null);",
         "let p = event_player(); wait(1); let q = p; if q == null { return; } kill(q, null); q.kills = 1;",
+        // Set again in a loop that may run no turn.
+        "let mut p = event_player(); wait(1); for i in 0..feed { p = event_player(); } if p == null { return; } kill(event_player(), null);",
         // Set to something else as well.
         "let mut p = event_player(); if feed > 1 { p = host_player(); } if p == null { return; } kill(p, null); kill(event_player(), null);",
         "let mut p = host_player(); if feed > 1 { p = event_player(); } if p != null { kill(p, null); p.kills = 1; }",
@@ -540,7 +542,6 @@ fn a_copy_has_the_name_of_its_subroutine() {
     assert_eq!(names, ["show_1", "show_2"]);
 }
 
-/// A method is named as E0504 names it.
 #[test]
 fn a_copy_and_its_subroutine_are_told_of_once() {
     let src = "#[subroutine(player)] fn show(num: Number) -> Number {
@@ -567,6 +568,7 @@ fn size_says_nothing_of_a_use_it_removed() {
     assert_eq!(told, [1, 0, 1, 1, 1]);
 }
 
+/// A method is named as E0504 names it.
 #[test]
 fn a_method_has_the_name_e0504_gives_it() {
     let method = |attr: &str, body: &str| {
