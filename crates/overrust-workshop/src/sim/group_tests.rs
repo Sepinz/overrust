@@ -2,7 +2,8 @@
 //! `e16-group-set-modify.ow` (2026-12-23, game 2.26.0.1 - 156318.1, run
 //! twice; `C:/OverRust-durable/evidence/sitting-e15-e16/NOTES.md`). Each
 //! row starts from 100 / 200 / 400 on the host and two bots, and shows the
-//! three values after one action.
+//! three values after one action. Rows of `e17-raw.ow` (the same day and
+//! build; `sitting-e17/NOTES.md`) are named where they are used.
 //!
 //! The rows read through `All Players` there had bot 2 first. Its order is
 //! not what they test, so here the group is written out in that order.
@@ -218,14 +219,6 @@ fn a_groups_variable_reads_as_the_first_players() {
     assert_eq!(global(&o, "g"), "400");
     assert!(relies_on(&o, "group.read-first"));
     assert_eq!(evidence_of("group.read-first"), Evidence::Measured);
-    // Nobody read an empty group, or one that begins with something else.
-    for g in ["Empty Array", "Array(3, Global.a)"] {
-        let (o, ..) = run(&format!("Global.g = Player Variable({g}, n);"));
-        assert_eq!(global(&o, "g"), "0");
-        assert!(relies_on(&o, "group.read-other"));
-        assert!(!relies_on(&o, "group.read-first"));
-        assert_eq!(evidence_of("group.read-other"), Evidence::Unknown);
-    }
 }
 
 /// The defect E16 exposed: `let v = (gs as Any).n + 5; gs.n = v;` gives one
@@ -239,35 +232,107 @@ fn a_value_held_in_a_variable_first_is_one_value_for_all() {
     assert_ne!(held, inlined);
 }
 
-/// What E16 did not read is said to be unread: a value that names a player,
-/// a random one, and a Modify's operand.
+/// `e17-raw.ow` D6 and D7 (2026-12-23, run twice): a value that names one
+/// player of the group is worked out again for each too. D8: one that reads
+/// another variable is the same for all.
 #[test]
-fn forms_nobody_read_are_reported_unknown() {
-    assert_eq!(evidence_of("group.set-unread"), Evidence::Unknown);
-    assert_eq!(evidence_of("group.modify-operand"), Evidence::Unknown);
+fn a_set_that_reads_one_players_variable_is_worked_out_for_each_player() {
     let (o, v, _) = run("Set Player Variable(GROUP, n, Add(Player Variable(Global.c, n), 5));");
-    // Worked out again for each, as the group's own read is.
     assert_eq!(v, "{410, 410, 405}");
-    assert!(relies_on(&o, "group.set-unread"));
-    for r in ["Random Integer(1, 100)", "Random Real(1, 100)"] {
-        let (o, ..) = run(&format!("Set Player Variable(GROUP, n, {r});"));
-        assert!(relies_on(&o, "group.set-unread"), "{r}");
-    }
-    let (o, v, _) = run("Modify Player Variable(GROUP, n, Add, Player Variable(GROUP, n));");
-    assert_eq!(v, "{500, 600, 800}");
-    assert!(relies_on(&o, "group.modify-operand"));
-    // An index that reads the variable.
-    let (o, ..) = run(
-        "Set Player Variable At Index(GROUP, ps, Value In Array(Player Variable(GROUP, ps), 0), 7);",
-    );
-    assert!(relies_on(&o, "group.set-unread"));
-    // Another variable cannot see the writes.
-    let (o, ..) =
-        run("Set Player Variable(GROUP, n, Value In Array(Player Variable(Global.a, ps), 1));");
+    assert!(relies_on(&o, "group.set-rereads"));
+    assert!(!relies_on(&o, "group.set-unread"));
+    let second = n("Set Player Variable(GROUP, n, Add(Player Variable(Global.b, n), 5));");
+    assert_eq!(second, "{210, 205, 205}");
+    let (o, v, _) =
+        run("Set Player Variable(GROUP, n, Value In Array(Player Variable(Global.a, ps), 0));");
+    assert_eq!(v, "{1, 1, 1}");
     assert!(
         !o.reliance
             .items
             .iter()
             .any(|r| r.id().starts_with("group."))
     );
+}
+
+/// `e17-raw.ow` D9: each player got a number of their own.
+#[test]
+fn a_random_value_in_a_set_is_drawn_for_each_player() {
+    let three = "Global.g = And(Player Variable(Global.a, n) != Player Variable(Global.b, n), \
+                 Player Variable(Global.b, n) != Player Variable(Global.c, n));";
+    let (o, ..) = run(&format!(
+        "Set Player Variable(GROUP, n, Random Integer(1, 1000000)); {three}"
+    ));
+    assert_eq!(global(&o, "g"), "True");
+    assert!(relies_on(&o, "group.set-random"));
+    assert_eq!(evidence_of("group.set-random"), Evidence::Measured);
+    // Kept in a variable first, it is one number.
+    let (o, ..) = run(&format!(
+        "Global.g = Random Integer(1, 1000000); Set Player Variable(GROUP, n, Global.g); {three}"
+    ));
+    assert_eq!(global(&o, "g"), "False");
+    // Of one player there is one draw, and nothing to rest on.
+    let (o, ..) = run("Set Player Variable(Global.a, n, Random Integer(1, 1000000));");
+    assert!(!relies_on(&o, "group.set-random"));
+}
+
+/// `e17-raw.ow` D10: every player got the first one's 400 added.
+#[test]
+fn a_modifys_operand_does_not_see_its_writes() {
+    let (o, v, _) = run("Modify Player Variable(GROUP, n, Add, Player Variable(GROUP, n));");
+    assert_eq!(v, "{500, 600, 800}");
+    assert!(relies_on(&o, "group.modify-operand"));
+    assert!(!relies_on(&o, "group.modify-unread"));
+    assert_eq!(evidence_of("group.modify-operand"), Evidence::Measured);
+}
+
+/// `e17-raw.ow` D11.
+#[test]
+fn a_group_that_does_not_begin_with_a_player_reads_0() {
+    for (who, want) in [
+        ("Empty Array", "0"),
+        ("Array(3, Global.a)", "0"),
+        ("Array(Global.a)", "100"),
+    ] {
+        let (o, ..) = run(&format!("Global.g = Player Variable({who}, n);"));
+        assert_eq!(global(&o, "g"), want, "{who}");
+        assert_eq!(relies_on(&o, "group.read-other"), want == "0", "{who}");
+        assert_eq!(relies_on(&o, "group.read-first"), want != "0", "{who}");
+    }
+    assert_eq!(evidence_of("group.read-other"), Evidence::Measured);
+}
+
+/// What neither experiment read is said to be unread: other random values,
+/// an index that is worked out again, a Modify's operand that is random or
+/// names another player.
+#[test]
+fn forms_nobody_read_are_reported_unknown() {
+    assert_eq!(evidence_of("group.set-unread"), Evidence::Unknown);
+    assert_eq!(evidence_of("group.modify-unread"), Evidence::Unknown);
+    for a in [
+        "Set Player Variable(GROUP, n, Random Real(1, 100));",
+        "Set Player Variable(GROUP, n, Random Value In Array(Array(1, 2)));",
+        "Set Player Variable At Index(GROUP, ps, Value In Array(Player Variable(GROUP, ps), 0), 7);",
+        "Set Player Variable At Index(GROUP, ps, Random Integer(0, 2), 7);",
+        "Set Player Variable At Index(GROUP, ps, 1, Random Integer(1, 1000000));",
+    ] {
+        let (o, ..) = run(a);
+        assert!(relies_on(&o, "group.set-unread"), "{a}");
+        assert!(!relies_on(&o, "group.set-random"), "{a}");
+    }
+    for a in [
+        "Modify Player Variable(GROUP, n, Add, Random Integer(1, 100));",
+        "Modify Player Variable(GROUP, n, Add, Player Variable(Global.b, n));",
+        // Not the Add of a whole variable that D10 read.
+        "Modify Player Variable(GROUP, n, Subtract, Player Variable(GROUP, n));",
+        "Modify Player Variable At Index(GROUP, ps, 1, Add, Value In Array(Player Variable(GROUP, ps), 1));",
+        "Modify Player Variable At Index(GROUP, ps, Value In Array(Player Variable(GROUP, ps), 0), Add, 5);",
+    ] {
+        let (o, ..) = run(a);
+        assert!(relies_on(&o, "group.modify-unread"), "{a}");
+        assert!(!relies_on(&o, "group.modify-operand"), "{a}");
+    }
+    let (o, ..) = run("Global.g = Player Variable(Array(Null, Global.a), n);");
+    assert_eq!(global(&o, "g"), "0");
+    assert!(relies_on(&o, "group.read-unread"));
+    assert!(!relies_on(&o, "group.read-other"));
 }

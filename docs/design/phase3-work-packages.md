@@ -264,13 +264,17 @@ and subroutine renumbering; the workspace tests were not run per mutant.
 ## Open correctness work after 1.0.0-rc.7
 
 Accepted for rc.7 by the owner on 2026-12-22 as documented limits, to be
-followed up in Phase III. Both give a wrong result without a message; what is
-said of values is the simulator's, not read in game.
+followed up in Phase III. C7-1 and C7-2 give a wrong result without a message;
+what is said of their values is the simulator's, not read in game. C7-3 to C7-5
+were found while the later fixes were checked, 2026-12-23.
 
 | Id | Fault | Done when | State |
 |---|---|---|---|
 | C7-1 | A subroutine that a global rule runs, directly, with `start_rule` or through others, reads 0 where it uses `event_player()` or another event value itself, or a `player` variable by its bare name; a write to one is lost. E0504 covers only what the compiler keeps on the player, and event values in the rule itself. | each such use is refused or warned of, naming the rule; no new report where no global rule reaches it, or the rule or call is disabled; refused programs and ways out are documented | fixed on phase3/dev after rc.7 (W0115), qualified 2026-12-23; not in rc.7 |
 | C7-2 | Runs of one subroutine that overlap across a wait share its parameters, locals and saved values, and rc.7 names only some: 672 of 6,000 made-up programs, written to provoke it, went wrong with no warning. phase3/dev already warned of all 672 (W0109 on locals); what was left was W0110, recursion that waits, which counted callers and not runs. | the 672 are sorted by cause; each cause is warned of or documented with a reason; false warnings are counted on the repository's programs and do not grow without one | fixed on phase3/dev after rc.7 (W0109, W0110), qualified 2026-12-23; not in rc.7 |
+| C7-3 | The debugger shows a caller's local with the value of a called inlined function's local that reuses its Workshop variable. Seen in rc.7; 4 of 500 made-up programs. | the caller's frame shows the right value or "not live"; the 500 programs show none wrong | open |
+| C7-4 | A watchpoint can stop on the `End` of an `if`, shown at the line of the `if`; a local that ended before it then shows what the body put in its reused variable, with `--no-opt` too. 5 of 600 made-up programs. | as C7-3, for watchpoint stops | open |
+| C7-5 | The result of a function is written into an assignment to several players, so it can come out different for each: if it reads the variable (`gs.n = f()`), or is random (`gs.n = roll()`); one that adds to the group's own variable can become a `+=`. Every goal and `--no-opt`; confirmed in the compiled text of rc.6, rc.7, the rc.8 candidate and phase3/dev. The Workshop form was read in game, a compiled program was not. Public in the rc.6 and rc.7 notes since 2026-12-23. A result kept in a declared `global` first is right in all of them; a `let` is from rc.8 on. | `gs.n = f()` gives one value for all at every goal, with `.opy` and `migrate` unchanged | open |
 
 `overrust.lock` written whole (`9207c96e`), which is not in rc.7, has had its
 macOS run: CI run 51179112878 on `2379f499`, 2,429 passed on macOS and Linux,

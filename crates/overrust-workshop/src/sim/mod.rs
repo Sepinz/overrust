@@ -2364,8 +2364,11 @@ where
                     self.rely(fidelity::GROUP_READ_FIRST.dep());
                     self.read_player_var(first, i)
                 }
-                _ => {
-                    self.rely(fidelity::GROUP_READ_OTHER.dep());
+                first => {
+                    self.rely(match first {
+                        None | Some(Value::Num(_)) => fidelity::GROUP_READ_OTHER.dep(),
+                        Some(_) => fidelity::GROUP_READ_UNREAD.dep(),
+                    });
                     Value::ZERO
                 }
             };

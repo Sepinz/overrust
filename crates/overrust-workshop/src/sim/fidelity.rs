@@ -160,18 +160,27 @@ registry! {
     GROUP_READ_FIRST = "group.read-first", Measured,
         "e16-group-set-modify.ow G5, G6 (2026-12-23, game 2.26.0.1 - 156318.1, run twice): with 100, 200 and 400 on the host and two bots, a global set to `Player Variable(All Players(All Teams), n)` was the number 400, the second bot's; in a Set on an array written out, the first of that array decided",
         "a variable of several players read as the first one's";
-    GROUP_READ_OTHER = "group.read-other", Unknown,
-        "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read groups of players only",
-        "a variable of an empty array, or of an array that begins with something other than a player, read 0";
+    GROUP_READ_OTHER = "group.read-other", Measured,
+        "e17-raw.ow D11 (2026-12-23, game 2.26.0.1 - 156318.1, run twice): the variable of an empty array and of an array of the number 3 and the host read 0, that of an array of the host alone its 100",
+        "a variable of an empty array, or of an array that begins with a number, read 0";
+    GROUP_READ_UNREAD = "group.read-unread", Unknown,
+        "e17-raw.ow D11 (2026-12-23, game 2.26.0.1 - 156318.1) read an empty array and one that begins with the number 3",
+        "a variable of an array that begins with something other than a player or a number read 0";
     GROUP_SET_REREADS = "group.set-rereads", Derived,
-        "e16-group-set-modify.ow G2, G4, G6, G9s (2026-12-23, game 2.26.0.1 - 156318.1, run twice): `Set Player Variable(All Players(All Teams), n, n of All Players(All Teams) + 5)` from 100, 200 and 400 left 410, 410 and 405, the 405 on the player first in the group; the same at an index, on an array written out, and for `Append To Array`. One value for all would be 405 three times, and each player's own 105, 205 and 405 (a Modify gave that). Working the value out again for each player in order is the one reading found that fits them all",
-        "a Set on several players, its value reading the variable it writes through the same players, worked the value out again for each, after the writes to the earlier ones";
+        "e16-group-set-modify.ow G2, G4, G6, G9s (2026-12-23, game 2.26.0.1 - 156318.1, run twice): `Set Player Variable(All Players(All Teams), n, n of All Players(All Teams) + 5)` from 100, 200 and 400 left 410, 410 and 405, the 405 on the player first in the group; the same at an index, on an array written out, and for `Append To Array`. One value for all would be 405 three times, and each player's own 105, 205 and 405 (a Modify gave that). Working the value out again for each player in order is the one reading found that fits them all. e17-raw.ow D6, D7 (the same day, run twice): so it is for a value that names one player, the first (410, 410, 405) or the second (210, 205, 205)",
+        "a Set on several players, its value reading the variable it writes, worked the value out again for each, after the writes to the earlier ones";
+    GROUP_SET_RANDOM = "group.set-random", Measured,
+        "e17-raw.ow D9 (2026-12-23, game 2.26.0.1 - 156318.1, run twice): `Random Integer(1, 1000000)` set on three players gave 121979, 70819 and 70164, then 236856, 684981 and 375362",
+        "a Set of a whole variable on several players, its value with a `Random Integer`, drew a number for each";
     GROUP_SET_UNREAD = "group.set-unread", Unknown,
-        "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read values that name the group as the target does, a constant, and a constant index. The work of a value worked out again is counted for each player; whether the game charges it so was not read",
-        "a Set on several players had a value that reads the variable it writes through another player or group, or an index that reads it at all (worked out again for each player), or a random one (drawn once, unless the value is worked out again)";
-    GROUP_MODIFY_OPERAND = "group.modify-operand", Unknown,
-        "e16-group-set-modify.ow G1, G3, G6m, G9m (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read the operand 5 only: each player's own value changed by it",
-        "a Modify on several players had an operand that reads the variable it writes, or a random one: it was worked out once";
+        "e16-group-set-modify.ow and e17-raw.ow (2026-12-23, game 2.26.0.1 - 156318.1, each run twice) read `Random Integer` as the only random value, and constant indexes. The work of a value worked out again is counted for each player; whether the game charges it so was not read",
+        "a Set on several players had a random value other than `Random Integer`, or any at an index (drawn for each player), or an index that is random or reads the variable written (worked out again for each)";
+    GROUP_MODIFY_OPERAND = "group.modify-operand", Measured,
+        "e17-raw.ow D10 (2026-12-23, game 2.26.0.1 - 156318.1, run twice): Add, with the group's own variable as operand, left 500, 600 and 800 from 100, 200 and 400: 400 for each, the first player's value before the action",
+        "a Modify (Add, of a whole variable) on several players, its operand reading the variable it writes through the same players, changed each by the same value: it did not see its own writes";
+    GROUP_MODIFY_UNREAD = "group.modify-unread", Unknown,
+        "e16-group-set-modify.ow and e17-raw.ow (2026-12-23, game 2.26.0.1 - 156318.1) read as operands 5 and, for Add on a whole variable, the group's own variable. That one operand did not see the writes does not say that it is worked out once",
+        "a Modify on several players had an operand or index that is random or reads the variable it writes, in another form than `group.modify-operand`: it was worked out once";
     GROUP_FOR = "group.for", Unknown,
         "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1) read Set, Modify and a plain read, no loop",
         "a `For Player Variable` ran on an array of players: its variable read 0 and was not written";

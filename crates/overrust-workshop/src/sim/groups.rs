@@ -1,25 +1,34 @@
 //! Variables of several players at once (`e16-group-set-modify.ow`,
 //! 2026-12-23): a read gives the first player's value, and a `Set` whose
 //! value reads the variable it writes works that value out again for each
-//! player, seeing what was written to the earlier ones.
+//! player, seeing what was written to the earlier ones. A random value is
+//! drawn for each (`e17-raw.ow`, the same day).
 
 use super::eval::Op;
-use super::fidelity::{GROUP_MODIFY_OPERAND, GROUP_SET_REREADS, GROUP_SET_UNREAD, Rule};
+use super::fidelity::{
+    GROUP_MODIFY_OPERAND, GROUP_MODIFY_UNREAD, GROUP_SET_RANDOM, GROUP_SET_REREADS,
+    GROUP_SET_UNREAD, Rule,
+};
 use crate::ir::{Expr, ExprId, Program};
 
 /// What the values of a write to a group read that could differ from one
 /// player to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reads {
-    /// The written variable, through the group as the target writes it: the
-    /// form read in game.
+    /// The written variable, through the group as the target writes it.
     group: bool,
     /// The written variable, through anything else.
     other: bool,
-    /// A random value.
+    /// `Random Integer`, the one random value read in game.
+    integer: bool,
+    /// Another random value.
     random: bool,
-    /// The written variable, in the index of a write at an index.
+    /// Any of these, in the index of a write at an index.
     index: bool,
+    /// The write is at an index.
+    indexed: bool,
+    /// The write is `Modify ... Add`.
+    add: bool,
 }
 
 impl Reads {
@@ -33,12 +42,21 @@ impl Reads {
         values: &[ExprId],
         indexed: bool,
     ) -> Reads {
-        let mut r = Reads::default();
-        for (k, &v) in values.iter().enumerate() {
+        let (index, values) = values.split_at(usize::from(indexed).min(values.len()));
+        let mut i = Reads::default();
+        for &v in index {
+            i.walk(prog, ops, target, var, v);
+        }
+        let mut r = Reads {
+            index: i.again(),
+            indexed,
+            add: values
+                .first()
+                .is_some_and(|&v| matches!(prog.expr(v), Expr::Literal(_, 0))),
+            ..Reads::default()
+        };
+        for &v in values {
             r.walk(prog, ops, target, var, v);
-            if k == 0 && indexed {
-                r.index = r.again();
-            }
         }
         r
     }
@@ -58,7 +76,8 @@ impl Reads {
                             self.player(prog, target, v.0 == var, who);
                         }
                     }
-                    Op::RandInt | Op::RandReal | Op::RandValue | Op::Randomized => {
+                    Op::RandInt => self.integer = true,
+                    Op::RandReal | Op::RandValue | Op::Randomized => {
                         self.random = true;
                     }
                     _ => {}
@@ -79,19 +98,24 @@ impl Reads {
         }
     }
 
-    /// Whether a `Set` works its values out again for each player. A random
-    /// value is drawn once: how the game does it was not read.
+    /// Whether a `Set` works its values out again for each player, as far as
+    /// that shows.
     pub(crate) fn again(self) -> bool {
-        self.group || self.other
+        self.group || self.other || self.integer || self.random || self.index
     }
 
     /// The ledger entries a write of these values rests on.
     pub(crate) fn rests_on(self, modify: bool) -> impl Iterator<Item = Rule> {
-        let any = self.group || self.other || self.random;
+        // As D10 of `e17-raw.ow` was: `Add`, on the whole variable.
+        let read = self.add && !self.indexed;
+        let unread = self.other || self.integer || self.random || self.index;
         [
-            (modify && any).then_some(GROUP_MODIFY_OPERAND),
-            (!modify && self.group).then_some(GROUP_SET_REREADS),
-            (!modify && (self.other || self.random || self.index)).then_some(GROUP_SET_UNREAD),
+            (modify && self.group && read).then_some(GROUP_MODIFY_OPERAND),
+            (modify && (unread || self.group && !read)).then_some(GROUP_MODIFY_UNREAD),
+            (!modify && (self.group || self.other)).then_some(GROUP_SET_REREADS),
+            (!modify && self.integer && !self.indexed).then_some(GROUP_SET_RANDOM),
+            (!modify && (self.random || self.index || self.integer && self.indexed))
+                .then_some(GROUP_SET_UNREAD),
         ]
         .into_iter()
         .flatten()

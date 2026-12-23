@@ -304,10 +304,10 @@ An update of a group of players, `getPlayers(Team.ALL).ps[i] += 5` or
 OverPy. There the two forms differ always, not only at -1 (read in game,
 2026-12-23). The Modify adds to each player's own value. The Set gives
 neither that nor one value for all: a read of a group's variable is the
-first player's value, and the Set works its value out again for each player
-in turn, after the write to the one before. From 100, 200 and 400, with the
-player at 400 first, the Modify gives 105, 205 and 405, the Set 410, 410 and
-405. `overrust migrate` writes that Set out,
+first player's value, and the results fit the Set working its value out again
+for each player in turn, after the write to the one before. From 100, 200
+and 400, with the player at 400 first, the Modify gives 105, 205 and 405,
+the Set 410, 410 and 405. `overrust migrate` writes that Set out,
 `all_players().n = (all_players() as Any).n + 5`. In `.ovr`, to give all of
 them one value, work it out in a statement of its own:
 `let v = (all_players() as Any).n + 5; all_players().n = v;`. (rc.7 and

@@ -120,7 +120,14 @@ version may change the language.
   value: for a parameter, at every goal and before this too. W0605 is new
   for a text made in an endless loop whose id nobody keeps (`let _ =
   top(..)`), which the leftover id hid, and W0616 where such a loop also
-  destroys the texts: `analyze --deny possible` can now fail on them. W0608 and W0115 say nothing of a read that was removed.
+  destroys the texts: `analyze --deny possible` can now fail on them. W0608 and
+  W0115 say nothing of a read that was removed.
+* **Simulator: a Set on several players draws a random value for each.**
+  In game a `Random Integer` set on three players gave each a different
+  number (read 2026-12-23, game 2.26.0.1); the simulator gave all three the
+  same. A test that relied on that can now fail: keep the number in a `let`
+  to give all players the same one. Other random values are taken to do as
+  `Random Integer` does and are marked as not read (docs/fidelity.md).
 * **`--goal size` takes the third call level G11 read in game**
   (2026-12-17): outlining and automatic subroutines may now put a
   sequence reading `Event Player` alone three calls deep where every
@@ -473,9 +480,9 @@ version may change the language.
   player is proved from what the program writes to its variables; a declared
   `Player` does not count, since `gs as Any` may be passed there. A value
   naming one of the players (`host_player().n * 2`) changes on the way too
-  (seen in game, with hand-written Workshop code). That an index and the
-  value of `+=` do was not seen; they are kept in their variable as well. No
-  program of this repository changes. rc.1 to rc.7 do this, also with a
+  (seen in game, with hand-written Workshop code). An index was
+  not read, and the one `+=` that was read did not see its own writes; both
+  are kept in their variable as well. No program of this repository changes. rc.1 to rc.7 do this, also with a
   function's arguments, `give(gs, host_player().n + 5)`. There, compile with
   `--no-opt=inline-locals` (the `let` program then gave 405 for all in
   game), keep the value in a declared `global`, or write the players one at
