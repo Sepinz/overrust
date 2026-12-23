@@ -12,6 +12,7 @@ mod events;
 pub(crate) mod facts;
 pub(crate) mod flow;
 mod loops;
+mod mixed;
 mod resources;
 mod seg;
 mod shared;
@@ -25,7 +26,8 @@ use crate::sim::exec::{Ins, flatten};
 use facts::{Acts, ExprFacts, Var};
 use flow::{Graph, Time};
 
-pub use shared::{Reevaluated, Run, Shared, shared_waits};
+pub use mixed::{Mixed, Recursion, Split};
+pub use shared::{Overlaps, Reevaluated, Run, Shared, overlaps};
 pub use simulated::Simulate;
 pub use work::Stretch;
 

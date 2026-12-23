@@ -297,7 +297,7 @@ pub struct Lowerer<'a> {
     pub(crate) sub_reads: Vec<(u32, u32)>,
     /// `If` conditions whose reads were noted where they are evaluated.
     pub(crate) noted_conds: std::collections::HashSet<ExprId>,
-    /// The name the source gives each local of a subroutine (for W0109).
+    /// The name the source gives each local (for W0106, W0109 and W0112).
     pub(crate) local_names: FxHashMap<u32, Ident>,
     /// Subroutines whose shared locals W0106 or W0112 covers: W0109 does
     /// not say it again.
@@ -1006,7 +1006,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
-    l.warn_shared_waits();
+    l.warn_shared_waits(&reach);
     if indexed {
         l.index_functions();
     }
@@ -1100,18 +1100,20 @@ impl<'a> Lowerer<'a> {
     /// about the copy of a subroutine made for `left` rules: the author
     /// wrote only one.
     fn left_copy_note(&mut self, before: usize) {
-        let of = self.cur_sub.and_then(|f| self.fns[f].copy_of);
-        if let Some(f) = of
+        if let Some(note) = self.cur_sub.and_then(|f| self.about_copy(f))
             && self.diags.list.len() > before
+            && let Some(d) = self.diags.list.last_mut()
         {
-            let n = self.name(self.fn_decl(f).name.sym);
-            let note = format!(
-                "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
-            );
-            if let Some(d) = self.diags.list.last_mut() {
-                d.notes.push(note);
-            }
+            d.notes.push(note);
         }
+    }
+
+    /// What to note of subroutine `fi` where it is such a copy.
+    pub(crate) fn about_copy(&self, fi: usize) -> Option<String> {
+        let n = self.sub_name(self.fns[fi].copy_of?);
+        Some(format!(
+            "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
+        ))
     }
 
     /// The diagnostic just pushed, noting the alternatives of the
@@ -2233,6 +2235,7 @@ impl<'a> Lowerer<'a> {
                         .chain(&[
                             overrust_workshop::rule_size::WARNING_CODE,
                             shared::CODE,
+                            shared::STACK_CODE,
                             live::FROZEN,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
@@ -2246,17 +2249,18 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
                         shared::CODE,
+                        shared::STACK_CODE,
                         live::FROZEN,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0114, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
