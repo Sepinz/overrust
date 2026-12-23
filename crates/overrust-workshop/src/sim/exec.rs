@@ -7,6 +7,7 @@
 //! frames: one per subroutine call.
 
 use super::eval::{Arith, append, remove};
+use super::groups::Reads;
 use super::value::Value;
 use super::{Effect, Sim, TICK};
 use crate::ir::{Expr, ExprId, Src, Stmt, VarIdx};
@@ -617,6 +618,12 @@ where
 
     fn for_var(&mut self, player: Option<&Value>, var: VarIdx) -> Value {
         match player {
+            // The writes to a group's variable do nothing here, so its
+            // read is not the first player's.
+            Some(Value::Array(_)) => {
+                self.rely(super::fidelity::GROUP_FOR.dep());
+                Value::ZERO
+            }
             Some(p) => self.read_player_var(p, var.0),
             None => self.read_global(var.0),
         }
@@ -939,8 +946,8 @@ where
         let modify = id == a.mod_gv || id == a.mod_pv || id == a.mod_gv_at || id == a.mod_pv_at;
         // The values after the target, evaluated in order.
         let n_rest = args.len().saturating_sub(at + 1);
-        let rest = Rest::collect(n_rest, args[at + 1..].iter().map(|&e| self.eval(e, ev)));
-        let rest = rest.as_slice();
+        let values = &args[at + 1..];
+        let mut rest = Rest::collect(n_rest, values.iter().map(|&e| self.eval(e, ev)));
         // The players it applies to (one, or each of an array), in order.
         let (single, group) = if player {
             match self.eval(args[0], ev) {
@@ -952,7 +959,19 @@ where
         };
         let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
         let count = group.as_ref().map_or(1, |g| g.len());
+        let mut again = false;
+        if group.is_some() && count > 1 {
+            let reads = Reads::of(self.prog, super::eval::ops(), args[0], var, values, indexed);
+            for rule in reads.rests_on(modify) {
+                self.rely(rule.dep());
+            }
+            again = !modify && reads.again();
+        }
         for k in 0..count {
+            if again && k > 0 {
+                rest = Rest::collect(n_rest, values.iter().map(|&e| self.eval(e, ev)));
+            }
+            let rest = rest.as_slice();
             let target = match &group {
                 Some(g) => g[k].clone(),
                 None => single.clone(),

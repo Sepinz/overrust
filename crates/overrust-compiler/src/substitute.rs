@@ -18,7 +18,10 @@
 //!   variable) to a variable the value does not read. Assignments do not
 //!   change the world, and no other rule runs between two actions without
 //!   a wait (verified in game, check A1);
-//! * the value must not draw random numbers.
+//! * the value must not draw random numbers;
+//! * the receiving statement must not write a variable the value reads to
+//!   several players: it works its value out again for each of them, after
+//!   the write to the one before (`crate::groups`).
 //!
 //! Anything else keeps the variable.
 
@@ -368,6 +371,7 @@ struct Pass<'a> {
     done: u32,
     /// [`reads_of`]'s results, by node.
     reads: FxHashMap<ExprId, Reads>,
+    shapes: crate::groups::Shapes,
 }
 
 impl Pass<'_> {
@@ -466,6 +470,10 @@ impl Pass<'_> {
             }
             match receives(b, s, &read) {
                 Some(true) => {
+                    let group = self.shapes.rereads(&b.prog, s);
+                    if group.is_some_and(|v| reads.contains(&(VarScope::Player, v))) {
+                        return false;
+                    }
                     substitute_into(b, s, &read, value);
                     self.locals[l].removed = true;
                     // The value's variables do not change before the read
@@ -528,6 +536,7 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
         calls: &mut l.calls,
         done: 0,
         reads: FxHashMap::default(),
+        shapes: crate::groups::Shapes::of(&l.b.prog, &l.rules),
     };
     for r in l.rules.iter_mut() {
         // Removing an assignment would move where a `Skip` lands.

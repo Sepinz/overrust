@@ -448,6 +448,26 @@ version may change the language.
   `--experimental pack-strings` still does, in any goal.
 ### Fixed: wrong in game
 
+* **Fixed: a local read before an assignment to several players was worked
+  out again for each of them.** `let v = (gs as Any).n + 5; gs.n = v;`, with
+  `gs` an array of players, became `gs.n = gs.n + 5`, at every goal. The
+  game works the value of such a Set out again for each player, after the
+  write to the one before (read 2026-12-23): from 100 / 200 / 400 the
+  players got 410 / 410 / 405, where `v` is 405 for all. `inline-locals`,
+  and `tmp-forward` under `--goal size`, now leave the value in its variable
+  when it reads the variable written and the target may be several players.
+  That it is one player is proved from what the program writes to its
+  variables; a declared `Player` does not count, since `gs as Any` may be
+  passed there. That a value naming one of the players
+  (`host_player().n * 2`), an index, and the value of `+=` are worked out
+  again too was not read; they are kept in their variable as well. No
+  program of this repository changes. rc.1 to rc.7 do this (rc.5 was not
+  run), also with a function's arguments, `give(gs, host_player().n + 5)`.
+  There, compile with `--no-opt=inline-locals`, keep the value in a declared
+  `global`, or write the players one at a time (`for p in gs { p.n = v; }`).
+  `gs.n = (gs as Any).n + 5` written directly stays one Set, which the game
+  works out for each player: use a `let` for one value. (A search nested in
+  another's condition is still taken out of it, and worked out once.)
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
   `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
   game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
@@ -476,8 +496,8 @@ version may change the language.
   also when `s` never waits.) rc.1 to rc.6 do this in `for x in arr`, rc.4 to
   rc.6 in `if let` and `let .. else`.
 * **Fixed: an assignment to a group of players added to each player's own
-  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
-  out one value and gives it to all of them. It compiled to one
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, is a
+  Set, not an addition to each player's own value. It compiled to one
   `Modify Player Variable`, which adds 5 to each player's own. The Modify is
   now used only where the target's type is `Player`. On an array of players
   such a read is E0419 without the `as Any`, so few programs have it;
@@ -486,8 +506,11 @@ version may change the language.
   same and costs the elements of the read: declare it `Player`. A group put
   into a name declared `Player` is still taken for one player. rc.1 to rc.6
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
-  own. (What the game does with a group was taken from the simulator, not
-  read in game.)
+  own. (rc.7's text said that the Set works out one value and gives it to
+  all of them, as the simulator did. The game was read since, on
+  2026-12-23: it works the value out again for each player in turn, after
+  the write to the one before, and the simulator now does too. From 100 / 200 / 400 the players got 410 /
+  410 / 405. That a Set and a Modify differ on a group is confirmed.)
 * **Fixed: OverPy's `#!disableOptimizations` was ignored for an update at
   an array index or of a group of players.** Under it OverPy writes `xs[i] += 5` (and
   `xs[i] = xs[i] + 5`, `++`, `min=`, `.append(5)`, `.remove(5)`, ...) as a
@@ -496,7 +519,7 @@ version may change the language.
   Modify; it now writes the Set wherever the directive holds in OverPy (the
   guide has the details). Such programs get larger. An update of a group
   of players, `getPlayers(Team.ALL).n += 5` or `.ps[i] += 5`, is a Set there
-  too, which gives all of them one value, as OverPy's does. `.opy` programs
+  too, as OverPy's is. `.opy` programs
   without the directive compile to the same text as before: at -1 they keep the
   Modify, as OverPy writes it. [The OverPy guide](docs/overpy.md#array-index--1)
   says what `.opy`, `.ovr` and Workshop text each do there, and what to

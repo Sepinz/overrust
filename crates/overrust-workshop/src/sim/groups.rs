@@ -1,0 +1,113 @@
+//! Variables of several players at once (`e16-group-set-modify.ow`,
+//! 2026-12-23): a read gives the first player's value, and a `Set` whose
+//! value reads the variable it writes works that value out again for each
+//! player, seeing what was written to the earlier ones.
+
+use super::eval::Op;
+use super::fidelity::{GROUP_MODIFY_OPERAND, GROUP_SET_REREADS, GROUP_SET_UNREAD, Rule};
+use crate::ir::{Expr, ExprId, Program};
+
+/// What the values of a write to a group read that could differ from one
+/// player to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Reads {
+    /// The written variable, through the group as the target writes it: the
+    /// form read in game.
+    group: bool,
+    /// The written variable, through anything else.
+    other: bool,
+    /// A random value.
+    random: bool,
+    /// The written variable, in the index of a write at an index.
+    index: bool,
+}
+
+impl Reads {
+    /// Of `values`, written to variable `var` of the players `target`; the
+    /// first of them is the index if `indexed`.
+    pub(crate) fn of(
+        prog: &Program,
+        ops: &[Op],
+        target: ExprId,
+        var: u16,
+        values: &[ExprId],
+        indexed: bool,
+    ) -> Reads {
+        let mut r = Reads::default();
+        for (k, &v) in values.iter().enumerate() {
+            r.walk(prog, ops, target, var, v);
+            if k == 0 && indexed {
+                r.index = r.again();
+            }
+        }
+        r
+    }
+
+    fn walk(&mut self, prog: &Program, ops: &[Op], target: ExprId, var: u16, e: ExprId) {
+        match prog.expr(e) {
+            Expr::Player(who, v) => {
+                self.player(prog, target, v.0 == var, *who);
+                self.walk(prog, ops, target, var, *who);
+            }
+            Expr::Value(v, args) => {
+                match ops[usize::from(v.0)] {
+                    Op::PlayerVar => {
+                        if let (Some(&who), Some(Expr::VarRef(_, v))) =
+                            (args.first(), args.get(1).map(|&a| prog.expr(a)))
+                        {
+                            self.player(prog, target, v.0 == var, who);
+                        }
+                    }
+                    Op::RandInt | Op::RandReal | Op::RandValue | Op::Randomized => {
+                        self.random = true;
+                    }
+                    _ => {}
+                }
+                for &a in args {
+                    self.walk(prog, ops, target, var, a);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn player(&mut self, prog: &Program, target: ExprId, written: bool, who: ExprId) {
+        if written {
+            let group = same(prog, target, who);
+            self.group |= group;
+            self.other |= !group;
+        }
+    }
+
+    /// Whether a `Set` works its values out again for each player. A random
+    /// value is drawn once: how the game does it was not read.
+    pub(crate) fn again(self) -> bool {
+        self.group || self.other
+    }
+
+    /// The ledger entries a write of these values rests on.
+    pub(crate) fn rests_on(self, modify: bool) -> impl Iterator<Item = Rule> {
+        let any = self.group || self.other || self.random;
+        [
+            (modify && any).then_some(GROUP_MODIFY_OPERAND),
+            (!modify && self.group).then_some(GROUP_SET_REREADS),
+            (!modify && (self.other || self.random || self.index)).then_some(GROUP_SET_UNREAD),
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
+/// Whether two expressions are written the same.
+fn same(prog: &Program, x: ExprId, y: ExprId) -> bool {
+    if x == y {
+        return true;
+    }
+    match (prog.expr(x), prog.expr(y)) {
+        (Expr::Value(v, a), Expr::Value(w, b)) => {
+            v == w && a.len() == b.len() && a.iter().zip(b).all(|(&a, &b)| same(prog, a, b))
+        }
+        (Expr::Player(p, v), Expr::Player(q, w)) => v == w && same(prog, *p, *q),
+        (x, y) => x == y,
+    }
+}

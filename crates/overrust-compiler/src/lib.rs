@@ -17,6 +17,7 @@ pub mod defaults;
 mod demorgan;
 pub mod experimental;
 pub mod goal;
+mod groups;
 mod hoist;
 pub mod index;
 mod late;
