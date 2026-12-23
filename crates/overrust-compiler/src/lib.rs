@@ -13,6 +13,7 @@ pub mod decompile;
 pub mod defaults;
 pub mod experimental;
 pub mod goal;
+mod groups;
 mod hoist;
 pub mod index;
 mod leftcheck;
