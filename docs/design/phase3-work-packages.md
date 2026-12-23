@@ -270,11 +270,11 @@ said of values is the simulator's, not read in game.
 | Id | Fault | Done when | State |
 |---|---|---|---|
 | C7-1 | A subroutine that a global rule runs, directly, with `start_rule` or through others, reads 0 where it uses `event_player()` or another event value itself, or a `player` variable by its bare name; a write to one is lost. E0504 covers only what the compiler keeps on the player, and event values in the rule itself. | each such use is refused or warned of, naming the rule; no new report where no global rule reaches it, or the rule or call is disabled; refused programs and ways out are documented | fixed on phase3/dev after rc.7 (W0115), in qualification |
-| C7-2 | Runs of one subroutine that overlap across a wait share its parameters and locals, and W0106 and W0109 name only some: 672 of 6,000 made-up programs, written to provoke it, went wrong with no warning. | the 672 are sorted by cause; each cause is warned of or documented with a reason; false warnings are counted on the repository's programs and do not grow without one | open |
+| C7-2 | Runs of one subroutine that overlap across a wait share its parameters, locals and saved values, and rc.7 names only some: 672 of 6,000 made-up programs, written to provoke it, went wrong with no warning. phase3/dev already warned of all 672 (W0109 on locals); what was left was W0110, recursion that waits, which counted callers and not runs. | the 672 are sorted by cause; each cause is warned of or documented with a reason; false warnings are counted on the repository's programs and do not grow without one | fixed on phase3/dev after rc.7 (W0109, W0110), in qualification |
 
-Also before a release from `phase3/dev`: `overrust.lock` written whole
-(`9207c96e`) has run on Windows and Linux only and still needs its macOS run.
-It is not in rc.7.
+`overrust.lock` written whole (`9207c96e`), which is not in rc.7, has had its
+macOS run: CI run 51179112878 on `2379f499`, 2,429 passed on macOS and Linux,
+the Unix tests of the write among them.
 
 ## In-game questions G1 to G10: answered 2026-12-12
 
