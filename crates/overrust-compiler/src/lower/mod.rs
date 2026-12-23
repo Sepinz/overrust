@@ -24,6 +24,8 @@ mod option;
 mod order;
 mod payload;
 mod scan;
+mod shared;
+mod sign;
 pub(crate) mod spill;
 pub(crate) mod stmt;
 mod struct_arrays;
@@ -191,6 +193,10 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
+    /// The counter of a `for` range that starts and steps at no less than
+    /// 0 and whose body neither waits nor writes it: never negative while
+    /// the body runs (`sign.rs`).
+    pub counts_up: bool,
     /// Belongs to the test being run (its rule, or a copy it calls): never
     /// shares a variable with the mode's, so the mode's are named and
     /// placed as `compile` places them.
@@ -291,9 +297,11 @@ pub struct Lowerer<'a> {
     pub(crate) sub_reads: Vec<(u32, u32)>,
     /// `If` conditions whose reads were noted where they are evaluated.
     pub(crate) noted_conds: std::collections::HashSet<ExprId>,
-    /// Subroutines with parameters read after a wait in their body, and
-    /// those parameters (for W0109).
-    pub(crate) waiting_params: Vec<(usize, Vec<String>)>,
+    /// The name the source gives each local (for W0106, W0109 and W0112).
+    pub(crate) local_names: FxHashMap<u32, Ident>,
+    /// Subroutines whose shared locals W0106 or W0112 covers: W0109 does
+    /// not say it again.
+    pub(crate) shared_said: Vec<usize>,
     /// Whether calling each function (transitively) calls a subroutine.
     pub(crate) fn_calls_sub: Vec<bool>,
     /// The subroutine being lowered.
@@ -411,19 +419,27 @@ pub struct Lowerer<'a> {
     call_pos: Vec<u32>,
     /// Every action that may wait, as (owner, position).
     pub(crate) all_yields: Vec<(u32, u32)>,
+    /// Whether a loop counter may prove an index not negative (`sign.rs`).
+    trust_counters: bool,
+    /// A loop's body was taken not to wait and does: what was lowered by
+    /// that is thrown away ([`Again::WithoutCounters`]).
+    counter_waited: bool,
+    /// What a player variable was written on that is not known to be one
+    /// player ([`Self::note_target`]).
+    maybe_groups: std::collections::HashSet<ExprId>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
     /// the first argument written to one past the last result copied.
     pub(crate) call_span: Vec<(u32, u32)>,
-    /// Subroutines whose wait checks (W0106, W0109) wait until it is known
+    /// Subroutines whose wait checks (W0106, W0112) wait until it is known
     /// which calls wait: (function, its first local, one past its last).
     pub(crate) sub_checks: Vec<(usize, usize, usize)>,
     /// Every wait, and call of a subroutine that may wait, as (owner,
     /// position), sorted ([`Self::settle_calls`]).
     pub(crate) wait_points: Vec<(u32, u32)>,
     /// Like `wait_points`, without the calls that only recurse: the waits
-    /// another rule can run in (for W0106, W0109 and W0110).
+    /// another rule can run in (for W0106, W0110 and W0112).
     pub(crate) real_wait_points: Vec<(u32, u32)>,
     /// By function: the subroutine waits, or calls one that does.
     pub(crate) really_waits: Vec<bool>,
@@ -631,6 +647,8 @@ pub struct Lowered {
     /// The bodies that are copies of a subroutine made for `left` rules,
     /// with its name.
     pub left_copies: Vec<(u32, String)>,
+    /// The function each subroutine is from, for the checks that name one.
+    pub sub_fns: Vec<SubFn>,
     /// Re-entering calls that save values on a stack (A3).
     pub spills: Vec<spill::Spill>,
     /// Variables the struct variables take, and how many there are, by
@@ -655,6 +673,17 @@ pub struct Lowered {
     pub mode_rules: Option<usize>,
     /// The functions that may be made subroutines of their own (F2).
     pub auto: Vec<AutoFn>,
+}
+
+/// A subroutine and the function it is from.
+pub struct SubFn {
+    pub sub: SubIdx,
+    /// The subroutine it is a copy of (`FnInfo::copy_of`), or itself.
+    pub of: SubIdx,
+    /// The function's name in the source.
+    pub name: String,
+    /// It is a `#[subroutine(player)]`.
+    pub on_player: bool,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -746,30 +775,44 @@ fn lower_impl(
     mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
     let mut calls: Option<callers::Calls> = None;
+    let mut trust_counters = true;
     loop {
         let last = (calls.as_ref()).is_some_and(|c| c.round >= callers::MAX_LOWERINGS);
         let mut said = diags.clone();
-        match lower_by(ast, int, sm, &mut said, mode, calls, last) {
+        match lower_by(ast, int, sm, &mut said, mode, trust_counters, calls, last) {
             Ok(done) => {
                 *diags = said;
                 return done;
             }
-            Err(found) => calls = Some(found),
+            Err(Again::Calls(found)) => calls = Some(found),
+            // From the start, once: nothing is trusted then.
+            Err(Again::WithoutCounters) => (trust_counters, calls) = (false, None),
         }
     }
 }
 
-/// Lowers by `calls`, or by a guess of them; gives the calls there are if
-/// it must be done again by those (see [`callers`]).
+/// Why a lowering must be done again.
+enum Again {
+    /// By the calls there are (see [`callers`]).
+    Calls(callers::Calls),
+    /// Without the proof from loop counters: a body taken not to wait does
+    /// (see [`sign`]).
+    WithoutCounters,
+}
+
+/// Lowers by `calls`, or by a guess of them; says why if it must be done
+/// again. `trust_counters`: whether a loop counter may prove an index.
+#[allow(clippy::too_many_arguments)]
 fn lower_by(
     ast: &Ast,
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
     mode: Mode,
+    trust_counters: bool,
     calls: Option<callers::Calls>,
     last: bool,
-) -> Result<(Lowered, Option<crate::index::Index>), callers::Calls> {
+) -> Result<(Lowered, Option<crate::index::Index>), Again> {
     let Mode {
         indexed,
         test,
@@ -822,6 +865,9 @@ fn lower_by(
         sub_calls: Vec::new(),
         call_pos: Vec::new(),
         all_yields: Vec::new(),
+        trust_counters,
+        counter_waited: false,
+        maybe_groups: Default::default(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),
@@ -832,7 +878,8 @@ fn lower_by(
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
         noted_conds: std::collections::HashSet::new(),
-        waiting_params: Vec::new(),
+        local_names: FxHashMap::default(),
+        shared_said: Vec::new(),
         fn_calls_sub: Vec::new(),
         cur_sub: None,
         cur_impl: None,
@@ -952,9 +999,15 @@ fn lower_by(
     let next = l.lower_subroutines(0);
     l.no_player_in_init_copies();
     l.lower_tests(next);
+    if l.counter_waited {
+        // Unit tests make the check miss on purpose.
+        #[cfg(not(test))]
+        debug_assert!(!l.counter_waited, "a loop body taken not to wait does");
+        return Err(Again::WithoutCounters);
+    }
     if let Some(calls) = l.recorded_calls(&used) {
         if !last {
-            return Err(calls);
+            return Err(Again::Calls(calls));
         }
         l.err(
             "E0505",
@@ -966,6 +1019,7 @@ fn lower_by(
     let reach = l.settle_calls();
     let spills = l.check_recursion(&reach);
     l.place_spills(spills);
+    l.warn_shared_waits(&reach);
     if indexed {
         l.index_functions();
     }
@@ -989,6 +1043,7 @@ fn lower_by(
     let fn_table = if account { l.fn_table() } else { Vec::new() };
     let auto = l.auto_table();
     let init_spans = std::mem::take(&mut l.init_spans);
+    let sub_fns = l.sub_fns();
     let left_copies = (l.fns.iter().enumerate())
         .filter_map(|(fi, f)| {
             let of = l.fn_decl(f.copy_of?).name.sym;
@@ -1009,6 +1064,7 @@ fn lower_by(
             calls: l.nonwaiting_calls,
             owners: l.owners,
             left_copies,
+            sub_fns,
             spills: l.spills,
             struct_leaves,
             struct_vars,
@@ -1059,18 +1115,20 @@ impl<'a> Lowerer<'a> {
     /// about the copy of a subroutine made for `left` rules: the author
     /// wrote only one.
     fn left_copy_note(&mut self, before: usize) {
-        let of = self.cur_sub.and_then(|f| self.fns[f].copy_of);
-        if let Some(f) = of
+        if let Some(note) = self.cur_sub.and_then(|f| self.about_copy(f))
             && self.diags.list.len() > before
+            && let Some(d) = self.diags.list.last_mut()
         {
-            let n = self.name(self.fn_decl(f).name.sym);
-            let note = format!(
-                "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
-            );
-            if let Some(d) = self.diags.list.last_mut() {
-                d.notes.push(note);
-            }
+            d.notes.push(note);
         }
+    }
+
+    /// What to note of subroutine `fi` where it is such a copy.
+    pub(crate) fn about_copy(&self, fi: usize) -> Option<String> {
+        let n = self.sub_name(self.fns[fi].copy_of?);
+        Some(format!(
+            "in the copy of `{n}` that runs where there is no player to keep its locals on (a `left` rule, the initial value of a global, a test): they are global variables there; other rules run `{n}` itself"
+        ))
     }
 
     /// The diagnostic just pushed, noting the alternatives of the
@@ -1421,7 +1479,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether a wait, and whether a subroutine call, of the current body
     /// falls in `[start, end)`.
-    fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
+    pub(crate) fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
         let within = |&y: &u32| y >= start && y < end;
         (
             self.yields.iter().any(within),
@@ -1775,6 +1833,7 @@ impl<'a> Lowerer<'a> {
     /// Binds a name declared in the source (a `let`, a loop variable, a
     /// parameter) and records the declaration.
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
+        self.note_local_name(name, b);
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
             *self.scope_names.entry(name.sym).or_default() += 1;
@@ -1932,6 +1991,7 @@ impl<'a> Lowerer<'a> {
             reeval: false,
             pinned: false,
             removed: false,
+            counts_up: false,
             alias: None,
         });
         id
@@ -2189,7 +2249,10 @@ impl<'a> Lowerer<'a> {
                         .iter()
                         .chain(&[
                             overrust_workshop::rule_size::WARNING_CODE,
+                            shared::CODE,
+                            shared::STACK_CODE,
                             live::FROZEN,
+                            crate::leftcheck::EVENT_READS,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
                         ])
@@ -2202,16 +2265,19 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
+                        shared::CODE,
+                        shared::STACK_CODE,
                         live::FROZEN,
+                        crate::leftcheck::EVENT_READS,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0114, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));

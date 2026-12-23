@@ -434,8 +434,8 @@ fn kept(op: Op) -> bool {
         | FirstOf | LastOf | IndexOf | Filtered | Mapped | Sorted | ForAll | ForAny | Vector
         | Const(_) | Component(_) | Towards | Direction | Distance | Dot | Cross | Normalize
         | Magnitude | AngleBetween | AngleDiff | Nearest(_) | PositionOf | Health | MaxHealth
-        | NormalizedHealth | IsAlive | IsDead | SlotOf | TeamOf | OppositeTeam | HeroOf
-        | InSlot | OnHero | CountOnHero | HeroPlayed | CustomString | LocalString
+        | NormalizedHealth | IsAlive | IsDead | HasSpawned | SlotOf | TeamOf | OppositeTeam
+        | HeroOf | InSlot | OnHero | CountOnHero | HeroPlayed | CustomString | LocalString
         | StringContains | StringLength | CustomColor => true,
         Players(l) | CountPlayers(l) => matches!(l, Life::Any | Life::Alive | Life::Dead),
         // Who is a bot: in the test and bot worlds, `Script::bot`; false in

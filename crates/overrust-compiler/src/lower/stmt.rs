@@ -684,6 +684,7 @@ impl<'a> Lowerer<'a> {
                         d.help.push(h.into());
                     }
                 }
+                self.note_target(pl, pt);
                 self.warn_left_var(pl, *field);
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1014,7 +1015,9 @@ impl<'a> Lowerer<'a> {
     /// `m`.
     pub(crate) fn settle_place(&mut self, m: &mut super::order::Mark, p: &mut Place) {
         if let PlaceBase::Player(pl, v) = p.base {
-            p.base = PlaceBase::Player(self.settle(m, pl, Type::PLAYER), v);
+            let kept = self.settle(m, pl, Type::PLAYER);
+            self.same_target(pl, kept);
+            p.base = PlaceBase::Player(kept, v);
         }
         if let Some(i) = p.index {
             p.index = Some(self.settle(m, i, Type::NUMBER));
@@ -1099,10 +1102,30 @@ impl<'a> Lowerer<'a> {
         self.b.literal(opid, vi)
     }
 
+    /// Notes that a player variable is written on `pl`, of type `t`: only a
+    /// `Player` is known to be one player.
+    pub(crate) fn note_target(&mut self, pl: ExprId, t: Type) {
+        if t != Type::PLAYER {
+            self.maybe_groups.insert(pl);
+        }
+    }
+
+    /// `kept` holds what `pl` was.
+    pub(crate) fn same_target(&mut self, pl: ExprId, kept: ExprId) {
+        if self.maybe_groups.contains(&pl) {
+            self.maybe_groups.insert(kept);
+        }
+    }
+
     /// Recognises `x = x op y` (and `x = y op x` for commutative `op`), which
     /// one Modify action does with fewer elements. Only for numbers and
-    /// vectors, and never when the place's index is random (Set evaluates
-    /// it twice, Modify once).
+    /// vectors, never when the place's index is random (Set evaluates it
+    /// twice, Modify once), and only when the index is proved not to be
+    /// negative: at -1 a read gives 0 but a write goes to element 0, so the
+    /// Set makes element 0 `0 op y`, where a Modify, which reads element 0
+    /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1). And
+    /// only on what is known to be one player: a Set gives a group one
+    /// value, a Modify adds to each player's own.
     fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;
@@ -1113,6 +1136,9 @@ impl<'a> Lowerer<'a> {
             PlaceBase::Player(p, _) => Some(p),
             _ => None,
         };
+        if player.is_some_and(|p| self.maybe_groups.contains(&p)) {
+            return None;
+        }
         if place
             .index
             .into_iter()
@@ -1122,7 +1148,11 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         let cur = self.read_place(place);
-        self.modify_op(cur, v)
+        let found = self.modify_op(cur, v)?;
+        place
+            .index
+            .is_none_or(|i| self.never_negative(i))
+            .then_some(found)
     }
 
     /// `v` as `cur op y` (or `y op cur` for commutative `op`): the
@@ -1294,10 +1324,22 @@ impl<'a> Lowerer<'a> {
                     stop = self.inclusive_stop(stop, step);
                 }
                 let l = self.new_local(var.sym, Type::NUMBER);
+                // Not when the body may wait: another run of the rule or
+                // subroutine may write another local in the same slot then.
+                let counts_up = self.trust_counters
+                    && self.never_negative(start)
+                    && self.never_negative(step)
+                    && !super::sign::body_may_wait(self, body)
+                    && !self.block_may_write(body, var.sym);
+                self.locals[l as usize].counts_up = counts_up;
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
                 self.read_decls.insert(var.span);
+                let first = self.pos;
                 let body = self.loop_body(body);
+                // The check read the source; this is what it became.
+                self.counter_waited |=
+                    counts_up && self.crossings(first, self.pos + 1) != (false, false);
                 let (player, v) = self.for_var(l);
                 self.touch_loop_local(l);
                 self.emit(Stmt::For {
@@ -1344,12 +1386,14 @@ impl<'a> Lowerer<'a> {
                 } else {
                     let tmp_name = self.int.intern("__iter");
                     let t = self.new_local(tmp_name, at);
+                    self.note_local_name(var, Binding::Local(t));
                     self.write_local(t, arr);
                     self.bind(tmp_name, Binding::Local(t));
                     self.read_local(t)
                 };
                 let idx_name = self.int.intern("__i");
                 let i = self.new_local(idx_name, Type::NUMBER);
+                self.note_local_name(var, Binding::Local(i));
                 self.bind(idx_name, Binding::Local(i));
                 let start = self.b.num(0.0);
                 let count = self.sp.count_of;

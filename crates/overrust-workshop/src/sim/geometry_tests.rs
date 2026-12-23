@@ -49,8 +49,16 @@ fn run(actions: &str) -> (Vec<String>, Outcome) {
     )
 }
 
+/// What a run relied on, but for the order of player lists: these tests
+/// name players by their place in `All Players` (`reliance_tests.rs` tests
+/// that entry).
 fn relied(o: &Outcome) -> Vec<String> {
-    o.reliance.items.iter().map(fidelity::Relied::id).collect()
+    o.reliance
+        .items
+        .iter()
+        .map(fidelity::Relied::id)
+        .filter(|id| id != "world.player-order")
+        .collect()
 }
 
 #[test]

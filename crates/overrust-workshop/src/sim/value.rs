@@ -310,6 +310,64 @@ fn write_num_to<W: Write>(out: &mut W, n: f64) -> fmt::Result {
     }
 }
 
+/// Whether `v` in a text is a number (or has a component) no reading
+/// settles: one that shows as `-0.00`, or halfway between two texts
+/// (`text.number-edge`).
+pub(crate) fn text_edge(v: &Value) -> bool {
+    let edge = |n: f64| {
+        if n.fract() == 0.0 || n.abs() >= 1e8 {
+            return false;
+        }
+        let cents = n.abs() * 100.0;
+        (n < 0.0 && cents < 0.5) || (cents.fract() - 0.5).abs() < 1e-9 * cents.max(1.0)
+    };
+    match v {
+        Value::Num(n) => edge(*n),
+        Value::Vector(c) => c.iter().any(|&n| edge(n)),
+        Value::Array(a) => a.first().is_some_and(text_edge),
+        _ => false,
+    }
+}
+
+/// How two values `==` compares differ in kind, when no reading settles
+/// what the game does with the pair.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Unlike {
+    No,
+    /// An array that is not empty and a number, Bool or Null.
+    ArrayNumber,
+    /// Any other two kinds.
+    Kinds,
+}
+
+pub(crate) fn unlike(a: &Value, b: &Value) -> Unlike {
+    match (a, b) {
+        _ if std::mem::discriminant(a) == std::mem::discriminant(b)
+            || (a.is_numeric() && b.is_numeric()) =>
+        {
+            Unlike::No
+        }
+        (Value::Array(x), n) | (n, Value::Array(x)) if n.is_numeric() => {
+            // Empty: `compare.empty-array`.
+            if x.is_empty() && !matches!(n, Value::Bool(_)) {
+                Unlike::No
+            } else {
+                Unlike::ArrayNumber
+            }
+        }
+        // Null, and 0, against a player, an id, a vector, a text or an
+        // enum: not equal (nulls.ow U1 to U14).
+        (Value::Null, _) | (_, Value::Null) => Unlike::No,
+        (Value::Num(n), Value::Player(_) | Value::Opaque(_))
+        | (Value::Player(_) | Value::Opaque(_), Value::Num(n))
+            if *n == 0.0 =>
+        {
+            Unlike::No
+        }
+        _ => Unlike::Kinds,
+    }
+}
+
 /// Writes a value as the game writes it into a Custom String: an array as
 /// its first element, or nothing when it is empty (render.ow V1 to V4,
 /// `text.array`), Null as 0 (check Q4, V5), a vector with two decimals

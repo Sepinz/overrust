@@ -45,22 +45,26 @@
 //! the game itself puts a number in an ordered comparison: the bounds of a
 //! `For` (`start`, `stop`), and the arguments of the values that compare an
 //! argument (`EXCLUDED`). The step of a `For Global Variable` was read as
-//! `True` (E01 L1, 2026-12-21), which `--goal size` writes.
+//! `True` (E01 L1, 2026-12-21) with a control variable that held a number:
+//! `--goal size` and the flag write it only where that is proven
+//! ([`run_steps`]).
 //!
 //! The flag turns on `slot` only, in every slot the catalog types Number
 //! that is not excluded. `--goal size` runs `slot` in the slots and with
 //! the values that were read in game and no others (`read_slots::READ`:
 //! `Wait(True)`, `Vector(x, False, z)`, `Skip If(c, True)`, ... each with
-//! its run; one short form in a `Vector`); the flag is the wide form. The
-//! study sets `OVERRUST_CONST_FORMS` (a comma-separated list of the names
-//! above, or `all`) to measure each context on its own; that variable is for
-//! the study and goes with the prototype.
+//! its run); the flag is the wide form. The other components of a `Vector`,
+//! and a `True` in its y, were read in arithmetic only
+//! (`read_slots::READ_IN_ARITHMETIC`) and are not written. The study sets
+//! `OVERRUST_CONST_FORMS` (a comma-separated list of the names above, or
+//! `all`) to measure each context on its own; that variable is for the study
+//! and goes with the prototype.
 //!
 //! Array elements, `Custom String` arguments, and anything the program
 //! displays or stores are never rewritten by `slot`: a `True` there would
 //! show as "True", not 1.
 
-use crate::boolvars::{BoolVars, is_bool};
+use crate::numvars::NumVars;
 use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
@@ -188,6 +192,100 @@ pub fn run_read(prog: &mut Program) -> u32 {
     run_with(prog, SLOT, true)
 }
 
+/// Whether [`run_steps`] runs: under `--goal size` (the user's goal, not the
+/// fallback of a program over the limit) and with the flag.
+pub fn steps_wanted(opts: &crate::Options) -> bool {
+    opts.goal == crate::goal::Goal::Size
+        || (opts.experimental.const_forms && contexts() & SLOT != 0)
+}
+
+/// Writes the step 1 of a `For Global Variable` as `True`; returns how many.
+///
+/// The game adds the step to the control variable. E01 L1 read `True` there
+/// with a variable that held a number, from a start of 0 to a stop of 4: a
+/// `True` added to a Bool or a `Null` was not read. So it is written only
+/// where the variable is proven to hold a number whenever the step is added,
+/// by every write to it in the whole program, and where the stop is proven a
+/// number too ([`NumVars`]). What is not proven keeps its `1`. The player
+/// form was not read.
+///
+/// It runs on the finished program: a pass that writes a variable, or gives
+/// it another slot, may not follow.
+pub fn run_steps(prog: &mut Program) -> u32 {
+    if !prog.rules.iter().any(|r| any_step(prog, &r.actions)) {
+        return 0;
+    }
+    let vars = NumVars::of(prog);
+    let mut rules = std::mem::take(&mut prog.rules);
+    let mut b = Builder::from_program(std::mem::take(prog));
+    let short = b.bool(true);
+    *prog = b.prog;
+    let mut changed = 0;
+    for r in &mut rules {
+        steps(prog, &vars, &mut r.actions, short, &mut changed);
+    }
+    prog.rules = rules;
+    changed
+}
+
+/// Whether `s` is a `For Global Variable` by a literal 1.
+fn by_one(p: &Program, s: &Stmt) -> bool {
+    matches!(s, Stmt::For { player: None, step, .. }
+        if matches!(p.expr(*step), Expr::Num(n) if *n == 1.0))
+}
+
+fn any_step(p: &Program, stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|s| {
+        by_one(p, s)
+            || match s {
+                Stmt::For { body, .. } | Stmt::While { body, .. } => any_step(p, body),
+                Stmt::If {
+                    then, elifs, els, ..
+                } => {
+                    any_step(p, then)
+                        || elifs.iter().any(|(_, x)| any_step(p, x))
+                        || els.as_ref().is_some_and(|x| any_step(p, x))
+                }
+                Stmt::Action { .. } => false,
+            }
+    })
+}
+
+fn steps(p: &Program, vars: &NumVars, stmts: &mut [Stmt], short: ExprId, changed: &mut u32) {
+    for s in stmts {
+        let one = by_one(p, s);
+        match s {
+            Stmt::For {
+                var,
+                start,
+                stop,
+                step,
+                body,
+                ..
+            } => {
+                if one && vars.all(p, var.0, [*start, *stop]) {
+                    *step = short;
+                    *changed += 1;
+                }
+                steps(p, vars, body, short, changed);
+            }
+            Stmt::While { body, .. } => steps(p, vars, body, short, changed),
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                steps(p, vars, then, short, changed);
+                for (_, x) in elifs {
+                    steps(p, vars, x, short, changed);
+                }
+                if let Some(x) = els {
+                    steps(p, vars, x, short, changed);
+                }
+            }
+            Stmt::Action { .. } => {}
+        }
+    }
+}
+
 fn run_with(prog: &mut Program, on: u32, read_only: bool) -> u32 {
     let mut b = Builder::from_program(std::mem::take(prog));
     let mut cx = Cx {
@@ -222,35 +320,6 @@ fn literal_01(b: &Builder, e: ExprId) -> Option<bool> {
 
 fn number_slot(ty: overrust_catalog::Ty) -> bool {
     ty.base == BaseTy::Number && ty.depth == 0
-}
-
-/// The first row of `READ` that covers argument `i` of the call of `f`: its
-/// parameters all hold a literal 0 or 1, and the values were read together.
-fn read_row_with(
-    b: &Builder,
-    f: &overrust_catalog::Func,
-    args: &[ExprId],
-    i: usize,
-) -> Option<usize> {
-    read_slots::READ.iter().position(|r| {
-        if r.ident != f.ident {
-            return false;
-        }
-        let at: Option<Vec<usize>> = r
-            .params
-            .iter()
-            .map(|n| f.params.iter().position(|p| p.name == *n))
-            .collect();
-        let Some(at) = at else { return false };
-        if !at.contains(&i) {
-            return false;
-        }
-        let vals: Option<Vec<bool>> = at
-            .iter()
-            .map(|&k| args.get(k).and_then(|&a| literal_01(b, a)))
-            .collect();
-        vals.is_some_and(|v| r.tuples.contains(&v.as_slice()))
-    })
 }
 
 impl Cx {
@@ -290,22 +359,14 @@ impl Cx {
                     // The control variable may be assigned the start as it is
                     // written: a `False` there would be what the variable
                     // holds, and the loop orders it against the stop, where
-                    // a False is not 0 (F1q, F1r). Neither is rewritten. The
-                    // step is, as `True`, in the global form (E01 L1).
-                    let step_at = if self.read_only
-                        && player.is_none()
-                        && self.for_step_ok(b, [*start, *stop, *step])
-                    {
-                        At::Slot
-                    } else {
-                        At::Other
-                    };
+                    // a False is not 0 (F1q, F1r). None is rewritten here; the
+                    // step is by `run_steps`, which has more to prove.
                     if let Some(p) = player {
                         *p = self.expr(b, *p, At::Other);
                     }
                     *start = self.expr(b, *start, At::Other);
                     *stop = self.expr(b, *stop, At::Other);
-                    *step = self.expr(b, *step, step_at);
+                    *step = self.expr(b, *step, At::Other);
                     self.block(b, body);
                 }
             }
@@ -357,39 +418,33 @@ impl Cx {
         }
     }
 
-    /// Whether the step of a `For Global Variable` may be written short.
-    fn for_step_ok(&self, b: &Builder, [start, stop, step]: [ExprId; 3]) -> bool {
-        let c = catalog();
-        let Some(f) = c.action_by_ident("for_global_var").map(|id| c.action(id)) else {
-            return false;
-        };
-        // The variable, then the start, the stop and the step.
-        self.slot_ok(b, f, &[start, start, stop, step], 3)
-    }
-
     /// Whether argument `i` of a call of `f` may be written short: in
     /// `read_only` mode, when it is in a row of `READ` whose parameters all
-    /// hold a literal 0 or 1 and whose values were read together (the first
-    /// such argument alone, for a callee read one short form at a time);
-    /// else whenever the callee is not excluded.
+    /// hold a literal 0 or 1 and whose values were read together; else
+    /// whenever the callee is not excluded.
     fn slot_ok(&self, b: &Builder, f: &overrust_catalog::Func, args: &[ExprId], i: usize) -> bool {
         if !self.read_only {
             return self.allowed(f.ident);
         }
-        if !read_slots::ONE_AT_A_TIME.contains(&f.ident) {
-            return read_row_with(b, f, args, i).is_some();
-        }
-        // Read with ordinary numbers beside the short form, so not beside
-        // one that is there already.
-        let short = |&e: &ExprId| {
-            is_bool(&b.prog, e, &BoolVars::default())
-                || matches!(b.get(e), Expr::Value(v, _) if *v == self.sp.null)
-        };
-        !args.iter().any(short)
-            && (0..args.len())
-                .filter_map(|k| read_row_with(b, f, args, k).map(|row| (row, k)))
-                .min()
-                .is_some_and(|(_, k)| k == i)
+        read_slots::READ
+            .iter()
+            .filter(|r| r.ident == f.ident)
+            .any(|r| {
+                let at: Option<Vec<usize>> = r
+                    .params
+                    .iter()
+                    .map(|n| f.params.iter().position(|p| p.name == *n))
+                    .collect();
+                let Some(at) = at else { return false };
+                if !at.contains(&i) {
+                    return false;
+                }
+                let vals: Option<Vec<bool>> = at
+                    .iter()
+                    .map(|&k| args.get(k).and_then(|&a| literal_01(b, a)))
+                    .collect();
+                vals.is_some_and(|v| r.tuples.contains(&v.as_slice()))
+            })
     }
 
     fn allowed(&self, ident: &str) -> bool {
@@ -483,6 +538,9 @@ impl Cx {
 }
 
 #[cfg(test)]
+mod same_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use overrust_catalog::{Func, Ty};
@@ -523,7 +581,7 @@ mod tests {
     }
 
     /// The arguments of the call `body` (an action or `Global.A = value`),
-    /// before and after `run_read`.
+    /// before and after `run_read` and `run_steps`.
     fn rewritten(f: &Func, is_action: bool, set: &[(&str, &str)]) -> Option<Vec<usize>> {
         let c = call(f, set);
         let body = if f.ident.starts_with("for_") {
@@ -575,6 +633,7 @@ mod tests {
             .map(|&e| matches!(p.expr(e), Expr::Num(_)))
             .collect();
         run_read(&mut p);
+        run_steps(&mut p);
         let after = args_of(&p);
         if before.len() != after.len() {
             return None;

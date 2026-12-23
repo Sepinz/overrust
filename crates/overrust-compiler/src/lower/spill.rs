@@ -299,6 +299,7 @@ impl Lowerer<'_> {
             reeval: false,
             pinned: true,
             removed: false,
+            counts_up: false,
             alias: None,
         });
         self.stacks[k] = Some(id);

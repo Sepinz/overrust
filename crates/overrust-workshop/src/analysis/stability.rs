@@ -195,11 +195,10 @@ pub(super) fn self_ending(cx: &Ctx<'_>, r: usize, b: &Body<'_>, cyc: &[usize]) -
 fn waits(cx: &Ctx<'_>, b: &Body<'_>, pc: usize) -> Option<f64> {
     match b.ins.get(pc) {
         Some(Ins::Act { id, args }) if *id == cx.a.wait => {
-            match args.first().map(|&e| cx.p.expr(e)) {
-                // The game waits at least a tick.
-                Some(Expr::Num(t)) => Some(t.max(TICK)),
-                _ => None,
-            }
+            // The game waits at least a tick.
+            args.first()
+                .and_then(|&e| super::facts::number(cx.p, e))
+                .map(|t| t.max(TICK))
         }
         _ if b.time.get(pc) == Some(&Time::Plain) => Some(0.0),
         _ => None,

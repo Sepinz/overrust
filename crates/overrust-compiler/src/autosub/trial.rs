@@ -7,7 +7,7 @@ use crate::{Options, analysis, lower};
 use overrust_syntax::ast::Ast;
 use overrust_syntax::{Diagnostic, Diagnostics, Interner, SourceMap, Span};
 use overrust_workshop::Program;
-use overrust_workshop::count::{ELEMENT_LIMIT, count};
+use overrust_workshop::count::count;
 
 /// `with`, its functions made subroutines as F2 chose them for `ast`
 /// (`--goal size`, a build that is not a test's). `said` is what the
@@ -65,7 +65,12 @@ fn trial(
         ..*opts
     };
     let pooled = crate::temps::pooled(&lowered, opts);
-    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled));
+    // Hoisted first: only the build given out weighs it against the
+    // program unhoisted and hoisted after outlining (`fewest_hoisted`),
+    // which costs an outlining run, a hoisting run and three finishes,
+    // and could make a trial's findings depend on which of the three it
+    // kept rather than on its set of subroutines.
+    let whole = crate::finish_passes(&mut prog, &on, &mut diags, Some(&pooled), false);
     limits(&prog, &lowered, &mut diags);
     let whole = whole.unwrap_or_else(|| prog.clone());
     findings(&whole, &lowered, opts, &mut diags);
@@ -86,14 +91,8 @@ fn lowered(
     if diags.has_errors() {
         return None;
     }
-    if opts.optimize && opts.passes.fold() {
-        crate::opt::optimize(
-            &mut lowered.b,
-            &mut lowered.rules,
-            opts.experimental.with_passes(opts.passes),
-        );
-    }
-    crate::temps::locals(&mut lowered, opts);
+    crate::folded(&mut lowered, opts);
+    crate::leftcheck::global_rules(&lowered, opts, diags);
     crate::check_event_values(&lowered, diags);
     crate::leftcheck::run(&lowered, int, diags);
     if diags.has_errors() {
@@ -109,7 +108,7 @@ fn lowered(
 /// refused); over the element limit it is an error.
 fn limits(prog: &Program, lowered: &lower::Lowered, diags: &mut Diagnostics) {
     crate::check_rule_sizes(prog, &lowered.allows, diags);
-    if count(prog).elements > ELEMENT_LIMIT {
+    if crate::over_element_limit(count(prog).elements) {
         diags.push(Diagnostic::error(
             "E0501",
             "over the Workshop's element limit",

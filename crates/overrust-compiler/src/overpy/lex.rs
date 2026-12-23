@@ -86,6 +86,9 @@ pub enum K {
         name: Box<str>,
         rest: Box<str>,
         rest_lo: u32,
+        /// Between a block's header and its first line, and indented more
+        /// than the header: a line of that block.
+        inner: bool,
     },
     Eof,
 }
@@ -127,6 +130,9 @@ pub struct Lexer<'a> {
     /// Added to the indentation of every line after the first (see
     /// [`lex_pasted`]).
     extra: usize,
+    /// What `after_header` found for the directive lines read since the
+    /// last line with code, so that each does not look past all the others.
+    header: Option<bool>,
     at_line_start: bool,
     pub out: Vec<Tok>,
     diags: &'a mut Diagnostics,
@@ -188,6 +194,7 @@ fn lex_from(
         mode,
         depth,
         indents: Vec::new(),
+        header: None,
         width: pasted.saturating_sub(1),
         extra: pasted.saturating_sub(1),
         at_line_start: mode == Mode::File && pasted == 0,
@@ -353,7 +360,8 @@ impl Lexer<'_> {
                 // A directive less indented than the block closes it, as
                 // the text an include stands for would.
                 self.close_blocks(width);
-                self.directive();
+                let inner = width > self.width && self.after_header();
+                self.directive(inner);
                 self.at_line_start = true;
                 return true;
             }
@@ -371,22 +379,32 @@ impl Lexer<'_> {
         }
         // A line after `header:` that is indented more opens its block
         // (one that is not leaves the block empty, as OverPy allows).
-        // (Directive lines in between do not count.)
-        let mut code = self
-            .out
-            .iter()
-            .rev()
-            .filter(|t| !matches!(t.k, K::Directive { .. }));
-        let opens = matches!(code.next().map(|t| &t.k), Some(K::Newline))
-            && matches!(code.next().map(|t| &t.k), Some(K::Op(":")));
-        if opens && width > self.width {
+        if width > self.width && self.after_header() {
             self.indents.push(self.width);
             self.push(K::Indent, lo, self.pos);
         } else {
             self.close_blocks(width);
         }
+        self.header = None;
         self.width = width;
         false
+    }
+
+    /// Whether the last line with code ended in `:` (directive lines after
+    /// it do not count).
+    fn after_header(&mut self) -> bool {
+        if let Some(known) = self.header {
+            return known;
+        }
+        let mut code = self
+            .out
+            .iter()
+            .rev()
+            .filter(|t| !matches!(t.k, K::Directive { .. }));
+        let after = matches!(code.next().map(|t| &t.k), Some(K::Newline))
+            && matches!(code.next().map(|t| &t.k), Some(K::Op(":")));
+        self.header = Some(after);
+        after
     }
 
     /// Directive lines inside brackets: OverPy reads directives line by
@@ -403,7 +421,7 @@ impl Lexer<'_> {
                 return;
             }
             self.pos += k;
-            self.directive();
+            self.directive(false);
         }
     }
 
@@ -411,11 +429,12 @@ impl Lexer<'_> {
     fn close_blocks(&mut self, width: usize) {
         while self.indents.last().is_some_and(|&h| width <= h) {
             self.indents.pop();
+            self.header = None;
             self.push(K::Dedent, self.pos, self.pos);
         }
     }
 
-    fn directive(&mut self) {
+    fn directive(&mut self, inner: bool) {
         let lo = self.pos;
         self.pos += 2;
         let name_lo = self.pos;
@@ -459,6 +478,7 @@ impl Lexer<'_> {
                 name,
                 rest: rest.into(),
                 rest_lo: self.base + rest_lo as u32,
+                inner,
             },
             lo,
             hi,

@@ -659,7 +659,7 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Simulate => match simulate_world(args).and_then(|scenario| {
-            simulate::report_with(
+            simulate::run(
                 out,
                 &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
                 &simulate::Opts {
@@ -670,7 +670,12 @@ fn run(args: &Args) -> ExitCode {
                 },
             )
         }) {
-            Ok(r) => print!("{r}"),
+            Ok(r) => {
+                print!("{}", r.text);
+                if let Some(note) = r.note {
+                    eprintln!("note: {note}");
+                }
+            }
             Err(e) => {
                 eprintln!("error: {e}");
                 return ExitCode::FAILURE;
@@ -730,6 +735,10 @@ fn compare(
             }
             return Err(format!("`{}` does not compile", p.display()));
         };
+        // A warning in an unoptimised build only: what it does is wrong.
+        for d in c.diags.list.iter().filter(|d| d.code == "E0504") {
+            eprintln!("{}", render(d, &sm, RenderOptions { color: false }));
+        }
         let mut d = overrust_syntax::Diagnostics::new();
         let declared = c
             .debug
@@ -790,6 +799,12 @@ fn compare(
     for (path, r) in [a, b].iter().zip(&c.reliance) {
         if let Some(line) = r.line(4) {
             println!("`{}` {line}", path.display());
+        }
+    }
+    // On standard error: the report above is the same with or without.
+    for (path, rules) in [a, b].iter().zip(&c.never_ran) {
+        if let Some(note) = overrust_workshop::sim::never_ran::note(rules, simulate::NOTE_RULES) {
+            eprintln!("note: `{}`: {note}", path.display());
         }
     }
     code
@@ -1170,7 +1185,7 @@ fn denied(c: &Compilation, level: overrust_workshop::analysis::Confidence) -> bo
     c.diags.list.iter().any(|d| {
         d.confidence
             .and_then(Confidence::parse)
-            .is_some_and(|k| k <= level)
+            .is_some_and(|k| k >= level)
     })
 }
 

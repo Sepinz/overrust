@@ -86,7 +86,7 @@ pub fn read_with(
         }
     }
     let out = pre::preprocess_with(sm, &main, base, &text, load, scripting, diags);
-    let mut items = parse::parse(&out.tokens, diags);
+    let mut items = parse::parse_with(&out.tokens, &out.switches, diags);
     for item in &mut items {
         if let ast::Item::Settings(body @ ast::SettingsBody::File(_), span) = item
             && let Some(e) = settings_file(sm, &main, body, *span, load, diags)

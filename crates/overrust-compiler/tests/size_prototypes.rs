@@ -193,25 +193,22 @@ fn size_text(actions: &str) -> String {
     c.output.unwrap_or_else(|| panic!("{d}"))
 }
 
-// E01 V1 to V5 (2026-12-21): each component of a Vector as True or False,
-// one at a time, numbers in the other two.
+// 2c F1b read a False y; E01 V1 to V5 (2026-12-21) read x, z and a True y in
+// arithmetic only, so whether such a component orders as a number is open
+// (`read_slots::READ_IN_ARITHMETIC`): only the 0 of y is written short.
 #[test]
-fn a_vector_takes_one_short_form_in_any_place() {
+fn a_vector_takes_a_short_0_as_y_and_nothing_else() {
     for (given, want) in [
-        ("Vector(0, 2, 3)", "Vector(False, 2, 3)"),
-        ("Vector(2, 3, 0)", "Vector(2, 3, False)"),
-        ("Vector(1, 2, 3)", "Vector(True, 2, 3)"),
-        ("Vector(2, 3, 1)", "Vector(2, 3, True)"),
-        ("Vector(2, 1, 3)", "Vector(2, True, 3)"),
         ("Vector(2, 0, 3)", "Vector(2, False, 3)"),
-        // Several could be short: one is, the others stay numbers.
         ("Vector(0, 0, 0)", "Vector(0, False, 0)"),
-        ("Vector(1, 2, 0)", "Vector(True, 2, 0)"),
-        ("Vector(0, 1, 7)", "Vector(0, True, 7)"),
-        // One is there already: a second was not read with it.
-        ("Vector(True, 0, 3)", "Vector(True, 0, 3)"),
-        ("Vector(2, 0, Null)", "Vector(2, 0, Null)"),
-        ("Vector(Global.A == 7, 0, 3)", "Vector(Global.A == 7, 0, 3)"),
+        ("Vector(1, 0, 1)", "Vector(1, False, 1)"),
+        ("Vector(0, 2, 3)", "Vector(0, 2, 3)"),
+        ("Vector(2, 3, 0)", "Vector(2, 3, 0)"),
+        ("Vector(1, 2, 3)", "Vector(1, 2, 3)"),
+        ("Vector(2, 3, 1)", "Vector(2, 3, 1)"),
+        ("Vector(2, 1, 3)", "Vector(2, 1, 3)"),
+        ("Vector(0, 1, 7)", "Vector(0, 1, 7)"),
+        ("Vector(1, 1, 1)", "Vector(1, 1, 1)"),
         ("Vector(0.5, -1, 2)", "Vector(0.5, -1, 2)"),
     ] {
         let o = size_text(&format!("Global.arr = {given};"));
@@ -349,17 +346,18 @@ rule "S" when is_game_in_progress() {
 #[test]
 fn goal_size_writes_short_only_what_was_read_in_game() {
     let o = size_out(UNREAD);
-    // Read: Wait(True), one False or True in a Vector, Random Integer(False,
-    // True), Set Move Speed 0, Set Match Time(True), Round To Integer(True).
+    // Read: Wait(True), Vector's y as False, Random Integer(False, True),
+    // Set Move Speed 0, Set Match Time(True), Round To Integer(True).
     assert!(o.contains("Vector(0, False, 0)"), "{o}");
-    assert!(o.contains("Vector(1, True, 1)"), "{o}");
     assert!(o.contains("Random Integer(False, True)"), "{o}");
     assert!(o.contains("Set Match Time(True)"), "{o}");
     assert!(o.contains("Set Move Speed(Host Player, False)"), "{o}");
-    // Not read, so as written: Wait(False), two short forms in one Vector,
-    // Random Integer(1, 0), Set Match Time(False), Round To Integer(False),
-    // the ammo, damage, score and Random Real slots, Skip(False).
+    // Not read, so as written: Wait(False), Random Integer(1, 0), Set Match
+    // Time(False), Round To Integer(False), the ammo, damage, score and
+    // Random Real slots, Skip(False); a True in Vector was read in
+    // arithmetic only.
     assert!(o.contains("Wait(0,"), "{o}");
+    assert!(o.contains("Vector(1, 1, 1)"), "{o}");
     assert!(o.contains("Random Integer(1, 0)"), "{o}");
     assert!(o.contains("Set Match Time(0)"), "{o}");
     assert!(o.contains("Random Real(0, 1)"), "{o}");

@@ -4,8 +4,9 @@
 use super::facts::{self, RANDOM, Var, WORLD};
 use super::flow::Time;
 use super::{Body, Confidence, Ctx, Finding};
-use crate::ir::{Expr, ExprId, VarScope};
+use crate::ir::{ExprId, VarScope};
 use crate::sim::exec::Ins;
+use std::collections::HashMap;
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     for r in 0..cx.bodies.len() {
@@ -54,6 +55,7 @@ pub(super) fn invariant(cx: &Ctx<'_>, e: ExprId, reg: &Region) -> bool {
 /// writes. Returns their `End` positions.
 pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
+    let mut reentry = Reentry::default();
     for &(end, h) in &b.g.for_backs {
         let Ins::For {
             player,
@@ -65,7 +67,7 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
         else {
             continue;
         };
-        let constant_step = matches!(cx.p.expr(step), Expr::Num(s) if *s != 0.0);
+        let constant_step = facts::number(cx.p, step).is_some_and(|s| s != 0.0);
         if !constant_step {
             continue;
         }
@@ -75,7 +77,9 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
         } else {
             VarScope::Global
         };
-        if body.writes.binary_search(&(scope, var.0)).is_ok() {
+        if body.writes.binary_search(&(scope, var.0)).is_ok()
+            || reentry.resets(cx, r, b, (h, end), (scope, var.0))
+        {
             continue;
         }
         if invariant(cx, stop, &body) {
@@ -83,6 +87,79 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
         }
     }
     out
+}
+
+/// What it takes to tell whether a `For` entered past its head (a `Skip`
+/// into it) has its variable written again between its turns: the head
+/// then does not run first, and the count of turns has no bound. A write
+/// counts if it can run between two passes of the `End` with no wait and
+/// without the head, which sets the variable anew. Each part
+/// is found once, on first need.
+#[derive(Default)]
+struct Reentry {
+    /// The first and last node with an edge to each node.
+    from: Option<Vec<(usize, usize)>>,
+    /// The cycle each node is on, waits apart (`usize::MAX`: none).
+    cycle: Option<Vec<usize>>,
+    /// The nodes that write each variable.
+    writers: HashMap<Var, Vec<usize>>,
+}
+
+impl Reentry {
+    fn resets(
+        &mut self,
+        cx: &Ctx<'_>,
+        r: usize,
+        b: &Body<'_>,
+        (h, end): (usize, usize),
+        var: Var,
+    ) -> bool {
+        let body = |x: usize| x > h && x <= end;
+        let from = self.from.get_or_insert_with(|| {
+            let mut from = vec![(usize::MAX, 0); b.g.succ.len()];
+            for (x, to) in b.g.succ.iter().enumerate() {
+                for &t in to {
+                    let f = &mut from[t as usize];
+                    *f = (f.0.min(x), f.1.max(x));
+                }
+            }
+            from
+        });
+        // From before the head (the head's own edge past it is not in the
+        // body) or from after the end.
+        if !(h + 1..=end).any(|t| from[t].0 < h || from[t].1 > end) {
+            return false;
+        }
+        let cycle = self.cycle.get_or_insert_with(|| {
+            let mut cycle = vec![usize::MAX; b.g.succ.len()];
+            let cycles = b.g.cycles(&|v, _| b.time[v] != Time::Yield);
+            for (i, c) in cycles.iter().enumerate() {
+                c.iter().for_each(|&x| cycle[x] = i);
+            }
+            for x in 0..b.ins.len() {
+                for v in cx.effect(r, x).1 {
+                    self.writers.entry(v).or_default().push(x);
+                }
+            }
+            cycle
+        });
+        if cycle[end] == usize::MAX {
+            return false;
+        }
+        let writers = self.writers.get(&var).into_iter().flatten().copied();
+        let near: Vec<usize> = writers
+            .filter(|&x| cycle[x] == cycle[end] && x != h && !body(x))
+            .collect();
+        if near.is_empty() {
+            return false;
+        }
+        // Being on one cycle is not enough: an outer loop's cycle holds a
+        // later `For` on the same variable, which runs after this one ends.
+        let stop = |x: usize| x == h || b.time[x] == Time::Yield;
+        let after = b.g.reach(end, &stop);
+        let between: Vec<usize> = near.into_iter().filter(|&x| after[x]).collect();
+        !between.is_empty() && b.g.reach_from(&between, &stop)[end]
+    }
 }
 
 /// The expressions that decide where a branching node goes; `false` when
@@ -158,15 +235,65 @@ pub(super) fn decisions(
     true
 }
 
+/// Whether an edge of a rule can be on a path that goes round without
+/// waiting: not out of a wait, not the next turn of a bounded `For`, and
+/// not one the rule's conditions rule out (`held`).
+fn wait_free<'a>(
+    cx: &'a Ctx<'_>,
+    body: &'a Body<'_>,
+    bounded: &'a [(usize, usize)],
+    held: bool,
+) -> impl Fn(usize, usize) -> bool + 'a {
+    move |v, w| {
+        body.time[v] != Time::Yield
+            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+            && !(held && condition_edge_never_taken(cx, body, v, w))
+    }
+}
+
+/// How often a rule can go back through a `Loop` without waiting.
+pub(super) enum Restarts {
+    Never,
+    /// Only by way of further turns of bounded `For`s (a `Skip` into one,
+    /// say), whose heads these are: as often as they turn.
+    ByTurns(Vec<usize>),
+    /// Without end: a cycle [`waitless_loops`] reports.
+    WithoutEnd,
+}
+
+pub(super) fn restarts(cx: &Ctx<'_>, r: usize, body: &Body<'_>, held: bool) -> Restarts {
+    if !body.ins.iter().any(|i| cx.a.restarts(i)) {
+        return Restarts::Never;
+    }
+    // The cycle from the start through a `Loop` that stays on such edges.
+    let cycle = |bounded: &[(usize, usize)]| {
+        let keep = wait_free(cx, body, bounded, held);
+        let loops_back = |x: usize| {
+            cx.a.restarts(&body.ins.get(x).copied().unwrap_or(Ins::Disabled))
+                && body.g.succ[x].contains(&0)
+                && keep(x, 0)
+        };
+        // Cycles are sorted: one through the start begins with it.
+        let through = |c: &Vec<usize>| c[0] == 0 && c.iter().any(|&x| loops_back(x));
+        body.g.cycles(&keep).into_iter().find(through)
+    };
+    let Some(all) = cycle(&[]) else {
+        return Restarts::Never;
+    };
+    let bounded = bounded_fors(cx, r, body);
+    if cycle(&bounded).is_some() {
+        return Restarts::WithoutEnd;
+    }
+    let on = |x: usize| all.binary_search(&x).is_ok();
+    let turning = bounded.iter().filter(|&&(e, h)| on(e) && on(h + 1));
+    Restarts::ByTurns(turning.map(|&(_, h)| h).collect())
+}
+
 fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
     let Some(b) = &cx.bodies[r] else { return };
     let bounded = bounded_fors(cx, r, b);
     let held = conditions_hold(cx, r, b);
-    let keep = |v: usize, w: usize| {
-        b.time[v] != Time::Yield
-            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
-            && !(held && condition_edge_never_taken(cx, b, v, w))
-    };
+    let keep = wait_free(cx, b, &bounded, held);
     let cycles = b.g.cycles(&keep);
     if cycles.is_empty() {
         return;
@@ -270,14 +397,20 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
     }
 }
 
-/// Whether the rule's conditions hold at every action: it runs only when
-/// they do, nothing in it can wait (so nothing else runs), and nothing in
-/// it changes what they read.
-fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
+/// Whether the rule's conditions hold at every action: there are none; or
+/// it runs only when they do, nothing in it can wait (so nothing else
+/// runs), and nothing in it changes what they read.
+pub(super) fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
     let rule = &cx.p.rules[r];
-    if matches!(rule.event, crate::ir::EventHeader::Subroutine(_))
-        || b.time.iter().any(|&t| t != Time::Plain)
-    {
+    // A subroutine's conditions are its caller's.
+    if matches!(rule.event, crate::ir::EventHeader::Subroutine(_)) {
+        return false;
+    }
+    // No conditions are true at any time.
+    if rule.conditions.is_empty() {
+        return true;
+    }
+    if b.time.iter().any(|&t| t != Time::Plain) {
         return false;
     }
     let reg = region(cx, r, 0..b.ins.len());
@@ -287,12 +420,13 @@ fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
 /// With the conditions holding, `Loop If Condition Is False` never loops
 /// and `Loop If Condition Is True` always does; `Abort If Condition Is
 /// True` always aborts and `Abort If Condition Is False` never does.
-fn condition_edge_never_taken(cx: &Ctx<'_>, b: &Body<'_>, v: usize, w: usize) -> bool {
+pub(super) fn condition_edge_never_taken(cx: &Ctx<'_>, b: &Body<'_>, v: usize, w: usize) -> bool {
     let a = cx.a;
     match b.ins.get(v) {
         Some(Ins::Act { id, .. }) if *id == a.loop_if_false => w <= v,
         Some(Ins::Act { id, .. }) if *id == a.loop_if_true => w > v,
-        Some(Ins::Act { id, .. }) if *id == a.abort_if_true => w == v + 1,
+        // As the last action it gets to the end either way.
+        Some(Ins::Act { id, .. }) if *id == a.abort_if_true => w == v + 1 && w < b.ins.len(),
         Some(Ins::Act { id, .. }) if *id == a.abort_if_false => w != v + 1,
         _ => false,
     }

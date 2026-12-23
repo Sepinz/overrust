@@ -6,18 +6,14 @@
 //! (`true` is 1, `false` is 0) the game was given there. `const-forms` under
 //! `--goal size` writes a 0 or 1 short only where every parameter of a row
 //! holds a literal and their values are one of its tuples; the simulator
-//! reads a Bool or Null in these parameters as the number and nowhere
-//! else. Nothing else is read: `Wait(False)`, `Random Integer(True, ..)`,
-//! `Vector(False, False, ..)`, the step of a `For Player Variable`, the
-//! slots of `Damage`, `Set Status`, `Modify Player Score` and the rest are
-//! not in it.
+//! reads a Bool or Null in these parameters, and in those of
+//! [`READ_IN_ARITHMETIC`], as the number and nowhere else. Nothing else is
+//! read: `Wait(False)`, `Random Integer(True, ..)`, `Vector(False, False,
+//! ..)`, the step of a `For Player Variable`, the slots of `Damage`, `Set
+//! Status`, `Modify Player Score` and the rest are not in it.
 //!
-//! In the callees of [`ONE_AT_A_TIME`] each short form was read on its own,
-//! with ordinary numbers in the other slots: two of them in one call are
-//! not read.
-//!
-//! One slot was read and is left out: `For Global Variable(i, False, 4, 1)`
-//! counted 0 to 3 (E01 L2), but the paste only added the variable to
+//! One slot was read and is in neither list: `For Global Variable(i, False,
+//! 4, 1)` counted 0 to 3 (E01 L2), but the paste only added the variable to
 //! numbers and compared it with a stop of 4. A variable that held the
 //! `False` on its first turn would have read the same, and would run a turn
 //! too many for a stop of 0 (`False < 0` is True, `num.order-false`).
@@ -63,33 +59,20 @@ pub const READ: &[Read] = &[
         tuples: &[&[T]],
         run: "2f F1e",
     },
-    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was shown as (10.00, 0.00, 5.00),
-    // so that component was stored as the number. E01 V1 to V5:
-    // `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`, `(2, 3, True)`
-    // and `(2, True, 3)` had the components of the numbers, read in arithmetic
-    // only: that these are stored as numbers too, and not as a Bool that would
-    // order differently (`num.order-false`), is inferred from F1b and from a
-    // vector being three numbers. One short form in each ([`ONE_AT_A_TIME`]).
+    // 2c, f1b.ow F1b: `Vector(10, False, 5)` was shown as (10.00, 0.00, 5.00):
+    // the y component and False only. For x, z and True see
+    // [`READ_IN_ARITHMETIC`].
     Read {
         ident: "vector",
         params: &["y"],
-        tuples: &[&[F], &[T]],
-        run: "2c F1b, E01 V5",
-    },
-    Read {
-        ident: "vector",
-        params: &["x"],
-        tuples: &[&[F], &[T]],
-        run: "E01 V1, V3",
-    },
-    Read {
-        ident: "vector",
-        params: &["z"],
-        tuples: &[&[F], &[T]],
-        run: "E01 V2, V4",
+        tuples: &[&[F]],
+        run: "2c F1b",
     },
     // E01 L1: `For Global Variable(i, 0, 4, True)` counted 0 to 3. The global
-    // form only; its start is left out (see above).
+    // form only, with numbers for its start and stop; the start is left out
+    // (see above). The control variable held a number each time the step was
+    // added: the compiler writes it only where that is proven, and the
+    // simulator lists any other as assumed.
     Read {
         ident: "for_global_var",
         params: &["step"],
@@ -204,15 +187,44 @@ pub const READ: &[Read] = &[
     },
 ];
 
-/// The callees whose rows were read with one short form in the call and
-/// ordinary numbers in its other `Number` slots.
-pub const ONE_AT_A_TIME: &[&str] = &["vector", "for_global_var"];
+/// Slots read in game where a component given as a Bool was used in
+/// arithmetic only. The simulator reads them as the number, which is what
+/// was read; the compiler does not write them.
+///
+/// E01 V1 to V5: `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`,
+/// `(2, 3, True)` and `(2, True, 3)`, each multiplied out of `X`, `Y` and `Z
+/// Component Of`, gave the sums of the numbers. A component still holding
+/// the Bool would give the same sums, and would then order differently (`False
+/// < 0` is True, `num.order-false`). Whether it does is experiment E15; a
+/// row moves to [`READ`] when it has been read as a number there.
+pub const READ_IN_ARITHMETIC: &[Read] = &[
+    Read {
+        ident: "vector",
+        params: &["x"],
+        tuples: &[&[F], &[T]],
+        run: "E01 V1, V3",
+    },
+    Read {
+        ident: "vector",
+        params: &["y"],
+        tuples: &[&[T]],
+        run: "E01 V5",
+    },
+    Read {
+        ident: "vector",
+        params: &["z"],
+        tuples: &[&[F], &[T]],
+        run: "E01 V2, V4",
+    },
+];
 
 /// Whether the game was given `value` (`true` is a `True`, `false` a `False`
-/// or `Null`) in the parameter `param` of `ident`, in a row of [`READ`]: the
-/// slots and values the simulator reads as the number.
+/// or `Null`) in the parameter `param` of `ident`, in a row of [`READ`] or
+/// [`READ_IN_ARITHMETIC`]: the slots and values the simulator reads as the
+/// number.
 pub fn is_read(ident: &str, param: &str, value: bool) -> bool {
-    READ.iter().filter(|r| r.ident == ident).any(|r| {
+    let rows = READ.iter().chain(READ_IN_ARITHMETIC);
+    rows.filter(|r| r.ident == ident).any(|r| {
         r.params
             .iter()
             .position(|p| *p == param)

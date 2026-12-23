@@ -18,6 +18,7 @@
 
 use super::clip::Clip;
 use super::fidelity::Reliance;
+use super::never_ran::{NeverRan, never_ran};
 use super::scenario::Scenario;
 use super::value::Value;
 use super::{Outcome, Stop, simulate};
@@ -205,6 +206,9 @@ pub struct Compared {
     /// each side's clip: past the clipped tick nothing was compared, so a
     /// verdict of "same" covers less than the ticks asked for.
     pub clips: Vec<WorldClips>,
+    /// Each side's rules whose event happened in none of the worlds run:
+    /// the comparison says nothing about them (`never_ran.rs`).
+    pub never_ran: [Vec<NeverRan>; 2],
 }
 
 /// [`compare`], with what each side relied on.
@@ -223,6 +227,7 @@ pub fn compare_declared(
     let (mut ra, mut rb) = (Vec::new(), Vec::new());
     let mut first = None;
     let mut clips = Vec::new();
+    let mut unseen: Option<[Vec<NeverRan>; 2]> = None;
     for w in worlds {
         // Same-tick join: see `Scenario::config_for_decisions`.
         let cfg = w.config_for_decisions(ticks);
@@ -237,6 +242,14 @@ pub fn compare_declared(
                 through: stop(&x).min(stop(&y)),
             });
         }
+        let here = [never_ran(a, &[&x]), never_ran(b, &[&y])];
+        unseen = Some(match unseen {
+            None => here,
+            Some(before) => {
+                let [p, q] = before;
+                [in_both(p, &here[0]), in_both(q, &here[1])]
+            }
+        });
         ra.push(x.reliance);
         rb.push(y.reliance);
         if let Some(d) = d {
@@ -248,5 +261,14 @@ pub fn compare_declared(
         difference: first,
         reliance: [Reliance::merge(&ra), Reliance::merge(&rb)],
         clips,
+        never_ran: unseen.unwrap_or_default(),
     }
+}
+
+/// The rules of `a` that `b` lists too, in order. Both are sublists of one
+/// program's rules, in which names may repeat.
+fn in_both(a: Vec<NeverRan>, b: &[NeverRan]) -> Vec<NeverRan> {
+    a.into_iter()
+        .filter(|r| b.iter().any(|q| q.index == r.index))
+        .collect()
 }

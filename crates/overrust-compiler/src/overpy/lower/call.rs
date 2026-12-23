@@ -82,6 +82,7 @@ fn subst_stmt(s: &ast::Stmt, map: &[(Box<str>, ast::Expr)]) -> ast::Stmt {
     let e = |x: &ast::Expr| subst_expr(x, map);
     let k = match &s.k {
         S::Expr(x) => S::Expr(e(x)),
+        S::Optimizations(on) => S::Optimizations(*on),
         S::Assign { target, op, value } => S::Assign {
             target: e(target),
             op,
@@ -264,7 +265,7 @@ impl Lower<'_> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<ExprId> {
-        let MacroBody::Expr(body) = &m.body else {
+        let Some(body) = m.body.value() else {
             self.err(
                 "E0952",
                 "this macro is a block of statements, not a value",
@@ -293,9 +294,7 @@ impl Lower<'_> {
             },
             _ => return None,
         };
-        let MacroBody::Expr(body) = &m.body else {
-            return None;
-        };
+        let body = m.body.value()?;
         if m.params.as_ref().map_or(0, Vec::len) != args.len() {
             return None;
         }
@@ -348,8 +347,19 @@ impl Lower<'_> {
         self.depth += 1;
         match &m.body {
             MacroBody::Block(b) => {
+                let mut leading = self.nested > 1;
                 for s in subst_stmts(b, &map) {
-                    self.stmt(&s, out, false);
+                    match s.k {
+                        // Observed: used in a block of a rule, not in the
+                        // rule itself, a directive before the macro's first
+                        // statement changes nothing there; after a `do` or
+                        // `switch` it holds.
+                        S::Optimizations(on) if leading => self.directive = Some(on),
+                        _ => {
+                            leading &= s.is_directive();
+                            self.stmt(&s, out, false);
+                        }
+                    }
                 }
             }
             MacroBody::Expr(x) => {

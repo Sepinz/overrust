@@ -24,6 +24,7 @@ mod leftcheck;
 pub mod lower;
 mod names;
 mod nulldestroy;
+mod numvars;
 pub mod opt;
 mod outline;
 pub mod overpy;
@@ -477,6 +478,15 @@ pub fn compile(
 /// source declares.
 type Kept = (overrust_workshop::Program, Vec<u16>, [Vec<bool>; 2]);
 
+/// Folds the lowered program, and takes locals away, as `opts` say.
+fn folded(l: &mut lower::Lowered, opts: &Options) {
+    if opts.optimize && opts.passes.fold() {
+        let experimental = opts.experimental.with_passes(opts.passes);
+        opt::optimize(&mut l.b, &mut l.rules, experimental);
+    }
+    temps::locals(l, opts);
+}
+
 /// [`compile`], and with `keep` the final IR it emitted, when it
 /// succeeded.
 fn compile_full(
@@ -555,6 +565,7 @@ fn compile_full(
         }
         tests_said = Some((said, t));
     }
+    let as_written = with;
     // F2: which functions to make subroutines, by compiling with each.
     let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
         autosub::auto_subs(&ast, &mut int, sm, &opts, with, &diags)
@@ -573,16 +584,17 @@ fn compile_full(
     }
 
     let t = Instant::now();
-    if opts.optimize && opts.passes.fold() {
-        opt::optimize(
-            &mut lowered.b,
-            &mut lowered.rules,
-            opts.experimental.with_passes(opts.passes),
-        );
-    }
-    temps::locals(&mut lowered, &opts);
+    folded(&mut lowered, &opts);
     timings.optimize = t.elapsed();
 
+    let global = leftcheck::global_rules(&lowered, &opts, &mut diags);
+    let source = leftcheck::Source {
+        ast: &ast,
+        sm,
+        opts: &opts,
+        with: as_written,
+    };
+    leftcheck::event_reads(&lowered, &mut int, &source, &global, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {
@@ -610,6 +622,7 @@ fn compile_full(
         &opts,
         &mut diags,
         Some(&temps::pooled(&lowered, &opts)),
+        true,
     );
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::TEST_ROOM];
@@ -667,7 +680,7 @@ fn compile_full(
     // The mode's limits were judged when it was compiled on its own; the
     // test's rules run only in the simulator.
     if stitched {
-    } else if counts.elements > ELEMENT_LIMIT {
+    } else if over_element_limit(counts.elements) {
         diags.push(
             Diagnostic::error(
                 "E0501",
@@ -822,6 +835,8 @@ fn onto_mode(
 /// final IR catches any that reach a global rule another way.
 fn check_event_values(lowered: &lower::Lowered, diags: &mut Diagnostics) {
     use overrust_workshop::check::event_values_in_global_rule;
+    // Said already, perhaps as a warning (`leftcheck::global_rules`, in a
+    // build only looked at): an error here would fail that build.
     if diags.list.iter().any(|d| d.code == "E0504") {
         return;
     }
@@ -1196,7 +1211,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     let names_before = prog.global_names.clone();
-    let whole = finish_passes(&mut prog, &opts, &mut diags, None);
+    let whole = finish_passes(&mut prog, &opts, &mut diags, None, true);
     let whole = whole.map(|p| finish_whole(p, &opts, false));
     let summary = analysis::run(
         whole.as_ref().unwrap_or(&prog),
@@ -1214,7 +1229,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     );
     overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
-    if counts.elements > ELEMENT_LIMIT {
+    if over_element_limit(counts.elements) {
         diags.push(Diagnostic::error(
             "E0501",
             format!(
@@ -1273,6 +1288,12 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
     (c, sm)
 }
 
+/// Whether a program of `elements` elements is over the Workshop's limit
+/// (E0501): the one test of it, wherever a build is judged or weighed.
+pub(crate) fn over_element_limit(elements: u32) -> bool {
+    elements > ELEMENT_LIMIT
+}
+
 /// The last nesting pass: [`unnest::unnest`], unless
 /// [`optimize_within_limit`] has done it already (`nested`, what the pass
 /// reported then, reported now in the same order).
@@ -1294,23 +1315,45 @@ fn nest_out(
 /// the goal, array functions nested out, the `Skip If` forms. The result is
 /// the program before outlining, if it was outlined. `pooled`: a program
 /// from source (its types known), and its pooled temporaries.
+///
+/// `weigh`: under `--goal size`, finish the program without hoisting too,
+/// and with hoisting after outlining, and keep the smallest
+/// ([`fewest_hoisted`]). A build that is given out weighs; F2's trials
+/// (`autosub::trial`) do not, and compare its sets of subroutines as
+/// hoisted first.
 fn finish_passes(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
     pooled: Option<&temps::Pooled>,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
-    let types = pooled.is_some();
     let (nested, whole) = if opts.optimize {
-        optimize_within_limit(prog, opts, diags, types)
+        optimize_within_limit(prog, opts, diags, pooled, weigh)
     } else {
         (None, None)
     };
+    finish_tail(prog, opts, nested, diags, pooled);
+    whole
+}
+
+/// The passes of [`finish_passes`] after the optimisations, which
+/// [`finished`] runs on each program it weighs too: the temporaries
+/// forwarded, array functions nested out (`nested`: done already, and what
+/// it said), checked, `Destroy` of nothing dropped, the `Skip If` forms and
+/// the short steps of `For`.
+fn finish_tail(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    nested: Option<Diagnostics>,
+    diags: &mut Diagnostics,
+    pooled: Option<&temps::Pooled>,
+) {
     if let Some(t) = pooled {
         temps::forward_in(prog, opts, t);
     }
     // Last, whatever put an array function inside another's closure there.
-    nest_out(prog, nested, diags, types);
+    nest_out(prog, nested, diags, pooled.is_some());
     unnest::verify(prog, diags);
     nulldestroy::run(prog);
     // Verified in game (check A7): blocks that close a rule need no `End`.
@@ -1318,7 +1361,11 @@ fn finish_passes(
     if opts.optimize && skipif::wanted(opts) {
         skipif::run(prog);
     }
-    whole
+    // After the last pass that writes a variable (`nest_out` stores the parts
+    // it moves in new ones): the proof is of what the output writes.
+    if opts.optimize && constforms::steps_wanted(opts) {
+        constforms::run_steps(prog);
+    }
 }
 
 /// The program as it was before outlining, finished as the output is, for
@@ -1387,11 +1434,13 @@ fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
+    weigh: bool,
 ) -> (Option<Diagnostics>, Option<overrust_workshop::Program>) {
+    let types = pooled.is_some();
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
-    let whole = optimize_ir(prog, opts, types, true);
+    let whole = optimize_ir(prog, opts, pooled, true, weigh);
     let Some(before) = before else {
         return (None, whole);
     };
@@ -1401,7 +1450,7 @@ fn optimize_within_limit(
     let mut d = Diagnostics::new();
     unnest::unnest(prog, &mut d, types);
     let n = count(prog).elements;
-    if n <= ELEMENT_LIMIT {
+    if !over_element_limit(n) {
         return (Some(d), whole);
     }
     *prog = before;
@@ -1411,10 +1460,11 @@ fn optimize_within_limit(
             goal: goal::Goal::Size,
             ..*opts
         },
-        types,
+        pooled,
         // De Morgan splits (it reads this goal); outlining, inlining, the
         // constant forms and `Skip If` follow the goal asked for.
         false,
+        weigh,
     );
     diags.push(Diagnostic::warning(
         "W0502",
@@ -1581,14 +1631,15 @@ pub(crate) fn envelope_of(ps: &[Profile]) -> Option<Profile> {
 fn optimize_ir(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
     let tail = match prog.mode_rules {
         Some(n) if n <= prog.rules.len() => prog.rules.split_off(n),
         _ => Vec::new(),
     };
-    let mut whole = optimize_mode(prog, opts, types, size_outlines);
+    let mut whole = optimize_mode(prog, opts, pooled, size_outlines, weigh);
     if let Some(w) = whole.as_mut() {
         w.rules.extend(tail.iter().cloned());
     }
@@ -1600,9 +1651,11 @@ fn optimize_ir(
 fn optimize_mode(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
-    types: bool,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
+    let types = pooled.is_some();
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -1617,8 +1670,8 @@ fn optimize_mode(
     if opts.experimental.const_tables {
         let mut with = prog.clone();
         if tables::share(&mut with) > 0 {
-            let whole_with = optimize_passes(&mut with, opts, size_outlines);
-            let whole = optimize_passes(prog, opts, size_outlines);
+            let whole_with = optimize_passes(&mut with, opts, pooled, size_outlines, weigh);
+            let whole = optimize_passes(prog, opts, pooled, size_outlines, weigh);
             if keep_tables(&with, prog, types) {
                 *prog = with;
                 return whole_with;
@@ -1626,7 +1679,7 @@ fn optimize_mode(
             return whole;
         }
     }
-    optimize_passes(prog, opts, size_outlines)
+    optimize_passes(prog, opts, pooled, size_outlines, weigh)
 }
 
 /// Elements of `rules` as the game's editor counts them.
@@ -1647,10 +1700,13 @@ const STAKE_PERCENT: u64 = 1;
 ///
 /// `size_outlines`: `--goal size` runs outlining (see [`outline`]). The
 /// result is the program before it, if it ran and the analysis will.
+/// `weigh`: see [`finish_passes`].
 fn optimize_passes(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
+    pooled: Option<&temps::Pooled>,
     size_outlines: bool,
+    weigh: bool,
 ) -> Option<overrust_workshop::Program> {
     let worlds = opts.scenarios.list();
     let rate = opts.goal.rate();
@@ -1683,6 +1739,13 @@ fn optimize_passes(
     if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
         profiles = Some(short(prog));
     }
+    // The user asked for `--goal size`, not the fallback of a program over
+    // the element limit (`optimize_within_limit`).
+    let size_forms = size_outlines && opts.goal == goal::Goal::Size;
+    let outlines = opts.experimental.outline || size_forms;
+    // `--goal size`: the program before hoisting, finished without it too
+    // if hoisting moved anything (see `fewest_hoisted`).
+    let mut unhoisted = (size_forms && weigh && opts.passes.hoist()).then(|| prog.clone());
     if opts.passes.hoist() {
         // Profiles that are there but empty (every run stopped) would come
         // out the same again: the simulation is deterministic.
@@ -1728,12 +1791,10 @@ fn optimize_passes(
         if done.moved > 0 {
             // The profiles describe the program before hoisting.
             profiles = None;
+        } else {
+            unhoisted = None;
         }
     }
-    // The user asked for `--goal size`, not the fallback of a program over
-    // the element limit (`optimize_within_limit`).
-    let size_forms = size_outlines && opts.goal == goal::Goal::Size;
-    let outlines = opts.experimental.outline || size_forms;
     // Before outlining, whose budget of subroutines it frees. Not in a
     // test's build, whose own rules (set aside here) may call the mode's
     // subroutines: the mode is compiled on its own for it (`onto_mode`).
@@ -1751,7 +1812,17 @@ fn optimize_passes(
             outline::outline(prog, None, 0.0);
         }
     }
-    // Last: the shorter forms are not numbers any pass above can fold.
+    shorter_forms(prog, opts, size_forms);
+    match unhoisted {
+        Some(plain) => fewest_hoisted(prog, whole, plain, opts, pooled),
+        None => whole,
+    }
+}
+
+/// Last in [`optimize_passes`]: the shorter forms are not numbers any pass
+/// above can fold. (The step of a `For` comes later still, in
+/// [`finish_tail`].)
+fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options, size_forms: bool) {
     // Only the flag: whether the game's profanity masking changes the value
     // of a split piece is not read (Q-P1), so `--goal size` does not pack.
     if opts.experimental.pack_strings {
@@ -1765,7 +1836,123 @@ fn optimize_passes(
     } else if size_forms {
         constforms::run_read(prog);
     }
+}
+
+/// `--goal size`: hoisting prices a move by the elements of the rule it
+/// is made in, but outlining, which runs after it, can lose more than
+/// that. Copies of a sequence in several rules that hoisting rewrites
+/// differently (a value hoisted in some of them only, read again after the
+/// sequence there) no longer match, and are outlined in smaller pieces or
+/// not at all; `Skip If` can lose a form too. `prog` is the program
+/// hoisted and finished, `whole` its copy before outlining, and `plain`
+/// the program before hoisting. `plain` is finished without hoisting, and
+/// again with hoisting after outlining (which then sees the outlined
+/// subroutines), and [`pick`] keeps one of the three by what they are once
+/// finished as the output is ([`finished`]).
+///
+/// The result is `whole` whichever is kept: the static analysis reads the
+/// program hoisted first, before outlining, as it did before the three
+/// were weighed. It behaves as the output does, and each of its rules
+/// keeps the source positions of its own code. (The output's code before
+/// outlining is not that: an outlined subroutine has one copy, whose
+/// statements carry the positions of the first occurrence, and written
+/// back in place every rule would carry them, so a finding in each rule
+/// would be said once, at the first, and `#[allow]` read there.)
+fn fewest_hoisted(
+    prog: &mut overrust_workshop::Program,
+    whole: Option<overrust_workshop::Program>,
+    mut plain: overrust_workshop::Program,
+    opts: &Options,
+    pooled: Option<&temps::Pooled>,
+) -> Option<overrust_workshop::Program> {
+    // As `optimize_passes` finishes a program at size, without hoisting.
+    if plain.mode_rules.is_none() {
+        outline::inline::inline_single_calls(&mut plain);
+    }
+    outline::outline(&mut plain, None, 0.0);
+    let mut after = plain.clone();
+    let late_moves = hoist::hoist(&mut after, None, opts.goal).moved;
+    shorter_forms(&mut plain, opts, true);
+    shorter_forms(&mut after, opts, true);
+    let first = finished(prog, opts, pooled);
+    let later = (late_moves > 0).then(|| finished(&after, opts, pooled));
+    let none = finished(&plain, opts, pooled);
+    match pick(first, later, none) {
+        Variant::First => {}
+        Variant::Later => *prog = after,
+        Variant::Unhoisted => *prog = plain,
+    }
     whole
+}
+
+/// What [`fewest_hoisted`] weighs a program by, least first: whether it
+/// fails, that is cannot be finished (no global variable left for a
+/// temporary, say) or is over one of the Workshop's hard limits (elements,
+/// E0501; variables; subroutines), its rules that come near the game's
+/// size limit for a rule (W0503, which a variant must not raise to save
+/// elements elsewhere; but a warning does not outweigh an error), then
+/// its elements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Finished {
+    fails: bool,
+    near_limit: usize,
+    elements: u32,
+}
+
+/// Which program [`fewest_hoisted`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Variant {
+    /// Hoisted first, as the other goals are.
+    First,
+    /// Hoisted after outlining.
+    Later,
+    /// Not hoisted.
+    Unhoisted,
+}
+
+/// The least of the three (`later`: `None` when hoisting after outlining
+/// moved nothing); on a tie the earlier, in the order hoisted first,
+/// hoisted after outlining, not hoisted.
+fn pick(first: Finished, later: Option<Finished>, none: Finished) -> Variant {
+    let mut kept = (Variant::First, first);
+    for (k, f) in [(Variant::Later, later), (Variant::Unhoisted, Some(none))] {
+        if let Some(f) = f.filter(|f| *f < kept.1) {
+            kept = (k, f);
+        }
+    }
+    kept.0
+}
+
+/// `prog` finished as [`finish_passes`] finishes the output
+/// ([`finish_tail`]), its long numbers split as the output's are after the
+/// analysis, and weighed as [`fewest_hoisted`] weighs it: whether it
+/// fails, its rules near the size limit as `check_rule_sizes` finds them
+/// (with no `#[allow(W0503)]` read), and its elements.
+fn finished(
+    prog: &overrust_workshop::Program,
+    opts: &Options,
+    pooled: Option<&temps::Pooled>,
+) -> Finished {
+    use overrust_workshop::rule_size::{Shape, may_exceed_limit};
+    let mut p = prog.clone();
+    let mut d = Diagnostics::new();
+    finish_tail(&mut p, opts, None, &mut d, pooled);
+    overrust_workshop::numbers::split_long_numbers(&mut p);
+    let near_limit = p
+        .rules
+        .iter()
+        .filter(|r| may_exceed_limit(&Shape::of(&p, r)))
+        .count();
+    let elements = count(&p).elements;
+    let over = over_element_limit(elements)
+        || p.global_names.len() > lower::MAX_VARS
+        || p.player_names.len() > lower::MAX_VARS
+        || p.subroutine_names.len() > lower::MAX_SUBROUTINES;
+    Finished {
+        fails: d.has_errors() || over,
+        near_limit,
+        elements,
+    }
 }
 
 /// Emits the program; in another text language, what the language table
@@ -1791,6 +1978,89 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `fewest_hoisted` weighs, for `pick`.
+    fn weighed(fails: bool, near_limit: usize, elements: u32) -> Finished {
+        Finished {
+            fails,
+            near_limit,
+            elements,
+        }
+    }
+
+    #[test]
+    fn the_fewest_elements_are_kept_and_the_earlier_on_a_tie() {
+        let w = |n| weighed(false, 0, n);
+        assert_eq!(pick(w(10), Some(w(9)), w(11)), Variant::Later);
+        assert_eq!(pick(w(10), Some(w(11)), w(9)), Variant::Unhoisted);
+        assert_eq!(pick(w(9), Some(w(10)), w(11)), Variant::First);
+        // Ties: hoisted first, then hoisted after outlining, then not.
+        assert_eq!(pick(w(9), Some(w(9)), w(9)), Variant::First);
+        assert_eq!(pick(w(10), Some(w(9)), w(9)), Variant::Later);
+        assert_eq!(pick(w(9), None, w(9)), Variant::First);
+        assert_eq!(pick(w(10), None, w(9)), Variant::Unhoisted);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_finished_is_not_kept() {
+        let ok = |n| weighed(false, 0, n);
+        let bad = |n| weighed(true, 0, n);
+        assert_eq!(pick(bad(5), Some(ok(9)), ok(10)), Variant::Later);
+        assert_eq!(pick(bad(5), Some(bad(4)), ok(10)), Variant::Unhoisted);
+        assert_eq!(pick(ok(10), Some(bad(4)), bad(3)), Variant::First);
+        // If none can, the fewest elements: each fails as the output would.
+        assert_eq!(pick(bad(10), Some(bad(4)), bad(3)), Variant::Unhoisted);
+    }
+
+    #[test]
+    fn a_rule_near_the_size_limit_is_counted_where_programs_are_weighed() {
+        let program = |actions: usize| {
+            let body = "\t\tGlobal.a = Global.a + 1;\n".repeat(actions);
+            let text = format!(
+                "variables\n{{\n\tglobal:\n\t\t0: a\n}}\n\nrule(\"r\")\n{{\n\tevent\n\t{{\n\t\t\
+                 Ongoing - Global;\n\t}}\n\n\tactions\n\t{{\n{body}\t}}\n}}\n"
+            );
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "{:?}", d.list);
+            p
+        };
+        let opts = Options {
+            goal: goal::Goal::Size,
+            ..Options::default()
+        };
+        assert_eq!(finished(&program(10), &opts, None).near_limit, 0);
+        let big = finished(&program(2000), &opts, None);
+        assert_eq!((big.fails, big.near_limit), (false, 1), "{big:?}");
+        // Over the element limit (E0501) it fails, which outranks W0503: a
+        // variant that only warns is kept over one that would be refused.
+        let over = finished(&program(8000), &opts, None);
+        assert!(over_element_limit(over.elements) && over.fails, "{over:?}");
+        let warned = weighed(false, 1, ELEMENT_LIMIT);
+        assert_eq!(pick(warned, Some(over), warned), Variant::First);
+        assert_eq!(pick(over, Some(warned), over), Variant::Later);
+    }
+
+    #[test]
+    fn a_rule_brought_near_the_size_limit_outweighs_elements() {
+        // Fewer elements in all, but one rule more near the limit (W0503).
+        assert_eq!(
+            pick(
+                weighed(false, 0, 100),
+                Some(weighed(false, 1, 90)),
+                weighed(false, 1, 80)
+            ),
+            Variant::First
+        );
+        assert_eq!(
+            pick(
+                weighed(false, 2, 80),
+                Some(weighed(false, 1, 90)),
+                weighed(false, 1, 95)
+            ),
+            Variant::Later
+        );
+    }
 
     /// A program of one rule, with `n` global variables declared (`v0`..)
     /// and `actions` as its body.

@@ -852,9 +852,13 @@ at 1 and the pairs, and requires that exactly the rows above are rewritten.
 `--experimental const-forms` keeps the wide form (every slot not excluded).
 
 *2026-12-21:* E01 read more slots, and `read_slots::READ` is the current list:
-one False or True in any component of a `Vector`, the index of `Set` and `Modify
-Player Variable At Index`, and the step of a `For Global Variable` as True. The
-table above and 10.6 are as of the study.
+the index of `Set` and `Modify Player Variable At Index`, and the step of a `For
+Global Variable` as True, are added (the step only where the control variable
+and the stop are proven to hold numbers, as they did in E01). E01 also read x and z of `Vector` as False
+and True, and y as True, but used the components in arithmetic only: whether
+such a component is stored as a number, or as a False that orders differently,
+is open until E15, so they are not written (`read_slots::READ_IN_ARITHMETIC`).
+The table above and 10.6 are as of the study.
 
 ### 10.3 Elements (`overrust stats`, `--goal size`)
 

@@ -11,6 +11,9 @@
 //! nothing starts, or that starts after the 60 seconds, is left as it was;
 //! a program with no such move never simulates the longer time.
 
+#[path = "common/steps.rs"]
+mod steps;
+
 use overrust_compiler::experimental::Experimental;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
@@ -20,6 +23,7 @@ use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::compare::difference;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::simulate;
+use steps::with_long_steps;
 
 /// 60 seconds.
 const TICKS: u32 = 3750;
@@ -152,24 +156,6 @@ fn a_loop_after_the_profile_is_hoisted() {
         assert!(work(&late) < work(&size), "{goal:?}");
         same_behaviour(&size, &late);
     }
-}
-
-/// A build of the size goal with the step of each `For Global Variable`
-/// written `1` again, as the other goals write it (one element more each:
-/// `read_slots`), so that what is left to compare is the moves.
-fn with_long_steps((out, elements): (String, u32)) -> (String, u32) {
-    let mut steps = 0;
-    let lines: Vec<String> = out
-        .split('\n')
-        .map(|l| match l.strip_suffix(", True);") {
-            Some(head) if l.trim_start().starts_with("For Global Variable(") => {
-                steps += 1;
-                format!("{head}, 1);")
-            }
-            _ => l.to_string(),
-        })
-        .collect();
-    (lines.join("\n"), elements + steps)
 }
 
 /// Past the longer profile too, a loop stays cold: the same program with a

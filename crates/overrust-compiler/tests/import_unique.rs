@@ -4,8 +4,10 @@
 //! (E0507). Two different settings named alike ignoring case and spacing
 //! are a warning (W0512): the game's message says they are refused, but
 //! five of different kinds named alike imported on 2026-12-05. A repeat
-//! with a disabled rule, action or condition is a warning (W0513): the
-//! refusals were seen of enabled code only. Checked for
+//! with a disabled rule, action or condition is a warning (W0513), but for
+//! the two forms the game was seen with on 2026-12-21: a subroutine's
+//! disabled rule before its enabled one imports, and a setting repeated in
+//! a disabled action of the same rule is refused (E0507). Checked for
 //! Workshop text as read and as compiled, for OverPy, and for OverRust as
 //! compiled: a setting written once in the source can still be written
 //! twice by inlining.
@@ -13,6 +15,7 @@
 use overrust_compiler::{Compilation, Options, compile_program, compile_str};
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::{Config, simulate};
 use std::path::Path;
 
 fn codes(c: &Compilation) -> Vec<&'static str> {
@@ -123,8 +126,8 @@ fn one_rule_for_each_subroutine_is_taken() {
     assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
 }
 
-/// The game refused two enabled rules; a disabled one was never tried:
-/// a warning, which says so.
+/// The game refused two enabled rules; an enabled one and then a disabled
+/// one was never tried: a warning, which says so.
 #[test]
 fn a_disabled_rule_defining_the_subroutine_again_is_a_warning() {
     let t = text(&format!(
@@ -143,13 +146,6 @@ fn a_disabled_rule_defining_the_subroutine_again_is_a_warning() {
         "{:?}",
         d.notes
     );
-    // The disabled rule first, then an enabled one: the same.
-    let t = text(&format!(
-        "disabled {}{}",
-        rule("one", SUB_F, "", "\t\tGlobal.a = 1;"),
-        rule("two", SUB_F, "", "\t\tGlobal.a = 2;"),
-    ));
-    assert_eq!(warnings(&ow(&t), "W0513"), 1);
     // A third, enabled rule after the disabled one is refused with the
     // first, enabled one.
     let t = text(&format!(
@@ -163,6 +159,53 @@ fn a_disabled_rule_defining_the_subroutine_again_is_a_warning() {
     let e = c.diags.list.iter().find(|d| d.code == "E0506").unwrap();
     assert!(e.message.contains("\"one\" and \"three\""), "{}", e.message);
     assert_eq!(warnings(&c, "W0513"), 1);
+}
+
+/// Sitting 2026-12-21, paste e00a-w0513-sub: a disabled rule for the
+/// subroutine, then an enabled one. The text imported, and the call ran the
+/// enabled rule only.
+#[test]
+fn a_disabled_rule_before_the_enabled_one_is_taken() {
+    let t = text(&format!(
+        "disabled {}{}{}",
+        rule("off", SUB_F, "", "\t\tGlobal.b += 1;"),
+        rule("on", SUB_F, "", "\t\tGlobal.a += 1;"),
+        rule("call", GLOBAL, "", "\t\tCall Subroutine(f);"),
+    ));
+    let c = ow(&t);
+    assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&c.output.unwrap(), 0, &mut d);
+    let o = simulate(&p, &Config::default());
+    let ran: Vec<_> = o.globals.iter().map(|(_, v)| v.to_string()).collect();
+    assert_eq!(ran, ["1", "0"]);
+}
+
+/// Forms near that one which no paste tried stay warnings: two disabled
+/// rules, with or without an enabled one between or after them.
+#[test]
+fn other_disabled_rules_for_a_subroutine_are_warnings() {
+    let one = rule("one", SUB_F, "", "\t\tGlobal.a = 1;");
+    let two = rule("two", SUB_F, "", "\t\tGlobal.a = 2;");
+    let three = rule("three", SUB_F, "", "\t\tGlobal.a = 3;");
+    for (t, rules) in [
+        (format!("disabled {one}disabled {two}"), ["one", "two"]),
+        (
+            format!("disabled {one}disabled {two}{three}"),
+            ["one", "two"],
+        ),
+        (
+            format!("disabled {one}{two}disabled {three}"),
+            ["two", "three"],
+        ),
+    ] {
+        let c = ow(&text(&t));
+        assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
+        assert_eq!(warnings(&c, "W0513"), 1, "{:?}", c.diags.list);
+        let d = c.diags.list.iter().find(|d| d.code == "W0513").unwrap();
+        let named = format!("\"{}\" and \"{}\"", rules[0], rules[1]);
+        assert!(d.message.contains(&named), "{}", d.message);
+    }
 }
 
 /// The text is refused as written, though the optimiser would merge the
@@ -217,17 +260,105 @@ fn a_setting_in_a_disabled_condition_is_a_warning() {
     assert_eq!(warnings(&c, "W0513"), 1);
 }
 
+/// Sitting 2026-12-21, paste e00b-w0513-set: an action reads the setting
+/// and a disabled action after it, in the same rule, does again. The game
+/// refused the text.
 #[test]
-fn a_setting_in_a_disabled_action_or_rule_is_a_warning() {
-    let action = text(&rule(
+fn a_setting_in_a_disabled_action_after_an_enabled_one_is_refused() {
+    let t = text(&rule(
         "r",
         GLOBAL,
         "",
         &format!("\t\tGlobal.a = {SETTING};\n\t\tdisabled Global.b = {SETTING};"),
     ));
-    let c = ow(&action);
+    let c = ow(&t);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+    assert_eq!(warnings(&c, "W0513"), 0);
+    let help = &c.diags.list[0].help;
+    assert!(help.iter().any(|h| h.contains("2026-12-21")), "{help:?}");
+    // With one more disabled before them, the two are there all the same.
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!(
+            "\t\tdisabled Global.b = {SETTING};\n\t\tGlobal.a = {SETTING};\n\t\tdisabled Global.b = {SETTING};"
+        ),
+    ));
+    assert_eq!(codes(&ow(&t)), ["E0507"]);
+}
+
+/// The same from source: `#[disabled]` writes the action disabled.
+#[test]
+fn a_setting_in_a_disabled_statement_of_source_is_refused() {
+    let src = r#"global x: Number = 0;
+global y: Number = 0;
+rule "one" {
+    x = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+    #[disabled]
+    y = workshop_setting_integer("c", "S1 value", 5, 0, 100, 0);
+}
+"#;
+    let c = ovr(src);
+    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
+}
+
+/// The forms no paste tried stay warnings.
+#[test]
+fn a_setting_repeated_with_another_disabled_place_is_a_warning() {
+    let on = |x: &str| format!("\t\tGlobal.{x} = {SETTING};");
+    let off = |x: &str| format!("\t\tdisabled Global.{x} = {SETTING};");
+    for (what, rules) in [
+        (
+            "the disabled action first",
+            rule("r", GLOBAL, "", &format!("{}\n{}", off("a"), on("b"))),
+        ),
+        (
+            "two disabled actions",
+            rule("r", GLOBAL, "", &format!("{}\n{}", off("a"), off("b"))),
+        ),
+        (
+            "a disabled action of another rule",
+            rule("one", GLOBAL, "", &on("a")) + &rule("two", GLOBAL, "", &off("b")),
+        ),
+        (
+            "a condition, then a disabled action",
+            rule("r", GLOBAL, &format!("\t\t{SETTING} == 5;"), &off("b")),
+        ),
+        (
+            "a disabled action in a disabled rule",
+            format!(
+                "disabled {}",
+                rule("r", GLOBAL, "", &format!("{}\n{}", on("a"), off("b")))
+            ),
+        ),
+    ] {
+        let c = ow(&text(&rules));
+        assert!(codes(&c).is_empty(), "{what}: {:?}", c.diags.list);
+        assert_eq!(warnings(&c, "W0513"), 1, "{what}: {:?}", c.diags.list);
+    }
+}
+
+/// The reader drops an `Else` without an `If` and lists what is in it
+/// after the rest of the rule: the disabled action is written first here,
+/// a form no paste tried.
+#[test]
+fn a_disabled_action_the_reader_drops_is_not_taken_as_the_later_one() {
+    let t = text(&rule(
+        "r",
+        GLOBAL,
+        "",
+        &format!(
+            "\t\tElse;\n\t\t\tdisabled Global.b = {SETTING};\n\t\tEnd;\n\t\tGlobal.a = {SETTING};"
+        ),
+    ));
+    let c = ow(&t);
     assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
-    assert_eq!(warnings(&c, "W0513"), 1);
+    assert_eq!(warnings(&c, "W0513"), 1, "{:?}", c.diags.list);
+}
+
+#[test]
+fn a_setting_in_a_disabled_rule_is_a_warning() {
     let rules = text(&format!(
         "{}disabled {}",
         rule("one", GLOBAL, "", &format!("\t\tGlobal.a = {SETTING};")),
@@ -250,7 +381,8 @@ fn a_setting_in_a_disabled_action_or_rule_is_a_warning() {
     let c = ow(&block);
     assert!(codes(&c).is_empty(), "{:?}", c.diags.list);
     assert_eq!(warnings(&c, "W0513"), 1);
-    // A third, enabled place is refused with the first.
+    // A third, enabled place is refused with the first, as is the disabled
+    // action between them.
     let third = text(&rule(
         "r",
         GLOBAL,
@@ -260,8 +392,7 @@ fn a_setting_in_a_disabled_action_or_rule_is_a_warning() {
         ),
     ));
     let c = ow(&third);
-    assert_eq!(codes(&c), ["E0507"], "{:?}", c.diags.list);
-    assert_eq!(warnings(&c, "W0513"), 1);
+    assert_eq!(codes(&c), ["E0507", "E0507"], "{:?}", c.diags.list);
 }
 
 /// In Workshop text, E0507 underlines the whole action that writes the

@@ -42,6 +42,7 @@ mod held_audit;
 mod held_derive;
 mod heroes;
 mod memo;
+pub mod never_ran;
 mod onchange;
 mod oracle;
 mod order;
@@ -62,7 +63,7 @@ use crate::special::Special;
 pub use eval::CREATIONS;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
-pub use onchange::unchanged_distances;
+pub use onchange::{checked_every_tick, unchanged_distances};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
@@ -759,6 +760,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     writes: recurring::Writes,
     /// Re-evaluating an entity: record no reliance and no variable use.
     reevaluating: bool,
+    /// The last `Value In Array` read past the end of an array.
+    read_past_end: bool,
     /// While re-evaluating: the tick the entity was made. `Local Player`,
     /// each viewer's own, keeps the answer it had then.
     viewer_tick: Option<u32>,
@@ -1256,7 +1259,9 @@ where
                 sim.tick_strict = CondWork::default();
                 sim.tick_proposed = proposed::Proposed::default();
             }
-            sim.script.next_delivery();
+            if sim.script.next_delivery() {
+                sim.rely(fidelity::ONE_EVENT_PER_TICK.dep());
+            }
             sim.finish_displaced();
             sim.world_deaths();
             sim.step_chases();
@@ -1607,6 +1612,7 @@ where
             recurring: Vec::new(),
             writes: recurring::Writes::default(),
             reevaluating: false,
+            read_past_end: false,
             viewer_tick: None,
             shown: None,
             shown_viewer: None,
@@ -1985,6 +1991,9 @@ where
         }
         let mut th = inst.thread.take();
         if !passes && th.is_some() {
+            if inst.filter.is_some_and(|f| !f.is_hero_only()) {
+                self.rely(fidelity::FILTER_ENDS_OTHER.dep());
+            }
             // A player who stops matching the filter ends the running
             // instance; a false condition would not (check A22c).
             self.end_thread(th.take());
@@ -2072,6 +2081,7 @@ where
         match self.sampling.get(rule) {
             Some(onchange::Sampling::Sampled) => self.rely(fidelity::COND_SAMPLED.dep()),
             Some(onchange::Sampling::Unmeasured) => self.rely(fidelity::COND_VOLATILE.dep()),
+            Some(onchange::Sampling::Random) => self.rely(fidelity::COND_RANDOM.dep()),
             _ => {}
         }
     }
@@ -2362,7 +2372,7 @@ where
     fn resume_due(&mut self, t: &mut Thread) -> Turn {
         if let Wait::Until { cond, deadline } = t.wait {
             let ev = t.ev;
-            if self.tick < deadline && !self.eval(cond, ev).truthy() {
+            if self.tick < deadline && !self.eval_true(cond, ev) {
                 t.wake = self.tick + 1;
                 return Turn::Waiting;
             }
@@ -2377,6 +2387,7 @@ where
     /// `Start Rule` requests made during the last turn.
     fn start_threads(&mut self, started: &mut Vec<(usize, Thread)>) {
         for (sub, ev, restart) in std::mem::take(&mut self.start_requests) {
+            self.rely(fidelity::START_RULE.dep());
             match started.iter_mut().find(|(s, t)| *s == sub && t.ev == ev) {
                 Some((_, t)) if restart => t.restart(self.tick),
                 Some(_) => {}
@@ -2599,7 +2610,7 @@ where
             _ => None,
         };
         let Some(k) = k else {
-            return self.eval(c, ev).truthy();
+            return self.eval_true(c, ev);
         };
         if self.world_gen != self.wsynced {
             self.sync_world();
@@ -2637,7 +2648,7 @@ where
         self.echo = Some(log);
         let before = self.evaluated;
         self.wr.iter().for_each(|c| c.set(0));
-        let truthy = self.eval(c, ev).truthy();
+        let truthy = self.eval_true(c, ev);
         let wr = self.wr.each_ref().map(std::cell::Cell::get);
         let log = self.echo.take().unwrap_or_default();
         let values = self.evaluated - before;
@@ -3137,6 +3148,11 @@ where
         if matches!((a, b), (Value::Array(x), Value::Array(y)) if !(x.is_empty() && y.is_empty())) {
             self.rely(fidelity::ARRAY_COMPARE_ARRAYS.dep());
         }
+        match value::unlike(a, b) {
+            value::Unlike::No => {}
+            value::Unlike::ArrayNumber => self.rely(fidelity::COMPARE_ARRAY_NUMBER.dep()),
+            value::Unlike::Kinds => self.rely(fidelity::COMPARE_KINDS.dep()),
+        }
         let (eq, banded) = a.eq_banded(b);
         if banded {
             self.rely(fidelity::EQ_TOLERANCE.dep());
@@ -3181,5 +3197,7 @@ mod number_slot_tests;
 mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;
+#[cfg(test)]
+mod reliance_tests;
 #[cfg(test)]
 mod sitting_1213_tests;

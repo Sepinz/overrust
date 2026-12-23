@@ -258,7 +258,8 @@ error, with the reason.
 | `compressed([...])` | Written as text decoded when the program runs, in an encoding of OverRust's own (not OverPy's): an array of number literals or of `vect(...)` literals becomes a few Custom Strings of digits and ASCII punctuation, read back with `String Split`, `Index Of String Char` and `Char In String`; 50 integers under 1000 are 42 elements instead of 102. Where it would not save elements, or a value cannot be written exactly (more than 7 decimals, beyond 16,777,216, not a literal), or inside a lambda, it is the plain array with warning W0906 saying why. The game keeps every character of the encoding: K1 to K16 passed in game on 2026-12-11 ([qualification](qualification/phase2-D4-compressed.md)). |
 | `a not b` (an operator missing before `not`, often across a `\` line break) | OverPy drops `a` and reads `not b`. OverRust does the same, so the program behaves the same, and warns (W0913). |
 | A HUD with no text (`hudSubtext(p, "")`) | OverPy writes a `""` HUD text as null and leaves out a HUD with no text. OverRust does the same, so the program behaves the same, and warns (W0914). |
-| `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!replace0By…`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
+| `#!optimizeForSize`, `#!optimizeStrict`, `#!suppressWarnings`, `#!replace0By…`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
+| `#!disableOptimizations`, `#!enableOptimizations` | Followed in one thing: how an update at an array index is written, since that changes what it does at index -1 (see [Array index -1](#array-index--1)). They do not turn off OverRust's own optimiser. As in OverPy, one holds for the rules after it, included files too; inside a block, to the end of that block (the section says which block); and a macro takes the setting where it is used. |
 | `compress(...)`, `decompressNumbers`, `decompressVectors` | `decompressNumbers(compress([...]))` and `decompressVectors(compress([...]))` written together are `compressed([...])`. Otherwise `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
 | `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
 | `debug(value)` | A HUD text on the left (sort order -9999, white) showing `source = value` on one line, kept up to date; an array is a list as `arrayToString` writes it, at most 6 elements. OverPy writes two lines padded with em spaces and spells the label's lowercase letters with look-alike characters; the game's layout of either is not measured, and OverRust keeps the plain text. A label over 60 characters is cut with `...`. |
@@ -270,6 +271,74 @@ error, with the reason.
 | `createCasedProgressBarIwt(textCount, visibleTo, text, position, scale, clipping, textColor, reevaluation, nonTeamSpectators)` | Written as OverPy writes it, an action: `textCount` (a literal 2 to 6, 3 if left out) `Create Progress Bar In-World Text`, the k-th with the value k, the progress colour white, and OverPy's defaults for what is left out (not clipped, white text, `Visible To Position Values and Color`). The text is a literal, an f-string or a literal's `.format(...)`; each row is the same text, every line followed by a soft hyphen and a line break written as two spaces, the break and two spaces, as OverPy writes them for a text with no lowercase letter. OverPy writes a lowercase letter with a look-alike glyph (the full-width letters) laid out by widths in several rows; those widths are not measured, so a text with a lowercase letter outside the colour tags `<fgRRGGBBAA>` and `</fg>` and the `{...}` fields is refused, naming the letter (E0977). Literal `.format` arguments are put into the text first, and braces other than `{}`, `{n}`, `{{` and `}}` are text, as in OverPy. |
 | `#!translations`, `_("...")`, `_("context", "...")`, `t"..."` | Partly supported. Written in one language (W0915): the source's, or with `--translation FILE.po` (OverPy keeps them as `<main>.<lang>.po`) the table's, when `#!translations` lists it. With `--per-player-language` and a table for each language, each player sees their own, chosen from their game strings where the text is shown (pending an in-game check; ko-KR players see the `en` table, W0438; W0916 for a table not listed or a listed language without a table). `_` of a run-time value and `#!translateWithPlayerVar` are refused (E0973); so is a translated string without `#!translations`, as OverPy refuses it. |
 | Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields. |
+
+### Array index -1
+
+In the game a read at index -1 gives 0, a `Set ... At Index` at -1 writes
+the first element, and a `Modify ... At Index` at -1 reads and writes the
+first element. So `xs[i] = xs[i] + 5` written as a Set and as a Modify
+differ when `i` is -1 (often from `indexOf` finding nothing). With `xs`
+`[10, 20, 30]`:
+
+| Source | `xs` after an update by 5 at -1 | Written as |
+|---|---|---|
+| `.opy` | `[15, 20, 30]`, as from OverPy | one Modify |
+| `.opy` under `#!disableOptimizations` | `[5, 20, 30]`, as from OverPy | a Set, more elements |
+| `.ovr`, `xs[i] = xs[i] + 5` | `[5, 20, 30]`: the assignment as it reads (a read outside the array is 0) | a Modify where the index is known not to be negative, else a Set |
+| `.ovr`, `xs[i] += 5` | `[15, 20, 30]` | one Modify |
+| Workshop text | what its own action does | the action it has |
+
+A program moved from `.opy` to `.ovr` can therefore change at index -1.
+Test the index first (`if i >= 0 { xs[i] += 5; }`), which does the same in
+all of them.
+
+The `.opy` forms are `xs[i] = xs[i] op y`, `xs[i] op= y`, `++`, `--`,
+`min=`, `max=`, `.append(y)` and `.remove(y)`, on a global or a player
+variable (observed, OverPy 9.7). Where the index or the player is random,
+`op=`, `++`, `--`, `min=`, `max=`, `.append(y)` and `.remove(y)` are one
+Modify in both, with the directive too, as a Set would pick it twice;
+`xs[i] = xs[i] op y` picks it twice as it is written.
+
+An update of a group of players, `getPlayers(Team.ALL).ps[i] += 5` or
+`getPlayers(Team.ALL).n += 5`, is also a Set under the directive, as from
+OverPy. There the two forms differ always, not only at -1: the Modify adds
+to each player's own value, the Set works out one value and gives it to all
+of them (as the simulator runs it; not checked in the game).
+`overrust migrate` writes that Set out,
+`all_players().n = (all_players() as Any).n + 5`.
+
+Where the directive holds, as in OverPy:
+
+* at file level, for the rules after it, those of included files too;
+* in a block, to the end of that block. Its column says which block: at the
+  column of an `if`, `elif`, `else`, `while` or `for` line it belongs to the
+  block that line is in, so it also holds for the branches after it and for
+  what follows. The body of a `do` counts as part of the block around it;
+* in a `switch`, each case starts with the setting before the switch, and
+  after the switch the last directive of all its cases holds;
+* a macro takes the setting where it is used. A directive in it goes on from
+  there, to the end of the block that uses the macro. But one before the
+  macro's first statement works only when the macro is used directly in a
+  rule or `def`: used inside an `if`, `else`, `for` or `while` it changes
+  nothing, not even the macro's own lines, and inside a `do` or a `case` it
+  holds only after the `do` or the `switch`.
+
+Differences left:
+
+* `x += 5` on a global, or on a variable of what is known to be one player
+  (`eventPlayer.n += 5`), under the directive: OverPy writes a Set, OverRust
+  the shorter Modify. Both do the same;
+* `++` and `--` on a whole variable of a random player, with or without
+  the directive: OverPy writes a Set, which picks one player to read and
+  another to write; OverRust writes the Modify, one player;
+* `xs[i] += y` with a random index that comes out of a `macro` or is passed
+  to one, with or without the directive: OverPy writes a Set, which picks one
+  element to read and another to write; OverRust writes the Modify, one
+  element;
+* `xs[i] = xs[i].exclude(y)` without the directive: OverPy writes a Modify,
+  OverRust a Set, so at -1 they differ;
+* a write to a literal `xs[-1]` without the directive: OverPy refuses it,
+  OverRust compiles it. With the directive both write the Set.
 
 ### Unsupported (reported as an error)
 

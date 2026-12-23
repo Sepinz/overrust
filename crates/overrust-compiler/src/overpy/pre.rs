@@ -75,8 +75,20 @@ pub struct Options {
     pub scripts: bool,
 }
 
+/// `#!disableOptimizations` (false) or `#!enableOptimizations`, before
+/// token `at` of the output. `inner`: see [`K::Directive`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switch {
+    pub at: usize,
+    pub on: bool,
+    pub inner: bool,
+}
+
 pub struct Output {
     pub tokens: Vec<Tok>,
+    /// In the order they were read. Beside the tokens, not among them: a
+    /// directive line can stand in the middle of a statement.
+    pub switches: Vec<Switch>,
     pub options: Options,
 }
 
@@ -94,7 +106,10 @@ const MAX_SCRIPT_RUNS: u32 = 10_000;
 /// Directives that change only how OverPy writes its output (its
 /// optimiser, element count, rule and variable naming, warnings, where
 /// the output goes): the program does the same without them, and the
-/// OverRust pipeline makes those choices itself.
+/// OverRust pipeline makes those choices itself. The one exception is
+/// followed (see [`Switch`]): an update at an array index, which OverPy
+/// writes as a Set and not a Modify under `#!disableOptimizations`, does
+/// something else at index -1.
 const OUTPUT_ONLY: &[&str] = &[
     "allowMacroRedeclaration",
     "disableInspector",
@@ -149,6 +164,7 @@ struct Pre<'a, 'l, 's> {
     defines: FxHashMap<Box<str>, Define>,
     members: FxHashMap<Box<str>, Define>,
     out: Vec<Tok>,
+    switches: Vec<Switch>,
     options: Options,
     /// Files being included, innermost last.
     stack: Vec<PathBuf>,
@@ -231,6 +247,7 @@ pub fn preprocess_with(
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
         out: Vec::new(),
+        switches: Vec::new(),
         options: Options {
             root_dir,
             scripts: scripts_on,
@@ -251,6 +268,7 @@ pub fn preprocess_with(
     });
     Output {
         tokens: p.out,
+        switches: p.switches,
         options: p.options,
     }
 }
@@ -285,9 +303,11 @@ impl Pre<'_, '_, '_> {
                     name,
                     rest,
                     rest_lo,
+                    inner,
                 } => {
                     let (name, rest, rest_lo, span) =
                         (name.clone(), rest.clone(), *rest_lo, t.span);
+                    self.switch(&name, *inner);
                     self.directive(&name, &rest, rest_lo, span);
                     i += 1;
                 }
@@ -330,11 +350,12 @@ impl Pre<'_, '_, '_> {
             for f in fields.iter() {
                 let saved_scan = std::mem::take(&mut self.scan);
                 let saved = std::mem::take(&mut self.out);
+                let known = self.switches.len();
                 let mut j = 0;
                 while j < f.len() {
                     j = self.expand_at(f, j, depth + 1);
                 }
-                let field = std::mem::replace(&mut self.out, saved);
+                let field = self.end_field(saved, known);
                 self.scan = saved_scan;
                 self.one_line_field(&field, t.span);
                 expanded.push(field);
@@ -420,8 +441,10 @@ impl Pre<'_, '_, '_> {
                         name,
                         rest,
                         rest_lo,
+                        inner,
                     } = &d.k
                     {
+                        self.switch(name, *inner);
                         self.directive(name, rest, *rest_lo, d.span);
                     }
                 }
@@ -501,11 +524,12 @@ impl Pre<'_, '_, '_> {
             );
             let saved_scan = std::mem::take(&mut self.scan);
             let saved = std::mem::take(&mut self.out);
+            let known = self.switches.len();
             let mut j = 0;
             while j < toks.len() {
                 j = self.expand_at(&toks, j, depth);
             }
-            let field = std::mem::replace(&mut self.out, saved);
+            let field = self.end_field(saved, known);
             self.scan = saved_scan;
             self.one_line_field(
                 &field,
@@ -714,6 +738,30 @@ impl Pre<'_, '_, '_> {
         self.options.post_compile_hook = Some((path, span));
     }
 
+    /// Notes a directive the parser follows (see [`Switch`]).
+    fn switch(&mut self, name: &str, inner: bool) {
+        let on = match name {
+            "disableOptimizations" => false,
+            "enableOptimizations" => true,
+            _ => return,
+        };
+        self.switches.push(Switch {
+            at: self.out.len(),
+            on,
+            inner,
+        });
+    }
+
+    /// The tokens written since `out` was put aside for a format string's
+    /// field, with `saved` back in its place. Directives read in the field
+    /// (`known` were read before it) stand where the string does.
+    fn end_field(&mut self, saved: Vec<Tok>, known: usize) -> Vec<Tok> {
+        for s in &mut self.switches[known..] {
+            s.at = saved.len();
+        }
+        std::mem::replace(&mut self.out, saved)
+    }
+
     fn directive(&mut self, name: &str, rest: &str, rest_lo: u32, span: Span) {
         match name {
             "postCompileHook" => self.post_compile_hook(rest, span),
@@ -829,6 +877,7 @@ impl Pre<'_, '_, '_> {
                 name: "rulePrefix".into(),
                 rest,
                 rest_lo,
+                inner: false,
             },
             span,
         });

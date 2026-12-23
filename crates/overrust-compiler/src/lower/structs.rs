@@ -1515,6 +1515,7 @@ impl<'a> Lowerer<'a> {
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
                     let fname = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &fname, self.span_of(*base));
+                    self.note_target(p, pt);
                     self.warn_left_var(p, *field);
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
@@ -2089,6 +2090,7 @@ impl<'a> Lowerer<'a> {
             } else {
                 let n = self.int.intern("__iter");
                 let id = self.new_local(n, t);
+                self.note_local_name(var, Binding::Local(id));
                 self.write_local(id, e);
                 temps.push(id);
                 arrs.push((self.read_local(id), t));
@@ -2096,6 +2098,7 @@ impl<'a> Lowerer<'a> {
         }
         let idx_name = self.int.intern("__i");
         let i = self.new_local(idx_name, Type::NUMBER);
+        self.note_local_name(var, Binding::Local(i));
         self.bind(idx_name, Binding::Local(i));
         let start = self.b.num(0.0);
         let stop = match arrs.first() {

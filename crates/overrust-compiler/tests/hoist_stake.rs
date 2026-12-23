@@ -15,12 +15,16 @@
 //! what leaving the move out would have cost. A higher exchange rate and
 //! `--goal speed` always simulate.
 
+#[path = "common/steps.rs"]
+mod steps;
+
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::simulate;
+use steps::with_long_steps;
 
 const TICKS: u32 = 120;
 
@@ -114,24 +118,6 @@ fn compile(src: &str, goal: Goal) -> (String, u32) {
         .output
         .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list));
     (out, c.counts.elements)
-}
-
-/// A build of the size goal with the step of each `For Global Variable`
-/// written `1` again, as the other goals write it (one element more each:
-/// `read_slots`), so that what is left to compare is the moves.
-fn with_long_steps((out, elements): (String, u32)) -> (String, u32) {
-    let mut steps = 0;
-    let lines: Vec<String> = out
-        .split('\n')
-        .map(|l| match l.strip_suffix(", True);") {
-            Some(head) if l.trim_start().starts_with("For Global Variable(") => {
-                steps += 1;
-                format!("{head}, 1);")
-            }
-            _ => l.to_string(),
-        })
-        .collect();
-    (lines.join("\n"), elements + steps)
 }
 
 /// Simulated actions and values (a value counts a quarter, as hoisting
