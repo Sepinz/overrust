@@ -559,7 +559,7 @@ impl W<'_, '_> {
     fn over_players(&self, start: ExprId, stop: ExprId, step: ExprId) -> bool {
         let p = self.cx.p;
         matches!(p.expr(start), Expr::Num(n) if *n == 0.0)
-            && matches!(p.expr(step), Expr::Num(n) if *n == 1.0)
+            && super::facts::number(p, step) == Some(1.0)
             && matches!(p.expr(stop), Expr::Value(v, a) if *v == self.sets.count_of
                 && a.first().is_some_and(|&a| players_array(self.cx, &self.sets, &self.players, a)))
     }
@@ -608,7 +608,8 @@ fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64>
         Expr::Num(n) => Some(*n),
         _ => None,
     };
-    let (a, b, s) = (num(start)?, num(stop)?, num(step)?);
+    let step = super::facts::number(cx.p, step)?;
+    let (a, b, s) = (num(start)?, num(stop)?, step);
     if s > 0.0 {
         Some(((b - a) / s).ceil().max(0.0))
     } else if s < 0.0 {

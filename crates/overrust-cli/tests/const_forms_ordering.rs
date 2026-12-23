@@ -48,15 +48,16 @@ fn compiled(contexts: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// The lines of the two `For` loops.
-fn loops(out: &str) -> Vec<&str> {
+/// The start, stop and step of the two `For` loops. The game orders the
+/// first two: never a Bool. The step is added to the variable, and the 1 may
+/// be `True`, since variable and stop hold only numbers here.
+fn assert_loops(out: &str) {
     let l: Vec<&str> = out
         .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with("For Global Variable("))
+        .filter_map(|l| l.trim().strip_prefix("For Global Variable("))
+        .map(|l| l.split_once(", ").unwrap().1)
         .collect();
-    assert_eq!(l.len(), 2, "{out}");
-    l
+    assert_eq!(l, ["0, 1, True);", "5, 0, -1);"], "{out}");
 }
 
 #[test]
@@ -70,16 +71,10 @@ fn no_context_gives_an_ordered_comparison_or_a_for_loop_a_bool() {
     // An equality still takes the shorter forms.
     assert!(o.contains("Global.x == True"), "{o}");
     assert!(o.contains("Global.x != True"), "{o}");
-    // The bounds of a For are ordered by the game: no False, no True.
-    for l in loops(&o) {
-        assert!(!l.contains("True") && !l.contains("False"), "{l}");
-    }
+    assert_loops(&o);
 }
 
 #[test]
 fn the_slot_context_the_flag_turns_on_leaves_the_bounds_alone_too() {
-    let o = compiled("slot");
-    for l in loops(&o) {
-        assert!(!l.contains("True") && !l.contains("False"), "{l}");
-    }
+    assert_loops(&compiled("slot"));
 }

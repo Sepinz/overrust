@@ -555,6 +555,9 @@ where
                     let pl = player.map(|p| self.eval(p, ev));
                     let v = self.for_var(pl.as_ref(), var);
                     let s = self.eval(step, ev).to_num();
+                    if matches!(v, Value::Bool(_) | Value::Null) {
+                        self.rely(super::fidelity::BOOL_ARGUMENT_OTHER.dep());
+                    }
                     self.set_for_var(pl.as_ref(), var, Value::num(v.to_num() + s));
                     Next::Go(self.for_test(head, pl.as_ref(), var, stop, step, end, ev))
                 }
@@ -626,6 +629,24 @@ where
         }
     }
 
+    /// Records what a `For` rests on whose control variable, stop or step is
+    /// a Bool or Null when it is tested: a `True` step of the global form, the
+    /// other two numbers, was read (E01 L1, `num.bool-argument`); any other
+    /// is assumed.
+    fn rely_for_values(&mut self, bounds: [&Value; 2], step: &Value, player: bool) {
+        let short = |v: &Value| matches!(v, Value::Bool(_) | Value::Null);
+        let bounds = bounds.into_iter().any(short);
+        if !(bounds || short(step)) {
+            return;
+        }
+        let read = matches!(step, Value::Bool(true)) && !(player || bounds);
+        self.rely(if read {
+            super::fidelity::BOOL_ARGUMENT.dep()
+        } else {
+            super::fidelity::BOOL_ARGUMENT_OTHER.dep()
+        });
+    }
+
     /// The loop test of `For`; the stop and step are evaluated each time.
     #[allow(clippy::too_many_arguments)]
     fn for_test(
@@ -641,10 +662,12 @@ where
         // On a player who left it runs no turn, whatever the variable reads
         // (p9-left-writes.ow, 2026-12-13: an observation, `var.leaver-for`).
         let leaver = matches!(player, Some(Value::Player(p)) if self.is_leaver(*p));
-        let v = self.for_var(player, var).to_num();
+        let v = self.for_var(player, var);
         let (stop_at, step_at) = (stop, step);
-        let stop = self.eval(stop, ev).to_num();
-        let step = self.eval(step, ev).to_num();
+        let stop = self.eval(stop, ev);
+        let step = self.eval(step, ev);
+        self.rely_for_values([&v, &stop], &step, player.is_some());
+        let (v, stop, step) = (v.to_num(), stop.to_num(), step.to_num());
         // A step of 0 counts up: `For(i, 0, 3, 0)` runs for ever (check F1,
         // 2026-12-01), as W0107 warns.
         if leaver {

@@ -24,6 +24,7 @@ mod leftcheck;
 pub mod lower;
 mod names;
 mod nulldestroy;
+mod numvars;
 pub mod opt;
 mod outline;
 pub mod overpy;
@@ -1339,7 +1340,8 @@ fn finish_passes(
 /// The passes of [`finish_passes`] after the optimisations, which
 /// [`finished`] runs on each program it weighs too: the temporaries
 /// forwarded, array functions nested out (`nested`: done already, and what
-/// it said), checked, `Destroy` of nothing dropped, the `Skip If` forms.
+/// it said), checked, `Destroy` of nothing dropped, the `Skip If` forms and
+/// the short steps of `For`.
 fn finish_tail(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
@@ -1358,6 +1360,11 @@ fn finish_tail(
     prog.omit_trailing_end = !opts.portable;
     if opts.optimize && skipif::wanted(opts) {
         skipif::run(prog);
+    }
+    // After the last pass that writes a variable (`nest_out` stores the parts
+    // it moves in new ones): the proof is of what the output writes.
+    if opts.optimize && constforms::steps_wanted(opts) {
+        constforms::run_steps(prog);
     }
 }
 
@@ -1813,7 +1820,8 @@ fn optimize_passes(
 }
 
 /// Last in [`optimize_passes`]: the shorter forms are not numbers any pass
-/// above can fold.
+/// above can fold. (The step of a `For` comes later still, in
+/// [`finish_tail`].)
 fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options, size_forms: bool) {
     // Only the flag: whether the game's profanity masking changes the value
     // of a split piece is not read (Q-P1), so `--goal size` does not pack.

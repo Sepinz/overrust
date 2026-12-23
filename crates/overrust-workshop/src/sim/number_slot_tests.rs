@@ -47,7 +47,7 @@ fn call_text(f: &Func, names: &[&str], lits: &[&str]) -> String {
     format!("{}({})", f.wname, args.join(", "))
 }
 
-const VARS: &str = "variables { global: 0: A 1: B 2: C }\n";
+const VARS: &str = "variables { global: 0: A 1: B 2: C player: 0: P }\n";
 
 fn run(body: &str, cfg: &Config) -> Option<String> {
     let src = format!(
@@ -81,21 +81,30 @@ fn forms(v: bool) -> &'static [(&'static str, &'static str)] {
 }
 
 /// `(callee, row, forms)` where the two runs differ, and how many were
-/// swept: every row of `read_slots::READ`, with each tuple read, a number
+/// swept: every row of `read_slots::READ` and `READ_IN_ARITHMETIC`, with each tuple read, a number
 /// against the form the game was given.
 fn sweep(cfg: &Config) -> (Vec<(String, usize, String)>, usize) {
     let cat = catalog();
     let mut bad = Vec::new();
     let mut swept = 0;
-    for (n, row) in read_slots::READ.iter().enumerate() {
-        let (f, wrap): (&Func, Box<dyn Fn(String) -> String>) =
-            if let Some(a) = cat.action_by_ident(row.ident) {
-                (cat.action(a), Box::new(|c| format!("{c};")))
-            } else if let Some(v) = cat.value_by_ident(row.ident) {
-                (cat.value(v), Box::new(|c| format!("Global.A = {c};")))
-            } else {
-                panic!("no callee {}", row.ident)
-            };
+    let rows = read_slots::READ
+        .iter()
+        .chain(read_slots::READ_IN_ARITHMETIC);
+    for (n, row) in rows.enumerate() {
+        let (f, wrap): (&Func, Box<dyn Fn(String) -> String>) = if row.ident == "for_global_var" {
+            // What the loop counted, as E01 L1 read it.
+            let a = cat.action_by_ident(row.ident).expect("in the catalog");
+            (
+                cat.action(a),
+                Box::new(|c| format!("{c}; Global.B = Global.B * 10 + Global.A + 1; End;")),
+            )
+        } else if let Some(a) = cat.action_by_ident(row.ident) {
+            (cat.action(a), Box::new(|c| format!("{c};")))
+        } else if let Some(v) = cat.value_by_ident(row.ident) {
+            (cat.value(v), Box::new(|c| format!("Global.A = {c};")))
+        } else {
+            panic!("no callee {}", row.ident)
+        };
         for p in row.params {
             assert!(
                 f.params.iter().any(|q| q.name == *p && q.ty == Ty::NUMBER),
@@ -181,6 +190,46 @@ fn a_slot_not_read_is_left_as_written_and_recorded_as_assumed() {
     ] {
         let o = outcome(body);
         assert!(!relies_on(&o, "num.bool-argument"), "{body}");
+    }
+}
+
+// E01 L1: `For Global Variable(i, 0, 4, True)`. The start as False (L2) and
+// the player form are not taken as read (`read_slots`).
+#[test]
+fn a_for_with_a_short_step_says_what_it_rests_on() {
+    let run = |head: &str| {
+        outcome(&format!(
+            "Global.C = True; For {head}; Global.B = Global.B * 10 + 1; End;"
+        ))
+    };
+    let o = run("Global Variable(A, 0, 4, True)");
+    assert_eq!(global(&o, "B"), "1111");
+    assert!(relies_on(&o, "num.bool-argument"));
+    assert!(!relies_on(&o, "num.bool-argument-other"));
+    let o = run("Global Variable(A, 0, 4, 1)");
+    assert!(!relies_on(&o, "num.bool-argument"));
+    for head in [
+        "Global Variable(A, False, 4, 1)",
+        "Global Variable(A, False, 4, True)",
+        "Global Variable(A, 0, False, True)",
+        "Player Variable(Host Player, P, 0, 4, True)",
+        // A variable that holds the Bool.
+        "Global Variable(A, 0, Global.C, True)",
+        "Global Variable(A, Global.C, 4, True)",
+    ] {
+        let o = run(head);
+        assert!(relies_on(&o, "num.bool-argument-other"), "{head}");
+        // Once the `True` has been added, the variable holds a number.
+        let then = head.contains("4, True)") && !head.starts_with("Player");
+        assert_eq!(relies_on(&o, "num.bool-argument"), then, "{head}");
+    }
+    // The body turns the variable into a Bool, which the step is added to.
+    for step in ["1", "True"] {
+        let o = outcome(&format!(
+            "For Global Variable(A, 0, 4, {step}); Global.B += 1; Global.A = Global.B > 9; \
+             If(Global.B > 5); Break; End; End;"
+        ));
+        assert!(relies_on(&o, "num.bool-argument-other"), "{step}");
     }
 }
 

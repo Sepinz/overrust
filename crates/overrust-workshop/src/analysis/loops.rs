@@ -4,7 +4,7 @@
 use super::facts::{self, RANDOM, Var, WORLD};
 use super::flow::Time;
 use super::{Body, Confidence, Ctx, Finding};
-use crate::ir::{Expr, ExprId, VarScope};
+use crate::ir::{ExprId, VarScope};
 use crate::sim::exec::Ins;
 use std::collections::HashMap;
 
@@ -67,7 +67,7 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
         else {
             continue;
         };
-        let constant_step = matches!(cx.p.expr(step), Expr::Num(s) if *s != 0.0);
+        let constant_step = facts::number(cx.p, step).is_some_and(|s| s != 0.0);
         if !constant_step {
             continue;
         }

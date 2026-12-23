@@ -152,8 +152,8 @@ fn goal_size_writes_number_slots_short_and_nothing_else() {
     let o = size_out(FORMS);
     assert!(o.contains("Wait(True,"), "{o}");
     assert!(o.contains("Vector(10, False, 5)"), "{o}");
-    // Not an ordered comparison, an equality, a For bound, a setting, an
-    // operand, a stored number.
+    // Not an ordered comparison with 1, an equality, a For's start or stop,
+    // a setting, an operand, a stored number.
     assert!(o.contains("Global.x < 1"), "{o}");
     // `x == 0` is negated by `skip-if` and keeps its 0.
     assert!(o.contains("Global.x != 0"), "{o}");
@@ -167,8 +167,108 @@ fn goal_size_writes_number_slots_short_and_nothing_else() {
         o.contains("Global.y += 1;") && o.contains("Global.y *= 0;"),
         "{o}"
     );
-    for l in o.lines().filter(|l| l.trim().starts_with("For Global")) {
-        assert!(!l.contains("True") && !l.contains("False"), "{l}");
+    // The step of a `For Global Variable` was read as True (E01 L1).
+    let l = o.lines().find(|l| l.trim().starts_with("For Global"));
+    assert!(l.is_some_and(|l| l.contains(", 0, 1, True)")), "{l:?}");
+}
+
+/// What `--goal size` writes for `actions` given as Workshop text (globals
+/// `A`, `B`, `arr`; player variables `P`, `list`), in a player's rule.
+fn size_text(actions: &str) -> String {
+    let src = format!(
+        "variables {{ global: 0: A 1: B 2: arr player: 0: P 1: list }}\n\
+         rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} actions {{ {actions} }} }}"
+    );
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(&src, 0, &mut d);
+    assert!(!d.has_errors(), "{actions}: {:?}", d.list);
+    let c = overrust_compiler::compile_program(
+        p,
+        Options {
+            goal: overrust_compiler::goal::Goal::Size,
+            ..Options::default()
+        },
+    );
+    let d = format!("{:?}", c.diags.list);
+    c.output.unwrap_or_else(|| panic!("{d}"))
+}
+
+// 2c F1b read a False y; E01 V1 to V5 (2026-12-21) read x, z and a True y in
+// arithmetic only, so whether such a component orders as a number is open
+// (`read_slots::READ_IN_ARITHMETIC`): only the 0 of y is written short.
+#[test]
+fn a_vector_takes_a_short_0_as_y_and_nothing_else() {
+    for (given, want) in [
+        ("Vector(2, 0, 3)", "Vector(2, False, 3)"),
+        ("Vector(0, 0, 0)", "Vector(0, False, 0)"),
+        ("Vector(1, 0, 1)", "Vector(1, False, 1)"),
+        ("Vector(0, 2, 3)", "Vector(0, 2, 3)"),
+        ("Vector(2, 3, 0)", "Vector(2, 3, 0)"),
+        ("Vector(1, 2, 3)", "Vector(1, 2, 3)"),
+        ("Vector(2, 3, 1)", "Vector(2, 3, 1)"),
+        ("Vector(2, 1, 3)", "Vector(2, 1, 3)"),
+        ("Vector(0, 1, 7)", "Vector(0, 1, 7)"),
+        ("Vector(1, 1, 1)", "Vector(1, 1, 1)"),
+        ("Vector(0.5, -1, 2)", "Vector(0.5, -1, 2)"),
+    ] {
+        let o = size_text(&format!("Global.arr = {given};"));
+        assert!(o.contains(&format!("Global.arr = {want};")), "{given}: {o}");
+    }
+}
+
+// E01 L1: the step of a `For Global Variable` as True, numbers for the start
+// and the stop. L2's start as False does not tell whether the variable then
+// holds a False, which orders below 0 (`For(i, False, 0, 1)` could run a
+// turn): never written. `For Player Variable` was not in the paste.
+#[test]
+fn a_global_for_takes_a_short_step_and_nothing_else() {
+    for (given, want) in [
+        (
+            "Global Variable(A, 0, 4, 1)",
+            "Global Variable(A, 0, 4, True)",
+        ),
+        (
+            "Global Variable(A, 0, 0, 1)",
+            "Global Variable(A, 0, 0, True)",
+        ),
+        ("Global Variable(A, 0, 1, 2)", "Global Variable(A, 0, 1, 2)"),
+        ("Global Variable(A, 5, 0, 0)", "Global Variable(A, 5, 0, 0)"),
+        (
+            "Global Variable(A, False, 4, 1)",
+            "Global Variable(A, False, 4, 1)",
+        ),
+        (
+            "Global Variable(A, 0, Null, 1)",
+            "Global Variable(A, 0, Null, 1)",
+        ),
+        (
+            "Player Variable(Event Player, P, 0, 4, 1)",
+            "Player Variable(Event Player, P, 0, 4, 1)",
+        ),
+    ] {
+        let o = size_text(&format!(
+            "For {given}; Global.B += 2; Wait(5, Ignore Condition); End;"
+        ));
+        assert!(o.contains(&format!("For {want};")), "{given}: {o}");
+    }
+}
+
+// E01 S1 to S4: the index of the player forms (2026-12-12 read the global).
+#[test]
+fn a_player_array_takes_a_short_index() {
+    let o = size_text(
+        "Event Player.list[0] = 7; Event Player.list[1] = 7;
+         Event Player.list[0] += 5; Event Player.list[1] += 5;
+         Event Player.list[2] = 1;",
+    );
+    for want in [
+        "Event Player.list[False] = 7;",
+        "Event Player.list[True] = 7;",
+        "Event Player.list[False] += 5;",
+        "Event Player.list[True] += 5;",
+        "Event Player.list[2] = 1;",
+    ] {
+        assert!(o.contains(want), "{want}: {o}");
     }
 }
 
@@ -252,9 +352,10 @@ fn goal_size_writes_short_only_what_was_read_in_game() {
     assert!(o.contains("Random Integer(False, True)"), "{o}");
     assert!(o.contains("Set Match Time(True)"), "{o}");
     assert!(o.contains("Set Move Speed(Host Player, False)"), "{o}");
-    // Not read, so as written: Wait(False), a True in Vector, Random
-    // Integer(1, 0), Set Match Time(False), Round To Integer(False), the
-    // ammo, damage, score and Random Real slots, Skip(False).
+    // Not read, so as written: Wait(False), Random Integer(1, 0), Set Match
+    // Time(False), Round To Integer(False), the ammo, damage, score and
+    // Random Real slots, Skip(False); a True in Vector was read in
+    // arithmetic only.
     assert!(o.contains("Wait(0,"), "{o}");
     assert!(o.contains("Vector(1, 1, 1)"), "{o}");
     assert!(o.contains("Random Integer(1, 0)"), "{o}");

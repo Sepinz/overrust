@@ -509,3 +509,29 @@ fn skips_out_of_and_into_loops() {
     // The variable was never set: it counts from 0, not from 90.
     assert_eq!(into(90), 1.25 + 100.0 * 2.25);
 }
+
+/// `--goal size` writes the step 1 of a `For` as `True`: the turns are
+/// counted, and the loop is as bounded, as with the 1.
+#[test]
+fn a_for_by_true_is_bounded_as_by_1() {
+    for (start, stop, body) in [
+        ("0", "5", "Global.x += 1;"),
+        ("0", "100", "Global.x = 1;"),
+        ("2", "Count Of(All Players(All Teams))", "Global.x += 1;"),
+        ("0", "Global.b", "Wait(0.016, Ignore Condition);"),
+    ] {
+        let run = |step: &str| {
+            let text = format!("For Global Variable(i, {start}, {stop}, {step});\n{body}\nEnd;\n");
+            let out = analyze(&parse(&text), &Options::default());
+            let found: Vec<String> = (out.findings.iter())
+                .map(|f| format!("{} {}", f.code, f.message))
+                .collect();
+            (out.stretches.first().map(|s| s.work), found)
+        };
+        let by_one = run("1");
+        assert_eq!(by_one, run("True"), "{start} {stop}");
+        if body.starts_with("Global.x") && stop.len() < 4 {
+            assert!(by_one.0.is_some_and(f64::is_finite), "{by_one:?}");
+        }
+    }
+}
