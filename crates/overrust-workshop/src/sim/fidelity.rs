@@ -157,6 +157,24 @@ registry! {
     LEAVER_FOR_OTHER = "var.leaver-for-other", Assumed,
         "p9-left-writes.ow (2026-12-13, game 2.26.0.0 - 155905.1) ran the loop in the leaver's own left rule only; another rule, and a loop already running when its player leaves, were not tried",
         "a `For Player Variable` on a player who left, in another rule than their `Player Left Match` rule, ran no turn (or no further one)";
+    GROUP_READ_FIRST = "group.read-first", Measured,
+        "e16-group-set-modify.ow G5, G6 (2026-12-23, game 2.26.0.1 - 156318.1, run twice): with 100, 200 and 400 on the host and two bots, a global set to `Player Variable(All Players(All Teams), n)` was the number 400, the second bot's; in a Set on an array written out, the first of that array decided",
+        "a variable of several players read as the first one's";
+    GROUP_READ_OTHER = "group.read-other", Unknown,
+        "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read groups of players only",
+        "a variable of an empty array, or of an array that begins with something other than a player, read 0";
+    GROUP_SET_REREADS = "group.set-rereads", Derived,
+        "e16-group-set-modify.ow G2, G4, G6, G9s (2026-12-23, game 2.26.0.1 - 156318.1, run twice): `Set Player Variable(All Players(All Teams), n, n of All Players(All Teams) + 5)` from 100, 200 and 400 left 410, 410 and 405, the 405 on the player first in the group; the same at an index, on an array written out, and for `Append To Array`. One value for all would be 405 three times, and each player's own 105, 205 and 405 (a Modify gave that). Working the value out again for each player in order is the one reading found that fits them all",
+        "a Set on several players, its value reading the variable it writes through the same players, worked the value out again for each, after the writes to the earlier ones";
+    GROUP_SET_UNREAD = "group.set-unread", Unknown,
+        "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read values that name the group as the target does, a constant, and a constant index. The work of a value worked out again is counted for each player; whether the game charges it so was not read",
+        "a Set on several players had a value that reads the variable it writes through another player or group, or an index that reads it at all (worked out again for each player), or a random one (drawn once, unless the value is worked out again)";
+    GROUP_MODIFY_OPERAND = "group.modify-operand", Unknown,
+        "e16-group-set-modify.ow G1, G3, G6m, G9m (2026-12-23, game 2.26.0.1 - 156318.1, run twice) read the operand 5 only: each player's own value changed by it",
+        "a Modify on several players had an operand that reads the variable it writes, or a random one: it was worked out once";
+    GROUP_FOR = "group.for", Unknown,
+        "e16-group-set-modify.ow (2026-12-23, game 2.26.0.1 - 156318.1) read Set, Modify and a plain read, no loop",
+        "a `For Player Variable` ran on an array of players: its variable read 0 and was not written";
     ARRAY_SET_PAST_END = "array.set-past-end", Measured,
         "numerics.ow N13 (2026-12-09, again 2026-12-10): a write at index 3 of an empty array gave length 4, `arr[1]` 0; arrays.ow R7: a write at index 2 of 0 gave 0, 0, 5",
         "a write past an array's end filled the gap with 0";

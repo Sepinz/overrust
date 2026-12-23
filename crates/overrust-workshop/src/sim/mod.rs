@@ -37,6 +37,7 @@ use marks::counts_run;
 pub use marks::{Mark, profile_counts_on_change, profile_counts_on_change_marked};
 pub mod fidelity;
 mod filter;
+mod groups;
 mod held;
 mod held_audit;
 mod held_derive;
@@ -2355,7 +2356,20 @@ where
     }
 
     /// A player variable read by a rule.
+    /// Of several players, the first one's.
     pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
+        if let Value::Array(group) = p {
+            return match group.first() {
+                Some(first @ Value::Player(_)) => {
+                    self.rely(fidelity::GROUP_READ_FIRST.dep());
+                    self.read_player_var(first, i)
+                }
+                _ => {
+                    self.rely(fidelity::GROUP_READ_OTHER.dep());
+                    Value::ZERO
+                }
+            };
+        }
         if let Value::Player(k) = p {
             if self.is_leaver(*k) {
                 self.rely_leaver(*k);
@@ -3170,6 +3184,8 @@ where
     }
 }
 
+#[cfg(test)]
+mod group_tests;
 #[cfg(test)]
 mod join_tests;
 #[cfg(test)]
