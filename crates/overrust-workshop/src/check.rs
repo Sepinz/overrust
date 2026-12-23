@@ -76,6 +76,11 @@ fn event_values() -> &'static [ValueId] {
     })
 }
 
+/// Whether `v` is one of [`EVENT_VALUES`].
+pub fn is_event_value(v: ValueId) -> bool {
+    event_values().contains(&v)
+}
+
 /// The event values a global rule uses, each once, in the order found. A
 /// subroutine may use them: the game does not know who calls it.
 pub fn event_values_in_global_rule(prog: &Program, rule: &Rule) -> Vec<ValueId> {
@@ -95,7 +100,7 @@ pub fn event_values_in_global_rule(prog: &Program, rule: &Rule) -> Vec<ValueId> 
         seen[i] = true;
         match prog.expr(e) {
             Expr::Value(v, args) => {
-                if event_values().contains(v) && !found.contains(v) {
+                if is_event_value(*v) && !found.contains(v) {
                     found.push(*v);
                 }
                 todo.extend(args.iter().copied());
@@ -703,7 +708,8 @@ fn stmt_roots(stmts: &[Stmt], on: bool, out: &mut Vec<(ExprId, Src, bool)>) {
     }
 }
 
-fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
+/// The expressions the statements `stmts` hold themselves, blocks included.
+pub fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
     for s in stmts {
         match s {
             Stmt::Action { args, .. } => out.extend(args.iter().copied()),

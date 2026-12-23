@@ -91,14 +91,7 @@ fn lowered(
     if diags.has_errors() {
         return None;
     }
-    if opts.optimize && opts.passes.fold() {
-        crate::opt::optimize(
-            &mut lowered.b,
-            &mut lowered.rules,
-            opts.experimental.with_passes(opts.passes),
-        );
-    }
-    crate::temps::locals(&mut lowered, opts);
+    crate::folded(&mut lowered, opts);
     crate::leftcheck::global_rules(&lowered, opts, diags);
     crate::check_event_values(&lowered, diags);
     crate::leftcheck::run(&lowered, int, diags);

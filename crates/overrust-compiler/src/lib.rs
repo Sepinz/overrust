@@ -477,6 +477,15 @@ pub fn compile(
 /// source declares.
 type Kept = (overrust_workshop::Program, Vec<u16>, [Vec<bool>; 2]);
 
+/// Folds the lowered program, and takes locals away, as `opts` say.
+fn folded(l: &mut lower::Lowered, opts: &Options) {
+    if opts.optimize && opts.passes.fold() {
+        let experimental = opts.experimental.with_passes(opts.passes);
+        opt::optimize(&mut l.b, &mut l.rules, experimental);
+    }
+    temps::locals(l, opts);
+}
+
 /// [`compile`], and with `keep` the final IR it emitted, when it
 /// succeeded.
 fn compile_full(
@@ -555,6 +564,7 @@ fn compile_full(
         }
         tests_said = Some((said, t));
     }
+    let as_written = with;
     // F2: which functions to make subroutines, by compiling with each.
     let with = if opts.optimize && opts.goal == goal::Goal::Size && plain {
         autosub::auto_subs(&ast, &mut int, sm, &opts, with, &diags)
@@ -573,17 +583,17 @@ fn compile_full(
     }
 
     let t = Instant::now();
-    if opts.optimize && opts.passes.fold() {
-        opt::optimize(
-            &mut lowered.b,
-            &mut lowered.rules,
-            opts.experimental.with_passes(opts.passes),
-        );
-    }
-    temps::locals(&mut lowered, &opts);
+    folded(&mut lowered, &opts);
     timings.optimize = t.elapsed();
 
-    leftcheck::global_rules(&lowered, &opts, &mut diags);
+    let global = leftcheck::global_rules(&lowered, &opts, &mut diags);
+    let source = leftcheck::Source {
+        ast: &ast,
+        sm,
+        opts: &opts,
+        with: as_written,
+    };
+    leftcheck::event_reads(&lowered, &mut int, &source, &global, &mut diags);
     check_event_values(&lowered, &mut diags);
     leftcheck::run(&lowered, &int, &mut diags);
     if diags.has_errors() {

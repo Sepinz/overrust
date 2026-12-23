@@ -647,6 +647,8 @@ pub struct Lowered {
     /// The bodies that are copies of a subroutine made for `left` rules,
     /// with its name.
     pub left_copies: Vec<(u32, String)>,
+    /// The function each subroutine is from, for the checks that name one.
+    pub sub_fns: Vec<SubFn>,
     /// Re-entering calls that save values on a stack (A3).
     pub spills: Vec<spill::Spill>,
     /// Variables the struct variables take, and how many there are, by
@@ -671,6 +673,17 @@ pub struct Lowered {
     pub mode_rules: Option<usize>,
     /// The functions that may be made subroutines of their own (F2).
     pub auto: Vec<AutoFn>,
+}
+
+/// A subroutine and the function it is from.
+pub struct SubFn {
+    pub sub: SubIdx,
+    /// The subroutine it is a copy of (`FnInfo::copy_of`), or itself.
+    pub of: SubIdx,
+    /// The function's name in the source.
+    pub name: String,
+    /// It is a `#[subroutine(player)]`.
+    pub on_player: bool,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -1030,6 +1043,7 @@ fn lower_by(
     let fn_table = if account { l.fn_table() } else { Vec::new() };
     let auto = l.auto_table();
     let init_spans = std::mem::take(&mut l.init_spans);
+    let sub_fns = l.sub_fns();
     let left_copies = (l.fns.iter().enumerate())
         .filter_map(|(fi, f)| {
             let of = l.fn_decl(f.copy_of?).name.sym;
@@ -1050,6 +1064,7 @@ fn lower_by(
             calls: l.nonwaiting_calls,
             owners: l.owners,
             left_copies,
+            sub_fns,
             spills: l.spills,
             struct_leaves,
             struct_vars,
@@ -2237,6 +2252,7 @@ impl<'a> Lowerer<'a> {
                             shared::CODE,
                             shared::STACK_CODE,
                             live::FROZEN,
+                            crate::leftcheck::EVENT_READS,
                             overrust_workshop::check::NAME_CLASH,
                             overrust_workshop::check::DISABLED_REPEAT,
                         ])
@@ -2249,18 +2265,19 @@ impl<'a> Lowerer<'a> {
                 Some(c) => self.allows.push((span, c)),
                 None => {
                     let list = format!(
-                        "{}, {}, {}, {}, {}, {}, {}",
+                        "{}, {}, {}, {}, {}, {}, {}, {}",
                         overrust_workshop::analysis::CODES.join(", "),
                         overrust_workshop::rule_size::WARNING_CODE,
                         shared::CODE,
                         shared::STACK_CODE,
                         live::FROZEN,
+                        crate::leftcheck::EVENT_READS,
                         overrust_workshop::check::NAME_CLASH,
                         overrust_workshop::check::DISABLED_REPEAT
                     );
                     self.err(
                         "E0117",
-                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0512 or W0513",
+                        "`#[allow]` takes the codes of the static analysis, W0503, W0109, W0110, W0114, W0115, W0512 or W0513",
                         self.ast.expr(arg.value).span,
                     )
                     .with_help(format!("one of {list}"));
