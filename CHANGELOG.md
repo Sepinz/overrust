@@ -660,7 +660,8 @@ version may change the language.
   same. The debugger now follows which statement wrote each variable last,
   and shows such a local as `not live here`. Still open: code that
   `--goal size` shares between places (`_outline`) is shown as one of them,
-  and a function that calls itself can show an inner call's value.
+  a function that calls itself can show an inner call's value, and a local
+  whose assignment the optimizer dropped can show an earlier local's.
   Compiled programs do not change.
 
 ### Fixed: refused at import
