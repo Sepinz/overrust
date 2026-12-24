@@ -5,6 +5,53 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [1.0.0-rc.8] - 2026-12-24
+
+A corrective release for 1.0.0-rc.7: one kind of program that gave a wrong
+result without a warning. It is built from 1.0.0-rc.7 (`v1.0.0-rc.7`) with
+this correction only; no other Phase III development is in it. Compile and
+paste a mode again if it works a value out from a player variable first and
+then assigns it to that variable of several players. How this release was
+checked:
+[docs/qualification/v1.0.0-rc.8.md](docs/qualification/v1.0.0-rc.8.md).
+
+### Fixed: wrong in game
+
+* **Fixed: a value kept in a local and then assigned to several players
+  could come out different for each of them.** `let v = (gs as Any).n + 5;
+  gs.n = v;`, with `gs` an array of players, was compiled as `gs.n = gs.n +
+  5`, at every goal. With 400 on the first player of the group and 200 and
+  100 on the others, rc.7's output left 405, 410 and 410, and the corrected
+  output 405 on all three, as the program says (both seen in game
+  2026-12-23, at the default goal). That fits the value of a Set being
+  worked out again for each player in turn, after the write to the one
+  before.
+  `inline-locals` now leaves the value in its variable when it reads the
+  variable written and the target may be several players. That it is one
+  player is proved from what the program writes to its variables; a declared
+  `Player` does not count, since `gs as Any` may be passed there. A value
+  naming one of the players (`host_player().n * 2`) changes on the way too
+  (seen in game, with hand-written Workshop code). That an index and the
+  value of `+=` do was not seen; they are kept in their variable as well.
+  rc.1 to rc.7 do this, also with a function's arguments, `give(gs,
+  host_player().n + 5)`. There, compile with `--no-opt=inline-locals` (the
+  `let` program then gave 405 for all in game), keep the value in a declared
+  `global`, or write the players one at a time (`for p in gs { p.n = v; }`);
+  the last two were checked in the compiled text and the simulator.
+  Not changed: the result of a function that is one expression, or an
+  argument it returns, is still written into the assignment, as if you had
+  written it there (`gs.n = f(gs[0].n)`), with `--no-opt` too. Use a `let`.
+
+### Documentation
+
+* `gs.n = (gs as Any).n + 5` written directly stays one Set, as in 1.0.0-rc.7
+  and as `overrust migrate` writes it. In game it does not give all players
+  one value, as the texts of rc.7 said; the results fit working it out again
+  for each player in turn. Put the value in a `let` first to give all of
+  them one value (docs/language.md).
+* The simulator is as in rc.7: it gives all players of such a Set one value,
+  so `simulate`, `test` and `compare` do not show the difference.
+
 ## [1.0.0-rc.7] - 2026-12-22
 
 A corrective release for 1.0.0-rc.6: four kinds of program that gave a wrong
@@ -58,8 +105,8 @@ below. How this release was checked:
   rc.6 in `if let` and `let .. else`.
 
 * **Fixed: an assignment to a group of players added to each player's own
-  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, works
-  out one value and gives it to all of them. It compiled to one
+  value.** `gs.n = (gs as Any).n + 5`, with `gs` an array of players, is a
+  Set, not an addition to each player's own value. It compiled to one
   `Modify Player Variable`, which adds 5 to each player's own. The Modify is
   now used only where the target's type is `Player`. On an array of players
   such a read is E0419 without the `as Any`, so few programs have it;
@@ -68,8 +115,10 @@ below. How this release was checked:
   same and costs the elements of the read: declare it `Player`. A group put
   into a name declared `Player` is still taken for one player. rc.1 to rc.6
   do this. The written `gs.n += 5` stays a Modify and adds to each player's
-  own. (What the game does with a group was taken from the simulator, not
-  read in game.)
+  own. (Corrected in 1.0.0-rc.8: this entry said that the Set works out one
+  value and gives it to all of them, as the simulator does. The game, read
+  on 2026-12-23, gave results that fit working it out again for each player
+  in turn.)
 
 * **Fixed: a global rule that runs a `#[subroutine(player)]` read 0 for what
   the subroutine keeps.** Such a subroutine keeps its parameters, result and
@@ -2309,6 +2358,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.8]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.5
