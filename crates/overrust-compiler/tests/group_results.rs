@@ -19,6 +19,7 @@ fn plus(x: Number) -> Number { x + 5 }
 fn plusr(x: Number) -> Number { return x + 5; }
 fn rollr() -> Number { return random_integer(1, 100); }
 fn me() -> Player { one }
+fn later(p: Player) -> Number { p.pair.right + 5 }
 enum Held { Some1(Any), No }
 global held: Held;
 global op: Option<Player>;
@@ -145,6 +146,19 @@ fn so_is_one_in_a_field() {
             for (target, v) in w {
                 assert!(!v.contains("Random"), "{what}: {body}\n{target}{v}");
             }
+        }
+    }
+}
+
+/// Every field counts as written, not only the first.
+#[test]
+fn a_later_field_that_reads_itself_is_kept() {
+    for (what, opts) in options() {
+        let l = lines("any.pair.right = later(one);", opts);
+        let w = writes(&l);
+        assert!(!w.is_empty(), "{what}\n{l:#?}");
+        for (target, v) in w {
+            assert!(!v.contains(".pair"), "{what}\n{target}{v}");
         }
     }
 }

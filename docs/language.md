@@ -183,8 +183,9 @@ form does, also when the result is random; `gs.kills = random_integer(1, 6)`
 written directly may differ from player to player, and so may a call inside
 the closure of an array method (`gs.kills = xs.map(|x| f(x))[0]`): keep that
 in a `let`. This goes by the types: a
-group passed as `Any` where a `Player` is declared, or held in an array whose
-first element is a `Player`, is taken for one player.
+group is taken for one player wherever the source calls it `Player`, as in the
+cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
+function result declared `Player`, or in an array whose first element is one.
 
 ## Expansion with `#[each]`
 

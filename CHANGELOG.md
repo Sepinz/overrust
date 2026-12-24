@@ -536,9 +536,10 @@ version may change the language.
   each player was read there (above). What you write in the assignment itself
   stays there: `gs.n = (gs as Any).n + 5` and `gs.n = random_integer(1, 6)`.
   A call inside the closure of an array method (`xs.map(|x| roll())`) stays
-  there too: use a `let`. A group passed as `Any` where a `Player` is declared,
-  or held in an array whose first element is a `Player`, is still taken for
-  one player. `.opy` programs and `migrate` are not affected. No program of this
+  there too: use a `let`. A group is still taken for one player wherever the
+  source calls it `Player`: in a cast (`(group as Player).n = f()`), in a
+  variable, parameter, field or function result declared so, or in an array
+  whose first element is one. `.opy` programs and `migrate` are not affected. No program of this
   repository changes. rc.6 to rc.8 do this (earlier ones were not checked);
   there, keep the result in a declared `global` first.
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
