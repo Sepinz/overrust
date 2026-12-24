@@ -659,9 +659,12 @@ version may change the language.
   and at a watchpoint that stops on the `End` of an `if`. `--no-opt` did the
   same. The debugger now follows which statement wrote each variable last,
   and shows such a local as `not live here`. Still open: code that
-  `--goal size` shares between places (`_outline`) is shown as one of them,
-  and a local whose assignment the optimizer dropped can show an earlier
-  local's. Compiled programs do not change.
+  `--goal size` shares between places (`_outline`) is shown as one of them.
+  Compiled programs do not change.
+* **Fixed: a local given a function's result could show an earlier local's
+  value** in the debugger (`let v = f(); a = v + 2; b = v + 2;`), where the
+  optimizer drops its assignment. It shows as `<inlined>`, and the earlier
+  local is no longer shown so by mistake.
 * **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
   call's value that was saved for after the inner call was shown wrong when
   that was not the first call of the body. A local or parameter that nothing

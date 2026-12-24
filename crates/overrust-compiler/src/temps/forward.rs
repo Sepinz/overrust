@@ -52,8 +52,7 @@ pub(crate) struct Pooled {
     /// Every variable declared or given to a local: one that is none of
     /// these is an optimiser's temporary (`_hoist0`).
     named: FxHashSet<Var>,
-    /// What was forwarded, in this build and the ones it was weighed
-    /// against, for the debugger.
+    /// What was forwarded, for the debugger.
     moved: RefCell<Vec<Moved>>,
 }
 
@@ -79,6 +78,16 @@ impl Pooled {
         Pooled {
             vars: vars.to_vec(),
             ..Pooled::default()
+        }
+    }
+
+    /// The same variables, to finish a program that is only weighed: what
+    /// is forwarded there is not noted here.
+    pub(crate) fn weighed(&self) -> Self {
+        Pooled {
+            vars: self.vars.clone(),
+            named: self.named.clone(),
+            moved: RefCell::default(),
         }
     }
 

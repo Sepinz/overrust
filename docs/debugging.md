@@ -124,10 +124,9 @@ assignment until another local takes its variable (until its last use,
 for a variable that other rules share between their waits). A local the
 compiler reads in another variable (`let t = g;`, or a parameter given
 `g`) shows until that variable may change. Elsewhere it shows as
-`<not live here>`. Two cases can still show another value: with
+`<not live here>`. One case can still show another value: with
 `--goal size`, code the compiler shares between places is shown as one of
-them, and a local whose assignment the optimizer dropped can show the value
-of an earlier one (`--no-opt` shows both right).
+them (`--no-opt` shows it right).
 
 Two runs of one `#[subroutine]` that overlap (it waits, and another rule
 calls it meanwhile) share its variables, in the game too. Each then shows

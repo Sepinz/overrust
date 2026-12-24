@@ -47,16 +47,18 @@ pub(crate) fn shown(l: &Lowered, prog: &Program, moved: &[Moved]) -> Vec<Shown> 
     let mut of: FxHashMap<usize, Vec<Moved>> = FxHashMap::default();
     for m in moved {
         let place = m.src.index().and_then(|k| places.get(&k).map(|p| (k, *p)));
-        let ids: Vec<usize> = (0..l.locals.len())
-            .filter(|&i| {
-                let x = &l.locals[i];
-                let slot = l.local_slots.get(i).copied().flatten();
-                let here = place.is_none_or(|(k, p)| {
-                    x.owner == p.owner && x.start <= last[&k] && x.end >= p.lo
-                });
-                !x.removed && slot.map(|s| (x.scope, s)) == Some(m.var) && here
-            })
-            .collect();
+        let mut ids = written_at(l, m);
+        if ids.is_empty() {
+            ids = (0..l.locals.len())
+                .filter(|&i| {
+                    let x = &l.locals[i];
+                    let here = place.is_none_or(|(k, p)| {
+                        x.owner == p.owner && x.start <= last[&k] && x.end >= p.lo
+                    });
+                    is_in(l, i, m.var) && here
+                })
+                .collect();
+        }
         for &i in &ids {
             let list = of.entry(i).or_default();
             if ids.len() > 1 || place.is_none() {
@@ -89,6 +91,31 @@ pub(crate) fn shown(l: &Lowered, prog: &Program, moved: &[Moved]) -> Vec<Shown> 
         };
     }
     out
+}
+
+/// The locals the forwarded assignment wrote, as lowering noted them. Their
+/// places do not always tell: the result of `let v = f();` is assigned
+/// after the call, so `v` starts after the statement's place.
+fn written_at(l: &Lowered, m: &Moved) -> Vec<usize> {
+    let Some(at) = m.src.index() else {
+        return Vec::new();
+    };
+    let mut ids: Vec<usize> = (l.vis.writes.iter())
+        .filter(|(src, _)| src.index() == Some(at))
+        .map(|&(_, id)| id as usize)
+        .filter(|&id| is_in(l, id, m.var))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// Whether the local `i` has the variable `var`.
+fn is_in(l: &Lowered, i: usize, var: Var) -> bool {
+    let slot = l.local_slots.get(i).copied().flatten();
+    l.locals
+        .get(i)
+        .is_some_and(|x| !x.removed && slot.map(|s| (x.scope, s)) == Some(var))
 }
 
 /// The place of each origin.

@@ -1934,7 +1934,8 @@ fn finished(
     use overrust_workshop::rule_size::{Shape, may_exceed_limit};
     let mut p = prog.clone();
     let mut d = Diagnostics::new();
-    finish_tail(&mut p, opts, None, &mut d, pooled);
+    let pooled = pooled.map(temps::Pooled::weighed);
+    finish_tail(&mut p, opts, None, &mut d, pooled.as_ref());
     overrust_workshop::numbers::split_long_numbers(&mut p);
     let near_limit = p
         .rules
