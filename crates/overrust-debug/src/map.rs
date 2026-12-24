@@ -54,6 +54,8 @@ pub struct DebugMap {
     /// Actions on each (file, line): (list, entry, the frame's index in
     /// its chain counted from the outermost).
     by_line: HashMap<(u32, u32), Vec<LineAction>>,
+    /// By list, the entries that write a value for a call (sorted).
+    hands: Vec<Vec<(usize, Hand)>>,
     /// Name of each rule of the simulated program.
     pub rules: Vec<String>,
     /// The compiler's debug information, when the source is OverRust.
@@ -61,6 +63,17 @@ pub struct DebugMap {
     /// (file, line) of each `continue`. The compiler emits no action for
     /// one: it moves what follows the `if` into the branches that go on.
     continues: HashSet<(u32, u32)>,
+}
+
+/// Whose value an action writes: a parameter is written by the caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// The call's that writes it.
+    Own,
+    /// The call's that is made next.
+    Call,
+    /// A thread's that is started next.
+    Start,
 }
 
 impl DebugMap {
@@ -181,6 +194,24 @@ impl DebugMap {
         self.chains.get(id as usize).map_or(&[], Vec::as_slice)
     }
 
+    /// Is this list a run of statements the compiler shared between places?
+    /// It is a frame of its own, but no call of the source.
+    fn is_outline(&self, list: usize) -> bool {
+        self.rules[self.lists[list].rule].starts_with("_outline")
+    }
+
+    /// How many calls deep the last of these physical frames is.
+    pub fn depth(&self, frames: &[(usize, usize)]) -> usize {
+        frames.iter().filter(|f| !self.is_outline(f.0)).count()
+    }
+
+    /// Whose value the action at `(list, entry)` writes.
+    pub fn hand(&self, (list, entry): (usize, usize)) -> Hand {
+        let row = self.hands.get(list).map_or(&[][..], Vec::as_slice);
+        row.binary_search_by_key(&entry, |x| x.0)
+            .map_or(Hand::Own, |k| row[k].1)
+    }
+
     /// The variable the action at `(list, entry)` writes and its origin. A
     /// player variable is taken for the event player's, as a local's is.
     pub fn writes(
@@ -196,9 +227,8 @@ impl DebugMap {
         };
         // A statement moved into an `_outline` has one copy's origin: it says
         // nothing of the others (C7-6).
-        let rule = &self.rules[self.lists[list].rule];
         let origin = match self.chain(list, entry).first() {
-            Some(l) if !rule.starts_with("_outline") => l.origin,
+            Some(l) if !self.is_outline(list) => l.origin,
             _ => u32::MAX,
         };
         Some((var, origin))
@@ -355,7 +385,8 @@ impl Builder {
                 }
             }
         }
-        DebugMap {
+        let mut map = DebugMap {
+            hands: Vec::new(),
             files: self.files,
             texts: self.texts,
             names: self.names,
@@ -366,6 +397,8 @@ impl Builder {
             rules: prog.rules.iter().map(|r| r.name.clone()).collect(),
             debug,
             continues: HashSet::new(),
-        }
+        };
+        map.hands = crate::spill::hands(&map);
+        map
     }
 }

@@ -10,7 +10,7 @@
 //! frames inside it. Counting from the top keeps this right when a rule
 //! cut off mid-recursion left stale frames at the bottom.
 
-use crate::map::DebugMap;
+use crate::map::{DebugMap, Hand};
 use overrust_compiler::debuginfo::{DebugInfo, DebugSpill};
 use overrust_workshop::VarScope;
 use overrust_workshop::sim::debug::EntryKind;
@@ -127,4 +127,52 @@ fn push_of(map: &DebugMap, list: usize, call: usize, o: u32) -> Option<usize> {
     (0..call).rev().take_while(|&j| origin(map, list, j) == Some(o)).find(|&j| {
         matches!(map.kind(list, j), Some(EntryKind::Action { id, .. }) if modify.contains(&Some(id)))
     })
+}
+
+/// By list, the actions that write a parameter for the call (or the
+/// started rule) after them: between them there are only actions of the same
+/// statement. The pop of an earlier call of the statement is not one.
+pub fn hands(map: &DebugMap) -> Vec<Vec<(usize, Hand)>> {
+    let Some(debug) = &map.debug else {
+        return Vec::new();
+    };
+    let start = overrust_catalog::catalog().action_by_ident("start_rule");
+    let to = |list: usize, entry: usize, o: u32| {
+        (entry + 1..map.lists[list].kinds.len())
+            .take_while(|&j| origin(map, list, j) == Some(o))
+            .find_map(|j| match map.kind(list, j) {
+                Some(EntryKind::Action { call: true, .. }) => Some(Hand::Call),
+                Some(EntryKind::Action { id, .. }) if Some(id) == start => Some(Hand::Start),
+                _ => None,
+            })
+    };
+    let popped = |list: usize, entry: usize, o: u32| {
+        if debug.spills.is_empty() {
+            return false;
+        }
+        (0..entry)
+            .rev()
+            .take_while(|&j| origin(map, list, j) == Some(o))
+            .find(|&j| is_call(map, list, j))
+            .and_then(|c| Some((c, spill_of(map, debug, list, c)?)))
+            .is_some_and(|(c, s)| entry <= c + s.values.len() + 1)
+    };
+    let hand = |list: usize, entry: usize| {
+        let (global, slot) = (*map.lists[list].writes.get(entry)?)?;
+        let scope = if global {
+            VarScope::Global
+        } else {
+            VarScope::Player
+        };
+        let o = origin(map, list, entry).filter(|_| debug.is_handed(scope, slot))?;
+        let hand = to(list, entry, o).filter(|_| !popped(list, entry, o))?;
+        Some((entry, hand))
+    };
+    (0..map.lists.len())
+        .map(|l| {
+            (0..map.lists[l].kinds.len())
+                .filter_map(|e| hand(l, e))
+                .collect()
+        })
+        .collect()
 }
