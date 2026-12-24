@@ -1,0 +1,207 @@
+//! The result of a function in an assignment to several players.
+//!
+//! In game, the value of `Set Player Variable` on several players is worked
+//! out again for each of them, after the write to the one before (E16 and
+//! E17, 2026-12-23). An inlined function leaves its result as an
+//! expression, which would be worked out that often too; but a call gives
+//! one value. So a result that could differ from player to player, one that
+//! reads the variable written or is random, is kept in a local before the
+//! assignment. What the source writes in the assignment itself stays there
+//! (docs/language.md).
+//!
+//! The value is lowered before the target, so whether the target is one
+//! player is read from the source: from its type, where that is known.
+
+use super::stmt::PlaceBase;
+use super::structs::{Leaf, Val};
+use super::{Binding, ItemRef, Lowerer};
+use crate::types::{Opt, Type};
+use overrust_syntax::Sym;
+use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, Ident};
+use overrust_workshop::{ExprId, VarIdx, VarScope};
+
+impl Lowerer<'_> {
+    /// Runs `f`, which lowers an assignment to `target`: a call in its
+    /// value or an index, outside any closure, gives one value to all the
+    /// players `target` names.
+    pub(crate) fn for_target<T>(&mut self, target: AstExpr, f: impl FnOnce(&mut Self) -> T) -> T {
+        let vars = self.group_vars(target);
+        let outer = std::mem::replace(&mut self.group_target, vars);
+        let r = f(self);
+        self.group_target = outer;
+        r
+    }
+
+    /// Runs `f`, which lowers a part that is worked out once: the players of
+    /// a target, or a function's arguments and body.
+    pub(crate) fn worked_out_once<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::take(&mut self.group_target);
+        let r = f(self);
+        self.group_target = outer;
+        r
+    }
+
+    /// The player variables an assignment to `target` writes, if it may
+    /// write them on several players.
+    fn group_vars(&self, target: AstExpr) -> Vec<VarIdx> {
+        let mut e = target;
+        loop {
+            match &self.ast.expr(e).kind {
+                ExprKind::Paren(x) | ExprKind::Index { base: x, .. } => e = *x,
+                ExprKind::Field { base, field } if self.peek_struct(*base).is_none() => {
+                    if self.player_type(*base) == Some(Type::PLAYER) {
+                        return Vec::new();
+                    }
+                    return match self.item(field) {
+                        Some(ItemRef::Player(p)) => vec![self.players[*p as usize].idx],
+                        Some(ItemRef::StructVar(k)) => self.struct_vars[*k as usize].leaves.clone(),
+                        _ => Vec::new(),
+                    };
+                }
+                ExprKind::Field { base, .. } => e = *base,
+                ExprKind::Name(id) => return self.bound_group_vars(id.sym),
+                _ => return Vec::new(),
+            }
+        }
+    }
+
+    /// The same for a name: `self` in a `&mut self` method called on a
+    /// struct of several players.
+    fn bound_group_vars(&self, name: Sym) -> Vec<VarIdx> {
+        let Some((Binding::Agg(agg), _)) = self.lookup_decl(name) else {
+            return Vec::new();
+        };
+        let leaves = self.agg_binds[agg as usize].leaves.iter();
+        leaves
+            .filter_map(|l| match l {
+                Leaf::P(p) => match p.base {
+                    PlaceBase::Player(pl, v) if self.maybe_groups.contains(&pl) => Some(v),
+                    _ => None,
+                },
+                Leaf::V(..) => None,
+            })
+            .collect()
+    }
+
+    /// The type of the players `e` names, where the source shows it. Where
+    /// a choice has several values it is one player only if each is.
+    fn player_type(&self, e: AstExpr) -> Option<Type> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Paren(x) => self.player_type(*x),
+            // A name the pattern binds is not in scope here.
+            ExprKind::If {
+                bind: None,
+                pat: None,
+                then,
+                els,
+                ..
+            } => self.common_type(&[*then, *els]),
+            ExprKind::If { .. } => None,
+            ExprKind::Match { arms, .. } => {
+                if arms.iter().any(|arm| self.binds_names(&arm.patterns)) {
+                    return None;
+                }
+                let values: Vec<AstExpr> = arms.iter().map(|arm| arm.value).collect();
+                self.common_type(&values)
+            }
+            ExprKind::Array(xs) => self.common_type(xs).map(Type::array),
+            ExprKind::Index { base, .. } => self.player_type(*base).map(Type::elem),
+            _ => self
+                .place_type(e)
+                .or_else(|| self.peek_type(e))
+                .or_else(|| self.catalog_type(e)),
+        }
+    }
+
+    /// Whether a pattern may bind a name: any that takes something apart.
+    fn binds_names(&self, patterns: &[AstExpr]) -> bool {
+        patterns.iter().any(|&p| {
+            matches!(
+                self.ast.expr(p).kind,
+                ExprKind::Call { .. } | ExprKind::Struct { .. }
+            )
+        })
+    }
+
+    fn common_type(&self, values: &[AstExpr]) -> Option<Type> {
+        let (first, rest) = values.split_first()?;
+        let t = self.player_type(*first)?;
+        rest.iter()
+            .all(|&v| self.player_type(v) == Some(t))
+            .then_some(t)
+    }
+
+    /// The type of a value of the game: `attacker`, `host_player()`,
+    /// `players.first()`.
+    fn catalog_type(&self, e: AstExpr) -> Option<Type> {
+        let named = |id: &Ident| {
+            if self.item(id).is_some() || self.lookup(id.sym).is_some() {
+                return None;
+            }
+            let v = self.cat.value_by_ident(self.name(id.sym))?;
+            Some(Type::from_catalog(self.cat.value(v).ret))
+        };
+        match &self.ast.expr(e).kind {
+            ExprKind::Name(id) => named(id),
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Name(id) => named(id),
+                _ => None,
+            },
+            ExprKind::MethodCall { method, .. } if self.item(method).is_some() => None,
+            ExprKind::MethodCall { recv, method, args } => match self.name(method.sym) {
+                "first"
+                | "last"
+                | "random"
+                | "find"
+                | "min_by"
+                | "max_by"
+                | "first_of"
+                | "last_of"
+                | "random_value_in_array" => self.player_type(*recv).map(Type::elem),
+                "filter" | "sort_by" | "shuffled" | "slice" => self.player_type(*recv),
+                "unwrap_or" => {
+                    let of = self.place_type(*recv).or_else(|| self.peek_type(*recv));
+                    let holds = of?.option()?;
+                    let other = self.player_type(args.first()?.value)?;
+                    (holds == Opt::Player).then_some(other)
+                }
+                _ => named(method),
+            },
+            _ => None,
+        }
+    }
+
+    /// A function's result, kept where it could differ from player to
+    /// player in the assignment being lowered.
+    pub(crate) fn one_result(&mut self, v: Val) -> Val {
+        match v {
+            Val::S(e, t) => Val::S(self.one_value(e, t), t),
+            Val::A(t, leaves) if !self.group_target.is_empty() => {
+                Val::A(t, leaves.into_iter().map(|l| self.one_leaf(l)).collect())
+            }
+            Val::A(..) => v,
+        }
+    }
+
+    fn one_leaf(&mut self, l: Leaf) -> Leaf {
+        let (e, t) = (self.leaf_read(&l), self.leaf_ty(&l));
+        let kept = self.one_value(e, t);
+        if kept == e { l } else { Leaf::V(kept, t) }
+    }
+
+    /// The same for a single value, such as a closure's result.
+    pub(crate) fn one_value(&mut self, e: ExprId, t: Type) -> ExprId {
+        if self.in_condition || self.lambda_depth > 0 || !self.differs_by_player(e) {
+            return e;
+        }
+        self.force_snapshot(e, t)
+    }
+
+    /// Whether `e` reads what is written on several players, or is random
+    /// there.
+    fn differs_by_player(&self, e: ExprId) -> bool {
+        let vars = &self.group_target;
+        let reads = |&v: &VarIdx| self.reads_var(e, (VarScope::Player, v));
+        !vars.is_empty() && (crate::opt::nondeterministic(&self.b, e) || vars.iter().any(reads))
+    }
+}

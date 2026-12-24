@@ -741,7 +741,8 @@ impl Lowerer<'_> {
             return None;
         };
         self.read_decls.extend(decl);
-        Some(self.closure_call(ci, name, args, span, stmt))
+        let r = self.worked_out_once(|l| l.closure_call(ci, name, args, span, stmt));
+        Some(r.map(|(e, t)| (self.one_value(e, t), t)))
     }
 }
 

@@ -23,6 +23,7 @@ mod live;
 mod option;
 mod order;
 mod payload;
+mod results;
 mod scan;
 mod shared;
 mod sign;
@@ -429,6 +430,9 @@ pub struct Lowerer<'a> {
     /// What a player variable was written on that is not known to be one
     /// player ([`Self::note_target`]).
     maybe_groups: std::collections::HashSet<ExprId>,
+    /// The player variables the assignment being lowered writes on what may
+    /// be several players ([`Self::for_target`]); empty for any other.
+    group_target: Vec<VarIdx>,
     /// Calls of subroutines that never wait ([`Lowered::calls`]).
     pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
     /// The positions each entry of `sub_calls` spans in its caller, from
@@ -872,6 +876,7 @@ fn lower_by(
         trust_counters,
         counter_waited: false,
         maybe_groups: Default::default(),
+        group_target: Vec::new(),
         nonwaiting_calls: Vec::new(),
         call_span: Vec::new(),
         sub_checks: Vec::new(),

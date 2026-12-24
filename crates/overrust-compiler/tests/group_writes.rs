@@ -23,6 +23,7 @@ fn give(p: Any, v: Number) { p.n = v; }
 fn claim(p: Any, v: Number) { (p as Player).n = v; }
 fn set(p: Player, v: Number) { p.n = v; }
 fn mark(p: Player) { p.m = 1; }
+fn more(p: Player) -> Number { p.n + 5 }
 fn whose() -> Player { any = all_players(); any }
 ";
 
@@ -244,6 +245,18 @@ fn every_goal_gives_the_players_what_the_source_says() {
                 "{what} {body}"
             );
         }
+    }
+}
+
+/// A function's result is one value, as if a `let` had kept it.
+#[test]
+fn a_result_is_the_value_a_let_keeps() {
+    let kept = shown("let v = more(gs[0]); gs.n = v;", unoptimised());
+    let written = shown("gs.n = gs[0].n + 5;", unoptimised());
+    assert!(differs(&kept, &written).is_some());
+    for (what, opts) in options().into_iter().chain([("no-opt", unoptimised())]) {
+        let result = shown("gs.n = more(gs[0]);", opts);
+        assert_eq!(differs(&kept, &result), None, "{what}");
     }
 }
 
