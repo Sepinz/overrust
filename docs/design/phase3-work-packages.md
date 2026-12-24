@@ -278,6 +278,7 @@ were found while the later fixes were checked, 2026-12-23.
 | C7-6 | Under `--goal size`, a statement moved into `_outline0` keeps the source position of one copy: at the others the debugger shows that copy's line, call stack and locals. | each copy shows its own, or none | open |
 | C7-7 | A parameter of a `#[subroutine]` that nothing reads shows `null` in the debugger. | `<not live here>` | open |
 | C7-8 | The debug adapter reads `optimize` but no goal: an editor debugs the default build whatever `overrust.goal` says. | the adapter takes a goal, or the documentation says so | open |
+| C7-9 | In a recursive call that saves nothing, an outer frame's finished local could show the inner frame's value for the same local. From reading; not reproduced. | reproduced or ruled out; the outer frame shows its own value or `<not live here>` | open |
 
 `overrust.lock` written whole (`9207c96e`), which is not in rc.7, has had its
 macOS run: CI run 51179112878 on `2379f499`, 2,429 passed on macOS and Linux,
