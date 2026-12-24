@@ -265,7 +265,7 @@ impl<'a> Lowerer<'a> {
                 let locals = self.locals.len();
                 let calls = self.sub_calls.len();
                 let rules = self.rules.len();
-                let vis = (self.vis.len(), self.vis_at.len());
+                let vis = (self.vis.len(), self.vis_at.len(), self.vis_writes.len());
                 self.lower_test(item);
                 // Checked, not kept.
                 self.rules.truncate(rules);
@@ -276,6 +276,7 @@ impl<'a> Lowerer<'a> {
                 self.vis.truncate(vis.0);
                 self.vis_at.truncate(vis.1);
                 self.vis_owner.truncate(vis.1);
+                self.vis_writes.truncate(vis.2);
             }
             return;
         };

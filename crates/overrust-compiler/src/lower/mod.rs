@@ -369,6 +369,8 @@ pub struct Lowerer<'a> {
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
     /// [`Visibility::at_owner`].
     pub(crate) vis_owner: Vec<u32>,
+    /// [`Visibility::writes`] so far.
+    pub(crate) vis_writes: Vec<(Src, u32)>,
 
     // ---- per-body state
     pub locals: Vec<Local>,
@@ -606,6 +608,8 @@ pub struct Visibility {
     pub at: Vec<(Src, Option<u32>, u32)>,
     /// Per entry of `at`: the body (an owner of locals) it is in.
     pub at_owner: Vec<u32>,
+    /// The locals each statement writes: its origin, and the local.
+    pub writes: Vec<(Src, u32)>,
     pub agg_binds: Vec<AggBind>,
     /// Per node: its type's name, its enum, and for a struct its leaves'
     /// names (`centre`, `pos.x`) and types.
@@ -921,6 +925,7 @@ fn lower_by(
         vis_saved: Vec::new(),
         vis_at: Vec::new(),
         vis_owner: Vec::new(),
+        vis_writes: Vec::new(),
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
@@ -1365,7 +1370,12 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             match self.b.get(id) {
-                Expr::Global(v) | Expr::VarRef(_, v) => self.touch_virtual(*v),
+                Expr::Global(v) => self.touch_virtual(*v),
+                Expr::VarRef(_, v) => {
+                    let v = *v;
+                    self.note_write(s, v);
+                    self.touch_virtual(v);
+                }
                 Expr::Player(p, v) => {
                     let (p, v) = (*p, *v);
                     stack.push(p);
@@ -1374,6 +1384,17 @@ impl<'a> Lowerer<'a> {
                 Expr::Value(_, args) => stack.extend(args.iter().copied()),
                 _ => {}
             }
+        }
+        if let Stmt::For { var, .. } = s {
+            self.note_write(s, *var);
+        }
+    }
+
+    /// `s` writes `v`: noted for the debugger when it is a local.
+    fn note_write(&mut self, s: &Stmt, v: VarIdx) {
+        if self.debug_info && v.0 >= VIRTUAL_BASE {
+            self.vis_writes
+                .push((s.src(), u32::from(v.0 - VIRTUAL_BASE)));
         }
     }
 
@@ -1658,6 +1679,7 @@ impl<'a> Lowerer<'a> {
             nodes: std::mem::take(&mut self.vis),
             at: std::mem::take(&mut self.vis_at),
             at_owner: std::mem::take(&mut self.vis_owner),
+            writes: std::mem::take(&mut self.vis_writes),
             agg_binds: std::mem::take(&mut self.agg_binds),
             type_names,
             type_enums,

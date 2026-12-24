@@ -13,6 +13,7 @@ pub mod condorder;
 mod constforms;
 mod control;
 pub mod debuginfo;
+mod debugwrites;
 pub mod decompile;
 pub mod defaults;
 mod demorgan;

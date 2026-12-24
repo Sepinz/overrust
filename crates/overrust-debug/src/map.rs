@@ -12,7 +12,7 @@ use overrust_compiler::debuginfo::DebugInfo;
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_syntax::SourceMap;
 use overrust_workshop::Program;
-use overrust_workshop::sim::debug::{ActionList, EntryKind, layout};
+use overrust_workshop::sim::debug::{ActionList, EntryKind, VarRef, layout};
 use std::collections::{HashMap, HashSet};
 
 /// An action on a line: its list, its entry, and the index of the line's
@@ -179,6 +179,29 @@ impl DebugMap {
 
     pub fn chain_of(&self, id: u32) -> &[Loc] {
         self.chains.get(id as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// The variable the action at `(list, entry)` writes and its origin. A
+    /// player variable is taken for the event player's, as a local's is.
+    pub fn writes(
+        &self,
+        (list, entry): (usize, usize),
+        player: Option<u8>,
+    ) -> Option<(VarRef, u32)> {
+        let (global, slot) = (*self.lists.get(list)?.writes.get(entry)?)?;
+        let var = if global {
+            VarRef::Global(slot)
+        } else {
+            VarRef::Player(player?, slot)
+        };
+        // A statement moved into an `_outline` has one copy's origin: it says
+        // nothing of the others (C7-6).
+        let rule = &self.rules[self.lists[list].rule];
+        let origin = match self.chain(list, entry).first() {
+            Some(l) if !rule.starts_with("_outline") => l.origin,
+            _ => u32::MAX,
+        };
+        Some((var, origin))
     }
 
     pub fn kind(&self, list: usize, entry: usize) -> Option<EntryKind> {

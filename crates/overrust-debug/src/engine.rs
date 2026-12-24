@@ -539,6 +539,13 @@ pub struct Engine {
     changed: Option<(String, String, String, Option<String>)>,
     /// The action that ran last: what a watched variable was changed by.
     last_at: (usize, usize),
+    /// The origins of the actions that gave each variable the value it has:
+    /// the one that changed it last, and those that wrote the same since.
+    writers: HashMap<VarRef, Vec<u32>>,
+    /// What the action about to run will write, and its origin.
+    writing: Option<(VarRef, u32)>,
+    /// It changed the variable.
+    wrote_new: bool,
     /// Values set in the debugger: (action count, variable, expression).
     edits: Vec<(u64, VarRef, Option<u32>, String)>,
     mode: Mode,
@@ -597,6 +604,9 @@ impl Engine {
             watches: Vec::new(),
             changed: None,
             last_at: (0, 0),
+            writers: HashMap::new(),
+            writing: None,
+            wrote_new: false,
             edits: Vec::new(),
             mode: Mode::Run,
             threads: HashMap::new(),
@@ -642,6 +652,8 @@ impl Engine {
             // A pause asked for before a restart does not carry over.
             self.pause.store(false, Ordering::Relaxed);
             self.threads.clear();
+            self.writers.clear();
+            self.writing = None;
             self.prev.clear();
             self.changed = None;
             // A replay counts breakpoint hits again from the start, so hit
@@ -911,13 +923,8 @@ impl Engine {
     fn logical(&self, frames: &[(usize, usize)]) -> Vec<LFrame> {
         let map = &self.launch.map;
         let mut out = Vec::new();
-        let n = frames.len();
-        for (k, &(list, pc)) in frames.iter().enumerate() {
-            let _ = k;
-            // An outer frame points past its call.
-            let len = map.lists.get(list).map_or(0, |l| l.srcs.len());
-            let entry = if k + 1 < n { pc.saturating_sub(1) } else { pc };
-            let entry = entry.min(len.saturating_sub(1));
+        for k in 0..frames.len() {
+            let (list, entry) = self.entry_of(frames, k);
             let chain = map.chain(list, entry);
             if chain.is_empty() {
                 out.push(LFrame { loc: None });
@@ -2013,12 +2020,19 @@ impl Engine {
         }
         let origin = loc.origin as usize;
         let placed = self.placed(p, thread, &frames, frame);
+        let writer = |scope, slot| {
+            let var = match scope {
+                VarScope::Global => VarRef::Global(slot),
+                VarScope::Player => VarRef::Player(thread.2?, slot),
+            };
+            self.writers.get(&var).map(Vec::as_slice)
+        };
         debug
             .in_scope(origin)
             .into_iter()
             .filter(|b| b.decl.is_some())
             .map(|b| {
-                let v = debug.at(origin, &b.value);
+                let v = debug.at(origin, &writer, &b.value);
                 let v = match placed {
                     Some(pl) => {
                         let i = debug.bindings.iter().position(|x| std::ptr::eq(x, b));
@@ -2063,16 +2077,26 @@ impl Engine {
             .flatten()
     }
 
+    /// The action physical frame `k` is at: an outer frame points past its
+    /// call.
+    fn entry_of(&self, frames: &[(usize, usize)], k: usize) -> (usize, usize) {
+        let (list, pc) = frames[k];
+        let len = self.launch.map.lists.get(list).map_or(0, |l| l.srcs.len());
+        let entry = if k + 1 < frames.len() {
+            pc.saturating_sub(1)
+        } else {
+            pc
+        };
+        (list, entry.min(len.saturating_sub(1)))
+    }
+
     /// The physical frame (index into the simulator's frames) a logical
     /// frame belongs to: [`Engine::logical`] in reverse.
     fn physical(&self, frames: &[(usize, usize)], logical: usize) -> Option<usize> {
         let map = &self.launch.map;
-        let n = frames.len();
         let mut end = 0;
-        for (k, &(list, pc)) in frames.iter().enumerate() {
-            let len = map.lists.get(list).map_or(0, |l| l.srcs.len());
-            let entry = if k + 1 < n { pc.saturating_sub(1) } else { pc };
-            let entry = entry.min(len.saturating_sub(1));
+        for k in 0..frames.len() {
+            let (list, entry) = self.entry_of(frames, k);
             end += map.chain(list, entry).len().max(1);
             if logical < end {
                 return Some(k);
@@ -2781,6 +2805,18 @@ impl Observer for Engine {
             self.record(&t, TState::Running);
         }
         self.last_at = p.at();
+        // The action before this one has run.
+        if let Some((var, origin)) = self.writing.take() {
+            let by = self.writers.entry(var).or_default();
+            if self.wrote_new {
+                by.clear();
+            }
+            if !by.contains(&origin) {
+                by.push(origin);
+            }
+        }
+        self.writing = self.launch.map.writes(self.last_at, key.2);
+        self.wrote_new = false;
         match self.decide(p) {
             Some(r) => self.stop(p, r),
             None if self.rerun.is_some() => Control::Halt,
@@ -2789,6 +2825,7 @@ impl Observer for Engine {
     }
 
     fn wrote(&mut self, var: VarRef, old: &Value, new: &Value) {
+        self.wrote_new |= self.writing.is_some_and(|(v, _)| v == var);
         if self.watches.is_empty() || matches!(self.mode, Mode::To { .. } | Mode::Find { .. }) {
             return;
         }
