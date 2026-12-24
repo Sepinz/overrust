@@ -56,6 +56,10 @@ pub struct DebugInfo {
     /// An outer frame suspended at such a call keeps those values on the
     /// stack, not in their variables.
     pub spills: Vec<DebugSpill>,
+    /// By origin: the body (an owner of locals) it is in.
+    pub(crate) bodies: Vec<u32>,
+    /// What each statement writes (`debugwrites.rs`).
+    pub(crate) writes: FxHashMap<(u32, bool, u16), Vec<(u32, u32)>>,
 }
 
 /// A call back into its own recursion cycle that saves values (A3):
@@ -229,9 +233,11 @@ pub(crate) fn build(
         .collect();
     let mut visible = vec![None; origins];
     let mut pos = vec![(0, 0); origins];
-    for &(src, top, at) in &vis.at {
+    let mut bodies = vec![0; origins];
+    for (&(src, top, at), &owner) in vis.at.iter().zip(&vis.at_owner) {
         if let Some(k) = src.index().filter(|&k| k < origins) {
             visible[k] = top;
+            bodies[k] = owner;
             // A statement lowered more than once (a loop's condition):
             // a local is live there only if live at each.
             pos[k] = match pos[k] {
@@ -244,6 +250,8 @@ pub(crate) fn build(
         bindings,
         visible,
         pos,
+        bodies,
+        writes: crate::debugwrites::writes(l, prog),
         enums: vis.enums.clone(),
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),
@@ -731,20 +739,35 @@ impl DebugInfo {
 
     /// A binding's value as seen at an origin: a local's variable where
     /// the local is live, [`DebugValue::NotLive`] where the variable may
-    /// hold another local's value.
-    pub fn at(&self, origin: usize, v: &DebugValue) -> DebugValue {
+    /// hold another local's value: by position, and by `writers`, the
+    /// origins of the actions that gave a variable the value it has, where
+    /// known. A stop may come after code that is later in the body: at the
+    /// head of a loop, at the end of a block, in a call inlined into the
+    /// statement.
+    pub fn at<'w>(
+        &self,
+        origin: usize,
+        writers: &dyn Fn(VarScope, u16) -> Option<&'w [u32]>,
+        v: &DebugValue,
+    ) -> DebugValue {
+        let live = |(scope, slot): (VarScope, u16), start: u32, end: u32| {
+            let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
+            (lo == 0 || (start < lo && hi <= end))
+                && !writers(scope, slot).is_some_and(|w| {
+                    let taken = |&w| self.taken(origin, w, (scope, slot), start, end);
+                    !w.is_empty() && w.iter().all(taken)
+                })
+        };
         match v {
             DebugValue::Local(scope, slot, start, end) => {
-                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
-                if lo == 0 || (*start < lo && hi <= *end) {
+                if live((*scope, *slot), *start, *end) {
                     DebugValue::Var(*scope, *slot)
                 } else {
                     DebugValue::NotLive
                 }
             }
             DebugValue::LocalElement(scope, slot, k, start, end) => {
-                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
-                if lo == 0 || (*start < lo && hi <= *end) {
+                if live((*scope, *slot), *start, *end) {
                     DebugValue::Element(*scope, *slot, *k)
                 } else {
                     DebugValue::NotLive
@@ -753,11 +776,34 @@ impl DebugInfo {
             DebugValue::Struct(fields) => DebugValue::Struct(
                 fields
                     .iter()
-                    .map(|(n, t, f)| (n.clone(), t.clone(), self.at(origin, f)))
+                    .map(|(n, t, f)| (n.clone(), t.clone(), self.at(origin, writers, f)))
                     .collect(),
             ),
             v => v.clone(),
         }
+    }
+
+    /// Did the statement at origin `writer` give `var` to a later local than
+    /// the one live at `(start, end]`, in the body `origin` is in? `false`
+    /// when that is not known. The later one may start in the statement that
+    /// reads the first one last.
+    fn taken(
+        &self,
+        origin: usize,
+        writer: u32,
+        var: (VarScope, u16),
+        start: u32,
+        end: u32,
+    ) -> bool {
+        let Some(&body) = self.bodies.get(origin) else {
+            return false;
+        };
+        self.writes
+            .get(&(writer, var.0 == VarScope::Global, var.1))
+            .is_some_and(|w| {
+                w.iter()
+                    .all(|&(owner, from)| owner == body && from > start && from + 1 >= end)
+            })
     }
 
     /// The rule or function a source position is in.

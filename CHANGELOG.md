@@ -648,6 +648,18 @@ version may change the language.
   help of W0106, for a subroutine that player and global rules run, said to
   mark it so; it now says to give the global rules one of their own.
 
+### Fixed: debugger
+
+* **Fixed: the debugger could show a local with another local's value.** A
+  local that is not needed any more gives its Workshop variable to a later
+  one. A local that had ended was shown with that one's value where the
+  source comes before the change but runs after it: in a caller's frame
+  during and after an inlined call, at the head and first lines of a loop
+  from its second pass on, and at a watchpoint that stops on the `End` of an
+  `if`. `--no-opt` did the same. The debugger now follows which statement
+  wrote each variable last, and shows such a local as `not live here`.
+  Compiled programs do not change.
+
 ### Fixed: refused at import
 
 * **`check` and `compile` refuse two things the game refuses at import.**

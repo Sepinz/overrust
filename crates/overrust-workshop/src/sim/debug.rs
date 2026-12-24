@@ -418,6 +418,9 @@ pub struct ActionList {
     pub srcs: Vec<Src>,
     /// Each entry's kind: what [`Paused::current`] names it.
     pub kinds: Vec<EntryKind>,
+    /// The variable each entry writes (`true`: global): `Set`, `Modify`, the
+    /// head and the `End` of a `For`. The player of a player variable is not told.
+    pub writes: Vec<Option<(bool, u16)>>,
 }
 
 /// What an entry of an action list is, as far as stepping cares.
@@ -470,10 +473,27 @@ pub fn layout(prog: &Program) -> Vec<ActionList> {
                 | Ins::Disabled => EntryKind::Jump,
             })
             .collect();
+        let counter = |head: &Ins<'_>| match *head {
+            Ins::For { player, var, .. } => Some((player.is_none(), var.0)),
+            _ => None,
+        };
+        let writes = code
+            .iter()
+            .map(|ins| match *ins {
+                Ins::Act { args, .. } => args.iter().find_map(|&x| match *prog.expr(x) {
+                    Expr::VarRef(scope, v) => Some((scope == crate::ir::VarScope::Global, v.0)),
+                    _ => None,
+                }),
+                Ins::For { .. } => counter(ins),
+                Ins::End { back: Some(k) } => counter(&code[k]),
+                _ => None,
+            })
+            .collect();
         out.push(ActionList {
             rule: ri,
             srcs,
             kinds,
+            writes,
         });
     }
     out
