@@ -660,9 +660,12 @@ version may change the language.
   same. The debugger now follows which statement wrote each variable last,
   and shows such a local as `not live here`. Still open: code that
   `--goal size` shares between places (`_outline`) is shown as one of them,
-  a function that calls itself can show an inner call's value, and a local
-  whose assignment the optimizer dropped can show an earlier local's.
-  Compiled programs do not change.
+  and a local whose assignment the optimizer dropped can show an earlier
+  local's. Compiled programs do not change.
+* **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
+  call's value that was saved for after the inner call was shown wrong when
+  that was not the first call of the body. A local or parameter that nothing
+  reads after the call showed the inner call's value; it is `not live here`.
 
 ### Fixed: refused at import
 

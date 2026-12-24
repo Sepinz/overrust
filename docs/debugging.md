@@ -124,7 +124,15 @@ assignment until another local takes its variable (until its last use,
 for a variable that other rules share between their waits). A local the
 compiler reads in another variable (`let t = g;`, or a parameter given
 `g`) shows until that variable may change. Elsewhere it shows as
-`<not live here>`, never as another value.
+`<not live here>`. Two cases can still show another value: with
+`--goal size`, code the compiler shares between places is shown as one of
+them, and a local whose assignment the optimizer dropped can show the value
+of an earlier one (`--no-opt` shows both right).
+
+Two runs of one `#[subroutine]` that overlap (it waits, and another rule
+calls it meanwhile) share its variables, in the game too. Each then shows
+the value the variable holds, which is what the code will read, even when
+the other run wrote it (W0109 and W0110 warn about this).
 
 In recursion, a subroutine that calls back into itself (or into a
 function that calls it) saves the values it still needs on a stack
@@ -132,7 +140,8 @@ before the call, and restores them after it. The callee reuses the
 caller's variables. So each caller's frame shows its saved values from
 the stack, read from the top down, one frame at a time. In
 `n * fact(n - 1)` the call saves a copy of `n` the expression made, and
-the frame shows it as `n`. Its other locals, and values the call saved
+the frame shows it as `n`. Its other locals and parameters, which nothing reads after the
+call, and values the call saved
 only as part of a larger expression (`(n * 2) * fact(n - 1)`), show as
 `<not live here>`. A saved value can be read and used
 in expressions, but not set. A frame stopped while saving or

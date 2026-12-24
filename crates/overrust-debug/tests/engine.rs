@@ -2260,3 +2260,166 @@ rule \"r\" {
         }
     }
 }
+
+/// The values a recursive call saves are found when it is not the first
+/// call of its body.
+#[test]
+fn a_second_call_of_the_body_finds_its_saved_values() {
+    let src = "\
+global gb: Number = 0;
+global gc: Number = 0;
+#[subroutine]
+fn helper(m: Number) {
+    gb += m;
+    gb += 1;
+}
+#[subroutine]
+fn rec(n: Number) {
+    helper(n);
+    if n > 0 {
+        rec(n - 1);
+        gc += n;
+    }
+    gb += 1; // here
+}
+rule \"r\" {
+    rec(2);
+}
+";
+    let line = src.lines().position(|l| l.ends_with("// here")).unwrap() as u32 + 1;
+    for target in calling_builds() {
+        let mut d = start(src, target, &[line]);
+        let s = d.stop().expect("in the innermost call");
+        let n = |frame| {
+            named(&d.scope_of(s.thread, frame, "Locals"), "n")
+                .value
+                .clone()
+        };
+        assert_eq!([n(0), n(1), n(2)], ["0", "1", "2"]);
+    }
+}
+
+/// A value a recursive call does not save, as nothing reads it after the
+/// call, is not shown with an inner call's: not in the outer frame during
+/// the call, and not in the frame itself after it.
+#[test]
+fn a_value_not_saved_is_not_an_inner_calls() {
+    let src = "\
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) {
+    let v = 100 * n;
+    gb = v;
+    gb += v; // first
+    if n > 0 {
+        rec(n - 1);
+    }
+    gb += 1; // last
+}
+rule \"r\" {
+    rec(1);
+}
+";
+    let line = |mark: &str| src.lines().position(|l| l.ends_with(mark)).unwrap() as u32 + 1;
+    for target in calling_builds() {
+        let mut d = start(src, target, &["// first", "// last"].map(line));
+        let show = |d: &Driver, s: &Stopped, frame, name: &str| {
+            named(&d.scope_of(s.thread, frame, "Locals"), name)
+                .value
+                .clone()
+        };
+        let s = d.stop().expect("outer, first line");
+        assert_eq!(show(&d, &s, 0, "n"), "1");
+        assert_eq!(show(&d, &s, 0, "v"), "100");
+        let s = d.go(Resume::Continue).expect("inner, first line");
+        assert_eq!(show(&d, &s, 0, "n"), "0");
+        assert_eq!(show(&d, &s, 0, "v"), "0");
+        assert!(show(&d, &s, 1, "n").contains("not live"));
+        assert!(show(&d, &s, 1, "v").contains("not live"));
+        let s = d.go(Resume::Continue).expect("inner, last line");
+        assert_eq!(show(&d, &s, 0, "n"), "0");
+        let s = d.go(Resume::Continue).expect("outer, last line");
+        assert!(show(&d, &s, 0, "n").contains("not live"));
+        assert!(show(&d, &s, 0, "v").contains("not live"));
+    }
+}
+
+/// Two rules that run one `#[subroutine]` at a time share its variables: a
+/// run shows what it will read, which may be the other run's.
+#[test]
+fn overlapping_runs_show_the_shared_value() {
+    let src = "\
+global gb: Number = 0;
+#[subroutine(global)]
+fn work(n: Number) {
+    let own = n * 3;
+    wait(0.1);
+    gb += own + n;
+    gb += own;
+}
+rule \"r1\" {
+    work(4);
+}
+rule \"r2\" {
+    wait(0.05);
+    work(9);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        let s = d.stop().expect("the first run, after its wait");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "n").value, "9");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "own").value, "27");
+    }
+}
+
+/// Two recursive calls in one expression, and one in another's argument:
+/// each frame shows its own parameter.
+#[test]
+fn calls_in_one_statement_keep_their_parameters() {
+    for call in ["rec(n - 1) + rec(n - 2)", "rec(rec(n - 1) - 3)"] {
+        let src = format!(
+            "\
+global gb: Number = 0;
+#[subroutine]
+fn rec(n: Number) -> Number {{
+    gb += n;
+    if n <= 0 {{
+        return 1;
+    }}
+    let sum = {call} + n;
+    gb += sum + n;
+    return sum + n - n;
+}}
+rule \"r\" {{
+    gb = rec(2);
+}}
+"
+        );
+        for target in calling_builds() {
+            let mut d = start(&src, target, &[4]);
+            let mut stops = 0;
+            while let Some(s) = d.stop() {
+                stops += 1;
+                let depth = frames(&d, s.thread) - 1;
+                let shown = |k| named(&d.scope_of(s.thread, k, "Locals"), "n").value.clone();
+                assert_eq!(shown(depth - 1), "2", "{call}: the first call");
+                if depth > 2 {
+                    assert_eq!(shown(1), "1", "{call}: the second");
+                }
+                d.s.resume(Resume::Continue);
+                if stops > 20 {
+                    break;
+                }
+            }
+            assert!(stops > 3, "{call}: {stops}");
+        }
+    }
+}
+
+fn frames(d: &Driver, thread: u32) -> usize {
+    match d.s.query(Query::Stack { thread }) {
+        Reply::Stack(f) => f.len(),
+        r => panic!("{r:?}"),
+    }
+}

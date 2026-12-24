@@ -14,7 +14,7 @@
 //! during a replay.
 
 use crate::expr::{self, Resolve, Seg};
-use crate::map::{DebugMap, Loc};
+use crate::map::{DebugMap, Hand, Loc};
 use overrust_compiler::debuginfo::{DebugStructVar, DebugTy, DebugValue};
 use overrust_workshop::Program;
 use overrust_workshop::VarScope;
@@ -39,6 +39,15 @@ const POLL_EVERY: u64 = 4096;
 /// Identifies a thread: rule (or `None` for a started subroutine), the
 /// action list it started in, and its event player.
 pub type ThreadKey = (Option<usize>, usize, Option<u8>);
+
+/// An action that wrote a variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Writer {
+    origin: u32,
+    /// Whose value it is: the thread, and how many calls deep. `None`: a
+    /// started thread's.
+    call: Option<(ThreadKey, usize)>,
+}
 
 // ------------------------------------------------------------------ API
 
@@ -541,9 +550,9 @@ pub struct Engine {
     last_at: (usize, usize),
     /// The origins of the actions that gave each variable the value it has:
     /// the one that changed it last, and those that wrote the same since.
-    writers: HashMap<VarRef, Vec<u32>>,
-    /// What the action about to run will write, and its origin.
-    writing: Option<(VarRef, u32)>,
+    writers: HashMap<VarRef, Vec<Writer>>,
+    /// What the action about to run will write.
+    writing: Option<(VarRef, Writer)>,
     /// It changed the variable.
     wrote_new: bool,
     /// Values set in the debugger: (action count, variable, expression).
@@ -2020,12 +2029,26 @@ impl Engine {
         }
         let origin = loc.origin as usize;
         let placed = self.placed(p, thread, &frames, frame);
+        let depth = |k: usize| self.launch.map.depth(&frames[..=k]);
+        let call = self.physical(&frames, frame).map(|k| (thread, depth(k)));
         let writer = |scope, slot| {
             let var = match scope {
                 VarScope::Global => VarRef::Global(slot),
-                VarScope::Player => VarRef::Player(thread.2?, slot),
+                VarScope::Player => match thread.2 {
+                    Some(p) => VarRef::Player(p, slot),
+                    None => return Vec::new(),
+                },
             };
-            self.writers.get(&var).map(Vec::as_slice)
+            let of = self.writers.get(&var).map_or(&[][..], Vec::as_slice);
+            of.iter()
+                .map(|w| {
+                    // Another thread's is not another call's: runs that
+                    // overlap share the variable, and read what it holds.
+                    let other = w.call.zip(call);
+                    let other = other.is_some_and(|(x, y)| x.0 == y.0 && x.1 != y.1);
+                    (w.origin, other)
+                })
+                .collect()
         };
         debug
             .in_scope(origin)
@@ -2806,16 +2829,25 @@ impl Observer for Engine {
         }
         self.last_at = p.at();
         // The action before this one has run.
-        if let Some((var, origin)) = self.writing.take() {
+        if let Some((var, writer)) = self.writing.take() {
             let by = self.writers.entry(var).or_default();
             if self.wrote_new {
                 by.clear();
             }
-            if !by.contains(&origin) {
-                by.push(origin);
+            if !by.contains(&writer) {
+                by.push(writer);
             }
         }
-        self.writing = self.launch.map.writes(self.last_at, key.2);
+        let map = &self.launch.map;
+        self.writing = map.writes(self.last_at, key.2).map(|(var, origin)| {
+            let depth = map.depth(t.frames);
+            let call = match map.hand(self.last_at) {
+                Hand::Own => Some((key, depth)),
+                Hand::Call => Some((key, depth + 1)),
+                Hand::Start => None,
+            };
+            (var, Writer { origin, call })
+        });
         self.wrote_new = false;
         match self.decide(p) {
             Some(r) => self.stop(p, r),
