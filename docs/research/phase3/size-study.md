@@ -831,7 +831,7 @@ runs of `f1a.ow` ..., `r17`, `r18`, `r15` runs of 2026-12-13):
 | `Wait` time | True | 2b F1a |
 | `Skip` count, `Skip If` count | True | 2f F1e |
 | `Vector` y | False | 2c F1b |
-| `Random Integer` min, max | False, True | 2d F1c |
+| `Random Integer` min, max (not written since 2026-12-24) | False, True | 2d F1c |
 | `Value In Array` index | False, True | 2e F1d |
 | `Create HUD Text` sort order | True | 2h F1g |
 | `Set` and `Modify Global Variable At Index` index | False, True | 2l F4a, 2m F4b |
@@ -844,7 +844,9 @@ runs of `f1a.ow` ..., `r17`, `r18`, `r15` runs of 2026-12-13):
 
 Choices where the readings left room: `Vector` is y and False only (x, z and
 True were not read, and no reading shows that the three components convert
-alike); `Random Integer` is `(False, True)` as read, one value per slot; a
+alike); `Random Integer` was `(False, True)` as read, one value per slot,
+until 2026-12-24: the draws were counted by `==`, which a drawn Bool passes
+too; a
 row of two slots is rewritten only when both are literals and their pair was
 read (`String Slice(s, 0, 0)` stays). A table-driven test over the whole
 catalog (`constforms::tests`) tries every callee with a Number slot at 0 and
@@ -858,6 +860,13 @@ and the stop are proven to hold numbers, as they did in E01). E01 also read x an
 and True, and y as True, but used the components in arithmetic only: whether
 such a component is stored as a number, or as a False that orders differently,
 is open until E15, so they are not written (`read_slots::READ_IN_ARITHMETIC`).
+
+*2026-12-24:* E15 (2026-12-23, game 2.26.0.1) read a True or a False as one
+component of a `Vector`, and the control variable after a step of True, as
+numbers that order as numbers. Not read: a Null, two Bools in one vector, a Bool
+as the start or stop of a `For`, a step of False, `For Player Variable`. The
+list is unchanged. The forms on it are now written at every goal
+(`short-numbers`), not under `--goal size` alone.
 The table above and 10.6 are as of the study.
 
 ### 10.3 Elements (`overrust stats`, `--goal size`)

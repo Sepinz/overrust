@@ -2,6 +2,10 @@
 //! file (or, for `*.err.ovr`, produces the diagnostics in `.err`).
 //! Run with `BLESS=1` to update expectations.
 
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::diag::{RenderOptions, render};
 use std::path::Path;
@@ -75,6 +79,8 @@ fn golden_cases() {
 /// The in-game verification mode (`verify/`) compiles with one warning,
 /// W0115, and the checked-in `.ow` files are up to date (with and without
 /// settings).
+/// It predicts its own element count, so it follows the compiler; the other
+/// modes here stay the pastes that were read in game, their numbers kept.
 #[test]
 fn verification_mode_is_up_to_date() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
@@ -97,7 +103,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("omit-end.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("omit-end.ovr", &src, Options::default());
+    let (c, _) = compile_str("omit-end.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "omit-end.ovr has diagnostics");
     let out = c.output.expect("omit-end.ovr compiles");
     assert!(
@@ -109,7 +115,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("events.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("events.ovr", &src, Options::default());
+    let (c, _) = compile_str("events.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "events.ovr has diagnostics");
     check(
         &dir.join("events.ow"),
@@ -120,7 +126,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("calls.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("calls.ovr", &src, Options::default());
+    let (c, _) = compile_str("calls.ovr", &src, keeping_numbers());
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["W0109"], "calls.ovr diagnostics");
     check(
@@ -132,7 +138,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("limits.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("limits.ovr", &src, Options::default());
+    let (c, _) = compile_str("limits.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "limits.ovr: {:?}", c.diags.list);
     check(
         &dir.join("limits.ow"),
@@ -143,7 +149,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("entities.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("entities.ovr", &src, Options::default());
+    let (c, _) = compile_str("entities.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "entities.ovr: {:?}", c.diags.list);
     check(
         &dir.join("entities.ow"),
@@ -155,7 +161,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("hud-std.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (c, _) = compile_str("hud-std.ovr", &src, Options::default());
+    let (c, _) = compile_str("hud-std.ovr", &src, keeping_numbers());
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["W0107"], "hud-std.ovr diagnostics");
     check(
@@ -192,7 +198,8 @@ fn verification_mode_is_up_to_date() {
     let opts = Options {
         passes: overrust_compiler::passes::Passes::default()
             .without("living-players")
-            .without("loop-builtins"),
+            .without("loop-builtins")
+            .without("short-numbers"),
         ..Options::default()
     };
     let (c, _) = compile_str("v09.ovr", &src, opts);

@@ -15,16 +15,12 @@
 //! what leaving the move out would have cost. A higher exchange rate and
 //! `--goal speed` always simulate.
 
-#[path = "common/steps.rs"]
-mod steps;
-
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::simulate;
-use steps::with_long_steps;
 
 const TICKS: u32 = 120;
 
@@ -152,7 +148,7 @@ fn a_cold_loop_in_a_large_program_stays_unmoved() {
     let (out, elements) = compile(&src, Goal::Balanced);
     assert!(elements > 200, "{elements}");
     assert!(!out.contains("_hoist"), "{out}");
-    let (size, size_elements) = with_long_steps(compile(&src, Goal::Size));
+    let (size, size_elements) = compile(&src, Goal::Size);
     assert_eq!(out, size);
     assert_eq!(elements, size_elements);
 }
@@ -174,7 +170,7 @@ fn hot_loops_in_large_programs_are_still_decided_by_simulating() {
         let (out, elements) = compile(&src, Goal::Balanced);
         assert!(elements > 2000, "{name}: {elements}");
         assert!(out.contains("Global._hoist"), "{name}: not hoisted");
-        let (size, size_elements) = with_long_steps(compile(&src, Goal::Size));
+        let (size, size_elements) = compile(&src, Goal::Size);
         assert!(
             work(&out) < work(&size) * saved,
             "{name}: {} against {} with the move left out",

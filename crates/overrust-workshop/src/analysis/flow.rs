@@ -6,7 +6,7 @@
 //! where the interpreter sends them. Node `n` (the list's length) is the
 //! end of the list.
 
-use super::facts::Acts;
+use super::facts::{Acts, number};
 use crate::ir::{Expr, ExprId, Program};
 use crate::sim::Value;
 use crate::sim::exec::Ins;
@@ -97,17 +97,19 @@ impl Graph {
                 } => {
                     // The head runs once, on entry (the `End` goes back past
                     // it): a constant range that is not empty always enters.
-                    let (enters, no_turn) =
-                        match (num(Some(&start)), num(Some(&stop)), num(Some(&step))) {
-                            // A step of 0 counts up (check F1, 2026-12-01).
-                            // With nothing to count it has no turn: an edge
-                            // in would let its `End` make an endless cycle.
-                            (Some(a), Some(b), Some(k)) => (
-                                (k >= 0.0 && a < b) || (k < 0.0 && a > b),
-                                k == 0.0 && a >= b,
-                            ),
-                            _ => (false, false),
-                        };
+                    // A step of True is 1 (E01 L1; `short-numbers` writes it).
+                    // No other Bool, and no Null, was read in a `For`.
+                    let by = num(Some(&step)).or_else(|| number(p, step).filter(|&k| k == 1.0));
+                    let (enters, no_turn) = match (num(Some(&start)), num(Some(&stop)), by) {
+                        // A step of 0 counts up (check F1, 2026-12-01).
+                        // With nothing to count it has no turn: an edge
+                        // in would let its `End` make an endless cycle.
+                        (Some(a), Some(b), Some(k)) => (
+                            (k >= 0.0 && a < b) || (k < 0.0 && a > b),
+                            k == 0.0 && a >= b,
+                        ),
+                        _ => (false, false),
+                    };
                     if !no_turn {
                         s.push(next);
                     }

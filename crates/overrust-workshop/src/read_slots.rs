@@ -1,10 +1,10 @@
 //! The `Number` slots that were read in game with a `True` or a `False` in
 //! them, and with which values: the one list the simulator's coercion
-//! (`num.bool-argument`) and `--goal size`'s `const-forms` both follow.
+//! (`num.bool-argument`) and the compiler's `short-numbers` both follow.
 //!
 //! A row is a callee, the parameters read together and the tuples of values
-//! (`true` is 1, `false` is 0) the game was given there. `const-forms` under
-//! `--goal size` writes a 0 or 1 short only where every parameter of a row
+//! (`true` is 1, `false` is 0) the game was given there. `short-numbers`
+//! writes a 0 or 1 short only where every parameter of a row
 //! holds a literal and their values are one of its tuples; the simulator
 //! reads a Bool or Null in these parameters, and in those of
 //! [`READ_IN_ARITHMETIC`], as the number and nowhere else. Nothing else is
@@ -72,25 +72,14 @@ pub const READ: &[Read] = &[
     // form only, with numbers for its start and stop; the start is left out
     // (see above). The control variable held a number each time the step was
     // added: the compiler writes it only where that is proven, and the
-    // simulator lists any other as assumed.
+    // simulator lists any other as assumed. E15 L3 and L4 (2026-12-23, game
+    // 2.26.0.1 - 156318.1): after a step of True the variable orders as a
+    // number. Not read: a Bool as start or stop, a step of False.
     Read {
         ident: "for_global_var",
         params: &["step"],
         tuples: &[&[T]],
         run: "E01 L1",
-    },
-    // 2d, f1c.ow F1c: `Random Integer(False, True)` drew 0 and 1 only.
-    Read {
-        ident: "random_integer",
-        params: &["min"],
-        tuples: &[&[F]],
-        run: "2d F1c",
-    },
-    Read {
-        ident: "random_integer",
-        params: &["max"],
-        tuples: &[&[T]],
-        run: "2d F1c",
     },
     // 2e, f1d.ow F1d: `a[True]` was 20 and `a[False]` 10 of [10, 20, 30].
     Read {
@@ -188,15 +177,25 @@ pub const READ: &[Read] = &[
 ];
 
 /// Slots read in game where a component given as a Bool was used in
-/// arithmetic only. The simulator reads them as the number, which is what
+/// arithmetic, or a draw in `==`, only. The simulator reads them as the number, which is what
 /// was read; the compiler does not write them.
 ///
 /// E01 V1 to V5: `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`,
 /// `(2, 3, True)` and `(2, True, 3)`, each multiplied out of `X`, `Y` and `Z
 /// Component Of`, gave the sums of the numbers. A component still holding
 /// the Bool would give the same sums, and would then order differently (`False
-/// < 0` is True, `num.order-false`). Whether it does is experiment E15; a
-/// row moves to [`READ`] when it has been read as a number there.
+/// < 0` is True, `num.order-false`).
+///
+/// E15 (2026-12-23, game 2.26.0.1 - 156318.1) read that too: a component
+/// given as a True or a False ordered as the number 1 or 0, in x, y and z, one
+/// Bool in each vector. That a stored False would have ordered otherwise was
+/// read on an earlier build only (F1q, game 2.26.0.0). Not read: two Bools
+/// in one vector, and `Null`. The compiler still writes only the False y of
+/// [`READ`]; a row that moves there must keep to one Bool in a vector.
+///
+/// `Random Integer(False, True)` (2d, f1c.ow F1c) drew 0 and 1 only, counted
+/// by `== 0` and `== 1`, which a drawn False and True pass too: whether the
+/// draw is a number was not read, nor either bound beside another number.
 pub const READ_IN_ARITHMETIC: &[Read] = &[
     Read {
         ident: "vector",
@@ -215,6 +214,18 @@ pub const READ_IN_ARITHMETIC: &[Read] = &[
         params: &["z"],
         tuples: &[&[F], &[T]],
         run: "E01 V2, V4",
+    },
+    Read {
+        ident: "random_integer",
+        params: &["min"],
+        tuples: &[&[F]],
+        run: "2d F1c",
+    },
+    Read {
+        ident: "random_integer",
+        params: &["max"],
+        tuples: &[&[T]],
+        run: "2d F1c",
     },
 ];
 

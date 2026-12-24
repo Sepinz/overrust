@@ -138,8 +138,8 @@ fn op_flags(op: Op) -> u8 {
 }
 
 /// The number a `Number` slot reads from a literal: `True` is 1, `False` and
-/// `Null` are 0 (`num.bool-argument`; `--goal size` writes them for 1 and
-/// 0, and so does hand-written text). `None` for anything else.
+/// `Null` are 0 (`num.bool-argument`; `short-numbers` writes the first two
+/// for 1 and 0, and hand-written text has all three). `None` for anything else.
 pub(crate) fn number(p: &Program, e: ExprId) -> Option<f64> {
     match p.expr(e) {
         Expr::Num(n) => Some(*n),

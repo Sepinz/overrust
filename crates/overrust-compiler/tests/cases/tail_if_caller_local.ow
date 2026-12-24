@@ -403,7 +403,7 @@ rule("field array element and field")
 		Global._tmp0 = Array(4, 5);
 		Global._tmp1 = 0;
 		If(Global.c == 1);
-			Global._tmp0[0] = 9;
+			Global._tmp0[False] = 9;
 			Global._tmp1 = 7;
 			Global._tmp2 = 5;
 		Else;
@@ -424,11 +424,11 @@ rule("struct array")
 	{
 		Global._tmp0 = Array(0, 0);
 		If(Global.c == 1);
-			Global._tmp0[1] += 1;
+			Global._tmp0[True] += 1;
 			Global._tmp1 = 3;
 		Else;
 			Global._tmp1 = 0;
 		End;
-		Global.out = (Global._tmp1 * 100) + Global._tmp0[1];
+		Global.out = (Global._tmp1 * 100) + Global._tmp0[True];
 	}
 }

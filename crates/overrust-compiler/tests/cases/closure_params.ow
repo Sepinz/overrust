@@ -41,7 +41,7 @@ rule("Count")
 		Global._tmp0 = 0;
 		Global._tmp1 = 0;
 		Global._tmp2 = Global.scores;
-		For Global Variable(_tmp3, 0, Count Of(Global._tmp2), 1);
+		For Global Variable(_tmp3, 0, Count Of(Global._tmp2), True);
 			Global._tmp0 += Global._tmp2[Global._tmp3] * 3;
 			Global._tmp1 += 1;
 		End;

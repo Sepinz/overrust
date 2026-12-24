@@ -5,7 +5,11 @@
 //! simulator must show PASS in each row. The game's answers are pending
 //! (see verify/README.md, "Compressed array checks").
 
-use overrust_compiler::{Options, compile_program};
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
+use overrust_compiler::compile_program;
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
@@ -26,7 +30,7 @@ fn compiled() -> String {
     let mut load = |_: &Path| Err::<String, String>("compressed.opy includes nothing".into());
     let prog = overrust_compiler::overpy::compile(&mut sm, file, &path, &mut load, &mut d);
     assert!(d.list.is_empty(), "{:?}", d.list);
-    let c = compile_program(prog, Options::default());
+    let c = compile_program(prog, keeping_numbers());
     assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
     c.output.expect("compressed.opy compiles")
 }
@@ -44,7 +48,7 @@ fn the_paste_is_the_compiled_source() {
         on_disk.replace("\r\n", "\n"),
         want,
         "regenerate with `BLESS=1 cargo test -p overrust-compiler --test compressed_paste` \
-         (or `overrust compile verify/compressed.opy -o verify/compressed.ow`)"
+         (or `overrust compile --no-opt=short-numbers verify/compressed.opy -o verify/compressed.ow`)"
     );
 }
 

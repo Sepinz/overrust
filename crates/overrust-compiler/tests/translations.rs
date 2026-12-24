@@ -4,6 +4,10 @@
 //! one language; choosing one per player (`--per-player-language`) is
 //! tested in `translations_per_player.rs`.
 
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
 use overrust_compiler::po::Translation;
 use overrust_compiler::{Options, compile_str, overpy};
 use overrust_syntax::{Diagnostics, SourceMap};
@@ -336,14 +340,14 @@ fn language_codes_match_their_regions() {
 fn the_detection_probe_is_the_compiled_program() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
     let src = std::fs::read_to_string(dir.join("language-detect.ovr")).unwrap();
-    let c = compile_str("language-detect.ovr", &src, Options::default()).0;
+    let c = compile_str("language-detect.ovr", &src, keeping_numbers()).0;
     assert!(!c.diags.has_errors(), "{:?}", c.diags.list);
     let out = c.output.unwrap();
     let on_disk = std::fs::read_to_string(dir.join("language-detect.ow")).unwrap();
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         out.replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/language-detect.ovr -o verify/language-detect.ow`"
+        "regenerate with `overrust compile --no-opt=short-numbers verify/language-detect.ovr -o verify/language-detect.ow`"
     );
     // Each row's text is in its HUD, not computed first into a variable:
     // a HUD text is evaluated again for each viewer.

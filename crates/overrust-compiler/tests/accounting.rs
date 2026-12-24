@@ -421,8 +421,8 @@ fn row<'a>(
 
 #[test]
 fn a_called_function_and_its_rule_by_hand() {
-    // `Global.g += n` is 2 elements (the action, the number), and so are
-    // `Wait(1, Ignore Condition)` and `Global.g = 0`; the rule is 1.
+    // `Global.g += n` is 2 elements (the action, the number), and so is
+    // `Global.g = 0`; `Wait(True, Ignore Condition)` is 1, and the rule is 1.
     let r = rows(
         "global g: Number = 0;\nfn add(n: Number) { g += n; }\n\
          rule \"R\" { add(1); add(2); wait(1); g = 0; }\n",
@@ -431,8 +431,8 @@ fn a_called_function_and_its_rule_by_hand() {
     let add = row(&r, "add");
     assert_eq!((add.calls, add.own, add.total), (2, 2 + 2, 4));
     let rule = row(&r, "rule \"R\"");
-    assert_eq!((rule.own, rule.total), (1 + 2 + 2, 9));
-    assert_eq!((r.total, r.glue.total(), r.rows.len()), (9, 0, 2));
+    assert_eq!((rule.own, rule.total), (1 + 1 + 2, 8));
+    assert_eq!((r.total, r.glue.total(), r.rows.len()), (8, 0, 2));
 }
 
 #[test]
@@ -457,8 +457,8 @@ fn initial_values_are_their_own_row_and_the_header_is_glue() {
 fn outlined_code_is_a_row_with_its_callers() {
     // Three rules repeat `a = 1; b = 2; c = 3;` (6 elements). The size
     // goal makes it a subroutine: its header and 6 are the subroutine's;
-    // each rule keeps its header, the call (1), the wait (`Wait(True)`
-    // under that goal: 1 less than `Wait(1)`, so 1) and its own
+    // each rule keeps its header, the call (1), the wait (`Wait(True)`:
+    // 1 less than `Wait(1)`, so 1) and its own
     // assignment (2).
     let src = "global a: Number = 0;\nglobal b: Number = 0;\nglobal c: Number = 0;\n\
          rule \"one\" { a = 1; b = 2; c = 3; wait(1); a = 7; }\n\
@@ -485,7 +485,7 @@ fn outlined_code_is_a_row_with_its_callers() {
     // Without the size goal nothing is outlined and the rules hold it.
     let plain = rows(src, Goal::Balanced);
     assert!(plain.rows.iter().all(|x| x.kind != Kind::Outlined));
-    assert_eq!(row(&plain, "rule \"one\"").own, 1 + 6 + 2 + 2);
+    assert_eq!(row(&plain, "rule \"one\"").own, 1 + 6 + 1 + 2);
 }
 
 #[test]

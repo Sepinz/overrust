@@ -166,7 +166,7 @@ fn only_a_bare_sum_takes_two_elements_an_iteration() {
     ] {
         let one = ok(body);
         assert!(!one.contains("+ 1]"), "{one}");
-        assert!(one.contains(", 1);"), "{one}");
+        assert!(one.contains(", True);"), "{one}");
     }
 }
 

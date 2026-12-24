@@ -3,6 +3,10 @@
 //! made from the viewer's text language, read from the game's own strings
 //! (`overrust_compiler::viewer`, row 2j of the locale sitting).
 
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
 use overrust_compiler::po::Translation;
 use overrust_compiler::viewer::{PerPlayer, Tables};
 use overrust_compiler::{Options, compile_str, overpy};
@@ -69,7 +73,7 @@ fn a_hud_text_is_chosen_by_the_viewers_language() {
     let want = format!(
         "Create HUD Text(All Players(All Teams), ({FR_TEST}) ? Custom String(\"Bonjour, {{0}} !\", \
          Local Player) : (({DE_TEST}) ? Custom String(\"Hallo, {{0}}!\", Local Player) : \
-         Custom String(\"Hello, {{0}}!\", Local Player)), Null, Null, Left, 1,"
+         Custom String(\"Hello, {{0}}!\", Local Player)), Null, Null, Left, True,"
     );
     assert!(out.contains(&want), "{want}\n{out}");
 }
@@ -300,7 +304,7 @@ fn the_per_player_paste_is_the_compiled_program() {
     let src = std::fs::read_to_string(dir.join("translations.ovr")).unwrap();
     let opts = Options {
         per_player: Some(pp),
-        ..Options::default()
+        ..keeping_numbers()
     };
     let c = compile_str("translations.ovr", &src, opts).0;
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
@@ -314,7 +318,7 @@ fn the_per_player_paste_is_the_compiled_program() {
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         out.replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/translations.ovr --per-player-language{command} \
+        "regenerate with `overrust compile verify/translations.ovr --no-opt=short-numbers --per-player-language{command} \
          -q -o verify/translations.ow`"
     );
     // Rows L1 to L4 choose among the 12 tables where they are shown.

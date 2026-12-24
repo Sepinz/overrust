@@ -284,27 +284,32 @@ hoisting; each program sets its inputs to distinct values that are not
 zero and runs every rule, and a hoisted value computed wrongly is shown
 to change what `compare` sees), and the ranking in `src/lib.rs`.
 
-## `--goal size` writes the shorter forms (P1b steps 2 and 3)
+## The shorter forms (P1b steps 2 and 3)
 
-Besides outlining, `--goal size` runs two rewrites that each save elements
-and none of which changes what the program does (the other goals leave them
-off; `--experimental const-forms` and `skip-if` still turn them on under
-any goal). They run last, after outlining.
+Two rewrites each save elements and change nothing the program does. They
+run last, after outlining. `short-numbers` runs at every goal since
+2026-12-24 (`--goal size` alone before); `Skip If` runs under `--goal size`
+only. `--experimental const-forms` and `skip-if` still turn on the wide
+form of the first, and the second under any goal.
 
-* **Numbers in Number slots** (`const-forms`, read slots only). A literal 0
+* **Numbers in Number slots** (`short-numbers`, read slots only). A literal 0
   or 1 in a slot that was read in game with `False` or `True` in it is written
   short, one element less each: `Wait(1)` as `Wait(True)`, `Skip If(c, 1)`,
-  `Vector(x, 0, z)` as `Vector(x, False, z)` (the y component only: E01 read
-  the others, and a True, in arithmetic alone, which does not tell whether the
-  component is then a number or a False that orders below 0), `Random
-  Integer(0, 1)` as `(False, True)`, an index of `Value In Array` or of `Set` and
+  `Vector(x, 0, z)` as `Vector(x, False, z)` (the y component only: the
+  others, and a True, were read as numbers since, one Bool to a vector, E15,
+  and are not written yet; a vector whose x or z may be a Bool or a Null
+  keeps its 0: by its form, a variable that any write may store one in,
+  a player, or an element of an array, which past its end may be a Null,
+  `boolheld.rs`; a variable of a player who is not there is not
+  followed), an index of `Value In Array` or of `Set` and
   `Modify Global Variable At Index` and their player forms, the step 1 of a
   `For Global Variable` whose variable and stop are proven numbers (below),
   `Create HUD Text`'s sort order 1,
   `Absolute Value`, `Round To Integer(1, ..)`, `Set Match Time(1)`, `Set Move
   Speed`, `Players In Slot`, and the start and length of `String Slice` and
   `Array Slice` as the pairs read. The list is `read_slots::READ` with the
-  run of each; any other slot (`Wait(0)`, `Damage`, `Set Status`, `Random Real`,
+  run of each; any other slot (`Wait(0)`, `Random
+  Integer`, whose draws were only counted by `==`, `Damage`, `Set Status`, `Random Real`,
   the throttle and acceleration actions, ...) is written as it was. Never in an
   ordered comparison or a `For`'s start or stop (a False does not order as 0:
   `False < 0` is True), an equality (`7 == True`), a stored number, an operand or a
@@ -319,7 +324,8 @@ any goal). They run last, after outlining.
   variable is not proven, and the loop keeps its `1`. The start stays a
   number: the reading does not tell whether the variable then holds a False,
   which would run a turn too many for a stop of 0. The player form was not
-  read.
+  read. After a step of True the variable orders as a number (E15,
+  2026-12-23, game 2.26.0.1).
 * **`If` of one action as `Skip If`.** `If(c) A End` is `Skip If(!c, True)
   A`, one element less, where the condition negates without a `Not`: `!x`,
   `==`/`!=`, `Is Alive`/`Is Dead` (`Is Alive == !Is Dead` held for Null, a
@@ -337,6 +343,38 @@ any goal). They run last, after outlining.
   and whether it sees a word formed across the 0 that joins the pieces, or
   whether masking changes the value of a split piece, is not measured (Q-P1).
   The flag packs everything that qualifies, loops and conditions included.
+
+### `short-numbers` at every goal (2026-12-24)
+
+Measured against 3bb0d69b. Work is what a run of the finished text does, 30 s
+in two scenarios:
+
+| | default | speed |
+|---|---|---|
+| 48 corpus programs, elements | 583,437 to 576,804 (-1.14%) | 584,207 to 577,534 (-1.14%) |
+| 447 in-repo files, the 229 that change | 312,232 to 308,608 (-1.16%) | 313,200 to 309,515 (-1.18%) |
+| actions and values run, in-repo | the same | the same |
+| compile time, corpus, CPU (median of 5) | 4.06 to 4.19 s, within the noise | not measured |
+| peak memory, corpus | 28.6 to 28.4 MiB | not measured |
+
+No output is larger. Every changed program does what it did, in the corpus
+and in-repo, but `verify/verify.ovr`, which prints its own element count.
+`--goal size` writes what it wrote before, but for a `Vector` with what may
+be a Bool or a `Null` in it, whose y stays 0, and for
+the bounds of `Random Integer`: 9 and 156 elements more on the corpus.
+
+What a program's author may notice:
+
+* The text is harder to read: `Wait(True, Ignore Condition)` waits a second.
+  `--no-opt=short-numbers` keeps the numbers, at one element more each (but
+  for the count of a `Skip If` that `--goal size` itself writes).
+* `overrust decompile` keeps what the text says, so the new output decompiles
+  to `wait(true as Any)`. It compiles to the same text again.
+* `overrust simulate` lists `num.bool-argument` among what a run relied on:
+  the reading that a True or False in a Number slot is 1 or 0.
+* The estimated size of a rule (W0503) falls a little with its elements.
+
+### The shorter forms under `--goal size`, as first measured
 
 On the 48 corpus programs `--goal size` was then 3.74% (21,825 elements)
 smaller than the default goal, against 3.00% before; none is larger; the
@@ -460,8 +498,8 @@ add no element, and refuse (leave as written) an operand that draws a
 random value or is not known to be a Bool.
 
 **Which goal.** Each runs under its goal by name, as the other rewrites of
-one goal do (`--goal size`'s `Skip If`, single-call inlining, shorter
-constant forms and outlining): a number given to `--goal` is an exchange
+one goal do (`--goal size`'s `Skip If`, single-call inlining and
+outlining): a number given to `--goal` is an exchange
 rate, which only the decisions priced by it read (hoisting, and outlining
 under `--experimental outline`). So `--goal 0` and `--goal 1e9` run
 neither rewrite, though they are size's and speed's rates. The one
@@ -569,8 +607,8 @@ goal's output of the 159 in-repo programs is byte for byte what it was.
 **Over the element limit.** A program that the default or speed goal makes
 larger than the Workshop's 32,768 elements is optimised again for size
 (W0502), and that fallback splits too: it is `--goal size`'s optimisation
-without outlining, single-call inlining, the shorter constant forms and
-`Skip If`, which follow the goal asked for. So the default goal's output
+without outlining, single-call inlining and `Skip If`, which follow the
+goal asked for. So the default goal's output
 changes only for a program over the limit that takes the fallback, where
 the split can make it fit: 4,200 rules `when !(a || b)` gave E0501 at
 33,603 elements before and now compile (`tests/size_fallback.rs`, which

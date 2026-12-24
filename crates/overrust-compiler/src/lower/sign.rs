@@ -125,7 +125,7 @@ mod tests {
                 "{missed}"
             );
             // A proof without a counter stays.
-            assert!(missed.contains("[1] += 9"), "{missed}");
+            assert!(missed.contains("[True] += 9"), "{missed}");
             assert_eq!((warned, warned_again), (1, 1));
         }
         // Nothing to miss: nothing is lowered again.

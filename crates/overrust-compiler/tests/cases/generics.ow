@@ -14,7 +14,7 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
-		Global.pos = Vector(0, 0, 0);
+		Global.pos = Vector(0, False, 0);
 	}
 }
 
