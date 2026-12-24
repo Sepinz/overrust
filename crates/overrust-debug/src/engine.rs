@@ -40,6 +40,9 @@ const POLL_EVERY: u64 = 4096;
 /// action list it started in, and its event player.
 pub type ThreadKey = (Option<usize>, usize, Option<u8>);
 
+/// What a parameter shows that the body never reads.
+const UNREAD: &str = "<never read: no call passes it>";
+
 /// An action that wrote a variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Writer {
@@ -2244,6 +2247,15 @@ impl Engine {
                 var: None,
                 element: None,
             },
+            DebugValue::Unread => VarOut {
+                name: name.to_string(),
+                value: UNREAD.into(),
+                ty: ty.name.clone(),
+                reference: 0,
+                evaluate: None,
+                var: None,
+                element: None,
+            },
             DebugValue::Inlined => VarOut {
                 name: name.to_string(),
                 value: "<inlined: substituted where it is used>".into(),
@@ -2292,6 +2304,7 @@ impl Engine {
             }
             DebugValue::NotLive => Err("<not live here: its variable is shared>".into()),
             DebugValue::Const(c) => Err(c.clone()),
+            DebugValue::Unread => Err(UNREAD.into()),
             _ => Err("<inlined: substituted where it is used>".into()),
         }
     }
@@ -2628,6 +2641,19 @@ impl Names<'_, '_, '_> {
             DebugValue::NotLive => Err(format!(
                 "`{first}` is not live here: its variable may hold another local's value"
             )),
+            DebugValue::Unread => {
+                let mut name = String::new();
+                for seg in &path[..used] {
+                    match seg {
+                        Seg::Name(n) if name.is_empty() => name.push_str(n),
+                        Seg::Name(n) => name.push_str(&format!(".{n}")),
+                        Seg::Index(k) => name.push_str(&format!("[{k}]")),
+                    }
+                }
+                Err(format!(
+                    "`{name}` is never read in its function: no call passes it"
+                ))
+            }
             _ => Err(format!("`{first}` was inlined: it has no variable to read")),
         };
         Some((r, used, element))

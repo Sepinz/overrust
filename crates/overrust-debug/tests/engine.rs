@@ -2528,3 +2528,39 @@ rule \"r\" {
 ";
     shows_at(Goal::Size, src, &[("read", "v6", Some("3003"))]);
 }
+
+/// A `#[subroutine]`'s parameter, or a field of one, that the body never
+/// reads is passed by no call: it has no value to show, not `null`.
+#[test]
+fn a_parameter_never_read_is_not_null() {
+    let src = "\
+global gb: Number = 0;
+struct P { x: Number, y: Number }
+#[subroutine]
+fn work(n: Number, unused: Number, p: P, q: P, many: [P]) {
+    gb += n;
+    gb += p.x;
+}
+rule \"r\" {
+    let p = P { x: 5 + gb, y: 6 + gb };
+    work(4 + gb, 7 + gb, p, p, [p, p]);
+    work(5 + gb, 8 + gb, p, p, [p]);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        let s = d.stop().expect("in the subroutine");
+        let locals = d.scope(s.thread, "Locals");
+        for name in ["unused", "q", "many"] {
+            let shown = &named(&locals, name).value;
+            assert_eq!(shown, "<never read: no call passes it>", "{name}");
+        }
+        assert_eq!(named(&locals, "n").value, "4");
+        assert_eq!(d.eval("p.x"), "5");
+        for (path, named) in [("unused", "unused"), ("p.y", "p.y"), ("q.x", "q")] {
+            let said = d.eval(path);
+            let want = format!("`{named}` is never read");
+            assert!(said.contains(&want), "{path}: {said}");
+        }
+    }
+}

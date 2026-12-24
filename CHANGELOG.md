@@ -665,6 +665,8 @@ version may change the language.
   value** in the debugger (`let v = f(); a = v + 2; b = v + 2;`), where the
   optimizer drops its assignment. It shows as `<inlined>`, and the earlier
   local is no longer shown so by mistake.
+* **Fixed: a `#[subroutine]`'s parameter that its body never reads showed
+  `null`** in the debugger. No call passes it, so it shows as `<never read>`.
 * **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
   call's value that was saved for after the inner call was shown wrong when
   that was not the first call of the body. A local or parameter that nothing
