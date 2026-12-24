@@ -288,8 +288,12 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                             .first()
                             .is_some_and(|&who| by_vars(prog, ops, who, reads))
                 }
-                // Kept from the entity's creation (`Sim::viewer_tick`).
-                Op::Oracle if *v == local_player() => true,
+                // Kept from the entity's creation (`Sim::viewer_tick`), but
+                // one of the players seated: the roster.
+                Op::Oracle if *v == local_player() => {
+                    reads.roster = true;
+                    true
+                }
                 // Who is in the match, their teams, slots, heroes and
                 // lives: the roster.
                 Op::Players(Life::Any | Life::Alive | Life::Dead)

@@ -274,6 +274,107 @@ rule("make") {{ event {{ Ongoing - Global; }} actions {{
     assert_eq!(reeval(&o), peak * 39);
 }
 
+/// The work of a text made at tick 0, its string `value`, while the players
+/// at the start join.
+fn joining_run(join: Join, value: &str) -> (u64, u64) {
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), {value}, Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+"#
+    );
+    let mut c = cfg(60);
+    c.schedule.join = join;
+    let o = simulate(&parse(&src), &c);
+    (reeval(&o), o.cost.peak.get(Class::Reevaluation))
+}
+
+#[test]
+fn local_players_answer_is_not_reused_while_players_join() {
+    // The oracle names one of the players seated, so its answer changes as
+    // they join; a count reused past that fails debug builds' check, and is
+    // the cheap one to the end in a release build.
+    let text =
+        "If-Then-Else(Local Player == Null, 0, Custom String(\"{0} {1}\", Global.a, Global.a * 2))";
+    for join in [Join::NextTick, Join::After(3), Join::After(20)] {
+        let (total, peak) = joining_run(join, text);
+        // At its first re-evaluation the text is cheap or not yet; from the
+        // tick everyone is seated it is dear.
+        let dear = u64::from(60 - join.first_tick() - 1);
+        assert!(total >= peak * dear, "{join:?}: {total} {peak}");
+    }
+}
+
+/// The work of a text whose cost follows `cond`, made once the world is
+/// complete, while `change` runs after it; bots can come and go, and every
+/// player's `n` is 9 to begin with.
+fn churn_run(before: &str, cond: &str, change: &str) -> u64 {
+    let src = format!(
+        r#"variables {{ global: 0: a 1: who player: 0: n }}
+rule("nine") {{ event {{ Ongoing - Each Player; All; All; }} actions {{ Event Player.n = 9; }} }}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(1.5, Ignore Condition);
+    {before}
+    Create HUD Text(All Players(All Teams), If-Then-Else({cond}, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Wait(0.2, Ignore Condition);
+    {change}
+}} }}
+"#
+    );
+    let mut c = cfg(400);
+    c.bots = true;
+    reeval(&simulate(&parse(&src), &c))
+}
+
+#[test]
+fn a_reused_count_sees_players_and_bots_come_and_go() {
+    // Debug builds check every reuse against evaluating anew; each change
+    // makes a difference, so none of the checks is empty.
+    let bot = |slot: u32| {
+        format!(
+            "Create Dummy Bot(Hero(Ana), Team 2, {slot}, Vector(0, 0, 0), Vector(0, 0, 1)); Wait(0.2, Ignore Condition);"
+        )
+    };
+    let gone =
+        |slot: u32| format!("Destroy Dummy Bot(Team 2, {slot}); Wait(0.2, Ignore Condition);");
+    let churn: String = (0..3)
+        .flat_map(|_| [3, 4, 5].map(|k| bot(k) + &gone(k)))
+        .collect();
+    let hold = bot(4) + "Global.who = Players In Slot(4, Team 2);";
+    let twice = "Destroy Dummy Bot(Team 2, 4); Create Dummy Bot(Hero(Ana), Team 2, 4, Vector(0, 0, 0), Vector(0, 0, 1));";
+    for (before, cond, change) in [
+        // The viewer the oracle names is another once there are more players.
+        ("", "Slot Of(Local Player) > 1", bot(4) + &bot(5)),
+        ("", "Local Player.n > 3", churn),
+        // A player held in a variable leaves: their variables are 0.
+        (&hold, "Global.who.n > 3", gone(4)),
+        (&hold, "Entity Exists(Global.who)", gone(4)),
+        // And comes back within the tick: the same roster, other variables.
+        (&hold, "Players In Slot(4, Team 2).n > 3", twice.to_string()),
+        // The viewer's variable changes, by a group's write and a chase.
+        (
+            "",
+            "Local Player.n > 3",
+            "All Players(All Teams).n = 1;".into(),
+        ),
+        (
+            "All Players(All Teams).n = 0;",
+            "Local Player.n > 3",
+            "Chase Player Variable At Rate(All Players(All Teams), n, 9, 20, None);".into(),
+        ),
+    ] {
+        let (total, steady) = (
+            churn_run(before, cond, &change),
+            churn_run(before, cond, ""),
+        );
+        assert!(
+            total > 0 && total != steady,
+            "{cond}: {change}: {total} {steady}"
+        );
+    }
+}
+
 /// Runs, in the scripted world, a text whose cost follows the choice
 /// `cond` makes about the roster, while `change` runs once at about tick
 /// 20; returns the reevaluation work and its peak per tick.

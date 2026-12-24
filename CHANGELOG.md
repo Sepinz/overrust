@@ -255,6 +255,15 @@ version may change the language.
 
 ### Fixed
 
+* **The simulator counts a living text's re-evaluations right when a choice
+  in it reads `Local Player` and players or bots join or leave.** The work
+  of such a text was remembered while its variables were unchanged, though
+  the player the simulator answers for `Local Player` may be another once
+  someone joins. Since 1.0.0-rc.4 `overrust cost` could so give a wrong
+  `reevaluation` (and, inside it, a wrong count of custom strings, array
+  elements and other surcharges) in the bot world. What a program does and
+  what is compiled do not depend on that count. Builds with debug assertions
+  stopped at the check of the remembered count.
 * **Simulator: a condition that reads a player as a point follows the
   player.** `Distance Between(Event Player, p)` was taken as unchanged while
   the player walked. `Has Spawned` of a player who left is False.
