@@ -375,6 +375,56 @@ fn a_reused_count_sees_players_and_bots_come_and_go() {
     }
 }
 
+#[test]
+fn a_reused_count_sees_a_player_used_as_a_point_move() {
+    // `Distance Between(player, ..)` reads where the player stands: neither
+    // a variable nor the roster changes when they are teleported. However
+    // the player is named: by the oracle, by a variable, as an element.
+    let origin = "Vector(0, 0, 0)";
+    let near = "Teleport(All Players(All Teams), Vector(3, 0, 3)); Wait(0.5, Ignore Condition);";
+    let far = "Teleport(All Players(All Teams), Vector(90, 0, 3)); Wait(0.5, Ignore Condition);";
+    let who = "Players In Slot(0, Team 1)";
+    let hold = format!("Global.who = {who};");
+    let list = "Global.who = All Players(Team 1);";
+    for (before, cond) in [
+        ("", format!("Distance Between({who}, {origin}) < 30")),
+        ("", format!("Distance Between(Local Player, {origin}) < 30")),
+        (
+            &*hold,
+            format!("Distance Between(Global.who, {origin}) < 30"),
+        ),
+        (
+            list,
+            format!("Distance Between(Global.who[0], {origin}) < 30"),
+        ),
+        (list, format!("Distance Between(Global.who, {origin}) < 30")),
+        ("", format!("Magnitude Of({who}) < 30")),
+        ("", format!("X Component Of({who} + Vector(1, 0, 0)) < 30")),
+        (
+            "",
+            format!("X Component Of(Vector Towards({who}, Vector(50, 0, 3))) > 0"),
+        ),
+        (
+            "",
+            format!(
+                "Count Of(Filtered Array(All Players(Team 1), \
+                 Distance Between(Current Array Element, {origin}) < 30)) > 0"
+            ),
+        ),
+    ] {
+        let before = format!("{before} {far}");
+        let run = |change: &str| churn_run(&before, &cond, change);
+        let (moved, stays) = (run(near), run(""));
+        assert!(stays > 0 && moved > stays, "{cond}: {moved} {stays}");
+        // Back again: the count falls back too.
+        let back = run(&format!("{near} {far}"));
+        assert!(
+            stays < back && back < moved,
+            "{cond}: {back} {moved} {stays}"
+        );
+    }
+}
+
 /// Runs, in the scripted world, a text whose cost follows the choice
 /// `cond` makes about the roster, while `change` runs once at about tick
 /// 20; returns the reevaluation work and its peak per tick.

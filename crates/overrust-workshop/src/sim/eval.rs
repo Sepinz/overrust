@@ -722,6 +722,9 @@ where
             Value::Vector(v) => *v,
             Value::Player(p) => {
                 self.read_world(usize::from(*p), super::memo::POSITION);
+                if let Some(t) = self.traced.as_mut() {
+                    t.push(super::recurring::place_key(*p));
+                }
                 self.world
                     .get(usize::from(*p))
                     .map_or([0.0; 3], |p| p.position)
