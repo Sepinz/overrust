@@ -1512,7 +1512,7 @@ impl<'a> Lowerer<'a> {
                     && self.peek_struct(*base).is_none()
                 {
                     self.note_item(field.span, ItemRef::StructVar(k));
-                    let (p, pt) = self.expr(*base, Some(Type::PLAYER));
+                    let (p, pt) = self.worked_out_once(|l| l.expr(*base, Some(Type::PLAYER)));
                     let fname = self.name(field.sym).to_string();
                     self.expect_player_base(pt, &fname, self.span_of(*base));
                     self.note_target(p, pt);

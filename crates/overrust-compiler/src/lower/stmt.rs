@@ -672,7 +672,8 @@ impl<'a> Lowerer<'a> {
                     .with_help(format!("declare it with `player {n}: Type;`"));
                     return None;
                 };
-                let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
+                let players = Some(Type::of(Base::Players));
+                let (pl, pt) = self.worked_out_once(|l| l.expr(*base, players));
                 if !Type::of(Base::Players).accepts(pt) {
                     let s = self.ty_str(pt);
                     let d = self.err(
@@ -803,6 +804,10 @@ impl<'a> Lowerer<'a> {
             self.err("E0474", "assignment is not allowed here", span);
             return;
         }
+        self.for_target(target, |l| l.assign_to(op, target, value, span));
+    }
+
+    fn assign_to(&mut self, op: AssignOp, target: AstExpr, value: AstExpr, span: Span) {
         if self.peek_struct(target).is_some() {
             self.struct_assign(op, target, value, span);
             return;
@@ -842,7 +847,7 @@ impl<'a> Lowerer<'a> {
 
     /// The type of the place `e` names, found without lowering anything;
     /// `None` when `e` is not a place.
-    fn place_type(&self, e: AstExpr) -> Option<Type> {
+    pub(crate) fn place_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
             ExprKind::Paren(x) => self.place_type(*x),
             ExprKind::Name(id) => match self.lookup_decl(id.sym) {

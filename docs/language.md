@@ -177,10 +177,15 @@ gs.kills = v;                           // the same for all of them
 With the first player at 400 and the others at 100 and 200, the first form
 gives the first player 405 and the others 410 (read in game). That fits its
 value being worked out again for each player, after the write to the one
-before. The second gives all three 405 (seen in game too). The result of a
-function that is one expression counts as written directly: with
-`fn f(x: Number) -> Number { x + 5 }`, write `let v = f(..); gs.kills = v;`
-to give all of them one value.
+before. The second gives all three 405 (seen in game too). A function gives
+one value, so `gs.kills = f(..)` gives all of them the same, as the second
+form does, also when the result is random; `gs.kills = random_integer(1, 6)`
+written directly may differ from player to player, and so may a call inside
+the closure of an array method (`gs.kills = xs.map(|x| f(x))[0]`): keep that
+in a `let`. This goes by the types: a
+group is taken for one player wherever the source calls it `Player`, as in the
+cast `(group as Player).kills = f(..)`, in a variable, parameter, field or
+function result declared `Player`, or in an array whose first element is one.
 
 ## Expansion with `#[each]`
 

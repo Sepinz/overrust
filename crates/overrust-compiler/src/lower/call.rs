@@ -479,7 +479,7 @@ impl<'a> Lowerer<'a> {
             if self.captured_write(recv, args, span) {
                 return Some((self.b.null(), Type::VOID));
             }
-            self.array_mutation(recv, &m, args, span);
+            self.for_target(recv, |l| l.array_mutation(recv, &m, args, span));
             return Some((self.b.null(), Type::VOID));
         }
         if let Some(ItemRef::Fn(fi)) = self.item(&method).copied()
@@ -616,6 +616,11 @@ impl<'a> Lowerer<'a> {
         if let Some(rt) = self.peek_struct(recv) {
             let m = self.name(method.sym).to_string();
             if rt.depth > 0 {
+                if matches!(m.as_str(), "push" | "remove_at") {
+                    return self.for_target(recv, |l| {
+                        l.struct_array_method(recv, rt, &m, args, span, stmt)
+                    });
+                }
                 return self.struct_array_method(recv, rt, &m, args, span, stmt);
             }
             let Some(fi) = self.method_of(rt, method.sym) else {
@@ -1577,6 +1582,18 @@ impl<'a> Lowerer<'a> {
 
     /// Calls a user function, which may take and return structs.
     pub(crate) fn user_call_val(
+        &mut self,
+        fi: usize,
+        recv: Option<Recv>,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<Val> {
+        let v = self.worked_out_once(|l| l.lower_user_call(fi, recv, args, span, stmt))?;
+        Some(self.one_result(v))
+    }
+
+    fn lower_user_call(
         &mut self,
         fi: usize,
         recv: Option<Recv>,

@@ -522,9 +522,26 @@ version may change the language.
   directly stays one Set, which does not give all of them one value: use a
   `let` for that (docs/language.md). (A search nested in another's condition
   is still taken out of it, and worked out once.)
-  Not changed: the result of a function that is one expression, or an
-  argument it returns, is still written into the assignment, as if you had
-  written it there (`gs.n = f(gs[0].n)`), with `--no-opt` too. Use a `let`.
+* **Fixed: the result of a function assigned to several players could come
+  out different for each of them.** A function whose result is one expression
+  was written into the assignment, so `gs.n = f(gs[0].n)` became
+  `gs.n = gs[0].n + 5`, and `gs.n = roll()` one random value that the game
+  works out for each player. This was so at every goal and with `--no-opt`.
+  The result of a function or a closure is now kept in a variable first when
+  it reads the variable written or is random, also in `+=`, in an index, in
+  `push` and in a struct's fields. It costs that variable and one action,
+  and only where the target is not known from its type to be one player. That
+  a compiled program goes wrong this way was seen in the compiled text and
+  the simulator, not in game; that the game works such a value out again for
+  each player was read there (above). What you write in the assignment itself
+  stays there: `gs.n = (gs as Any).n + 5` and `gs.n = random_integer(1, 6)`.
+  A call inside the closure of an array method (`xs.map(|x| roll())`) stays
+  there too: use a `let`. A group is still taken for one player wherever the
+  source calls it `Player`: in a cast (`(group as Player).n = f()`), in a
+  variable, parameter, field or function result declared so, or in an array
+  whose first element is one. `.opy` programs and `migrate` are not affected. No program of this
+  repository changes. rc.6 to rc.8 do this (earlier ones were not checked);
+  there, keep the result in a declared `global` first.
 * **Fixed: `arr[i] = arr[i] + 5` at a negative index.** It compiled to one
   `Modify ... At Index`, which at -1 reads and writes element 0 (seen in
   game 2026-12-21: [10, 20, 30] became [15, 20, 30]). As written, the read
