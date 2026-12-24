@@ -2423,3 +2423,108 @@ fn frames(d: &Driver, thread: u32) -> usize {
         r => panic!("{r:?}"),
     }
 }
+
+/// Both uses of `v` read the function's result, so its assignment is
+/// dropped at the default goal: its variable still holds `first`.
+#[test]
+fn a_local_whose_assignment_is_dropped_is_not_an_earlier_one() {
+    let src = "\
+global tick: Number = 0;
+global ga: Number = 0;
+global gb: Number = 0;
+#[subroutine]
+fn give() -> Number {
+    return 3000 + tick;
+}
+rule \"r\" {
+    let first = 9000 + tick;
+    ga = first;
+    ga += first;
+    let v = give();
+    gb = v + 2;
+    ga = v + 2;
+    gb += 1;
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[13, 14]);
+        for _ in 0..2 {
+            let s = d.stop().expect("where `v` is read");
+            let shown = named(&d.scope(s.thread, "Locals"), "v").value.clone();
+            assert!(shown == "3000" || shown.contains("inlined"), "{shown}");
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// `--goal size` finishes several candidates and keeps one. What was
+/// dropped only in another one is not gone from this one.
+#[test]
+fn a_candidate_build_does_not_hide_a_local() {
+    let src = "\
+global tick: Number = 0;
+global ga: Number = 0;
+global gb: Number = 0;
+global gc: Number = 0;
+global gv: Vector = vector(0, 0, 0);
+struct P { x: Number, y: Number }
+#[subroutine]
+fn give() -> Number {
+    tick += 1;
+    return 3000 + tick;
+}
+#[subroutine]
+fn inc(n: Number) -> Number {
+    return n + 7;
+}
+#[subroutine]
+fn sink(p: Number, q: Number) {
+    gc += p;
+    gc += q;
+}
+#[subroutine]
+fn mk() -> P {
+    return P { x: 500 + tick, y: 600 + tick };
+}
+fn dbl(n: Number) -> Number {
+    n * 2 + tick
+}
+fn two(n: Number) {
+    gb = n + 3;
+    ga = n + 3;
+}
+fn get() -> Number {
+    give()
+}
+fn twice() -> Number {
+    let q = give();
+    gb = q + 2;
+    ga = q + 2;
+    let z = inc(q);
+    gc = z + 5;
+    gb = z + 5;
+    z
+}
+fn part(n: Number) -> P {
+    let p = mk();
+    gb = p.x + n;
+    ga = p.x + n;
+    p
+}
+rule \"r\" {
+    let v1 = twice() + twice();
+    gb = v1 + 2;
+    ga = v1 + 2;
+    let v2 = part(1);
+    let v3 = part(1);
+    sink(v3.x, inc(v2.x));
+    if tick >= 0 {
+        let v6 = give();
+        gv = vector(v6 + 2, v6 + 2, 0); // read
+        gb = v1 + 2;
+        ga = v1 + 2;
+    }
+}
+";
+    shows_at(Goal::Size, src, &[("read", "v6", Some("3003"))]);
+}
