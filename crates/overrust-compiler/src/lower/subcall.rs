@@ -1002,6 +1002,11 @@ impl<'a> Lowerer<'a> {
                     }
                 }
             }
+            if sp.slots.iter().any(Option::is_none)
+                && let Some(n) = self.vis.last_mut().filter(|n| n.name == p.name.sym)
+            {
+                n.unread = sp.slots.iter().map(Option::is_none).collect();
+            }
         }
     }
 

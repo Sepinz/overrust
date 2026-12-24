@@ -194,6 +194,9 @@ pub enum DebugValue {
     Const(String),
     /// Replaced by its value where it is used: there is no variable to read.
     Inlined,
+    /// A subroutine's parameter (or a field of one) that its body never
+    /// reads: no call passes it.
+    Unread,
     /// Element `index` of a Workshop variable: a value a re-entering call
     /// saved on its stack ([`DebugInfo::spills`]). The compiler never
     /// emits it; the debugger puts it in place of the binding's own value
@@ -530,6 +533,7 @@ fn first_positions(l: &Lowered) -> FxHashMap<usize, u32> {
 fn value_of(l: &Lowered, slots: &Slots, b: Binding, node: usize) -> DebugValue {
     match b {
         Binding::Local(id) => of_local(l, slots, id, node),
+        _ if all_unread(l, node) => DebugValue::Unread,
         Binding::Value(..) => match l.vis.aliases.get(node).copied().flatten() {
             _ if matches!(l.vis.consts.get(node), Some(Some(_))) => {
                 constant(l.vis.consts.get(node))
@@ -595,6 +599,7 @@ fn value_of(l: &Lowered, slots: &Slots, b: Binding, node: usize) -> DebugValue {
                                 },
                                 _ => DebugValue::Inlined,
                             },
+                            Leaf::V(..) if is_unread(l, node, k) => DebugValue::Unread,
                             Leaf::V(..) => {
                                 constant(l.vis.leaf_consts.get(node).and_then(|c| c.get(k)))
                             }
@@ -700,6 +705,20 @@ pub(crate) fn alias_of(prog: &Program, event_player: ValueId, e: ExprId) -> Opti
         },
         _ => None,
     }
+}
+
+/// Whether no call passes any of the parameter `node` binds.
+fn all_unread(l: &Lowered, node: usize) -> bool {
+    let of = l.vis.nodes.get(node).map(|n| &n.unread);
+    of.is_some_and(|u| !u.is_empty() && u.iter().all(|&x| x))
+}
+
+/// Whether leaf `k` of the parameter `node` binds is passed by no call.
+fn is_unread(l: &Lowered, node: usize, k: usize) -> bool {
+    l.vis
+        .nodes
+        .get(node)
+        .is_some_and(|n| n.unread.get(k) == Some(&true))
 }
 
 fn constant(text: Option<&Option<String>>) -> DebugValue {

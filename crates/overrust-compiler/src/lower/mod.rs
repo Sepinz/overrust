@@ -587,7 +587,7 @@ pub struct Syms {
 }
 
 /// A name bound in a scope (see `Lowerer::vis`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct VisNode {
     pub name: Sym,
     pub binding: Binding,
@@ -595,6 +595,9 @@ pub struct VisNode {
     pub decl: Option<Span>,
     /// The binding made before it that is still in scope.
     pub parent: Option<u32>,
+    /// A subroutine's parameter: which of its leaves the body never names,
+    /// so that no call passes them (empty for any other binding).
+    pub unread: Vec<bool>,
 }
 
 /// What lowering leaves for the debugger: every binding, and the top
@@ -1743,6 +1746,7 @@ impl<'a> Lowerer<'a> {
             binding,
             decl,
             parent: self.vis_top,
+            unread: Vec::new(),
         });
         self.vis_top = Some(self.vis.len() as u32 - 1);
     }

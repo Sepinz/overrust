@@ -128,6 +128,9 @@ compiler reads in another variable (`let t = g;`, or a parameter given
 `--goal size`, code the compiler shares between places is shown as one of
 them (`--no-opt` shows it right).
 
+A `#[subroutine]`'s parameter that its body never reads is not passed by
+any call, and shows as `<never read>`; so does such a field of a struct.
+
 Two runs of one `#[subroutine]` that overlap (it waits, and another rule
 calls it meanwhile) share its variables, in the game too. Each then shows
 the value the variable holds, which is what the code will read, even when
