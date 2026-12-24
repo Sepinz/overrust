@@ -858,6 +858,13 @@ and the stop are proven to hold numbers, as they did in E01). E01 also read x an
 and True, and y as True, but used the components in arithmetic only: whether
 such a component is stored as a number, or as a False that orders differently,
 is open until E15, so they are not written (`read_slots::READ_IN_ARITHMETIC`).
+
+*2026-12-24:* E15 (2026-12-23, game 2.26.0.1) read a True or a False as one
+component of a `Vector`, and the control variable after a step of True, as
+numbers that order as numbers. Not read: a Null, two Bools in one vector, a Bool
+as the start or stop of a `For`, a step of False, `For Player Variable`. The
+list is unchanged. The forms on it are now written at every goal
+(`short-numbers`), not under `--goal size` alone.
 The table above and 10.6 are as of the study.
 
 ### 10.3 Elements (`overrust stats`, `--goal size`)

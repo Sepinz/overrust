@@ -6,6 +6,7 @@
 use super::{run_read, run_steps};
 use crate::experimental::Experimental;
 use crate::goal::Goal;
+use crate::passes::Passes;
 use crate::{Options, compile_program, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
@@ -189,22 +190,35 @@ fn a_player_array_at_a_short_index_changes_the_same_element() {
     );
 }
 
-/// The default and speed goals write none of the forms.
+/// The default and speed goals write the same forms as the size goal (since
+/// 2026-12-24), and `--no-opt=short-numbers` keeps the numbers at each.
 #[test]
-fn the_other_goals_write_numbers() {
+fn every_goal_writes_the_forms_and_no_opt_keeps_the_numbers() {
     let actions = "Event Player.list[0] = Count Of(All Players(All Teams)); \
         Event Player.list[1] += 5; Global.arr = Vector(1, 0, 1); \
         For Global Variable(A, 0, Count Of(All Players(All Teams)), 1); Global.B += 2; \
         Wait(5, Ignore Condition); End;";
-    for goal in [Goal::Balanced, Goal::Speed] {
-        let c = compile_program(
-            program(actions),
-            Options {
+    for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+        let build = |passes: Passes| {
+            let opts = Options {
                 goal,
+                passes,
                 ..Options::default()
-            },
-        );
-        let o = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+            };
+            let c = compile_program(program(actions), opts);
+            c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list))
+        };
+        let o = build(Passes::default());
+        for want in [
+            "Event Player.list[False] = ",
+            "Event Player.list[True] += 5;",
+            "(All Teams), True);",
+            // One Bool to a vector, and only a False y.
+            "Vector(1, False, 1)",
+        ] {
+            assert!(o.contains(want), "{goal:?} {want}: {o}");
+        }
+        let o = build(Passes::default().without("short-numbers"));
         assert!(!o.contains("True") && !o.contains("False"), "{o}");
         assert!(o.contains("(All Teams), 1);"), "{o}");
         assert!(o.contains("Vector(1, 0, 1)"), "{o}");
@@ -383,6 +397,7 @@ fn the_flag_writes_the_step_too() {
     for (goal, flag) in [
         (Goal::Size, false),
         (Goal::Size, true),
+        (Goal::Balanced, false),
         (Goal::Balanced, true),
     ] {
         let (o, _) = build(goal, flag);
@@ -390,5 +405,4 @@ fn the_flag_writes_the_step_too() {
         assert_eq!(ends(&heads(&o), "1").len(), 1, "{o}");
     }
     assert!(build(Goal::Size, true).1 <= build(Goal::Size, false).1);
-    assert!(ends(&heads(&build(Goal::Balanced, false).0), "True").is_empty());
 }

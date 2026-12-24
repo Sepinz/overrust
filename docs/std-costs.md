@@ -85,7 +85,7 @@ elements are in the caller's: price those calls with this table.
 | `fn Hud::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn Hud::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldText::create(make: fn()) -> Self` | 39 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldText::create(make: fn()) -> Self` | 38 | 2 | 1 | 1 | 0 | fixed |
 | `fn WorldText::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldText::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -97,7 +97,7 @@ elements are in the caller's: price those calls with this table.
 | `fn HudBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::destroy(&mut self)` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn HudBar::is_none(&self) -> Bool` | 5 | 0 | 0 | 0 | 0 | fixed |
-| `fn WorldBar::create(make: fn()) -> Self` | 41 | 2 | 1 | 1 | 0 | fixed |
+| `fn WorldBar::create(make: fn()) -> Self` | 40 | 2 | 1 | 1 | 0 | fixed |
 | `fn WorldBar::none() -> Self` | 1 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::raw(&self) -> Any` | 2 | 0 | 0 | 0 | 0 | fixed |
 | `fn WorldBar::destroy_id(id: Any)` | 2 | 0 | 0 | 0 | 0 | fixed |
@@ -223,14 +223,14 @@ elements are in the caller's: price those calls with this table.
 
 | Function | Elements | Variables | Strings | Texts | Entities | Arguments |
 |---|---:|---:|---:|---:|---:|---|
-| `fn flat(v: Vector) -> Vector` | 9 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 2 times |
-| `fn flat_distance(a: Vector, b: Vector) -> Number` | 19 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
-| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 19 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn flat(v: Vector) -> Vector` | 8 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 2 times |
+| `fn flat_distance(a: Vector, b: Vector) -> Number` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
+| `fn flat_direction(a: Vector, b: Vector) -> Vector` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `a` 2 times, reads `b` 2 times |
 | `fn midpoint(a: Vector, b: Vector) -> Vector` | 8 | 0 | 0 | 0 | 0 | fixed |
 | `fn within(p: Vector, center: Vector, radius: Number) -> Bool` | 9 | 0 | 0 | 0 | 0 | fixed |
 | `fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool` | 53 | 0 | 0 | 0 | 0 | depends on arguments: reads `p` 6 times, reads `lo` 3 times, reads `hi` 3 times |
 | `fn rotate_y(v: Vector, degrees: Number) -> Vector` | 34 | 0 | 0 | 0 | 0 | depends on arguments: reads `v` 5 times, reads `degrees` 4 times |
-| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 18 | 0 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times, reads `degrees` 2 times |
+| `fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector` | 17 | 0 | 0 | 0 | 0 | depends on arguments: reads `radius` 2 times, reads `degrees` 2 times |
 
 ## `std::zone`
 

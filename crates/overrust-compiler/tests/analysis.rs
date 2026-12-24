@@ -3,6 +3,7 @@
 
 use overrust_compiler::analysis::Level;
 use overrust_compiler::goal::Goal;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_program, compile_str};
 
 /// (code, confidence) of the analysis findings, all levels.
@@ -87,6 +88,74 @@ fn bounded_and_waiting_loops_are_quiet() {
         Options::default(),
     );
     assert!(!c.diags.list.iter().any(|d| d.code == "W0101"));
+}
+
+/// A step written True (`short-numbers`, every goal) is a step of 1: the
+/// loop runs and waits, so the loop around it does, and every warning is the
+/// one the program gives with its numbers kept.
+#[test]
+fn a_loop_whose_step_is_written_true_still_waits() {
+    let loops = [
+        "for i in 0..3 { x += 1; wait(0.25); }",
+        "for i in 0..3 { wait(1); }",
+        "for i in 3..0 { x += 1; wait(0.25); }",
+        "for i in 0..3 { x += 1; }",
+        "for i in 0..count_of(all_players()) { wait(1); }",
+    ];
+    for (k, body) in loops.iter().enumerate() {
+        let src = prog(&format!("rule \"r\" {{ while true {{ {body} }} }}"));
+        if k < 2 {
+            quiet(&src, "W0601");
+        }
+        for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+            let build = |passes: Passes| {
+                let opts = Options {
+                    goal,
+                    passes,
+                    analysis: Level::All,
+                    ..Options::default()
+                };
+                let (c, _) = compile_str("t.ovr", &src, opts);
+                let found = c.diags.list.iter().map(|d| (d.code, d.confidence));
+                (found.collect::<Vec<_>>(), c.output.expect("compiles"))
+            };
+            let (short, out) = build(Passes::default());
+            let (long, kept) = build(Passes::default().without("short-numbers"));
+            assert!(
+                out.contains(", True);") && !kept.contains(", True);"),
+                "{out}"
+            );
+            assert_eq!(short, long, "{goal:?} {body}");
+        }
+    }
+}
+
+/// No `False` or `Null` was read in a `For`, so a loop is not `proven`
+/// endless because of one: only a step of `True` is a known number.
+#[test]
+fn a_step_of_false_or_null_proves_nothing() {
+    for (step, conf) in [
+        ("False", "heuristic"),
+        ("Null", "heuristic"),
+        ("0", "proven"),
+        ("True", "possible"),
+        ("1", "possible"),
+    ] {
+        let text = format!(
+            "variables {{ global: 0: v }}\nrule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ While(True); For Global Variable(v, 3, 0, {step}); Wait(1, Ignore Condition); End; End; }} }}\n"
+        );
+        let mut d = overrust_syntax::Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let opts = Options {
+            analysis: Level::All,
+            ..Options::default()
+        };
+        let c = compile_program(p, opts);
+        let mut list = c.diags.list.iter();
+        let got = list.find(|d| d.code == "W0601").map(|d| d.confidence);
+        assert_eq!(got, Some(Some(conf)), "a step of {step}");
+    }
 }
 
 #[test]

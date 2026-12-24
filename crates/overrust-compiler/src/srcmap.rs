@@ -222,7 +222,7 @@ mod tests {
     fn line_costs_add_up_inlined_copies() {
         let src = "player score: Number = 0;\n\
                    fn add(n: Number) {\n    score += n;\n}\n\
-                   rule \"r\" on final_blow {\n    add(10);\n    wait(1);\n    add(5);\n}\n";
+                   rule \"r\" on final_blow {\n    add(10);\n    wait(2);\n    add(5);\n}\n";
         let (c, sm) = compile_str("main.ovr", src, Options::default());
         let costs = line_costs(&c, &sm).expect("compiles");
         let at = |l: u32| costs.get(&("main.ovr".to_string(), l)).copied();

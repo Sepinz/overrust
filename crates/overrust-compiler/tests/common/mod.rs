@@ -72,7 +72,7 @@ pub fn modes() -> Vec<(String, Options)> {
     // is a program a user can ask for with `--no-opt`.
     let every: Vec<&str> = (PASSES.iter().filter(|p| p.goal.is_none()))
         .map(|p| p.name)
-        .filter(|n| !TEMPS.contains(n))
+        .filter(|n| !TEMPS.contains(n) && *n != FORMS)
         .collect();
     let mut sets: Vec<Vec<&str>> = subsets(&every);
     // The three passes on temporaries, in every combination: with all the
@@ -85,6 +85,11 @@ pub fn modes() -> Vec<(String, Options)> {
         }
         sets.push([&every[..], &off].concat());
     }
+    // The short numbers come after every other pass: off alone, off with
+    // the last that moves values, and off with all of them.
+    sets.push(vec![FORMS]);
+    sets.push(vec!["hoist", FORMS]);
+    sets.push([&every[..], TEMPS, &[FORMS]].concat());
     for off in sets {
         let mut passes = Passes::default();
         for name in &off {
@@ -113,6 +118,9 @@ pub fn modes() -> Vec<(String, Options)> {
     }
     out
 }
+
+/// The pass that writes a 0 or 1 short (`src/constforms.rs`).
+const FORMS: &str = "short-numbers";
 
 /// The default passes on temporaries (`src/temps/`).
 const TEMPS: &[&str] = &["dead-temp", "copy-coalesce", "tmp-forward"];

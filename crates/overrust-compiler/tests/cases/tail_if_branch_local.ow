@@ -34,7 +34,7 @@ rule("if value")
 	{
 		If(Global.c == 1);
 			Global._tmp0 = 0;
-			For Global Variable(_tmp2, 0, 4, 1);
+			For Global Variable(_tmp2, 0, 4, True);
 				Global._tmp0 += Global._tmp2;
 			End;
 			Global._tmp1 = Global._tmp0;
@@ -71,7 +71,7 @@ rule("tail if")
 	{
 		If(Global.c == 1);
 			Global._tmp0 = 0;
-			For Global Variable(_tmp2, 0, 4, 1);
+			For Global Variable(_tmp2, 0, 4, True);
 				Global._tmp0 += Global._tmp2;
 			End;
 			Global._tmp1 = Global._tmp0;
@@ -108,7 +108,7 @@ rule("and")
 	{
 		If(Global.c == 1);
 			Global._tmp0 = 0;
-			For Global Variable(_tmp2, 0, 4, 1);
+			For Global Variable(_tmp2, 0, 4, True);
 				Global._tmp0 += Global._tmp2;
 			End;
 			Global._tmp1 = Global._tmp0 > 3;
@@ -132,7 +132,7 @@ rule("or")
 			Global._tmp1 = True;
 		Else;
 			Global._tmp0 = 0;
-			For Global Variable(_tmp2, 0, 4, 1);
+			For Global Variable(_tmp2, 0, 4, True);
 				Global._tmp0 += Global._tmp2;
 			End;
 			Global._tmp1 = Global._tmp0 > 3;
@@ -152,7 +152,7 @@ rule("struct if")
 	{
 		If(Global.c == 1);
 			Global._tmp0 = 0;
-			For Global Variable(_tmp3, 0, 3, 1);
+			For Global Variable(_tmp3, 0, 3, True);
 				Global._tmp0 += Global._tmp3;
 			End;
 			Global._tmp1 = Global._tmp0;
@@ -176,7 +176,7 @@ rule("struct tail if")
 	{
 		If(Global.c == 1);
 			Global._tmp0 = 0;
-			For Global Variable(_tmp3, 0, 3, 1);
+			For Global Variable(_tmp3, 0, 3, True);
 				Global._tmp0 += Global._tmp3;
 			End;
 			Global._tmp1 = Global._tmp0;

@@ -4,6 +4,7 @@
 //! 2026-12-10), and `Is Alive` as `Is Dead`.
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
 
 fn out(src: &str, flag: &str) -> String {
@@ -202,6 +203,24 @@ fn a_vector_takes_a_short_0_as_y_and_nothing_else() {
         ("Vector(2, 0, 3)", "Vector(2, False, 3)"),
         ("Vector(0, 0, 0)", "Vector(0, False, 0)"),
         ("Vector(1, 0, 1)", "Vector(1, False, 1)"),
+        // One Bool to a vector, and never beside a Null.
+        ("Vector(True, 0, 5)", "Vector(True, 0, 5)"),
+        ("Vector(5, 0, False)", "Vector(5, 0, False)"),
+        ("Vector(Null, 0, 5)", "Vector(Null, 0, 5)"),
+        ("Vector(Global.B == 1, 0, 2)", "Vector(Global.B == 1, 0, 2)"),
+        (
+            "Vector(2, 0, If-Then-Else(Global.B > 1, True, 7))",
+            "Vector(2, 0, (Global.B > 1) ? True : 7)",
+        ),
+        (
+            "Vector(Min(Global.B == 1, 2), 0, 2)",
+            "Vector(Min(Global.B == 1, 2), 0, 2)",
+        ),
+        ("Vector(Global.B, 0, 2)", "Vector(Global.B, False, 2)"),
+        (
+            "Mapped Array(Global.A, Vector(Current Array Element, 0, 2))",
+            "Mapped Array(Global.A, Vector(Current Array Element, 0, 2))",
+        ),
         ("Vector(0, 2, 3)", "Vector(0, 2, 3)"),
         ("Vector(2, 3, 0)", "Vector(2, 3, 0)"),
         ("Vector(1, 2, 3)", "Vector(1, 2, 3)"),
@@ -213,6 +232,28 @@ fn a_vector_takes_a_short_0_as_y_and_nothing_else() {
     ] {
         let o = size_text(&format!("Global.arr = {given};"));
         assert!(o.contains(&format!("Global.arr = {want};")), "{given}: {o}");
+    }
+}
+
+/// Hoisting moves a Bool that a vector holds into a variable before the
+/// numbers are shortened: the vector still has it.
+#[test]
+fn a_vector_keeps_its_0_beside_a_variable_that_holds_a_bool() {
+    let src = "variables { global: 0: v 1: first 2: w }\nrule(\"t\") { event { Ongoing - Global; } \
+               actions { Global.v = Vector(Global.first == 1, 0, 2); \
+               Global.w = Vector(Global.first == 1, 0, 3); Wait(2, Ignore Condition); \
+               Global.v = Vector(Global.first, 0, 4); } }";
+    for goal in [Goal::Balanced, Goal::Speed, Goal::Size] {
+        let mut d = overrust_syntax::Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let opts = Options {
+            goal,
+            ..Options::default()
+        };
+        let o = overrust_compiler::compile_program(p, opts).output.unwrap();
+        assert!(o.contains(", 0, 2)") && o.contains(", 0, 3)"), "{o}");
+        assert!(o.contains("Vector(Global.first, False, 4)"), "{o}");
     }
 }
 
@@ -273,9 +314,20 @@ fn a_player_array_takes_a_short_index() {
 }
 
 #[test]
-fn the_default_goal_keeps_its_numbers() {
-    let (c, _) = compile_str("t.ovr", FORMS, Options::default());
-    let o = c.output.expect("compiles");
+fn the_default_goal_writes_the_forms_unless_turned_off() {
+    let build = |opts| {
+        let (c, _) = compile_str("t.ovr", FORMS, opts);
+        c.output.expect("compiles")
+    };
+    let o = build(Options::default());
+    assert!(
+        o.contains("Wait(True,") && o.contains("Vector(10, False"),
+        "{o}"
+    );
+    let o = build(Options {
+        passes: overrust_compiler::passes::Passes::default().without("short-numbers"),
+        ..Options::default()
+    });
     assert!(
         o.contains("Wait(1,") && !o.contains("Vector(10, False"),
         "{o}"

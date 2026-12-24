@@ -736,7 +736,7 @@ its width can be measured on a screenshot. Nothing passes or fails.
 
 `widths.ovr` and `widths/layout.json` are written by `widths/gen.py`;
 regenerate both with `python verify/widths/gen.py`, then
-`overrust compile verify/widths.ovr -o verify/widths.ow`.
+`overrust compile --no-opt=short-numbers verify/widths.ovr -o verify/widths.ow`.
 
 **What to do.** Play in English, at the screen's native resolution and in
 full screen, with the HUD scale at its default. Start the paste and wait
@@ -780,7 +780,7 @@ the follow-up check read the host's name (PASS). The game draws Primary
 Fire's `[LMB]` as the mouse glyph (D11).
 
 `debug.ow` is `debug.opy` (OverPy
-source) as `overrust compile` writes it: OverRust's `arrayToString`,
+source) as `overrust compile --no-opt=short-numbers` writes it: OverRust's `arrayToString`,
 `buttonToString` and `debug`, built from the readings of `render.ow`.
 Nothing passes or fails. Start the paste and wait about 2 seconds: rows
 D1 to D11 appear in the middle of the screen (the game centres them), each with the simulator's prediction
@@ -806,7 +806,7 @@ that the simulator shows each prediction.
 **Read 2026-12-11: K1 to K16 all PASS** (`compressed-observed.txt`; the
 rerun of the three-rule paste imported and started cleanly, largest rule
 43 KB). `compressed.ow` is `compressed.opy`
-(OverPy source) as `overrust compile` writes it. `compressed([...])` is
+(OverPy source) as `overrust compile --no-opt=short-numbers` writes it. `compressed([...])` is
 written as a Custom String of ASCII characters and decoded when the
 program runs (`docs/qualification/phase2-D4-compressed.md`); the simulator
 assumes the game keeps every character of that text and reads it one
@@ -1216,16 +1216,20 @@ the workloads will be made heavier.
 
 ## Rebuilding
 
+A paste that reads what the game does is compiled with its numbers kept
+(`--no-opt=short-numbers`), so that it stays the text that was read there.
+`verify.ow` and the modes that check the compiler follow the default goal.
+
 ```
 overrust compile verify/verify.ovr -o verify/verify.ow
-overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
-overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
-overrust compile verify/geometry.ovr -o verify/geometry.ow  # tests/geometry_mode.rs checks it
-overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
+overrust compile --no-opt=short-numbers verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
+overrust compile --no-opt=short-numbers verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
+overrust compile --no-opt=short-numbers verify/geometry.ovr -o verify/geometry.ow  # tests/geometry_mode.rs checks it
+overrust compile --no-opt=short-numbers verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
-overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
+overrust compile --no-opt=short-numbers verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
 overrust compile verify/const-tables.ovr --experimental const-tables -o verify/const-tables.ow  # tests/const_tables_mode.rs checks it
-overrust compile verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
+overrust compile --no-opt=short-numbers verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both

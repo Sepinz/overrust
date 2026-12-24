@@ -68,7 +68,7 @@ rule("for tail")
 
 	actions
 	{
-		For Global Variable(_tmp0, 0, 3, 1);
+		For Global Variable(_tmp0, 0, 3, True);
 			Global.n += Global._tmp0;
 		End;
 	}

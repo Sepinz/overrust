@@ -96,7 +96,7 @@ rule("Structs")
 		Global.out = Global._tmp0;
 		Global._tmp1 = Filtered Array(Mapped Array(Global.zs_r, Current Array Index), Global.zs_w[Current Array Element] > 1);
 		Global._tmp0 = 0;
-		For Global Variable(_tmp2, 0, Count Of(Global._tmp1), 1);
+		For Global Variable(_tmp2, 0, Count Of(Global._tmp1), True);
 			Global._tmp0 += Global.zs_r[Global._tmp1[Global._tmp2]];
 		End;
 		Global.more = Global._tmp0;

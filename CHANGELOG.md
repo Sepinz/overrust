@@ -122,6 +122,24 @@ version may change the language.
   top(..)`), which the leftover id hid, and W0616 where such a loop also
   destroys the texts: `analyze --deny possible` can now fail on them. W0608 and
   W0115 say nothing of a read that was removed.
+* **Every goal writes a 0 or 1 as `False` or `True` where the game was seen to
+  read it as the number** (`short-numbers`), one element less each, as
+  `--goal size` did already: `Wait(True, Ignore Condition)`, the 0 as y of a
+  `Vector`, an array index, the step 1 of a `For Global Variable` over proven
+  numbers (the list is `read_slots::READ`). On the 48 corpus programs 1.17%
+  fewer elements at the default and speed goals, none larger, each behaving as
+  before in `overrust compare`; no more work is run. The text is harder to
+  read, and `overrust decompile` of it gives `wait(true as Any)`:
+  `--no-opt=short-numbers` keeps the numbers (but for the count of a
+  `Skip If` that `--goal size` itself writes).
+* **A `For` whose step is `True` no longer hides that its loop waits** (W0601,
+  `possible`): the step was not read as the 1 it is.
+* **A `Vector` whose x or z may be a Bool or a `Null` keeps its 0 as y**,
+  `--goal size` included: two Bools in one vector were not read in game. A
+  variable counts if any write in the program may store one in it, directly
+  or through another variable, and so do a player, who may be `Null`, and any
+  element of an array: whether one read past the end is a 0 or a `Null` was
+  not read.
 * **Simulator: a Set on several players draws a random value for each.**
   In game a `Random Integer` set on three players gave each a different
   number (read 2026-12-23, game 2.26.0.1); the simulator gave all three the

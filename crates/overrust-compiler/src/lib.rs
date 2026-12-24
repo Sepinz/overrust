@@ -7,6 +7,7 @@ pub mod account;
 pub mod alloc;
 pub mod analysis;
 mod autosub;
+mod boolheld;
 mod boolvars;
 pub mod condorder;
 mod constforms;
@@ -1457,8 +1458,8 @@ fn optimize_within_limit(
             ..*opts
         },
         pooled,
-        // De Morgan splits (it reads this goal); outlining, inlining, the
-        // constant forms and `Skip If` follow the goal asked for.
+        // De Morgan splits (it reads this goal); outlining, inlining and
+        // `Skip If` follow the goal asked for.
         false,
         weigh,
     );
@@ -1808,7 +1809,7 @@ fn optimize_passes(
             outline::outline(prog, None, 0.0);
         }
     }
-    shorter_forms(prog, opts, size_forms);
+    shorter_forms(prog, opts);
     match unhoisted {
         Some(plain) => fewest_hoisted(prog, whole, plain, opts, pooled),
         None => whole,
@@ -1818,18 +1819,18 @@ fn optimize_passes(
 /// Last in [`optimize_passes`]: the shorter forms are not numbers any pass
 /// above can fold. (The step of a `For` comes later still, in
 /// [`finish_tail`].)
-fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options, size_forms: bool) {
+fn shorter_forms(prog: &mut overrust_workshop::Program, opts: &Options) {
     // Only the flag: whether the game's profanity masking changes the value
     // of a split piece is not read (Q-P1), so `--goal size` does not pack.
     if opts.experimental.pack_strings {
         packstrings::run(prog, false);
     }
-    // `--goal size`: the `slot` context alone, in the slots and with the
+    // `short-numbers`: the `slot` context alone, in the slots and with the
     // values read in game (`read_slots::READ`, `num.bool-argument`). The
     // flag keeps the contexts it always had, in every slot.
     if opts.experimental.const_forms {
         constforms::run(prog, constforms::contexts());
-    } else if size_forms {
+    } else if opts.passes.short_numbers() {
         constforms::run_read(prog);
     }
 }
@@ -1868,8 +1869,8 @@ fn fewest_hoisted(
     outline::outline(&mut plain, None, 0.0);
     let mut after = plain.clone();
     let late_moves = hoist::hoist(&mut after, None, opts.goal).moved;
-    shorter_forms(&mut plain, opts, true);
-    shorter_forms(&mut after, opts, true);
+    shorter_forms(&mut plain, opts);
+    shorter_forms(&mut after, opts);
     let first = finished(prog, opts, pooled);
     let later = (late_moves > 0).then(|| finished(&after, opts, pooled));
     let none = finished(&plain, opts, pooled);

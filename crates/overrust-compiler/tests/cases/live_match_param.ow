@@ -13,6 +13,6 @@ rule("make")
 
 	actions
 	{
-		Create In-World Text(All Players(All Teams), (Global.owner == 1) ? Custom String("Team 1") : ((Global.owner == 2) ? Custom String("Team 2") : Custom String("Nobody")), Vector(0, 0, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);
+		Create In-World Text(All Players(All Teams), (Global.owner == 1) ? Custom String("Team 1") : ((Global.owner == 2) ? Custom String("Team 2") : Custom String("Nobody")), Vector(0, False, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);
 	}
 }

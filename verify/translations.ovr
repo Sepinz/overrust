@@ -1,7 +1,7 @@
 //! Translations chosen per player (Phase II C4), compiled with a table for
 //! each language the run-time test tells apart:
 //!
-//!     overrust compile verify/translations.ovr --per-player-language \
+//!     overrust compile verify/translations.ovr --no-opt=short-numbers --per-player-language \
 //!         --translation verify/translations/en.po ... (all 12 tables) \
 //!         -o verify/translations.ow
 //!

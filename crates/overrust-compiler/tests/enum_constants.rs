@@ -27,7 +27,9 @@ fn a_bound_or_passed_constant_is_written_as_the_constant() {
         let (c, _) = compile_str("e.ovr", SRC, opts);
         assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
         let out = c.output.expect("compiles");
-        for (side, order) in [("Left", 1), ("Right", 2), ("Left", 3)] {
+        // The sort order 1 is written True, but for `--no-opt`.
+        let one = if optimize { "True" } else { "1" };
+        for (side, order) in [("Left", one), ("Right", "2"), ("Left", "3")] {
             assert!(
                 out.contains(&format!("Null, Null, {side}, {order}, ")),
                 "optimize {optimize}: {side} {order} in\n{out}"

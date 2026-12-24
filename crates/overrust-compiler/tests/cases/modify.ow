@@ -18,7 +18,7 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
-		Global.v = Vector(0, 0, 0);
+		Global.v = Vector(0, False, 0);
 		Global.a = Empty Array;
 	}
 }
@@ -42,6 +42,6 @@ rule("modify")
 		Global.v += Vector(1, 2, 3);
 		Global.a[Global.n] = Global.a[Global.n] + 5;
 		Event Player.p /= 2;
-		Global.a[Random Integer(0, 3)] = Global.a[Random Integer(0, 3)] + 1;
+		Global.a[Random Integer(False, 3)] = Global.a[Random Integer(False, 3)] + 1;
 	}
 }

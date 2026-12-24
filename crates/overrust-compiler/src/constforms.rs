@@ -1,5 +1,7 @@
-//! Shorter forms of the numbers 0 and 1 (`--experimental const-forms`),
-//! a prototype of the size study (P1, `docs/research/phase3/size-study.md`).
+//! Shorter forms of the numbers 0 and 1: the pass `short-numbers`, which every
+//! goal runs since 2026-12-24 (`--goal size` alone before), and its wide
+//! form `--experimental const-forms`, a prototype of the size study (P1,
+//! `docs/research/phase3/size-study.md`).
 //!
 //! A number literal costs 2 elements; `Null`, `False` and `True` cost 1
 //! (`overrust_workshop::count`). Where the game reads the short form as
@@ -46,11 +48,11 @@
 //! `For` (`start`, `stop`), and the arguments of the values that compare an
 //! argument (`EXCLUDED`). The step of a `For Global Variable` was read as
 //! `True` (E01 L1, 2026-12-21) with a control variable that held a number:
-//! `--goal size` and the flag write it only where that is proven
+//! the pass and the flag write it only where that is proven
 //! ([`run_steps`]).
 //!
 //! The flag turns on `slot` only, in every slot the catalog types Number
-//! that is not excluded. `--goal size` runs `slot` in the slots and with
+//! that is not excluded. The pass runs `slot` in the slots and with
 //! the values that were read in game and no others (`read_slots::READ`:
 //! `Wait(True)`, `Vector(x, False, z)`, `Skip If(c, True)`, ... each with
 //! its run); the flag is the wide form. The other components of a `Vector`,
@@ -64,6 +66,7 @@
 //! displays or stores are never rewritten by `slot`: a `True` there would
 //! show as "True", not 1.
 
+use crate::boolheld::BoolHeld;
 use crate::numvars::NumVars;
 use overrust_catalog::{BaseTy, catalog};
 use overrust_workshop::Special;
@@ -169,12 +172,14 @@ enum At {
 
 struct Cx {
     on: u32,
-    /// Only the slots and values of `read_slots::READ` (`--goal size`).
+    /// Only the slots and values of `read_slots::READ` (`short-numbers`).
     read_only: bool,
     /// Study only: `OVERRUST_CONST_FORMS_ONLY=ident,ident` limits the
     /// `slot` context to arguments of these actions and values.
     only: Option<Vec<String>>,
     sp: &'static Special,
+    /// What may give a Bool or a Null (`read_only`: a `Vector` takes one).
+    held: BoolHeld,
     changed: u32,
 }
 
@@ -185,18 +190,17 @@ pub fn run(prog: &mut Program, on: u32) -> u32 {
     run_with(prog, on, false)
 }
 
-/// What `--goal size` does: the `slot` context in the slots and with the
+/// What the pass `short-numbers` does: the `slot` context in the slots and with the
 /// values that were read in game (`overrust_workshop::read_slots::READ`)
 /// and nowhere else.
 pub fn run_read(prog: &mut Program) -> u32 {
     run_with(prog, SLOT, true)
 }
 
-/// Whether [`run_steps`] runs: under `--goal size` (the user's goal, not the
-/// fallback of a program over the limit) and with the flag.
+/// Whether [`run_steps`] runs: with the pass `short-numbers`, at every goal,
+/// and with the flag.
 pub fn steps_wanted(opts: &crate::Options) -> bool {
-    opts.goal == crate::goal::Goal::Size
-        || (opts.experimental.const_forms && contexts() & SLOT != 0)
+    opts.passes.short_numbers() || (opts.experimental.const_forms && contexts() & SLOT != 0)
 }
 
 /// Writes the step 1 of a `For Global Variable` as `True`; returns how many.
@@ -287,6 +291,11 @@ fn steps(p: &Program, vars: &NumVars, stmts: &mut [Stmt], short: ExprId, changed
 }
 
 fn run_with(prog: &mut Program, on: u32, read_only: bool) -> u32 {
+    let held = if read_only {
+        BoolHeld::of(prog)
+    } else {
+        BoolHeld::default()
+    };
     let mut b = Builder::from_program(std::mem::take(prog));
     let mut cx = Cx {
         on,
@@ -295,6 +304,7 @@ fn run_with(prog: &mut Program, on: u32, read_only: bool) -> u32 {
             .ok()
             .map(|v| v.split(',').map(str::to_string).collect()),
         sp: Special::get(),
+        held,
         changed: 0,
     };
     let mut rules = std::mem::take(&mut b.prog.rules);
@@ -425,6 +435,12 @@ impl Cx {
     fn slot_ok(&self, b: &Builder, f: &overrust_catalog::Func, args: &[ExprId], i: usize) -> bool {
         if !self.read_only {
             return self.allowed(f.ident);
+        }
+        // One Bool to a vector: two in one, and a Null, were not read (E15).
+        if f.ident == "vector"
+            && (args.iter().enumerate()).any(|(k, &a)| k != i && self.held.gives(&b.prog, a))
+        {
+            return false;
         }
         read_slots::READ
             .iter()
@@ -645,7 +661,7 @@ mod tests {
         )
     }
 
-    /// `--goal size` rewrites a slot only where a row of `READ` says the
+    /// `short-numbers` rewrites a slot only where a row of `READ` says the
     /// game was given that value there, and nowhere else: every callee
     /// with a Number slot, each slot at 0 and at 1 (the others at 7), and
     /// every tuple of 0 and 1 over the parameters of each multi-parameter

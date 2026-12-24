@@ -8,6 +8,7 @@
 //! file; it was written with the compiler of `phase2/main` `d3f8383`, so a
 //! mismatch here is a program whose output changed.
 
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::diag::{RenderOptions, render};
 use std::path::{Path, PathBuf};
@@ -47,7 +48,12 @@ fn fnv(s: &str) -> u64 {
 
 /// A hash of what `src` compiles to, or of its diagnostics.
 fn digest(name: &str, src: &str, portable: bool) -> String {
-    let mut opts = Options::default();
+    // The pins were written with numbers: the 0s and 1s every goal has written
+    // short since are left out, so that any other change still shows.
+    let mut opts = Options {
+        passes: Passes::default().without("short-numbers"),
+        ..Options::default()
+    };
     if portable {
         opts.portable = true;
         opts.emit.portable = true;

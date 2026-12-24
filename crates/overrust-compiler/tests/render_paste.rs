@@ -5,7 +5,11 @@
 //! answers (sitting of 2026-12-05) are in `verify/render-observed.txt`,
 //! and the simulator must show the same where it models the value.
 
-use overrust_compiler::{Options, compile_str};
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
+use overrust_compiler::compile_str;
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
@@ -81,12 +85,12 @@ fn the_simulator_shows_what_the_game_showed() {
 fn the_paste_is_the_compiled_source() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
     let src = std::fs::read_to_string(root.join("render.ovr")).unwrap();
-    let (c, _) = compile_str("render.ovr", &src, Options::default());
+    let (c, _) = compile_str("render.ovr", &src, keeping_numbers());
     assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
     let on_disk = std::fs::read_to_string(root.join("render.ow")).unwrap();
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         c.output.expect("render.ovr compiles").replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/render.ovr -o verify/render.ow`"
+        "regenerate with `overrust compile --no-opt=short-numbers verify/render.ovr -o verify/render.ow`"
     );
 }

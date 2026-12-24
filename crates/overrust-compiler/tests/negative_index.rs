@@ -134,7 +134,7 @@ fn an_array_of_vectors_is_treated_the_same() {
         assert!(!out.contains("+="), "{mode}: {out}");
     }
     let literal = src.replace("arr[i]", "arr[1]").replace("arr[0]", "arr[1]");
-    assert!(output(&literal, Options::default()).contains("[1] += "));
+    assert!(output(&literal, Options::default()).contains("[True] += "));
     ends_as(&literal, "x", "14");
 }
 
@@ -149,7 +149,7 @@ fn a_field_of_an_array_of_structs_is_treated_the_same() {
     // A local is read in place, not through a copy.
     ends_as(&src.replace("INDEX", "k"), "got", "5");
     let literal = src.replace("INDEX", "1");
-    assert!(output(&literal, Options::default()).contains("[1] += 5"));
+    assert!(output(&literal, Options::default()).contains("[True] += 5"));
 }
 
 #[test]

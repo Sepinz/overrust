@@ -38,7 +38,7 @@ disabled rule("Disabled")
 
 	actions
 	{
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 	}
 }
 
@@ -71,7 +71,7 @@ rule("Filters")
 		End;
 		Event Player.p = First Of(All Living Players(All Teams));
 		Event Player.p.kills = 10;
-		Wait(1, Ignore Condition);
+		Wait(True, Ignore Condition);
 		Abort If(Event Player.kills > 10);
 		Small Message(Event Player, Custom String("{0} has {1} kills", Event Player.p, Event Player.kills));
 	}
@@ -88,7 +88,7 @@ rule("Slot")
 
 	actions
 	{
-		Wait(1, Abort When False);
+		Wait(True, Abort When False);
 		Small Message(Event Player, Custom String("a{0}c", (Event Player.kills > 1) ? Custom String("many") : Custom String("few")));
 	}
 }

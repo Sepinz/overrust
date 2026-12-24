@@ -15,7 +15,8 @@
 //! kept custom strings of 128 characters (check A15, 2026-12-01).
 //!
 //! `dead-temp`, `copy-coalesce` and `tmp-forward` (Phase III, M3) run at
-//! every goal since 2026-12-23; they were `--goal size`'s alone before.
+//! every goal since 2026-12-23, and `short-numbers` since 2026-12-24; they
+//! were `--goal size`'s alone before.
 //!
 //! `filter-split` and `de-morgan` (Phase III, M3) run in one goal each,
 //! named: like the other rewrites of one goal (`--goal size`'s `Skip If`,
@@ -93,6 +94,11 @@ pub const PASSES: &[Pass] = &[
         what: "`t = E` followed by the one read of the temporary `t` (as hoisting leaves `_tmp0 = Attacker; _hoist3 = _tmp0`) writes `E` there, when `t` is dead after it",
         goal: None,
     },
+    Pass {
+        name: "short-numbers",
+        what: "writes a 0 or 1 as `False` or `True`, one element less, where the game was seen to read it as the number: `Wait(True)`, `Vector(x, False, z)`, an array index, the step of a `For` over numbers; turn it off for text that is easier to read",
+        goal: None,
+    },
 ];
 
 /// Which default passes run. All of them, unless turned off.
@@ -161,6 +167,10 @@ impl Passes {
         self.is_on("de-morgan")
     }
 
+    pub fn short_numbers(&self) -> bool {
+        self.is_on("short-numbers")
+    }
+
     /// The names of the passes that run.
     pub fn on(&self) -> Vec<&'static str> {
         PASSES
@@ -200,7 +210,8 @@ mod tests {
                 "filter-split",
                 "de-morgan",
                 "hoist",
-                "tmp-forward"
+                "tmp-forward",
+                "short-numbers"
             ]
         );
         assert!(p.disable("hoist"));
@@ -215,5 +226,6 @@ mod tests {
         assert!(p.filter_split() && p.de_morgan());
         assert!(!p.without("filter-split").filter_split());
         assert!(!p.without("de-morgan").de_morgan());
+        assert!(p.short_numbers() && !p.without("short-numbers").short_numbers());
     }
 }

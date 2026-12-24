@@ -11,9 +11,6 @@
 //! nothing starts, or that starts after the 60 seconds, is left as it was;
 //! a program with no such move never simulates the longer time.
 
-#[path = "common/steps.rs"]
-mod steps;
-
 use overrust_compiler::experimental::Experimental;
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
@@ -23,7 +20,6 @@ use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::compare::difference;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::simulate;
-use steps::with_long_steps;
 
 /// 60 seconds.
 const TICKS: u32 = 3750;
@@ -163,7 +159,7 @@ fn a_loop_after_the_profile_is_hoisted() {
 #[test]
 fn a_loop_after_the_longer_profile_stays_cold() {
     let (out, elements) = build(&invariant_loop("90"), Goal::Speed, false);
-    let (size, size_elements) = with_long_steps(build(&invariant_loop("90"), Goal::Size, false));
+    let (size, size_elements) = build(&invariant_loop("90"), Goal::Size, false);
     assert!(!out.contains("_hoist"), "{out}");
     assert_eq!((out, elements), (size, size_elements));
 }

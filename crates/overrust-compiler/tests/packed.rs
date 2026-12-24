@@ -89,7 +89,7 @@ fn fields_are_elements_and_a_whole_copy_is_one_action() {
     assert_eq!(
         a,
         [
-            "Global.z[2] = Global.z[1] + 2;",
+            "Global.z[2] = Global.z[True] + 2;",
             "Global.w = Global.z;",
             "Global.out = Global.w[2];",
         ],

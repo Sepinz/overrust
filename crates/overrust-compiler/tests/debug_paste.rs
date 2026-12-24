@@ -3,7 +3,11 @@
 //! show what each row predicts. The game's answers are pending (see
 //! verify/README.md, "OverPy debugging helper checks").
 
-use overrust_compiler::{Options, compile_program};
+#[path = "common/numbers.rs"]
+mod numbers;
+
+use numbers::keeping_numbers;
+use overrust_compiler::compile_program;
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
@@ -24,7 +28,7 @@ fn compiled() -> String {
     let mut load = |_: &Path| Err::<String, String>("debug.opy includes nothing".into());
     let prog = overrust_compiler::overpy::compile(&mut sm, file, &path, &mut load, &mut d);
     assert!(d.list.is_empty(), "{:?}", d.list);
-    let c = compile_program(prog, Options::default());
+    let c = compile_program(prog, keeping_numbers());
     assert!(c.diags.list.is_empty(), "{:?}", c.diags.list);
     c.output.expect("debug.opy compiles")
 }
@@ -35,7 +39,7 @@ fn the_paste_is_the_compiled_source() {
     assert_eq!(
         on_disk.replace("\r\n", "\n"),
         compiled().replace("\r\n", "\n"),
-        "regenerate with `overrust compile verify/debug.opy -o verify/debug.ow`"
+        "regenerate with `overrust compile --no-opt=short-numbers verify/debug.opy -o verify/debug.ow`"
     );
 }
 
