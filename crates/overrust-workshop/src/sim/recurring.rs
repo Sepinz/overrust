@@ -56,7 +56,8 @@
 //! `Local Player` and the roster (who is in the match, their teams,
 //! slots, heroes and lives) does the same work while none of those has
 //! changed: its work is reused until a variable that re-evaluation read
-//! changes value, or the roster changes. Only the variables a choice can
+//! changes value, a player it used as a point (`Distance Between(Event
+//! Player, ..)`) moves, or the roster changes. Only the variables a choice can
 //! read count (by index; of any player for a player variable): one that
 //! only feeds a text or a number changes the result, not the work. Both
 //! are exact relative to the simulator's own model (they count what
@@ -92,7 +93,7 @@ pub(crate) struct Entity {
     /// The values and the surcharges one re-evaluation counts, once
     /// known, when they never change or what they depend on has not; the
     /// write stamp and the roster key when they were found, and the
-    /// variables that re-evaluation read.
+    /// variables that re-evaluation read and the players whose place it did.
     memo: Option<(u64, Work)>,
     memo_at: u64,
     memo_roster: u64,
@@ -115,8 +116,13 @@ pub(crate) struct Keyed {
 }
 
 impl Keyed {
-    /// Whether variable `key` ([`var_key`]) can be one a choice reads.
+    /// Whether `key` can be something a choice reads: a variable
+    /// ([`var_key`]) by its index, where a player stands ([`place_key`])
+    /// always.
     fn chooses(&self, key: u32) -> bool {
+        if key >> 30 == 1 {
+            return true;
+        }
         let i = (key & 0xffff) as u16;
         if key >> 31 == 0 {
             self.globals.contains(&i)
@@ -124,6 +130,11 @@ impl Keyed {
             self.players.contains(&i)
         }
     }
+}
+
+/// Where player `k` stands, as a key beside the variables' ([`var_key`]).
+pub(crate) fn place_key(k: u8) -> u32 {
+    1 << 30 | u32::from(k)
 }
 
 /// A variable as a key: a global's index, or a player's and an index.
@@ -134,8 +145,8 @@ pub(crate) fn var_key(player: Option<u8>, i: u16) -> u32 {
     }
 }
 
-/// When each variable last changed value, while entities re-evaluate: a
-/// stamp that grows with every change.
+/// When each variable last changed value and each player last moved, while
+/// entities re-evaluate: a stamp that grows with every change.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Writes {
     stamp: u64,
@@ -259,7 +270,9 @@ fn work_by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> boo
 }
 
 /// Whether the value of `e` is a function of constants, the variables it
-/// adds to `reads`, and its event player (fixed for an entity).
+/// adds to `reads`, its event player (fixed for an entity), and where the
+/// players stand that it uses as points. The last are found when it is
+/// evaluated (`Sim::as_vec`): a variable or an element may hold the player.
 fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
     match prog.expr(e) {
         Expr::Global(v) => {
@@ -288,8 +301,12 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                             .first()
                             .is_some_and(|&who| by_vars(prog, ops, who, reads))
                 }
-                // Kept from the entity's creation (`Sim::viewer_tick`).
-                Op::Oracle if *v == local_player() => true,
+                // Kept from the entity's creation (`Sim::viewer_tick`), but
+                // one of the players seated: the roster.
+                Op::Oracle if *v == local_player() => {
+                    reads.roster = true;
+                    true
+                }
                 // Who is in the match, their teams, slots, heroes and
                 // lives: the roster.
                 Op::Players(Life::Any | Life::Alive | Life::Dead)

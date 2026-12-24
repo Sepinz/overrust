@@ -780,7 +780,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// `Profile::parked`, set when the run ends.
     parked: Vec<(usize, f64)>,
     /// While re-evaluating an entity keyed by variables: the variables
-    /// read (`recurring::var_key`).
+    /// read (`recurring::var_key`) and the players used as points
+    /// (`recurring::place_key`).
     traced: Option<Vec<u32>>,
     /// Evaluating a chase's re-evaluated arguments: their values are
     /// counted apart (`Class::Reevaluation`), not as values.
