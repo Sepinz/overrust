@@ -344,7 +344,7 @@ mod tests {
             "If-Then-Else(Global.v1 == 2, 1, False)",
             "Max(1, Global.v1 == 2)",
             "Absolute Value(True)",
-            // `short-numbers` writes this one `Random Integer(False, True)`.
+            // As `Random Integer(False, True)`, not read as a number (F1c).
             "Random Integer(0, 1)",
             "Event Player",
             "Custom String(\"1\")",

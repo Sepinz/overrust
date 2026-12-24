@@ -81,19 +81,6 @@ pub const READ: &[Read] = &[
         tuples: &[&[T]],
         run: "E01 L1",
     },
-    // 2d, f1c.ow F1c: `Random Integer(False, True)` drew 0 and 1 only.
-    Read {
-        ident: "random_integer",
-        params: &["min"],
-        tuples: &[&[F]],
-        run: "2d F1c",
-    },
-    Read {
-        ident: "random_integer",
-        params: &["max"],
-        tuples: &[&[T]],
-        run: "2d F1c",
-    },
     // 2e, f1d.ow F1d: `a[True]` was 20 and `a[False]` 10 of [10, 20, 30].
     Read {
         ident: "value_in_array",
@@ -190,7 +177,7 @@ pub const READ: &[Read] = &[
 ];
 
 /// Slots read in game where a component given as a Bool was used in
-/// arithmetic only. The simulator reads them as the number, which is what
+/// arithmetic, or a draw in `==`, only. The simulator reads them as the number, which is what
 /// was read; the compiler does not write them.
 ///
 /// E01 V1 to V5: `Vector(False, 2, 3)`, `(2, 3, False)`, `(True, 2, 3)`,
@@ -205,6 +192,10 @@ pub const READ: &[Read] = &[
 /// read on an earlier build only (F1q, game 2.26.0.0). Not read: two Bools
 /// in one vector, and `Null`. The compiler still writes only the False y of
 /// [`READ`]; a row that moves there must keep to one Bool in a vector.
+///
+/// `Random Integer(False, True)` (2d, f1c.ow F1c) drew 0 and 1 only, counted
+/// by `== 0` and `== 1`, which a drawn False and True pass too: whether the
+/// draw is a number was not read, nor either bound beside another number.
 pub const READ_IN_ARITHMETIC: &[Read] = &[
     Read {
         ident: "vector",
@@ -223,6 +214,18 @@ pub const READ_IN_ARITHMETIC: &[Read] = &[
         params: &["z"],
         tuples: &[&[F], &[T]],
         run: "E01 V2, V4",
+    },
+    Read {
+        ident: "random_integer",
+        params: &["min"],
+        tuples: &[&[F]],
+        run: "2d F1c",
+    },
+    Read {
+        ident: "random_integer",
+        params: &["max"],
+        tuples: &[&[T]],
+        run: "2d F1c",
     },
 ];
 

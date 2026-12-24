@@ -3,20 +3,24 @@
 //! `constforms` writes its y short only where no other component is seen to
 //! be either.
 //!
-//! By its form: a literal, a value the catalog types Bool, or a value that
-//! hands one of its operands on (`If-Then-Else`, `Min`, an array), and any
-//! element of an array, which may be past its end. A variable counts when any write of the program, in any
-//! rule, may store one, directly or through another variable: hoisting moves
-//! a Bool into a variable before this is asked, and `tmp-forward` may put it
-//! back afterwards. Its scope and slot tell a variable, not whose it is.
+//! By its form: a literal, a value the catalog types Bool, a value that
+//! hands one of its operands on (`If-Then-Else`, `Min`, an array), a player,
+//! who may not be there, and any element of an array, which may be past its
+//! end. A variable counts when any write of the program, in any rule, may
+//! store one, directly or through another variable: hoisting moves a Bool
+//! into a variable before this is asked, and `tmp-forward` may put it back
+//! afterwards. Its scope and slot tell a variable, not whose it is: one of a
+//! player who is not there shows "0", as a `Null` does, and is not followed.
 //!
 //! Before its first write a variable holds the number 0.
 
 use overrust_catalog::{ActionId, BaseTy, Ty, catalog};
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarScope};
 
-/// Values typed Number that hand an operand on as it is.
-const HANDS_ON: &[&str] = &["min", "max", "number"];
+/// Values typed Number that hand an operand on as it is. `Random
+/// Integer(False, True)` drew what equals 0 and 1 (F1c): whether numbers or
+/// Bools was not read.
+const HANDS_ON: &[&str] = &["min", "max", "number", "random_integer"];
 
 /// An element of an array. One read past the end equals 0 and shows as "0"
 /// (verify A6, render.ow V11), as a `Null` does too: which it is was not read.
@@ -222,6 +226,8 @@ mod tests {
             "If-Then-Else(Global.v1 > 1, 7, False)",
             "Min(Global.v1, Global.v1 == 1)",
             "Max(Global.v1 == 1, 2)",
+            "Random Integer(False, True)",
+            "Random Integer(0, Global.v1 == 1)",
             "Array(1, True)",
             "Array(True, False)[Global.v1]",
             "First Of(Array(False))",
@@ -241,6 +247,7 @@ mod tests {
             "If-Then-Else(Global.v1 == 1, 7, 8)",
             "Filtered Array(Global.v1, Is Alive(Current Array Element))",
             "Count Of(Array(True))",
+            "Random Integer(0, 1)",
             "X Component Of(Vector(1, True, 2))",
             "Empty Array",
         ] {

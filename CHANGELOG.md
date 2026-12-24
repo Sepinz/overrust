@@ -126,7 +126,7 @@ version may change the language.
   read it as the number** (`short-numbers`), one element less each, as
   `--goal size` did already: `Wait(True, Ignore Condition)`, the 0 as y of a
   `Vector`, an array index, the step 1 of a `For Global Variable` over proven
-  numbers (the list is `read_slots::READ`). On the 48 corpus programs 1.17%
+  numbers (the list is `read_slots::READ`). On the 48 corpus programs 1.14%
   fewer elements at the default and speed goals, none larger, each behaving as
   before in `overrust compare`; no more work is run. The text is harder to
   read, and `overrust decompile` of it gives `wait(true as Any)`:
@@ -247,8 +247,8 @@ version may change the language.
   changes; a script that relies on the old length passes `--seconds 10`.
 - `--goal size` now also writes a few 0s and 1s as `False` and `True` in
   Number slots that were read in game with those values (`Wait(True)`, the y of
-  a `Vector` as `False`, an array index, `Skip If(c, True)`, `Random
-  Integer(False, True)`, `Set Match Time(True)`, ...; the list is
+  a `Vector` as `False`, an array index, `Skip If(c, True)`, `Set Match
+  Time(True)`, ...; the list is
   `read_slots::READ`, each with its run), an `If` of one action as `Skip If`
   (negating only `!x`, `==`/`!=`, `Is Alive`/`Is Dead` and `<`/`>=` between two
   numbers by what they are). `--goal size` does not pack string tables (see

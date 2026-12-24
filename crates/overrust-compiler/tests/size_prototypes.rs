@@ -398,10 +398,9 @@ rule "S" when is_game_in_progress() {
 #[test]
 fn goal_size_writes_short_only_what_was_read_in_game() {
     let o = size_out(UNREAD);
-    // Read: Wait(True), Vector's y as False, Random Integer(False, True),
+    // Read: Wait(True), Vector's y as False,
     // Set Move Speed 0, Set Match Time(True), Round To Integer(True).
     assert!(o.contains("Vector(0, False, 0)"), "{o}");
-    assert!(o.contains("Random Integer(False, True)"), "{o}");
     assert!(o.contains("Set Match Time(True)"), "{o}");
     assert!(o.contains("Set Move Speed(Host Player, False)"), "{o}");
     // Not read, so as written: Wait(False), Random Integer(1, 0), Set Match
@@ -411,6 +410,8 @@ fn goal_size_writes_short_only_what_was_read_in_game() {
     assert!(o.contains("Wait(0,"), "{o}");
     assert!(o.contains("Vector(1, 1, 1)"), "{o}");
     assert!(o.contains("Random Integer(1, 0)"), "{o}");
+    // Counted by `==` only, which a drawn Bool passes too (F1c).
+    assert!(o.contains("Random Integer(0, 1)"), "{o}");
     assert!(o.contains("Set Match Time(0)"), "{o}");
     assert!(o.contains("Random Real(0, 1)"), "{o}");
     assert!(o.contains("Modify Player Score(Host Player, 1)"), "{o}");

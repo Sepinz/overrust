@@ -831,7 +831,7 @@ runs of `f1a.ow` ..., `r17`, `r18`, `r15` runs of 2026-12-13):
 | `Wait` time | True | 2b F1a |
 | `Skip` count, `Skip If` count | True | 2f F1e |
 | `Vector` y | False | 2c F1b |
-| `Random Integer` min, max | False, True | 2d F1c |
+| `Random Integer` min, max (not written since 2026-12-24) | False, True | 2d F1c |
 | `Value In Array` index | False, True | 2e F1d |
 | `Create HUD Text` sort order | True | 2h F1g |
 | `Set` and `Modify Global Variable At Index` index | False, True | 2l F4a, 2m F4b |
@@ -844,7 +844,9 @@ runs of `f1a.ow` ..., `r17`, `r18`, `r15` runs of 2026-12-13):
 
 Choices where the readings left room: `Vector` is y and False only (x, z and
 True were not read, and no reading shows that the three components convert
-alike); `Random Integer` is `(False, True)` as read, one value per slot; a
+alike); `Random Integer` was `(False, True)` as read, one value per slot,
+until 2026-12-24: the draws were counted by `==`, which a drawn Bool passes
+too; a
 row of two slots is rewritten only when both are literals and their pair was
 read (`String Slice(s, 0, 0)` stays). A table-driven test over the whole
 catalog (`constforms::tests`) tries every callee with a Number slot at 0 and

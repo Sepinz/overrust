@@ -56,8 +56,8 @@
 //! the values that were read in game and no others (`read_slots::READ`:
 //! `Wait(True)`, `Vector(x, False, z)`, `Skip If(c, True)`, ... each with
 //! its run); the flag is the wide form. The other components of a `Vector`,
-//! and a `True` in its y, were read in arithmetic only
-//! (`read_slots::READ_IN_ARITHMETIC`) and are not written. The study sets
+//! and a `True` in its y, were read in arithmetic only, the bounds of `Random
+//! Integer` with `==` only (`read_slots::READ_IN_ARITHMETIC`): not written. The study sets
 //! `OVERRUST_CONST_FORMS` (a comma-separated list of the names above, or
 //! `all`) to measure each context on its own; that variable is for the study
 //! and goes with the prototype.

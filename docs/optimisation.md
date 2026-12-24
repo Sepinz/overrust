@@ -300,15 +300,16 @@ form of the first, and the second under any goal.
   and are not written yet; a vector whose x or z may be a Bool or a Null
   keeps its 0: by its form, a variable that any write may store one in,
   a player, or an element of an array, which past its end may be a Null,
-  `boolheld.rs`), `Random
-  Integer(0, 1)` as `(False, True)`, an index of `Value In Array` or of `Set` and
+  `boolheld.rs`; a variable of a player who is not there is not
+  followed), an index of `Value In Array` or of `Set` and
   `Modify Global Variable At Index` and their player forms, the step 1 of a
   `For Global Variable` whose variable and stop are proven numbers (below),
   `Create HUD Text`'s sort order 1,
   `Absolute Value`, `Round To Integer(1, ..)`, `Set Match Time(1)`, `Set Move
   Speed`, `Players In Slot`, and the start and length of `String Slice` and
   `Array Slice` as the pairs read. The list is `read_slots::READ` with the
-  run of each; any other slot (`Wait(0)`, `Damage`, `Set Status`, `Random Real`,
+  run of each; any other slot (`Wait(0)`, `Random
+  Integer`, whose draws were only counted by `==`, `Damage`, `Set Status`, `Random Real`,
   the throttle and acceleration actions, ...) is written as it was. Never in an
   ordered comparison or a `For`'s start or stop (a False does not order as 0:
   `False < 0` is True), an equality (`7 == True`), a stored number, an operand or a
@@ -350,8 +351,8 @@ in two scenarios:
 
 | | default | speed |
 |---|---|---|
-| 48 corpus programs, elements | 583,437 to 576,623 (-1.17%) | 584,207 to 577,353 (-1.17%) |
-| 447 in-repo files, the 229 that change | 312,232 to 308,606 (-1.16%) | 313,200 to 309,513 (-1.18%) |
+| 48 corpus programs, elements | 583,437 to 576,804 (-1.14%) | 584,207 to 577,534 (-1.14%) |
+| 447 in-repo files, the 229 that change | 312,232 to 308,608 (-1.16%) | 313,200 to 309,515 (-1.18%) |
 | actions and values run, in-repo | the same | the same |
 | compile time, corpus, CPU (median of 5) | 4.06 to 4.19 s, within the noise | not measured |
 | peak memory, corpus | 28.6 to 28.4 MiB | not measured |
@@ -359,7 +360,8 @@ in two scenarios:
 No output is larger. Every changed program does what it did, in the corpus
 and in-repo, but `verify/verify.ovr`, which prints its own element count.
 `--goal size` writes what it wrote before, but for a `Vector` with what may
-be a Bool or a `Null` in it, whose y stays 0: 9 elements more on the corpus.
+be a Bool or a `Null` in it, whose y stays 0, and for
+the bounds of `Random Integer`: 9 and 156 elements more on the corpus.
 
 What a program's author may notice:
 
