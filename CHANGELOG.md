@@ -654,10 +654,13 @@ version may change the language.
   local that is not needed any more gives its Workshop variable to a later
   one. A local that had ended was shown with that one's value where the
   source comes before the change but runs after it: in a caller's frame
-  during and after an inlined call, at the head and first lines of a loop
-  from its second pass on, and at a watchpoint that stops on the `End` of an
-  `if`. `--no-opt` did the same. The debugger now follows which statement
-  wrote each variable last, and shows such a local as `not live here`.
+  during and after an inlined call or a `#[subroutine]` that takes the
+  variable, at the head and first lines of a loop from its second pass on,
+  and at a watchpoint that stops on the `End` of an `if`. `--no-opt` did the
+  same. The debugger now follows which statement wrote each variable last,
+  and shows such a local as `not live here`. Still open: code that
+  `--goal size` shares between places (`_outline`) is shown as one of them,
+  and a function that calls itself can show an inner call's value.
   Compiled programs do not change.
 
 ### Fixed: refused at import

@@ -194,10 +194,13 @@ impl DebugMap {
         } else {
             VarRef::Player(player?, slot)
         };
-        let origin = self
-            .chain(list, entry)
-            .first()
-            .map_or(u32::MAX, |l| l.origin);
+        // A statement moved into an `_outline` has one copy's origin: it says
+        // nothing of the others (C7-6).
+        let rule = &self.rules[self.lists[list].rule];
+        let origin = match self.chain(list, entry).first() {
+            Some(l) if !rule.starts_with("_outline") => l.origin,
+            _ => u32::MAX,
+        };
         Some((var, origin))
     }
 

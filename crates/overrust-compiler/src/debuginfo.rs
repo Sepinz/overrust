@@ -164,6 +164,9 @@ pub enum Alias {
     UntilCopy(VarScope, u16, Src),
 }
 
+/// No body: see [`DebugValue::Local`].
+pub const NO_BODY: u32 = u32::MAX;
+
 /// Where a binding's value is.
 #[derive(Clone, Debug)]
 pub enum DebugValue {
@@ -175,8 +178,10 @@ pub enum DebugValue {
     /// `(start, until]` of its body, from its first assignment until the
     /// next local in the variable starts (its last use, when the variable
     /// is shared between rules). [`DebugInfo::at`] makes it a `Var` there
-    /// and `NotLive` elsewhere.
-    Local(VarScope, u16, u32, u32),
+    /// and `NotLive` elsewhere. Last, the body of the local the variable is
+    /// for ([`NO_BODY`] if not known): a subroutine's, for a name that
+    /// stands for its result.
+    Local(VarScope, u16, u32, u32, u32),
     /// A local whose variable may hold another local's value here (before
     /// its first assignment, or after its last use).
     NotLive,
@@ -195,7 +200,7 @@ pub enum DebugValue {
     /// a packed struct local (A5). Like [`Self::Local`], only at the
     /// positions `(start, until]`; [`DebugInfo::at`] makes it an `Element`
     /// there and `NotLive` elsewhere.
-    LocalElement(VarScope, u16, u32, u32, u32),
+    LocalElement(VarScope, u16, u32, u32, u32, u32),
 }
 
 /// `prog` is the finished program, and `moved` what `tmp-forward` took.
@@ -493,16 +498,18 @@ fn while_held(slots: &Slots, v: DebugValue, node: usize) -> DebugValue {
     let Some(start) = slots.starts.get(node).copied().flatten() else {
         return v;
     };
-    let (scope, var, from, to) = match v {
-        DebugValue::Var(scope, var) => (scope, var, start.at, None),
-        DebugValue::Local(scope, var, from, to) => (scope, var, from.max(start.at), Some(to)),
+    let (scope, var, from, to, of) = match v {
+        DebugValue::Var(scope, var) => (scope, var, start.at, None, NO_BODY),
+        DebugValue::Local(scope, var, from, to, of) => {
+            (scope, var, from.max(start.at), Some(to), of)
+        }
         v => return v,
     };
     let until = slots.held.until((scope, var), start);
     match (until, to) {
         (None, None) => DebugValue::Var(scope, var),
-        (Some(x), None) | (None, Some(x)) => DebugValue::Local(scope, var, from, x),
-        (Some(x), Some(y)) => DebugValue::Local(scope, var, from, x.min(y)),
+        (Some(x), None) | (None, Some(x)) => DebugValue::Local(scope, var, from, x, of),
+        (Some(x), Some(y)) => DebugValue::Local(scope, var, from, x.min(y), of),
     }
 }
 
@@ -577,8 +584,8 @@ fn value_of(l: &Lowered, slots: &Slots, b: Binding, node: usize) -> DebugValue {
                             ) {
                                 (PlaceBase::Local(id), Some(k)) => match local(l, slots, id) {
                                     DebugValue::Var(sc, slot) => DebugValue::Element(sc, slot, k),
-                                    DebugValue::Local(sc, slot, start, to) => {
-                                        DebugValue::LocalElement(sc, slot, k, start, to)
+                                    DebugValue::Local(sc, slot, start, to, of) => {
+                                        DebugValue::LocalElement(sc, slot, k, start, to, of)
                                     }
                                     _ => DebugValue::Inlined,
                                 },
@@ -620,7 +627,7 @@ fn local(l: &Lowered, slots: &Slots, id: u32) -> DebugValue {
         if !loc.removed {
             match slots.shown.get(id as usize) {
                 Some(Shown::In((scope, v))) => {
-                    return DebugValue::Local(*scope, *v, loc.start, loc.end);
+                    return DebugValue::Local(*scope, *v, loc.start, loc.end, loc.owner);
                 }
                 Some(Shown::Lost) => return DebugValue::Inlined,
                 _ => {}
@@ -630,7 +637,7 @@ fn local(l: &Lowered, slots: &Slots, id: u32) -> DebugValue {
                 Some(slot) if loc.pinned => DebugValue::Var(loc.scope, slot),
                 Some(slot) => {
                     let to = slots.until.get(id as usize).copied().unwrap_or(loc.end);
-                    DebugValue::Local(loc.scope, slot, loc.start, to)
+                    DebugValue::Local(loc.scope, slot, loc.start, to, loc.owner)
                 }
                 None => DebugValue::Inlined,
             };
@@ -650,7 +657,13 @@ fn local(l: &Lowered, slots: &Slots, id: u32) -> DebugValue {
                     at,
                 };
                 let until = slots.held.until((scope, v), copied).unwrap_or(at + 1);
-                return DebugValue::Local(scope, v, loc.start, loc.end.min(at + 1).min(until));
+                return DebugValue::Local(
+                    scope,
+                    v,
+                    loc.start,
+                    loc.end.min(at + 1).min(until),
+                    NO_BODY,
+                );
             }
             None => return DebugValue::Inlined,
         }
@@ -750,24 +763,24 @@ impl DebugInfo {
         writers: &dyn Fn(VarScope, u16) -> Option<&'w [u32]>,
         v: &DebugValue,
     ) -> DebugValue {
-        let live = |(scope, slot): (VarScope, u16), start: u32, end: u32| {
+        let live = |(scope, slot): (VarScope, u16), start: u32, end: u32, of: u32| {
             let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
             (lo == 0 || (start < lo && hi <= end))
                 && !writers(scope, slot).is_some_and(|w| {
-                    let taken = |&w| self.taken(origin, w, (scope, slot), start, end);
+                    let taken = |&w| self.taken(origin, w, (scope, slot), (start, end), of);
                     !w.is_empty() && w.iter().all(taken)
                 })
         };
         match v {
-            DebugValue::Local(scope, slot, start, end) => {
-                if live((*scope, *slot), *start, *end) {
+            DebugValue::Local(scope, slot, start, end, of) => {
+                if live((*scope, *slot), *start, *end, *of) {
                     DebugValue::Var(*scope, *slot)
                 } else {
                     DebugValue::NotLive
                 }
             }
-            DebugValue::LocalElement(scope, slot, k, start, end) => {
-                if live((*scope, *slot), *start, *end) {
+            DebugValue::LocalElement(scope, slot, k, start, end, of) => {
+                if live((*scope, *slot), *start, *end, *of) {
                     DebugValue::Element(*scope, *slot, *k)
                 } else {
                     DebugValue::NotLive
@@ -783,26 +796,33 @@ impl DebugInfo {
         }
     }
 
-    /// Did the statement at origin `writer` give `var` to a later local than
-    /// the one live at `(start, end]`, in the body `origin` is in? `false`
-    /// when that is not known. The later one may start in the statement that
-    /// reads the first one last.
+    /// Did the statement at origin `writer` give `var` to another local than
+    /// the one of the body `of` that is live at `(start, end]`: a later one,
+    /// or one of another body (a subroutine's)? `false` when that is not
+    /// known. A later one may start in the statement that reads it last.
     fn taken(
         &self,
         origin: usize,
         writer: u32,
         var: (VarScope, u16),
-        start: u32,
-        end: u32,
+        (start, end): (u32, u32),
+        of: u32,
     ) -> bool {
         let Some(&body) = self.bodies.get(origin) else {
             return false;
         };
+        let later = |from| from > start && from + 1 >= end;
         self.writes
             .get(&(writer, var.0 == VarScope::Global, var.1))
             .is_some_and(|w| {
-                w.iter()
-                    .all(|&(owner, from)| owner == body && from > start && from + 1 >= end)
+                w.iter().all(|&(owner, from)| {
+                    if owner == of || of == NO_BODY {
+                        // Positions of two bodies do not compare.
+                        owner == body && later(from)
+                    } else {
+                        true
+                    }
+                })
             })
     }
 

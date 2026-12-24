@@ -2133,3 +2133,130 @@ rule \"r\" {{
         }
     }
 }
+
+/// The builds whose subroutines stay subroutines.
+fn calling_builds() -> [Target; 3] {
+    [
+        (false, Goal::Balanced),
+        (true, Goal::Balanced),
+        (true, Goal::Speed),
+    ]
+    .map(|(optimize, goal)| Target {
+        optimize,
+        goal,
+        ..Target::default()
+    })
+}
+
+/// A `#[subroutine]` may take the variable of a caller's local that is not
+/// read again: the caller's frame shows that, during the call and after it.
+#[test]
+fn a_subroutine_that_takes_the_variable_ends_the_callers_local() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn work() {
+    wait(0.1);
+    let other = 5000 + ga % 7;
+    gb = other;
+    gb += other;
+}
+fn outer(_given: Number) {
+    work();
+}
+rule \"r\" {
+    let mut own = 8000 + ga % 7;
+    let more = 9000 + ga % 7;
+    gb = own + more;
+    own += 1;
+    outer(7000 + ga % 7);
+    gb = 3;
+}
+";
+    let mut shared = 0;
+    for target in calling_builds() {
+        let mut d = start(src, target, &[8, 19]);
+        let s = d.stop().expect("in `work`");
+        assert_eq!(named(&d.scope(s.thread, "Locals"), "other").value, "5003");
+        let own = named(&d.scope_of(s.thread, 2, "Locals"), "own")
+            .value
+            .clone();
+        shared += usize::from(own != "8004");
+        assert!(
+            own == "8004" || own.contains("not live"),
+            "in the call: {own}"
+        );
+        let s = d.go(Resume::Continue).expect("after the call");
+        let own = named(&d.scope(s.thread, "Locals"), "own").value.clone();
+        assert!(own == "8004" || own.contains("not live"), "after it: {own}");
+    }
+    assert!(
+        shared > 0,
+        "no build shares the variable: the test shows nothing"
+    );
+}
+
+/// The caller writes a subroutine's parameter: it is the subroutine's.
+#[test]
+fn a_parameter_shows_the_value_the_caller_wrote() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn work(given: Number) {
+    gb += given;
+    gb += given;
+}
+rule \"r\" {
+    let handed = 6000 + ga % 7;
+    gb = handed;
+    work(handed);
+    let next = 7000 + ga % 7;
+    gb = next;
+    work(next);
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[6]);
+        for value in ["6003", "7003"] {
+            let s = d.stop().expect("in `work`");
+            assert_eq!(named(&d.scope(s.thread, "Locals"), "given").value, value);
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
+
+/// A local that is read once is shown in the variable a subroutine left its
+/// result in, which the subroutine wrote.
+#[test]
+fn a_subroutines_result_is_still_the_locals() {
+    let src = "\
+global ga: Number = 3;
+global gb: Number = 0;
+#[subroutine]
+fn give() -> Number {
+    100 + ga
+}
+#[subroutine]
+fn two(m: Number, n: Number) -> Number {
+    gb += m + n;
+    gb += m;
+    m * n
+}
+rule \"r\" {
+    let r = give();
+    gb += r;
+    let u = two(ga, 4);
+    gb += u;
+}
+";
+    for target in calling_builds() {
+        let mut d = start(src, target, &[15, 17]);
+        for (name, value) in [("r", "103"), ("u", "12")] {
+            let s = d.stop().expect("a stop in the rule");
+            assert_eq!(named(&d.scope(s.thread, "Locals"), name).value, value);
+            d.s.resume(Resume::Continue);
+        }
+    }
+}
