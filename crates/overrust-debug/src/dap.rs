@@ -268,14 +268,7 @@ impl Adapter {
             .to_string();
         let text = std::fs::read_to_string(&program)
             .map_err(|e| format!("cannot read `{program}`: {e}"))?;
-        let target = Target {
-            test: args.get("test").as_str().map(str::to_string),
-            seconds: args.get("seconds").as_f64(),
-            seed: args.get("seed").as_f64().map(|s| s as u64),
-            stop_on_entry: args.get("stopOnEntry").as_bool().unwrap_or(false),
-            optimize: args.get("optimize").as_bool().unwrap_or(true),
-            ..Target::default()
-        };
+        let target = Target::of_launch(args)?;
         let (pkgs, deps) = match &self.packages {
             Some(f) => f(std::path::Path::new(&program))?,
             None => (Vec::new(), Vec::new()),

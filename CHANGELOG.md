@@ -672,6 +672,11 @@ version may change the language.
   inlined function.
 * **Fixed: at `--goal size`, the debugger could show a caller's wrong values**
   for a step after a recursive call in another call's argument returned.
+* **VS Code debugs the build you paste:** debugging a program follows the
+  `overrust.goal` setting, and a launch configuration can give its own
+  `goal`. Before, it was always the `balanced` build. Tests are still
+  debugged at `balanced`, the goal they run at.
+* **Fixed: two dead links in the VS Code extension's readme.**
 * **Fixed: the debugger and `#[subroutine]`s that call themselves.** An outer
   call's value that was saved for after the inner call was shown wrong when
   that was not the first call of the body. A local or parameter that nothing

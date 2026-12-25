@@ -174,6 +174,10 @@ a `.ovr` file and press F5, or add a launch configuration:
 | `seed` | the random seed |
 | `stopOnEntry` | stop before the first action |
 | `optimize` | debug the optimised build (default true) |
+| `goal` | the build's `--goal`: `size`, `balanced`, `speed` or a number |
+
+Without `goal`, a program is debugged with the `overrust.goal` setting, as
+*Compile and Copy* builds it, and a test with `balanced`, as tests run.
 
 The Debug Console evaluates expressions, and takes two commands:
 `:effects [N]` (the last things the program did) and `:goto N`.

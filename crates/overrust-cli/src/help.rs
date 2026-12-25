@@ -635,7 +635,8 @@ overrust dap
 
 Runs the debug adapter (the Debug Adapter Protocol) on stdin and stdout.
 Editors start it: the VS Code extension's `overrust` debugger. Launch
-arguments: program, test, seconds, seed, stopOnEntry, optimize.
+arguments: program, test, seconds, seed, stopOnEntry, optimize,
+goal.
 ";
 
 const MCP: &str = "\

@@ -8,8 +8,10 @@
 
 use crate::engine::Launch;
 use crate::map::DebugMap;
+use overrust_compiler::goal::Goal;
 use overrust_compiler::lower::{TEST_RULE, TestInfo};
 use overrust_compiler::{Compilation, FileLoader, Options, compile};
+use overrust_json::Json;
 use overrust_syntax::diag::{RenderOptions, render};
 use overrust_syntax::{Diagnostics, Severity, SourceMap};
 use overrust_workshop::Program;
@@ -33,9 +35,40 @@ pub struct Target {
     /// Compiler options (as `compile` takes them).
     pub optimize: bool,
     /// `--goal`, as `compile` takes it.
-    pub goal: overrust_compiler::goal::Goal,
+    pub goal: Goal,
     /// `--experimental`, as `compile` takes it.
     pub experimental: overrust_compiler::experimental::Experimental,
+}
+
+impl Target {
+    /// The target the arguments of a debug adapter's `launch` name.
+    pub fn of_launch(args: &Json) -> Result<Target, String> {
+        Ok(Target {
+            test: args.get("test").as_str().map(str::to_string),
+            seconds: args.get("seconds").as_f64(),
+            seed: args.get("seed").as_f64().map(|s| s as u64),
+            stop_on_entry: args.get("stopOnEntry").as_bool().unwrap_or(false),
+            optimize: args.get("optimize").as_bool().unwrap_or(true),
+            goal: launch_goal(args.get("goal"))?,
+            ..Target::default()
+        })
+    }
+}
+
+/// The `goal` of a launch, as `--goal` takes it: a name or a number.
+fn launch_goal(v: &Json) -> Result<Goal, String> {
+    let goal = match (v, v.as_str(), v.as_f64()) {
+        (Json::Null, ..) => Some(Goal::default()),
+        (_, Some(s), _) => Goal::parse(s),
+        (_, _, Some(n)) => Goal::parse(&n.to_string()),
+        _ => None,
+    };
+    goal.ok_or_else(|| {
+        format!(
+            "`goal` (in VS Code, the `overrust.goal` setting unless the launch \
+             has its own) takes size, balanced, speed or a number, not `{v}`"
+        )
+    })
 }
 
 /// A program ready to debug.
