@@ -569,8 +569,9 @@ fn a_place_without_an_index_keeps_the_modify() {
     assert!(out.contains("Global.n += 5"), "{out}");
 }
 
-/// A Set gives a group one value, a Modify adds to each player's own: only
-/// a target known to be one player is one Modify.
+/// On a group, a Set works its value out again for each player in turn (read
+/// in game), a Modify adds to each player's own: only a target known to be
+/// one player is one Modify.
 #[test]
 fn an_assignment_to_a_group_keeps_the_set() {
     let program = |update: &str| {

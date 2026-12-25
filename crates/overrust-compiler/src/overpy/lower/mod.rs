@@ -1253,8 +1253,8 @@ impl Lower<'_> {
     /// `target`, which OverPy writes with a Set under
     /// `#!disableOptimizations` (observed), not one Modify. They differ at
     /// index -1 (a read there gives 0, a Modify reads and writes element 0)
-    /// and on a group (the Set gives all of them one value, the Modify adds
-    /// to each player's own). OverPy also writes the Set for the whole
+    /// and on a group (the Set works its value out again for each player in
+    /// turn, the Modify adds to each player's own). OverPy also writes the Set for the whole
     /// variable of one player or a global, where both do the same; ours
     /// stays the Modify. `None` where OverPy keeps the Modify: a random
     /// player or index, which the Set would pick twice, and `del`.

@@ -1129,8 +1129,8 @@ impl<'a> Lowerer<'a> {
     /// negative: at -1 a read gives 0 but a write goes to element 0, so the
     /// Set makes element 0 `0 op y`, where a Modify, which reads element 0
     /// too, makes it `element 0 op y` (sitting 2026-12-21, E06 row A1). And
-    /// only on what is known to be one player: a Set gives a group one
-    /// value, a Modify adds to each player's own.
+    /// only on what is known to be one player: on a group a Set works its value
+    /// out again for each player in turn, a Modify adds to each player's own.
     fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;
